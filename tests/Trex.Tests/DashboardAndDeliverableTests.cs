@@ -49,7 +49,9 @@ public sealed class DashboardAndDeliverableTests
     [Fact]
     public void Project_living_under_a_temp_folder_is_not_treated_as_scratch()
     {
-        Assert.False(ArtifactDelivery.IsNoise("C:/Users/x/AppData/Local/Temp/proj/note.txt", "C:/Users/x/AppData/Local/Temp/proj"));
-        Assert.True(ArtifactDelivery.IsNoise("C:/Users/x/AppData/Local/Temp/proj/tmp/out.txt", "C:/Users/x/AppData/Local/Temp/proj"));
+        // A fully qualified path on every OS: "C:/..." is a relative path on Linux and macOS.
+        var project = Path.Combine(Path.GetTempPath(), "trex-scratch-check", "proj");
+        Assert.False(ArtifactDelivery.IsNoise(Path.Combine(project, "note.txt"), project));
+        Assert.True(ArtifactDelivery.IsNoise(Path.Combine(project, "tmp", "out.txt"), project));
     }
 }

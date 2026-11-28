@@ -28,6 +28,9 @@ public sealed class WorkspaceMcpScopeTests
             var stale = configuration.ToJsonString();
             await File.WriteAllTextAsync(path, stale);
 
+            // A previous portable relay is only recognised for a packaged T-Rex executable. On Linux and macOS the test host runs under
+            // the dotnet muxer, whose relay command carries an extra assembly argument, so there is no stale-relay case to repair.
+            if (Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return;
             Assert.Equal(AntigravityWorkspaceBinding.StaleRelay, WorkspaceMcpTransport.CheckAntigravityBinding(root.FullName));
             await Assert.ThrowsAsync<IOException>(() => WorkspaceMcpTransport.ConfigureAntigravityAsync(root.FullName, default));
             Assert.Equal(stale, await File.ReadAllTextAsync(path));

@@ -49,6 +49,7 @@ public sealed class TrexPreviewBoundsTests
         var repository=new DirectoryInfo(AppContext.BaseDirectory);
         while(repository is not null&&!File.Exists(Path.Combine(repository.FullName,"Trex.slnx"))) repository=repository.Parent;
         var output=Path.Combine(repository!.FullName,".tmp","trex-intelligence-file-benchmark.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         File.WriteAllText(output,JsonSerializer.Serialize(new {Scenario="10 MB text; first 120,000 characters; 10 sequential local reads",SamplesMs=samples,MeanMs=samples.Average(),ProcessAllocationDeltaBytes=GC.GetTotalAllocatedBytes()-allocationStart,Note="Managed allocation includes concurrent test activity. Hot OS cache; not a before/after claim."},new JsonSerializerOptions{WriteIndented=true}));
     }
 }

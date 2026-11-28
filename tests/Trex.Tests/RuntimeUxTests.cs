@@ -536,7 +536,9 @@ public class RuntimeUxTests
         Assert.Null(members.First(member => member.Id == "gemini-cli").Temperature);
         var agy = members.First(member => member.Id == "antigravity");
         Assert.Null(agy.Effort);
-        Assert.Contains("explicit model", agy.ModelConfigurationProblem);
+        // No native effort level: the choice becomes a depth instruction in the prompt, not a model problem.
+        Assert.Equal("max", agy.PromptEffort);
+        Assert.Equal("", agy.ModelConfigurationProblem);
         var args = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = sandbox.Project, Model = "fixture-max", Effort = "max" }, "log");
         Assert.Equal("fixture-max", args[args.IndexOf("--model") + 1]);
         Assert.DoesNotContain("--effort", args);

@@ -44,7 +44,7 @@ foreach ($rid in $Runtime) {
     if ($rid -cnotmatch "^$targetOs-(x64|arm64)$") { throw "Build $rid on its native operating system." }
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must contain a numeric major, minor, and patch.' }
-$restoreArguments = @($Sources | ForEach-Object { '--source'; $_ })
+$restoreArguments = @(foreach ($s in @($Sources)) { if ($s) { '--source'; $s } })
 
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $Output = (Resolve-Path $Output).Path

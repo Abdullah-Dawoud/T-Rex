@@ -92,6 +92,7 @@ public sealed class TrexCapabilityJourneyTests
         while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "Trex.slnx"))) repo = repo.Parent;
         Assert.NotNull(repo);
         var output = Path.Combine(repo.FullName, ".tmp", "trex-capability-journey-measurements.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { Scenario = "Local isolated journey; synthetic adapters, real local MCP protocol/files/storage. No live account or paid API.",
             Measurements = measurements, Note = "Single-run elapsed timings include runtime/cache variation. No baseline speedup or production latency claim." }, new JsonSerializerOptions { WriteIndented = true }));
     }

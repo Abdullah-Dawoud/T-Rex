@@ -21,7 +21,8 @@ public sealed class TrexAntigravityIncidentTests
         var profile = core.SettingsStore.LoadProject(box.Project);
         var members = core.BuildMembers(profile, agentIds: ["antigravity"]);
         var session = await core.CreateRequest(box.Project, "Build a workspace fixture", new ScriptedHost(), members, profile, [], []).RunAsync(default);
-        Assert.Equal(exitCode, Assert.Single(session.Runs).ExitCode);
+        // A process exit code of -1 is reported as 255 on Linux and macOS.
+        Assert.Equal(exitCode == -1 && !OperatingSystem.IsWindows() ? 255 : exitCode, Assert.Single(session.Runs).ExitCode);
         Assert.Contains("Antigravity blocked", session.Outcome!.Reason);
         Assert.Equal(inspect, Assert.Single(session.RecoveryCheckpoints).WriteInspectionRequired);
         Assert.Contains(session.Events, evt => evt.Kind == RuntimeEventKind.CommandCompleted && evt.State == "Blocked");
