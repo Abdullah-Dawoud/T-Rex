@@ -1,140 +1,167 @@
-# Builds AGEX release packages.
+# Builds T-Rex release packages. Public archive names and apphost names retain
+# the formats expected by existing installers and update clients.
 #
 #   pwsh tools/build-release.ps1                          # packages for this OS
-#   pwsh tools/build-release.ps1 -Runtime win-x64,osx-arm64,linux-x64
+#   pwsh tools/build-release.ps1 -Runtime osx-arm64,osx-x64  # on macOS
 #
 # Output in dist/:
-#   agex-<version>-win-x64.zip / win-arm64.zip      app folder (desktop + agex command)
-#   agex-<version>-osx-arm64.zip / osx-x64.zip      AGEX.app bundle
-#   agex-<version>-linux-x64.tar.gz / linux-arm64   app folder
-#   agex-install.ps1, agex-install.sh               one-command installers
+#   trex-<version>-win-x64.zip / win-arm64.zip      app folder (desktop + trex command)
+#   trex-<version>-osx-arm64.zip / osx-x64.zip      T-Rex.app bundle
+#   trex-<version>-linux-x64.tar.gz / linux-arm64   app folder
+#   trex-install.ps1, trex-install.sh               one-command installers
 #   skills-catalog.json                             curated skill catalog
 #   SHA256SUMS.txt                                  checksums of everything above
 #
-# Packages built on Windows are complete but unsigned; macOS packages built on
-# Windows carry no code signature. Official releases are built, signed and
-# notarized by .github/workflows/release.yml on each platform's own runner.
+# Build on each target OS. macOS packaging needs native signing and disk image
+# tools. An unsigned Windows build or ad-hoc signed Mac build is for validation.
 [CmdletBinding()]
 param(
     [string[]]$Runtime,
     [string]$Configuration = "Release",
     [string]$Output,
+    [string[]]$Sources,
     [switch]$SkipTests
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if (-not $Output) { $Output = Join-Path $root "dist" }
 $version = ([IO.File]::ReadAllText((Join-Path $root "VERSION"))).Trim()
-$dotnet = if ($env:DOTNET_EXE) { $env:DOTNET_EXE } elseif (Get-Command dotnet -ErrorAction SilentlyContinue) { "dotnet" } else { Join-Path $HOME ".dotnet/dotnet" }
+$isWin = if ($null -ne $IsWindows) { $IsWindows } else { [Environment]::OSVersion.Platform -match 'Win' }
+$fallbackSdk = if ($isWin) { '.dotnet/dotnet.exe' } else { '.dotnet/dotnet' }
+$dotnet = if ($env:DOTNET_EXE) { $env:DOTNET_EXE } elseif (Get-Command dotnet -ErrorAction SilentlyContinue) { "dotnet" } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) $fallbackSdk }
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 $env:DOTNET_NOLOGO = "1"
 # Avalonia's build tooling otherwise sends anonymous build telemetry.
 $env:AVALONIA_TELEMETRY_OPTOUT = "1"
 
-$Runtime = @($Runtime | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$targetOs = if ($IsMacOS) { "osx" } elseif ($IsLinux) { "linux" } elseif ($isWin) { "win" } else { throw 'Unsupported build host.' }
+$Runtime = @($Runtime | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 if (-not $Runtime) {
     $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "arm64" } else { "x64" }
-    $os = if ($IsMacOS) { "osx" } elseif ($IsLinux) { "linux" } else { "win" }
-    $Runtime = @("$os-$arch")
+    $Runtime = @("$targetOs-$arch")
 }
+foreach ($rid in $Runtime) {
+    if ($rid -cnotmatch "^$targetOs-(x64|arm64)$") { throw "Build $rid on its native operating system." }
+}
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must contain a numeric major, minor, and patch.' }
+$restoreArguments = @($Sources | ForEach-Object { '--source'; $_ })
 
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $Output = (Resolve-Path $Output).Path
-$staging = Join-Path $Output "staging"
-if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+$staging = (New-Item -ItemType Directory -Path (Join-Path $Output ('.staging-' + [Guid]::NewGuid().ToString('N')))).FullName
+if ([IO.Directory]::GetParent($staging).FullName -cne $Output) { throw 'Unexpected release staging path.' }
 
 if (-not $SkipTests) {
     Write-Host "Running tests..."
-    & $dotnet test (Join-Path $root "tests/Agex.Tests") -c $Configuration --nologo
+    & $dotnet restore (Join-Path $root "tests/Trex.Tests") @restoreArguments --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Test restore failed; no package was built." }
+    & $dotnet test (Join-Path $root "tests/Trex.Tests") -c $Configuration --no-restore --nologo
     if ($LASTEXITCODE -ne 0) { throw "Tests failed; no package was built." }
 }
 
 function Copy-Common([string]$Target) {
     foreach ($file in "LICENSE", "THIRD_PARTY_NOTICES.md", "VERSION") { Copy-Item (Join-Path $root $file) $Target }
     $install = New-Item -ItemType Directory -Path (Join-Path $Target "install") -Force
-    Copy-Item (Join-Path $root "install/agex-install.ps1") $install
-    Copy-Item (Join-Path $root "install/agex-install.sh") $install
+    Copy-Item (Join-Path $root "install/trex-install.ps1") $install
+    Copy-Item (Join-Path $root "install/trex-install.sh") $install
 }
 
 function Publish-App([string]$Rid, [string]$Target) {
-    foreach ($project in "src/Agex.Desktop", "src/Agex.Cli") {
-        & $dotnet publish (Join-Path $root $project) -c $Configuration -r $Rid --self-contained true -o $Target --nologo -v quiet -p:DebugType=none -p:GenerateDocumentationFile=false
+    foreach ($project in "src/Trex.Desktop", "src/Trex.Cli") {
+        & $dotnet restore (Join-Path $root $project) -r $Rid @restoreArguments --nologo -p:TrexReleaseAssets=true
+        if ($LASTEXITCODE -ne 0) { throw "Restoring $project for $Rid failed." }
+        & $dotnet publish (Join-Path $root $project) -c $Configuration -r $Rid --self-contained true --no-restore -o $Target --nologo -v quiet -p:TrexReleaseAssets=true -p:DebugType=none -p:GenerateDocumentationFile=false
         if ($LASTEXITCODE -ne 0) { throw "Publishing $project for $Rid failed." }
     }
+}
+
+function New-MacIcon([string]$Target) {
+    $iconset = New-Item -ItemType Directory -Path (Join-Path $staging (([Guid]::NewGuid().ToString('N')) + '.iconset'))
+    $mark = Join-Path $root 'src/Trex.Desktop/Assets/trex-512.png'
+    foreach ($size in 16, 32, 128, 256, 512) {
+        foreach ($scale in 1, 2) {
+            $pixels = $size * $scale
+            $suffix = if ($scale -eq 2) { '@2x' } else { '' }
+            $name = "icon_${size}x${size}$suffix.png"
+            & sips -z $pixels $pixels $mark --out (Join-Path $iconset.FullName $name) | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the T-Rex macOS icon.' }
+        }
+    }
+    & iconutil -c icns $iconset.FullName -o $Target
+    if ($LASTEXITCODE -ne 0) { throw 'Could not write the T-Rex macOS icon.' }
 }
 
 $artifacts = [System.Collections.Generic.List[string]]::new()
 foreach ($rid in $Runtime) {
     Write-Host "Building $rid..."
-    $name = "agex-$version-$rid"
+    $name = "trex-$version-$rid"
     if ($rid.StartsWith("osx")) {
-        $bundle = Join-Path $staging "$rid/AGEX.app"
+        $bundle = Join-Path $staging "$rid/T-Rex.app"
         $macos = Join-Path $bundle "Contents/MacOS"
         $resources = New-Item -ItemType Directory -Path (Join-Path $bundle "Contents/Resources") -Force
         Publish-App $rid $macos
         Copy-Common $macos
-        Copy-Item (Join-Path $root "src/Agex.Desktop/Assets/agex.icns") $resources
+        New-MacIcon (Join-Path $resources.FullName "trex.icns")
         $plist = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>AGEX</string>
-  <key>CFBundleDisplayName</key><string>AGEX</string>
+  <key>CFBundleName</key><string>T-Rex</string>
+  <key>CFBundleDisplayName</key><string>T-Rex</string>
   <key>CFBundleIdentifier</key><string>com.agex.desktop</string>
-  <key>CFBundleExecutable</key><string>AgexDesktop</string>
-  <key>CFBundleIconFile</key><string>agex.icns</string>
+  <key>CFBundleExecutable</key><string>T-Rex</string>
+  <key>CFBundleIconFile</key><string>trex.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Copyright (c) AGEX contributors. MIT License.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) T-Rex contributors. MIT License.</string>
 </dict>
 </plist>
 "@
         [IO.File]::WriteAllText((Join-Path $bundle "Contents/Info.plist"), $plist, [Text.UTF8Encoding]::new($false))
         $archive = Join-Path $Output "$name.zip"
-        if (Test-Path $archive) { Remove-Item $archive }
-        if ($IsMacOS) {
-            # Apple Silicon only runs signed code: ad-hoc at least, Developer ID when configured.
-            & sh (Join-Path $root "tools/sign-macos.sh") app $bundle
-            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $rid." }
-            & ditto -c -k --sequesterRsrc --keepParent $bundle $archive
-            $dmg = Join-Path $Output "$name.dmg"
-            if (Test-Path $dmg) { Remove-Item $dmg }
-            & hdiutil create -volname "AGEX" -srcfolder (Split-Path $bundle) -ov -format UDZO $dmg | Out-Null
-            & sh (Join-Path $root "tools/sign-macos.sh") dmg $dmg
-            $artifacts.Add($dmg)
-        }
-        else {
-            # Unsigned: Apple Silicon will not run it until it is signed on a Mac (see docs/DEVELOPMENT.md).
-            Compress-Archive -Path $bundle -DestinationPath $archive
-        }
+        & sh (Join-Path $root "tools/sign-macos.sh") app $bundle
+        if ($LASTEXITCODE -ne 0) { throw "Signing failed for $rid." }
+        $archiveCandidate = Join-Path $staging "$name.zip"
+        & ditto -c -k --sequesterRsrc --keepParent $bundle $archiveCandidate
+        if ($LASTEXITCODE -ne 0) { throw "Archive creation failed for $rid." }
+        $dmgCandidate = Join-Path $staging "$name.dmg"
+        & hdiutil create -volname "T-Rex" -srcfolder (Split-Path $bundle) -format UDZO $dmgCandidate | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Disk image creation failed for $rid." }
+        & sh (Join-Path $root "tools/sign-macos.sh") dmg $dmgCandidate
+        if ($LASTEXITCODE -ne 0) { throw "Disk image signing or notarization failed for $rid." }
+        $dmg = Join-Path $Output "$name.dmg"
+        Move-Item -LiteralPath $dmgCandidate -Destination $dmg -Force
+        $artifacts.Add($dmg)
     }
     else {
-        $app = Join-Path $staging "$rid/agex"
+        $app = Join-Path $staging "$rid/trex"
         Publish-App $rid $app
         Copy-Common $app
         if ($rid.StartsWith("linux")) {
-            Copy-Item (Join-Path $root "src/Agex.Desktop/Assets/agex.png") $app
+            Copy-Item (Join-Path $root "src/Trex.Desktop/Assets/trex-256.png") (Join-Path $app "trex.png")
             $archive = Join-Path $Output "$name.tar.gz"
-            if (Test-Path $archive) { Remove-Item $archive }
-            & tar -czf $archive -C (Split-Path $app) (Split-Path $app -Leaf)
+            $archiveCandidate = Join-Path $staging "$name.tar.gz"
+            & tar -czf $archiveCandidate -C (Split-Path $app) (Split-Path $app -Leaf)
             if ($LASTEXITCODE -ne 0) { throw "tar failed for $rid." }
         }
         else {
             & (Join-Path $root "tools/sign-windows.ps1") -Folder $app
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $rid." }
             $archive = Join-Path $Output "$name.zip"
-            if (Test-Path $archive) { Remove-Item $archive }
-            Compress-Archive -Path (Join-Path $app "*") -DestinationPath $archive
+            $archiveCandidate = Join-Path $staging "$name.zip"
+            Compress-Archive -Path (Join-Path $app "*") -DestinationPath $archiveCandidate
         }
     }
+    Move-Item -LiteralPath $archiveCandidate -Destination $archive -Force
     $artifacts.Add($archive)
 }
 
-foreach ($file in "install/agex-install.ps1", "install/agex-install.sh", "src/Agex.Core/Skills/skills-catalog.json") {
+foreach ($file in "install/trex-install.ps1", "install/trex-install.sh", "src/Trex.Core/Skills/skills-catalog.json") {
     $target = Join-Path $Output (Split-Path $file -Leaf)
     Copy-Item (Join-Path $root $file) $target -Force
     $artifacts.Add($target)

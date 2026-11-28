@@ -1,6 +1,6 @@
 # Project Initialization Design
 
-Command: `agex init-project <path>`.
+Command: `trex init-project <path>`.
 
 ## Goal
 

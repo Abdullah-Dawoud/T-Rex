@@ -1,6 +1,6 @@
 # Agents
 
-An **agent adapter** connects AGEX to one AI agent through that agent's documented non-interactive interface. AGEX never runs arbitrary commands: each adapter builds a fixed command line, sends the prompt on stdin (never as an argument), and reads the agent's structured output.
+An **agent adapter** connects T-Rex to one AI agent through that agent's documented non-interactive interface. T-Rex never runs arbitrary commands: each adapter builds a fixed command line, sends the prompt on stdin (never as an argument), and reads the agent's structured output.
 
 ## Supported agents
 
@@ -13,13 +13,13 @@ An **agent adapter** connects AGEX to one AI agent through that agent's document
 | OpenCode | `opencode` | `opencode run --format json [--model provider/model] [--auto \| --agent plan] [--file …]`, prompt on stdin | read, edit (`--auto`; read-only turns use its built-in `plan` agent), commands, web, review, tests, planning, documents | Beta (run for real with its free model) | Depends on the model: `ollama/…` stays on this computer, `opencode/…` goes to OpenCode Zen, others to that provider |
 | Ollama | `ollama` | `http://127.0.0.1:11434/api/chat` (or `OLLAMA_HOST`) | text answers, planning, review of provided text | Beta | This computer; models named `…:cloud` / `…-cloud` run on Ollama's servers and are shown as cloud |
 
-"Stable" adapters were run against the real agents during AGEX's own testing (see [reports/agex-product-maturity.md](../reports/agex-product-maturity.md)). "Beta" adapters follow the tools' documented flags and pass AGEX's protocol tests with simulated agents, but were not exercised with a real signed-in account here (Ollama was exercised with a real local model).
+"Stable" adapters were run against the real agents during T-Rex's own testing (see [reports/trex-product-maturity.md](../reports/trex-product-maturity.md)). "Beta" adapters follow the tools' documented flags and pass T-Rex's protocol tests with simulated agents, but were not exercised with a real signed-in account here (Ollama was exercised with a real local model).
 
-Evaluated and not integrated yet: GitHub Copilot CLI and Aider (their non-interactive modes print plain text, so AGEX cannot reliably tell steps, results and failures apart), Cursor Agent CLI and Qwen Code (not evaluated in depth). They appear under *Other tools* with **Learn more** and **Request integration**. Editors (VS Code, Cursor, Windsurf, Antigravity IDE, Zed and others) get **Open project** and **Use as preferred editor**; AGEX only starts them with the folder or file, it does not control them.
+Evaluated and not integrated yet: GitHub Copilot CLI and Aider (their non-interactive modes print plain text, so T-Rex cannot reliably tell steps, results and failures apart), Cursor Agent CLI and Qwen Code (not evaluated in depth). They appear under *Other tools* with **Learn more** and **Request integration**. Editors (VS Code, Cursor, Windsurf, Antigravity IDE, Zed and others) get **Open project** and **Use as preferred editor**; T-Rex only starts them with the folder or file, it does not control them.
 
-Codex can optionally be pointed at another OpenAI-compatible endpoint (**Routing & Providers**): Ollama or LM Studio on this computer, OmniRoute, OpenRouter or your own. AGEX passes it with `-c model_provider=…` (Responses API) and the key, if any, only as an environment variable. Nothing is routed through a provider until you pick it for Codex.
+Codex can optionally be pointed at another OpenAI-compatible endpoint (**Routing & Providers**): Ollama or LM Studio on this computer, OmniRoute, OpenRouter or your own. T-Rex passes it with `-c model_provider=…` (Responses API) and the key, if any, only as an environment variable. Nothing is routed through a provider until you pick it for Codex.
 
-AGEX can install Codex, Claude Code, Gemini CLI and OpenCode from their official npm packages after you confirm, shows the official instructions for Antigravity and Ollama, and opens each agent's own sign-in. It never sees passwords, never installs during the first-run scan, and never changes an agent's own configuration. Sources, sign-in checks and model discovery per agent: [AGENT_INSTALLATION.md](AGENT_INSTALLATION.md).
+T-Rex can install Codex, Claude Code, Gemini CLI and OpenCode from their official npm packages after you confirm, shows the official instructions for Antigravity and Ollama, and opens each agent's own sign-in. It never sees passwords, never installs during the first-run scan, and never changes an agent's own configuration. Sources, sign-in checks and model discovery per agent: [AGENT_INSTALLATION.md](AGENT_INSTALLATION.md).
 
 ### What each adapter restricts
 
@@ -29,15 +29,15 @@ AGEX can install Codex, Claude Code, Gemini CLI and OpenCode from their official
 | May change files | `--sandbox workspace-write` | always | `--permission-mode acceptEdits` | `auto_edit` (or `yolo` with commands) |
 | No shell commands | sandboxed by Codex | `--sandbox` restricts the terminal | `--disallowedTools Bash` | tools needing approval are unavailable |
 
-Because Antigravity has no read-only mode, AGEX never assigns it a task that must not change files when a read-only agent is available, and tasks that change files only run after your approval.
+Because Antigravity has no read-only mode, T-Rex never assigns it a task that must not change files when a read-only agent is available, and tasks that change files only run after your approval.
 
 ### Usage and cost
 
-AGEX shows token counts and cost only as the agent reports them: Codex (tokens per turn), Antigravity (tokens per step), Claude Code (tokens and `total_cost_usd`), Gemini CLI (tokens per model), Ollama (prompt and output tokens, cost 0 for local models). Anything not reported is shown as "not reported"; AGEX never estimates.
+T-Rex shows token counts and cost only as the agent reports them: Codex (tokens per turn), Antigravity (tokens per step), Claude Code (tokens and `total_cost_usd`), Gemini CLI (tokens per model), Ollama (prompt and output tokens, cost 0 for local models). Anything not reported is shown as "not reported"; T-Rex never estimates.
 
 ## Discovery
 
-AGEX looks for tools in this order: an explicit override (`AGEX_<ID>_PATH`, for example `AGEX_CODEX_PATH`), the commands on your PATH (on macOS/Linux also the PATH of your login shell, because apps started from the Dock or a menu get a shorter one), then known install folders. It never crawls the disk. Supported adapters get one bounded health check (`--version`, or `/api/version` for Ollama) and a quota-free sign-in check (`codex login status`, local markers for Claude Code and Gemini CLI; `agy models` only on request). Model lists come from the agents themselves (`codex debug models`, `agy models`, Ollama `/api/tags`) and are cached for 12 hours. No prompt is ever sent to a model for these checks. Versions of other tools come from file metadata or `package.json`.
+T-Rex looks for tools in this order: an explicit override (`TREX_<ID>_PATH`, for example `TREX_CODEX_PATH`), the commands on your PATH (on macOS/Linux also the PATH of your login shell, because apps started from the Dock or a menu get a shorter one), then known install folders. It never crawls the disk. Supported adapters get one bounded health check (`--version`, or `/api/version` for Ollama) and a quota-free sign-in check (`codex login status`, local markers for Claude Code and Gemini CLI; `agy models` only on request). Model lists come from the agents themselves (`codex debug models`, `agy models`, Ollama `/api/tags`) and are cached for 12 hours. No prompt is ever sent to a model for these checks. Versions of other tools come from file metadata or `package.json`.
 
 The Agents page combines both checks into one state: Ready, Sign-in required, Not working, Not installed, Not available on this system, or Detected - not integrated, with only the actions that apply (Install, Sign in, Check sign-in, Test connection, Refresh models, Retry detection).
 
@@ -48,7 +48,7 @@ Statuses:
 | Ready (`SUPPORTED`) | Adapter available, installed, health check passed. |
 | Available (`AVAILABLE`) | Installed, not checked yet. |
 | Not installed (`NOT_INSTALLED`) | Adapter available, tool not found. |
-| Detected — not integrated (`DETECTED_UNSUPPORTED`) | Tool found; AGEX has no adapter for it. |
+| Detected — not integrated (`DETECTED_UNSUPPORTED`) | Tool found; T-Rex has no adapter for it. |
 | Not available on this system (`PLATFORM_UNSUPPORTED`) | The tool does not exist for this OS (for example Visual Studio on macOS). |
 | Sign-in required (`AUTH_REQUIRED`) | Installed, but the agent reported it is not signed in. |
 | Not working (`BROKEN`) | Installed, health check failed (the reason is shown). |
@@ -58,11 +58,11 @@ Detected, not integrated today: OpenCode, GitHub Copilot CLI, Cursor Agent CLI, 
 
 ## Health and fallback
 
-If an agent fails to start or is not signed in, AGEX stops using it for 5 minutes (two ordinary failures in a row do the same). Before a task starts, AGEX checks the assigned agent; if it is unavailable, the task moves once to another enabled agent that can do it (an agent that can edit files, if the task changes files). A call that fails before doing meaningful work is retried once on another agent. Every switch is shown in the timeline and the result says whether it recovered.
+If an agent fails to start or is not signed in, T-Rex stops using it for 5 minutes (two ordinary failures in a row do the same). Before a task starts, T-Rex checks the assigned agent; if it is unavailable, the task moves once to another enabled agent that can do it (an agent that can edit files, if the task changes files). A call that fails before doing meaningful work is retried once on another agent. Every switch is shown in the timeline and the result says whether it recovered.
 
 ## Leader
 
-The leader plans and reviews. **Automatic** picks the first enabled agent that can plan, preferring agents that can read files. You can fix the leader in Agents → How work is shared. If every agent in the team is text-only (Ollama), AGEX skips planning and asks for a direct answer, because small local models do not follow the planning protocol reliably; the result says it was not checked against the project.
+The leader plans and reviews. **Automatic** picks the first enabled agent that can plan, preferring agents that can read files. You can fix the leader in Agents → How work is shared. If every agent in the team is text-only (Ollama), T-Rex skips planning and asks for a direct answer, because small local models do not follow the planning protocol reliably; the result says it was not checked against the project.
 
 ## Adding an adapter
 

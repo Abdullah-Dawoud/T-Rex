@@ -1,5 +1,9 @@
 # Memory Policy
 
+## T-Rex product update — 2026-10-20
+
+T-Rex now includes an opt-in internal local Memory subsystem. See [T-Rex Memory](../MEMORY.md). This intentionally supersedes the earlier "no second memory system" product assumption below. It does not reinstall Cavemem, Serena or any external memory service, and it changes no Codex host memory configuration. The historical benchmark findings remain valid.
+
 ## Authority order
 
 1. Current source and tests.
@@ -45,7 +49,7 @@ Include scope, source/provenance, confidence, last verified date, and status whe
 
 Do not store secrets, credentials, transient task chatter, copied source files, unverified guesses, or facts that current source contradicts.
 
-## Current status
+## Historical host status (before T-Rex Memory)
 
 Caveman skills are installed. Codex exposes optional local memories, but its storage and retrieval behavior are implementation details; do not edit its databases. Cavemem is not installed or callable on this host. No second memory system was added.
 

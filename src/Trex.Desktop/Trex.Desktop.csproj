@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- T-Rex desktop app (Avalonia UI): Windows, macOS and Linux from one code base. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>T-Rex</AssemblyName>
+    <RootNamespace>Trex.Desktop</RootNamespace>
+    <Title>T-Rex</Title>
+    <AssemblyTitle>T-Rex</AssemblyTitle>
+    <Company>T-Rex contributors</Company>
+    <Description>T-Rex AI workspace</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\trex.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Windows speech recognition (System.Speech) is a COM component. With this off, dictation failed with "Built-in COM has been disabled via a feature switch". -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- Precompiled (ReadyToRun) code removes most JIT time from startup; measured window-open time drops by seconds. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <PackageReference Include="Iciclecreek.Avalonia.Terminal" Version="4.1.1" />
+    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Condition="'$(TrexPortablePackage)' != 'true' and '$(TrexReleaseAssets)' != 'true'" />
+    <!-- Public-facing payloads contain only the active user-supplied T-Rex mark.
+         Historical marks and authoring/source metadata stay in the checkout. -->
+    <AvaloniaResource Include="Assets\trex*.png;Assets\trex.ico" Exclude="Assets\trex-source.png" Condition="'$(TrexPortablePackage)' == 'true' or '$(TrexReleaseAssets)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trex.Core\Trex.Core.csproj" />
+    <InternalsVisibleTo Include="Trex.Desktop.Tests" />
+    <!-- Only explicit local review builds receive a portable profile. Installed builds have no override. -->
+    <AssemblyMetadata Include="TrexReviewProfile" Value="$(TrexReviewProfile)" Condition="'$(TrexReviewProfile)' != '' and '$(TrexPortablePackage)' != 'true'" />
+    <AssemblyMetadata Include="TrexPortablePackage" Value="true" Condition="'$(TrexPortablePackage)' == 'true'" />
+  </ItemGroup>
+
+</Project>

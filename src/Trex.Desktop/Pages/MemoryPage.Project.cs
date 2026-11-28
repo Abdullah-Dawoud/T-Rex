@@ -1,0 +1,132 @@
+using Trex.Core.Memory;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia.Controls;
+
+namespace Trex.Desktop.Pages;
+
+public sealed partial class MemoryPage
+{
+    private IReadOnlyList<Trex.Core.Connections.GraphifySymbol> SearchProjectGraph(string root, string query)
+    {
+        if (root.Length == 0 || query.Length == 0 || Workspace.Core.Skills.SafeMode || !Workspace.Settings.Permissions.ReadFiles) return [];
+        try
+        {
+            if (!Workspace.Core.SettingsStore.LoadProject(root).GraphifyEnabled) return [];
+            return Workspace.Core.Graphify.FindCode(root, query, 12);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return []; }
+    }
+
+    private void RenderProjectKnowledge(IReadOnlyList<MemoryHit> hits, IReadOnlyList<AgentLedgerEntry> activities,
+        IReadOnlyList<MemoryConflict> conflicts, IReadOnlyDictionary<string, string> sourceStates)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var records = hits.Where(hit => hit.Record.Status is MemoryStatus.Current or MemoryStatus.NeedsVerification or MemoryStatus.Temporary
+            && (hit.Record.ExpiresAt is null || hit.Record.ExpiresAt > now))
+            .OrderByDescending(hit => hit.Record.Tags.Contains("pinned")).ToArray();
+        bool Imported(MemoryRecord record) => record.Source.Type is "import" or "snapshot" || record.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal);
+        bool Verified(MemoryRecord record) => !Imported(record) && record.Status == MemoryStatus.Current && record.LastVerifiedAt is not null
+            && (!sourceStates.TryGetValue(record.Id, out var state) || state is not ("source-changed" or "source-unavailable"));
+        void Section(string title, IEnumerable<MemoryHit> entries, string empty)
+        {
+            _list.Children.Add(Kit.Text(title, "subtitle"));
+            var selected = entries.Take(6).ToArray();
+            foreach (var hit in selected) _list.Children.Add(ProjectRecord(hit, sourceStates.GetValueOrDefault(hit.Record.Id) ?? hit.Record.Status.ToString()));
+            if (selected.Length == 0) _list.Children.Add(Kit.Text(empty, "caption"));
+        }
+
+        _list.Children.Add(Kit.Text("Project overview", "subtitle"));
+        var overview = Kit.Text($"{SelectedProject?.Name} · {records.Length} active records · {activities.Count} relevant work entries", "small");
+        ToolTip.SetTip(overview, "This view inspects up to 100 records and shows up to 6 per section. Search narrows the snapshot.");
+        _list.Children.Add(overview);
+        _list.Children.Add(Kit.Text("Current source and tests take priority. Verified means a recorded attestation or matching source hash; prior agent work and imported claims remain evidence to review.", "caption"));
+        foreach (var hit in records.Where(hit => hit.Record.Kind == MemoryKind.Architecture && !Imported(hit.Record)).Take(2))
+            _list.Children.Add(ProjectRecord(hit, sourceStates.GetValueOrDefault(hit.Record.Id) ?? hit.Record.Status.ToString()));
+        Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No saved decisions in this view. Save knowledge with the Decision type.");
+        Section("Verified facts and conventions", records.Where(hit => Verified(hit.Record) && hit.Record.Kind != MemoryKind.TaskState), "No verified facts in this view. Select a record to inspect its source and verify it.");
+        Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No saved open task statements in this view. The active session owns live task state.");
+        foreach (var activity in activities.Where(entry => entry.Remaining.Length > 0).Take(3))
+            _list.Children.Add(Kit.Text(activity.Agent + " · reported remaining: " + string.Join("; ", activity.Remaining.Take(3)) + " · session " + activity.SessionId, "small"));
+
+        _list.Children.Add(Kit.Text("Handoffs and prior agent work", "subtitle"));
+        _list.Children.Add(Kit.Text("Recorded work can be retrieved by another authorized agent. It does not prove the receiver used it or establish a decision as current truth.", "caption"));
+        foreach (var activity in activities.Take(6))
+            _list.Children.Add(Kit.Card(Kit.Column(5,
+                Kit.Text(activity.Agent + " · " + activity.Task, "small"),
+                Kit.Text($"Session {activity.SessionId} · activity {activity.Id} · {activity.StartedAt.ToLocalTime():g} · {(activity.Completed ? "recorded completed" : "completion not established")}", "caption"),
+                Kit.Text(activity.Result[..Math.Min(activity.Result.Length, 500)], "small"),
+                Kit.Button("Inspect work evidence · " + activity.Agent, () => InspectActivity(activity), "subtle"))));
+        if (activities.Count == 0) _list.Children.Add(Kit.Text("No prior agent activity matched this project and search.", "caption"));
+        RenderSuppliedContext();
+
+        Section("Source references", records.Where(hit => hit.Record.Source.Reference.Length > 0), "No source references in this view. Each saved record retains its source.");
+        Section("Imported and unverified", records.Where(hit => !Verified(hit.Record)), "No imported or unverified active records in this view.");
+        _list.Children.Add(Kit.Text("Attention and conflicts", "subtitle"));
+        foreach (var hit in records.Where(hit => sourceStates.GetValueOrDefault(hit.Record.Id) is "source-changed" or "source-unavailable").Take(6))
+            _list.Children.Add(ProjectRecord(hit, sourceStates[hit.Record.Id]));
+        foreach (var conflict in conflicts.Take(4))
+            _list.Children.Add(Kit.Card(Kit.Column(5, Kit.Text("Potential conflict · requires review", "small"), Kit.Text(conflict.Reason, "caption"),
+                Kit.Button(conflict.A.Content[..Math.Min(conflict.A.Content.Length, 100)], () => Inspect(conflict.A, conflict.Reason), "subtle"),
+                Kit.Button(conflict.B.Content[..Math.Min(conflict.B.Content.Length, 100)], () => Inspect(conflict.B, conflict.Reason), "subtle"))));
+        if (conflicts.Count == 0 && !sourceStates.Values.Any(state => state is "source-changed" or "source-unavailable"))
+            _list.Children.Add(Kit.Text("No changed-source warnings or potential decision conflicts found in this bounded snapshot. Imported candidates can still require review.", "caption"));
+        _list.Children.Add(Kit.Wrap(Kit.Button("Review candidates and conflicts", ShowProjectAttention, "subtle"),
+            Kit.Button("Inspect imported history", () => _section.SelectedItem = "Sources", "subtle")));
+    }
+
+    private void ShowProjectAttention() => _section.SelectedItem = "Attention";
+
+    private Control ProjectRecord(MemoryHit hit, string sourceState)
+    {
+        var item = hit.Record;
+        var state = item.Status switch { MemoryStatus.NeedsVerification => "Needs review", MemoryStatus.Current => "Current", _ => item.Status.ToString() };
+        if (sourceState != item.Status.ToString()) state += " · " + sourceState;
+        return Kit.Card(Kit.Column(4,
+            Kit.Text((item.Tags.Contains("pinned") ? "Pinned · " : "") + item.Kind + " · " + state, "caption"),
+            Kit.Button(item.Content[..Math.Min(item.Content.Length, 150)], () => Inspect(item, hit.Reason + "; source state " + sourceState), "subtle"),
+            Kit.Text($"{item.Source.Type}: {item.Source.Reference} · {item.UpdatedAt.ToLocalTime():g}", "caption")));
+    }
+
+    private void InspectActivity(AgentLedgerEntry activity)
+    {
+        var panel = Kit.Column(7, Kit.Text("Prior agent work · reported evidence", "subtitle"),
+            Kit.Selectable($"Agent: {activity.Agent}\nProvider: {activity.Provider}\nModel: {activity.Model}\nSession: {activity.SessionId}\nActivity: {activity.Id}\nTask: {activity.Task}", "small"),
+            Kit.Selectable("Reported result: " + activity.Result, "small"));
+        foreach (var (label, entries) in new[] { ("Inspected files", activity.FilesInspected), ("Changed files", activity.FilesChanged),
+            ("Recorded test evidence", activity.Tests), ("Reported decisions", activity.Decisions), ("Failures", activity.Failures), ("Remaining", activity.Remaining), ("Memory IDs used", activity.MemoryIds) })
+            if (entries.Length > 0) panel.Children.Add(Kit.Selectable(label + ":\n" + string.Join('\n', entries.Take(20)), "small"));
+        panel.Children.Add(Kit.Text("Inspect current source before continuing. A reported completion is not independently verified success.", "caption"));
+        _detail.Content = Kit.Card(panel);
+    }
+
+    private void RenderSuppliedContext()
+    {
+        var session = Workspace.Session;
+        if (session is null || session.Projectless || SelectedProject is not { } project || !SessionStore.SamePath(session.Project, project.Path))
+        { _list.Children.Add(Kit.Text("Open a session in this project to inspect its selected and supplied context.", "caption")); return; }
+        MemoryUse[] uses; MemoryToolUse[] tools;
+        lock (session) { uses = session.MemoryUses.TakeLast(12).ToArray(); tools = session.MemoryToolUses.TakeLast(6).ToArray(); }
+        var panel = Kit.Column(6, Kit.Text("Selected context is not proof of reasoning or benefit. Supplied means the recorded invocation was dispatched; source references explain selection.", "caption"));
+        foreach (var use in uses)
+        {
+            var context = use.Context;
+            panel.Children.Add(Kit.Button($"{use.Agent} · {use.Provider} · {(context.Submitted ? "Supplied to invocation" : "Selected; dispatch not recorded")} · {context.EstimatedTokens} estimated tokens", () =>
+            {
+                var detail = Kit.Column(6, Kit.Text("Recorded context · " + use.Agent, "subtitle"),
+                    Kit.Text($"Session {session.Id} · task {use.Task} · destination {use.Provider} · {(context.Submitted ? "supplied to invocation" : "selection only")} · {context.Text.Length} characters", "caption"));
+                foreach (var evidence in context.Evidence.Take(40))
+                    detail.Children.Add(Kit.Selectable($"{evidence.Category} · {evidence.State}\nID: {evidence.Id}\nSource: {evidence.Source}\n{evidence.Reason} · {evidence.Characters} characters", "small"));
+                detail.Children.Add(new Expander { Header = "Exact recorded context payload", Content = Kit.Selectable(context.Text, "small") });
+                _detail.Content = Kit.Card(detail);
+            }, "subtle"));
+        }
+        foreach (var use in tools)
+            panel.Children.Add(Kit.Button($"{use.Agent} · {use.Operation} · tool result · {use.At.ToLocalTime():g}", () =>
+                _detail.Content = Kit.Card(Kit.Column(6, Kit.Text("Observed memory tool result", "subtitle"),
+                    Kit.Text($"Session {session.Id} · destination {use.Provider} · operation {use.Operation}", "caption"), Kit.Selectable(use.Text, "small"))), "subtle"));
+        if (uses.Length == 0 && tools.Length == 0) panel.Children.Add(Kit.Text("No memory context or tool result recorded in the active session.", "caption"));
+        _list.Children.Add(new Expander { Header = "Context supplied in the active session", Content = panel });
+    }
+}

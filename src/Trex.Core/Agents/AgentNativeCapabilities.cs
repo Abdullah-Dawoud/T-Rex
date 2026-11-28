@@ -1,0 +1,50 @@
+namespace Trex.Core.Agents;
+
+public sealed record NativeCapability(string Name, bool? Supported, bool TelemetryExposed, string Evidence);
+public sealed record NativeCapabilityProfile(IReadOnlyList<NativeCapability> Items)
+{
+    public string Summary => string.Join("\n", Items.Select(item => $"{item.Name}: {(item.Supported is true ? "Supported" : item.Supported is false ? "Not supported by adapter" : "Not verified")}; {(item.TelemetryExposed ? "events available" : "details not exposed")}. {item.Evidence}"));
+}
+
+/// <summary>Adapter-path evidence, not a claim about every model or undocumented provider feature.</summary>
+public static class AgentNativeCapabilities
+{
+    internal static string PermissionRequest(IAgentAdapter adapter, AgentInvocation invocation) => adapter switch
+    {
+        CodexAdapter => (invocation.AllowWrites
+            ? "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + "."
+            : "Read-only sandbox.")
+            + (invocation.AllowCommands ? "" : " Shell tool disabled for this request."),
+        ClaudeCodeAdapter => (invocation.AllowWrites ? "acceptEdits permission mode." : "File modification tools disallowed.")
+            + (invocation.AllowCommands ? " Bash requested." : " Bash disallowed."),
+        OpenCodeAdapter => !invocation.AllowWrites ? "OpenCode plan agent requested."
+            : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply." : "OpenCode native approval policy applies.",
+        GeminiCliAdapter => invocation.AllowWrites ? "Gemini auto_edit requested. Other tools follow native policy." : "Gemini default approval policy requested.",
+        AntigravityAdapter => AntigravityAdapter.UsesWorkspaceMode(invocation)
+            ? "Antigravity " + (invocation.AllowCommands ? "sandboxed auto" : "accept-edits") + " requested. Provider approval rules apply."
+            : "Antigravity native approval rules apply.",
+        _ => "",
+    };
+
+    public static NativeCapabilityProfile For(IAgentAdapter adapter)
+    {
+        var streaming = adapter.Id is "codex" or "claude-code" or "opencode" or "ollama" or "antigravity";
+        var nativeMcp = adapter.Id is "codex" or "claude-code";
+        return new(new NativeCapability[]
+        {
+            new("File inspection", adapter.Capabilities.Contains(Capability.ReadFiles), false, "Declared adapter capabilities; project permissions still apply."),
+            new("File editing", adapter.CanWriteFiles, adapter.Id == "codex", "Native adapter write controls retained."),
+            new("Terminal", adapter.Capabilities.Contains(Capability.RunCommands), adapter.Id == "codex", "Native tools retain existing permission controls."),
+            new("Browser", adapter.Capabilities.Contains(Capability.Browser), false, "Available only with the approved native or connected tool."),
+            new("Image input", adapter.ModelSettings.SupportsVision, false, "Adapter model settings; image input does not imply image generation or editing."),
+            new("MCP", adapter.Capabilities.Contains(Capability.Mcp), nativeMcp, "Native path when permitted; enforced gateway for constrained calls."),
+            new("Planning", adapter.Capabilities.Contains(Capability.Planning), false, "Declared adapter capabilities."),
+            new("Model selection", adapter.ModelSettings.SupportsModelSelection, false, "Adapter model settings."),
+            new("Streaming activity", streaming, streaming, "Only public operational events are parsed."),
+            new("Sub-agents", null, adapter.Id is "codex" or "claude-code", "Sub-agent details not exposed by provider unless explicit native events arrive."),
+            new("Usage", null, true, "Nullable provider-reported fields; no estimates."),
+            new("Session resume", null, false, "Not verified for this execution path. T-Rex supplies a compact handoff."),
+            new("Context usage", null, false, "Not reported by provider unless explicitly supplied."),
+        });
+    }
+}

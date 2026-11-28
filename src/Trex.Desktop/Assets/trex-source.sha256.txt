@@ -1,0 +1,4 @@
+Source: trex-source.png
+SHA-256: 6093630723E41250BE7421132FE62507B49A5853E1EFB18FFDD9C81944327102
+Dimensions: 1254x1254
+Generation: uniform resize with source alpha preserved; no crop, stretch, recolor, or drawing.

@@ -1,0 +1,381 @@
+using Trex.Core;
+using Trex.Core.Agents;
+using Trex.Core.Connections;
+using Trex.Core.Orchestration;
+using Trex.Core.Settings;
+using Trex.Core.Updates;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>Settings, grouped in plain-language sections. Diagnostics live here too.</summary>
+public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
+{
+    private readonly StackPanel _sections = new() { Spacing = 2 };
+    private readonly ContentControl _body = new();
+    private string _section = "general";
+    private UpdateInfo? _update;
+
+    public override string Id => "settings";
+    public override string Title => "Settings";
+    public override string Icon => Icons.Gear;
+
+    private static readonly (string Id, string Title)[] Sections =
+    [
+        ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
+        ("safety", "Permissions"), ("recovery", "Execution & Time Limits"), ("notifications", "Notifications & Sounds"),
+        ("memory", "Memory"), ("tools", "Tools & MCP"), ("teams", "AI Teams"), ("advanced", "Performance"),
+        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
+        ("sessions", "Sessions"), ("backup", "Backup and import"),
+    ];
+
+    protected override Control Build()
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), ColumnSpacing = 24 };
+        grid.Children.Add(_sections);
+        Grid.SetColumn(_body, 1);
+        grid.Children.Add(_body);
+        var view = Kit.Page(Kit.Column(0, Kit.PageHeader("Settings"), grid), 1100);
+        view.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 760;
+            grid.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
+            grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("*");
+            Grid.SetColumn(_body, narrow ? 0 : 1);
+            Grid.SetRow(_body, narrow ? 1 : 0);
+            grid.RowSpacing = 16;
+        };
+        Show();
+        return view;
+    }
+
+    public void ShowSection(string id)
+    {
+        _section = Sections.Any(section => section.Id == id) ? id : "general";
+        Show();
+    }
+
+    public override void OnShown() => Show();
+
+    private void Show()
+    {
+        _sections.Children.Clear();
+        foreach (var (id, title) in Sections)
+        {
+            var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch };
+            button.Classes.Add("nav");
+            if (id == _section) button.Classes.Add("active");
+            button.Click += (_, _) => { _section = id; Show(); };
+            AutomationProperties.SetName(button, title);
+            _sections.Children.Add(button);
+        }
+        _body.Content = Kit.Card(_section switch
+        {
+            "appearance" => Appearance(),
+            "providers" => ProviderReadiness(),
+            "models" => Kit.Column(10, Kit.SectionHeader("Models & Reasoning", "Choose a model and its supported reasoning effort."),
+                Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
+                    Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary")),
+            "memory" => SettingsLink("Memory", "Review stored evidence and manage project memory.", "Open memory", "memory"),
+            "tools" => SettingsLink("Tools & MCP", "Manage installed tools, connections and their permissions.", "Open tools", "connections"),
+            "teams" => SettingsLink("AI Teams", "Configure agents and roles for each team.", "Open teams", "teams"),
+            "safety" => Safety(),
+            "privacy" => Privacy(),
+            "sessions" => SessionsSection(),
+            "recovery" => RecoverySection(),
+            "notifications" => Notifications(),
+            "updates" => Updates(),
+            "backup" => Backup(),
+            "advanced" => Advanced(),
+            "diagnostics" => Diagnostics(),
+            _ => General(),
+        }, 20);
+    }
+
+    private TrexSettings S => Workspace.Settings;
+    private void Save() => Workspace.SaveSettings();
+
+    private Control ProviderReadiness()
+    {
+        var panel = Kit.Column(10, Kit.SectionHeader("Agents & Providers", "Check sign-in, model routes and execution evidence for the selected project."),
+            Kit.Button("Open agents", () => Window.Navigate("agents"), "subtle"));
+        foreach (var member in Workspace.Members().DistinctBy(member => member.Id))
+        {
+            var state = Workspace.Readiness(member.Id);
+            var evidence = Workspace.ExecutionEvidence(member);
+            var route = Workspace.ModelRouteProblem(member, Workspace.Project?.Path);
+            var auth = state == AgentReadiness.InstalledAuthRequired ? "Sign-in required"
+                : AgentReadinessText.Auth(Workspace.Auth.GetValueOrDefault(member.Id));
+            var installation = state is AgentReadiness.InstalledReady or AgentReadiness.InstalledAuthRequired or AgentReadiness.InstalledUnverified
+                ? "Installed" : AgentReadinessText.Label(state);
+            var project = Workspace.Project?.Path;
+            var selectedModel = member.Model ?? "Auto model";
+            if (route.Length == 0 && member.Model is { } model
+                && Workspace.Core.Models.Cached(member.Id, "", project) is { Status: ModelDiscoveryStatus.Ok } catalog
+                && !Workspace.Core.Models.IsStale(member.Id, "", project) && catalog.Models.Any(item => item.Id == model))
+                selectedModel += " · in live catalog";
+            panel.Children.Add(Kit.Text(member.Name, "subtitle"));
+            panel.Children.Add(Kit.Text(installation + " · " + auth, "small"));
+            panel.Children.Add(Kit.Text(selectedModel, "small"));
+            panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Read unverified") + " · "
+                + (evidence.Write ? "Workspace write verified" : "Workspace write unverified"), "caption"));
+            if (route.Length > 0) panel.Children.Add(Kit.Text(route, "small", "WarningBrush"));
+            if (member.Adapter is AntigravityAdapter && AntigravityAdapter.CommandAutoUnsupportedOnWindows)
+                panel.Children.Add(Kit.Text(AntigravityAdapter.WindowsCompatibilityNote, "small", "WarningBrush"));
+            if (member.Adapter is AntigravityAdapter && Workspace.Project is { } workspace)
+            {
+                var binding = WorkspaceMcpTransport.CheckAntigravityBinding(workspace.Path);
+                var grant = S.Permissions.ReadFiles && S.Permissions.McpTools ? "File reads and MCP tools enabled" : "File reads or MCP tools disabled";
+                var writes = S.Permissions.WriteProject && workspace.AllowWrites != false ? "Project writes enabled" : "Project writes unavailable";
+                panel.Children.Add(Kit.Text($"T-Rex · {grant} · {writes}", "caption"));
+                panel.Children.Add(Kit.Text(binding switch
+                {
+                    AntigravityWorkspaceBinding.Ready => "Workspace MCP · Relay configured. Native authorization is checked during use.",
+                    AntigravityWorkspaceBinding.StaleRelay => "Workspace MCP · Relay points to a previous T-Rex executable.",
+                    AntigravityWorkspaceBinding.Missing => "Workspace MCP · Project binding missing.",
+                    _ => "Workspace MCP · Review conflicting entries in the project's .agents folder.",
+                }, "caption"));
+                if (installation == "Installed" && !Workspace.IsRunning)
+                    panel.Children.Add(Kit.Button(binding switch
+                    {
+                        AntigravityWorkspaceBinding.Ready => "Recheck workspace MCP",
+                        AntigravityWorkspaceBinding.StaleRelay => "Repair workspace MCP",
+                        AntigravityWorkspaceBinding.Conflicting => "Recheck workspace setup",
+                        _ => "Set up workspace MCP",
+                    }, () => _ = ConfigureWorkspaceMcpAsync(workspace, member.Id), "subtle"));
+            }
+            if (state == AgentReadiness.InstalledAuthRequired && member.Adapter.Setup.CanSignIn)
+                panel.Children.Add(Kit.Button("Sign in", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
+            if (member.Adapter is OpenCodeAdapter)
+            {
+                panel.Children.Add(Kit.Button("Choose OpenCode model", () => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project), "subtle"));
+                if (state is AgentReadiness.InstalledReady or AgentReadiness.InstalledUnverified)
+                    panel.Children.Add(Kit.Button("Connect OpenCode provider", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
+                if (Workspace.Project is not null && member.Model is { Length: > 0 } && !Workspace.IsRunning)
+                    panel.Children.Add(Kit.Button("Verify read access", () => _ = Workspace.StartAsync(
+                        "Inspect the selected project using native read tools. List its immediate files. Read one text file if available and report its name. Do not change anything or run shell commands.",
+                        agentIds: [member.Id], mode: ChatMode.Ask), "subtle"));
+            }
+        }
+        return panel;
+    }
+
+    private async Task ConfigureWorkspaceMcpAsync(ProjectProfile workspace, string agentId)
+    {
+        if (Workspace.IsRunning || !ReferenceEquals(Workspace.Project, workspace)
+            || !await Workspace.EnsureAntigravityWorkspaceBindingAsync(workspace)) return;
+        if (ReferenceEquals(Workspace.Project, workspace))
+            await Workspace.StartAsync("Use T-Rex workspace MCP. Call list_entries for . and report the result. Use read-only access.",
+                agentIds: [agentId], mode: ChatMode.Ask);
+    }
+
+    private Control SettingsLink(string title, string detail, string label, string page) =>
+        Kit.Column(10, Kit.SectionHeader(title, detail), Kit.Button(label, () => Window.Navigate(page), "primary"));
+
+    private static ToggleSwitch Toggle(bool value, Action<bool> changed)
+    {
+        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "On", OffContent = "Off" };
+        toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
+        return toggle;
+    }
+
+    private Control General()
+    {
+        var executable = Environment.ProcessPath ?? "";
+        return Kit.Column(4,
+            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.Version} · local product review"),
+            Kit.Text("Your projects, AI team, tools and knowledge in one workspace. Existing T-Rex data remains compatible.", "small"),
+            Kit.SectionHeader("General"),
+            Kit.SettingRow("Start T-Rex when you sign in", OperatingSystem.IsMacOS() ? "Adds a login item for your user only." : "Starts for your user only; no administrator rights.", Toggle(S.StartWithSystem, value =>
+            {
+                try { Workspace.Core.Platform.SetStartWithSystem(value, executable); }
+                catch (Exception ex)
+                {
+                    Window.Toast("Could not change start-up setting", ex.Message, ToastKind.Error);
+                    Show();
+                    return;
+                }
+                S.StartWithSystem = value;
+                Save();
+            })),
+            Kit.SettingRow("Start minimized", "Applies when you open T-Rex. Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
+            Kit.SettingRow("Automatically preview completed artifacts", "Opens the result in the workspace or offers a switch when a utility is in use.",
+                Toggle(S.AutoPreviewCompletedArtifacts, value => { S.AutoPreviewCompletedArtifacts = value; Save(); })),
+            Kit.SettingRow("Run setup again", "Scan, choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
+    }
+
+    private Control Appearance()
+    {
+        var scale = new Slider { Minimum = 0.85, Maximum = 1.6, Value = S.TextScale, Width = 220, TickFrequency = 0.05, IsSnapToTickEnabled = true };
+        AutomationProperties.SetName(scale, "Text size");
+        var label = Kit.Text($"{S.TextScale:P0}", "small");
+        scale.ValueChanged += (_, _) => { S.TextScale = Math.Round(scale.Value, 2); label.Text = $"{S.TextScale:P0}"; App.ApplyTextScale(S.TextScale); Save(); };
+        return Kit.Column(4,
+            Kit.SectionHeader("Appearance"),
+            Kit.SettingRow("Dark background", "Choose the surface palette used in dark mode.",
+                Kit.Combo([(BackgroundStyle.Black, "Black (default)"), (BackgroundStyle.BlueTinted, "Blue-tinted dark")],
+                    S.BackgroundStyle, value => { S.BackgroundStyle = value; Save(); App.ApplyBackground(value); })),
+            Kit.SettingRow("Theme", "System follows your computer, including high-contrast mode. Changes apply immediately.",
+                Kit.Combo([(ThemeChoice.System, "System"), (ThemeChoice.Light, "Light"), (ThemeChoice.Dark, "Dark")], S.Theme, value => { S.Theme = value; Save(); App.ApplyTheme(value); })),
+            Kit.SettingRow("Text size", "Makes all text larger or smaller.", Kit.Row(8, scale, label)));
+    }
+
+    private Control Safety() => Kit.Column(4,
+        Kit.SectionHeader("Approvals and permissions", "How often T-Rex asks, and what agents may do. Also in Home, under the Approvals button."),
+        PermissionsView.Build(Workspace),
+        Kit.Divider(),
+        Kit.SettingRow("Ask before changes that cannot be undone", "Smart approvals: asked once per request in projects without Git snapshots, unless you trusted the project.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
+        Kit.SettingRow("Save a Git snapshot before changes", "Lets you undo a request's changes from Sessions. Only for projects that use Git; your branches and staged files are not touched.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
+
+    private Control Privacy() => Kit.Column(10,
+        Kit.SectionHeader("Privacy"),
+        Kit.Text("T-Rex itself sends no telemetry and has no account. Settings, sessions and logs stay on this computer.", "body"),
+        Kit.Text("Cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown in Agents.", "small"),
+        Kit.Text("T-Rex connects to sources for tools, models and skills you choose to check or download. Release update checks depend on the build and your settings.", "small"),
+        Kit.SettingRow("Explain cloud use before the first request in a project", null, Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
+        Kit.SettingRow("Secure storage for tokens", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No system keyring was found: tokens are stored in a private file that is not encrypted.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
+
+    private Control SessionsSection() => Kit.Column(4,
+        Kit.SectionHeader("Sessions"),
+        Kit.SettingRow("Keep sessions", "Older sessions are deleted automatically. Running sessions are never deleted.",
+            Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); })),
+        Kit.SettingRow("Delete all sessions", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
+        {
+            if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Project files are not touched.", "Delete all", "Cancel")) return;
+            foreach (var session in Workspace.Core.Sessions.List()) Workspace.Core.Sessions.Delete(session.Id);
+            Window.Toast("Sessions deleted", "History is empty.", ToastKind.Success);
+        }, "danger", Icons.Trash)));
+
+    private Control Updates()
+    {
+        if (!Workspace.Core.Updates.ReleaseUpdatesEnabled)
+            return Kit.Column(8, Kit.SectionHeader("Updates"),
+                Kit.Text($"This build uses T-Rex {TrexInfo.Version}. Release updates are disabled. Use a verified T-Rex package to upgrade.", "body"));
+
+        var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.Version}.", "body");
+        var progress = new ProgressBar { IsVisible = false, Minimum = 0, Maximum = 1, Height = 6 };
+        var install = Kit.Button("Download and install", async () =>
+        {
+            if (_update is null) return;
+            try
+            {
+                progress.IsVisible = true;
+                var downloaded = await Workspace.Core.Updates.DownloadAsync(_update, new Progress<double>(value => progress.Value = value), CancellationToken.None);
+                var how = downloaded.SignatureVerified ? "Its signature and checksum were verified." : "Its checksum was verified (this release is not signed).";
+                if (!await Window.ConfirmAsync($"Install T-Rex {downloaded.Version}?", $"{how} T-Rex closes, updates only its own files, and starts again. Your settings and sessions are kept.", "Install now", "Later")) return;
+                if (!Workspace.Core.Updates.StartInstaller(downloaded)) { await Window.Dialogs.MessageAsync("Update not started", "The installer that came with T-Rex is missing. Download the new version from the releases page instead."); return; }
+                (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or InvalidOperationException)
+            {
+                await Window.Dialogs.MessageAsync("Update failed", ex.Message + "\nNothing was changed.");
+            }
+            finally { progress.IsVisible = false; }
+        }, "primary", Icons.Download);
+        install.IsVisible = _update?.Available == true;
+        return Kit.Column(10,
+            Kit.SectionHeader("Updates", "Updates come from T-Rex's GitHub releases and are checked before anything runs."),
+            status,
+            _update?.Available == true && _update.Notes.Length > 0 ? new Expander { Header = "What's new", Content = Kit.Selectable(_update.Notes, "small"), HorizontalAlignment = HorizontalAlignment.Stretch } : null,
+            progress,
+            Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install),
+            Kit.SettingRow("Check for updates automatically", "Once a day, when T-Rex starts.", Toggle(S.CheckForUpdates, value => { S.CheckForUpdates = value; Save(); })),
+            Kit.Text(UpdateService.ReleasePublicKeyPem.Length > 0 ? "Releases must carry a valid signature from the T-Rex release key." : "This build verifies release checksums. Signature checking turns on when the project publishes a release signing key.", "caption"));
+    }
+
+    private Control Backup()
+    {
+        var includeProjects = new CheckBox { Content = "Include project list and project settings", IsChecked = true };
+        return Kit.Column(10,
+            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Move them to another computer or keep a copy."),
+            includeProjects,
+            Kit.Wrap(
+                Kit.Button("Export settings...", async () =>
+                {
+                    var file = await Window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Export T-Rex settings", SuggestedFileName = "trex-settings.json", DefaultExtension = "json" });
+                    if (file?.TryGetLocalPath() is not { } path) return;
+                    Workspace.Core.SettingsStore.ExportTo(path, includeProjects.IsChecked == true, Workspace.Core.Skills.Installed().Select(skill => skill.Id));
+                    Window.Toast("Settings exported", Path.GetFileName(path), ToastKind.Success);
+                }, "", Icons.Download),
+                Kit.Button("Import settings...", async () =>
+                {
+                    var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Import T-Rex settings", FileTypeFilter = [new FilePickerFileType("T-Rex settings") { Patterns = ["*.json"] }] });
+                    if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+                    try
+                    {
+                        var skills = Workspace.Core.SettingsStore.Import(path, includeProjects.IsChecked == true);
+                        Workspace.Core.ReloadSettings();
+                        App.ApplyBackground(Workspace.Settings.BackgroundStyle);
+                        App.ApplyTheme(Workspace.Settings.Theme);
+                        App.ApplyTextScale(Workspace.Settings.TextScale);
+                        var missing = skills.Except(Workspace.Core.Skills.Installed().Select(skill => skill.Id)).ToList();
+                        await Window.Dialogs.MessageAsync("Settings imported", "A backup of your previous settings was saved first." + (missing.Count > 0 ? $"\nThe export also lists skills you do not have yet: {string.Join(", ", missing)}. Install them from Skills." : ""));
+                        Show();
+                    }
+                    catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException) { await Window.Dialogs.MessageAsync("Import failed", ex.Message); }
+                }, "", Icons.External),
+                Kit.Button("Back up now", () =>
+                {
+                    var folder = Workspace.Core.SettingsStore.Backup("manual");
+                    Window.Toast(folder is null ? "Backup failed" : "Backup saved", folder is null ? "See Diagnostics." : Trex.Core.Runtime.Redactor.RedactPaths(folder), folder is null ? ToastKind.Error : ToastKind.Success);
+                }, "", Icons.Shield),
+                Kit.Button("Open backups folder", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.Backups); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.Backups); }, "subtle", Icons.Folder)));
+    }
+
+    private Control Advanced()
+    {
+        var safeMode = Workspace.Core.SafeMode;
+        var restart = Kit.Button(safeMode ? "Restart normally" : "Restart in safe mode",
+            () => RestartWithMode(!safeMode), "", Icons.Shield);
+        return Kit.Column(8,
+            Kit.SectionHeader("Advanced"),
+            Kit.SettingRow("T-Rex data folder", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.DataRoot), Kit.Button("Open", () => Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.DataRoot), "subtle", Icons.Folder)),
+            Kit.SettingRow("Logs", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.LogsRoot), Kit.Button("Open", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.LogsRoot); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.LogsRoot); }, "subtle", Icons.Folder)),
+            Kit.SettingRow("Safe mode", safeMode ? "Safe mode is active. Restart normally to use third-party skills again."
+                : "Start once with third-party skills off and only built-in adapters. Your preferences are kept.", restart),
+            Kit.SettingRow("Agent routing and limits", "Manage model selection, request timeouts and parallel work.",
+                Kit.Button("Open Agents", () => Window.Navigate("agents"), "subtle", Icons.External)));
+    }
+
+    private void RestartWithMode(bool safeMode)
+    {
+        if (Workspace.IsRunning || App.HasRunningRequests)
+        {
+            Window.Toast("Request in progress", "Finish or cancel running requests before restarting T-Rex.", ToastKind.Info);
+            return;
+        }
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
+        {
+            Program.SetRestartMode(safeMode);
+            lifetime.Shutdown();
+        }
+    }
+
+    private Control Diagnostics()
+    {
+        var report = Workspace.Core.DiagnosticsReport(Workspace.Scan);
+        var text = Kit.Selectable(report, "mono");
+        var repairOutput = Kit.Column(4);
+        return Kit.Column(10,
+            Kit.SectionHeader("Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
+            Kit.Wrap(
+                Kit.Button("Copy diagnostics", () => _ = Window.CopyAsync(report), "primary", Icons.Copy),
+                Kit.Button("Repair T-Rex", async () =>
+                {
+                    var actions = await Task.Run(() => Workspace.Core.Repair());
+                    repairOutput.Children.Clear();
+                    foreach (var action in actions)
+                        repairOutput.Children.Add(Kit.Row(8, Kit.Badge(action.Status, action.Status switch { "OK" => Tone.Success, "FIXED" => Tone.Info, "FAILED" => Tone.Danger, _ => Tone.Neutral }), Kit.Text($"{action.Area}: {action.Detail}", "small")));
+                    await Workspace.ScanAsync();
+                }, "", Icons.Refresh, "Fixes T-Rex's own files and settings. Never changes your agents."),
+                Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Search)),
+            repairOutput,
+            Kit.Panel(text));
+    }
+}

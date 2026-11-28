@@ -1,0 +1,414 @@
+namespace Trex.Core.Integrations;
+
+/// <summary>What kind of thing an upstream project is. It decides how T-Rex can honestly present and connect it.</summary>
+public enum IntegrationKind
+{
+    /// <summary>Instructions or plugins an agent loads (skills, rulesets).</summary>
+    AgentPlugin,
+    /// <summary>A command-line tool agents call.</summary>
+    CliTool,
+    /// <summary>A local server exposing an OpenAI-compatible endpoint that T-Rex can use as a model endpoint.</summary>
+    ModelGateway,
+    /// <summary>A desktop application the user runs next to T-Rex.</summary>
+    DesktopApp,
+    /// <summary>A web service the user hosts (usually with Docker) and reaches through its web interface or API.</summary>
+    SelfHostedService,
+}
+
+/// <summary>How T-Rex performs the installation. Nothing runs without an explicit click.</summary>
+public enum IntegrationInstall
+{
+    /// <summary>T-Rex runs a fixed command after the user confirms it, with progress, cancel and a log.</summary>
+    Command,
+    /// <summary>The project's own README or release page is the supported route. T-Rex opens it and tracks the result.</summary>
+    Guided,
+}
+
+/// <summary>One upstream project. Facts come from the GitHub repository API and README on the date in <see cref="CheckedOn"/>.</summary>
+public sealed record IntegrationEntry
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required string Repository { get; init; }
+    public required string Category { get; init; }
+    public required IntegrationKind Kind { get; init; }
+    public required string Description { get; init; }
+    public required string License { get; init; }
+    public IReadOnlyList<string> Dependencies { get; init; } = [];
+    public string Requirements { get; init; } = "";
+    public bool NeedsApiKey { get; init; }
+    public bool NeedsDocker { get; init; }
+    public string Interfaces { get; init; } = "";
+    /// <summary>Privacy and security points to read before installing.</summary>
+    public string Concerns { get; init; } = "";
+    /// <summary>Verified fact about identity or naming that the name alone does not show.</summary>
+    public string IdentityNote { get; init; } = "";
+    public IntegrationInstall Install { get; init; } = IntegrationInstall.Guided;
+    public string InstallUrl { get; init; } = "";
+    public string InstallFile { get; init; } = "";
+    public IReadOnlyList<string> InstallArguments { get; init; } = [];
+    public string UninstallFile { get; init; } = "";
+    public IReadOnlyList<string> UninstallArguments { get; init; } = [];
+    /// <summary>Command name that proves the project is installed, when it has one.</summary>
+    public string Executable { get; init; } = "";
+    /// <summary>Python module that proves a Python library is installed. T-Rex checks it with the python on this computer; nothing is assumed.</summary>
+    public string PythonModule { get; init; } = "";
+    /// <summary>PyPI package T-Rex installs into its own Python environment (runtimes\python-venv).</summary>
+    public string PipPackage { get; init; } = "";
+    /// <summary>npm packages T-Rex installs into its own tools folder (runtimes\tools\npm).</summary>
+    public IReadOnlyList<string> NpmPackages { get; init; } = [];
+    /// <summary>Folders of this repository (each holds a SKILL.md) that T-Rex downloads and registers as skills.</summary>
+    public IReadOnlyList<string> SkillFolders { get; init; } = [];
+    /// <summary>Git branch the skill folders are read from.</summary>
+    public string SkillRef { get; init; } = "main";
+    /// <summary>winget package id for a program T-Rex installs with the system package manager.</summary>
+    public string WingetId { get; init; } = "";
+    /// <summary>
+    /// Words that identify this project as an MCP server in a configuration (name, command, arguments or address). A non-empty list makes the entry
+    /// an MCP server: T-Rex links it into its own MCP list after installing, and counts it as present when T-Rex or any connected agent
+    /// (OpenCode, Claude Code, Antigravity, Codex, Gemini, Cursor, VS Code) already has it configured.
+    /// </summary>
+    public IReadOnlyList<string> McpMatch { get; init; } = [];
+    /// <summary>Arguments T-Rex gives the server's command when it links it.</summary>
+    public IReadOnlyList<string> McpArguments { get; init; } = [];
+    public bool IsMcpServer => McpMatch.Count > 0;
+    /// <summary>T-Rex installs and checks this entry itself, in its own folders.</summary>
+    public bool Managed => PipPackage.Length > 0 || NpmPackages.Count > 0 || SkillFolders.Count > 0 || WingetId.Length > 0;
+    /// <summary>T-Rex can prove by itself whether the project is present (a command, a Python module, registered skills or a configured MCP server).</summary>
+    public bool Probeable => Executable.Length > 0 || PythonModule.Length > 0 || SkillFolders.Count > 0 || McpMatch.Count > 0;
+    /// <summary>T-Rex can remove what it installed (managed packages, its skills) or run the entry's own uninstall command.</summary>
+    public bool CanUninstall => UninstallFile.Length > 0 || PipPackage.Length > 0 || NpmPackages.Count > 0 || SkillFolders.Count > 0;
+    /// <summary>The install step as shown to the user.</summary>
+    public string InstallCommandText =>
+        PipPackage.Length > 0 ? "pip install " + PipPackage + "  (into T-Rex's Python environment)"
+        : NpmPackages.Count > 0 ? "npm install " + string.Join(' ', NpmPackages) + "  (into T-Rex's tools folder)"
+        : WingetId.Length > 0 ? "winget install --id " + WingetId
+        : SkillFolders.Count > 0 ? "download " + SkillFolders.Count + " skill folder(s) from " + Repository + " and register them"
+        : InstallFile + " " + string.Join(' ', InstallArguments);
+    /// <summary>Teams (by id) this project genuinely helps, each with the reason shown to the user.</summary>
+    public IReadOnlyDictionary<string, string> TeamReasons { get; init; } = new Dictionary<string, string>();
+    public string Stars { get; init; } = "";
+    public string LastPush { get; init; } = "";
+    public string CheckedOn { get; init; } = "2026-11-24";
+    public string RepositoryUrl => "https://github.com/" + Repository;
+}
+
+/// <summary>The 15 requested projects, each resolved to its upstream repository and classified by what it really is.</summary>
+public static class IntegrationCatalog
+{
+    private static IReadOnlyDictionary<string, string> Teams(params (string Team, string Reason)[] items) => items.ToDictionary(item => item.Team, item => item.Reason);
+
+    public static IReadOnlyList<IntegrationEntry> All { get; } =
+    [
+        new()
+        {
+            Id = "freellmapi", Name = "FreeLLMAPI", Repository = "tashfeenahmed/freellmapi", Category = "Model gateway", Kind = IntegrationKind.ModelGateway,
+            Description = "One OpenAI-compatible local endpoint in front of many providers' free tiers, with automatic failover.",
+            License = "MIT", Dependencies = ["Node.js 20+ (or Docker)"], Requirements = "Runs on this computer (port 3001). You add each provider's own free API key in its dashboard. Afterwards add http://localhost:3001/v1 as a model endpoint in T-Rex.",
+            NeedsApiKey = true, Interfaces = "OpenAI-compatible /v1 API and a web dashboard",
+            Concerns = "Prompts are forwarded to whichever free provider answers, and free tiers can log or train on them. Pooling free-tier keys may break a provider's terms. Use it for non-sensitive work only.",
+            Stars = "56.8k", LastPush = "2026-11-22",
+            InstallUrl = "https://github.com/tashfeenahmed/freellmapi#readme",
+        },
+        new()
+        {
+            Id = "lemo-opuscar", Name = "Lemo Opuscar", Repository = "lemomo-ai/lemo-opuscar", Category = "Video", Kind = IntegrationKind.AgentPlugin,
+            Description = "A toolbox of film styles rendered in code for Claude Code: each style is a reusable prompt plus a sample film.",
+            License = "Custom (GitHub reports no standard license; read the LICENSE and LICENSES folders first)", Dependencies = ["Node.js", "Claude Code"],
+            Requirements = "Claude Code plugin. Frames are rendered by code, so no video-generation model or key is needed.",
+            Interfaces = "Claude Code plugin and prompts", Concerns = "Non-standard license terms: check them before using films commercially.",
+            IdentityNote = "Resolved from the name 'Lemo Opuscar' to the repository lemomo-ai/lemo-opuscar.",
+            Stars = "20.0k", LastPush = "2026-11-20", InstallUrl = "https://github.com/lemomo-ai/lemo-opuscar#readme",
+            TeamReasons = Teams(("advertising-marketing", "Reusable film styles drawn in code, with no paid video model needed.")),
+        },
+        new()
+        {
+            Id = "ponytail", Name = "Ponytail", Repository = "DietrichGebert/ponytail", Category = "Coding quality", Kind = IntegrationKind.AgentPlugin,
+            Description = "A ruleset and plugin that pushes coding agents toward smaller, simpler code (reuse first, then the standard library, then a dependency).",
+            License = "MIT", Dependencies = ["Node.js (lifecycle hooks)"], Requirements = "Works with Claude Code, Codex, Copilot CLI, OpenCode, Gemini CLI and rule-file editors.",
+            Interfaces = "Agent plugin, hooks and rules files",
+            Concerns = "It runs Node hooks when an agent starts and injects instructions into every run. Read the hooks before enabling it. Its '80-94% less code' figure is the author's own benchmark and is disputed in the repository's issues.",
+            IdentityNote = "Several unrelated repositories share the name; this is DietrichGebert/ponytail.",
+            Stars = "197k", LastPush = "2026-11-22", InstallUrl = "https://github.com/DietrichGebert/ponytail#readme",
+            TeamReasons = Teams(("software-builder", "Keeps agent-written code small and reuses existing code before adding dependencies.")),
+        },
+        new()
+        {
+            Id = "agent-reach", Name = "Agent Reach", Repository = "Panniantong/Agent-Reach", Category = "Research", Kind = IntegrationKind.CliTool,
+            Description = "A command-line tool that lets agents read and search public sites such as Twitter/X, Reddit, YouTube and GitHub. Installs only the channels you pick.",
+            License = "MIT", Dependencies = ["Python 3.10+", "pip", "per-channel tools (gh, xreach, Jina Reader)"],
+            Requirements = "Some channels need your own browser cookies or accounts. After installing, run 'agent-reach install --env=auto' yourself to choose channels.",
+            Interfaces = "CLI (agent-reach) and an agent skill",
+            Concerns = "Cookie-based channels use your logged-in sessions. Use throwaway accounts where possible. Platform terms may restrict automated reading.",
+            Install = IntegrationInstall.Command, PipPackage = "agent-reach", Executable = "agent-reach",
+            InstallUrl = "https://github.com/Panniantong/Agent-Reach#readme", Stars = "114k", LastPush = "2026-11-22",
+            TeamReasons = Teams(("research-lab", "Lets research agents read social and video sources that plain web fetch cannot."),
+                ("marketing-growth", "Reads competitor posts and community threads for market research.")),
+        },
+        new()
+        {
+            Id = "openmontage", Name = "OpenMontage", Repository = "OpenMontageInc/OpenMontage", Category = "Video", Kind = IntegrationKind.AgentPlugin,
+            Description = "Agentic video production: 12 pipelines and 100+ agent skills that turn the coding agent you already run into the director.",
+            License = "AGPL-3.0", Dependencies = ["Python 3.10+", "Node.js 18+", "FFmpeg", "an AI coding agent"],
+            Requirements = "Clone the repository and run its setup. It can render without paid keys; stock and generation services are optional.",
+            Interfaces = "Agent skills, local Backlot dashboard", Concerns = "AGPL-3.0: network use of modified code carries source obligations. Large dependency download.",
+            IdentityNote = "The original calesthio/OpenMontage now redirects to OpenMontageInc/OpenMontage; many forks exist.",
+            Stars = "82.5k", LastPush = "2026-11-16", InstallUrl = "https://github.com/OpenMontageInc/OpenMontage#readme",
+            TeamReasons = Teams(("advertising-marketing", "A full storyboard-to-render pipeline the video team's agents can direct.")),
+        },
+        new()
+        {
+            Id = "open-higgsfield", Name = "Open Higgsfield", Repository = "Anil-matcha/Open-Generative-AI", Category = "Images & video", Kind = IntegrationKind.SelfHostedService,
+            Description = "A self-hosted studio with one prompt bar for many image and video models (an open alternative to Higgsfield).",
+            License = "MIT", Dependencies = ["Node.js"], Requirements = "Runs locally as a web app. Generation uses model APIs, so provider keys are required.",
+            NeedsApiKey = true, Interfaces = "Web interface",
+            Concerns = "Prompts and images go to the model APIs you connect. Forks of this project exist with different code; install only from the repository above.",
+            IdentityNote = "The repository was Anil-matcha/Open-Higgsfield-AI and is now Anil-matcha/Open-Generative-AI. Similar names (Autom8AI, avabbbb and others) are forks, some tied to the paid Muapi.ai service.",
+            Stars = "35.8k", LastPush = "2026-11-21", InstallUrl = "https://github.com/Anil-matcha/Open-Generative-AI#readme",
+            TeamReasons = Teams(("graphic-design-photo", "One interface over many image models, outside the agents' own tools."), ("advertising-marketing", "Short generated clips to combine with scripted video.")),
+        },
+        new()
+        {
+            Id = "voicestudio", Name = "VoiceStudio", Repository = "debpalash/VoiceStudio", Category = "Audio", Kind = IntegrationKind.DesktopApp,
+            Description = "A local-first voice app: voice cloning and design, video dubbing, dictation, transcription and audiobooks.",
+            License = "AGPL-3.0", Dependencies = ["Prebuilt app for Windows, macOS and Linux", "local speech models (large downloads)"],
+            Requirements = "Runs on this computer. Model downloads are large; the size is not stated in the repository listing, so check before installing.",
+            Interfaces = "Desktop app", Concerns = "Voice cloning can imitate real people. Use only voices you have permission to clone. The project is labelled beta.",
+            IdentityNote = "Other projects share the name VoiceStudio (a PyPI toolkit, a Gitee project); this is debpalash/VoiceStudio.",
+            Stars = "117k", LastPush = "2026-11-23", InstallUrl = "https://github.com/debpalash/VoiceStudio/releases",
+            TeamReasons = Teams(("advertising-marketing", "Local voice-over and dubbing for videos without sending audio to a cloud service."),
+                ("local-private", "Speech work that stays on this computer.")),
+        },
+        new()
+        {
+            Id = "openseo", Name = "OpenSEO", Repository = "every-app/open-seo", Category = "Marketing", Kind = IntegrationKind.SelfHostedService,
+            Description = "An open alternative to Semrush and Ahrefs: keyword research, rank tracking, backlinks and site audits, with an MCP server and agent skills.",
+            License = "MIT", Dependencies = ["Docker (self-hosting)", "DataForSEO account"], Requirements = "Self-host with Docker and add a DataForSEO API key. You pay DataForSEO for usage, not a subscription.",
+            NeedsApiKey = true, NeedsDocker = true, Interfaces = "Web interface, MCP server, agent skills",
+            Concerns = "Your keyword and domain lists go to DataForSEO. A managed version at openseo.so exists; it is a separate hosted service.",
+            Stars = "28.6k", LastPush = "2026-11-20", InstallUrl = "https://github.com/every-app/open-seo#readme",
+            TeamReasons = Teams(("marketing-growth", "Real keyword, ranking and audit data for marketing agents instead of guesses.")),
+        },
+        new()
+        {
+            Id = "appflowy", Name = "AppFlowy", Repository = "AppFlowy-IO/AppFlowy", Category = "Workspace", Kind = IntegrationKind.DesktopApp,
+            Description = "An open workspace for notes, wikis and projects (a Notion alternative) with optional AI.",
+            License = "AGPL-3.0 (client)", Dependencies = ["Desktop client download"], Requirements = "The desktop client runs locally. Team sync uses AppFlowy Cloud.",
+            Interfaces = "Desktop app", Concerns = "The current self-hosted server is distributed under a separate commercial, per-server license; the open AGPL server repository is archived. Unofficial images that remove its limits are a licensing risk.",
+            Stars = "79.4k", LastPush = "2026-11-15", InstallUrl = "https://github.com/AppFlowy-IO/AppFlowy#readme",
+            TeamReasons = Teams(("document-office", "A local workspace for notes and documents that agents can help draft.")),
+        },
+        new()
+        {
+            Id = "openwhispr", Name = "OpenWhispr", Repository = "OpenWhispr/openwhispr", Category = "Dictation", Kind = IntegrationKind.DesktopApp,
+            Description = "Voice-to-text dictation with local models (Nvidia Parakeet, Whisper) or your own cloud keys.",
+            License = "MIT (desktop client; its cloud service is separate)", Dependencies = ["Desktop app", "local speech model download"],
+            Requirements = "Microphone access. Cloud mode needs your own API key.", Interfaces = "Desktop app",
+            Concerns = "Records your microphone. In cloud mode, audio goes to the provider you choose. Local mode keeps it on this computer.",
+            IdentityNote = "Similar names (open-wispr, OpenWhisper) are different projects; this is OpenWhispr/openwhispr.",
+            Stars = "12.0k", LastPush = "2026-11-23", InstallUrl = "https://github.com/OpenWhispr/openwhispr/releases",
+            TeamReasons = Teams(("document-office", "Dictate drafts and notes instead of typing them."), ("local-private", "Local speech-to-text that never leaves this computer.")),
+        },
+        new()
+        {
+            Id = "openproject", Name = "OpenProject", Repository = "opf/openproject", Category = "Project management", Kind = IntegrationKind.SelfHostedService,
+            Description = "Open source project management: work packages, Gantt charts, boards and time tracking, with a REST API.",
+            License = "GPL-3.0", Dependencies = ["Docker (recommended)", "PostgreSQL"], Requirements = "Self-host with Docker, or use a hosted plan. Agents reach it through its API v3 with an API key.",
+            NeedsDocker = true, NeedsApiKey = true, Interfaces = "Web interface, REST API v3",
+            Concerns = "Community MCP servers for OpenProject exist but are third-party and were not reviewed. Give an agent a limited-role API key.",
+            Stars = "17.6k", LastPush = "2026-11-23", InstallUrl = "https://www.openproject.org/docs/installation-and-operations/",
+            TeamReasons = Teams(("architecture-bim", "Schedules and tracks multi-trade engineering and construction work packages."), ("devops-release", "Tracks release work and dependencies.")),
+        },
+        new()
+        {
+            Id = "cal-diy", Name = "Cal.diy", Repository = "calcom/cal.diy", Category = "Scheduling", Kind = IntegrationKind.SelfHostedService,
+            Description = "The MIT community edition of Cal.com: self-hosted booking pages and calendar scheduling.",
+            License = "MIT", Dependencies = ["Node.js", "PostgreSQL", "Docker image available"], Requirements = "Self-hosted web app with a database. Calendar connections need your own OAuth credentials.",
+            NeedsDocker = true, Interfaces = "Web interface, API v2",
+            Concerns = "The README recommends it for personal, non-production use only. Cal.com itself is now closed source and contributions here do not reach it.",
+            IdentityNote = "Cal.diy is the community edition of Cal.com, not Cal.com itself.",
+            Stars = "50.3k", LastPush = "2026-11-13", InstallUrl = "https://github.com/calcom/cal.diy#readme",
+        },
+        new()
+        {
+            Id = "chatwoot", Name = "Chatwoot", Repository = "chatwoot/chatwoot", Category = "Customer support", Kind = IntegrationKind.SelfHostedService,
+            Description = "Open source live chat, email and omni-channel support desk (an alternative to Intercom and Zendesk).",
+            License = "MIT core with a separate enterprise folder (GitHub reports 'Other')", Dependencies = ["Docker Compose", "PostgreSQL", "Redis"],
+            Requirements = "Self-host with Docker Compose. Agents use its API with an access token.", NeedsDocker = true, NeedsApiKey = true,
+            Interfaces = "Web interface, REST API; community MCP servers (third-party, not reviewed)",
+            Concerns = "Holds customer conversations and personal data. Self-hosting makes you responsible for securing and backing it up.",
+            Stars = "40.4k", LastPush = "2026-11-23", InstallUrl = "https://www.chatwoot.com/docs/self-hosted",
+            TeamReasons = Teams(("marketing-growth", "Customer conversations show what the market asks for; agents can draft replies for review.")),
+        },
+        new()
+        {
+            Id = "cap", Name = "Cap", Repository = "CapSoftware/Cap", Category = "Screen recording", Kind = IntegrationKind.DesktopApp,
+            Description = "An open source Loom alternative for beautiful, shareable screen recordings.",
+            License = "AGPL-3.0, with MIT for the cap-camera and scap crates", Dependencies = ["Desktop app download"],
+            Requirements = "Records locally. Sharing uses Cap Cloud or your own storage.", Interfaces = "Desktop app, web sharing",
+            Concerns = "Records screen and microphone. Cloud sharing uploads recordings to Cap Cloud or the storage you configure.",
+            IdentityNote = "Many forks and unrelated 'Cap' repositories exist; this is CapSoftware/Cap.",
+            Stars = "25.4k", LastPush = "2026-11-23", InstallUrl = "https://github.com/CapSoftware/Cap/releases",
+            TeamReasons = Teams(("advertising-marketing", "Quick screen-recorded demos and walkthroughs to feed into video work.")),
+        },
+        new()
+        {
+            Id = "floorplan", Name = "Floorplan", Repository = "haydenschmitty/floorplan", Category = "Codebase understanding", Kind = IntegrationKind.AgentPlugin,
+            Description = "An interactive, plain-English map of your codebase, drawn by Claude or Codex.",
+            License = "MIT", Dependencies = ["Claude Code or Codex"], Requirements = "Runs through the coding agent you already use.", Interfaces = "Agent skill and a generated interactive map",
+            Concerns = "It reads your whole codebase through the agent; the same privacy rules as the agent apply.",
+            IdentityNote = "'Floorplan' is ambiguous. This is the most-starred match and fits a software team. It is not a CAD or building floor-plan tool; the building-plan projects found (for example kobinkempe/floorplan-agent-skill, 1 star, no license) were too small to recommend.",
+            Stars = "6.3k", LastPush = "2026-11-16", InstallUrl = "https://github.com/haydenschmitty/floorplan#readme",
+            TeamReasons = Teams(("software-builder", "Gives agents and reviewers a shared map of how the app fits together.")),
+        },
+        // ------------------------------------------------------------------ creative production (checked on GitHub 2026-11-24)
+        new()
+        {
+            Id = "moviepy", Name = "MoviePy", Repository = "Zulko/moviepy", Category = "Video", Kind = IntegrationKind.CliTool,
+            Description = "Python library for programmatic video editing: cuts, compositing, titles, audio and export through FFmpeg.",
+            License = "MIT", Dependencies = ["Python 3.9+", "FFmpeg"], Requirements = "Pure Python on top of FFmpeg. No GPU or account needed.",
+            Interfaces = "Python API", Concerns = "Runs Python code agents write; keep it inside the project folder.",
+            Install = IntegrationInstall.Command, PipPackage = "moviepy", PythonModule = "moviepy",
+            Stars = "15.2k", LastPush = "2026-08-26",
+            InstallUrl = "https://github.com/Zulko/moviepy#readme",
+            TeamReasons = Teams(("video-cinematography", "Scriptable cuts, overlays and titles when an editing job needs code."), ("advertising-marketing", "Quick short-form variants from existing clips.")),
+        },
+        new()
+        {
+            Id = "editly", Name = "Editly", Repository = "mifi/editly", Category = "Video", Kind = IntegrationKind.CliTool,
+            Description = "Declarative command-line video editing: describe clips, images, titles, transitions and audio in JSON and render.",
+            License = "MIT", Dependencies = ["Node.js", "FFmpeg"], Requirements = "Needs Node.js and FFmpeg on PATH. Rendering uses OpenGL, so a headless session without a GPU context can fail.",
+            Interfaces = "CLI (editly) and Node API", Concerns = "The last repository push was in May 2025; check that it still builds with your Node version.",
+            Install = IntegrationInstall.Command, NpmPackages = ["editly"], Executable = "editly",
+            Stars = "5.6k", LastPush = "2025-05-12",
+            InstallUrl = "https://github.com/mifi/editly#readme",
+            TeamReasons = Teams(("video-cinematography", "A plain JSON edit description an agent can write, review and re-render.")),
+        },
+        new()
+        {
+            Id = "remotion", Name = "Remotion", Repository = "remotion-dev/remotion", Category = "Video", Kind = IntegrationKind.CliTool,
+            Description = "Make videos programmatically with React: animated titles, data-driven scenes and motion graphics rendered to MP4.",
+            License = "Remotion License (source-available)", Dependencies = ["Node.js 18+", "FFmpeg is bundled", "Chromium downloaded on first render"],
+            Requirements = "Create a project with npx create-video. A first render downloads a headless browser.",
+            Interfaces = "CLI (npx remotion) and React API",
+            Install = IntegrationInstall.Command, NpmPackages = ["@remotion/cli", "remotion", "react", "react-dom"], Executable = "remotion",
+            Concerns = "Not an OSI open-source license: free for individuals and small teams, a company license is required for larger companies. Read the license before commercial use.",
+            IdentityNote = "GitHub reports the license as NOASSERTION because it is Remotion's own license text.",
+            Stars = "75.2k", LastPush = "2026-11-23", InstallUrl = "https://github.com/remotion-dev/remotion#readme",
+            TeamReasons = Teams(("video-cinematography", "The most used programmatic motion-graphics framework."), ("advertising-marketing", "Template-driven ad variants.")),
+        },
+        new()
+        {
+            Id = "remotion-skills", Name = "Remotion agent skills", Repository = "remotion-dev/skills", Category = "Video", Kind = IntegrationKind.AgentPlugin,
+            Description = "Official skills that teach coding agents how to build Remotion videos correctly.",
+            License = "No license file in the repository", Dependencies = ["Remotion project", "an AI coding agent"],
+            Requirements = "Install the skills into the agent you use, following the repository README.",
+            Interfaces = "Agent skills", Concerns = "The repository declares no license. Read its README before copying the skills into a shared project.",
+            Install = IntegrationInstall.Command, SkillRef = "main",
+            SkillFolders = ["skills/remotion-best-practices", "skills/remotion-render", "skills/remotion-create"],
+            Stars = "7.9k", LastPush = "2026-11-23", InstallUrl = "https://github.com/remotion-dev/skills#readme",
+            TeamReasons = Teams(("video-cinematography", "Gives agents the Remotion rules instead of guesses.")),
+        },
+        new()
+        {
+            Id = "kinocut", Name = "Kinocut", Repository = "KyaniteLabs/kinocut", Category = "Video", Kind = IntegrationKind.CliTool,
+            Description = "A guardrailed video-editing MCP server for AI agents, built on FFmpeg.",
+            License = "Apache-2.0", Dependencies = ["FFmpeg", "an MCP-capable agent"], Requirements = "Follow the repository README to register the server with your agent.",
+            Interfaces = "MCP server and the kino command", Concerns = "A young project (about 280 stars). Test it on copies of your footage. It needs Python 3.11 or newer.",
+            Install = IntegrationInstall.Command, PipPackage = "kinocut", Executable = "kino",
+            Stars = "279", LastPush = "2026-11-24", InstallUrl = "https://github.com/KyaniteLabs/kinocut#readme",
+            TeamReasons = Teams(("video-cinematography", "Lets agents trim, join and convert clips through checked MCP tools.")),
+        },
+        new()
+        {
+            Id = "piper-tts", Name = "Piper", Repository = "OHF-Voice/piper1-gpl", Category = "Audio", Kind = IntegrationKind.CliTool,
+            Description = "Fast local neural text-to-speech with many voices, including Arabic. Runs on the CPU with no account.",
+            License = "GPL-3.0", Dependencies = ["Python 3.9+", "a voice model (about 60 MB each)"],
+            Requirements = "After installing, download a voice such as ar_JO-kareem-medium from the rhasspy/piper-voices repository on Hugging Face.",
+            Interfaces = "CLI and Python (python -m piper)", Concerns = "Each voice has its own license and training-data terms; check the voice card before commercial use. Arabic text sounds best with diacritics.",
+            IdentityNote = "The original rhasspy/piper repository is archived. This is the maintained continuation.",
+            Install = IntegrationInstall.Command, PipPackage = "piper-tts", PythonModule = "piper",
+            Stars = "6.4k", LastPush = "2026-11-23",
+            InstallUrl = "https://github.com/OHF-Voice/piper1-gpl#readme",
+            TeamReasons = Teams(("voice-sound", "Local Arabic and English voice-over with no cloud service."), ("advertising-marketing", "Draft narration to time a script.")),
+        },
+        new()
+        {
+            Id = "espeak-ng", Name = "eSpeak NG", Repository = "espeak-ng/espeak-ng", Category = "Audio", Kind = IntegrationKind.CliTool,
+            Description = "Compact speech synthesizer for over 100 languages including Arabic. Robotic, but instant and tiny. Also the phonemizer behind Piper.",
+            License = "GPL-3.0", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (espeak-ng)",
+            Concerns = "Voice quality is not suitable for a polished advertisement; use it for timing and fallback.",
+            Install = IntegrationInstall.Command, WingetId = "eSpeak-NG.eSpeak-NG", Executable = "espeak-ng",
+            Stars = "7.1k", LastPush = "2026-11-19",
+            InstallUrl = "https://github.com/espeak-ng/espeak-ng#readme",
+            TeamReasons = Teams(("voice-sound", "Offline fallback voice and timing checks.")),
+        },
+        new()
+        {
+            Id = "kokoro", Name = "Kokoro", Repository = "hexgrad/kokoro", Category = "Audio", Kind = IntegrationKind.CliTool,
+            Description = "Small, high-quality open text-to-speech model (82M parameters) with natural English voices.",
+            License = "Apache-2.0", Dependencies = ["Python 3.10+", "PyTorch (large download)", "espeak-ng"], Requirements = "Runs on CPU or GPU. The PyTorch dependency is several gigabytes.",
+            Interfaces = "Python API", Concerns = "Arabic is not among its documented languages; use Piper for Arabic. The last repository push was in August 2025.",
+            Install = IntegrationInstall.Guided, InstallUrl = "https://github.com/hexgrad/kokoro#readme", PythonModule = "kokoro",
+            Stars = "10.3k", LastPush = "2025-08-06",
+            TeamReasons = Teams(("voice-sound", "Natural English narration.")),
+        },
+        new()
+        {
+            Id = "comfyui", Name = "ComfyUI", Repository = "Comfy-Org/ComfyUI", Category = "Images", Kind = IntegrationKind.SelfHostedService,
+            Description = "Node-based local engine for image generation and editing: Stable Diffusion, Flux, inpainting, upscaling and reference workflows, scriptable by API.",
+            License = "GPL-3.0", Dependencies = ["Python or the portable build", "NVIDIA GPU recommended", "model files (2 GB and up each)"],
+            Requirements = "Download the Windows portable build from the releases page. Check free disk space first: models are large.",
+            Interfaces = "Web interface and HTTP API", Concerns = "Models have their own licenses. Custom nodes run arbitrary Python; install only trusted ones.",
+            IdentityNote = "The original comfyanonymous/ComfyUI now lives at Comfy-Org/ComfyUI.",
+            Stars = "148.3k", LastPush = "2026-11-23", InstallUrl = "https://github.com/Comfy-Org/ComfyUI/releases",
+            TeamReasons = Teams(("graphic-design-photo", "Local image generation and editing with no per-image cost."), ("creative-director", "Mood boards and storyboard frames.")),
+        },
+        new()
+        {
+            Id = "comfyui-mcp-server", Name = "ComfyUI MCP server", Repository = "joenorton/comfyui-mcp-server", Category = "Images", Kind = IntegrationKind.CliTool,
+            Description = "A lightweight MCP server that lets agents generate and refine images, audio and video on your local ComfyUI.",
+            License = "Apache-2.0", Dependencies = ["A running ComfyUI", "Python 3.10+"], Requirements = "Start ComfyUI first, then follow the README to register the server with your agent.",
+            Interfaces = "MCP server", Concerns = "Agents can queue GPU work. Keep an eye on disk and GPU use.",
+            Stars = "412", LastPush = "2026-02-17", InstallUrl = "https://github.com/joenorton/comfyui-mcp-server#readme",
+            TeamReasons = Teams(("graphic-design-photo", "Lets an agent drive ComfyUI workflows directly.")),
+        },
+        new()
+        {
+            Id = "imagemagick", Name = "ImageMagick", Repository = "ImageMagick/ImageMagick", Category = "Images", Kind = IntegrationKind.CliTool,
+            Description = "The standard command-line image toolkit: resize, convert, composite, annotate, montage and batch edits for storyboards and campaign graphics.",
+            License = "ImageMagick License (Apache-style)", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (magick)",
+            Concerns = "Run it only on files you trust; image parsers have a history of security fixes, so keep it updated.",
+            IdentityNote = "GitHub reports the license as NOASSERTION because the project uses its own license text.",
+            Install = IntegrationInstall.Command, WingetId = "ImageMagick.ImageMagick", Executable = "magick",
+            Stars = "17.9k", LastPush = "2026-11-24",
+            InstallUrl = "https://github.com/ImageMagick/ImageMagick#readme",
+            TeamReasons = Teams(("graphic-design-photo", "Batch resize, compose and annotate frames."), ("video-cinematography", "Prepare image sequences and title plates.")),
+        },
+        new()
+        {
+            Id = "blender-mcp", Name = "Blender MCP", Repository = "ahujasid/mcp-for-blender", Category = "3D", Kind = IntegrationKind.CliTool,
+            Description = "Connects agents to a running Blender through MCP: create and edit objects, materials, lights and cameras, and render.",
+            License = "MIT", Dependencies = ["Blender 3.6+", "Python 3.10+"],
+            Requirements = "T-Rex installs the MCP server (the blender-mcp package) into its own Python environment and links it in its MCP list. The Blender add-on is the one manual step: install addon.py in Blender (Edit > Preferences > Add-ons) and press Connect in Blender's side panel.",
+            Interfaces = "MCP server and Blender add-on", Concerns = "It can execute Python inside Blender. Use it only with scenes and agents you trust. Its optional Hyper3D and Sketchfab features use external services with their own limits.",
+            IdentityNote = "Formerly ahujasid/blender-mcp.",
+            Install = IntegrationInstall.Command, PipPackage = "blender-mcp", Executable = "blender-mcp", McpMatch = ["blender-mcp", "blender_mcp", "mcp-for-blender"],
+            Stars = "35.5k", LastPush = "2026-11-18", InstallUrl = "https://github.com/ahujasid/mcp-for-blender#readme",
+            TeamReasons = Teams(("modeling-animation", "Live scene control; use it when the brief truly needs 3D.")),
+        },
+        new()
+        {
+            Id = "cc-blender-skill", Name = "Blender agent skill", Repository = "RobLe3/cc-blender-skill", Category = "3D", Kind = IntegrationKind.AgentPlugin,
+            Description = "A Claude Code skill for scripted Blender work: modeling, materials, rendering and export.",
+            License = "MIT", Dependencies = ["Blender", "an AI coding agent"], Requirements = "Copy the skill into your agent following the README.",
+            Interfaces = "Agent skill", Concerns = "A small project (about 180 stars). Review the skill text before use.",
+            Install = IntegrationInstall.Command, SkillRef = "main",
+            SkillFolders = ["plugin/skills/blender-pro-workflow", "plugin/skills/blender-modeling", "plugin/skills/blender-materials", "plugin/skills/blender-lighting", "plugin/skills/blender-cameras", "plugin/skills/blender-export"],
+            Stars = "183", LastPush = "2026-10-12", InstallUrl = "https://github.com/RobLe3/cc-blender-skill#readme",
+            TeamReasons = Teams(("modeling-animation", "Scripting guidance for Blender when 3D is requested.")),
+        },
+    ];
+
+    public static IntegrationEntry? Get(string id) => All.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+}

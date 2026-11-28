@@ -1,0 +1,1290 @@
+using Trex.Core.Attachments;
+using Trex.Core.Agents;
+using Trex.Core.Orchestration;
+using Trex.Core.Projects;
+using Trex.Core.Sessions;
+using Trex.Core.Settings;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// Home answers four questions at a glance: which project, which agents,
+/// what is happening now, and what to type next.
+/// </summary>
+public sealed partial class HomePage(MainWindow window) : AppPage(window)
+{
+    private readonly TextBox _composer = new()
+    {
+        AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, MaxHeight = 220,
+        PlaceholderText = "Message T-Rex...",
+    };
+    // Chat-first layout: the conversation fills the page; the composer sits at the bottom.
+    private readonly ContentControl _welcome = new();
+    private readonly WrapPanel _agentRoster = new() { Margin = new Thickness(16, 4, 16, 6) };
+    private string _rosterSignature = "";
+    private readonly ContentControl _userBubble = new();
+    private readonly StackPanel _thread = new() { Spacing = 16 };
+    private readonly StackPanel _tips = new();
+    private readonly Button _skillsButton = new();
+    private readonly Button _fullAccess = new() { Content = "● Full Access on", IsVisible = false };
+    private ConnectionUi? _connectionUi;
+    private ConnectionUi ConnectionUi => _connectionUi ??= new ConnectionUi(Window);
+    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly TextBlock _connection = Kit.Text("", "caption");
+    private readonly Avalonia.Threading.DispatcherTimer _connectionClock = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly ContentControl _question = new();
+    private readonly StackPanel _approvalCards = Kit.Column(8);
+    private readonly Border _trustBanner = new() { IsVisible = false, Margin = new Thickness(Kit.Space3, Kit.Space2, Kit.Space3, Kit.Space1), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+    private string _approvalCardKey = "";
+    private readonly ContentControl _live = new();
+    private readonly ContentControl _steerPrompt = new();
+    private readonly StackPanel _steerStream = new() { Spacing = 10 };
+    private string _steerText = "", _steerKey = "";
+    private LivePlanBar? _planBar;
+    private readonly ContentControl _result = new();
+    private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal };
+    private readonly Avalonia.Threading.DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    public override string Id => "home";
+    public override string Title => "Home";
+    public override string Icon => Icons.Home;
+
+    protected override Control Build()
+    {
+        AutomationProperties.SetName(_composer, "Request");
+        _composer.Classes.Add("bare");
+        _composer.MinHeight = 44;
+        _composer.Text = Workspace.State.DraftRequest;
+        _composer.TextChanged += (_, _) =>
+        {
+            Workspace.SaveDraft(_composer.Text ?? "");
+            // Editing the message withdraws a pending Steer confirmation.
+            if (_steerText.Length > 0 && (_composer.Text ?? "").Trim() != _steerText) HideSteerPrompt();
+        };
+        Workspace.SteerTurns.CollectionChanged += (_, _) => RefreshSteerStream();
+        // Like a chat app: Enter sends, Shift+Enter starts a new line.
+        _composer.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (_slash.IsVisible && _slash.Current is { } slashChoice)
+            {
+                if (e.Key is Key.Down or Key.Up) { e.Handled = true; _slash.Move(e.Key == Key.Down ? 1 : -1); return; }
+                if (e.Key is Key.Tab or Key.Enter) { e.Handled = true; _ = PickSlashAsync(slashChoice); return; }
+                if (e.Key == Key.Escape) { e.Handled = true; _slash.Close(); return; }
+            }
+            if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; _ = SendAsync(); return; }
+            if (e.Key == Key.V && e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) _ = PasteAttachmentsAsync();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // Nothing is matched against the text while it is typed: skills and tools follow the submitted request, not substrings.
+        var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, BuildComposerFooter()) };
+        BuildSlashAndContext();
+        composer.Classes.Add("composer");
+        DragDrop.SetAllowDrop(composer, true);
+        composer.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) && !Workspace.IsRunning ? DragDropEffects.Copy : DragDropEffects.None);
+        composer.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (Workspace.IsRunning) return;
+            AddAttachments(e.DataTransfer.TryGetFiles()?.Select(item => item.TryGetLocalPath()).OfType<string>() ?? []);
+        });
+        Workspace.PendingAttachments.CollectionChanged += (_, _) => { RefreshChips(); RefreshChipsSoon(); };
+        RefreshChips();
+
+        Workspace.SessionChanged += Refresh;
+        Workspace.SessionChanged += RefreshUsageStrip;
+        Workspace.SessionChanged += () => PerfDiagnostics.Mark("ev.session");
+        _connectionClock.Tick += (_, _) => RefreshConnectionStatus();
+        composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
+        composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
+        Workspace.ProjectChanged += () => { _composer.Text = Workspace.State.DraftRequest; _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); Refresh(); };
+        Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
+        Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
+        _clock.Tick += (_, _) => RefreshLive();
+        Workspace.RuntimeChanged += RefreshLiveSoon;
+        Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); };
+        Workspace.SettingsChanged += () => _fullAccess.IsVisible = Workspace.FullAccessActive;
+        Workspace.AgentChanged += _ => { PerfDiagnostics.Mark("ev.agent"); RefreshAgentRoster(); };
+        Workspace.Tasks.CollectionChanged += (_, _) => RefreshLiveSoon();
+        Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); };
+        Workspace.ChatAgentsChanged += RefreshAgentRosterSoon;
+        Workspace.ConnectionsChanged += () => { RefreshWelcome(); RefreshTipsSoon(); };
+        Workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshTipsSoon();
+        Workspace.ModeChanged += () => { SyncPickers(); RefreshPlaceholder(); RefreshChipsSoon(); };
+        // The conversation is the page: one reading column, no boxes around the chat.
+        var conversation = Kit.Column(22, _welcome, _thread, _userBubble, _live, _steerStream, _approvalCards, _question, _result);
+        var scroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new Border { Padding = new Thickness(Kit.Space5, Kit.Space4, Kit.Space5, Kit.Space4), MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Stretch, Child = conversation },
+        };
+        _conversationScroll = scroll;
+        _conversationFollow = new FollowScrollView(scroll, animateAppends: true) { Name = "ConversationFollow" };
+        var composerHost = new Border { Padding = new Thickness(Kit.Space5, 0, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
+        var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
+        view.Children.Add(Kit.Column(0, BuildTrustBanner(), _planBar, AgentsHeader(), _agentRoster));
+        Grid.SetRow(_conversationFollow, 1);
+        view.Children.Add(_conversationFollow);
+        Grid.SetRow(composerHost, 2);
+        view.Children.Add(composerHost);
+        // The conversation list now lives in the always-open sidebar (MainWindow), so the page is just the chat.
+        RefreshPlaceholder();
+        Refresh();
+        return view;
+    }
+
+    private Button? _jobButton, _modeButton, _modelButton;
+
+    private void RefreshPlaceholder()
+    {
+        if (_continue is not null) return;
+        _composer.PlaceholderText = Workspace.Mode switch
+        {
+            Trex.Core.Orchestration.ChatMode.Ask => "Ask a question. Nothing will be changed...",
+            Trex.Core.Orchestration.ChatMode.Plan => "Describe a plan…",
+            Trex.Core.Orchestration.ChatMode.Build => "Describe the work to do...",
+            _ => Workspace.Session is not null && !Workspace.IsRunning ? "Reply..." : "Message T-Rex...",
+        };
+    }
+
+    private ScrollViewer? _conversationScroll;
+    private FollowScrollView? _conversationFollow;
+    private string? _displayedSession;
+
+    private Control BuildComposerFooter()
+    {
+        // One quiet row: + holds everything secondary; chips appear only when they say something.
+        var plus = Kit.IconButton(Icons.Plus, "Attach files and options", () => { });
+        plus.Classes.Add("round");
+        plus.Click += (_, _) => ShowPlusMenu(plus);
+        _modeButton = Chip("Mode", "Auto picks the route. Ask is read-only. Plan writes a plan. Build does the work.", ShowModeMenu);
+        _jobButton = Chip("Team", "The Team in use: its rules and recommendations", ShowTeamMenu);
+        _modelButton = Chip("Models", "Choose a model for each agent in this project", ShowModelMenu);
+        _skillsButton.Classes.Add("chip");
+        _skillsButton.Click += async (_, _) => await new SkillPicker(Window).ShowAsync();
+        AutomationProperties.SetName(_skillsButton, "Persistent skills for this project or conversation");
+        _fullAccess.Classes.Add("chip");
+        _fullAccess.IsVisible = Workspace.FullAccessActive;
+        ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window");
+        _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
+        var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess);
+        left.VerticalAlignment = VerticalAlignment.Center;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
+        grid.Children.Add(left);
+        Grid.SetColumn(_actions, 1);
+        _actions.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(_actions);
+        SyncPickers();
+        RefreshSkillChips();
+        return grid;
+    }
+
+    private static Button Chip(string name, string tip, Action<Button> open)
+    {
+        var button = new Button();
+        button.Classes.Add("chip");
+        button.Click += (_, _) => open(button);
+        AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, tip);
+        return button;
+    }
+
+    /// <summary>Optional request controls: attachments, team, skills, agents and approvals.</summary>
+    private void ShowPlusMenu(Button button)
+    {
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Action click)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => click();
+            return item;
+        }
+        menu.Items.Add(Item("Attach files...", () => _ = PickAttachmentsAsync()));
+        menu.Items.Add(Item("Skills...", () => _ = new SkillPicker(Window).ShowAsync()));
+        menu.Items.Add(new Separator());
+        // Quick Full Access switch next to the approval options. Turning it on still shows the confirmation so the grant is explicit.
+        var fullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
+        ToolTip.SetTip(fullAccess, "Allow routine approvals in this project without asking each time. Sensitive actions still ask.");
+        fullAccess.Click += async (_, _) =>
+        {
+            await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive);
+            _fullAccess.IsVisible = Workspace.FullAccessActive;
+            SyncPickers();
+        };
+        menu.Items.Add(fullAccess);
+        menu.Items.Add(new Separator());
+        var team = new MenuItem { Header = "Team" };
+        var activeTeam = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
+        team.Items.Add(Choice(Trex.Core.Teams.AutoTeams.Name, Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project), () => PickTeam(Trex.Core.Teams.AutoTeams.Id)));
+        team.Items.Add(Choice("General work (no Team)", activeTeam is null && !Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project), () => PickTeam("")));
+        foreach (var job in Trex.Core.Teams.DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project))
+        {
+            var id = job.Id;
+            team.Items.Add(Choice(job.Name, activeTeam?.Id == id, () => PickTeam(id)));
+        }
+        team.Items.Add(new Separator());
+        team.Items.Add(Item("Teams page...", () => Window.Navigate("teams")));
+        menu.Items.Add(team);
+        var agents = new MenuItem { Header = "Agents" };
+        agents.Items.Add(Choice("All enabled agents", Workspace.Settings.ActiveTeam.Length == 0, () => PickAgents("")));
+        foreach (var saved in Workspace.Settings.Teams)
+        {
+            var id = saved.Id;
+            agents.Items.Add(Choice(saved.Name, Workspace.Settings.ActiveTeam == id, () => PickAgents(id)));
+        }
+        agents.Items.Add(new Separator());
+        agents.Items.Add(Item("Manage agents...", () => Window.Navigate("agents")));
+        menu.Items.Add(agents);
+        var approvals = new MenuItem { Header = "Approvals" };
+        foreach (var mode in new[] { ApprovalMode.AskEveryTime, ApprovalMode.AlwaysApproveSafeWorkspace, ApprovalMode.Smart })
+        {
+            var captured = mode;
+            var item = Choice(Trex.Core.Orchestration.ApprovalRules.ModeLabel(mode), Workspace.Settings.Approvals.Mode == mode, () => { Workspace.SetApprovalMode(captured); SyncPickers(); });
+            ToolTip.SetTip(item, Trex.Core.Orchestration.ApprovalRules.ModeDescription(mode));
+            approvals.Items.Add(item);
+        }
+        approvals.Items.Add(new Separator());
+        var approvalsFullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
+        approvalsFullAccess.Click += async (_, _) => { await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive); _fullAccess.IsVisible = Workspace.FullAccessActive; SyncPickers(); };
+        approvals.Items.Add(approvalsFullAccess);
+        approvals.Items.Add(Item("What agents may do...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
+        menu.Items.Add(approvals);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(Workspace.Project is null ? "Open a project folder..." : "Switch project...", () => _ = Window.PickProjectAsync()));
+        menu.Open(button);
+    }
+
+    private static string ModeText(Trex.Core.Orchestration.ChatMode mode) => mode switch
+    {
+        Trex.Core.Orchestration.ChatMode.Ask => "Ask",
+        Trex.Core.Orchestration.ChatMode.Plan => "Plan",
+        Trex.Core.Orchestration.ChatMode.Build => "Build",
+        _ => "Auto",
+    };
+
+    private void ShowModeMenu(Button button)
+    {
+        var menu = new ContextMenu();
+        foreach (var (mode, help) in new[]
+        {
+            (Trex.Core.Orchestration.ChatMode.Auto, "Auto: T-Rex decides (chat, answer, plan or build)"),
+            (Trex.Core.Orchestration.ChatMode.Ask, "Ask: answers and explains, changes nothing"),
+            (Trex.Core.Orchestration.ChatMode.Plan, "Plan: inspects and writes a plan, changes nothing"),
+            (Trex.Core.Orchestration.ChatMode.Build, "Build: the team does the work"),
+        })
+        {
+            var captured = mode;
+            menu.Items.Add(Choice(help, Workspace.Mode == mode, () => Workspace.SetMode(captured)));
+        }
+        menu.Open(button);
+    }
+
+
+
+    private static Control MenuLabel(string text, string? icon = null) =>
+        Kit.Row(4, icon is null ? null : Kit.Icon(icon, 13), Kit.Text(text, "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+
+    private static MenuItem Choice(string header, bool selected, Action pick)
+    {
+        var item = new MenuItem { Header = header, ToggleType = MenuItemToggleType.Radio, IsChecked = selected };
+        item.Click += (_, _) => pick();
+        return item;
+    }
+
+    private void ShowTeamMenu(Button button) => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, team => PickTeam(team?.Id ?? ""));
+
+    private IReadOnlyList<Trex.Core.Connections.ConnectionItem> TeamConnections(Trex.Core.Teams.JobTeam team)
+    {
+        var all = Workspace.Connections();
+        return Trex.Core.Teams.DepartmentCustomization.SourceTeamIds(Workspace.Settings, team)
+            .SelectMany(id => Trex.Core.Connections.ConnectionService.ForTeam(all, id))
+            .DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private void PickTeam(string id)
+    {
+        if (Workspace.Project is { } project)
+        {
+            Trex.Core.Teams.DepartmentCustomization.SelectProjectTeam(project, id);
+
+
+            Workspace.Core.SettingsStore.SaveProject(project);
+        }
+        else Workspace.Settings.ActiveJobTeam = id;
+        Workspace.SaveSettings();
+        SyncPickers();
+        RefreshAgents();
+        RefreshWelcome();
+        RefreshSkillChips();
+        RefreshTipsSoon();
+    }
+
+    private async void ShowModelMenu(Button button)
+    {
+        // Members() is shared and cached for the UI thread; the fallback list is read from settings, so nothing here waits on a process or a disk.
+        var agents = Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray();
+        if (agents.Length == 0)
+            agents = Workspace.Settings.EnabledAgents.Select(Workspace.Core.Registry.Get).OfType<IAgentAdapter>().ToArray();
+        await ModelPicker.ShowAsync(Window, Workspace, agents, Workspace.Project);
+        SyncPickers();
+    }
+
+    private void PickAgents(string id)
+    {
+        Workspace.Settings.ActiveTeam = id;
+        Workspace.SaveSettings();
+        RefreshAgents();
+    }
+
+    /// <summary>Keeps the chips in step when the Team or mode is changed elsewhere (Teams page, Settings, tips).</summary>
+    private void SyncPickers()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.pickers");
+        if (_modeButton is not null) _modeButton.Content = MenuLabel(ModeText(Workspace.Mode));
+        if (_modelButton is not null)
+        {
+            var members = Workspace.Members();
+            var selections = members.Where(member => member.Adapter is not ProviderAdapter).Select(member =>
+            {
+                // Same complete label (family, version, effort) as the agent cards.
+                var provider = member.Provider?.Name ?? member.Adapter.Provider;
+                return CardModelLabel(member) + " · " + provider + (member.ModelConfigurationProblem.Length > 0 ? " · Needs review" : "");
+            }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var refreshing = members.Any(member => Workspace.IsRefreshingModels(member.Id));
+            var label = (selections.Count == 1 ? selections[0] : "Models") + (refreshing ? " · Refreshing…" : "");
+            _modelButton.Content = Kit.Row(4, refreshing ? Kit.Icon(Icons.Refresh, 13) : null,
+                Kit.Text(label, "small").Trimmed(220), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+            ToolTip.SetTip(_modelButton, selections.Count > 0 ? string.Join("\n", selections) : "Choose models, providers and reasoning settings.");
+        }
+        var team = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
+        if (_jobButton is not null)
+        {
+            _jobButton.IsVisible = true;
+            _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project) ? "Team · Auto" : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
+                Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+        }
+    }
+
+    // ------------------------------------------------------------ attachments
+
+    private async Task PickAttachmentsAsync()
+    {
+        if (Workspace.IsRunning) return;
+        var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Attach files", AllowMultiple = true });
+        AddAttachments(files.Select(file => file.TryGetLocalPath()).OfType<string>());
+    }
+
+    private async Task PasteAttachmentsAsync()
+    {
+        if (Workspace.IsRunning || TopLevel.GetTopLevel(_composer)?.Clipboard is not { } clipboard) return;
+        try
+        {
+            var files = await clipboard.TryGetFilesAsync();
+            if (files is { Length: > 0 }) { AddAttachments(files.Select(file => file.TryGetLocalPath()).OfType<string>()); return; }
+            using var bitmap = await clipboard.TryGetBitmapAsync();
+            if (bitmap is null) return;
+            var folder = Path.Combine(Workspace.Core.Platform.Paths.DataRoot, "attachments", "pasted");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"screenshot-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+            bitmap.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            AddAttachments([path]);
+        }
+        catch (Exception ex) { Workspace.Core.Log.Error("paste_attachment_failed", ex); }
+    }
+
+    public void AddAttachments(IEnumerable<string> paths)
+    {
+        var refused = new List<string>();
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path)) { refused.Add($"{Path.GetFileName(path)} is a folder"); continue; }
+            if (!File.Exists(path) || Workspace.PendingAttachments.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
+            if (AttachmentService.Classify(path) == AttachmentKind.Unsupported) { refused.Add($"{Path.GetFileName(path)} (this file type is not supported)"); continue; }
+            if (Workspace.PendingAttachments.Count >= 20) { refused.Add($"{Path.GetFileName(path)} (at most 20 files)"); continue; }
+            Workspace.PendingAttachments.Add(path);
+        }
+        if (refused.Count > 0) Window.Toast("Not attached", string.Join("; ", refused), ToastKind.Info);
+    }
+
+    private readonly Dictionary<string, AttachmentPreviewCard> _attachmentCards = new(StringComparer.OrdinalIgnoreCase);
+    private void RefreshChips()
+    {
+        var paths = Workspace.PendingAttachments.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var obsolete in _attachmentCards.Keys.Where(path => !paths.Contains(path)).ToArray())
+        {
+            var card = _attachmentCards[obsolete];
+            _chips.Children.Remove(card); card.Dispose(); _attachmentCards.Remove(obsolete);
+        }
+        foreach (var path in Workspace.PendingAttachments)
+        {
+            if (_attachmentCards.ContainsKey(path)) continue;
+            var attachment = new Attachment { Path = path, Name = Path.GetFileName(path), Kind = AttachmentService.Classify(path) };
+            var card = new AttachmentPreviewCard(Workspace.Core, attachment, () => Window.WorkspacePanel.Open(path), () => Workspace.PendingAttachments.Remove(path));
+            _attachmentCards.Add(path, card); _chips.Children.Add(card);
+        }
+        _chips.IsVisible = _chips.Children.Count > 0;
+    }
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1024 * 1024 => $"{bytes / 1024d / 1024:0.#} MB",
+        >= 1024 => $"{bytes / 1024d:0} KB",
+        _ => $"{bytes} bytes",
+    };
+
+    /// <summary>Starts a fresh conversation (keeps the team, skills and attachments).</summary>
+    /// <summary>
+    /// Asked once per folder: trust it for full agent access, or stay in Restricted mode. Trust is saved with the folder, so agents inside it
+    /// stop asking before every file write and command.
+    /// </summary>
+    private Control BuildTrustBanner()
+    {
+        var title = Kit.Text("Do you trust this folder?", "subtitle");
+        var detail = Kit.Text("Trusting it lets agents read, write and run commands here without asking each time. Restricted mode keeps every approval.", "small");
+        detail.TextWrapping = TextWrapping.Wrap;
+        var trust = Kit.Button("Trust folder & enable full agent access", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "primary", Icons.Check);
+        var restricted = Kit.Button("Restricted mode", () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle");
+        AutomationProperties.SetName(trust, "Trust this folder and enable full agent access");
+        AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
+        _trustBanner.Child = Kit.Column(8, title, detail, Kit.Row(8, trust, restricted));
+        _trustBanner.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _trustBanner.Res(Border.BorderBrushProperty, "AccentBrush");
+        AutomationProperties.SetName(_trustBanner, "Folder trust");
+        RefreshTrustBanner();
+        return _trustBanner;
+    }
+
+    private void RefreshTrustBanner()
+    {
+        _trustBanner.IsVisible = Workspace.NeedsTrustDecision;
+        if (Workspace.Project is { } project) ToolTip.SetTip(_trustBanner, Trex.Core.Runtime.Redactor.RedactPaths(project.Path));
+    }
+
+    public void NewConversation()
+    {
+        Workspace.ClearSession();
+        if (Workspace.IsRunning) return;
+        _composer.Text = "";
+        _continue = null;
+        RefreshPlaceholder();
+        Refresh();
+        _composer.Focus();
+    }
+
+    public void FocusComposer(bool clear = false)
+    {
+        if (clear && !Workspace.IsRunning) _composer.Text = "";
+        _composer.Focus();
+    }
+
+    public void SetRequest(string text)
+    {
+        _composer.Text = text;
+        _composer.Focus();
+    }
+
+    public override void OnShown() { SyncPickers(); Refresh(); }
+
+    private bool _sending;
+
+    private async Task SendAsync()
+    {
+        // A double click or Enter pressed twice must not start two requests.
+        if (_sending || string.IsNullOrWhiteSpace(_composer.Text)) return;
+        if (_composer.Text.TrimStart().StartsWith('/') && await TryRunSlashAsync(_composer.Text))
+        {
+            // A command that forwards its text (/plan build X) has already sent and cleared it; otherwise clear the command word.
+            if (_composer.Text.TrimStart().StartsWith('/')) { _composer.Text = ""; Workspace.SaveDraft(""); }
+            return;
+        }
+        if (Workspace.IsRunning)
+        {
+            // Live steering is explicit: the first send shows a Steer card, the second (Enter again or the button) commits it.
+            if (_steerText.Length == 0) { ShowSteerPrompt((_composer.Text ?? "").Trim()); return; }
+            CommitSteer();
+            return;
+        }
+        _sending = true;
+        try
+        {
+            var text = _composer.Text ?? "";
+            Workspace.SaveState();
+            var team = Workspace.Settings.ActiveTeam.Length > 0 ? Workspace.Settings.ActiveTeam : null;
+            // Like a chat app: a message sent while a conversation is open continues it.
+            var continueFrom = _continue;
+            if (await Workspace.StartAsync(text, team, continueFrom: continueFrom))
+            {
+                if (_composer.Text == text) _composer.Text = "";
+                else Workspace.SaveDraft(_composer.Text ?? "");
+                _continue = null;
+                RefreshPlaceholder();
+            }
+        }
+        finally
+        {
+            _sending = false;
+            Refresh();
+        }
+    }
+
+    // ---------------------------------------------------------------- steering
+
+    private void ShowSteerPrompt(string text)
+    {
+        _steerText = text;
+        var preview = Kit.Text(text.Length > 220 ? text[..220] + "…" : text, "small");
+        preview.TextWrapping = TextWrapping.Wrap;
+        var steer = Kit.Button("Steer", CommitSteer, "primary", Icons.Send, "Send this to the running task now. Nothing is stopped.");
+        var queue = Kit.Button("Queue for after", () => { Workspace.QueueComposerMessage(_composer.Text, "busy"); HideSteerPrompt(); RefreshConnectionStatus(); }, "subtle");
+        var discard = Kit.Button("Cancel", () => { HideSteerPrompt(); _composer.Focus(); }, "subtle");
+        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
+            Child = Kit.Column(6, Kit.Text("Steer the running task with this message?", "small"), preview, Kit.Row(6, steer, queue, discard)) };
+        card.Classes.Add("panel");
+        AutomationProperties.SetName(card, "Confirm steering");
+        _steerPrompt.Content = card;
+        _steerPrompt.IsVisible = true;
+    }
+
+    private void HideSteerPrompt()
+    {
+        _steerText = "";
+        _steerPrompt.Content = null;
+        _steerPrompt.IsVisible = false;
+    }
+
+    private void CommitSteer()
+    {
+        var text = (_composer.Text ?? "").Trim();
+        HideSteerPrompt();
+        if (text.Length == 0) return;
+        if (!Workspace.IsRunning) { _ = SendAsync(); return; }
+        if (Workspace.Steer(text) is null) { Workspace.QueueComposerMessage(text, "busy"); RefreshConnectionStatus(); return; }
+        _composer.Text = "";
+        Workspace.SaveDraft("");
+        RefreshConnectionStatus();
+    }
+
+    /// <summary>The steering exchanges of the open conversation, in the chat stream right after the live work.</summary>
+    private void RefreshSteerStream()
+    {
+        var current = Workspace.Session?.Id ?? "";
+        var key = current + ":" + Workspace.SteerTurns.Count(item => item.SessionId == current);
+        if (key == _steerKey) return;
+        _steerKey = key;
+        _steerStream.Children.Clear();
+        foreach (var turn in Workspace.SteerTurns.Where(item => item.SessionId == current))
+        {
+            var label = Kit.Text(turn.Kind == Trex.Core.Orchestration.SteerKind.Status ? "Status question" : "Steering", "caption");
+            var text = Kit.Selectable(turn.Text, "body");
+            text.TextWrapping = TextWrapping.Wrap;
+            var bubble = new Border { Child = Kit.Column(2, label, text), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680 };
+            bubble.Res(Border.BackgroundProperty, "AccentSoftBrush");
+            AutomationProperties.SetName(bubble, "Your steering message");
+            var reply = Kit.Selectable(turn.Reply, "body");
+            reply.TextWrapping = TextWrapping.Wrap;
+            var answer = Kit.Row(8, Kit.Avatar("T-Rex", 20), Kit.Column(2, Kit.Text("T-Rex · " + turn.At.ToLocalTime().ToString("T"), "caption"), reply));
+            answer.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetName(answer, "T-Rex reply to steering");
+            _steerStream.Children.Add(bubble);
+            _steerStream.Children.Add(answer);
+        }
+        _steerStream.IsVisible = _steerStream.Children.Count > 0;
+    }
+
+    // ---------------------------------------------------------------- refresh
+
+    private void Refresh()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.refresh");
+        PerfDiagnostics.Mark("home.refresh");
+        _composer.IsEnabled = true;
+        if (_displayedSession != Workspace.Session?.Id)
+        {
+            _displayedSession = Workspace.Session?.Id;
+            _conversationFollow?.Reset();
+        }
+        RefreshWelcome();
+        RefreshThread();
+        RefreshUserBubble();
+        RefreshSteerStream();
+        RefreshSkillChips();
+        RefreshTipsSoon();
+        RefreshActions();
+        RefreshConnectionStatus();
+        RefreshAgents();
+        RefreshQuestion();
+        RefreshLive();
+        RefreshResult();
+        if (Workspace.IsRunning) _clock.Start(); else _clock.Stop();
+        // Empty sections take no space.
+        foreach (var slot in new[] { _welcome, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
+        _conversationFollow?.ContentChanged();
+    }
+
+    private bool _chipsPending, _livePending;
+    private string? _questionId;
+
+    private void RefreshLiveSoon()
+    {
+        if (_livePending) return;
+        _livePending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _livePending = false; RefreshLive(); }, TimeSpan.FromMilliseconds(50));
+    }
+
+    /// <summary>The skills chip follows the message being typed (debounced).</summary>
+    private void RefreshChipsSoon()
+    {
+        if (_chipsPending) return;
+        _chipsPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _chipsPending = false; RefreshSkillChips(); }, TimeSpan.FromMilliseconds(400));
+    }
+
+    private void RefreshActions()
+    {
+        // Built off-screen first: whatever fails while building, the Send button and the left-hand toolbar always stay on screen.
+        var built = new List<Control>();
+        if (Workspace.IsRunning)
+        {
+            // Running: one Stop. Pause and Take control live in the workspace panel.
+            var stop = Kit.Button("", async () =>
+            {
+                if (Workspace.Session is { Mode: "build" } && !await Window.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running")) return;
+                Workspace.Cancel();
+            }, "round", Icons.Stop, "Stop");
+            AutomationProperties.SetName(stop, "Stop");
+            built.Add(stop);
+        }
+        try { built.Add(VoiceControl()); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Workspace.Core.Log.Error("voice_control_failed", ex);
+            ForgetDictation();
+            built.Add(VoiceControl());
+        }
+        var send = Kit.Button("", () => _ = SendAsync(), "primary round", Icons.Send, "Send (Enter)");
+        AutomationProperties.SetName(send, "Send");
+        built.Add(send);
+        _actions.Children.Clear();
+        _actions.IsVisible = true;
+        foreach (var control in built) _actions.Children.Add(control);
+        if (!Workspace.IsRunning && ProviderConnectionStatus.IsTransportInterruption(Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode))
+            _actions.Children.Add(Kit.Button("Save for later", () =>
+            {
+                if (string.IsNullOrWhiteSpace(_composer.Text)) return;
+                Workspace.QueueComposerMessage(_composer.Text, "connection");
+                RefreshConnectionStatus();
+            }, "subtle"));
+    }
+
+    private void RefreshConnectionStatus()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.connection");
+        var liveConnection = Workspace.IsRunning ? Workspace.LiveEvents.LastOrDefault(item =>
+            item.Activity.NativeType is "provider_reconnecting" or "provider_connection_restored")?.Activity.Text : null;
+        var status = liveConnection ?? (Workspace.DraftQueueReason switch
+        {
+            "network" when !Workspace.NetworkAvailable() => "Offline · Message saved. Send when connected.",
+            "network" => "Network available · Send to submit your saved message.",
+            "busy" when Workspace.IsRunning => "Request running · Messages you send now steer it.",
+            "busy" => "Message saved for later · Send to submit.",
+            "connection" => "Message saved for later · Send when the provider is available.",
+            "draft" => "Message remains in the composer.",
+            _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Previous task needs file inspection before retry.",
+            _ when !Workspace.IsRunning && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
+            _ => "",
+        });
+        if (_connection.Text == status) return;
+        _connection.Text = status;
+        _connection.IsVisible = status.Length > 0;
+    }
+
+    private void RefreshAgents() { SyncPickers(); RefreshAgentRosterSoon(); }
+
+    private void RefreshQuestion()
+    {
+        if (Workspace.Question is not { } question) { _question.Content = null; _questionId = null; return; }
+        var key = question.Id + ":" + question.CurrentIndex + ":" + question.Completed + ":" + Workspace.IsRunning;
+        if (_questionId == key && _question.Content is not null) return;
+        _questionId = key;
+        _question.Content = new InteractiveQuestionView(Workspace, question);
+        _question.IsVisible = true;
+        _conversationFollow?.ContentChanged();
+    }
+
+    public static (string Text, Tone Tone, string Icon) StatusLook(SessionStatus status, bool productionReady = false) => status switch
+    {
+        SessionStatus.Running => ("Working", Tone.Accent, Icons.Refresh),
+        SessionStatus.Paused => ("Paused", Tone.Warning, Icons.Pause),
+        SessionStatus.WaitingForInput => ("Needs your answer", Tone.Warning, Icons.Question),
+        SessionStatus.WaitingForApproval => ("Needs your approval", Tone.Warning, Icons.Lock),
+        SessionStatus.ExecutionReview => ("Execution needs review", Tone.Warning, Icons.Lock),
+        SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete => (SessionStatusText.Label(status, productionReady), Tone.Success, Icons.Check),
+        SessionStatus.Partial or SessionStatus.Unverified => (SessionStatusText.Label(status), Tone.Warning, Icons.Alert),
+        SessionStatus.Cancelled or SessionStatus.Interrupted => (SessionStatusText.Label(status), Tone.Neutral, Icons.Stop),
+        _ => (SessionStatusText.Label(status), Tone.Danger, Icons.Close),
+    };
+
+    private HomeLiveView? _homeWork;
+    private void RefreshLive()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.live");
+        PerfDiagnostics.Mark("home.live");
+        // Only this chat's approvals show here; a chat running in the background keeps its own until it is opened.
+        var approvals = Workspace.PendingApprovals.Where(item => item.SessionId == (Workspace.Session?.Id ?? "")).ToList();
+        var approvalKey = string.Join(",", approvals.Select(item => item.Id));
+        if (_approvalCardKey != approvalKey)
+        {
+            _approvalCardKey = approvalKey;
+            _approvalCards.Children.Clear();
+            foreach (var approval in approvals) _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
+        }
+        RefreshAgentRoster();
+        _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
+        if (Workspace.Session is null) { _live.Content = null; _live.IsVisible = false; return; }
+        if (_homeWork is null)
+        {
+            _homeWork = new HomeLiveView(Window, () => _conversationFollow?.ContentChanged());
+        }
+        _homeWork.Refresh();
+        _live.Content = ActivityHost(Workspace.Session);
+        _live.IsVisible = true;
+    }
+    public static (string Text, Tone Tone) TaskLook(TaskState state) => state switch
+    {
+        TaskState.Done => ("Done", Tone.Success),
+        TaskState.Running or TaskState.Starting => ("Working", Tone.Accent),
+        TaskState.Verifying => ("Checking", Tone.Info),
+        TaskState.Queued => ("Queued", Tone.Neutral),
+        TaskState.Waiting => ("Waiting", Tone.Warning),
+        TaskState.Blocked => ("Blocked", Tone.Warning),
+        TaskState.RepairRequired => ("Needs repair", Tone.Warning),
+        TaskState.Skipped => ("Skipped", Tone.Neutral),
+        TaskState.Cancelled => ("Cancelled", Tone.Neutral),
+        _ => ("Failed", Tone.Danger),
+    };
+
+
+    /// <summary>
+    /// The finished request: an answer reads like a chat reply; finished work adds a
+    /// compact change summary; a failure says what failed and offers fixes that match it.
+    /// Technical detail (task results, usage) stays folded.
+    /// </summary>
+    private string? _resultKey;
+    private void RefreshResult()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.result");
+        PerfDiagnostics.Mark("home.result");
+        if (Workspace.IsRunning || Workspace.Session is not { Outcome: { } outcome } session) { _result.Content = null; _resultKey = null; return; }
+        var key = $"{session.Id}|{session.Status}|{session.EventSequence}|{session.Runs.Count}|{session.Artifacts.Count}|{outcome.Headline}|{outcome.Reason}|{outcome.Verification}|{session.PersistenceWarning}|{session.ResultAcceptedAt}";
+        if (_resultKey == key) return;
+        _resultKey = key;
+        if (session.Status == SessionStatus.ExecutionReview)
+        {
+            _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"),
+                Kit.Wrap(Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle"),
+                    Kit.Button("Select read-only agent", () => Window.Navigate("agents"), "subtle")),
+                Disclosure("Recorded file evidence", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n',
+                    session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
+            return;
+        }
+        var failed = session.Status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified or SessionStatus.Interrupted;
+        if (session.Mode != "build" && !failed)
+        {
+            _result.Content = Answer(session, outcome);
+            return;
+        }
+        var (text, tone, icon) = StatusLook(session.Status, outcome.ProductionReady);
+        var headlineText = Kit.Selectable(outcome.Headline, "title");
+        headlineText.TextWrapping = TextWrapping.Wrap;
+        var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
+        var body = Kit.Column(12,
+            headlineText,
+            Kit.Wrap(Kit.Badge(text, tone, icon, selectable: true),
+                hasOutputs && !outcome.ProductionReady ? Kit.Badge("Saved files", Tone.Info, selectable: true) : null,
+                outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null),
+            Who(session, outcome),
+            BuildExecutionSummary(session),
+            ChangesTable(session),
+            DeliverableActions(session),
+            PersistenceWarning(session),
+            PartialResponse(session),
+            failed ? Recovery(session, outcome) : outcome.Reason.Length > 0 ? Kit.Column(10,
+                outcome.Reason.TrimStart().StartsWith('#') ? null : Kit.Selectable("Summary", "subtitle"), ConversationMarkdown(outcome.Reason, session)) : null,
+            null);
+        var details = Kit.Column(10,
+            outcome.ReviewDetail.Length > 0 ? Kit.Selectable(outcome.ReviewDetail, "small") : null,
+            outcome.Verification.Length > 0 ? Wrapped(outcome.Verification, "small") : null);
+        foreach (var line in outcome.WhatHappened) details.Children.Add(Wrapped("• " + line, "small"));
+        foreach (var line in outcome.Results.Take(12)) details.Children.Add(Kit.Selectable(line, "small"));
+        body.Children.Add(Disclosure("Verification and changes", details));
+        var more = Kit.IconButton(Icons.Chevron, "More actions", () => { });
+        more.Click += (_, _) =>
+        {
+            var menu = new ContextMenu();
+            var retryWith = new MenuItem { Header = "Retry with other agents..." };
+            retryWith.Click += (_, _) => _ = RetryWithAsync(session);
+            var room = new MenuItem { Header = "Open in Live work" };
+            room.Click += (_, _) => Window.Navigate("room");
+            if (outcome.Recovery.Any(option => option.Kind == nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent))
+                && !RequestEngine.RequiresWriteInspection(session)) menu.Items.Add(retryWith);
+            menu.Items.Add(room);
+            menu.Open(more);
+        };
+        body.Children.Add(Kit.Text("Actions", "caption"));
+        body.Children.Add(Kit.Row(2,
+            Kit.IconButton(Icons.Copy, "Copy result", () => _ = Window.CopyAsync(outcome.Headline + "\n\n" + outcome.Reason + "\n\n" + string.Join("\n", outcome.Results))),
+            session.ResultAcceptedAt.HasValue ? Kit.Selectable("Accepted", "small") :
+                session.Mode == "build" && (outcome.Done > 0 || session.Artifacts.Any(artifact => artifact.Kind == ArtifactKind.File))
+                    ? Kit.Button("Accept result", () =>
+                    {
+                        session.ResultAcceptedAt = DateTimeOffset.UtcNow;
+                        Workspace.Core.Sessions.Save(session);
+                        RefreshResult();
+                    }, "subtle") : null,
+            session.Mode == "build" ? Kit.Button("Request Revision", () =>
+            {
+                ContinueFrom(session);
+                _composer.Text = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\nRequested change: ";
+                _composer.CaretIndex = _composer.Text.Length;
+            }, "subtle") : null,
+            failed ? null : Kit.IconButton(Icons.Refresh, "Run again", () => _ = Workspace.StartAsync(session.Request)),
+            session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo changes", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null,
+            more));
+        _result.Content = body;
+    }
+
+    /// <summary>A quiet folded section with the standard arrow at the far right.</summary>
+    private static Control Disclosure(string title, Control content) => Ui.Disclosure.Create(title, content);
+
+    private static TextBlock Wrapped(string text, string classes)
+    {
+        var block = Kit.Selectable(text, classes);
+        block.TextWrapping = TextWrapping.Wrap;
+        return block;
+    }
+
+    /// <summary>Who answered, how, how long and how many tokens, on one quiet line.</summary>
+    private Control Who(Session session, Outcome outcome)
+    {
+        var name = HomeLiveProjection.Respondent(session);
+        var switched = Workspace.Session?.Id == session.Id && Workspace.Timeline.Any(entry => entry.Kind == TimelineKind.Fallback);
+        var meta = string.Join(" · ", new[]
+        {
+            session.Mode is "chat" or "build" ? "" : ConversationList.ModeName(session.Mode),
+            outcome.Seconds > 0 ? TaskContributionProjection.Precise(outcome.Seconds) : "",
+            switched ? "switched agent automatically" : "",
+        }.Where(part => part.Length > 0));
+        var row = Kit.Row(8, Kit.Avatar(name, 20), Kit.Text(name, "small"), Kit.Text(meta, "caption"));
+        if (switched) ToolTip.SetTip(row, "The first agent could not answer, so another ready agent did. See recent activity in Home or open full activity.");
+        return row;
+    }
+
+    // ------------------------------------------------------------ chat view
+
+    private readonly Dictionary<string, (Session Session, Control View)> _threadViews = new(StringComparer.Ordinal);
+    private (string Id, string Request, string Attachments, bool Running)? _userBubbleKey;
+
+    /// <summary>Retain complete earlier answers and their native text selections across unrelated activity refreshes.</summary>
+    private void RefreshThread()
+    {
+        var turns = Workspace.Thread;
+        var ids = turns.Select(turn => turn.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _threadViews.Keys.Where(id => !ids.Contains(id)).ToArray())
+        {
+            _thread.Children.Remove(_threadViews[id].View);
+            _threadViews.Remove(id);
+        }
+        for (var index = 0; index < turns.Count; index++)
+        {
+            var session = turns[index];
+            if (!_threadViews.TryGetValue(session.Id, out var entry) || !ReferenceEquals(entry.Session, session))
+            {
+                if (entry.View is not null) _thread.Children.Remove(entry.View);
+                entry = (session, BuildHistoricalTurn(session));
+                _threadViews[session.Id] = entry;
+            }
+            if (_thread.Children.IndexOf(entry.View) == index) continue;
+            _thread.Children.Remove(entry.View);
+            _thread.Children.Insert(index, entry.View);
+        }
+        _thread.IsVisible = turns.Count > 0;
+    }
+
+    private Control BuildHistoricalTurn(Session session)
+    {
+        var outcome = session.Outcome;
+        var answer = outcome is null ? SessionStatusText.Label(session.Status) : string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
+        var respondent = HomeLiveProjection.Respondent(session);
+        Control text = ConversationMarkdown(answer, session);
+        if (answer.Length > 8000) text = new Expander { Header = $"Read full answer · {answer.Length:N0} characters", Content = text, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var (label, tone, icon) = StatusLook(session.Status, outcome?.ProductionReady == true);
+        var header = Kit.Row(8, Kit.Avatar(respondent, 20), Kit.Selectable(respondent, "small"), Kit.Badge(label, tone, icon),
+            Kit.IconButton(Icons.Copy, "Copy answer", () => _ = Window.CopyAsync(answer)));
+        return Kit.Column(16, Bubble(session.Request, ConversationAttachments(session.InputAttachments), session),
+            Kit.Column(10, header, text, PartialResponse(session), DeliverableActions(session), PersistenceWarning(session), BuildExecutionSummary(session)));
+    }
+
+    private Control? PartialResponse(Session session) => string.IsNullOrWhiteSpace(session.PartialResponse)
+        ? null : Kit.Column(6, Wrapped("Incomplete provider response", "caption"), ConversationMarkdown(session.PartialResponse, session));
+
+    private Border Bubble(string message, Control? extra, Session? turn = null)
+    {
+        var text = Kit.Selectable(message, "body");
+        text.TextWrapping = TextWrapping.Wrap;
+        var bubble = new Border { Child = Kit.Column(4, text, extra, Kit.Row(2, Kit.IconButton(Icons.Copy, "Copy your message", () => _ = Window.CopyAsync(message)), turn is null ? null : RewindActions(turn))), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680 };
+        bubble.Res(Border.BackgroundProperty, "AccentSoftBrush");
+        AutomationProperties.SetName(bubble, "Your message");
+        return bubble;
+    }
+
+    private void RefreshUserBubble()
+    {
+        if (Workspace.Session is not { } session) { _userBubble.Content = null; _userBubbleKey = null; return; }
+        var key = (session.Id, session.Request, string.Join("|", Workspace.LastAttachments.Select(item => item.Path)), Workspace.IsRunning);
+        if (_userBubbleKey == key) return;
+        _userBubbleKey = key;
+        _userBubble.Content = Bubble(session.Request, ConversationAttachments(Workspace.LastAttachments), Workspace.IsRunning ? null : session);
+    }
+
+    private Control? ConversationAttachments(IReadOnlyList<Attachment> items)
+    {
+        if (items.Count == 0) return null;
+        var attachments = new WrapPanel();
+        foreach (var item in items.Take(20))
+        {
+            attachments.Children.Add(new AttachmentPreviewCard(Workspace.Core, item, () => Window.WorkspacePanel.Open(item.Path)));
+        }
+        return attachments;
+    }
+
+
+    /// <summary>
+    /// No conversation yet: a short greeting and a few starting points. A Team adds
+    /// its own examples; setting it up stays one quiet link.
+    /// </summary>
+    private void RefreshWelcome()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.welcome");
+        if (Workspace.Session is not null || Workspace.Thread.Count > 0) { _welcome.Content = null; _welcome.IsVisible = false; return; }
+        var active = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
+        var examples = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        var prompts = active?.TypicalTasks.Take(3).ToList() ?? ["What can T-Rex do?", "Explain how OAuth works", "Review the project I open", "Build a landing page"];
+        foreach (var prompt in prompts)
+        {
+            var captured = prompt;
+            var example = Kit.Button(prompt, () => SetRequest(captured), "chip");
+            example.Margin = new Thickness(3);
+            examples.Children.Add(example);
+        }
+        Control? setup = null;
+        if (active is not null)
+        {
+            var checks = Workspace.Core.Teams.Check(active, resolveProduction: tool => Workspace.ToolAccess(tool, active));
+            var (ready, total, missing) = Trex.Core.Teams.JobTeamService.Progress(checks);
+            if (missing > 0)
+            {
+                var link = Kit.Button($"Check {active.Name} access · {Trex.Core.Teams.CapabilityReadinessService.Label(Trex.Core.Teams.CapabilityReadinessService.Aggregate(checks))}", () => { Window.Navigate("teams"); Window.Page<TeamsPage>("teams").OpenSetup(active.Id); }, "link");
+                link.HorizontalAlignment = HorizontalAlignment.Center;
+                setup = link;
+            }
+        }
+        var project = Workspace.Project;
+        var readyAgents = Workspace.Settings.EnabledAgents.Where(id => Workspace.Readiness(id) == Trex.Core.Agents.AgentReadiness.InstalledReady)
+            .Select(id => Workspace.Core.Registry.Get(id)?.Name).OfType<string>().ToArray();
+        var context = Kit.Column(8,
+            Kit.Text(project is null ? "Choose a project, or start a conversation" : "Working in " + project.Name, "subtitle"),
+            Kit.Wrap(Kit.Button(project is null ? "Open project" : "Project overview", () => { if (project is null) _ = Window.PickProjectAsync(); else Window.Navigate("projects"); }, "subtle", Icons.Folder),
+                Kit.Button(readyAgents.Length == 0 ? "Connect AI" : "AI · " + string.Join(", ", readyAgents.Take(2)), () => Window.Navigate("agents"), "subtle", Icons.Agent),
+                Kit.Button("Tools", () => Window.Navigate("connections"), "subtle", Icons.Plug)));
+        var column = Kit.Column(12, context, examples, setup);
+        column.Margin = new Thickness(0, 12, 0, 0);
+        column.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _welcome.Content = column;
+        _welcome.IsVisible = true;
+    }
+
+    /// <summary>The skills chip: shown only when the message will use skills or the user chose some.</summary>
+    private void RefreshSkillChips()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.skills");
+        var skills = Workspace.EffectiveSkills();
+        var chosen = Workspace.SkillOverrides.Count > 0;
+        _skillsButton.IsVisible = true;
+        _skillsButton.Content = Kit.Row(4, Kit.Icon(Icons.Skills, 13), Kit.Text(skills.Count == 0 ? "Skills" : $"Skills · {skills.Count}", "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+        ToolTip.SetTip(_skillsButton, skills.Count == 0 ? "No skills for this message (you removed them)" : (chosen ? "Your choice: " : "Suggested for this message: ") + string.Join(", ", skills.Select(skill => skill.Manifest.Name)));
+    }
+
+    private bool _tipsPending;
+
+    private void RefreshTipsSoon()
+    {
+        if (_tipsPending) return;
+        _tipsPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _tipsPending = false; RefreshTips(); }, TimeSpan.FromMilliseconds(500));
+    }
+
+    /// <summary>Optional next steps (never more than two; a dismissed tip does not come back).</summary>
+    private HashSet<string> TimedSkills() { using var t = PerfDiagnostics.Time("home.tips.skills"); return Workspace.EffectiveSkills().Select(skill => skill.Id).ToHashSet(); }
+
+    private void RefreshTips()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.tips");
+        _tips.Children.Clear();
+        if (Workspace.IsRunning) { _tips.IsVisible = false; return; }
+        var team = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id ?? "";
+        var context = new Trex.Core.Connections.TipContext
+        {
+            Request = "",
+            Attachments = Workspace.PendingAttachments.Select(path => AttachmentService.Classify(path)).ToList(),
+            TeamId = team.Length > 0 ? team : null,
+            ActiveSkills = TimedSkills(),
+            InstalledSkills = Workspace.Core.Skills.Installed().Select(skill => skill.Id).ToHashSet(),
+            TeamConnections = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project) is { } activeTeam
+                ? TeamConnections(activeTeam) : [],
+            Dismissed = Workspace.Settings.DismissedTips,
+        };
+        foreach (var tip in Trex.Core.Connections.Recommendations.For(context))
+        {
+            var captured = tip;
+            var text = Kit.Text(tip.Text, "small");
+            text.TextWrapping = TextWrapping.Wrap;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            // Text takes the free width and wraps; the buttons keep their size.
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 8 };
+            var icon = Kit.Icon(Icons.Info, 14, "InfoBrush");
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(icon);
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            var apply = Kit.Button(tip.ButtonLabel, () => _ = ApplyTipAsync(captured), "link");
+            Grid.SetColumn(apply, 2);
+            row.Children.Add(apply);
+            var dismiss = Kit.IconButton(Icons.Close, "Don't suggest this again", () => { Workspace.Settings.DismissedTips.Add(captured.Id); Workspace.SaveSettings(); RefreshTips(); });
+            Grid.SetColumn(dismiss, 3);
+            row.Children.Add(dismiss);
+            var chip = new Border { Child = row, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 2, 2, 2), Margin = new Thickness(0, 0, 0, 6) };
+            chip.Res(Border.BackgroundProperty, "InfoSoftBrush");
+            _tips.Children.Add(chip);
+        }
+        _tips.IsVisible = _tips.Children.Count > 0;
+    }
+
+    private async Task ApplyTipAsync(Trex.Core.Connections.Tip tip)
+    {
+        switch (tip.Action)
+        {
+            case Trex.Core.Connections.TipAction.AddSkill:
+                var ids = tip.Argument.Split(',');
+                var installed = Workspace.Core.Skills.Installed().Select(skill => skill.Id).ToHashSet();
+                foreach (var id in ids.Where(id => !installed.Contains(id))) await Window.Page<SkillsPage>("skills").InstallByIdAsync(id);
+                installed = Workspace.Core.Skills.Installed().Select(skill => skill.Id).ToHashSet();
+                foreach (var id in ids.Where(installed.Contains)) Workspace.SetSkillOverride(id, true);
+                break;
+            case Trex.Core.Connections.TipAction.Connect:
+                if (Workspace.Connections().FirstOrDefault(item => item.Id == tip.Argument) is { } item && item.Actions.FirstOrDefault() is { } action)
+                    await ConnectionUi.RunAsync(item, action);
+                break;
+        }
+        RefreshTips();
+    }
+
+    /// <summary>A chat-style answer: who answered, the text, and small actions.</summary>
+    private Control Answer(Session session, Outcome outcome)
+    {
+        var actions = Kit.Row(2,
+            Kit.IconButton(Icons.Copy, "Copy", () => _ = Window.CopyAsync(outcome.Reason)),
+            Kit.IconButton(Icons.Refresh, "Ask again", () => _ = Workspace.StartAsync(session.Request, continueFrom: Workspace.Thread.LastOrDefault())),
+            session.Mode == "plan" ? Kit.Button("Build this plan", () => _ = BuildPlanAsync(session), "primary", Icons.Tool, "The team carries out this plan") : null);
+        var note = session.Mode is "chat" or "ask" ? null : Wrapped(outcome.Verification, "caption");
+        var answer = string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
+        return Kit.Column(14, Who(session, outcome), PersistenceWarning(session), ConversationMarkdown(answer, session),
+            DeliverableActions(session), note, BuildExecutionSummary(session), actions);
+    }
+
+    private Control? PersistenceWarning(Session session)
+    {
+        if (session.PersistenceWarning.Length == 0) return null;
+        return Kit.Column(6, Kit.Selectable("Session history could not be saved", "small", "WarningBrush"),
+            Kit.Selectable("The current task evidence remains available in this window. Fix the storage problem before closing T-Rex.", "small"),
+            Disclosure("Storage details", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(session.PersistenceWarning), "small")),
+            Kit.Button("Retry saving session", () =>
+            {
+                var saved = Workspace.RetrySessionSave();
+                Window.Toast(saved ? "Session saved" : "Session not saved", saved ? "Task history is saved." : "Storage is still unavailable. Keep this window open and inspect storage details.", saved ? ToastKind.Success : ToastKind.Error);
+                _resultKey = null; RefreshResult();
+            }, "subtle"));
+    }
+
+    private async Task BuildPlanAsync(Session plan)
+    {
+        if (Workspace.Project is null) return;
+        var team = Workspace.Settings.ActiveTeam.Length > 0 ? Workspace.Settings.ActiveTeam : null;
+        var steps = plan.Outcome?.Reason ?? "";
+        await Workspace.StartAsync($"Build this plan for: {plan.Request}\n\n{(steps.Length > 6000 ? steps[..6000] : steps)}", team, continueFrom: plan, mode: Trex.Core.Orchestration.ChatMode.Build);
+        Refresh();
+    }
+
+    /// <summary>What failed and what to do next, with buttons that match the kind of failure.</summary>
+    private Control Recovery(Session session, Outcome outcome)
+    {
+        var why = outcome.PrimaryFailure.Length > 0 ? outcome.PrimaryFailure : "";
+        var buttons = Kit.Wrap();
+        var inspectionRequired = RequestEngine.RequiresWriteInspection(session);
+        var providerBlocked = session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.PermissionBlocked))
+            || !inspectionRequired && session.RecoveryCheckpoints.Any(checkpoint => checkpoint.WriteInspectionRequired);
+        var planningFailed = session.Mode == "build" && session.Tasks.Count == 0
+            && session.Dispatches.Any(dispatch => dispatch.Purpose.StartsWith("planning", StringComparison.Ordinal));
+        if (!inspectionRequired && (RequestEngine.CanResumeToolBlocked(session)
+            || session.Status == SessionStatus.Interrupted && session.Mode == "build"
+            && (session.Tasks.Any(task => task.QueuedAtInterruption) || session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Done))))
+            buttons.Children.Add(Kit.Button("Continue unfinished work", () => _ = Workspace.StartAsync(session.Request,
+                continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true), "primary"));
+        foreach (var option in outcome.Recovery.Take(4))
+        {
+            if (inspectionRequired && option.Kind is nameof(Trex.Core.Orchestration.RecoveryKind.Retry) or nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent)) continue;
+            if (providerBlocked && option.Kind is not (nameof(RecoveryKind.Retry) or nameof(RecoveryKind.TryAnotherAgent))) continue;
+            var captured = option;
+            var label = planningFailed && option.Kind == nameof(RecoveryKind.Retry) ? "Retry planning" : option.Label;
+            var button = Kit.Button(label, () => _ = RecoverAsync(session, captured), buttons.Children.Count == 0 ? "primary" : "");
+            ToolTip.SetTip(button, option.Detail);
+            button.Margin = new Thickness(0, 0, 6, 6);
+            buttons.Children.Add(button);
+        }
+        if (planningFailed && !inspectionRequired && !providerBlocked)
+            buttons.Children.Add(Kit.Button("Choose another model", () => _ = ModelPicker.ShowAsync(Window, Workspace,
+                Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "subtle"));
+        var checkpointEvidence = Kit.Column(6);
+        foreach (var checkpoint in session.RecoveryCheckpoints.TakeLast(5))
+        {
+            checkpointEvidence.Children.Add(Kit.Text(checkpoint.FailedAgent + " · " + checkpoint.State, "small"));
+            if (checkpoint.CompletedTasks.Count > 0) checkpointEvidence.Children.Add(Kit.Text("Completed work retained: " + string.Join(", ", checkpoint.CompletedTasks), "small"));
+            if (checkpoint.FileObservations.Count > 0) checkpointEvidence.Children.Add(Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n', checkpoint.FileObservations)), "mono"));
+            else if (checkpoint.WriteInspectionRequired) checkpointEvidence.Children.Add(Kit.Text("Affected files are not fully known. Inspect the project and available diffs; missing observations are not proof of no changes.", "small"));
+            if (checkpoint.NextAction.Length > 0) checkpointEvidence.Children.Add(Kit.Text(Trex.Core.Runtime.Redactor.Redact(checkpoint.NextAction), "small"));
+        }
+        checkpointEvidence.IsVisible = false;
+        if (inspectionRequired || session.Changes.Count > 0) buttons.Children.Add(Kit.Button("Inspect changes", () =>
+        {
+            checkpointEvidence.IsVisible = true;
+            Window.ShowSurface(WorkspaceSurface.Changes);
+        }, "subtle", Icons.File));
+        if (inspectionRequired) buttons.Children.Add(Kit.Button("Continue read-only", () =>
+        {
+            var draft = _composer.Text;
+            Workspace.SetMode(Trex.Core.Orchestration.ChatMode.Ask);
+            ContinueFrom(session);
+            _composer.Text = !string.IsNullOrWhiteSpace(draft) ? draft : "Explain the retained failure evidence and current files. Identify completed work, uncertain changes and the next safe action. Do not change files or run commands.";
+        }, "subtle", Icons.Send));
+        if (providerBlocked && !inspectionRequired && !buttons.Children.OfType<Button>().Any())
+            buttons.Children.Add(Kit.Button("Retry planning", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "primary"));
+        var reasonText = ActivityProjection.IsProtocol(outcome.Reason) || outcome.Reason.Contains("\"jsonrpc\"", StringComparison.Ordinal)
+                ? "The provider stopped. Technical details contain the recorded diagnostics." : Trex.Core.Runtime.Redactor.Redact(outcome.Reason);
+        var reason = reasonText.Length > 0 ? Markdown.View(reasonText) : null;
+        var whyText = why.Length > 0 && why != outcome.Reason ? Kit.Selectable(why, "small") : null;
+        if (whyText is not null) whyText.TextWrapping = TextWrapping.Wrap;
+        var diagnostics = Kit.Column(6, whyText);
+        foreach (var run in session.Runs.Where(item => item.Diagnostics.Length > 0).TakeLast(3))
+            diagnostics.Children.Add(Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(run.Diagnostics), "mono"));
+        diagnostics.Children.Add(Kit.Button("Copy Diagnostics", () =>
+        {
+            var report = string.Join("\n\n", session.Runs.TakeLast(6).Select(run =>
+                $"{run.Agent} · {run.Purpose} · {run.Outcome}\nProcess: {run.ProcessOutcome ?? "unrecorded"} · Exit: {run.ExitCode?.ToString() ?? "unrecorded"}\n"
+                + $"Host termination: {run.HostTermination ?? "unrecorded"} · Incomplete streams: {run.StreamsIncomplete}\n"
+                + $"{run.ProviderFailureCode} · {run.FailureStage}\n{run.CommandLine}\n{run.Reason}\n{run.Diagnostics}"));
+            _ = Window.CopyAsync(Trex.Core.Runtime.Redactor.Redact(outcome.Reason + "\n\n" + report));
+        }, "link"));
+        diagnostics.Children.Add(Kit.Button("Open Problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
+        return Kit.Column(8, reason,
+            inspectionRequired ? Kit.Text("Possible file changes need review before another agent can continue. Automatic replay is blocked; inspection does not grant permission to retry.", "small", "WarningBrush") : null,
+            buttons, Disclosure("Technical details", diagnostics), checkpointEvidence);
+    }
+
+    private async Task RecoverAsync(Session session, RecoveryOption option)
+    {
+        if (!Enum.TryParse<Trex.Core.Orchestration.RecoveryKind>(option.Kind, out var kind)) return;
+        switch (kind)
+        {
+            case Trex.Core.Orchestration.RecoveryKind.Retry:
+                await Workspace.StartAsync(session.Request, continueFrom: session);
+                break;
+            case Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent:
+                await RetryWithAsync(session);
+                break;
+            case Trex.Core.Orchestration.RecoveryKind.OpenAgents:
+                Window.Navigate("agents");
+                break;
+            case Trex.Core.Orchestration.RecoveryKind.OpenProductionTools:
+                Window.Page<ConnectionsPage>("connections").ShowProductionTool(option.Argument);
+                break;
+            default:
+                if (await Workspace.FixAsync(kind, option.Argument))
+                {
+                    Window.Toast(option.Label, "Done. Retrying the request.", ToastKind.Success);
+                    await Workspace.StartAsync(session.Request, continueFrom: session);
+                }
+                break;
+        }
+        Refresh();
+    }
+
+    /// <summary>"15k in · 397 out" for the meta line, or "" when no agent reported usage.</summary>
+    private static string UsageSummary(Session session)
+    {
+        var snapshot = UsageLedger.Contributions(session);
+        Trex.Core.Agents.UsageReport? total = null;
+        foreach (var row in snapshot.Models) total = Trex.Core.Agents.UsageReport.Combine(total, row.Usage);
+        if (total is null) return snapshot.Models.Count > 0 ? "Usage not reported" : "";
+        var partial = snapshot.OmittedRuns > 0 || snapshot.Models.Any(row => row.Coverage != "Provider report");
+        return (partial ? "Partial reported usage · " : "Reported usage · ")
+            + (total.InputTokens is { } input ? UsageHistory.Tokens(input) + " in" : "Input not reported") + " · "
+            + (total.OutputTokens is { } output ? UsageHistory.Tokens(output) + " out" : "Output not reported")
+            + (total.CostUsd is { } cost ? $" · ${cost:0.####} reported cost" : "");
+    }
+
+    /// <summary>Tokens per agent as the agents reported them (inside Details).</summary>
+    private Control UsageDetail(Session session)
+        => UsageContributionView.Build(UsageLedger.Contributions(session), "Model contributions");
+
+    private void ContinueFrom(Session session)
+    {
+        _composer.PlaceholderText = $"Follow-up to \"{session.Title}\"...";
+        _composer.Text = "";
+        _composer.Focus();
+        _continue = session;
+        RefreshActions();
+    }
+
+    private Session? _continue;
+
+    private async Task RetryWithAsync(Session session)
+    {
+        var members = Workspace.Core.BuildMembers(Workspace.Project, agentIds: Workspace.Core.Registry.Adapters.Select(adapter => adapter.Id).ToList());
+        var boxes = members.Select(member => new CheckBox { Content = member.Name, Tag = member.Id, IsChecked = !session.Agents.Contains(member.Name) }).ToList();
+        var result = await Window.Dialogs.ShowAsync("Retry with different agents", Kit.Column(8, [Kit.Text("Choose the agents for this retry.", "small"), .. boxes]), ["Retry", "Cancel"]);
+        var chosen = boxes.Where(box => box.IsChecked == true).Select(box => (string)box.Tag!).ToList();
+        if (result == 0 && chosen.Count > 0 && !RequestEngine.RequiresWriteInspection(session))
+            await Workspace.StartAsync(session.Request, agentIds: chosen, continueFrom: session);
+    }
+
+    private async Task ShowDiffAsync(Session session, string path)
+    {
+        var diff = await Workspace.Core.Git.DiffAsync(session.Project, path, session.SnapshotRef.Length > 0 ? session.SnapshotRef : null);
+        if (diff.Length == 0) diff = "No Git diff is available for this file (the project may not use Git).";
+        var lines = new StackPanel();
+        foreach (var line in diff.Split('\n').Take(1500))
+        {
+            var block = Kit.Selectable(line, "mono");
+            var border = new Border { Child = block, Padding = new Thickness(6, 0) };
+            if (line.StartsWith('+') && !line.StartsWith("+++")) border.Res(Border.BackgroundProperty, "DiffAddBrush");
+            else if (line.StartsWith('-') && !line.StartsWith("---")) border.Res(Border.BackgroundProperty, "DiffRemoveBrush");
+            lines.Children.Add(border);
+        }
+        await Window.Dialogs.ShowAsync(path, lines, ["Close"], maxWidth: 900);
+    }
+}

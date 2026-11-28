@@ -1,6 +1,6 @@
 # Roadmap
 
-Each idea was checked against four questions: does it solve a common problem, does it belong in AGEX, can it be done well now, and would it weaken security or reliability? Items that failed the third or fourth question were deferred rather than half-built.
+Each idea was checked against four questions: does it solve a common problem, does it belong in T-Rex, can it be done well now, and would it weaken security or reliability? Items that failed the third or fourth question were deferred rather than half-built.
 
 ## Done in 2.0 (needed now)
 
@@ -12,9 +12,9 @@ Cross-platform desktop app and CLI; five agent adapters (two stable, three beta)
 | --- | --- | --- |
 | Real-hardware validation on macOS and Linux | 2.0 is runtime-tested only on Windows x64 | Run the CI workflow on a tagged release; fix what a real Mac and a Linux desktop show. |
 | Signed and notarized releases | Removes the macOS first-launch step and SmartScreen warnings | Needs a code-signing certificate and an Apple Developer ID ([DEVELOPMENT.md](DEVELOPMENT.md#signing)). |
-| Worktree isolation for parallel writers | Comparable tools give each agent its own Git worktree; AGEX avoids conflicts by file ownership, which is weaker for broad changes | Optional per project; merge step shown in the Agent Room. |
+| Worktree isolation for parallel writers | Comparable tools give each agent its own Git worktree; T-Rex avoids conflicts by file ownership, which is weaker for broad changes | Optional per project; merge step shown in the Agent Room. |
 | GitHub issues and pull requests | Common workflow: "fix issue #12", "open a PR" | Through the GitHub skill plus a small PR view. |
-| More adapters | OpenCode, GitHub Copilot CLI, Cursor Agent CLI | Only once each has a stable non-interactive mode AGEX can verify. Promote Claude Code and Gemini CLI from beta after real-account runs. |
+| More adapters | OpenCode, GitHub Copilot CLI, Cursor Agent CLI | Only once each has a stable non-interactive mode T-Rex can verify. Promote Claude Code and Gemini CLI from beta after real-account runs. |
 | Budget limits | Stop or warn when reported usage passes a limit | Only where agents report usage; never estimated. |
 | Native Windows toast notifications | Today: in-app toast + taskbar flash | Needs an app identity registration. |
 | Session timeline view in the Agent Room | Timeline is on Home and in Sessions | Small. |
@@ -31,18 +31,18 @@ Cross-platform desktop app and CLI; five agent adapters (two stable, three beta)
 | Agent benchmarking | Needs repeatable tasks; easy to mislead with. |
 | Voice input | Platform speech APIs differ; low priority for coding. |
 
-## Not appropriate for AGEX
+## Not appropriate for T-Rex
 
 | Item | Reason |
 | --- | --- |
 | Running arbitrary commands or scripts as "agents" | Defeats the adapter security model. |
-| A hosted AGEX cloud or account | AGEX is local-first. |
+| A hosted T-Rex cloud or account | T-Rex is local-first. |
 | Showing model reasoning | Not reliably available, not the agent's explicit output, and misleading. |
 | Telemetry by default | Only ever opt-in, if at all. |
 | A mobile companion | Out of scope for a desktop control center today; would need a secure relay. |
 | Bundling or installing agents | Agents are the user's choice and account. |
 
-## Who AGEX is for
+## Who T-Rex is for
 
 | User | Main workflow | What 2.0 gives them | Gap |
 | --- | --- | --- | --- |

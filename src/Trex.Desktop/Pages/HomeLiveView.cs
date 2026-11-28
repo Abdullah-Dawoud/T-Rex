@@ -1,0 +1,399 @@
+using Trex.Core.Downloads;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Trex.Desktop.Pages;
+
+public sealed record HomeWorkStep(ActivityGroup Group, string Title, string Summary, bool Milestone, bool Problem)
+{
+    public string Id => Group.Id;
+    public string EventId => Group.Representative.Id;
+    public bool Active { get; init; }
+}
+public sealed record HomeWorkSnapshot(string State, string Headline, string Agent, string Model, bool Demo,
+    HomeWorkStep[] Steps, HomeWorkStep[] Milestones, string CurrentId, int ActiveAgents = 0)
+{
+    public string[] ActiveAgentNames { get; init; } = [];
+}
+
+/// <summary>A bounded reading projection. All original events and source boundaries remain in Activity.</summary>
+public static class HomeLiveProjection
+{
+    public static string Respondent(Session session) => session.Runs.Count == 0 && RuntimeEvents.Snapshot(session).Any(item => item.Source == RuntimeEventSource.Trex && item.State == "production")
+        ? "T-Rex local production" : session.Leader.Length > 0 ? session.Leader : "Trex";
+
+    public static string VoiceNotice(Session session) => RuntimeEvents.Snapshot(session).FirstOrDefault(item => item.Source == RuntimeEventSource.Trex
+        && item.State == "production" && item.Title == "Voice fallback · Jordanian Arabic preset")?.Detail ?? "";
+
+    public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false)
+    {
+        var events = RuntimeEvents.Snapshot(session);
+        var ended = events.Where(item => (item.NativeId.Length == 0 || item.NativeType == "provider_failure" && item.NativeId == item.RunId)
+            && item.Source is RuntimeEventSource.Trex or RuntimeEventSource.Synthetic
+            && item.Kind is RuntimeEventKind.AgentCompleted or RuntimeEventKind.Error && (item.ParentId.Length == 0 || item.ParentId == item.RunId))
+            .Select(item => (item.RunId, item.Agent)).ToHashSet();
+        var awaitingToolApproval = events.Where(item => item.NativeType == "provider_tool_approval").GroupBy(item => item.RunId)
+            .Where(group => group.Last().State == "Waiting").Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var active = live ? events.Where(item => item.Kind == RuntimeEventKind.AgentStarted && item.RunId.Length > 0
+            && !ended.Contains((item.RunId, item.Agent)) && !awaitingToolApproval.Contains(item.RunId)).ToArray() : [];
+        var state = awaitingAction && live && active.Length == 0 ? "Waiting" : WorkflowPhase.Label(session, events, live);
+        var animating = live && session.Status == SessionStatus.Running && state is not ("Waiting" or "Paused" or "Queued");
+        var activeRuns = active.Select(item => item.RunId).ToHashSet(StringComparer.Ordinal);
+        var steps = TimelineGroups(events)
+            .Select(group => Step(group) with
+            {
+                Active = IsActive(group.Representative, animating, activeRuns),
+            }).ToArray();
+        var current = steps.LastOrDefault();
+        if (active.Length > 0)
+        {
+            current = steps.LastOrDefault(item => item.Active && item.Group.Representative.Kind is not (RuntimeEventKind.AgentStarted or RuntimeEventKind.DownloadChanged))
+                ?? steps.LastOrDefault(item => item.Group.Events.Any(value => activeRuns.Contains(value.RunId))) ?? current;
+        }
+        var production = events.LastOrDefault(item => item.Kind == RuntimeEventKind.Status && item.Source == RuntimeEventSource.Trex && item.State == "production");
+        var headline = awaitingAction && active.Length > 0 && state == "Working" ? "An approval is pending while other work continues"
+            : state == "Working" && production is not null ? production.Title : state switch
+        {
+            "Waiting" => "Your attention is needed",
+            "Paused" => "Work is paused",
+            "Completed" => "Review the result below",
+            "Failed" => "This task needs attention",
+            "Interrupted" => "Work stopped before completion",
+            "Cancelled" => "Work cancelled",
+            "Reviewing" => "Checking the saved result",
+            "Output Ready" => "Saved files are available",
+            "Output Ready · Reviewing" => "Saved files are available while review runs",
+            "Output Ready — Review Incomplete" => "Saved files are available; review is incomplete",
+            "Review needed" => "Review the task outcome",
+            _ => current?.Title ?? (live ? "Preparing the next step" : "Task activity"),
+        };
+        var actor = current?.Group.Representative;
+        var start = events.LastOrDefault(item => item.Kind == RuntimeEventKind.AgentStarted && (actor is null || item.RunId == actor.RunId));
+        var agent = actor?.Agent.Length > 0 ? actor.Agent : start?.Agent ?? "";
+        var model = "";
+        lock (session)
+        {
+            var run = session.Runs.LastOrDefault(item => start is not null && actor?.Agent == start.Agent && item.RunId == start.RunId && item.Agent == start.Agent && item.ModelReported);
+            if (run is not null) model = run.Model;
+        }
+        if (production is not null && start is null) { agent = "T-Rex local production"; model = "Local narration and illustrated scenes"; }
+        var milestones = steps.Where(item => item.Milestone && item.Id != current?.Id).TakeLast(2).ToArray();
+        var activeNames = active.Select(item => item.Agent).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        return new(state, headline, agent, model, events.Any(item => item.Source == RuntimeEventSource.Synthetic), steps, milestones, current?.Id ?? "", activeNames.Length)
+            { ActiveAgentNames = activeNames };
+    }
+
+    internal static IReadOnlyList<ActivityGroup> TimelineGroups(IReadOnlyList<RuntimeEvent> events)
+    {
+        var pendingWaits = events.Where(item => item.NativeType == "scheduler_wait").GroupBy(item => item.TaskId)
+            .Select(group => group.Last()).Where(item => item.State == "Waiting").Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var visible = events.Where(item => item.NativeType == "provider_inactivity" || pendingWaits.Contains(item.Id) || item.Kind is not (RuntimeEventKind.Status or RuntimeEventKind.UsageUpdated
+            or RuntimeEventKind.SkillUsed or RuntimeEventKind.MemoryRead or RuntimeEventKind.TeamSelected or RuntimeEventKind.RequestStarted)).ToArray();
+        return GroupOperations(visible).Where(group => group.Events.Any(item => item.Kind != RuntimeEventKind.CommandOutput)).ToArray();
+    }
+
+    private static bool IsActive(RuntimeEvent item, bool animating, HashSet<string> activeRuns)
+    {
+        if (!animating) return false;
+        if (item.Kind == RuntimeEventKind.DownloadChanged)
+            return Enum.TryParse<DownloadState>(item.State, out var state) && state != DownloadState.Queued && DownloadManager.IsActive(state);
+        return activeRuns.Contains(item.RunId) && item.Kind is RuntimeEventKind.AgentStarted or RuntimeEventKind.SubAgentStarted
+            or RuntimeEventKind.CommandStarted or RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall or RuntimeEventKind.TestStarted;
+    }
+
+    internal static IReadOnlyList<ActivityGroup> GroupOperations(IReadOnlyList<RuntimeEvent> events)
+    {
+        var groups = new List<ActivityGroup>();
+        var open = new Dictionary<(string Session, string Run, string Task, string Parent, string Agent, string Provider, string Model, RuntimeEventSource Source, string Native), int>();
+        foreach (var group in ActivityProjection.Build(events))
+        {
+            var first = group.Events[0];
+            var agentRun = first.Kind is RuntimeEventKind.AgentStarted or RuntimeEventKind.AgentCompleted;
+            var nativeId = agentRun ? first.RunId : first.NativeId;
+            var key = (first.SessionId, first.RunId, first.TaskId, agentRun ? "" : first.ParentId, first.Agent, first.Provider,
+                agentRun ? "" : first.Model, first.Source, nativeId);
+            if (nativeId.Length > 0 && open.TryGetValue(key, out var index) && Matches(groups[index].Events[0].Kind, first.Kind))
+            {
+                var previous = groups[index];
+                groups[index] = previous with { Events = previous.Events.Concat(group.Events).ToArray() };
+                if (first.Kind != RuntimeEventKind.DownloadChanged
+                    && (first.Kind != RuntimeEventKind.CommandOutput || group.Events.Any(item => item.Kind == RuntimeEventKind.CommandCompleted))) open.Remove(key);
+                continue;
+            }
+            if (nativeId.Length > 0 && group.Representative.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall
+                or RuntimeEventKind.TestStarted or RuntimeEventKind.AgentStarted or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.DownloadChanged)
+                open.TryAdd(key, groups.Count);
+            groups.Add(group);
+        }
+        return groups;
+
+        static bool Matches(RuntimeEventKind start, RuntimeEventKind next) => next == RuntimeEventKind.Error || (start, next) switch
+        {
+            (RuntimeEventKind.CommandStarted, RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted) => true,
+            (RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall, RuntimeEventKind.ToolCompleted) => true,
+            (RuntimeEventKind.TestStarted, RuntimeEventKind.TestCompleted) => true,
+            (RuntimeEventKind.AgentStarted, RuntimeEventKind.AgentCompleted) => true,
+            (RuntimeEventKind.SubAgentStarted, RuntimeEventKind.SubAgentCompleted) => true,
+            (RuntimeEventKind.DownloadChanged, RuntimeEventKind.DownloadChanged) => true,
+            _ => false,
+        };
+    }
+
+    private static HomeWorkStep Step(ActivityGroup group)
+    {
+        var item = group.Representative;
+        var kind = group.Events[0].Kind;
+        var reported = item.Source is not (RuntimeEventSource.Trex or RuntimeEventSource.FileWatcher);
+        var count = group.Events.Where(value => value.Path.Length > 0).Select(value => value.Path).Distinct(StringComparer.Ordinal).Count();
+        var title = item.NativeType is "provider_inactivity" or "scheduler_wait" ? item.Title : item.Kind == RuntimeEventKind.Error ? "A step needs attention" : kind switch
+        {
+            RuntimeEventKind.FileRead => "Inspecting the project",
+            RuntimeEventKind.FileChanged => "Updating the project",
+            RuntimeEventKind.TestStarted or RuntimeEventKind.TestCompleted => "Checking the result",
+            RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted =>
+                item.State == "Blocked" ? "Command blocked" : item.Kind == RuntimeEventKind.CommandCompleted ? "Command finished" : "Running a command",
+            RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall or RuntimeEventKind.ToolCompleted => item.Kind == RuntimeEventKind.ToolCompleted ? "Tool response received" : "Using a tool",
+            RuntimeEventKind.PlanCreated => "Planning the work",
+            RuntimeEventKind.ReviewStarted => "Reviewing the changes",
+            RuntimeEventKind.ReviewFinding => "Review finding",
+            RuntimeEventKind.Error => "A step needs attention",
+            RuntimeEventKind.Retry => "Recovery update",
+            RuntimeEventKind.ApprovalRequired => item.Title,
+            RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted => "Parallel work",
+            RuntimeEventKind.TaskCompleted => "Task result recorded",
+            RuntimeEventKind.AgentCompleted => "Agent finished",
+            RuntimeEventKind.AgentStarted => item.Agent.Length > 0 ? item.Agent + " started working" : "Agent started working",
+            RuntimeEventKind.DownloadChanged => ActivityProjection.DisplayTitle(group),
+            _ => "Starting work",
+        };
+        var problem = group.Events.Any(value => value.Kind is RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding || value.ExitCode is > 0
+            || value is { Kind: RuntimeEventKind.CommandCompleted, State: "Blocked" })
+            || item is { Kind: RuntimeEventKind.DownloadChanged, State: nameof(DownloadState.Failed) };
+        var summary = kind switch
+        {
+            RuntimeEventKind.CommandCompleted or RuntimeEventKind.CommandStarted when item.State == "Blocked" => "Provider denied permission before execution",
+            RuntimeEventKind.Status when item.NativeType == "provider_inactivity" => item.Detail,
+            RuntimeEventKind.FileRead when count > 0 => $"{count} file{(count == 1 ? "" : "s")} {(reported ? "reported read" : "inspected")}",
+            RuntimeEventKind.FileChanged when count > 0 => $"{count} file change{(count == 1 ? "" : "s")}{(reported ? " reported" : " observed")}",
+            _ when item.ExitCode is { } exit => (reported ? "Reported exit " : "Exit ") + exit,
+            _ when item.Kind == RuntimeEventKind.TestCompleted => "Test completion reported; pass count unavailable",
+            _ when item.Kind == RuntimeEventKind.ToolCompleted => "Completion reported",
+            _ => "",
+        };
+        var milestone = !problem && (kind is RuntimeEventKind.FileRead or RuntimeEventKind.FileChanged or RuntimeEventKind.PlanCreated
+            || item is { Kind: RuntimeEventKind.DownloadChanged, State: nameof(DownloadState.Ready) or nameof(DownloadState.Installed) }
+            || item.Kind is RuntimeEventKind.CommandCompleted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.TestCompleted
+                or RuntimeEventKind.AgentCompleted or RuntimeEventKind.SubAgentCompleted or RuntimeEventKind.TaskCompleted);
+        return new(group, title, summary, milestone, problem);
+    }
+}
+
+/// <summary>Conversation progress with one evidence destination and a bounded semantic timeline.</summary>
+public sealed class HomeLiveView : UserControl
+{
+    private readonly MainWindow _window;
+    private readonly Action _changed;
+    private readonly SelectableTextBlock _headline = Kit.Selectable("", "small"), _byline = Kit.Selectable("", "caption"), _demo = Kit.Selectable("Demo evidence · no live execution implied", "caption");
+    private readonly SelectableTextBlock _voiceNotice = Kit.Selectable("", "small");
+    private readonly StackPanel _timeline = Kit.Column(2);
+    private readonly ContentControl _attention = new();
+    private readonly ContentControl _inlineEvidence = new();
+    private readonly Button _toggle;
+    private readonly TextShimmer _shimmer;
+    private string _headlineBrush = "TextBrush";
+    private bool _working;
+    private readonly Dictionary<string, TimelineRow> _rows = new();
+    private HomeWorkSnapshot? _snapshot;
+    private (Session Session, long Sequence, SessionStatus Status, bool IsRunning, bool AwaitingAction)? _projectionKey;
+    private string? _sessionId, _inspectedGroup, _inspectedEvent;
+    public bool DetailsOpen => _timeline.IsVisible;
+    public event Action<string, bool>? DisclosureChanged;
+
+    public HomeLiveView(MainWindow window, Action changed)
+    {
+        _window = window; _changed = changed;
+        AutomationProperties.SetName(this, "Live work");
+        _headline.FontWeight = FontWeight.SemiBold;
+        AutomationProperties.SetName(_voiceNotice, "Narration voice limitation");
+        _toggle = Kit.Button("Simple progress", ToggleDetails, "link");
+        _shimmer = new TextShimmer(this);
+        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _attention, _toggle, _timeline);
+        _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
+        AttachedToVisualTree += (_, _) => RefreshHighlight();
+        ActualThemeVariantChanged += (_, _) => RefreshHighlight();
+    }
+
+    public void ToggleDetails()
+    {
+        _timeline.IsVisible = !_timeline.IsVisible;
+        if (_sessionId is { } id) DisclosureChanged?.Invoke(id, DetailsOpen);
+        _toggle.Content = DetailsOpen ? "Simple progress" : "Detailed activity";
+        UpdateRows(); RefreshInlineEvidence(); RefreshHighlight(); _changed();
+    }
+
+    public void Refresh()
+    {
+        var workspace = _window.Workspace;
+        if (workspace.Session is not { } session) { IsVisible = false; _working = false; RefreshHighlight(); return; }
+        if (_sessionId != session.Id)
+        {
+            _sessionId = session.Id;
+            _inspectedGroup = _inspectedEvent = null;
+            _inlineEvidence.Content = null;
+            _rows.Clear();
+            _timeline.Children.Clear();
+            // Open by default while agents work, so live progress is in view without a click. Each new message starts open again.
+            _timeline.IsVisible = true;
+            _toggle.Content = "Simple progress";
+        }
+        IsVisible = true;
+        var awaitingAction = workspace.Question is not null || workspace.PendingApprovals.Count > 0;
+        var key = (session, session.EventSequence, session.Status, workspace.IsRunning, awaitingAction);
+        var projectionChanged = key != _projectionKey;
+        if (projectionChanged)
+        {
+            _projectionKey = key;
+            _snapshot = HomeLiveProjection.Build(session, workspace.IsRunning, awaitingAction);
+            _voiceNotice.Text = HomeLiveProjection.VoiceNotice(session);
+            _voiceNotice.IsVisible = _voiceNotice.Text.Length > 0;
+        }
+        var snapshot = _snapshot!;
+        _headline.Text = snapshot.State + " · " + snapshot.Headline;
+        var headlineBrush = snapshot.State is "Failed" or "Review needed" ? "WarningBrush" : "TextBrush";
+        if (_headlineBrush != headlineBrush)
+        {
+            _headlineBrush = headlineBrush;
+            _headline.Res(TextBlock.ForegroundProperty, headlineBrush);
+        }
+        _working = workspace.IsRunning && session.Status == SessionStatus.Running && snapshot.State is not ("Waiting" or "Paused" or "Queued");
+        var completed = snapshot.Steps.Count(step => step.Milestone && step.Group.Representative.Kind != RuntimeEventKind.TaskCompleted);
+        _byline.Text = string.Join(" · ", new[] { snapshot.ActiveAgents > 0 ? string.Join(", ", snapshot.ActiveAgentNames) : snapshot.Agent, snapshot.Model,
+            workspace.Engine is { } engine ? TaskContributionProjection.Duration(engine.LiveElapsedSeconds) + (engine.TimingResumed ? " since resume" : " elapsed")
+                + " · " + TaskContributionProjection.Duration(engine.ExecutionElapsedSeconds) + " execution" : "",
+            completed > 0 ? completed + " recorded milestones" : "" }.Where(value => value.Length > 0));
+        _byline.IsVisible = _byline.Text.Length > 0; _demo.IsVisible = snapshot.Demo;
+        var warning = workspace.PendingApprovals.Count > 0 ? "Needs your approval"
+            : workspace.Question is not null ? "Reply to the question below to continue." : "";
+        if ((_attention.Content as TextBlock)?.Text != warning)
+            _attention.Content = warning.Length > 0 ? Kit.Selectable(warning, "small") : null;
+        _attention.IsVisible = warning.Length > 0;
+        if (projectionChanged)
+        {
+            UpdateRows();
+            RefreshInlineEvidence();
+            RefreshHighlight();
+        }
+        _changed();
+    }
+
+    private void RefreshHighlight()
+    {
+        if (!_working) { _shimmer.Clear(); return; }
+        var labels = new List<(TextBlock Label, string Resource)>();
+        if (DetailsOpen && _snapshot is { } snapshot)
+            foreach (var step in snapshot.Steps.Where(step => step.Active)
+                .GroupBy(step => step.Group.Representative.RunId).Select(group => group.Last()))
+                if (_rows.TryGetValue(step.Id, out var row)) labels.Add((row.Label, "TextBrush"));
+        if (labels.Count == 0 && _snapshot is { ActiveAgents: > 0 }) labels.Add((_headline, _headlineBrush));
+        _shimmer.Update(labels);
+    }
+
+    private void UpdateRows()
+    {
+        if (!DetailsOpen || _snapshot is not { } snapshot) return;
+        // RuntimeEvents owns the retention bound. Keep an ordinary step until the underlying evidence expires.
+        var retained = snapshot.Steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in _rows.Keys.Where(key => !retained.Contains(key)).ToArray())
+        { _timeline.Children.Remove(_rows[key].Button); _rows.Remove(key); }
+        var controlIndex = 0;
+        foreach (var step in snapshot.Steps)
+        {
+            if (controlIndex < _timeline.Children.Count && ReferenceEquals(_timeline.Children[controlIndex], _inlineEvidence))
+                controlIndex++;
+            if (!_rows.TryGetValue(step.Id, out var row))
+            {
+                var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*,Auto"), ColumnSpacing = 8 };
+                grid.Children.Add(StepIcon(step));
+                var label = Kit.Text("", "small", "TextBrush"); Grid.SetColumn(label, 1); grid.Children.Add(label);
+                var status = Kit.Text("", "caption"); Grid.SetColumn(status, 2); grid.Children.Add(status);
+                var button = new Button { Content = grid, Tag = step.Id, Padding = new Thickness(0, 6), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                button.Classes.AddRange(["link", "activity-step"]); var id = step.Id;
+                button.Click += (_, _) =>
+                {
+                    _inspectedGroup = _inspectedGroup == id ? null : id;
+                    _inspectedEvent = null;
+                    _inlineEvidence.Content = null;
+                    RefreshInlineEvidence();
+                    _changed();
+                };
+                row = new TimelineRow(button, label, status, step.Milestone, step.Problem);
+                _rows.Add(id, row);
+                _timeline.Children.Insert(controlIndex, button);
+            }
+            controlIndex++;
+            var item = step.Group.Representative;
+            if (row.Milestone != step.Milestone || row.Problem != step.Problem)
+            {
+                ((Grid)row.Button.Content!).Children[0] = StepIcon(step);
+                row.Milestone = step.Milestone;
+                row.Problem = step.Problem;
+            }
+            var first = step.Group.Events[0];
+            var context = item.Kind == RuntimeEventKind.Error ? item.Title
+                : first.Command.Length > 0 ? first.Command : item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted
+                    or RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall or RuntimeEventKind.TestStarted
+                    or RuntimeEventKind.PlanCreated or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted
+                    ? first.Title : "";
+            var labelText = item.NativeType == "scheduler_wait" ? item.Detail + " · " + item.Title
+                : context.Length > 0 && !ActivityProjection.IsProtocol(context) ? context
+                : first.Kind == RuntimeEventKind.FileRead ? ActivityProjection.DisplayTitle(step.Group) : step.Title;
+            var statusText = item.Kind == RuntimeEventKind.DownloadChanged || item.NativeType == "scheduler_wait" ? item.State
+                : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Exit {code}" : "Needs attention")
+                : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? $"Exit {exit}" : step.Milestone ? "Recorded" : "";
+            if (row.Label.Text == labelText && row.Status.Text == statusText) continue;
+            row.Label.Text = labelText;
+            row.Status.Text = statusText;
+            AutomationProperties.SetName(row.Button, statusText.Length > 0 ? labelText + " · " + statusText : labelText);
+        }
+    }
+
+    private static Control StepIcon(HomeWorkStep step) => Kit.Icon(
+        step.Problem ? Icons.Alert : step.Milestone ? Icons.Check : Icons.Pulse, 14, step.Problem ? "WarningBrush" : "Text2Brush");
+
+    private sealed class TimelineRow(Button button, TextBlock label, TextBlock status, bool milestone, bool problem)
+    {
+        public Button Button { get; } = button;
+        public TextBlock Label { get; } = label;
+        public TextBlock Status { get; } = status;
+        public bool Milestone { get; set; } = milestone;
+        public bool Problem { get; set; } = problem;
+    }
+
+    private void RefreshInlineEvidence()
+    {
+        var group = _snapshot?.Steps.FirstOrDefault(step => step.Id == _inspectedGroup)?.Group;
+        if (!DetailsOpen || group is null || !_rows.TryGetValue(group.Id, out var row))
+        {
+            _timeline.Children.Remove(_inlineEvidence);
+            return;
+        }
+        if (_timeline.Children.IndexOf(_inlineEvidence) != _timeline.Children.IndexOf(row.Button) + 1)
+        {
+            _timeline.Children.Remove(_inlineEvidence);
+            _timeline.Children.Insert(_timeline.Children.IndexOf(row.Button) + 1, _inlineEvidence);
+        }
+        var item = group.Events.FirstOrDefault(value => value.Id == _inspectedEvent) ?? group.Representative;
+        if (_inlineEvidence.Content is RuntimeDetailsView view) view.Update(group, item);
+        else _inlineEvidence.Content = new RuntimeDetailsView(group, item, compact: true, select: id =>
+        {
+            _inspectedEvent = id;
+            RefreshInlineEvidence();
+        }, showEvidence: true);
+    }
+
+}

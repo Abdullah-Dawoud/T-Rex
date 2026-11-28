@@ -1,0 +1,52 @@
+using Trex.Core.Projects;
+
+namespace Trex.Core.Sessions;
+
+/// <summary>What a rewind removed and what it kept, for the caller to show.</summary>
+public sealed record RewindResult(bool Ok, IReadOnlyList<Session> Kept, IReadOnlyList<Session> Removed, bool FilesRestored, string Problem = "");
+
+/// <summary>
+/// Rolls a conversation back to a chosen message. This is a real backend rollback, not a view change:
+/// later turns are deleted from the store, the context handed to the next agent is rebuilt from the turns that remain,
+/// the provider's own native conversation (which still remembers the removed turns) is detached, and, in a git project,
+/// files are restored to the snapshot taken before the first removed turn wrote anything.
+/// </summary>
+public sealed class ConversationRewind(SessionStore sessions, GitService git)
+{
+    /// <summary>
+    /// Splits an ordered conversation. <paramref name="keepTarget"/> keeps the chosen turn (rewind to it);
+    /// otherwise the chosen turn is removed too (undo from it, or edit it). Null when the turn is not in the conversation.
+    /// </summary>
+    public static (IReadOnlyList<Session> Kept, IReadOnlyList<Session> Removed)? Split(IReadOnlyList<Session> turns, string turnId, bool keepTarget)
+    {
+        var index = -1;
+        for (var i = 0; i < turns.Count; i++) if (turns[i].Id == turnId) { index = i; break; }
+        if (index < 0) return null;
+        var cut = keepTarget ? index + 1 : index;
+        return (turns.Take(cut).ToList(), turns.Skip(cut).ToList());
+    }
+
+    /// <summary>The earliest snapshot among the removed turns: the project as it was before any of them changed a file.</summary>
+    public static string? EarliestSnapshot(IEnumerable<Session> removed) =>
+        removed.OrderBy(turn => turn.CreatedAt).Select(turn => turn.SnapshotRef).FirstOrDefault(reference => reference.Length > 0);
+
+    public async Task<RewindResult> RewindAsync(IReadOnlyList<Session> turns, string turnId, bool keepTarget, string? project, bool restoreFiles, CancellationToken cancellationToken = default)
+    {
+        if (Split(turns, turnId, keepTarget) is not { } split) return new(false, turns, [], false, "That message is no longer part of this conversation.");
+        var (kept, removed) = split;
+        if (removed.Count == 0) return new(true, kept, removed, false);
+        var restored = false;
+        if (restoreFiles && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
+            restored = await git.RestoreAsync(project, snapshot, cancellationToken).ConfigureAwait(false);
+        foreach (var turn in removed) sessions.Delete(turn.Id);
+        if (kept.Count > 0)
+        {
+            // The provider's own thread still contains the removed turns. The next turn rebuilds context from the turns that remain.
+            var last = sessions.Load(kept[^1].Id) ?? kept[^1];
+            foreach (var run in last.Runs) { run.NativeConversationId = null; run.NativeConversationModel = null; }
+            sessions.Save(last);
+            kept = kept.Take(kept.Count - 1).Append(last).ToList();
+        }
+        return new(true, kept, removed, restored);
+    }
+}

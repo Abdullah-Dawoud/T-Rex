@@ -1,0 +1,133 @@
+using Trex.Core.Sessions;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>A lossless presentation group. Counts describe retained evidence, never inferred execution.</summary>
+public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<RuntimeEvent> Events)
+{
+    public override string ToString() => Title;
+    public string Id => Events[0].Id;
+    public RuntimeEvent Representative => Events.FirstOrDefault(item => item.Kind == RuntimeEventKind.Error && item.NativeType == "provider_failure" && item.Diagnostics.Length > 0)
+        ?? Events.LastOrDefault(item => item.Kind != RuntimeEventKind.CommandOutput) ?? Events[^1];
+    public string State => Representative.ExitCode is { } code ? (code == 0 ? "Exit 0" : $"Exit {code}") : Representative.State;
+}
+
+public static class ActivityProjection
+{
+    public static string OutcomeLabel(RuntimeEvent item) => item.State switch
+    {
+        "OutputReadyReviewIncomplete" => "Output Ready — Review Incomplete",
+        "Complete" or "CompleteWithFallback" when item.Title == "Output Ready" => "Output Ready",
+        "Complete" or "CompleteWithFallback" => "Completed",
+        "Failed" or "StartFailed" => "Failed",
+        "Partial" or "Unverified" => "Review needed",
+        "Cancelled" or "Interrupted" => "Stopped",
+        _ => "Outcome recorded",
+    };
+
+    public static IReadOnlyList<ActivityGroup> Build(IReadOnlyList<RuntimeEvent> events)
+    {
+        var groups = new List<ActivityGroup>();
+        var current = new List<RuntimeEvent>();
+        foreach (var item in events)
+        {
+            if (current.Count > 0 && !CanMerge(current[^1], item)) Flush();
+            current.Add(item);
+        }
+        Flush();
+        return groups;
+
+        void Flush()
+        {
+            if (current.Count == 0) return;
+            var items = current.ToArray();
+            // An explicit provider operation identity is required. Similar error text is not proof of one incident.
+            if ((items[0].Kind == RuntimeEventKind.Error || items[0].NativeType == "provider_failure_checkpoint") && items[0].NativeId.Length > 0)
+            {
+                var first = items[0];
+                var index = groups.FindIndex(group => group.Events[0] is { Kind: RuntimeEventKind.Error } other
+                    && other.NativeId == first.NativeId && other.SessionId == first.SessionId && other.RunId == first.RunId
+                    && other.TaskId == first.TaskId && other.Agent == first.Agent && other.Provider == first.Provider && other.Source == first.Source);
+                if (index >= 0)
+                {
+                    var previous = groups[index];
+                    groups[index] = previous with { Events = previous.Events.Concat(items).ToArray() };
+                    current.Clear(); return;
+                }
+            }
+            groups.Add(new(Category(items[0].Kind), Title(items), items));
+            current.Clear();
+        }
+    }
+
+    public static bool IsProtocol(string value)
+    {
+        var text = value.TrimStart();
+        return (text.StartsWith('{') || text.StartsWith('[')) && (text.Contains("\":") || text.Contains("\" :"));
+    }
+
+    public static bool IsInitialization(RuntimeEvent item) => item.NativeType.Contains("initializ", StringComparison.OrdinalIgnoreCase)
+        || item.NativeType is "system.init" or "session.started" || item.Kind == RuntimeEventKind.Status && IsProtocol(item.Title);
+
+    public static string DisplayTitle(ActivityGroup group)
+    {
+        var first = group.Events[0];
+        if (IsInitialization(first)) return (first.Provider.Length > 0 ? first.Provider + " · " : "") + "Provider initialization";
+        return IsProtocol(group.Title) ? Category(first.Kind) + " · Evidence recorded" : Trex.Core.Runtime.Redactor.Redact(group.Title);
+    }
+
+    private static bool CanMerge(RuntimeEvent previous, RuntimeEvent next)
+    {
+        if (previous.SessionId != next.SessionId || previous.RunId != next.RunId || previous.TaskId != next.TaskId ||
+            previous.Agent != next.Agent || previous.Provider != next.Provider || previous.Model != next.Model || previous.ParentId != next.ParentId || previous.Source != next.Source ||
+            Category(previous.Kind) != Category(next.Kind)) return false;
+        return next.Kind switch
+        {
+            RuntimeEventKind.FileRead or RuntimeEventKind.FileChanged or RuntimeEventKind.SkillUsed or RuntimeEventKind.Status or RuntimeEventKind.MemoryRead or RuntimeEventKind.UsageUpdated => true,
+            RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted =>
+                previous.NativeId.Length > 0 && previous.NativeId == next.NativeId && previous.Kind != RuntimeEventKind.CommandCompleted && next.Kind != RuntimeEventKind.CommandStarted,
+            RuntimeEventKind.TestCompleted => previous.Kind == RuntimeEventKind.TestStarted && previous.NativeId.Length > 0 && previous.NativeId == next.NativeId,
+            _ => false,
+        };
+    }
+
+    public static string Category(RuntimeEventKind kind) => kind switch
+    {
+        RuntimeEventKind.RequestStarted => "Task",
+        RuntimeEventKind.PlanCreated or RuntimeEventKind.TeamSelected => "Planning task",
+        RuntimeEventKind.MemoryRead => "Reading project memory",
+        RuntimeEventKind.SkillUsed => "Workflow context",
+        RuntimeEventKind.FileRead => "Inspecting project files",
+        RuntimeEventKind.FileChanged => "Changes",
+        RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted => "Using terminal",
+        RuntimeEventKind.TestStarted or RuntimeEventKind.TestCompleted => "Running tests",
+        RuntimeEventKind.ReviewStarted or RuntimeEventKind.ReviewFinding => "Reviewing changes",
+        RuntimeEventKind.ApprovalRequired => "Waiting for approval",
+        RuntimeEventKind.AgentStarted or RuntimeEventKind.AgentCompleted => "Agent work",
+        RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted => "Delegated work",
+        RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall => "Using tools",
+        RuntimeEventKind.DownloadChanged => "Downloads",
+        RuntimeEventKind.Error => "Needs attention",
+        RuntimeEventKind.Retry => "Retrying work",
+        RuntimeEventKind.TaskCompleted => "Task outcome",
+        RuntimeEventKind.OutputReady => "Deliverables",
+        RuntimeEventKind.UsageUpdated => "Provider usage",
+        _ => "Progress",
+    };
+
+    private static string Title(RuntimeEvent[] items)
+    {
+        var first = items[0];
+        if (first.Kind == RuntimeEventKind.TaskCompleted) return OutcomeLabel(first) + " · Result in Home";
+        if (first.Kind == RuntimeEventKind.FileRead)
+        {
+            var count = items.Where(item => item.Path.Length > 0).Select(item => item.Path).Distinct(StringComparer.Ordinal).Count();
+            return count > 0 ? $"Inspected {count} project file{(count == 1 ? "" : "s")}" : $"{items.Length} file inspection {(items.Length == 1 ? "event" : "events")}";
+        }
+        if (first.Kind == RuntimeEventKind.SkillUsed) return $"{items.Length} workflow context {(items.Length == 1 ? "entry" : "entries")} supplied";
+        if (items.Length > 1 && first.Kind == RuntimeEventKind.Status) return items[^1].Title.Length > 0 ? items[^1].Title : "Provider progress";
+        if (items.Length > 1 && first.Kind == RuntimeEventKind.MemoryRead) return $"Read project memory · {items.Length} context selections";
+        if (first.Kind == RuntimeEventKind.CommandOutput) return "Command output";
+        return first.Title.Length > 0 ? first.Title : Category(first.Kind);
+    }
+}

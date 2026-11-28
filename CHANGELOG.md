@@ -1,5 +1,80 @@
 # Changelog
 
+## 2.6.0
+
+### Sidebar, dictation, sign-in and releases
+
+- Sidebar: search is a button in the header row (no permanent search box), and a toggle collapses the sidebar to a 48 px icon rail on click only. Folder and Chats headers keep the title on the left and the chevron on the right.
+- Dictation: speech is recognized locally with Whisper (English and Arabic, with an Auto, English or Arabic switch in the dictation bar). Audio is recorded as 16 kHz mono, silence around the speech is cut, and the multilingual `ggml-base.bin` model is downloaded once on first use. Pause and Done keep the bar intact and write the text into the message box.
+- Sign-in: every agent's Sign in opens a visible, interactive terminal; the agent's status refreshes when the command ends.
+- Roles: one Primary Leader and one Backup Leader; any number of Backup Workers, tried in priority order.
+- Speed: the agent list no longer rebuilds on the UI thread, and a greeting runs in an empty scratch folder with the fast model of the same family.
+- Releases: pushing a `v*` tag publishes `T-Rex-win-x64.zip`, `T-Rex-macos-arm64.tar.gz`, `T-Rex-macos-x64.tar.gz` and `T-Rex-linux-x64.tar.gz`.
+
+## 2.5.5 (live control)
+
+### Permissions, parallel chats and list overhaul
+
+- Navigation rail: hover belongs to the whole rail, so the gaps between icons no longer collapse it. Closing waits 120 ms and checks the pointer again.
+- Chat list: no status glyphs. A chat that is working shows one pulsing blue dot on the right; a `•••` button appears on hover with Pin, Unpin, Rename and Delete (the right-click menu still works).
+- Full Access: the switch now says why it cannot turn on (safe mode, ask-every-time approvals, file changes off, read-only project) instead of doing nothing, and it also works in a chat without a project. Full Access or a trusted folder covers skill consent and turns on or installs a tool the request needs without a question.
+- Auto and Build: a Build request with commands allowed now gives every provider command rights, including Antigravity's `command(*)` allow rule, so no agent stays in Ask mode and asks the user to switch.
+- Folder trust: a folder that has not been answered shows one "Do you trust this folder?" card (Trust folder & enable full agent access, or Restricted mode). Trust is saved with the folder and agents inside it stop asking before routine writes and commands.
+- Nothing is scanned while you type; skills and tools follow the submitted request only.
+- Choice cards: an agent that asks in plain prose with two to six listed choices is turned into the structured choice card; the question contract tells every agent to use the card.
+- Parallel chats: starting a new chat or opening another one while a request runs parks the run instead of blocking it. Parked runs keep working, show the running dot, keep their own approvals and questions out of other chats, and return to the front when opened. Skill choices and the mode now belong to one chat; a new chat starts clean.
+
+### Interface and delivery overhaul
+
+- Plan bar: the whole bar is one click target and the task list opens as a floating curtain over the Agents strip and chat, so nothing shifts.
+- Scrollbars are hidden at rest and fade in only while the pointer is over the scrollable region. Wheel up scrolls sideways-only regions right, wheel down scrolls them left.
+- Side panel: Graph and Preview toolbars are compact icon buttons with instant tooltips; margins, notes and the video control row shrink so the picture, canvas or document takes the room. The panel header has a Split button (two views one above the other, with a divider) and a Detach button (any number of views in their own windows, each leaving a placeholder with a way back). Opening the whole workspace in its own window now leaves the slim rail at the right edge.
+- Activity: live and saved activity steps start collapsed; details open to the right of their row behind a guide line; detail text selects natively across blocks, and each row has Copy title / Copy title and details.
+- Navigation: a 48 px icon rail that opens to labels over the page on hover (Settings and Downloads at the bottom). The conversation list groups chats in collapsible project folders with search, pin, rename and delete.
+- Steering: sending a message during a run shows a Steer card (Steer, Queue for after, Cancel); the steered message and T-Rex's immediate reply appear in the chat stream.
+- Delivery: test and temporary renders (`_tmp/`, `_test/`, `tmp`, `test*.mp4`, `*_test`) are tagged intermediate and never delivered. Before a media task is reported, the newest production file is checked with ffprobe (readable, non-zero length, video and audio streams, near the requested length) and bound as the primary deliverable; files that fail are shown as not delivered. Executor prompts tell agents to write scratch files under `_tmp/`.
+- Windows: console windows opened by an agent's own helper programs are hidden while T-Rex owns the agent. The terminal theme background now matches the surface, which removes black blocks when typing or backspacing.
+
+### Added
+
+- Silent-call guard: an agent call that reports nothing for 10 minutes (a hung render or a command waiting for input) is stopped and resumed from the saved files by recovery or failover. Configurable in Settings > Execution (0 = off). Executor prompts now tell agents to time-limit commands, show progress and skip finished outputs (FFmpeg: `-nostdin -y -preset veryfast -progress pipe:1`).
+- Live steering: a message sent during a run is delivered immediately. Status questions ("are you still working?") get real telemetry (task, agent, command, elapsed time, process CPU) without touching the run; other messages become live updates that every agent call starting afterwards receives.
+- Pinned plan bar above the conversation as soon as the plan exists: done/total/left, the active task with a live timer, and a numbered list on click.
+- Context window inspector (header pill or `/context`): multi-segment bar, itemized tokens (messages, tools, MCP, system prompt, skills, memory, deferred, autocompact buffer, free), expandable lists and a Compact Context button. Numbers are per conversation and estimated. Conversations compact automatically at the autocompact buffer.
+- Slash menu (`/`): `/compact`, `/context`, `/clear`, `/plan`, `/status`, `/full-access` and every enabled skill.
+- Full Access switch in the `+` menu with a persistent badge. Turning it on still asks for confirmation.
+- Team · Auto shows one checklist of recommended free tools to install (installs without asking under Full Access).
+
+### Fixed
+
+- Stopping a run no longer locks the conversation into read-only. Cancelled or stalled calls keep their file evidence and never require inspection; a follow-up such as "resume from step 7" runs with full access.
+- Skills, tips and tools are no longer matched against the text while it is typed.
+- Sidebar and conversation list spacing follow one 4/8 px grid.
+
+## 2.5.5 (output contracts and failover)
+
+### Fixed
+
+- Antigravity "finished without returning a result" (exit 0): the cause was a denied `write_file` call (`command(*)` does not cover file tools in every folder, for example under OneDrive). Full Access now also allows `write_file` and `edit_file` when the run may write, and a denied file tool is reported as a permission block.
+- A clean exit with no reply text is a success when every declared output file was written during that run. Task verification still checks the files.
+- Failover on any failure: a task that owns a bounded list of files moves to the next ready agent after an empty reply, timeout, network drop, permission block or provider error. The replacement receives a recovery handoff that lists the files already on disk.
+- OpenCode: token usage is read from `opencode session export` when its JSON stream has no `step_finish` event, and a working status is shown.
+- 3D is no longer treated as requested when the request only allows it conditionally ("if justified", "may", "optional").
+- Executor prompt is a task contract: action, owned files, verification, and a reply is always required, even after writing files.
+
+### Fixed (earlier in 2.5.5)
+
+- Full Access now reaches every role and phase for Antigravity (planner, executor, reviewer, tester and the planning call): session allow rules `command(*)` and the T-Rex control tools. A first task can no longer be blocked on a directory listing while later tasks have shell rights.
+- A run without Full Access now tells the agent that only the read-only probes run, so it uses its file tools instead of a denied shell command.
+
+### Changed
+
+- Internal prompts consolidated: one `PLANNING RULES` block for the leader, merged executor assignment rules, shorter media, control-bridge and skills text. Real file creation, 3D only when requested, local runtime use and verification rules are kept.
+
+### Verification
+
+- Core 1115 and Desktop 361 tests pass. A real Antigravity run with Full Access completed the brief and script tasks with no denied command.
+
 ## 2.5.4
 
 ### Fixed

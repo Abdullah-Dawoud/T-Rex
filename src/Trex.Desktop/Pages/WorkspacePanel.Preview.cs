@@ -1,0 +1,366 @@
+using Trex.Core.Attachments;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+
+namespace Trex.Desktop.Pages;
+
+public sealed partial class WorkspacePanel
+{
+    private CancellationTokenSource? _previewCancellation;
+    private readonly List<ImagePreview> _previewImages = [];
+    private readonly List<string> _recentPreviewFiles = [];
+    private InlineVideoPlayer? _previewVideo;
+    private ContentControl? _previewTimelineSlot;
+    private int _fileCount;
+    public Task PreviewCompletion { get; private set; } = Task.CompletedTask;
+    private string? _previewReadPath;
+    private bool _previewIsGeometryConversion;
+
+    private static (long Bytes, DateTime Modified)? PreviewStamp(string? path)
+    {
+        if (path is null) return null;
+        try
+        {
+            var file = new FileInfo(path);
+            return file.Exists ? (file.Length, file.LastWriteTimeUtc) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
+    {
+        _selectedFile = path;
+        _previewReadPath = readPath;
+        _previewIsGeometryConversion = geometryConversion;
+        _previewTimelineSlot = null;
+        _previewCancellation?.Cancel(); _previewCancellation?.Dispose();
+        _previewCancellation = path is null ? null : new();
+        _previewVideo?.Dispose(); _previewVideo = null;
+        foreach (var image in _previewImages) image.Dispose();
+        _previewImages.Clear();
+        if (path is null)
+        {
+            PreviewCompletion = Task.CompletedTask;
+            _preview.Content = Kit.EmptyState(Icons.Search, "Preview", "Choose an attached file or output in Files. Images, PDF text, Office text, Markdown and code open locally.",
+                Kit.Button("Choose local file", () => _ = ChoosePreviewAsync(), "", Icons.Folder));
+            return;
+        }
+        if (!_recentPreviewFiles.Contains(path, StringComparer.OrdinalIgnoreCase)) _recentPreviewFiles.Add(path);
+        if (_recentPreviewFiles.Count > 12) _recentPreviewFiles.RemoveAt(0);
+        _preview.Content = new Border { Padding = new Thickness(16), Child = Kit.Column(8, PreviewHeader(path), Kit.Text("Loading bounded local preview…", "caption"), Kit.Button("Cancel preview", () => _previewCancellation?.Cancel(), "subtle")) };
+        PreviewCompletion = LoadPreviewAsync(path, readPath ?? path, geometryConversion, _previewCancellation!.Token);
+    }
+
+    /// <summary>
+    /// Two slim bars and nothing else above the content. Row 1: the file tabs and the mode (LIVE, Final, Checkpoint). Row 2: one compact toolbar
+    /// (run, edit, timeline, native app, folder, save a copy, copy path, more). Timeline and details open as flyouts, so they never take height.
+    /// </summary>
+    private Control PreviewHeader(string path)
+    {
+        var tabItems = _recentPreviewFiles.Select(file => (Control?)Kit.Row(0,
+            Kit.Button(Path.GetFileName(file), () => Open(file), SessionStore.SamePath(file, path) ? "primary" : "subtle"),
+            Kit.IconButton(Icons.Close, "Close " + Path.GetFileName(file), () =>
+            {
+                _recentPreviewFiles.Remove(file);
+                ShowPreview(SessionStore.SamePath(file, path) ? _recentPreviewFiles.LastOrDefault() : path);
+            }))).ToArray();
+        var tabs = new ScrollViewer
+        {
+            Content = Kit.Row(2, tabItems), VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
+        var capture = _artifactCaptures.GetValueOrDefault(path);
+        var live = _workspace.IsRunning && capture is { Current: true };
+        var mode = Kit.Badge(live ? "LIVE" : _previewIsGeometryConversion ? "Converted" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final",
+            live ? Tone.Success : Tone.Neutral);
+        mode.VerticalAlignment = VerticalAlignment.Center;
+        var tabRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        tabRow.Children.Add(tabs);
+        Grid.SetColumn(mode, 1);
+        tabRow.Children.Add(mode);
+
+        Button Compact(string label, string icon, string tip, Action action, bool iconOnly = false)
+        {
+            var button = iconOnly ? Kit.IconButton(icon, label + ": " + Path.GetFileName(path), action) : Kit.Button(label, action, "subtle", icon, tip);
+            if (iconOnly) { button.MinHeight = 26; button.MinWidth = 26; button.Padding = new Thickness(4); }
+            if (!iconOnly) { button.Padding = new Thickness(6, 1); button.MinHeight = 24; button.FontSize = 12; }
+            ToolTip.SetTip(button, tip);
+            Avalonia.Automation.AutomationProperties.SetName(button, label + ": " + Path.GetFileName(path));
+            return button;
+        }
+
+        var editor = _workspace.PreferredEditor;
+        var edit = Compact("Edit", Icons.Keyboard, editor is null ? "No supported editor detected" : "Edit the source in " + editor.Name + ". This does not run or preview the file.", () =>
+        {
+            if (!_workspace.OpenInEditor(path)) _window.Toast("No code editor found", "Install VS Code or another supported editor, then rescan agents.", ToastKind.Info);
+        }, iconOnly: true);
+        _previewTimelineSlot = new ContentControl { Content = PreviewTimeline(path) };
+        var timeline = Compact("Timeline", Icons.History, "Versions of this output", () => { }, iconOnly: true);
+        timeline.IsVisible = _previewTimelineSlot.Content is not null;
+        timeline.Flyout = new Flyout { Content = new Border { MaxWidth = 420, Child = _previewTimelineSlot }, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        _previewTimelineSlot.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ContentControl.ContentProperty) timeline.IsVisible = _previewTimelineSlot.Content is not null;
+        };
+
+        var choices = new List<(string, string)> { ("", "First detected") };
+        choices.AddRange(_workspace.Editors().Select(item => (item.Id, item.Name)));
+        var editorPicker = Kit.SettingRow("Code editor", "Used by Edit.", Kit.Combo(choices, _workspace.Settings.PreferredEditor, value =>
+        {
+            _workspace.Settings.PreferredEditor = value;
+            _workspace.SaveSettings();
+            ShowPreview(path, _previewReadPath, _previewIsGeometryConversion);
+        }, 180));
+        var details = Kit.Column(6,
+            Kit.Selectable(Trex.Core.Runtime.Redactor.RedactPaths(path), "caption").Trimmed(320),
+            PreviewMetadata(_previewReadPath ?? path, path),
+            RelatedOutputs(path),
+            editorPicker,
+            Kit.Wrap(
+                Kit.Button("Attach to task", () =>
+                {
+                    if (_workspace.IsRunning) { _window.Toast("Task is running", "Attach files before starting the next task.", ToastKind.Info); return; }
+                    if (!_workspace.PendingAttachments.Contains(path) && _workspace.PendingAttachments.Count < AttachmentService.MaxFiles && AttachmentService.Classify(path) != AttachmentKind.Unsupported)
+                        _workspace.PendingAttachments.Add(path);
+                    BuildFiles();
+                }, "subtle"),
+                AttachmentService.Classify(path) == AttachmentKind.Image ? Kit.Button("Compare image", () => _ = CompareImageAsync(_previewReadPath ?? path), "subtle") : null));
+        var more = Compact("More", Icons.Info, "Details, attach to task and editor choice", () => { }, iconOnly: true);
+        more.Flyout = new Flyout { Content = new Border { MaxWidth = 460, Child = details }, Placement = PlacementMode.BottomEdgeAlignedRight };
+
+        var snapshot = _previewIsGeometryConversion ? null : _previewReadPath;
+        var toolbar = Kit.Row(2, ArtifactRunButton(path), edit, timeline,
+            Compact("Native", Icons.External, "Open in the app that owns this file type", () => _ = OpenExternallyAsync(path), iconOnly: true),
+            Compact("Folder", Icons.Folder, "Show in the file manager", () => Reveal(path), iconOnly: true),
+            Compact("Save", Icons.Download, "Save a copy", () => _ = SaveOutputAsync(snapshot ?? path, Path.GetFileName(path)), iconOnly: true),
+            Compact("Path", Icons.Copy, "Copy the file path", () => _ = _window.CopyAsync(path), iconOnly: true),
+            more);
+        var toolbarScroll = new ScrollViewer
+        {
+            Content = toolbar, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
+        return Kit.Column(1, tabRow, toolbarScroll);
+    }
+
+    internal Control ArtifactActions(string path, bool includePreview = true, string? snapshot = null)
+    {
+        var preview = includePreview ? Kit.Button("Open Preview", () => Open(path), "subtle", Icons.File) : null;
+        if (preview is not null)
+            Avalonia.Automation.AutomationProperties.SetName(preview, "Open Preview for " + Path.GetFileName(path));
+        return Kit.Wrap(preview, Kit.Button("Open Native App", () => _ = OpenExternallyAsync(path), "subtle", Icons.External),
+            Kit.Button("Open Folder", () => Reveal(path), "subtle", Icons.Folder),
+            Kit.Button("Save Copy", () => _ = SaveOutputAsync(snapshot ?? path, Path.GetFileName(path)), "subtle"),
+            Kit.Button("Copy Path", () => _ = _window.CopyAsync(path), "subtle", Icons.Copy));
+    }
+
+    private Control PreviewMetadata(string path, string logicalPath)
+    {
+        var session = _workspace.Thread.Append(_workspace.Session).OfType<Session>()
+            .LastOrDefault(turn => turn.Artifacts.Any(item => SessionStore.SamePath(item.Path, logicalPath)));
+        var artifact = session?.Artifacts.LastOrDefault(item => SessionStore.SamePath(item.Path, logicalPath));
+        var source = session?.Tasks.FirstOrDefault(task => task.Id == artifact?.TaskId)?.Label ?? artifact?.TaskId;
+        var file = new FileInfo(path);
+        var format = file.Extension.TrimStart('.').ToUpperInvariant();
+        var checkpoint = _artifactCaptures.GetValueOrDefault(logicalPath)?.Versions.FirstOrDefault(item => item.File == path);
+        var metadata = file.Exists ? $"{format} · {file.Length:N0} bytes · {checkpoint?.Modified.ToLocalTime() ?? file.LastWriteTime:g}" : format;
+        return Kit.Text(string.Join(" · ", new[] { metadata, source, artifact?.ProducingAgent,
+            artifact?.Intermediate == true ? "Intermediate" : "", artifact?.Sha256.Length == 64 ? "SHA-256 recorded" : "",
+            artifact?.Revisions.Count > 0 ? $"{artifact.Revisions.Count + 1} recorded revisions" : "" }
+            .Where(value => !string.IsNullOrWhiteSpace(value))), "caption");
+    }
+
+    public async Task ChoosePreviewAsync()
+    {
+        var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Preview local file", AllowMultiple = false });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) Open(path);
+    }
+
+    private async Task LoadPreviewAsync(string path, string readPath, bool geometryConversion, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (!File.Exists(readPath)) throw new FileNotFoundException("This file is no longer at its saved location. Choose another file or restore it before retrying.");
+            var extension = Path.GetExtension(readPath).ToLowerInvariant();
+            var format = ArtifactFormats.For(geometryConversion ? readPath : path);
+            if (format.Viewer == ArtifactViewer.NativeProject)
+            {
+                var native = Kit.Column(10, PreviewHeader(path), Kit.Text(format.Label, "subtitle"),
+                    Kit.Text(ArtifactRunner.Plan(path) is { } runPlan
+                        ? $"{runPlan.Action} shows the result here. {runPlan.Description}"
+                        : "T-Rex has no renderer for this format. Open it in its native app; a geometry export opens in the interactive viewer.", "small"));
+                if (format.NativeTool == "blender")
+                    native.Children.Add(Kit.Button("Create interactive preview", () =>
+                    {
+                        var current = _artifactCaptures.GetValueOrDefault(path)?.Versions.FirstOrDefault();
+                        var input = current is not null && current.File == readPath && PreviewStamp(path) == (current.Bytes, current.Modified) ? path : readPath;
+                        _ = ConvertBlenderPreviewAsync(path, input, token);
+                    }, "primary", Icons.Graph));
+                _preview.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = native } };
+                return;
+            }
+            if (format.Viewer == ArtifactViewer.Mesh)
+            {
+                var mesh = await Task.Run(() => extension switch
+                {
+                    ".stl" => StlMesh.Read(readPath, token),
+                    ".obj" => StlMesh.ReadObj(readPath, token),
+                    _ => StlMesh.ReadGltf(readPath, token),
+                }, token);
+                token.ThrowIfCancellationRequested();
+                var viewer = new MeshPreview(mesh);
+                var meshHeader = Kit.Column(8, PreviewHeader(path), Kit.Text(
+                    $"Shaded · {mesh.Preview.Count:N0} of {mesh.TriangleCount:N0} triangles · Drag to rotate, middle-drag to pan, wheel to zoom", "caption"),
+                    geometryConversion ? Kit.Text("Converted geometry · Materials and animation are omitted.", "caption") : null,
+                    Kit.Button("Reset view", viewer.ResetView, "subtle"));
+                DockPanel.SetDock(meshHeader, Dock.Top);
+                _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { meshHeader, viewer } };
+                return;
+            }
+            // A web page the agent wrote is shown rendered, live: the embedded browser reloads it as the agent saves new versions.
+            if (extension is ".html" or ".htm")
+            {
+                try
+                {
+                    var source = File.Exists(path) && _workspace.Project is { } project && SessionStore.SamePath(project.Path, Path.GetDirectoryName(path) ?? "") || File.Exists(path) ? path : readPath;
+                    var livePage = new WebPreview(_window);
+                    livePage.Show(new Uri(Path.GetFullPath(source)), Path.GetDirectoryName(Path.GetFullPath(source)));
+                    var pageHeader = Kit.Column(6, PreviewHeader(path));
+                    DockPanel.SetDock(pageHeader, Dock.Top);
+                    _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { pageHeader, livePage } };
+                    return;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException or UriFormatException or IOException)
+                { _workspace.Core.Log.Write("html_preview_unavailable", new { error = ex.GetType().Name }); }
+            }
+            // PDF and Word files show as real pages, not as extracted text. If the embedded browser is unavailable the text preview below is the fallback.
+            if (DocumentWebView.CanRender(readPath))
+            {
+                try
+                {
+                    var pages = DocumentWebView.Create(readPath, _workspace.Core.Platform.Paths.CacheRoot);
+                    var documentHeader = Kit.Column(8, PreviewHeader(path));
+                    DockPanel.SetDock(documentHeader, Dock.Top);
+                    _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { documentHeader, pages } };
+                    return;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException or InvalidDataException or IOException or System.Xml.XmlException)
+                { _workspace.Core.Log.Write("document_view_unavailable", new { extension, error = ex.GetType().Name }); }
+            }
+            var result = await FilePreviewService.LoadAsync(readPath, token);
+            token.ThrowIfCancellationRequested();
+            Control body;
+            var svg = format.Viewer == ArtifactViewer.Vector;
+            var video = format.Viewer == ArtifactViewer.Media || result.Kind == AttachmentKind.Video ? _workspace.Thread.Append(_workspace.Session).OfType<Session>()
+                .SelectMany(turn => turn.Artifacts).LastOrDefault(item => SessionStore.SamePath(item.Path, path)) : null;
+            var poster = video is { PreviewSha256.Length: 64 } ? video.PreviewPath : null;
+            if (format.Viewer == ArtifactViewer.Media)
+                body = _previewVideo = new InlineVideoPlayer(_window, readPath,
+                    _artifactCaptures.GetValueOrDefault(path)?.Versions.FirstOrDefault(item => item.File == readPath)?.Digest ?? video?.Sha256 ?? "");
+            else if (result.Kind == AttachmentKind.Video && !string.IsNullOrWhiteSpace(poster) && File.Exists(poster))
+            {
+                body = new GraphArtifactThumbnail(new AgentGraphNode(path, AgentGraphNodeKind.Artifact, Path.GetFileName(path),
+                    "", "", "", "", "", "", [], ThumbnailPath: poster, ThumbnailSha256: video!.PreviewSha256)) { Height = 260 };
+            }
+            else if (result.Supported && (result.Kind == AttachmentKind.Image || svg))
+            {
+                var image = svg ? await ImagePreview.LoadSvgAsync(readPath, token) : await ImagePreview.LoadAsync(readPath, token);
+                if (svg) image.Height = 340;
+                if (token.IsCancellationRequested) { image.Dispose(); return; }
+                _previewImages.Add(image); body = svg ? Kit.Column(10, image,
+                    new Expander { Header = "View SVG source", Content = new ScrollViewer { MaxHeight = 260, Content = Kit.Selectable(result.Text, "mono") } },
+                    Kit.Button("Export PNG", () => _ = ExportSvgAsync(readPath, Path.GetFileNameWithoutExtension(path)), "subtle")) : image;
+            }
+            else
+            {
+                var text = Kit.Selectable(result.Text, "mono"); text.TextWrapping = TextWrapping.Wrap;
+                body = new ScrollViewer { Content = extension == ".md" && result.Supported
+                    ? Markdown.View(result.Text, copy: value => _ = _window.CopyAsync(value)) : text,
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+            }
+            // Chrome stays minimal: the note is only shown when it carries a limitation, and copying the text is one icon.
+            var noteText = _previewVideo is not null || !string.IsNullOrWhiteSpace(poster) ? "" : result.Limitation;
+            var note = Kit.Text(noteText, "caption"); note.TextWrapping = TextWrapping.Wrap; note.IsVisible = noteText.Length > 0;
+            var header = Kit.Column(2, PreviewHeader(path), note,
+                result.Supported && result.Kind != AttachmentKind.Image && result.Text.Length > 0 ? Kit.IconButton(Icons.Copy, "Copy preview text", () => _ = _window.CopyAsync(result.Text)) : null);
+            var page = new DockPanel { Margin = new Thickness(4) };
+            DockPanel.SetDock(header, Dock.Top); page.Children.Add(header); page.Children.Add(body);
+            _preview.Content = page;
+        }
+        catch (OperationCanceledException) { if (_previewCancellation?.Token == token) _preview.Content = Kit.Text("Preview cancelled.", "caption"); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
+            or NotSupportedException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or IndexOutOfRangeException)
+        {
+            if (!token.IsCancellationRequested) _preview.Content = Kit.Column(8, PreviewHeader(path), Kit.Selectable("Preview unavailable: " + ex.Message, "small"));
+        }
+    }
+
+    private async Task ExportSvgAsync(string path, string name)
+    {
+        try
+        {
+            var destination = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Export vector as PNG", SuggestedFileName = name + ".png", DefaultExtension = "png" });
+            if (destination is null) return;
+            var bytes = await Task.Run(() =>
+            {
+                Trex.Core.Memory.MemorySelectedFiles.DemandRegular(path);
+                if (new FileInfo(path).Length > PreviewLimits.MaxSvgCharacters * 4L) throw new InvalidDataException("SVG exceeds its export size limit.");
+                return StaticSvgRenderer.Render(File.ReadAllText(path), CancellationToken.None);
+            });
+            await using var stream = await destination.OpenWriteAsync(); stream.SetLength(0); await stream.WriteAsync(bytes);
+            _window.Toast("PNG exported", destination.Name, ToastKind.Success);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        { _window.Toast("PNG export failed", error.Message, ToastKind.Error); }
+    }
+
+    private async Task CompareImageAsync(string original)
+    {
+        var files = await _window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose image to compare", AllowMultiple = false });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } other) return;
+        if (AttachmentService.Classify(other) != AttachmentKind.Image) { _window.Toast("Unsupported image", "Choose PNG, JPEG, WebP, GIF or BMP.", ToastKind.Info); return; }
+        await ShowImageComparisonAsync(original, other);
+    }
+
+    public async Task ShowImageComparisonAsync(string original, string other)
+    {
+        _manualPreview = true;
+        _pinnedVersion = true;
+        var logicalPath = _selectedFile ?? original;
+        _previewCancellation?.Cancel(); _previewCancellation?.Dispose(); _previewCancellation = new();
+        _previewVideo?.Dispose(); _previewVideo = null;
+        foreach (var image in _previewImages) image.Dispose();
+        _previewImages.Clear();
+        // Reuse one cancellation generation; loading either image can be cancelled by opening another file.
+        var token = _previewCancellation!.Token;
+        ImagePreview? left = null, right = null;
+        var committed = false;
+        try
+        {
+            left = await ImagePreview.LoadAsync(original, token);
+            token.ThrowIfCancellationRequested();
+            right = await ImagePreview.LoadAsync(other, token);
+            token.ThrowIfCancellationRequested();
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12 };
+            grid.Children.Add(left); Grid.SetColumn(right, 1); grid.Children.Add(right);
+            var originalName = Path.GetFileName(logicalPath);
+            var otherName = _artifactCaptures.TryGetValue(logicalPath, out var capture) && capture.Versions.Any(version => version.File == other)
+                ? "saved checkpoint" : Path.GetFileName(other);
+            var header = Kit.Column(6, PreviewHeader(logicalPath), Kit.Text($"Compare: {originalName} / {otherName}. Pan and zoom each image independently.", "caption"));
+            var page = new DockPanel { Margin = new Thickness(4) }; DockPanel.SetDock(header, Dock.Top); page.Children.Add(header); page.Children.Add(grid);
+            _preview.Content = page;
+            _previewImages.Add(left); _previewImages.Add(right);
+            committed = true;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
+        { if (!token.IsCancellationRequested) _window.Toast("Cannot compare image", ex.Message, ToastKind.Error); }
+        finally { if (!committed) { left?.Dispose(); right?.Dispose(); } }
+    }
+}

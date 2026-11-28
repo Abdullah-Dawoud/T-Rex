@@ -1,0 +1,166 @@
+using Trex.Core.Memory;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// "What T-Rex remembers": a short list of plain facts about the person's projects, in their own words, with Add, Edit, Pin and Delete.
+/// No hashes, no sources, no jargon. Everything technical lives on the other tab.
+/// </summary>
+internal sealed class MemoryFactsView
+{
+    private readonly MainWindow _window;
+    private readonly Func<MemoryStore> _store;
+    private readonly Func<MemoryGrant> _grant;
+    private readonly StackPanel _cards = Kit.Column(8);
+    private readonly TextBox _add = new() { PlaceholderText = "Add something to remember…", MaxLength = 400, AcceptsReturn = false };
+    private readonly TextBlock _empty = Kit.Text("", "body");
+    private int _revision;
+
+    public MemoryFactsView(MainWindow window, Func<MemoryStore> store, Func<MemoryGrant> grant)
+    {
+        _window = window; _store = store; _grant = grant;
+    }
+
+    public const string PinTag = "pinned";
+
+    public Control Build()
+    {
+        AutomationProperties.SetName(_add, "Add a memory");
+        _add.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) _ = AddAsync(); };
+        var add = Kit.Button("+ Add Memory", () => _ = AddAsync(), "primary");
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        bar.Children.Add(_add);
+        Grid.SetColumn(add, 1); bar.Children.Add(add);
+        _empty.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        return Kit.Column(12, bar, _empty, _cards);
+    }
+
+    /// <summary>Facts a person would recognise: not run logs and not temporary task state.</summary>
+    internal static bool IsFact(MemoryRecord record) => record.Kind is not (MemoryKind.AgentActivity or MemoryKind.TaskState) && record.Status is not (MemoryStatus.Superseded or MemoryStatus.Archived or MemoryStatus.Historical);
+
+    internal static string Label(MemoryRecord record) => record.Kind switch
+    {
+        MemoryKind.DeveloperPreference => "Preference",
+        MemoryKind.Decision => "Decision",
+        MemoryKind.Terminology => "Name",
+        MemoryKind.Workflow => "Result",
+        MemoryKind.BusinessRule => "Rule",
+        MemoryKind.Architecture => "Project fact",
+        _ => "Note",
+    };
+
+    internal static string Origin(MemoryRecord record) => record.Source.Type switch
+    {
+        "user" => "Added by you",
+        "session" => "Learned from a run",
+        "import" => "From imported history",
+        _ => "From your project",
+    };
+
+    public async void Reload()
+    {
+        var revision = ++_revision;
+        var grant = _grant();
+        if (grant.ProjectId.Length == 0)
+        {
+            _cards.Children.Clear();
+            _empty.Text = "Open a project and T-Rex will start remembering what matters about it.";
+            _empty.IsVisible = true;
+            return;
+        }
+        try
+        {
+            var records = await Task.Run(() => _store().Search(grant with { ReadGlobal = false }, "", 100).Select(hit => hit.Record).Where(IsFact)
+                .OrderByDescending(item => item.Tags.Contains(PinTag)).ThenByDescending(item => item.UpdatedAt).ToList());
+            if (revision != _revision) return;
+            _cards.Children.Clear();
+            _empty.IsVisible = records.Count == 0;
+            _empty.Text = "Nothing yet. As you work, T-Rex notes things like the company, the target format and the main results here. You can also add your own.";
+            foreach (var record in records) _cards.Children.Add(Card(record));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _empty.Text = "Memory is not available right now: " + Trex.Core.Runtime.Redactor.Redact(ex.Message);
+            _empty.IsVisible = true;
+        }
+    }
+
+    private Control Card(MemoryRecord record)
+    {
+        var pinned = record.Tags.Contains(PinTag);
+        var text = Kit.Selectable(record.Content, "body");
+        text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var meta = Kit.Row(8, pinned ? Kit.Badge("Pinned", Tone.Accent, Icons.Check) : null, Kit.Badge(Label(record), Tone.Neutral),
+            Kit.Text(Origin(record) + " · " + record.UpdatedAt.ToLocalTime().ToString("d MMM yyyy"), "caption", "Text3Brush"));
+        var edit = Kit.Button("Edit", () => _ = EditAsync(record), "subtle");
+        var pin = Kit.Button(pinned ? "Unpin" : "Pin", () => _ = PinAsync(record), "subtle");
+        var delete = Kit.Button("Delete", () => _ = DeleteAsync(record), "subtle");
+        foreach (var (button, verb) in new[] { (edit, "Edit"), (pin, pinned ? "Unpin" : "Pin"), (delete, "Delete") })
+            AutomationProperties.SetName(button, verb + " memory: " + (record.Content.Length > 40 ? record.Content[..40] : record.Content));
+        var actions = Kit.Row(4, edit, pin, delete);
+        var card = Kit.Card(Kit.Column(6, text, meta, actions), 14);
+        AutomationProperties.SetName(card, "Memory: " + record.Content);
+        return card;
+    }
+
+    private async Task AddAsync()
+    {
+        var value = (_add.Text ?? "").Trim();
+        if (value.Length == 0) return;
+        var grant = _grant();
+        if (grant.ProjectId.Length == 0) { _window.Toast("Open a project first", "Memories belong to a project.", ToastKind.Info); return; }
+        try
+        {
+            await Task.Run(() => _store().Record(grant, new MemoryRecord { Kind = KindFor(value), Content = value, Scope = MemoryScope.Project, Source = new("user", "statement", "Explicit user statement") }));
+            _add.Text = "";
+            Reload();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        { _window.Toast("Not saved", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
+    }
+
+    internal static MemoryKind KindFor(string text) =>
+        text.StartsWith("Company", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Brand", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Client", StringComparison.OrdinalIgnoreCase) ? MemoryKind.Terminology
+        : text.Contains("prefer", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Target", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Language", StringComparison.OrdinalIgnoreCase) ? MemoryKind.DeveloperPreference
+        : text.StartsWith("Decided", StringComparison.OrdinalIgnoreCase) || text.Contains("decision", StringComparison.OrdinalIgnoreCase) ? MemoryKind.Decision
+        : MemoryKind.Architecture;
+
+    private async Task EditAsync(MemoryRecord record)
+    {
+        var box = new TextBox { Text = record.Content, AcceptsReturn = true, MinHeight = 90, MaxLength = 400, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinWidth = 380 };
+        AutomationProperties.SetName(box, "Memory text");
+        if (await _window.Dialogs.ShowAsync("Edit memory", box, ["Save", "Cancel"]) != 0) return;
+        var value = (box.Text ?? "").Trim();
+        if (value.Length == 0 || value == record.Content) return;
+        await Replace(record, record with { Content = value, Kind = record.Source.Type == "user" ? KindFor(value) : record.Kind });
+    }
+
+    private Task PinAsync(MemoryRecord record) =>
+        Replace(record, record with { Tags = record.Tags.Contains(PinTag) ? record.Tags.Where(tag => tag != PinTag).ToArray() : [.. record.Tags, PinTag] });
+
+    private async Task Replace(MemoryRecord old, MemoryRecord replacement)
+    {
+        var grant = _grant();
+        try
+        {
+            // The edit is the person's own word now, so its source becomes the person.
+            await Task.Run(() => _store().Supersede(grant, old.Id, replacement with { Source = old.Source.Type == "user" ? old.Source : new("user", "statement", "Edited by you") }));
+            Reload();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        { _window.Toast("Could not change this memory", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
+    }
+
+    private async Task DeleteAsync(MemoryRecord record)
+    {
+        if (!await _window.ConfirmAsync("Delete this memory?", "T-Rex will forget: " + record.Content, "Delete", "Keep")) return;
+        try { await Task.Run(() => _store().Delete(_grant(), record.Id)); Reload(); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        { _window.Toast("Could not delete", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
+    }
+}

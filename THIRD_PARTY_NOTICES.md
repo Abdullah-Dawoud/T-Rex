@@ -1,6 +1,6 @@
 # Third-party notices
 
-AGEX release packages are self-contained and include the following third-party components. Each remains under its own licence; the full licence texts are available at the linked projects.
+This inventory records third-party components referenced by the current T-Rex/Trex checkout. It does not prove that every listed component appears in a T-Rex release package. Verify each produced package and include its applicable notices before distribution. Each component remains under its own licence; source projects are linked below.
 
 | Component | Version | Licence | Source |
 | --- | --- | --- | --- |
@@ -12,18 +12,45 @@ AGEX release packages are self-contained and include the following third-party c
 | MicroCom.Runtime | as referenced by Avalonia 12.1.3 | MIT | https://github.com/kekekeks/MicroCom |
 | Tmds.DBus.Protocol | as referenced by Avalonia 12.1.3 | MIT | https://github.com/tmds/Tmds.DBus |
 | Inter font (Avalonia.Fonts.Inter) | 12.1.3 | SIL Open Font License 1.1 | https://github.com/rsms/inter |
-| Avalonia.Controls.WebView (uses the system web engine: WebView2, WKWebView or WebKitGTK; none is shipped with AGEX) | 12.1.0 | MIT | https://avaloniaui.net/ |
+| Avalonia.Controls.WebView (uses the system web engine: WebView2, WKWebView or WebKitGTK; none is shipped with T-Rex) | 12.1.0 | MIT | https://avaloniaui.net/ |
 
-Used only to build and test AGEX, not shipped: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), Avalonia.BuildServices (build-time only; AGEX's scripts opt out of its telemetry).
+Used only to build and test T-Rex, not shipped: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), Avalonia.BuildServices (build-time only; T-Rex's scripts opt out of its telemetry).
 
 ## Skills
 
-AGEX ships a catalog (`src/Agex.Core/Skills/skills-catalog.json`) that describes third-party skills; it does not contain their files. Skills are downloaded from their original repositories only when the user installs them, and remain under their own licences, shown on each skill card: obra/superpowers (MIT), openai/skills (Apache-2.0), anthropics/skills (Apache-2.0 for the skills listed), Microsoft Playwright MCP (Apache-2.0), Chrome DevTools MCP (Apache-2.0), Upstash Context7 MCP (MIT), Model Context Protocol reference servers (MIT), GitHub MCP Server (MIT).
+Phase 2 runtime additions: Microsoft.ML.OnnxRuntime/Managed 1.31.0 (MIT, [source and bundled notices](https://github.com/microsoft/onnxruntime)); Microsoft.ML.Tokenizers 2.0.1 (MIT, [source](https://github.com/dotnet/machinelearning)); Microsoft.CodeAnalysis.CSharp/Common 5.9.0 (MIT, [source](https://github.com/dotnet/roslyn)). Tokenizer dependencies include Google.Protobuf (BSD-3-Clause). Preserve the packages' upstream notices when distributing native binaries.
+
+Model artifacts downloaded only into ignored local evaluation folders are not included in tracked source or automatically distributed. The evaluated multilingual MiniLM model has an Apache-2.0 model license; multilingual E5-small has an MIT model license. Any future model bundle distribution must include its pinned model/tokenizer notices and upstream license text.
+
+T-Rex ships a catalog (`src/Trex.Core/Skills/skills-catalog.json`) that describes third-party skills; it does not contain their files. Skills are downloaded from their original repositories only when the user installs them, and remain under their own licences, shown on each skill card: obra/superpowers (MIT), openai/skills (Apache-2.0), anthropics/skills (Apache-2.0 for the skills listed), Microsoft Playwright MCP (Apache-2.0), Chrome DevTools MCP (Apache-2.0), Upstash Context7 MCP (MIT), Model Context Protocol reference servers (MIT), GitHub MCP Server (MIT).
 
 ## External programs
 
-AGEX starts, but does not include, programs the user installed: the agent CLIs (Codex, Antigravity, Claude Code, Gemini CLI), Ollama, Git, and on macOS/Linux the system tools `security`, `osascript`, `open`, `secret-tool`, `notify-send` and `xdg-open`.
+The Windows user terminal adds the following MIT-licensed packages (explicitly
+approved for this local review build). Preserve their package notices and native
+binary licenses when distributing:
+
+| Component | Restored version | Source |
+| --- | --- | --- |
+| Iciclecreek.Avalonia.Terminal | 4.1.1 | https://github.com/tomlm/Iciclecreek.Avalonia.Terminal |
+| Porta.Pty | 2.2.3 | https://github.com/tomlm/Porta.Pty |
+| XTerm.NET | 3.0.0 | https://github.com/tomlm/XTerm.NET |
+| Microsoft.Windows.Console.ConPTY (`conpty.dll`, `OpenConsole.exe`) | 1.24.260710001 | https://github.com/microsoft/terminal |
+| SkiaSharp.HarfBuzz | 3.119.4 | https://github.com/mono/SkiaSharp |
+| Unicode.net | 2.0.0 | https://github.com/neosmart/unicode.net |
+| Wcwidth | 4.0.1 | https://github.com/spectreconsole/wcwidth |
+
+The resulting graph uses HarfBuzzSharp managed and Windows/macOS native assets
+8.3.1.5; Linux/WebAssembly assets remain 8.3.1.3. HarfBuzzSharp uses MIT and
+underlying HarfBuzz uses Old MIT, as listed above. SkiaSharp remains 3.119.4;
+Avalonia remains 12.1.3. The local package cache is ignored and is not source code.
+
+T-Rex starts, but does not include, programs the user installed: the agent CLIs (Codex, Antigravity, Claude Code, Gemini CLI), Ollama, Git, and on macOS/Linux the system tools `security`, `osascript`, `open`, `secret-tool`, `notify-send` and `xdg-open`.
 
 ## Code from other projects
 
-No source code was copied from other projects. Competitor projects reviewed for [reports/competitive-analysis.md](reports/competitive-analysis.md) were studied for features only.
+The reviewed Caveman General skill is bundled from Microsoft HVE Core at commit `854593cab3f35b3c57035c88794b705b4b64e6a0` under the MIT License. Its unmodified skill text and complete upstream license are retained in `src/Trex.Core/Skills/Reviewed/caveman-hve/`. Copyright (c) Microsoft Corporation. Source: https://github.com/microsoft/hve-core/tree/854593cab3f35b3c57035c88794b705b4b64e6a0/.github/skills/experimental/caveman. This is a separate publisher and version from other Caveman skills. Installing the bundled reviewed version remains an explicit user action.
+
+Competitor projects reviewed for [reports/competitive-analysis.md](reports/competitive-analysis.md) were studied for features only.
+
+The T-Rex brand images originate from user-supplied JPEGs. The active transparent PNG is a background-extraction edit of the replacement supplied on 2026-11-03; see `src/Trex.Desktop/Assets/TREX-IDENTITY.md` for provenance. Creator and public redistribution rights remain unverified. This notice is not a license grant. See [the T-Rex release-readiness report](reports/trex-product-recovery-release-readiness.md).

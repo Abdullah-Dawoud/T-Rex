@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-independent T-Rex engine: platform services, process runtime,
+       agent adapters, orchestration, sessions, skills, settings and updates. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Trex.Core</RootNamespace>
+    <AssemblyName>Trex.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.0" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+    <EmbeddedResource Include="Skills\skills-catalog.json" LogicalName="Trex.Core.Skills.skills-catalog.json" />
+    <EmbeddedResource Include="Skills\Reviewed\caveman-hve\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.SKILL.md" />
+    <EmbeddedResource Include="Skills\Reviewed\caveman-hve\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.LICENSE" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.hermes.LICENSE" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.SKILL.md" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\references\citation-formats.md" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.references.citation-formats.md" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\references\grounding-rationale.md" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.references.grounding-rationale.md" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\scripts\_hermes_home.py" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.scripts._hermes_home.py" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\scripts\sources.py" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.scripts.sources.py" />
+    <EmbeddedResource Include="Skills\Reviewed\hermes\spike\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.hermes.spike.SKILL.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trex.Tests" />
+  </ItemGroup>
+
+</Project>

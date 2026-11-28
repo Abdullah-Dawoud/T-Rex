@@ -52,8 +52,8 @@ backups/
 Thumbs.db
 Desktop.ini
 
-# AGEX build output
-/AGEX.exe
+# T-Rex build output
+/T-Rex.exe
 /dist/
 bin/
 obj/
@@ -69,3 +69,7 @@ reports/telemetry/
 reports/agy-reliability-fixture/
 reports/worker-tests/
 reports/final-test/
+reports/memory-ui/
+reports/tirex-ui/
+reports/tirex-professional-ui/
+reports/.bench-*/

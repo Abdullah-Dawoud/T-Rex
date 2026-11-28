@@ -6,19 +6,19 @@ Autodesk AI Bridge runs locally. It adds Autodesk tools to AntiGravity's normal 
 
 ## Installation
 
-AGEX installs the bridge for you:
+T-Rex installs the bridge for you:
 
-1. In AGEX, open **Connections** and press **Install & Connect** on Revit or AutoCAD.
+1. In T-Rex, open **Connections** and press **Install & Connect** on Revit or AutoCAD.
 2. Read what will be installed, then press **Install**.
 3. Open Revit or AutoCAD and press **Test again** to see it connected.
 
-AGEX downloads the prebuilt package (`autodesk-ai-bridge-win-x64.zip`) from the AGEX release, checks it against the release's `SHA256SUMS.txt`, and installs it for the current user only, with no administrator rights and nothing to compile:
+T-Rex downloads the prebuilt package (`autodesk-ai-bridge-win-x64.zip`) from the T-Rex release, checks it against the release's `SHA256SUMS.txt`, and installs it for the current user only, with no administrator rights and nothing to compile:
 
 - the host in `%LOCALAPPDATA%\AutodeskAIBridge\Host`;
 - the Revit add-in for each Revit 2025, 2026 or 2027 found, registered in `%APPDATA%\Autodesk\Revit\Addins\<year>`;
 - the AutoCAD plug-in (AutoCAD 2025 and later) in `%APPDATA%\Autodesk\ApplicationPlugins\AutodeskAIBridge.bundle`.
 
-A failed installation is rolled back. **Uninstall** in the same AGEX window removes all of it. Revit 2024 and AutoCAD 2024 or earlier are not in the prebuilt package.
+A failed installation is rolled back. **Uninstall** in the same T-Rex window removes all of it. Revit 2024 and AutoCAD 2024 or earlier are not in the prebuilt package.
 
 To build the package yourself (developers only): `./package.ps1 -Output <folder>`. The add-ins compile against Autodesk's reference packages; no Autodesk assembly is shipped.
 

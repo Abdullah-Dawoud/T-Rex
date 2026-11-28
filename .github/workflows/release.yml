@@ -1,7 +1,7 @@
 name: Release
 
-# Builds and smoke-tests the release packages on every push to main, and
-# publishes an AGEX release when a version tag (v2.0.0) is pushed.
+# Builds and smoke-tests packages on main and version tags.
+# Pushing a version tag (v*) that matches VERSION publishes the release after every platform is built and smoke-tested.
 # Each platform is built, tested and signed on its own runner. Signing is
 # optional: without the secrets below the packages are built unsigned and the
 # release notes say so.
@@ -19,9 +19,15 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this verified version tag as a GitHub release
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 # No build telemetry from .NET or Avalonia tooling.
 env:
@@ -31,53 +37,66 @@ env:
 jobs:
   build:
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - os: windows-2025
             runtimes: win-x64,win-arm64
-          - os: macos-latest
+          - os: macos-15
             runtimes: osx-arm64,osx-x64
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             runtimes: linux-x64,linux-arm64
     runs-on: ${{ matrix.os }}
     env:
-      HAS_MAC_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+      HAS_MAC_CERT: ${{ inputs.publish && secrets.MACOS_CERT_P12_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - name: Check version matches tag
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish
         shell: pwsh
+        env:
+          RELEASE_REF: ${{ github.ref }}
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if ("v$version" -ne "${{ github.ref_name }}") { throw "VERSION ($version) does not match tag ${{ github.ref_name }}" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_REF -cne "refs/tags/v$version") {
+            throw 'Dispatch publishing on the version tag that matches VERSION.'
+          }
       - name: Import macOS signing certificate
         if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
-          echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p actions "$RUNNER_TEMP/agex.keychain"
-          security set-keychain-settings "$RUNNER_TEMP/agex.keychain"
-          security unlock-keychain -p actions "$RUNNER_TEMP/agex.keychain"
-          security import "$RUNNER_TEMP/cert.p12" -k "$RUNNER_TEMP/agex.keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k actions "$RUNNER_TEMP/agex.keychain"
-          security list-keychains -d user -s "$RUNNER_TEMP/agex.keychain"
-          rm "$RUNNER_TEMP/cert.p12"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p actions "$RUNNER_TEMP/trex.keychain"
+          security set-keychain-settings "$RUNNER_TEMP/trex.keychain"
+          security unlock-keychain -p actions "$RUNNER_TEMP/trex.keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$RUNNER_TEMP/trex.keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k actions "$RUNNER_TEMP/trex.keychain"
+          security list-keychains -d user -s "$RUNNER_TEMP/trex.keychain"
       - name: Build, test and package
         shell: pwsh
         env:
-          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          WINDOWS_CERT_PFX_BASE64: ${{ inputs.publish && secrets.WINDOWS_CERT_PFX_BASE64 || '' }}
+          WINDOWS_CERT_PASSWORD: ${{ inputs.publish && secrets.WINDOWS_CERT_PASSWORD || '' }}
+          MACOS_SIGN_IDENTITY: ${{ inputs.publish && secrets.MACOS_SIGN_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.publish && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ inputs.publish && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ inputs.publish && secrets.APPLE_APP_PASSWORD || '' }}
+          REQUIRE_SIGNING: ${{ inputs.publish && vars.AGEX_STABLE_RELEASE == 'true' }}
         run: |
+          if ($env:REQUIRE_SIGNING -eq 'true' -and $IsWindows -and -not $env:WINDOWS_CERT_PFX_BASE64) {
+            throw 'A stable Windows release requires Authenticode signing credentials.'
+          }
+          if ($env:REQUIRE_SIGNING -eq 'true' -and $IsMacOS -and
+              ($env:HAS_MAC_CERT -ne 'true' -or -not ($env:MACOS_SIGN_IDENTITY -and $env:APPLE_ID -and $env:APPLE_TEAM_ID -and $env:APPLE_APP_PASSWORD))) {
+            throw 'A stable macOS release requires Developer ID signing and notarization credentials.'
+          }
           # On failure, repeat the end of the output as an annotation so it is visible without log access.
           $failed = $false
           try { ./tools/build-release.ps1 -Runtime ("${{ matrix.runtimes }}" -split ',') *>&1 | Tee-Object -FilePath build.log }
@@ -88,7 +107,7 @@ jobs:
             Write-Output "::error title=build-release failed::$tail"
             exit 1
           }
-      # The prebuilt Autodesk AI Bridge (host, Revit and AutoCAD plug-ins) that AGEX installs
+      # The prebuilt Autodesk AI Bridge (host, Revit and AutoCAD plug-ins) that T-Rex installs
       # for users. It is published with every release and listed in SHA256SUMS.txt.
       - name: Autodesk AI Bridge package
         if: runner.os == 'Windows'
@@ -102,33 +121,40 @@ jobs:
             dist/*.tar.gz
             dist/*.dmg
 
-  # Runs the packaged 'agex' command (not the desktop window) on a runner of the
-  # package's own OS and processor. This proves the package starts there; it is
-  # not a GUI test.
+  # Runs the CLI and opens/closes the native desktop on each package's OS and CPU.
   smoke:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, artifact: packages-Windows, package: win-x64.zip, experimental: false }
+          - { os: windows-2025, artifact: packages-Windows, package: win-x64.zip, experimental: false }
           - { os: windows-11-arm, artifact: packages-Windows, package: win-arm64.zip, experimental: true }
-          - { os: macos-latest, artifact: packages-macOS, package: osx-arm64.zip, experimental: false }
-          - { os: macos-15-intel, artifact: packages-macOS, package: osx-x64.zip, experimental: true }
-          - { os: ubuntu-latest, artifact: packages-Linux, package: linux-x64.tar.gz, experimental: false }
+          - { os: macos-15, artifact: packages-macOS, package: osx-arm64.zip, experimental: false }
+          - { os: macos-15-intel, artifact: packages-macOS, package: osx-x64.zip, experimental: false }
+          - { os: ubuntu-24.04, artifact: packages-Linux, package: linux-x64.tar.gz, experimental: false }
           - { os: ubuntu-24.04-arm, artifact: packages-Linux, package: linux-arm64.tar.gz, experimental: true }
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: dist
-      - name: Extract and run agex
+      - name: Prepare Linux display
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Extract and verify packaged startup
         shell: bash
         env:
-          AGEX_HOME: ${{ runner.temp }}/agex-home
+          TREX_HOME: ${{ runner.temp }}/trex-home
+          PACKAGE_SUFFIX: ${{ matrix.package }}
         run: |
           # Each check repeats its output as an annotation on failure (logs need sign-in to read).
           # GitHub runs bash with -e; turn it off so check() can report before exiting.
@@ -140,14 +166,14 @@ jobs:
               echo "::error title=$1 $2 failed (exit $code)::$msg"; exit 1
             fi
           }
-          package=$(ls dist/agex-*-${{ matrix.package }} 2>/dev/null)
+          package=$(ls dist/trex-*-"$PACKAGE_SUFFIX" 2>/dev/null)
           [ -n "$package" ] || { echo "::error title=package missing::$(ls -R dist | head -n 20 | awk '{printf "%s%%0A", $0}')"; exit 1; }
           mkdir -p pkg
           case "$package" in
-            *.tar.gz) check tar -xzf "$package" -C pkg; bin=pkg/agex/agex; desktop=pkg/agex/AgexDesktop ;;
-            *osx-*) check ditto -x -k "$package" pkg; bin=pkg/AGEX.app/Contents/MacOS/agex; desktop=pkg/AGEX.app/Contents/MacOS/AgexDesktop
-                    check codesign --verify --verbose=2 pkg/AGEX.app ;;
-            *) check unzip -q "$package" -d pkg; bin=pkg/agex.exe; desktop=pkg/AgexDesktop.exe ;;
+            *.tar.gz) check tar -xzf "$package" -C pkg; bin=pkg/trex/trex; desktop=pkg/trex/T-Rex ;;
+            *osx-*) check ditto -x -k "$package" pkg; bin=pkg/T-Rex.app/Contents/MacOS/trex; desktop=pkg/T-Rex.app/Contents/MacOS/T-Rex
+                    check codesign --verify --verbose=2 pkg/T-Rex.app ;;
+            *) check unzip -q "$package" -d pkg; bin=pkg/trex.exe; desktop=pkg/T-Rex.exe ;;
           esac
           check test -f "$desktop"
           check "$bin" version
@@ -158,13 +184,23 @@ jobs:
             echo "::error title=doctor failed (exit $code)::$(tail -n 30 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1
           fi
           check "$bin" skills catalog
-          echo "Desktop GUI was not started (no GUI test in CI)."
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            check hdiutil verify "${package%.zip}.dmg"
+          fi
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            check xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" pwsh -NoProfile -File tools/Test-TrexPackageInstall.ps1 -Package "$package"
+          else
+            check pwsh -NoProfile -File tools/Test-TrexPackageInstall.ps1 -Package "$package"
+          fi
 
   publish:
     # Experimental smoke jobs (continue-on-error) never block publishing.
     needs: [build, smoke]
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
+    # A pushed version tag publishes automatically; a manual dispatch on a tag publishes only when asked.
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -174,12 +210,33 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # The download names on the release page: T-Rex-win-x64.zip, T-Rex-macos-arm64.tar.gz, T-Rex-macos-x64.tar.gz, T-Rex-linux-x64.tar.gz.
+      - name: Name the release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < VERSION)
+          cp "dist/trex-$version-win-x64.zip" dist/T-Rex-win-x64.zip
+          cp "dist/trex-$version-linux-x64.tar.gz" dist/T-Rex-linux-x64.tar.gz
+          for arch in arm64 x64; do
+            work=$(mktemp -d)
+            unzip -q "dist/trex-$version-osx-$arch.zip" -d "$work"
+            tar -czf "dist/T-Rex-macos-$arch.tar.gz" -C "$work" T-Rex.app
+            rm -rf "$work"
+          done
+          ls -l dist/T-Rex-*
       - name: Checksums and signature
         env:
           AGEX_RELEASE_SIGNING_KEY: ${{ secrets.AGEX_RELEASE_SIGNING_KEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          STABLE: ${{ vars.AGEX_STABLE_RELEASE }}
         run: |
-          cp install/agex-install.ps1 install/agex-install.sh src/Agex.Core/Skills/skills-catalog.json dist/
-          notes="docs/release-notes/${{ github.ref_name }}.md"
+          if [ "$STABLE" = "true" ] && [ -z "$AGEX_RELEASE_SIGNING_KEY" ]; then
+            echo "A stable release requires a checksum-signing key." >&2
+            exit 1
+          fi
+          cp install/trex-install.ps1 install/trex-install.sh src/Trex.Core/Skills/skills-catalog.json dist/
+          notes="docs/release-notes/$RELEASE_TAG.md"
           if [ -f "$notes" ]; then cp "$notes" dist/release-notes.md; else cp CHANGELOG.md dist/release-notes.md; fi
           cd dist
           sha256sum * | sort -k 2 > SHA256SUMS.txt
@@ -189,7 +246,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE: ${{ vars.AGEX_STABLE_RELEASE }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           flag="--prerelease"
           if [ "$STABLE" = "true" ]; then flag=""; fi
-          gh release create "${{ github.ref_name }}" dist/* --title "AGEX ${{ github.ref_name }}" --notes-file dist/release-notes.md $flag
+          # A release that was already created for this tag (for example with the Windows package) gets the remaining files added.
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* --verify-tag --title "T-Rex $RELEASE_TAG" --notes-file dist/release-notes.md $flag
+          fi

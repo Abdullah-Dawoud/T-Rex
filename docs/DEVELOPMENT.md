@@ -6,45 +6,47 @@ Requirements: the .NET 10 SDK. Nothing else.
 
 ```sh
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 AVALONIA_TELEMETRY_OPTOUT=1   # PowerShell: $env:... = '1'
-dotnet build Agex.slnx
-dotnet test tests/Agex.Tests
-dotnet run --project src/Agex.Desktop          # the app
-dotnet run --project src/Agex.Cli -- help      # the agex command
+dotnet build Trex.slnx
+dotnet test tests/Trex.Tests
+dotnet run --project src/Trex.Desktop          # the app
+dotnet run --project src/Trex.Cli -- help      # the trex command
 ```
 
-Use `AGEX_HOME=<some folder>` to run with isolated data. The tests always do this and use `tests/Agex.FakeAgent`, a program that speaks the Codex, Antigravity, Claude Code and Gemini CLI protocols (plus a small fake Ollama HTTP server in the tests), so no account or real agent is needed.
+Use `TREX_HOME=<some folder>` to run with isolated data. The tests always do this and use `tests/Trex.FakeAgent`, a program that speaks the Codex, Antigravity, Claude Code and Gemini CLI protocols (plus a small fake Ollama HTTP server in the tests), so no account or real agent is needed.
 
-`AGEX_ONLINE_TESTS=1 dotnet test tests/Agex.Tests --filter Online` downloads every curated instruction skill from GitHub and checks every file hash.
+`TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads every curated instruction skill from GitHub and checks every file hash.
 
 ## Release packages
 
 ```sh
 pwsh tools/build-release.ps1                                   # this OS
-pwsh tools/build-release.ps1 -Runtime win-x64,osx-arm64,linux-x64
+pwsh tools/build-release.ps1 -Runtime osx-arm64,osx-x64         # macOS
 ```
 
-Output in `dist/`: per-platform packages, the two installers, `skills-catalog.json` and `SHA256SUMS.txt`. Packages are self-contained (no .NET needed on the user's machine).
+Use the target OS to build its packages. Output includes Windows portable ZIP, Linux tar.gz, and macOS application ZIP and DMG. The SDK selected by `global.json` packages the .NET runtime, so users can run the desktop without installing .NET. Public archive names, apphost names, installer filenames and bundle ID retain compatibility with existing installations. The product name and icon are T-Rex.
 
-Cross-building works from any OS, with one important limit: **macOS packages built on Windows or Linux are unsigned, and Apple Silicon Macs refuse to run unsigned code.** Official macOS packages must be built on a Mac (the release workflow does this), where `tools/sign-macos.sh` signs them — ad-hoc at minimum.
+Run `pwsh tools/Test-TrexPackageInstall.ps1 -Package <archive>` on the target OS. The check installs to a temporary directory, rejects a bad-checksum upgrade, verifies reinstall, opens the installed desktop, closes it normally, and verifies profile preservation on uninstall. Linux acceptance runs under Xvfb. On macOS the check verifies the installed code signature. The installer writes its ownership marker beside the signed app bundle.
 
 ### Releases
 
-Pushing a tag `vX.Y.Z` that matches `VERSION` runs `.github/workflows/release.yml`: Windows, macOS and Linux runners each test and build their packages (Windows x64/ARM64, macOS arm64/x64 zip + DMG, Linux x64/ARM64), then one job writes `SHA256SUMS.txt`, signs it if a key is configured, and publishes the GitHub release. `.github/workflows/ci.yml` builds and tests on all three OSes for every push.
+Pushing a tag matching `VERSION` builds review artifacts. Publication requires a manual Release workflow run on that tag with `publish` selected. Required gates cover Windows x64, Ubuntu x64, and both macOS architectures. Windows and Linux ARM64 remain experimental. CI also audits transitive NuGet dependencies for high and critical advisories. The desktop's in-app update path remains disabled in this build.
+
+Windows hosted CI uses Windows Server. Verify Windows 10 and 11 x64 separately for customer release. A Linux Xvfb startup tests the X11 path. WebView2, WebKit, Wayland, freedesktop notifications, terminal discovery, and OS keyrings still depend on native packages and desktop session configuration. Desktop startup does not exercise those integrations.
 
 ### Signing
 
-Nothing is ever faked: without these secrets the release is built unsigned and says so.
+Review packages are unsigned on Windows and ad-hoc signed on macOS. Stable publication requires platform signing, macOS notarization credentials, and a checksum-signing key.
 
 | Secret | Purpose | How to get it |
 | --- | --- | --- |
-| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | Authenticode signing of `AgexDesktop.exe` and `agex.exe` (`tools/sign-windows.ps1`) | A code-signing certificate from a CA (OV/EV), exported as PFX, base64-encoded. |
+| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | Authenticode signing of `T-Rex.exe` and `trex.exe` (`tools/sign-windows.ps1`) | A code-signing certificate from a CA (OV/EV), exported as PFX, base64-encoded. |
 | `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY` | Developer ID signing with hardened runtime (`tools/sign-macos.sh`, entitlements in `tools/macos-entitlements.plist`) | Apple Developer Program membership; "Developer ID Application" certificate exported as .p12; identity string such as `Developer ID Application: Name (TEAMID)`. |
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Notarization and stapling of the DMG | Apple ID with an app-specific password. |
-| `AGEX_RELEASE_SIGNING_KEY` | ECDSA P-256 signature of `SHA256SUMS.txt` (`SHA256SUMS.txt.sig`) | `dotnet run tools/sign-release.cs -- new-key private.pem`; store the private key as the secret, delete the file, and paste the printed public key into `UpdateService.ReleasePublicKeyPem`. From then on AGEX refuses unsigned updates. |
+| `AGEX_RELEASE_SIGNING_KEY` | ECDSA P-256 signature of `SHA256SUMS.txt` (`SHA256SUMS.txt.sig`) | `dotnet run tools/sign-release.cs -- new-key private.pem`; store the private key as the secret, delete the file, and paste the printed public key into `UpdateService.ReleasePublicKeyPem`. From then on T-Rex refuses unsigned updates. |
 
 ## Skill catalog
 
-`src/Agex.Core/Skills/skills-catalog.json` is embedded in AGEX. Regenerate it with `tools/update-skill-catalog.ps1` (clones the sources, pins commits, hashes files) and review the diff. The online test verifies every hash against GitHub. Criteria for what belongs in the catalog: [reports/skills-research.md](../reports/skills-research.md).
+`src/Trex.Core/Skills/skills-catalog.json` is embedded in T-Rex. Regenerate it with `tools/update-skill-catalog.ps1` (clones the sources, pins commits, hashes files) and review the diff. The online test verifies every hash against GitHub. Criteria for what belongs in the catalog: [reports/skills-research.md](../reports/skills-research.md).
 
 ## Adding an agent adapter
 
@@ -53,19 +55,19 @@ Nothing is ever faked: without these secrets the release is built unsigned and s
    - identity, provider, description, `Capabilities`, `CanWriteFiles`, `SupportedPlatforms`, `MaxConcurrentRuns`, `PrivacyFor(model)`, `DataDestination(model)`;
    - `CommandNames` (and `KnownToolLocations` entries in the platform services);
    - `RunAsync`: build a fixed argument list, pass the prompt through `ProcessRunner` on stdin, map read-only / write / no-commands to the agent's own switches, turn its structured events into `AgentActivity` (tool steps only — never reasoning), return the final text and any usage it reports, and set `FallbackEligible` only when the agent failed before doing meaningful work.
-3. Register it in `AgentRegistry.CreateDefault` and add a default to `AgexSettings.AgentOptions`.
-4. Add its protocol to `tests/Agex.FakeAgent` and an engine test (the Unicode test runs every protocol).
+3. Register it in `AgentRegistry.CreateDefault` and add a default to `TrexSettings.AgentOptions`.
+4. Add its protocol to `tests/Trex.FakeAgent` and an engine test (the Unicode test runs every protocol).
 5. Mark it `Beta` until it has run against the real agent; document it in [AGENTS.md](AGENTS.md).
 
 ## Creating a skill
 
-A skill for AGEX is a standard Agent Skills folder:
+A skill for T-Rex is a standard Agent Skills folder:
 
 ```text
 my-skill/
   SKILL.md          front matter (name, description) + instructions
   references/...    optional
-  scripts/...       optional; agents may run them, AGEX never does
+  scripts/...       optional; agents may run them, T-Rex never does
 ```
 
 Share it as a GitHub folder link or a `.zip`. To propose it for the curated catalog, open an issue with: what it does, licence (open source), maintenance, permissions it needs, which agents it works with, and evidence it is useful. Catalog entries use this schema (see the existing file for complete examples):
@@ -85,11 +87,11 @@ Share it as a GitHub folder link or a `.zip`. To propose it for the curated cata
 
 MCP skills use `"kind": "mcp"` and an `"mcp"` object: `transport` (`stdio` or `http`), `command` + `args` with a pinned version, or `url` (https) + `bearer_secret`, and `secret_env` (names only).
 
-Compatibility fields are enforced: an entry whose `min_agex_version` is newer than the running AGEX, or whose `supported_platforms` excludes this OS, cannot be installed and says why; `tested_agex_version` produces a warning.
+Compatibility fields are enforced: an entry whose `min_agex_version` is newer than the running T-Rex, or whose `supported_platforms` excludes this OS, cannot be installed and says why; `tested_agex_version` produces a warning.
 
 ## Settings migrations
 
-`AgexSettings.CurrentSchema` is the settings version. When a field changes meaning, increase it and add one step in `Settings/Migrations.cs` (`if (schema < N) { … }`). Never edit an old step. Load backs up the file before migrating. A file written by a newer AGEX is read as far as possible and not rewritten until the user changes a setting (Diagnostics shows a notice).
+`TrexSettings.CurrentSchema` is the settings version. When a field changes meaning, increase it and add one step in `Settings/Migrations.cs` (`if (schema < N) { … }`). Never edit an old step. Load backs up the file before migrating. A file written by a newer T-Rex is read as far as possible and not rewritten until the user changes a setting (Diagnostics shows a notice).
 
 ## Code guidelines
 

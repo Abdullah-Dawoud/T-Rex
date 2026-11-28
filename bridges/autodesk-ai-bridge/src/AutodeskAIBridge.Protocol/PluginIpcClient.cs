@@ -71,7 +71,7 @@ public sealed class PluginIpcClient : IAsyncDisposable
         }
     }
 
-    /// <summary>Keep a loaded plugin available when AGEX starts, stops, or restarts its bridge host.</summary>
+    /// <summary>Keep a loaded plugin available when T-Rex starts, stops, or restarts its bridge host.</summary>
     public async Task RunWithReconnectAsync(Func<BridgeRequest, CancellationToken, Task<BridgeResponse>> handler, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)

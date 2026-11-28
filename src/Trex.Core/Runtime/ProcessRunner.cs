@@ -1,0 +1,380 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using Trex.Core.Platform;
+
+namespace Trex.Core.Runtime;
+
+public enum ProcessOutcome { Ok, ExitNonZero, TimedOut, Cancelled, StartFailed, Error }
+
+public sealed class ProcessRequest
+{
+    public required string FileName { get; init; }
+    public IReadOnlyList<string> Arguments { get; init; } = [];
+    public required string WorkingDirectory { get; init; }
+    /// <summary>Written to stdin as UTF-8 without BOM, then stdin is closed.</summary>
+    public string? StdinText { get; init; }
+    /// <summary>When true stdin stays open after <see cref="StdinText"/>; the caller closes it through <see cref="ProcessHandle"/>.</summary>
+    public bool KeepStdinOpen { get; init; }
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(15);
+    public IDictionary<string, string?>? Environment { get; init; }
+    /// <summary>Environment variable names whose values must never appear in diagnostics.</summary>
+    public IReadOnlyCollection<string> SecretEnvironmentNames { get; init; } = [];
+    public string Label { get; init; } = "process";
+    /// <summary>Hide user-entered command text from diagnostics.</summary>
+    public bool HideCommandArguments { get; init; }
+    public Action<string>? OnStdoutLine { get; init; }
+    public Action<string>? OnStderrLine { get; init; }
+    public Action<ProcessHandle>? OnStarted { get; init; }
+    public int MaxCaptureChars { get; init; } = 4 * 1024 * 1024;
+}
+
+/// <summary>A running child process owned by T-Rex.</summary>
+public sealed class ProcessHandle(Process process, Func<bool>? terminateContainment = null)
+{
+    private string? _hostTermination;
+    internal string? HostTermination => Volatile.Read(ref _hostTermination);
+    internal void RecordHostTermination(string reason) => Interlocked.CompareExchange(ref _hostTermination, reason, null);
+    public int Pid => process.Id;
+    public void CloseStdin() { try { process.StandardInput.Close(); } catch (Exception) { } }
+    public bool HasExited { get { try { return process.HasExited; } catch (Exception) { return true; } } }
+    /// <summary>
+    /// Stops the process and its descendants. A contained process is stopped by closing its kill-on-close job, which ends
+    /// the whole tree at once; Process.Kill(entireProcessTree) would instead walk every process on the machine (hundreds of
+    /// access-denied probes, measured at about 560 exceptions per kill).
+    /// </summary>
+    public void Kill()
+    {
+        if (terminateContainment?.Invoke() == true)
+        {
+            try { if (!process.HasExited) process.Kill(); } catch (Exception) { }
+            return;
+        }
+        ProcessRunner.KillTree(process);
+    }
+    internal void KillAfterProtocolTermination()
+    {
+        if (HasExited) return;
+        RecordHostTermination("protocol_shutdown_grace");
+        Kill();
+    }
+    public void WriteStdinLine(string text)
+    {
+        var bytes = new UTF8Encoding(false).GetBytes(text + "\n");
+        process.StandardInput.BaseStream.Write(bytes);
+        process.StandardInput.BaseStream.Flush();
+    }
+}
+
+public sealed record ProcessResult
+{
+    public ProcessOutcome Outcome { get; init; }
+    public int? ExitCode { get; init; }
+    public string Stdout { get; init; } = "";
+    public string Stderr { get; init; } = "";
+    public int Pid { get; init; }
+    /// <summary>What was run, with secrets removed. Shown in Diagnostics.</summary>
+    public string CommandLine { get; init; } = "";
+    public string LaunchKind { get; init; } = "direct";
+    public TimeSpan Duration { get; init; }
+    public string ErrorMessage { get; init; } = "";
+    public bool OutputTruncated { get; init; }
+    public string? HostTermination { get; init; }
+    public bool StreamsIncomplete { get; init; }
+    public bool Succeeded => Outcome == ProcessOutcome.Ok;
+}
+
+/// <summary>
+/// Starts agent/helper processes. User-owned interactive terminals use the separate InteractiveTerminalSession lifetime. Handles UTF-8 pipes without
+/// BOM, concurrent stdout/stderr reading, timeouts, cancellation, process-tree
+/// cleanup, owned-process tracking and sanitized command details.
+/// </summary>
+public sealed class ProcessRunner
+{
+    private readonly IPlatformService _platform;
+    private readonly TrexLog? _log;
+    private readonly ConcurrentDictionary<int, (ProcessHandle Handle, OwnedProcessJob? Job)> _owned = new();
+
+    private readonly ConsoleWindowGuard _windowGuard;
+
+    public ProcessRunner(IPlatformService platform, TrexLog? log = null)
+    {
+        _platform = platform;
+        _log = log;
+        _windowGuard = new ConsoleWindowGuard(() => OwnedProcessIds);
+    }
+
+    public IReadOnlyCollection<int> OwnedProcessIds => _owned.Keys.ToArray();
+
+    public async Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.StartNew();
+        var display = request.HideCommandArguments ? Path.GetFileName(request.FileName) + " [user command]" : DescribeCommand(request.FileName, request.Arguments);
+        LaunchTarget target;
+        try
+        {
+            if (!File.Exists(request.FileName)) throw new FileNotFoundException($"Program not found: {request.FileName}");
+            if (!Directory.Exists(request.WorkingDirectory)) throw new DirectoryNotFoundException($"Folder not found: {request.WorkingDirectory}");
+            target = ResolveLaunchTarget(request.FileName, request.Arguments);
+        }
+        catch (Exception ex)
+        {
+            return new ProcessResult { Outcome = ProcessOutcome.StartFailed, CommandLine = display, ErrorMessage = ex.Message, Duration = started.Elapsed };
+        }
+
+        var psi = new ProcessStartInfo(target.FileName)
+        {
+            WorkingDirectory = request.WorkingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        if (target.RawArguments is not null) psi.Arguments = target.RawArguments;
+        else foreach (var argument in target.Arguments) psi.ArgumentList.Add(argument);
+        psi.Environment.Clear();
+        foreach (var pair in request.Environment ?? _platform.ChildEnvironment())
+            if (pair.Value is not null) psi.Environment[pair.Key] = pair.Value;
+
+        var process = new Process { StartInfo = psi };
+        OwnedProcessJob? containment = null;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!process.Start()) throw new InvalidOperationException("The program did not start.");
+            containment = OwnedProcessJob.Attach(process);
+        }
+        catch (Exception ex)
+        {
+            containment?.Dispose(); KillTree(process);
+            process.Dispose();
+            _log?.Write("process_start_failed", new { label = request.Label, command = display, error = ex.Message });
+            return new ProcessResult { Outcome = ex is OperationCanceledException && cancellationToken.IsCancellationRequested ? ProcessOutcome.Cancelled : ProcessOutcome.StartFailed,
+                CommandLine = display, LaunchKind = target.Kind, ErrorMessage = ex.Message, Duration = started.Elapsed };
+        }
+
+        var pid = process.Id;
+        var handle = new ProcessHandle(process, () =>
+        {
+            if (containment is null) return false;
+            containment.Dispose(); // KILL_ON_JOB_CLOSE ends the whole contained tree.
+            return true;
+        });
+        _owned[pid] = (handle, containment);
+        _windowGuard.EnsureRunning();
+        _log?.Write("process_start", new { label = request.Label, pid, command = display, kind = target.Kind, cwd = Redactor.RedactPaths(request.WorkingDirectory) });
+        var stdout = new CappedBuffer(request.MaxCaptureChars);
+        var stderr = new CappedBuffer(request.MaxCaptureChars);
+        var launchMs = started.Elapsed.TotalMilliseconds;
+        long firstOutput = -1;
+        void ObserveLine(string line, Action<string>? observer)
+        {
+            Interlocked.CompareExchange(ref firstOutput, started.ElapsedTicks, -1);
+            observer?.Invoke(line);
+        }
+        ProcessOutcome outcome;
+        var streamsIncomplete = false;
+        string error = "";
+        try
+        {
+            using var timeout = new CancellationTokenSource(request.Timeout);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+            request.OnStarted?.Invoke(handle);
+            var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), linked.Token);
+            var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), linked.Token);
+            var stdinTask = WriteStdinAsync(process, request.StdinText, request.KeepStdinOpen, linked.Token);
+            try
+            {
+                await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
+                outcome = handle.HostTermination == "runner_shutdown" ? ProcessOutcome.Cancelled
+                    : process.ExitCode == 0 ? ProcessOutcome.Ok : ProcessOutcome.ExitNonZero;
+                containment?.Dispose(); // A successful wrapper must not leave its owned servers behind.
+                // A drain deadline cannot change an exit already observed from the child.
+                try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(10), linked.Token).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException)
+                { streamsIncomplete = true; }
+            }
+            catch (OperationCanceledException)
+            {
+                outcome = cancellationToken.IsCancellationRequested ? ProcessOutcome.Cancelled : ProcessOutcome.TimedOut;
+                handle.RecordHostTermination(outcome == ProcessOutcome.Cancelled ? "request_cancellation" : "process_deadline");
+                containment?.Dispose();
+                KillTree(process);
+            }
+            linked.Cancel();
+            try { await Task.WhenAll(stdinTask, stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch (Exception) { }
+        }
+        catch (Exception ex)
+        {
+            outcome = ProcessOutcome.Error;
+            error = ex.Message;
+            handle.RecordHostTermination("runner_error");
+            KillTree(process);
+        }
+        finally
+        {
+            containment?.Dispose();
+            _owned.TryRemove(pid, out _);
+        }
+
+        int? exitCode = null;
+        try { if (process.HasExited) exitCode = process.ExitCode; } catch (Exception) { }
+        process.Dispose();
+        var result = new ProcessResult
+        {
+            Outcome = outcome, ExitCode = exitCode, Pid = pid, CommandLine = display, LaunchKind = target.Kind,
+            Stdout = stdout.ToString(), Stderr = stderr.ToString(), OutputTruncated = stdout.Truncated || stderr.Truncated,
+            Duration = started.Elapsed, ErrorMessage = error, HostTermination = handle.HostTermination, StreamsIncomplete = streamsIncomplete,
+        };
+        _log?.Write("process_end", new { label = request.Label, pid, outcome = outcome.ToString(), exit = exitCode,
+            seconds = Math.Round(result.Duration.TotalSeconds, 1), launchMs,
+            firstOutputMs = firstOutput < 0 ? (double?)null : firstOutput * 1000.0 / Stopwatch.Frequency, hostTermination = result.HostTermination, streamsIncomplete });
+        return result;
+    }
+
+    private static async Task WriteStdinAsync(Process process, string? text, bool keepOpen, CancellationToken token)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(text))
+            {
+                var bytes = new UTF8Encoding(false).GetBytes(text);
+                await process.StandardInput.BaseStream.WriteAsync(bytes, token).ConfigureAwait(false);
+                await process.StandardInput.BaseStream.FlushAsync(token).ConfigureAwait(false);
+            }
+        }
+        catch (IOException) { /* child exited before reading stdin */ }
+        finally
+        {
+            if (!keepOpen) { try { process.StandardInput.Close(); } catch (Exception) { } }
+        }
+    }
+
+    private static async Task PumpAsync(StreamReader reader, CappedBuffer buffer, Action<string>? onLine, CancellationToken token)
+    {
+        while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+        {
+            buffer.AppendLine(line);
+            if (onLine is null) continue;
+            try { onLine(line); } catch (Exception) { /* a UI callback must not stop the pump */ }
+        }
+    }
+
+    public static void KillTree(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (Exception) { }
+    }
+
+    /// <summary>Stops every process this runner started and has not seen exit (used on cancel and shutdown).</summary>
+    public IReadOnlyList<int> StopAll()
+    {
+        var stopped = new List<int>();
+        foreach (var (pid, entry) in _owned.ToArray())
+        {
+            if (entry.Handle.HasExited) continue;
+            entry.Handle.RecordHostTermination("runner_shutdown");
+            entry.Job?.Dispose();
+            entry.Handle.Kill();
+            stopped.Add(pid);
+        }
+        return stopped;
+    }
+
+    /// <summary><paramref name="RawArguments"/> is used as-is instead of <paramref name="Arguments"/> (cmd.exe needs its own quoting).</summary>
+    internal sealed record LaunchTarget(string FileName, IReadOnlyList<string> Arguments, string Kind, string? RawArguments = null);
+
+    private static readonly Regex CmdShimScript = new(@"""%(?:~)?dp0%?\\(?<script>[^""]+\.(?:js|mjs|cjs))""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // npm shims for packages that ship a native program: "%dp0%\node_modules\...\tool.exe" %*
+    private static readonly Regex CmdShimExe = new(@"^""%(?:~)?dp0%?\\(?<exe>node_modules\\[^""]+\.exe)""\s+%\*\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    // cmd.exe re-parses its command line; these characters can change what runs.
+    private static readonly char[] CmdMetacharacters = ['&', '|', '<', '>', '^', '%', '!', '"', '\r', '\n', '(', ')'];
+
+    /// <summary>
+    /// Windows batch files are run through cmd.exe, which has its own parsing
+    /// rules. npm shims are unwrapped to node + script; any other batch file is
+    /// run only when every argument is free of cmd metacharacters.
+    /// </summary>
+    internal LaunchTarget ResolveLaunchTarget(string fileName, IReadOnlyList<string> arguments)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (!OperatingSystem.IsWindows() || (extension != ".cmd" && extension != ".bat"))
+            return new LaunchTarget(fileName, arguments, "direct");
+
+        var directory = Path.GetDirectoryName(fileName)!;
+        var content = SafeRead(fileName);
+        if (CmdShimExe.Match(content) is { Success: true } native)
+        {
+            var exe = Path.GetFullPath(Path.Combine(directory, native.Groups["exe"].Value));
+            if (exe.StartsWith(directory, StringComparison.OrdinalIgnoreCase) && File.Exists(exe)) return new LaunchTarget(exe, arguments, "exe-shim");
+        }
+        var match = CmdShimScript.Match(content);
+        if (match.Success)
+        {
+            var script = Path.GetFullPath(Path.Combine(directory, match.Groups["script"].Value));
+            if (File.Exists(script))
+            {
+                var node = Path.Combine(directory, "node.exe");
+                if (!File.Exists(node)) node = _platform.FindExecutable("node") ?? "";
+                if (node.Length > 0 && Path.GetExtension(node).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                    return new LaunchTarget(node, [script, .. arguments], "node-shim");
+            }
+        }
+        foreach (var argument in arguments)
+        {
+            if (argument.IndexOfAny(CmdMetacharacters) >= 0)
+                throw new InvalidOperationException($"'{Path.GetFileName(fileName)}' is a batch file and an argument contains characters that cmd.exe would interpret. T-Rex refuses to run it this way.");
+        }
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        // "/s /c" makes cmd strip only the outer pair of quotes, so a path with spaces keeps its own quotes.
+        var line = string.Join(' ', new[] { fileName }.Concat(arguments).Select(QuoteForCmd));
+        return new LaunchTarget(cmd, ["/d", "/s", "/c", line], "batch", "/d /s /c \"" + line + "\"");
+    }
+
+    private static string QuoteForCmd(string value) => value.Length > 0 && value.IndexOfAny([' ', '\t']) < 0 ? value : "\"" + value + "\"";
+
+    private static string SafeRead(string path)
+    {
+        try { return new FileInfo(path).Length > 64 * 1024 ? "" : File.ReadAllText(path); }
+        catch (Exception) { return ""; }
+    }
+
+    private static readonly Regex SecretFlag = new(@"^(--?(?:password|passwd|token|api[-_]?key|secret)(?:=))(.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Human-readable command with secrets removed and long values shortened.</summary>
+    public static string DescribeCommand(string fileName, IEnumerable<string> arguments)
+    {
+        var parts = new List<string> { Path.GetFileName(fileName) };
+        foreach (var argument in arguments)
+        {
+            var safe = SecretFlag.Replace(Redactor.Redact(argument), "$1<redacted>");
+            safe = Redactor.RedactPaths(safe);
+            if (safe.Length > 160) safe = safe[..157] + "...";
+            parts.Add(safe.Length == 0 || safe.IndexOfAny([' ', '"']) >= 0 ? "\"" + safe.Replace("\"", "\\\"") + "\"" : safe);
+        }
+        return string.Join(' ', parts);
+    }
+
+    private sealed class CappedBuffer(int maxChars)
+    {
+        private readonly StringBuilder _builder = new();
+        private readonly object _lock = new();
+        public bool Truncated { get; private set; }
+
+        public void AppendLine(string line)
+        {
+            lock (_lock)
+            {
+                if (_builder.Length + line.Length + 1 > maxChars) { Truncated = true; return; }
+                _builder.Append(line).Append('\n');
+            }
+        }
+
+        public override string ToString() { lock (_lock) { return _builder.ToString(); } }
+    }
+}

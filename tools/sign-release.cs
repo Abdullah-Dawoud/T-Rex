@@ -1,10 +1,10 @@
-// Signs or verifies SHA256SUMS.txt for AGEX releases (ECDSA P-256, SHA-256).
+// Signs or verifies SHA256SUMS.txt for T-Rex releases (ECDSA P-256, SHA-256).
 //
 //   dotnet run tools/sign-release.cs -- new-key <private.pem>          create a key pair; prints the public key
 //   dotnet run tools/sign-release.cs -- sign <SHA256SUMS.txt>          key from AGEX_RELEASE_SIGNING_KEY (PEM text)
 //   dotnet run tools/sign-release.cs -- verify <SHA256SUMS.txt> <public.pem>
 //
-// Paste the printed public key into UpdateService.ReleasePublicKeyPem so AGEX
+// Paste the printed public key into UpdateService.ReleasePublicKeyPem so T-Rex
 // accepts only releases signed with this key. Keep the private key in a
 // secret store (for example the GitHub secret AGEX_RELEASE_SIGNING_KEY), never in the repository.
 using System.Security.Cryptography;

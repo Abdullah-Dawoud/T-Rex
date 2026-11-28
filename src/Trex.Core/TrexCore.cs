@@ -1,0 +1,772 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Trex.Core.Agents;
+using Trex.Core.Connections;
+using Trex.Core.Orchestration;
+using Trex.Core.Platform;
+using Trex.Core.Projects;
+using Trex.Core.Runtime;
+using Trex.Core.Sessions;
+using Trex.Core.Settings;
+using Trex.Core.Skills;
+using Trex.Core.Updates;
+
+namespace Trex.Core;
+
+public sealed record RepairAction(string Area, string Status, string Detail);
+
+/// <summary>
+/// Composition root shared by the desktop app and the CLI: creates every
+/// service once, runs startup checks, and builds requests from settings.
+/// </summary>
+public sealed class TrexCore : IAgentStatistics
+{
+    public Trex.Core.Downloads.DownloadManager Downloads { get; }
+    private readonly Dictionary<string, double> _medians = new(StringComparer.OrdinalIgnoreCase);
+
+    public TrexCore(IPlatformService? platform = null, bool safeMode = false, bool releaseUpdatesEnabled = true)
+    {
+        Platform = platform ?? PlatformFactory.Create();
+        SafeMode = safeMode;
+        Log = new TrexLog(Platform.Paths.LogsRoot);
+        Runner = new ProcessRunner(Platform, Log);
+        SettingsStore = new SettingsStore(Platform.Paths, Log);
+        Settings = SettingsStore.Load();
+        Downloads = new(Platform.Paths.DataRoot, DownloadClient,
+            new[] { Platform.Paths.CacheRoot, Platform.Paths.Updates });
+        ProductionTools = new(Platform, Downloads,
+            platform is null && Platform.Os == OsKind.Windows ? PlatformFactory.ResolvePaths(null).DataRoot : null);
+        Providers = new ProviderService(Platform, Log);
+        Registry = AgentRegistry.CreateDefault(Platform, Runner, () => Settings.AgentOptions.GetValueOrDefault("ollama")?.Model, () => Settings.Providers, Providers);
+        Registry.PersistedPath = id => AgentPaths().GetValueOrDefault(id);
+        Registry.PathResolved += (id, path) => RememberAgentPath(id, path);
+        Sessions = new SessionStore(Platform.Paths.Sessions, Log);
+        Skills = new SkillManager(Platform, Log, safeMode, downloadManager: Downloads);
+        Git = new GitService(Platform, Runner);
+        Discovery = new Discovery(Platform, Registry, Log);
+        Updates = new UpdateService(Platform, Log, downloadManager: Downloads, releaseUpdatesEnabled: releaseUpdatesEnabled);
+        Models = new ModelCatalog(Platform, Registry, Log, id => ProviderFor(id), Providers,
+            id => Settings.Providers.FirstOrDefault(provider => provider.Id == id));
+        Installer = new AgentInstaller(Platform, Runner, Log, Downloads);
+        Attachments = new Trex.Core.Attachments.AttachmentService(Platform, Runner, Log);
+        ConnectionChecks = new Trex.Core.Connections.ConnectionCheckStore(Platform);
+        Teams = new Trex.Core.Teams.JobTeamService(Platform, Skills, Registry, () => Settings.EnabledAgents, () => Settings, ConnectionChecks, ProductionTools);
+        var downloader = new Trex.Core.Connections.ArtifactDownloader(DownloadClient, Downloads);
+        AutodeskBridge = new Trex.Core.Connections.AutodeskBridgeInstaller(Platform, downloader, Log);
+        Connections = new Trex.Core.Connections.ConnectionService(Platform, Skills, Registry, () => Settings.EnabledAgents, () => Settings.PreferredEditor, ConnectionChecks, AutodeskBridge, ProductionTools);
+        McpRegistry = new Trex.Core.Connections.McpRegistry(Log);
+        Packages = new Trex.Core.Connections.ManagedPackages(Platform, Runner, Log, Downloads);
+        Integrations = new Trex.Core.Integrations.IntegrationManager(Platform, Runner, () => Settings, () => SaveSettings(Settings), () => Skills);
+        Graphify = new(Packages, Platform, Runner);
+        SkillScanner = new(Packages, Runner);
+        Dependencies = new Trex.Core.Connections.DependencyInstaller(Platform, downloader, Log, Downloads);
+    }
+
+    private static readonly HttpClient DownloadClient = CreateDownloadClient();
+
+    private static HttpClient CreateDownloadClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Trex/" + TrexInfo.Version);
+        return client;
+    }
+
+    /// <summary>Reviewed MCP packages T-Rex installed (pinned npm and PyPI versions in T-Rex's own folder).</summary>
+    public Trex.Core.Connections.ManagedPackages Packages { get; }
+    public Trex.Core.Integrations.IntegrationManager Integrations { get; }
+    public Trex.Core.Connections.GraphifyExtension Graphify { get; }
+    public ProductionTools ProductionTools { get; }
+    public CiscoSkillScanner SkillScanner { get; }
+    /// <summary>Installs Node.js and uv from their official downloads, for this user only.</summary>
+    public Trex.Core.Connections.DependencyInstaller Dependencies { get; }
+    /// <summary>Installs the prebuilt Autodesk AI Bridge and registers its Revit and AutoCAD plug-ins.</summary>
+    public Trex.Core.Connections.AutodeskBridgeInstaller AutodeskBridge { get; }
+
+    public IPlatformService Platform { get; }
+    public bool SafeMode { get; }
+    public TrexLog Log { get; }
+    public ProcessRunner Runner { get; }
+    private Trex.Core.Connections.McpProbe? _probe;
+    /// <summary>Tests MCP servers with the MCP handshake (no tool is called).</summary>
+    public Trex.Core.Connections.McpProbe McpProbe => _probe ??= new(Platform, Runner, Log);
+
+    /// <summary>Last "Test with agent" result per connection.</summary>
+    public Trex.Core.Connections.ConnectionCheckStore ConnectionChecks { get; private set; } = null!;
+
+    private Trex.Core.Connections.ConnectionTester? _tester;
+    /// <summary>Tests a connection with a real agent run and one read-only tool call.</summary>
+    public Trex.Core.Connections.ConnectionTester ConnectionTester => _tester ??= new(Platform, Skills, Registry, McpProbe, ConnectionChecks, Log);
+    private Trex.Core.Connections.CliConnectionVerifier? _cliVerifier;
+    public Trex.Core.Connections.CliConnectionVerifier CliConnections => _cliVerifier ??= new(Platform, Runner, Skills, ConnectionChecks);
+    public SettingsStore SettingsStore { get; }
+    public TrexSettings Settings { get; private set; }
+    public AgentRegistry Registry { get; }
+    public SessionStore Sessions { get; }
+    public SkillManager Skills { get; }
+    public GitService Git { get; }
+    public Discovery Discovery { get; }
+    public UpdateService Updates { get; }
+    /// <summary>Model lists reported by each agent, cached.</summary>
+    public ModelCatalog Models { get; }
+    /// <summary>Installs agents through their official npm packages after the user confirms.</summary>
+    public AgentInstaller Installer { get; }
+    public ProviderService Providers { get; }
+    public Trex.Core.Attachments.AttachmentService Attachments { get; }
+    /// <summary>Job teams: what each needs and what is ready on this computer.</summary>
+    public Trex.Core.Teams.JobTeamService Teams { get; }
+    /// <summary>Programs, services, agents and MCP servers: what is connected and the next step for each.</summary>
+    public Trex.Core.Connections.ConnectionService Connections { get; }
+    public Trex.Core.Connections.McpRegistry McpRegistry { get; }
+    /// <summary>The running app's control bridge (side panel, browser, terminal, installers). Set by the desktop app; null in the command line.</summary>
+    public Trex.Core.Connections.TrexControlBridge? ControlBridge { get; set; }
+    private Memory.MemoryStore? _memory;
+    /// <summary>Lazy local store; no database is opened unless memory is used.</summary>
+    public Memory.MemoryStore Memory
+    {
+        get
+        {
+            if (_memory is not null) return _memory;
+            _memory = new(Path.Combine(Platform.Paths.DataRoot, "memory", "memory.db"));
+            if (Settings.MemoryEmbeddingBundle.Length > 0) _memory.ConfigureEmbeddingBundle(Settings.MemoryEmbeddingBundle);
+            return _memory;
+        }
+    }
+
+    /// <summary>The provider profile chosen for an agent, if the adapter supports providers.</summary>
+    public ProviderProfile? ProviderFor(string agentId, ProjectProfile? profile = null)
+    {
+        if (Registry.Get(agentId) is not (CodexAdapter or ProviderAdapter)) return null;
+        var id = (profile?.AgentOptions.GetValueOrDefault(agentId) ?? Settings.AgentOptions.GetValueOrDefault(agentId))?.ProviderId;
+        if (string.IsNullOrEmpty(id) && Registry.Get(agentId) is ProviderAdapter) return Settings.Providers.FirstOrDefault();
+        return Settings.Providers.FirstOrDefault(provider => provider.Id == id);
+    }
+    public List<string> StartupNotices { get; } = [];
+
+    /// <summary>True when the profile folder sits under the running app or under a folder named releases. Settings kept there are lost with each new release.</summary>
+    internal static bool ProfileInsideAppFolder(string dataRoot)
+    {
+        try
+        {
+            var root = Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var app = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return root.StartsWith(app, comparison)
+                || root.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(part => part.Equals("releases", comparison));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>Fast startup work (no network, no agent processes). The UI can open right after.</summary>
+    public void Start()
+    {
+        foreach (var folder in new[] { Platform.Paths.DataRoot, Platform.Paths.LogsRoot, Platform.Paths.CacheRoot, Platform.Paths.Sessions, Platform.Paths.Projects })
+        {
+            try { Directory.CreateDirectory(folder); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StartupNotices.Add($"T-Rex cannot write to {Redactor.RedactPaths(folder)}: {ex.Message}"); }
+        }
+        StartupNotices.AddRange(SettingsStore.LoadIssues);
+        if (ProfileInsideAppFolder(Platform.Paths.DataRoot))
+            StartupNotices.Add("Your T-Rex data folder is inside the app or releases folder, so a new release will not find your settings, tool locations or dismissed suggestions. "
+                + "Remove the TREX_HOME setting to use the default folder in your user profile.");
+        var state = SettingsStore.LoadState();
+        var interrupted = Sessions.MarkInterrupted();
+        if (interrupted.Count > 0)
+        {
+            state.UnfinishedSession = interrupted[0];
+            StartupNotices.Add("T-Rex stopped while a request was running. It was marked as interrupted and was not restarted.");
+        }
+        state.CleanExit = false;
+        SettingsStore.SaveState(state);
+        if (SafeMode) StartupNotices.Add("Safe mode: third-party skills are off and only built-in adapters are used.");
+        else
+        {
+            foreach (var id in Skills.ValidateInstalled())
+                StartupNotices.Add($"The skill '{id}' was disabled because it failed during startup. See Skills for details.");
+        }
+        try { Sessions.ApplyRetention(Settings.Sessions.RetentionDays, Settings.Sessions.MaxSessions); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("retention_failed", ex); }
+        CleanTemp();
+        InstallMarker.MigrateRepository(AppContext.BaseDirectory, Log);
+        LoadStatistics();
+        Log.Write("app_start", new { version = TrexInfo.Version, os = Platform.RuntimeId, safe_mode = SafeMode });
+    }
+
+    public void Stop(bool clean = true)
+    {
+        Runner.StopAll();
+        var state = SettingsStore.LoadState();
+        state.CleanExit = clean;
+        SettingsStore.SaveState(state);
+        Log.Write("app_stop", new { clean });
+    }
+
+    public void SaveSettings(TrexSettings settings)
+    {
+        Settings = SettingsStore.Normalize(settings);
+        SettingsStore.Save(Settings);
+    }
+
+    public void ReloadSettings() => Settings = SettingsStore.Load();
+
+    private const string AgentPathsKey = "agent_paths", AgentVerifiedKey = "agent_verified";
+    private readonly object _agentPathLock = new();
+
+    private Dictionary<string, string> AgentPaths()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (Settings.AdditionalData?.TryGetValue(AgentPathsKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Object)
+            foreach (var item in value.EnumerateObject())
+                if (item.Value.ValueKind == System.Text.Json.JsonValueKind.String && item.Value.GetString() is { Length: > 0 } path) result[item.Name] = path;
+        return result;
+    }
+
+    /// <summary>Saves where an agent program was found (in the T-Rex settings folder) so the next launch finds it at once.</summary>
+    public void RememberAgentPath(string id, string path)
+    {
+        lock (_agentPathLock)
+        {
+            var paths = AgentPaths();
+            if (paths.TryGetValue(id, out var current) && string.Equals(current, path, StringComparison.OrdinalIgnoreCase)) return;
+            paths[id] = path;
+            Settings.AdditionalData ??= new();
+            Settings.AdditionalData[AgentPathsKey] = System.Text.Json.JsonSerializer.SerializeToElement(paths);
+            try { SettingsStore.Save(Settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("agent_path_save_failed", ex, new { agent = id }); }
+        }
+    }
+
+    /// <summary>True when this agent was verified (signed in, models listed) on an earlier launch, so startup may check it without a click.</summary>
+    public bool WasVerified(string id) =>
+        Settings.AdditionalData?.TryGetValue(AgentVerifiedKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Array
+        && value.EnumerateArray().Any(item => item.ValueKind == System.Text.Json.JsonValueKind.String && string.Equals(item.GetString(), id, StringComparison.OrdinalIgnoreCase));
+
+    public void MarkVerified(string id)
+    {
+        lock (_agentPathLock)
+        {
+            if (WasVerified(id)) return;
+            var ids = new List<string>();
+            if (Settings.AdditionalData?.TryGetValue(AgentVerifiedKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Array)
+                ids.AddRange(value.EnumerateArray().Where(item => item.ValueKind == System.Text.Json.JsonValueKind.String).Select(item => item.GetString()!));
+            ids.Add(id);
+            Settings.AdditionalData ??= new();
+            Settings.AdditionalData[AgentVerifiedKey] = System.Text.Json.JsonSerializer.SerializeToElement(ids);
+            try { SettingsStore.Save(Settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("agent_verified_save_failed", ex, new { agent = id }); }
+        }
+    }
+
+    private void CleanTemp()
+    {
+        try
+        {
+            if (!Directory.Exists(Platform.Paths.Temp)) return;
+            foreach (var entry in new DirectoryInfo(Platform.Paths.Temp).EnumerateFileSystemInfos())
+            {
+                if (entry.LastWriteTimeUtc > DateTime.UtcNow.AddHours(-12)) continue;
+                if (entry is DirectoryInfo dir) dir.Delete(recursive: true); else entry.Delete();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    // ------------------------------------------------------------- teams
+
+    /// <summary>Agents for a request: team (or enabled agents), limited to supported, installed agents.</summary>
+    /// <param name="modelOverrides">Models chosen for one chat (agent id to model id). They replace the saved model of that agent for this request only.</param>
+    public List<TeamMember> BuildMembers(ProjectProfile? profile = null, string? teamId = null, IReadOnlyCollection<string>? agentIds = null,
+        IReadOnlyDictionary<string, string>? modelOverrides = null)
+    {
+        IEnumerable<string> ids = agentIds is { Count: > 0 } ? agentIds
+            : (teamId ?? profile?.Team ?? Settings.ActiveTeam) is { Length: > 0 } team && Settings.Teams.FirstOrDefault(item => item.Id == team) is { Agents.Count: > 0 } found ? found.Agents
+            : profile?.PreferredAgents is { Count: > 0 } preferred ? preferred
+            : Settings.EnabledAgents;
+        var members = new List<TeamMember>();
+        foreach (var id in ids.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (Registry.Get(id) is not { } adapter) continue;
+            if (!adapter.SupportedPlatforms.Contains(Platform.Os)) continue;
+            var detection = Registry.DetectionForRun(adapter.Id);
+            if (detection.Status is AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported) continue;
+            var options = profile?.AgentOptions.GetValueOrDefault(adapter.Id) ?? Settings.AgentOptions.GetValueOrDefault(adapter.Id) ?? new AgentOptions();
+            var canWrite = adapter.CanWriteFiles && options.AllowWrites && (profile?.AllowWrites ?? true) && Settings.Permissions.WriteProject;
+            var selectedProvider = ProviderFor(adapter.Id, profile);
+            var providerId = selectedProvider?.Id ?? options.ProviderId;
+            var discovery = Models.Cached(adapter.Id, providerId, profile?.Path);
+            var chosen = modelOverrides?.GetValueOrDefault(adapter.Id) is { Length: > 0 } perChat ? perChat : null;
+            // A model picked for this chat that the catalog does not list is treated as an exact custom ID, like one typed under Advanced.
+            var (model, disappeared) = chosen is null
+                ? ModelSelection.Resolve(options.Model, options.CustomModel, discovery)
+                : ModelSelection.Resolve(chosen, discovery?.Models.Any(item => item.Id == chosen) != true, discovery);
+            var provider = Providers.Endpoint(selectedProvider);
+            if (providerId.Length > 0 && provider is null && adapter.ModelSettings.SupportsCustomEndpoint)
+            {
+                var notice = adapter.Name + ": configured provider address is invalid. Repair the provider before using this agent; native/default service was not substituted.";
+                if (!StartupNotices.Contains(notice)) StartupNotices.Add(notice);
+                continue;
+            }
+            var support = adapter.ModelSettings;
+            var member = new TeamMember(adapter, null, null, canWrite, PrivacyKind.Mixed)
+            {
+                Provider = provider,
+                Temperature = support.SupportsTemperature ? options.Temperature : null,
+                ContextWindow = support.SupportsContextWindowSelection ? options.ContextWindow : null,
+            };
+            members.Add(ConfigureModel(member, options, discovery, providerId, model, disappeared));
+        }
+        return members;
+    }
+
+    /// <summary>
+    /// The marked Backup Model of each agent, read from the same options that choose its main model: the project's own when it has them,
+    /// otherwise the app's. A backup equal to the main model is ignored. The backup is tried before any other agent (see RequestEngine.CallAgentAsync).
+    /// </summary>
+    /// <summary>For each agent whose chosen model is a slow reasoning model, the fast model of the same family that its own catalog lists.</summary>
+    internal Dictionary<string, string> QuickReplyModelsFor(IEnumerable<TeamMember> members, ProjectProfile? profile)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!Settings.FastModelForSmallTalk) return result;
+        foreach (var member in members)
+        {
+            if (member.Model is not { Length: > 0 } chosen) continue;
+            var catalog = Models.Cached(member.Id, member.Provider?.Id ?? "", profile?.Path)?.Models;
+            if (catalog is not null && QuickReplyModel.Pick(catalog, chosen) is { } fast && ConfigureModel(member with { Model = fast, Effort = null }, new AgentOptions(), null, member.Provider?.Id ?? "", fast).ModelConfigurationProblem.Length == 0)
+                result[member.Id] = fast;
+        }
+        return result;
+    }
+
+    internal Dictionary<string, string> BackupModelsFor(ProjectProfile? profile)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in Settings.AgentOptions.Keys.Concat(profile is null ? [] : profile.AgentOptions.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var options = profile?.AgentOptions.GetValueOrDefault(id) ?? Settings.AgentOptions.GetValueOrDefault(id);
+            if (options is { BackupModel.Length: > 0 } && !string.Equals(options.BackupModel, options.Model, StringComparison.Ordinal)) result[id] = options.BackupModel;
+        }
+        return result;
+    }
+
+    private static TeamMember ConfigureModel(TeamMember member, AgentOptions options, ModelDiscovery? discovery,
+        string providerId, string? model, bool disappeared = false)
+    {
+        var requestedEffort = options.GetEffort(providerId, model ?? "");
+        var configured = ModelSelection.Configure(member.Adapter, model, requestedEffort, discovery?.Models ?? []);
+        // Reasoning effort is available for every agent and model. A native setting is used when the agent and model offer one ("max" maps to
+        // the agent's own top level, such as xhigh); otherwise the choice becomes a short depth instruction in the prompt.
+        string? promptEffort = null;
+        if (requestedEffort.Length > 0 && configured.Effort is null)
+        {
+            var catalog = discovery?.Models ?? [];
+            var entry = catalog.FirstOrDefault(item => item.Id == model);
+            var alias = requestedEffort == "max" && entry is not null && entry.Efforts.Contains("xhigh", StringComparer.Ordinal) ? "xhigh" : null;
+            var retried = alias is null ? configured : ModelSelection.Configure(member.Adapter, model, alias, catalog);
+            if (retried.Effort is not null) configured = retried;
+            else if (ModelSelection.Configure(member.Adapter, model, "", catalog) is { Problem.Length: 0 } plain
+                && requestedEffort is "low" or "medium" or "high" or "max" or "xhigh")
+            {
+                configured = plain;
+                promptEffort = requestedEffort == "xhigh" ? "max" : requestedEffort;
+            }
+        }
+        var selected = discovery?.Models.FirstOrDefault(item => item.Id == configured.Model);
+        var problem = disappeared ? $"Saved model {model} is absent from {member.Name}'s current catalog. Select an available model or set an exact custom ID."
+            : configured.Problem;
+        return member with
+        {
+            Model = configured.Model,
+            SelectedModel = model,
+            Effort = configured.Effort,
+            PromptEffort = promptEffort,
+            Privacy = member.Provider is null ? member.Adapter.PrivacyFor(model) : member.Provider.Local ? PrivacyKind.Local : PrivacyKind.Cloud,
+            VisionModel = selected?.Vision,
+            ReportedContextWindow = selected?.ContextWindow,
+            ReportedMaxOutputTokens = selected?.MaxOutputTokens,
+            ModelConfigurationProblem = problem,
+        };
+    }
+
+    /// <summary>Installed browser and computer-control tools, with the MCP server T-Rex would hand to agents.</summary>
+    /// <summary>Tests shorten the silent-call limit; settings only allow whole minutes.</summary>
+    internal TimeSpan? StallLimitOverride { get; set; }
+
+    public IReadOnlyList<ToolServer> ToolServers() =>
+        Skills.Installed().Where(skill => CapabilityRouting.KnownTools.ContainsKey(skill.Id)).Select(skill => new ToolServer(
+            skill.Id, skill.Manifest.Name, CapabilityRouting.KnownTools[skill.Id],
+            skill.Enabled && skill.DisabledReason.Length == 0 && !skill.PermissionChoices.Values.Any(choice => choice == PermissionChoice.Deny),
+            WithOutputFolder(Skills.SpecFor(skill)))
+        { AskFirst = skill.PermissionChoices.Values.Any(choice => choice == PermissionChoice.AskEachTime) }).ToList();
+
+    /// <summary>
+    /// The browser tool saves screenshots and page snapshots; they go to T-Rex's
+    /// temporary folder instead of the user's project (Playwright MCP --output-dir).
+    /// </summary>
+    private McpServerSpec? WithOutputFolder(McpServerSpec? spec)
+    {
+        if (spec is null || spec.SkillId != "playwright-mcp" || spec.Arguments.Contains("--output-dir")) return spec;
+        var folder = Path.Combine(Platform.Paths.Temp, "browser-output");
+        try { Directory.CreateDirectory(folder); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return spec; }
+        return spec with { Arguments = [.. spec.Arguments, "--output-dir", folder] };
+    }
+
+    public RoutingPreset RoutingFor(ProjectProfile? profile) => profile?.Routing ?? Settings.Routing;
+
+    public Router Router() => new(Settings, this);
+
+    /// <summary>Cloud services that would receive data for these members (for the privacy notice).</summary>
+    public static IReadOnlyList<string> CloudDestinations(IEnumerable<TeamMember> members) =>
+        members.Where(member => member.Privacy is PrivacyKind.Cloud or PrivacyKind.Mixed)
+            .Select(member => member.Provider?.Name ?? member.Adapter.DataDestination(member.Model)).Distinct().ToList();
+
+    /// <summary>Builds the engine for one request. The caller runs it and subscribes to its events.</summary>
+    public RequestEngine CreateRequest(string project, string request, IEngineHost host, IReadOnlyList<TeamMember> members, ProjectProfile profile,
+        IReadOnlyList<SkillContext> skills, IReadOnlyList<McpServerSpec> mcpServers, string previousContext = "", string continuedFrom = "", string clonedFrom = "", string teamName = "",
+        IReadOnlyList<Trex.Core.Attachments.Attachment>? attachments = null, string teamBrief = "", ChatMode mode = ChatMode.Build, bool skillsChosen = false,
+        string localUrl = "", CapabilityPlan? capabilities = null, bool projectless = false, RequestIntent? intentOverride = null,
+        DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
+        string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null)
+    {
+        var preset = RoutingFor(profile);
+        var router = new Router(Settings, this);
+        var allowed = router.Filter(members, preset);
+        if (inspectionOnly)
+        {
+            // Native providers differ: prompt-only prohibitions are not a write-safety boundary.
+            allowed = allowed.Where(member => member.Adapter.CanEnforceReadOnly).ToList();
+            if (allowed.Count == 0) throw new InvalidOperationException("Read-only recovery needs an adapter that enforces read-only execution. Select an available read-only model endpoint, Ollama, or a sandboxed adapter; Files and Changes remain available. Prompt-only restrictions do not qualify.");
+        }
+        if (allowed.Count == 0)
+            throw new InvalidOperationException(preset == RoutingPreset.LocalOnly ? "Local only is selected, but no local agent (Ollama) is ready." : "No agent is ready. Open Agents to enable or install one.");
+        // Backup roles are not chosen as the starting Leader automatically while another planner exists:
+        // the Backup Leader waits for promotion and the Backup Worker never leads.
+        var reserved = OrchestrationRoles.EffectiveBackupWorkers(Settings).Prepend(OrchestrationRoles.EffectiveBackupLeader(Settings))
+            .Where(id => id.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<TeamMember> LeaderPool(IReadOnlyList<TeamMember> pool) =>
+            reserved.Count > 0 && pool.Any(member => !reserved.Contains(member.Id) && member.Adapter.Capabilities.Contains(Capability.Planning))
+                ? pool.Where(member => !reserved.Contains(member.Id)).ToList() : pool;
+        var leader = router.ChooseLeader(LeaderPool(allowed), preset, Settings.Leader)
+            ?? throw new InvalidOperationException("None of the selected agents can plan a request.");
+        var intent = intentOverride ?? RequestClassifier.Classify(request, mode, project, attachments is { Count: > 0 });
+        if (attachments?.Any(item => item.Kind == Trex.Core.Attachments.AttachmentKind.Image) == true)
+            intent = intent with { Needs = intent.Needs | NeededCapability.ImageInput, RequiresVisualInput = true };
+        var department = Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile);
+        if (department?.Approval == Trex.Core.Teams.ApprovalLevel.ReadOnly) allowed = allowed.Select(member => member with { CanWrite = false }).ToList();
+        if (department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
+        {
+            allowed = allowed.Where(member => member.Privacy == PrivacyKind.Local).ToList();
+            if (allowed.Count == 0) throw new InvalidOperationException("This department requires a verified local agent/model destination. Configure a local model in Agents.");
+        }
+        var directDepartmentFiles = department is null || !Settings.Permissions.ReadFiles ? [] : Trex.Core.Teams.DepartmentExecution.ProveIsolatedTextTask(project, request, intent, profile.IgnoredFolders);
+        var departmentRun = department is null ? null : Trex.Core.Teams.DepartmentExecution.Resolve(department, intent, taskDescription: request);
+        if (departmentRun is { Shape: Trex.Core.Teams.ExecutionShape.Planned } && directDepartmentFiles.Count > 0)
+            departmentRun = departmentRun with { Shape = Trex.Core.Teams.ExecutionShape.Direct, Roles = departmentRun.Roles.Where(role => role.Activation == Trex.Core.Teams.RoleActivation.Always).ToArray() };
+        var roleMembers = new Dictionary<string, TeamMember>(StringComparer.Ordinal);
+        foreach (var role in departmentRun?.Roles.Where(role => role.AgentId.Length > 0 || role.ModelId.Length > 0) ?? [])
+        {
+            foreach (var member in allowed.Where(member => role.AgentId.Length == 0 || member.Id == role.AgentId))
+            {
+                if (role.ModelId.Length == 0 || member.Model == role.ModelId || member.SelectedModel == role.ModelId) { roleMembers.Add(role.Id, member); break; }
+                var optionsForRole = profile.AgentOptions.GetValueOrDefault(member.Id) ?? Settings.AgentOptions.GetValueOrDefault(member.Id) ?? new();
+                var providerId = member.Provider?.Id ?? optionsForRole.ProviderId;
+                var discovery = Models.Cached(member.Id, providerId, profile.Path);
+                if (discovery?.Models.Any(model => model.Id == role.ModelId) != true) continue;
+                var configured = ConfigureModel(member, optionsForRole, discovery, providerId, role.ModelId);
+                if (member.Privacy == PrivacyKind.Local && configured.Privacy != PrivacyKind.Local
+                    || member.Adapter is OpenCodeAdapter && member.Adapter.DataDestination(member.Model) != member.Adapter.DataDestination(configured.Model)
+                    || router.Filter([configured], preset).Count == 0
+                    || department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst && configured.Privacy != PrivacyKind.Local) continue;
+                roleMembers.Add(role.Id, configured);
+                break;
+            }
+            if (!roleMembers.ContainsKey(role.Id))
+                throw new InvalidOperationException($"{role.Name}: pinned agent/model is unavailable in the selected agent pool. Refresh models or repair the pin in Teams.");
+        }
+        var pinnedLeader = roleMembers.GetValueOrDefault(departmentRun?.Shape == Trex.Core.Teams.ExecutionShape.Direct ? "executor" : "lead");
+        leader = pinnedLeader ?? router.ChooseLeader(LeaderPool(allowed), preset, Settings.Leader, intent)
+            ?? throw new InvalidOperationException("No compatible department lead is available.");
+        if (intent.RequiresVisualInput && Trex.Core.Attachments.AttachmentService.ImageInput(leader.Adapter, leader.VisionModel)
+            == Trex.Core.Attachments.ImageInputStatus.Unsupported)
+            throw new InvalidOperationException("This route cannot receive the attached images. Your request and attachments remain in the composer. Change the selected agent or model to one with an image transport, then send again.");
+        var effectivePermissions = Settings.Permissions;
+        if (inspectionOnly)
+        {
+            // A recovery inspection is a request-local restriction, never a global permission change.
+            mode = ChatMode.Ask;
+            intent = new RequestIntent(RequestKind.Question, Settings.Permissions.ReadFiles ? NeededCapability.ReadProject : NeededCapability.None, "Read-only recovery inspection; write replay remains blocked.");
+            allowed = allowed.Select(member => member with { CanWrite = false }).ToList();
+            effectivePermissions = new PermissionSettings { ReadFiles = Settings.Permissions.ReadFiles, WriteProject = false,
+                RunCommands = false, McpTools = false, Network = false, Browser = false, ComputerControl = false,
+                ExternalCommunication = false, DestructiveActions = false };
+            skills = []; mcpServers = []; capabilities = null;
+        }
+        if (!inspectionOnly && department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
+        {
+            // Request-local restriction only: do not rewrite the user's global permission settings.
+            effectivePermissions = new PermissionSettings
+            {
+                ReadFiles = Settings.Permissions.ReadFiles, WriteProject = Settings.Permissions.WriteProject,
+                RunCommands = Settings.Permissions.RunCommands, McpTools = Settings.Permissions.McpTools,
+                Network = false, Browser = false, ComputerControl = false, ExternalCommunication = false,
+                DestructiveActions = Settings.Permissions.DestructiveActions,
+            };
+            var localSkills = Skills.Installed().Where(skill => !skill.Manifest.Permissions.Contains(SkillPermission.Network)
+                && !skill.Manifest.Permissions.Contains(SkillPermission.Github) && !skill.Manifest.Permissions.Contains(SkillPermission.Browser)).Select(skill => skill.Id).ToHashSet();
+            skills = skills.Where(skill => localSkills.Contains(skill.Id)).ToArray();
+            mcpServers = mcpServers.Where(server => !server.IsRemote && localSkills.Contains(server.SkillId)).ToArray();
+            capabilities = null; // revalidate against the narrower request policy below
+        }
+        var graphAccess = !projectless && !Skills.SafeMode && effectivePermissions.ReadFiles
+            && profile.GraphifyEnabled && profile.GraphifyAgentAccess;
+        if (graphAccess && effectivePermissions.McpTools && Graphify.ServerFor(profile) is { } graphify
+            && !mcpServers.Any(server => server.SkillId == GraphifyExtension.Id))
+            mcpServers = [.. mcpServers, graphify];
+        // Free hosted search and fetch are T-Rex defaults, independent of project, Team, skill and agent.
+        mcpServers = ResearchCapability.AddDefault(intent, effectivePermissions, mcpServers);
+        // A text-only team cannot read the project: its questions and plans are answered from the context T-Rex sends.
+        capabilities ??= CapabilityRouting.Plan(intent, allowed, effectivePermissions, ToolServers(), Platform.Os == OsKind.Windows,
+            hostOwnsFileWrites: false);
+        var approval = Settings.Approvals.Mode;
+        var canUndo = Settings.Approvals.SnapshotBeforeWrites && Git.IsRepository(project);
+        var askBeforeWrites = approval switch
+        {
+            ApprovalMode.AskEveryTime => true,
+            ApprovalMode.TrustSession => false,
+            _ => Settings.Approvals.AskBeforeWrites && ApprovalRules.MustAsk(approval, ActionKind.WriteFiles, profile.Trusted, canUndo),
+        };
+        Memory.MemoryStore? memoryStore = null;
+        Memory.MemoryGrant? memoryGrant = null;
+        if (!projectless && profile.MemoryEnabled && Settings.Permissions.ReadFiles)
+        {
+            try
+            {
+                memoryStore = Memory;
+                memoryGrant = new(Memory.Project(project).Id, ReadProject: true,
+                    WriteProject: profile.MemoryAllowAgentWrites && !inspectionOnly, ReadGlobal: profile.MemoryReadGlobal,
+                    ReadImports: profile.MemoryReadImports, ShareWithCloud: profile.MemoryShareWithCloud, ReadCode: profile.MemoryReadCode);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                memoryStore = null;
+                Log.Error("memory_unavailable", ex);
+                StartupNotices.Add("Memory unavailable. This request continues using current source without memory.");
+            }
+        }
+        var registeredSkills = Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        bool SkillPolicyAllows(string id) => id == GraphifyExtension.Id
+            ? !SafeMode && effectivePermissions.ReadFiles && effectivePermissions.McpTools
+                && Settings.Permissions.ReadFiles && Settings.Permissions.McpTools && Graphify.ServerFor(profile) is not null
+            : !registeredSkills.TryGetValue(id, out var skill)
+                || SkillManager.PolicyAllows(skill.Manifest, effectivePermissions, Settings.Approvals.AllowCommands,
+                    department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
+                && SkillManager.PolicyAllows(skill.Manifest, Settings.Permissions, Settings.Approvals.AllowCommands);
+        skills = skills.Where(skill => SkillPolicyAllows(skill.Id)).ToArray();
+        mcpServers = mcpServers.Where(server => SkillPolicyAllows(server.SkillId)).ToArray();
+        var productionAccess = !inspectionOnly && intent.Kind == RequestKind.Build;
+        var productionTools = productionAccess
+            ? ProductionTools.AgentTools(profile)
+                .Select(tool => ProductionTools.Resolve(tool.Tool, profile, effectivePermissions, allowed, SafeMode, Settings.Approvals.AllowCommands, nativeWorkspaceAutonomy?.Invoke() == true))
+                .Where(tool => tool.Authorized && tool.Compatible).Select(tool => tool.Installation).ToArray() : [];
+        var continued = !projectless && !SafeMode && continuedFrom.Length > 0 && clonedFrom.Length == 0
+            && Sessions.Load(continuedFrom) is { Projectless: false } previous && SessionStore.SamePath(previous.Project, project)
+            ? previous : null;
+        var previousNativeConversation = continued is { Status: SessionStatus.Complete, Runs.Count: 1 }
+            && continued.Runs[0].NativeConversationId.HasValue ? continued.Runs[0] : null;
+        var options = new RequestOptions
+        {
+            SubmittedAt = submittedAt, SubmissionStamp = submissionStamp,
+            Department = department, DepartmentRun = departmentRun, DepartmentDirectFiles = directDepartmentFiles, DepartmentRoleMembers = roleMembers,
+            MemoryStore = memoryStore, MemoryGrant = memoryGrant,
+            ProjectGraph = graphAccess ? Graphify : null,
+            ProductionToolContext = Trex.Core.Connections.ProductionTools.DescribeAgentTools(productionTools),
+            ProductionTools = productionTools,
+            ProductionRegistry = productionAccess ? ProductionTools : null,
+            ProductionProfile = productionAccess ? profile : null,
+            ProductionSafeMode = SafeMode,
+            SavedBlenderScriptHash = savedBlenderScriptHash,
+            ProductionRunner = productionAccess ? Runner : null,
+            Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, Capabilities = capabilities,
+            // Full Access belongs to the chat, with or without a project. A projectless chat runs in its own T-Rex workspace folder,
+            // so it must reach the provider too (live: Antigravity denied `dir` there because the grant was dropped here).
+            NativeWorkspaceAutonomy = SafeMode ? null : nativeWorkspaceAutonomy,
+            ContinueWorkspaceMcp = !inspectionOnly && (resumeSession ?? continued) is { } prior
+                && (prior.UsesWorkspaceMcp || RequestEngine.ExplicitWorkspaceMcp(prior.Request)),
+            PreviousNativeConversation = previousNativeConversation,
+            SkillsChosen = skillsChosen, LocalUrl = localUrl, Recovery = Settings.Recovery,
+            ValidateSkillsForDispatch = adapter =>
+            {
+                var valid = Skills.ForProvider(new(skills, mcpServers, []), adapter);
+                return valid.Instructions.Select(skill => skill.Id).Concat(valid.McpServers.Select(server => server.SkillId))
+                    .Concat(mcpServers.Where(server => !registeredSkills.ContainsKey(server.SkillId)).Select(server => server.SkillId))
+                    .Where(SkillPolicyAllows).ToHashSet();
+            },
+            Project = project, StorageRoot = Platform.Paths.DataRoot, Projectless = projectless, Request = request, Members = allowed, Leader = leader, Routing = preset,
+            RoutingGuidance = router.Guidance(allowed, preset),
+            TaskShares = new Dictionary<string, int>(Settings.CustomShares, StringComparer.OrdinalIgnoreCase),
+            Confidence = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => Math.Clamp(pair.Value.Confidence, 1, 100), StringComparer.OrdinalIgnoreCase),
+            SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
+            BackupModels = BackupModelsFor(profile),
+            QuickReplyModels = QuickReplyModelsFor(allowed, profile),
+            SubagentPolicies = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => new Trex.Core.Agents.SubagentPolicy(pair.Value.SubagentsEnabled, Math.Clamp(pair.Value.MaxSubagents, 0, 32)), StringComparer.OrdinalIgnoreCase),
+            BackupAgent = OrchestrationRoles.EffectiveBackupLeader(Settings),
+            BackupWorker = OrchestrationRoles.EffectiveBackupWorker(Settings),
+            BackupWorkers = OrchestrationRoles.EffectiveBackupWorkers(Settings),
+            Attachments = attachments ?? [], TeamBrief = department is null ? teamBrief : Trex.Core.Teams.JobTeamCatalog.Brief(department) + "\n" + departmentRun!.Brief,
+            SkillAgents = Trex.Core.Skills.SkillProfiles.AgentsBySkill(Settings.AgentSkills),
+            SkillProviderAgents = Skills.Installed().ToDictionary(skill => skill.Id,
+                skill => (IReadOnlySet<string>)allowed.Where(member => skill.DisabledReason.Length == 0
+                    && Trex.Core.Skills.SkillManager.ProviderCompatible(skill.Manifest, member.Adapter)).Select(member => member.Id).ToHashSet()),
+            Team = teamName, Skills = skills, McpServers = mcpServers, McpProbe = McpProbe, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
+            AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && Settings.Approvals.AllowCommands,
+            CanWriteArtifacts = () => profile.AllowWrites != false && Settings.Permissions.WriteProject && workspaceWriteAllowed?.Invoke() != false,
+            CanUseWorkspaceMcp = () => !SafeMode && Settings.Permissions.McpTools && Settings.Permissions.ReadFiles,
+            CanRunWorkspaceCommands = () => Settings.Permissions.RunCommands && Settings.Approvals.AllowCommands,
+            WorkspaceIoLimitBytes = (long)Math.Clamp(Settings.WorkspaceIoLimitMiB, 1, 32768) * 1024 * 1024,
+            WorkspacePlatform = Platform,
+            SnapshotBeforeWrites = Settings.Approvals.SnapshotBeforeWrites, MaxParallel = Settings.MaxParallelTasks,
+            MaxRounds = 1 + Math.Clamp(Settings.ProgressReviewRounds, 0, 5),
+            Budget = new()
+            {
+                MaximumInvocations = Math.Clamp(Math.Min(Settings.MaximumAgentInvocations, department?.MaximumInvocations ?? 100), 1, 100),
+                MaximumElapsed = ExecutionLimitSettings.Limit(Settings.TimeLimits.ExecutionSeconds, Settings.MaximumExecutionMinutes, 30),
+                MaximumPlanning = ExecutionLimitSettings.Limit(Settings.TimeLimits.PlanningSeconds, Settings.MaximumPlanningMinutes, 5),
+                MaximumReview = ExecutionLimitSettings.Limit(Settings.TimeLimits.ReviewSeconds, Settings.MaximumReviewMinutes, 2),
+            },
+            AgentTimeout = ExecutionLimitSettings.Limit(Settings.TimeLimits.ExecutionSeconds is null ? null : 0, Settings.AgentTimeoutMinutes, 15),
+            ToolTimeout = ExecutionLimitSettings.Limit(Settings.TimeLimits.ToolSeconds),
+            MonitorInactivity = Settings.TimeLimits.MonitorInactivity, AutomaticRecovery = Settings.TimeLimits.AutomaticRecovery,
+            StallLimit = StallLimitOverride ?? (Settings.TimeLimits.StallMinutes > 0 ? TimeSpan.FromMinutes(Math.Clamp(Settings.TimeLimits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan),
+            PreviousContext = previousContext, ContinuedFrom = continuedFrom, ClonedFrom = clonedFrom,
+            MaxAutoFallbacks = Settings.AutoFailover ? 2 : 0,
+            ControlBridge = SafeMode || projectless || nativeWorkspaceAutonomy?.Invoke() != true ? null : ControlBridge?.Spec,
+        };
+        return new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
+    }
+
+    // -------------------------------------------------------- statistics
+
+    private void LoadStatistics()
+    {
+        try
+        {
+            var durations = new Dictionary<string, List<double>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var summary in Sessions.List().Take(40))
+            {
+                if (Sessions.Load(summary.Id) is not { } session) continue;
+                foreach (var run in session.Runs.Where(run => run.Outcome == "Ok" && run.Seconds > 0))
+                {
+                    var id = Registry.Get(run.Agent)?.Id ?? run.Agent;
+                    if (!durations.TryGetValue(id, out var list)) durations[id] = list = [];
+                    list.Add(run.Seconds);
+                }
+            }
+            foreach (var (id, list) in durations) { list.Sort(); _medians[id] = list[list.Count / 2]; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public double? MedianSeconds(string agentId) => _medians.TryGetValue(agentId, out var value) ? value : null;
+
+    // --------------------------------------------------- diagnostics
+
+    /// <summary>Plain-text diagnostics with secrets and the user name removed, ready to copy.</summary>
+    public string DiagnosticsReport(DiscoveryResult? scan = null)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine($"T-Rex {TrexInfo.Version}{(SafeMode ? " (safe mode)" : "")}");
+        builder.AppendLine($"OS: {RuntimeInformation.OSDescription}");
+        builder.AppendLine($"Architecture: {Platform.Architecture} ({Platform.RuntimeId}), .NET {Environment.Version}");
+        builder.AppendLine($"Data folder: {Platform.Paths.DataRoot}");
+        builder.AppendLine($"Logs: {Platform.Paths.LogsRoot}");
+        builder.AppendLine($"Secure storage: {Platform.SecureStore.Mechanism}");
+        builder.AppendLine();
+        builder.AppendLine("Agents:");
+        foreach (var adapter in Registry.Adapters)
+        {
+            var detection = Registry.LastDetection(adapter.Id) ?? Registry.Detect(adapter.Id);
+            var health = Registry.Health(adapter.Id);
+            builder.AppendLine($"  {adapter.Name,-12} {AgentStatusText.Code(detection.Status),-22} {detection.Version,-12} {(Settings.EnabledAgents.Contains(adapter.Id) ? "enabled" : "disabled")}{(health.Healthy ? "" : " cooldown: " + health.Reason)}");
+            if (detection.Reason.Length > 0) builder.AppendLine("               " + detection.Reason);
+        }
+        if (scan is not null)
+        {
+            builder.AppendLine();
+            builder.AppendLine("Other tools found:");
+            foreach (var item in scan.Items.Where(item => !item.HasAdapter && item.Status is AgentStatus.DetectedUnsupported or AgentStatus.Available))
+                builder.AppendLine($"  {item.Name} {item.Version} ({item.StatusLabel})");
+        }
+        builder.AppendLine();
+        builder.AppendLine("Skills:");
+        var installed = Skills.Installed();
+        if (installed.Count == 0) builder.AppendLine("  none installed");
+        foreach (var skill in installed)
+            builder.AppendLine($"  {skill.Id,-28} {skill.Manifest.Version,-10} {(skill.Enabled ? "enabled" : "disabled")} {SkillText.Trust(skill.Manifest.Trust)} {skill.DisabledReason}");
+        builder.AppendLine();
+        builder.AppendLine("Storage:");
+        builder.AppendLine($"  Sessions: {Sessions.List().Count} (retention {(Settings.Sessions.RetentionDays == 0 ? "forever" : Settings.Sessions.RetentionDays + " days")})");
+        builder.AppendLine($"  Settings schema: {Settings.SchemaVersion}");
+        foreach (var issue in SettingsStore.LoadIssues) builder.AppendLine("  Issue: " + issue);
+        builder.AppendLine($"  Free disk space: {FreeSpace(Platform.Paths.DataRoot)}");
+        builder.AppendLine();
+        builder.AppendLine($"Updates: automatic check {(Settings.CheckForUpdates ? "on" : "off")}; release signing key {(UpdateService.ReleasePublicKeyPem.Length > 0 ? "present" : "not configured (checksum verification only)")}");
+        return Redactor.ForSharing(builder.ToString());
+    }
+
+    private static string FreeSpace(string path)
+    {
+        try { return $"{new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace / 1024 / 1024 / 1024} GB"; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return "unknown"; }
+    }
+
+    // --------------------------------------------------------- repair
+
+    /// <summary>
+    /// Fixes what T-Rex owns: folders, damaged settings, the session index,
+    /// invalid skills, stale caches and agent cooldowns. Never installs,
+    /// changes or removes external agents.
+    /// </summary>
+    public IReadOnlyList<RepairAction> Repair()
+    {
+        var actions = new List<RepairAction>();
+        foreach (var folder in new[] { Platform.Paths.DataRoot, Platform.Paths.LogsRoot, Platform.Paths.CacheRoot, Platform.Paths.Sessions, Platform.Paths.Projects, Platform.Paths.Skills })
+        {
+            try
+            {
+                var existed = Directory.Exists(folder);
+                Directory.CreateDirectory(folder);
+                var probe = Path.Combine(folder, ".trex-write-test");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                if (!existed) actions.Add(new("Folders", "FIXED", $"Created {Redactor.RedactPaths(folder)}"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                actions.Add(new("Folders", "FAILED", $"{Redactor.RedactPaths(folder)} is not writable: {ex.Message}"));
+            }
+        }
+        var store = new SettingsStore(Platform.Paths, Log);
+        var settings = store.Load();
+        actions.Add(store.LoadIssues.Count > 0 ? new("Settings", "FIXED", string.Join(" ", store.LoadIssues)) : new("Settings", "OK", "Settings are valid."));
+        SaveSettings(settings);
+        var sessions = Sessions.RebuildIndex();
+        actions.Add(new("Sessions", "OK", $"Session index rebuilt ({sessions.Count} sessions)."));
+        var disabled = Skills.ValidateInstalled();
+        actions.Add(disabled.Count > 0 ? new("Skills", "FIXED", "Disabled broken skills: " + string.Join(", ", disabled)) : new("Skills", "OK", $"{Skills.Installed().Count} installed skills are valid."));
+        foreach (var file in Directory.GetFiles(Platform.Paths.Skills, "*.old-*", SearchOption.TopDirectoryOnly)) File.Delete(file);
+        foreach (var dir in Directory.GetDirectories(Platform.Paths.Skills, "*.old-*")) { Directory.Delete(dir, recursive: true); actions.Add(new("Skills", "FIXED", "Removed a leftover update folder.")); }
+        try
+        {
+            if (File.Exists(Platform.Paths.Scan)) File.Delete(Platform.Paths.Scan);
+            if (Directory.Exists(Platform.Paths.Temp)) Directory.Delete(Platform.Paths.Temp, recursive: true);
+            actions.Add(new("Cache", "FIXED", "Cleared the scan cache and temporary files."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { actions.Add(new("Cache", "WARN", ex.Message)); }
+        Registry.ResetHealth();
+        foreach (var adapter in Registry.Adapters)
+        {
+            var detection = Registry.Detect(adapter.Id);
+            actions.Add(new("Agents", detection.Status is AgentStatus.NotInstalled ? "INFO" : "OK", $"{adapter.Name}: {AgentStatusText.Label(detection.Status)}. T-Rex does not install or change agents."));
+        }
+        Log.Write("repair", new { actions = actions.Count });
+        return actions;
+    }
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "tirex-review-chatgpt-example",
+    "title": "Demo import: payment source review",
+    "create_time": 0,
+    "current_node": "reply",
+    "mapping": {
+      "request": {
+        "parent": null,
+        "message": {
+          "id": "demo-request",
+          "author": { "role": "user" },
+          "content": { "parts": ["Decision: inspect current payment source before changing treasury behavior.\nدرس مستفاد: راجع المصدر الحالي قبل تعديل المستخلص أو حركة الخزينة."] }
+        }
+      },
+      "reply": {
+        "parent": "request",
+        "message": {
+          "id": "demo-reply",
+          "author": { "role": "assistant" },
+          "content": { "parts": ["Synthetic history for T-Rex review only. No AI task ran. This conversation does not establish a verified financial rule or a project assignment."] }
+        }
+      }
+    }
+  }
+]

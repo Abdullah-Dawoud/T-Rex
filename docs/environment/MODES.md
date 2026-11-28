@@ -13,7 +13,7 @@ Install or refresh the profiles with `.\setup.ps1 mode-profiles`.
 
 ## Multi-agent work
 
-Coordinating several agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama) is done by AGEX, not by these profiles. AGEX 2 replaced the earlier PowerShell workbench, orchestrator dispatch and worker scripts; see the main [README](../../README.md) and [USAGE](../USAGE.md). AGEX keeps its own settings and project list in its data folder, never in the Codex home folder.
+Coordinating several agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama) is done by T-Rex, not by these profiles. T-Rex 2 replaced the earlier PowerShell workbench, orchestrator dispatch and worker scripts; see the main [README](../../README.md) and [USAGE](../USAGE.md). T-Rex keeps its own settings and project list in its data folder, never in the Codex home folder.
 
 ## Native boundary
 

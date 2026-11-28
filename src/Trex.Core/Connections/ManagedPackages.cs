@@ -1,0 +1,336 @@
+using System.Text.Json;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+using Trex.Core.Downloads;
+
+namespace Trex.Core.Connections;
+
+/// <summary>How a reviewed MCP server is started once T-Rex has installed it.</summary>
+public sealed record ManagedLaunch(string Command, IReadOnlyList<string> Arguments);
+
+/// <summary>An MCP package installed by T-Rex: the pinned version and how to start it.</summary>
+public sealed record ManagedInstall(string SkillId, string Kind, string Package, string Version, string Command, IReadOnlyList<string> Arguments, DateTimeOffset InstalledAt);
+
+/// <summary>The pinned package behind an npx or uvx command line from the reviewed catalog.</summary>
+public sealed record PackageRef(string Kind, string Name, string Version, string Executable, IReadOnlyList<string> RestArguments)
+{
+    public string Spec => Kind == "npm" ? $"{Name}@{Version}" : $"{Name}=={Version}";
+
+    /// <summary>Reads "npx -y @scope/name@1.2.3 --flag" or "uvx [--from pkg==1.2.3 cmd | pkg==1.2.3] args". Null when it is not a pinned package.</summary>
+    public static PackageRef? Parse(string command, IReadOnlyList<string> args)
+    {
+        var tool = Path.GetFileNameWithoutExtension(command).ToLowerInvariant();
+        if (tool == "npx")
+        {
+            var rest = args.SkipWhile(arg => arg is "-y" or "--yes").ToList();
+            if (rest.Count == 0) return null;
+            var spec = rest[0];
+            var at = spec.LastIndexOf('@');
+            if (at <= 0) return null; // unpinned or a bare scope
+            var name = spec[..at];
+            var version = spec[(at + 1)..];
+            if (!IsVersion(version) || !IsNpmName(name)) return null;
+            return new PackageRef("npm", name, version, "", rest.Skip(1).ToList());
+        }
+        if (tool == "uvx")
+        {
+            var list = args.ToList();
+            string spec, executable;
+            List<string> rest;
+            if (list.Count >= 3 && list[0] == "--from") { spec = list[1]; executable = list[2]; rest = list.Skip(3).ToList(); }
+            else if (list.Count >= 1) { spec = list[0]; executable = ""; rest = list.Skip(1).ToList(); }
+            else return null;
+            var parts = spec.Split("==");
+            if (parts.Length != 2 || !IsVersion(parts[1]) || !IsPythonName(parts[0]) || executable.Length > 0 && !IsPythonName(executable)) return null;
+            return new PackageRef("pypi", parts[0], parts[1], executable.Length > 0 ? executable : parts[0], rest);
+        }
+        return null;
+    }
+
+    private static bool IsVersion(string value) => value.Length is > 0 and <= 128 && char.IsAsciiDigit(value[0])
+        && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '+');
+    private static bool IsNpmName(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, @"^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$");
+    private static bool IsPythonName(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, @"^[A-Za-z0-9][A-Za-z0-9._-]*$");
+}
+
+/// <summary>
+/// Installs reviewed MCP packages into T-Rex's own folder (one folder per skill
+/// and version): npm packages with npm, PyPI packages into their own virtual
+/// environment with uv. Each install happens in a staging folder that replaces
+/// the old version only when it succeeded, so a failure leaves the previous
+/// version (or nothing) behind. npm and uv verify package integrity themselves.
+/// </summary>
+public sealed class ManagedPackages(IPlatformService platform, ProcessRunner runner, TrexLog? log = null, DownloadManager? downloadManager = null)
+{
+    public string Root => Path.Combine(platform.Paths.DataRoot, "tools");
+
+    private string RecordPath(string skillId) => Path.Combine(Location(skillId), "installed.json");
+    public bool HasInstallRecord(string skillId) => File.Exists(RecordPath(skillId));
+
+    public ManagedInstall? Installed(string skillId)
+    {
+        try
+        {
+            if (Json.ReadFile<ManagedInstall>(RecordPath(skillId)) is not { } record || !File.Exists(record.Command)) return null;
+            // npm launches through a shared Node executable. Its presence alone
+            // says nothing about whether the installed server still exists.
+            if (record.Kind == "npm" && (record.Arguments.Count == 0 || !Path.IsPathFullyQualified(record.Arguments[0])
+                || !File.Exists(record.Arguments[0]))) return null;
+            return record;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Where the package would go, for the confirmation dialog.</summary>
+    public string Location(string skillId) => System.Text.RegularExpressions.Regex.IsMatch(skillId, "^[a-z0-9][a-z0-9-]{1,62}$")
+        ? Path.Combine(Root, skillId) : throw new ArgumentException("Invalid managed package skill id.", nameof(skillId));
+
+    public IDictionary<string, string?> IsolatedToolEnvironment(string skillId)
+    {
+        var home = Path.Combine(Location(skillId), "runtime-home");
+        Directory.CreateDirectory(home);
+        var parent = platform.ChildEnvironment();
+        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in new[] { "PATH", "PATHEXT", "SystemRoot", "WINDIR", "ComSpec", "SystemDrive", "OS", "NUMBER_OF_PROCESSORS", "LANG" })
+            if (parent.TryGetValue(key, out var value)) environment[key] = value;
+        foreach (var key in new[] { "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME" })
+            environment[key] = home;
+        environment["TEMP"] = environment["TMP"] = environment["TMPDIR"] = home;
+        environment["CODEX_HOME"] = Path.Combine(home, ".codex");
+        environment["PYTHONUTF8"] = "1";
+        environment["PYTHONNOUSERSITE"] = "1";
+        environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        return environment;
+    }
+
+    public async Task<ManagedInstall> InstallAsync(string skillId, PackageRef package, IProgress<string>? progress, CancellationToken cancellationToken,
+        string? productName = null, DownloadGroup? parent = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var reviewed = package.Kind switch
+        {
+            "npm" => PackageRef.Parse("npx", [package.Spec]),
+            "pypi" => PackageRef.Parse("uvx", ["--from", package.Spec, package.Executable]),
+            _ => null,
+        };
+        if (reviewed is null) throw new InstallFailedException("Review: a valid package name, pinned numeric version and safe executable are required before installation.");
+        var folder = Location(skillId);
+        var target = Path.Combine(folder, package.Version);
+        if (FindPackageLaunch(package, target) is { } existing)
+        {
+            var recorded = Installed(skillId);
+            if (recorded is not null && recorded.Kind == package.Kind && recorded.Package == package.Name && recorded.Version == package.Version
+                && recorded.Command == existing.Command && recorded.Arguments.SequenceEqual(existing.Arguments))
+            {
+                progress?.Report("Using existing " + package.Spec);
+                return recorded;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            var location = RecordPath(skillId);
+            if (File.Exists(location)) Memory.MemorySelectedFiles.DemandRegular(location);
+            var repaired = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, existing.Command, existing.Arguments, DateTimeOffset.UtcNow);
+            Json.WriteFile(location, repaired);
+            progress?.Report("Restored the install record for " + package.Spec);
+            return repaired;
+        }
+        var packageId = "package-" + skillId + "-" + package.Kind + "-" + package.Version;
+        var title = productName ?? package.Name;
+        var packageGroup = parent is null ? new DownloadGroup(packageId, title, "Package installation", IsOwner: true)
+            : parent with { IsOwner = false };
+        if (parent is not null) packageId = parent.Id + "-package";
+        var external = downloadManager?.RegisterExternalOperation(packageId,
+            title, "Package installation", package.Kind == "npm" ? "npm registry" : "Python Package Index",
+            package.Kind == "npm" ? new Uri("https://registry.npmjs.org/") : new Uri("https://pypi.org/"), null,
+            target, cancellationToken, packageGroup);
+        using var linked = external is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, external.CancellationToken);
+        if (external is not null) cancellationToken = linked!.Token;
+        // Installed in place (Python launchers record their own folder), with the previous copy of the
+        // same version kept aside until the new one works. Other versions stay until the new one is ready.
+        var aside = Directory.Exists(target) ? target + ".old-" + Guid.NewGuid().ToString("N")[..6] : null;
+        var started = false;
+        try
+        {
+            if (aside is not null) Directory.Move(target, aside);
+            started = true;
+            Directory.CreateDirectory(target);
+            var launch = package.Kind == "npm"
+                ? await InstallNpmAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false)
+                : await InstallPythonAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var record = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, launch.Command, launch.Arguments, DateTimeOffset.UtcNow);
+            Json.WriteFile(RecordPath(skillId), record);
+            foreach (var old in Directory.GetDirectories(folder).Where(path => !path.Equals(target, StringComparison.OrdinalIgnoreCase)))
+                try { Directory.Delete(old, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            log?.Write("mcp_package_installed", new { skill = skillId, package = package.Spec });
+            external?.Complete(installed: true);
+            return record;
+        }
+        catch
+        {
+            if (cancellationToken.IsCancellationRequested) external?.Cancelled();
+            else external?.Fail("Package installer failed.");
+            // Roll back: remove the half-installed folder and bring back what was there.
+            try { if (started && Directory.Exists(target)) Directory.Delete(target, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { if (aside is not null && Directory.Exists(aside)) Directory.Move(aside, target); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    private ManagedLaunch? FindPackageLaunch(PackageRef package, string target)
+    {
+        try
+        {
+            if (!Directory.Exists(target)) return null;
+            Memory.MemorySelectedFiles.DemandRegular(target);
+            if (package.Kind == "npm")
+            {
+                var node = platform.FindExecutable("node");
+                var root = Path.Combine(target, "node_modules", package.Name.Replace('/', Path.DirectorySeparatorChar));
+                var manifest = Path.Combine(root, "package.json");
+                if (node is null || !File.Exists(manifest)) return null;
+                Memory.MemorySelectedFiles.DemandRegular(manifest);
+                using var document = JsonDocument.Parse(File.ReadAllText(manifest));
+                if (!document.RootElement.TryGetProperty("name", out var name) || name.GetString() != package.Name
+                    || !document.RootElement.TryGetProperty("version", out var version) || version.GetString() != package.Version
+                    || BinEntry(document.RootElement, package.Name) is not { } entry) return null;
+                var script = ResolvePackageBin(root, entry);
+                return File.Exists(script) ? new(node, [script, .. package.RestArguments]) : null;
+            }
+
+            var windows = platform.Os == OsKind.Windows;
+            var environment = Path.Combine(target, "venv");
+            var scripts = Path.Combine(environment, windows ? "Scripts" : "bin");
+            var executable = Path.Combine(scripts, package.Executable + (windows ? ".exe" : ""));
+            var python = Path.Combine(scripts, windows ? "python.exe" : "python");
+            if (!File.Exists(executable) || !File.Exists(python)) return null;
+            Memory.MemorySelectedFiles.DemandRegular(executable);
+            if (package.Name == "graphifyy" && !File.Exists(Path.Combine(scripts, windows ? "graphify-mcp.exe" : "graphify-mcp"))) return null;
+            var prefix = System.Text.RegularExpressions.Regex.Replace(package.Name.ToLowerInvariant(), "[-_.]+", "_");
+            var distribution = prefix + "-" + package.Version + ".dist-info";
+            var lib = Path.Combine(environment, windows ? "Lib" : "lib");
+            if (!Directory.Exists(lib)) return null;
+            IEnumerable<string> packages = windows ? [Path.Combine(lib, "site-packages")]
+                : Directory.EnumerateDirectories(lib, "python*").Select(directory => Path.Combine(directory, "site-packages"));
+            if (!packages.Any(directory => File.Exists(Path.Combine(directory, distribution, "METADATA")))) return null;
+            return new(executable, package.RestArguments);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException) { return null; }
+    }
+
+    private static IProgress<string>? Combine(IProgress<string>? progress, DownloadManager.ExternalDownloadOperation? operation) =>
+        progress is null && operation is null ? null : new CombinedProgress(progress, operation);
+
+    private sealed class CombinedProgress(IProgress<string>? progress, DownloadManager.ExternalDownloadOperation? operation) : IProgress<string>
+    {
+        public void Report(string value) { progress?.Report(value); operation?.ReportProgress(value); }
+    }
+
+    public bool Remove(string skillId)
+    {
+        var folder = Location(skillId);
+        if (!Directory.Exists(folder)) return false;
+        try { Directory.Delete(folder, recursive: true); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("mcp_package_remove_failed", ex); return false; }
+    }
+
+    private async Task<ManagedLaunch> InstallNpmAsync(PackageRef package, string staging, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var npm = platform.FindExecutable("npm") ?? throw new InstallFailedException("Node.js (npm) is needed first.");
+        var node = platform.FindExecutable("node") ?? throw new InstallFailedException("Node.js is needed first.");
+        progress?.Report($"npm install {package.Spec}");
+        File.WriteAllText(Path.Combine(staging, "package.json"), "{\"private\":true}");
+        // Package lifecycle scripts are disabled; any additional setup needs its own reviewed action.
+        await RunAsync(npm, ["install", package.Spec, "--ignore-scripts", "--no-audit", "--no-fund", "--omit=dev", "--prefix", staging], staging, $"Install {package.Spec}", cancellationToken, Path.GetDirectoryName(node)).ConfigureAwait(false);
+        var manifest = Path.Combine(staging, "node_modules", package.Name.Replace('/', Path.DirectorySeparatorChar), "package.json");
+        if (!File.Exists(manifest)) throw new InstallFailedException($"npm finished but {package.Name} is not in the install folder.");
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(manifest, cancellationToken).ConfigureAwait(false));
+        var entry = BinEntry(document.RootElement, package.Name) ?? throw new InstallFailedException($"{package.Name} declares no program to start.");
+        var script = ResolvePackageBin(Path.GetDirectoryName(manifest)!, entry);
+        if (!File.Exists(script)) throw new InstallFailedException($"{package.Name}'s program file is missing ({entry}).");
+        // Started as "node script": no shell or .cmd wrapper is involved.
+        return new ManagedLaunch(node, [script, .. package.RestArguments]);
+    }
+
+    internal static string ResolvePackageBin(string packageFolder, string entry)
+    {
+        var root = Path.GetFullPath(packageFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (Path.IsPathRooted(entry)) throw new InvalidOperationException("Package executable must be relative to its package.");
+        var script = Path.GetFullPath(Path.Combine(root, entry));
+        if (!script.StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException("Package executable escapes its package folder.");
+        for (var current = script; current.Length > 0; current = Path.GetDirectoryName(current) ?? "")
+            if (File.Exists(current) || Directory.Exists(current))
+            {
+                FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+                if (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Package executable contains a linked path.");
+            }
+        return script;
+    }
+
+    /// <summary>The "bin" entry of package.json: the only one, or the one named after the package.</summary>
+    internal static string? BinEntry(JsonElement manifest, string packageName)
+    {
+        if (!manifest.TryGetProperty("bin", out var bin)) return null;
+        if (bin.ValueKind == JsonValueKind.String) return bin.GetString();
+        if (bin.ValueKind != JsonValueKind.Object) return null;
+        var entries = bin.EnumerateObject().ToList();
+        var unscoped = packageName.Contains('/') ? packageName[(packageName.IndexOf('/') + 1)..] : packageName;
+        return (entries.FirstOrDefault(item => item.Name == unscoped).Value.ValueKind == JsonValueKind.String ? entries.First(item => item.Name == unscoped) : entries.FirstOrDefault()).Value.GetString();
+    }
+
+    private async Task<ManagedLaunch> InstallPythonAsync(PackageRef package, string staging, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var uv = platform.FindExecutable("uv") ?? throw new InstallFailedException("uv is needed first.");
+        var venv = Path.Combine(staging, "venv");
+        var graphify = package.Name == "graphifyy";
+        var environment = platform.ChildEnvironment();
+        var create = new List<string> { "venv", venv, "--quiet" };
+        if (graphify)
+        {
+            var runtime = Path.Combine(platform.Paths.DataRoot, "runtimes", "graphify-python");
+            Directory.CreateDirectory(runtime);
+            Memory.MemorySelectedFiles.DemandRegular(runtime);
+            environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(runtime, "python");
+            environment["UV_CACHE_DIR"] = Path.Combine(runtime, "cache");
+            environment["UV_PYTHON_CACHE_DIR"] = Path.Combine(runtime, "archives");
+            environment["UV_PYTHON_NO_REGISTRY"] = "1";
+            create.AddRange(["--python", ">=3.10,<3.15"]);
+        }
+        progress?.Report("Creating a private Python environment (uv venv)");
+        await RunAsync(uv, create, staging, "uv venv", cancellationToken, environment: environment).ConfigureAwait(false);
+        var python = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", "python.exe") : Path.Combine(venv, "bin", "python");
+        progress?.Report($"uv pip install {package.Spec}");
+        // Copies instead of hard links: a file held open by a virus scanner cannot break the install.
+        var spec = graphify ? $"graphifyy[mcp]=={package.Version}" : package.Spec;
+        await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
+        var executable = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", package.Executable + ".exe") : Path.Combine(venv, "bin", package.Executable);
+        if (!File.Exists(executable)) throw new InstallFailedException($"{package.Name} installed but its program '{package.Executable}' was not found.");
+        return new ManagedLaunch(executable, package.RestArguments);
+    }
+
+    private async Task RunAsync(string file, IReadOnlyList<string> arguments, string directory, string label, CancellationToken cancellationToken,
+        string? firstOnPath = null, IDictionary<string, string?>? environment = null)
+    {
+        environment ??= platform.ChildEnvironment();
+        if (firstOnPath is { Length: > 0 })
+        {
+            var key = OperatingSystem.IsWindows() ? "Path" : "PATH";
+            environment[key] = firstOnPath + Path.PathSeparator + (environment.TryGetValue(key, out var path) ? path : "");
+        }
+        var result = await runner.RunAsync(new ProcessRequest
+        {
+            FileName = file, Arguments = arguments, WorkingDirectory = directory, Timeout = TimeSpan.FromMinutes(10), Label = label,
+            Environment = environment,
+        }, cancellationToken).ConfigureAwait(false);
+        if (result.Succeeded) return;
+        var text = (result.Stderr + "\n" + result.Stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(item => !item.Contains("complete log of this run", StringComparison.OrdinalIgnoreCase)).ToList();
+        // The most telling line: npm's own message (not its log location or "command failed"), else the last line.
+        var line = text.LastOrDefault(item => (item.Contains("error", StringComparison.OrdinalIgnoreCase) || item.Contains("ERR!", StringComparison.Ordinal))
+            && !item.EndsWith("command failed", StringComparison.OrdinalIgnoreCase) && !item.Contains("error code", StringComparison.OrdinalIgnoreCase)
+            && !item.Contains("error path", StringComparison.OrdinalIgnoreCase) && !item.Contains("error command", StringComparison.OrdinalIgnoreCase))
+            ?? text.LastOrDefault() ?? result.ErrorMessage;
+        throw new InstallFailedException($"{label} failed: {Redactor.Redact(line.Length > 400 ? line[..400] : line)}");
+    }
+}

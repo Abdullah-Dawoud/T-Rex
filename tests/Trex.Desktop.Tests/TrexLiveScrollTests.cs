@@ -1,0 +1,120 @@
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Xunit;
+using Trex.Core;
+using Trex.Core.Platform;
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+using Avalonia.VisualTree;
+using Trex.Core.Orchestration;
+
+namespace Trex.Desktop.Tests;
+
+public sealed class TrexLiveScrollTests
+{
+    [AvaloniaFact]
+    public async Task Home_uses_following_conversation_and_exposes_observed_agent_from_current_task()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-home-experience-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace);
+        var session = new Session { Title = "Synthetic task", Status = SessionStatus.Unverified, Request = "Inspect retained output" };
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Agent = "Observed engineer", Provider = "Fixture", Model = "Review-model", RunId = "run" });
+        workspace.ShowSession(session);
+        var page = new HomePage(main); var host = new Window { Width = 900, Height = 700, Content = page.View }; host.Show();
+        try
+        {
+            await Settle(host);
+            Assert.Contains(page.View.GetVisualDescendants().OfType<FollowScrollView>(), item => item.Name == "ConversationFollow");
+            Assert.Contains(page.View.GetVisualDescendants().OfType<TextBlock>(), block => block.Text?.Contains("Observed engineer", StringComparison.Ordinal) == true);
+            Assert.Contains(page.View.GetVisualDescendants().OfType<TextBox>(), box => box.PlaceholderText != "Search activity" && box.IsEnabled);
+        }
+        finally { host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Appends_follow_at_bottom_but_preserve_manual_reading_until_jump()
+    {
+        var rows = new StackPanel();
+        for (var i = 0; i < 100; i++) rows.Children.Add(new TextBlock { Text = "Observed line " + i, Height = 30 });
+        var follow = new FollowScrollView(new ScrollViewer { Content = rows }, animateAppends: true);
+        var host = new Window { Width = 600, Height = 400, Content = follow };
+        host.Show();
+        try
+        {
+            await Settle(host);
+            Assert.True(follow.IsFollowing); Assert.True(follow.Scroll.Offset.Y > 2000);
+            var initial = follow.Scroll.Offset.Y;
+            rows.Children.Add(new TextBlock { Text = "Latest actual appended line", Height = 80 });
+            if (TextShimmer.MotionEnabled)
+            {
+                host.UpdateLayout();
+                Assert.InRange(follow.Scroll.Offset.Y, initial, initial + 79);
+            }
+            for (var attempt = 0; attempt < 20 && follow.Scroll.Offset.Y < initial + 79; attempt++) await Settle(host);
+            Assert.InRange(follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - follow.Scroll.Offset.Y, -1, 2);
+            follow.Scroll.Offset = new Vector(0, 300); await Settle(host);
+            Assert.False(follow.IsFollowing);
+            rows.Children.Add(new TextBlock { Text = "New evidence while reading", Height = 300 }); await Settle(host);
+            Assert.InRange(follow.Scroll.Offset.Y, 299, 301); Assert.True(follow.JumpToLatestButton.IsVisible);
+            host.Height = 550; await Settle(host);
+            Assert.InRange(follow.Scroll.Offset.Y, 299, 301);
+            follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(host);
+            Assert.True(follow.IsFollowing); Assert.False(follow.JumpToLatestButton.IsVisible);
+            Assert.InRange(follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - follow.Scroll.Offset.Y, -1, 2);
+            rows.Children.Add(new TextBlock { Text = "Another appended line", Height = 300 });
+            host.UpdateLayout();
+            follow.Scroll.Offset = new Vector(0, 350);
+            await Settle(host);
+            Assert.False(follow.IsFollowing);
+            Assert.InRange(follow.Scroll.Offset.Y, 349, 351);
+            follow.Scroll.Offset = new Vector(0, follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height);
+            await Settle(host);
+            Assert.True(follow.IsFollowing);
+        }
+        finally { host.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Home_question_and_live_refresh_preserve_reading_focus_and_agent_disclosure()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-home-read-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace);
+        var session = new Session { Title = "Synthetic long task", Status = SessionStatus.Unverified, Request = string.Join('\n', Enumerable.Repeat("Read this earlier conversation line. تحقق من المصدر الحالي.", 120)) };
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Agent = "Observed engineer", RunId = "run" });
+        workspace.ShowSession(session);
+        var page = new HomePage(main); var host = new Window { Width = 900, Height = 700, Content = page.View }; host.Show();
+        try
+        {
+            await Settle(host);
+            var follow = page.View.GetVisualDescendants().OfType<FollowScrollView>().Single(item => item.Name == "ConversationFollow");
+            var work = page.View.GetVisualDescendants().OfType<HomeLiveView>().Single();
+            if (!work.DetailsOpen) work.ToggleDetails(); Assert.True(work.DetailsOpen);
+            work.ToggleDetails();
+            await Settle(host); follow.Scroll.Offset = new Vector(0, 200); await Settle(host);
+            Assert.False(follow.IsFollowing, $"Extent={follow.Scroll.Extent}, viewport={follow.Scroll.Viewport}, offset={follow.Scroll.Offset}");
+            page.SetRequest("Unsent draft");
+            var composer = page.View.GetVisualDescendants().OfType<TextBox>().Single(item => item.Text == "Unsent draft"); Assert.True(composer.IsFocused);
+            var question = workspace.AskUserAsync(new PendingQuestion { From = "Observed engineer", Question = "Which evidence should be retained?" }, CancellationToken.None);
+            await Settle(host);
+            Assert.True(composer.IsFocused); Assert.Equal("Unsent draft", composer.Text);
+            Assert.InRange(follow.Scroll.Offset.Y, 199, 201);
+            RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.CommandOutput, Agent = "Observed engineer", RunId = "run", Title = "New output", Detail = new string('x', 500) });
+            workspace.ShowSession(session); await Settle(host);
+            Assert.False(page.View.GetVisualDescendants().OfType<HomeLiveView>().Single().DetailsOpen);
+            Assert.InRange(follow.Scroll.Offset.Y, 199, 201); Assert.True(composer.IsFocused);
+            workspace.Answer(null); await question;
+        }
+        finally { host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
+    private static async Task Settle(Window host)
+    {
+        for (var i = 0; i < 5; i++) { host.UpdateLayout(); Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
+    }
+}

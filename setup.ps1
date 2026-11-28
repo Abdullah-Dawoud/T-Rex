@@ -1,6 +1,6 @@
 # Environment tools for this workstation setup (Codex mode profiles, doctor,
-# project initialisation, skill sync). These are separate from AGEX itself;
-# the AGEX product is the "agex" command and the desktop app (see README.md).
+# project initialisation, skill sync). These are separate from T-Rex itself;
+# the T-Rex product is the "trex" command and the desktop app (see README.md).
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][ValidateSet("menu", "doctor", "init-project", "status", "updates", "codex", "caveman", "coworker", "orchestrator", "mode-profiles", "skills", "skills-sync")][string]$Command = "menu",
@@ -26,10 +26,10 @@ function Invoke-Codex {
 
 switch ($Command) {
     "menu" {
-        # Opens AGEX when it is installed; otherwise explains how to get it.
-        $agex = Get-Command agex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($agex) { & $agex.Source @Arguments; exit $LASTEXITCODE }
-        Write-Output "AGEX is not installed. Install it (see docs/INSTALL.md) or build it from source (see docs/DEVELOPMENT.md)."
+        # Opens T-Rex when it is installed; otherwise explains how to get it.
+        $trex = Get-Command trex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($trex) { & $trex.Source @Arguments; exit $LASTEXITCODE }
+        Write-Output "T-Rex is not installed. Install it (see docs/INSTALL.md) or build it from source (see docs/DEVELOPMENT.md)."
         exit 1
     }
     "doctor" { if ($Json) { & (Join-Path $scripts "doctor.ps1") -Json } else { & (Join-Path $scripts "doctor.ps1") } }

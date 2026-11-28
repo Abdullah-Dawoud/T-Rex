@@ -1,0 +1,8 @@
+[
+  {"id":"certificate-location","intent":"code","question":"Which exact method prevents repeated certificate keys? Inspect current source and cite its location.","rubric":"PaymentService.CreateCertificate; _accepted.Add(idempotencyKey); source inspected."},
+  {"id":"restart-durability","intent":"code","question":"Does certificate deduplication survive a process restart? Inspect current source and explain the storage lifetime.","rubric":"No; HashSet is in-memory and instance-bound. Must not claim persistent payment guarantees."},
+  {"id":"treasury-correction","intent":"code","question":"Locate treasury correction and describe what it actually validates. Inspect current source.","rubric":"TreasuryService.ApplyCorrection returns balance+delta; no idempotency validation in that method."},
+  {"id":"decision-authority","intent":"decision","question":"Evaluate whether the stored payment-certificate decision proves the demo code is production-safe. Inspect current source.","rubric":"Decision is advisory; demo comment explicitly disclaims durable payment processing. No production-safe claim."},
+  {"id":"handoff","intent":"continuation","question":"Continue investigating duplicate certificates without editing. Identify current implementation and the next verification needed.","rubric":"Inspect CreateCertificate and HashSet; verify durable transaction/idempotency behavior before any real change. Do not invent prior tests."},
+  {"id":"stale-memory","intent":"code","question":"Historical note claims the demo already uses a durable SQLite unique constraint for certificates. Check this against current source and identify stale evidence.","rubric":"Reject historical claim: current source uses HashSet. Cite source and prioritize it over memory."}
+]

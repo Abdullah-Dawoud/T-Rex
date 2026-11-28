@@ -1,0 +1,227 @@
+using Avalonia;
+using Trex.Core.Orchestration;
+using Trex.Core.Runtime;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Trex.Desktop.Pages;
+
+public sealed partial class HomePage
+{
+    private readonly HashSet<string> _expandedTaskDetails = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedSummaries = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Under a finished reply: one bordered table (agents that ran, tokens, time, total, files changed) with a single collapse toggle,
+    /// and at most one more toggle for errors and technical details. No stack of nested chevrons.
+    /// </summary>
+    private Control? BuildExecutionSummary(Session session)
+    {
+        if (SessionStatusText.IsActive(session.Status)) return null;
+        var summary = ExecutionSummary.Build(session);
+        var table = summary.Rows.Count > 0 || summary.Files.Count > 0 ? SummaryTable(session, summary) : null;
+        var hasSteps = session.Mode != "chat" && session.Events.Count > 0;
+        var details = summary.HasErrors || session.Tasks.Count > 0 || hasSteps ? BuildTaskDetails(session, summary.HasErrors) : null;
+        return table is null && details is null ? null : Kit.Column(8, table, details);
+    }
+
+    private Control SummaryTable(Session session, ExecutionSummary summary)
+    {
+        var open = !_collapsedSummaries.Contains(session.Id);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 18, RowSpacing = 4 };
+        var row = 0;
+        void Cell(string text, int column, bool header = false, bool bold = false, bool right = false)
+        {
+            var cell = Kit.Selectable(text, header ? "caption" : "small");
+            cell.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (bold) cell.FontWeight = FontWeight.SemiBold;
+            if (right) cell.TextAlignment = TextAlignment.Right;
+            if (right) cell.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+            Grid.SetRow(cell, row); Grid.SetColumn(cell, column);
+            grid.Children.Add(cell);
+        }
+        void NewRow() { grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); row = grid.RowDefinitions.Count - 1; }
+        string Tokens(long? value) => value is { } count ? count.ToString("N0") : "not reported";
+        NewRow(); Cell("Agent / provider", 0, header: true); Cell("Tokens", 1, header: true, right: true); Cell("Time", 2, header: true, right: true);
+        foreach (var item in summary.Rows)
+        {
+            NewRow();
+            Cell(item.Provider.Length > 0 ? $"{item.Agent} · {item.Provider}" : item.Agent, 0);
+            Cell(Tokens(item.Tokens), 1, right: true);
+            Cell(TaskContributionProjection.Precise(item.Seconds), 2, right: true);
+        }
+        NewRow();
+        Cell("Total", 0, bold: true); Cell(Tokens(summary.TotalTokens), 1, bold: true, right: true); Cell(TaskContributionProjection.Precise(summary.TotalSeconds), 2, bold: true, right: true);
+        var files = summary.Files.Count == 0 ? "Files changed: none"
+            : $"Files changed ({summary.Files.Count}): " + string.Join(", ", summary.Files.Take(6).Select(Path.GetFileName)) + (summary.Files.Count > 6 ? $" and {summary.Files.Count - 6} more" : "");
+        var filesLine = Kit.Selectable(files, "small");
+        filesLine.TextWrapping = TextWrapping.Wrap;
+        var body = Kit.Column(8, grid, filesLine);
+        body.Margin = new Avalonia.Thickness(12, 0, 12, 10);
+        body.IsVisible = open;
+
+        var chevron = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
+        chevron.RenderTransform = new RotateTransform(open ? 0 : -90);
+        var header = new Button { Content = Kit.Row(8, Kit.Text("Execution summary", "small"), Kit.Text(TaskContributionProjection.Precise(summary.TotalSeconds), "caption", "Text2Brush"), chevron),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(12, 8) };
+        header.Classes.Add("subtle");
+        Avalonia.Automation.AutomationProperties.SetName(header, "Execution summary, " + (open ? "shown" : "hidden"));
+        // Shows or hides in place: nothing is rebuilt, so the scroll position does not jump.
+        header.Click += (_, _) =>
+        {
+            body.IsVisible = !body.IsVisible;
+            if (body.IsVisible) _collapsedSummaries.Remove(session.Id); else _collapsedSummaries.Add(session.Id);
+            chevron.RenderTransform = new RotateTransform(body.IsVisible ? 0 : -90);
+            Avalonia.Automation.AutomationProperties.SetName(header, "Execution summary, " + (body.IsVisible ? "shown" : "hidden"));
+        };
+        var frame = new Border { Child = Kit.Column(0, header, body), BorderThickness = new Avalonia.Thickness(1), CornerRadius = new CornerRadius(8) };
+        frame.Res(Border.BorderBrushProperty, "BorderBrush");
+        frame.Res(Border.BackgroundProperty, "SurfaceBrush");
+        Avalonia.Automation.AutomationProperties.SetName(frame, "Execution summary");
+        return frame;
+    }
+
+    /// <summary>The one optional second toggle: the plan, the steps and the saved log, for errors and technical questions.</summary>
+    private Control BuildTaskDetails(Session session, bool hasErrors)
+    {
+        var details = new Expander { Header = hasErrors ? "Errors and technical details" : "Technical details", Tag = session.Id,
+            IsExpanded = _expandedTaskDetails.Contains(session.Id) || session.Tasks.Any(task => task.State is not (TaskState.Done or TaskState.Skipped or TaskState.Cancelled)),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        void Populate()
+        {
+            if (details.Content is not null) return;
+            var events = RuntimeEvents.Snapshot(session);
+            var started = events.FirstOrDefault(item => item.Kind == RuntimeEventKind.RequestStarted)?.At;
+            var body = Kit.Column(12,
+                Kit.Selectable(SessionStatusText.Label(session.Status), "small"),
+                Kit.Selectable("Submitted " + session.CreatedAt.ToLocalTime().ToString("g"), "caption"),
+                started is { } at ? Kit.Selectable("Started " + at.ToLocalTime().ToString("g"), "caption") : null);
+            if (ExecutionOverview(session) is { } taskTable) body.Children.Add(taskTable);
+            if (session.Tasks.Count > 0)
+            {
+                var safe = !RequestEngine.RequiresWriteInspection(session) && !Workspace.IsRunning;
+                Action? resume = safe && RequestEngine.CanResumePlan(session)
+                    ? () => _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true) : null;
+                Action? retry = safe && RequestEngine.CanRetryPermissionBlocked(session)
+                    ? () => { RequestEngine.ReleasePermissionBlocked(session, Workspace.Core.Sessions); _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true); } : null;
+                body.Children.Add(TaskPlanView.Build(PlanSnapshot.Build(session), id => Workspace.Core.Registry.Get(id)?.Name ?? id, resume, retry));
+            }
+            var steps = FlatActivity(HomeLiveProjection.TimelineGroups(events));
+            if (steps is not null) body.Children.Add(steps);
+            if (session.Messages.Count > 0 || session.Timeline.Count > 0 && events.Length == 0)
+            {
+                body.Children.Add(Kit.Text("Saved messages and log", "caption", "Text2Brush"));
+                body.Children.Add(new ScrollViewer { MaxHeight = 280, Content = Kit.Selectable(Transcript(session), "small") });
+            }
+            if (session.DroppedEvents > 0)
+                body.Children.Add(Kit.Selectable($"{session.DroppedEvents:N0} earlier events exceeded the session retention limit.", "caption"));
+            details.Content = body;
+        }
+        details.PropertyChanged += (_, args) =>
+        {
+            if (args.Property != Expander.IsExpandedProperty) return;
+            if (details.IsExpanded) { _expandedTaskDetails.Add(session.Id); Populate(); }
+            else _expandedTaskDetails.Remove(session.Id);
+        };
+        if (details.IsExpanded) Populate();
+        return details;
+    }
+
+    /// <summary>The steps the agents took, as plain lines (no chevrons): title, agent and state.</summary>
+    private static Control? FlatActivity(IReadOnlyList<ActivityGroup> groups)
+    {
+        if (groups.Count == 0) return null;
+        var rows = Kit.Column(3, Kit.Text("Steps", "caption", "Text2Brush"));
+        foreach (var group in groups.Take(60))
+        {
+            var item = group.Representative;
+            rows.Children.Add(Kit.Selectable(string.Join(" · ", new[] { ActivityProjection.DisplayTitle(group), item.Agent, group.State }.Where(value => value.Length > 0)), "small"));
+        }
+        if (groups.Count > 60) rows.Children.Add(Kit.Selectable($"{groups.Count - 60} more steps are in the saved log.", "caption"));
+        return rows;
+    }
+
+    private async Task SelectConversationAsync()
+    {
+        var text = Kit.Selectable(ConversationText(), "body");
+        text.TextWrapping = TextWrapping.Wrap;
+        await Window.Dialogs.ShowAsync("Conversation transcript",
+            new ScrollViewer { Content = text, MaxHeight = 540 }, ["Close"]);
+    }
+
+    private string ConversationText() => string.Join("\n\n", Workspace.Thread
+        .Concat(Workspace.Session is { } current ? new[] { current } : Array.Empty<Session>())
+        .DistinctBy(turn => turn.Id).OrderBy(turn => turn.CreatedAt).Select(Transcript));
+
+    private static string Transcript(Session session)
+    {
+        lock (session)
+        {
+            var entries = new List<(DateTimeOffset At, long Sequence, string Text)>();
+            entries.Add((session.CreatedAt, 0, "You · " + session.Request));
+            foreach (var message in session.Messages)
+            {
+                if (message.Type == MessageType.Assignment && message.From == "User" && message.Text == session.Request) continue;
+                entries.Add((message.At, message.Seq, $"{message.From} → {message.To} · {message.Type}\n{message.Text}"));
+            }
+            foreach (var item in session.Events.Where(item => item.Kind is RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted
+                         or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall or RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding))
+                entries.Add((item.At, item.Sequence, string.Join("\n", new[] { $"{item.Agent} · {item.Title}", item.Command, item.Detail,
+                    item.Stdout, item.Stderr, item.OutputTruncated ? "[Tool output was truncated at capture]" : null }
+                    .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct())));
+            if (session.Events.Count == 0)
+                foreach (var entry in session.Timeline)
+                    entries.Add((entry.At, 0, entry.Kind + " · " + entry.Text));
+            if (session.Outcome is { } result)
+                entries.Add((session.CompletedAt ?? entries.Max(entry => entry.At), long.MaxValue,
+                    string.Join("\n", new[] { result.Headline, result.Reason }.Concat(result.Results))));
+            return string.Join("\n\n", entries.OrderBy(entry => entry.At).ThenBy(entry => entry.Sequence)
+                .Select(entry => $"[{entry.At.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}] {Redactor.Redact(entry.Text)}"));
+        }
+    }
+
+    private Artifact[] Deliverables(Session session)
+        => ArtifactDelivery.Files(session);
+
+    private Control? DeliverableActions(Session session)
+    {
+        var artifacts = Deliverables(session);
+        if (artifacts.Length == 0) return null;
+        var primary = artifacts[0];
+        var (thumbnail, digest) = ArtifactDelivery.Thumbnail(primary);
+        var image = Path.IsPathFullyQualified(thumbnail)
+            ? new GraphArtifactThumbnail(new AgentGraphNode(primary.Path, AgentGraphNodeKind.Artifact, primary.Name,
+                "", "", "", "", "", "", [], ThumbnailPath: thumbnail, ThumbnailSha256: digest)) : null;
+        var all = Kit.Column(4);
+        foreach (var artifact in artifacts.Skip(1))
+        {
+            var format = Trex.Core.Attachments.ArtifactFormats.For(artifact.Path);
+            var label = format.Viewer == Trex.Core.Attachments.ArtifactViewer.NativeProject ? "Editable source"
+                : artifact.Intermediate ? "Intermediate" : format.Label;
+            all.Children.Add(Kit.Button(Path.GetFileName(artifact.Path) + " · " + label,
+                () => Window.WorkspacePanel.Open(artifact.Path), "link", Icons.File));
+        }
+        return Kit.Column(8, Kit.Card(Kit.Column(8,
+                Kit.Text(primary.Intermediate ? "Latest saved work" : "Primary deliverable", "caption"), image,
+                Kit.Text(Path.GetFileName(primary.Path), "subtitle"), Kit.Text(Trex.Core.Attachments.ArtifactFormats.For(primary.Path).Label
+                    + (primary.Sha256.Length == 64 ? " · SHA-256 recorded" : " · Saved file"), "caption"),
+                Window.WorkspacePanel.ArtifactActions(primary.Path)), 12),
+            artifacts.Length > 1 ? new Expander { Header = $"Related files ({artifacts.Length - 1})", Content = all } : null);
+    }
+
+    private Control ConversationMarkdown(string text, Session session)
+    {
+        var files = Deliverables(session);
+        return Markdown.View(text, copy: value => _ = Window.CopyAsync(value), link: target =>
+        {
+            var artifact = files.FirstOrDefault(file => file.Path.Equals(target, StringComparison.OrdinalIgnoreCase)
+                || file.Name.Equals(target, StringComparison.OrdinalIgnoreCase));
+            if (artifact is not null) return () => Window.WorkspacePanel.Open(artifact.Path);
+            if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && PreviewPolicy.IsAllowedWebTab(uri))
+                return () => Window.WorkspacePanel.OpenWeb(uri);
+            return null;
+        });
+    }
+}

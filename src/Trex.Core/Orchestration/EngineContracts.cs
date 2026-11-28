@@ -1,0 +1,148 @@
+using Trex.Core.Agents;
+using Trex.Core.Sessions;
+using Trex.Core.Settings;
+
+namespace Trex.Core.Orchestration;
+
+/// <summary>AllowForSession also switches the approval mode to Trust this session.</summary>
+public enum ApprovalDecision { Allow, AllowAndTrust, Deny, AllowForSession }
+
+public enum ApprovalRisk { Unknown, ReadOnly, WorkspaceWrite, LocalExecution, Network, ExternalWrite, Sensitive, Destructive, Financial }
+
+public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<string> Agents)
+{
+    public string DecisionId { get; } = Guid.NewGuid().ToString("N");
+    public string ToolId { get; init; } = "";
+    // Only explicitly classified, non-sensitive engine gates can be remembered.
+    public string Capability { get; init; } = "";
+    public string Provider { get; init; } = "";
+    public string TaskId { get; init; } = "";
+    public string CapabilityLabel { get; init; } = "";
+    public string ProviderLabel { get; init; } = "";
+    public bool SessionOnly { get; init; }
+    public ApprovalRisk Risk { get; init; }
+    public string Target { get; init; } = "";
+    /// <summary>
+    /// False for work that always needs its own answer, whatever blanket allowance is on (Full Access in the app, <c>--yes</c> in the CLI)
+    /// and whether or not it could be remembered.
+    /// </summary>
+    public bool CoveredByBlanketAllowance => Risk is not (ApprovalRisk.Sensitive or ApprovalRisk.Destructive or ApprovalRisk.Financial or ApprovalRisk.ExternalWrite);
+    public bool CanRemember => Capability.Length > 0 && CoveredByBlanketAllowance;
+}
+
+/// <summary>What the desktop app or CLI provides so the engine can involve the user.</summary>
+public interface IEngineHost
+{
+    /// <summary>Asked once per request before agents may change files (unless the project is trusted).</summary>
+    Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken);
+    /// <summary>Returns the user's answer, or null when the user declines to answer.</summary>
+    Task<string?> AskUserAsync(PendingQuestion question, CancellationToken cancellationToken);
+}
+
+public sealed class RequestOptions
+{
+    public Func<bool>? NativeWorkspaceAutonomy { get; init; }
+    /// <summary>The built-in T-Rex control server, offered to agents only while the user's Full Access grant is on.</summary>
+    public McpServerSpec? ControlBridge { get; init; }
+    public RunRecord? PreviousNativeConversation { get; init; }
+    public string StorageRoot { get; init; } = "";
+    internal Func<string, long?> StorageAvailableBytes { get; init; } = Trex.Core.Runtime.StorageCapacity.AvailableBytes;
+    public DateTimeOffset? SubmittedAt { get; init; }
+    /// <summary>Current-process Stopwatch timestamp captured when the user submits, before preparatory awaits.</summary>
+    public long? SubmissionStamp { get; init; }
+    public Trex.Core.Teams.JobTeam? Department { get; init; }
+    public Trex.Core.Teams.DepartmentRun? DepartmentRun { get; init; }
+    public IReadOnlyDictionary<string, TeamMember> DepartmentRoleMembers { get; init; } = new Dictionary<string, TeamMember>();
+    public IReadOnlyList<string> DepartmentDirectFiles { get; init; } = [];
+    public Trex.Core.Memory.MemoryStore? MemoryStore { get; init; }
+    public Trex.Core.Memory.MemoryGrant? MemoryGrant { get; init; }
+    public Trex.Core.Connections.GraphifyExtension? ProjectGraph { get; init; }
+    public string ProductionToolContext { get; init; } = "";
+    internal IReadOnlyList<Trex.Core.Connections.ProductionToolStatus>? ProductionTools { get; init; }
+    internal Trex.Core.Connections.ProductionTools? ProductionRegistry { get; init; }
+    internal ProjectProfile? ProductionProfile { get; init; }
+    internal bool ProductionSafeMode { get; init; }
+    internal string SavedBlenderScriptHash { get; init; } = "";
+    internal Trex.Core.Runtime.ProcessRunner? ProductionRunner { get; init; }
+    public required string Project { get; init; }
+    /// <summary>The request has no user-selected project; agents must not inspect the working directory.</summary>
+    public bool Projectless { get; init; }
+    public required string Request { get; init; }
+    public required IReadOnlyList<TeamMember> Members { get; init; }
+    public required TeamMember Leader { get; init; }
+    public RoutingPreset Routing { get; init; } = RoutingPreset.Automatic;
+    public IReadOnlyDictionary<string, int> TaskShares { get; init; } = new Dictionary<string, int>();
+    /// <summary>Per-agent confidence (1 to 100). Higher-confidence agents get harder, more critical tasks.</summary>
+    public IReadOnlyDictionary<string, int> Confidence { get; init; } = new Dictionary<string, int>();
+    /// <summary>Per-agent preferred model for the subagents that agent creates.</summary>
+    public IReadOnlyDictionary<string, string> SubagentModels { get; init; } = new Dictionary<string, string>();
+    /// <summary>Agent id to its backup model (same agent, other model). Tried before any other agent takes over.</summary>
+    public IReadOnlyDictionary<string, string> BackupModels { get; init; } = new Dictionary<string, string>();
+    /// <summary>Fast model of the same agent (agent id to model id) used only for a greeting or small talk. Empty when the setting is off.</summary>
+    public IReadOnlyDictionary<string, string> QuickReplyModels { get; init; } = new Dictionary<string, string>();
+    /// <summary>Per-agent sub-agent choice. Missing means the agent keeps its own behavior.</summary>
+    public IReadOnlyDictionary<string, SubagentPolicy> SubagentPolicies { get; init; } = new Dictionary<string, SubagentPolicy>();
+    /// <summary>Agent that inherits unfinished work first when another agent fails. Empty means none.</summary>
+    public string BackupAgent { get; init; } = "";
+    /// <summary>Backup Worker: held in reserve, replaces a failed worker on a compatible task, never promoted to Leader. Empty means none.</summary>
+    public string BackupWorker { get; init; } = "";
+    /// <summary>Prioritized Backup Workers: the first replaces a failed worker, then the second, and so on. Empty falls back to <see cref="BackupWorker"/>.</summary>
+    public IReadOnlyList<string> BackupWorkers { get; init; } = [];
+    public string RoutingGuidance { get; init; } = "";
+    public string Team { get; init; } = "";
+    public IReadOnlyList<SkillContext> Skills { get; init; } = [];
+    public IReadOnlyList<McpServerSpec> McpServers { get; init; } = [];
+    public Trex.Core.Connections.McpProbe? McpProbe { get; init; }
+    /// <summary>Skills pinned to particular agents (skill id to agent ids). A skill not listed goes to every compatible agent.</summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillProviderAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
+    /// <summary>Revalidate installed content and permission revocations after waiting for an execution slot.</summary>
+    public Func<IAgentAdapter, IReadOnlySet<string>>? ValidateSkillsForDispatch { get; init; }
+    public IReadOnlyList<Trex.Core.Attachments.Attachment> Attachments { get; init; } = [];
+    /// <summary>Brief of the job team in use (goal, workflow, approval rules). Empty when none.</summary>
+    public string TeamBrief { get; init; } = "";
+    public string ProjectInstructions { get; init; } = "";
+    public IReadOnlyList<string> IgnoredFolders { get; init; } = [];
+    public bool AskBeforeWrites { get; init; } = true;
+    public bool ProjectWritesAllowed { get; init; } = true;
+    /// <summary>Rechecks current project policy after asynchronous approvals and before artifact persistence.</summary>
+    public Func<bool>? CanWriteArtifacts { get; init; }
+    internal Func<bool>? CanUseWorkspaceMcp { get; init; }
+    internal bool ContinueWorkspaceMcp { get; init; }
+    internal Func<bool>? CanRunWorkspaceCommands { get; init; }
+    internal long WorkspaceIoLimitBytes { get; init; } = 2048L * 1024 * 1024;
+    internal Trex.Core.Platform.IPlatformService? WorkspacePlatform { get; init; }
+    public bool AllowCommands { get; init; } = true;
+    public bool SnapshotBeforeWrites { get; init; } = true;
+    public int MaxParallel { get; init; } = 3;
+    public CollaborationBudget Budget { get; init; } = new();
+    public TimeSpan AgentTimeout { get; init; } = Timeout.InfiniteTimeSpan;
+    public TimeSpan ToolTimeout { get; init; } = Timeout.InfiniteTimeSpan;
+    public bool MonitorInactivity { get; init; } = true;
+    /// <summary>A call that reports nothing for this long is stopped (a hung render, a command waiting on stdin). Infinite = off.</summary>
+    public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(10);
+    public bool AutomaticRecovery { get; init; } = true;
+    public int MaxRounds { get; init; } = 6;
+    public int MaxAutoFallbacks { get; init; } = 2;
+    public RecoveryPolicy Recovery { get; init; } = new();
+    /// <summary>Summary of an earlier session this request continues.</summary>
+    public string PreviousContext { get; init; } = "";
+    public string ContinuedFrom { get; init; } = "";
+    public string ClonedFrom { get; init; } = "";
+    /// <summary>How to handle the request (chat, question, plan, build) and what it needs. Null = classify as Build.</summary>
+    public RequestIntent? Intent { get; init; }
+    public ChatMode ChosenMode { get; init; } = ChatMode.Build;
+    public ApprovalMode ApprovalMode { get; init; } = ApprovalMode.Smart;
+    public PermissionSettings Permissions { get; init; } = new();
+    /// <summary>Which agents and tools can do what the request needs.</summary>
+    public CapabilityPlan Capabilities { get; init; } = new();
+    /// <summary>True when the user chose the skills for this request; otherwise T-Rex sends only relevant ones.</summary>
+    public bool SkillsChosen { get; init; }
+    /// <summary>Address where T-Rex serves the project on this computer (empty when not needed).</summary>
+    public string LocalUrl { get; init; } = "";
+}
+
+public enum AgentWorkState { Idle, Planning, Working, Reviewing, Answering, Done, Failed, Cancelled }
+
+/// <summary>Live state of one agent for the side panel.</summary>
+public sealed record AgentLiveState(string AgentId, string Name, AgentWorkState State, string TaskId, string Text, int Pid, DateTimeOffset Since);

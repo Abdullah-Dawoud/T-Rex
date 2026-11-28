@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Trex.Cli/Trex.Cli.csproj" />
+    <Project Path="src/Trex.Core/Trex.Core.csproj" />
+    <Project Path="src/Trex.Desktop/Trex.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Trex.Desktop.Tests/Trex.Desktop.Tests.csproj" />
+    <Project Path="tests/Trex.FakeAgent/Trex.FakeAgent.csproj" />
+    <Project Path="tests/Trex.Tests/Trex.Tests.csproj" />
+  </Folder>
+</Solution>

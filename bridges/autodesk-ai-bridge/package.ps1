@@ -5,7 +5,7 @@ param(
     [switch]$SkipTests
 )
 
-# Builds the prebuilt Autodesk AI Bridge package that AGEX installs for users:
+# Builds the prebuilt Autodesk AI Bridge package that T-Rex installs for users:
 #   host/                         AutodeskAIBridge.Host.exe (self-contained, win-x64)
 #   revit/2025|2026|2027/         Revit add-in for each Revit version
 #   autocad/AutodeskAIBridge.bundle/  AutoCAD 2025 and later (ApplicationPlugins bundle)
@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 if (-not $Output) { $Output = Join-Path $repo 'artifacts' }
-$work = Join-Path ([IO.Path]::GetTempPath()) ("agex-bridge-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+$work = Join-Path ([IO.Path]::GetTempPath()) ("trex-bridge-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $package = Join-Path $work 'package'
 New-Item -ItemType Directory -Force -Path $package, $Output | Out-Null
 $revitVersions = @('2025', '2026', '2027')
@@ -69,7 +69,7 @@ Copy-Item (Join-Path $repo 'LICENSE') $package
 Get-ChildItem (Join-Path $package 'host') -Recurse -Include '*.pdb', '*.xml' | Remove-Item
 $zip = Join-Path $Output 'autodesk-ai-bridge-win-x64.zip'
 if (Test-Path $zip) { Remove-Item $zip }
-# Release builds run in PowerShell 7, where ZipFile writes '/' separators. AGEX accepts both.
+# Release builds run in PowerShell 7, where ZipFile writes '/' separators. T-Rex accepts both.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item $work -Recurse -Force

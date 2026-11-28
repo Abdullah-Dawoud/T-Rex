@@ -1,10 +1,10 @@
-# Draws the AGEX icon (three connected agent nodes on a rounded square) and
-# writes agex.png (1024), agex.ico (Windows) and agex.icns (macOS).
+# Draws the T-Rex icon (three connected agent nodes on a rounded square) and
+# writes trex.png (1024), trex.ico (Windows) and trex.icns (macOS).
 # Pure geometry, no fonts: the result has no third-party licence.
 # Usage: powershell -NoProfile -File tools/make-icons.ps1   (Windows, uses System.Drawing)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$out = Join-Path $PSScriptRoot '..\src\Agex.Desktop\Assets'
+$out = Join-Path $PSScriptRoot '..\src\Trex.Desktop\Assets'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
 function New-IconBitmap([int]$size) {
@@ -45,8 +45,8 @@ function Get-PngBytes([int]$size) {
     , $ms.ToArray()
 }
 
-[IO.File]::WriteAllBytes((Join-Path $out 'agex.png'), (Get-PngBytes 1024))
-[IO.File]::WriteAllBytes((Join-Path $out 'agex-256.png'), (Get-PngBytes 256))
+[IO.File]::WriteAllBytes((Join-Path $out 'trex.png'), (Get-PngBytes 1024))
+[IO.File]::WriteAllBytes((Join-Path $out 'trex-256.png'), (Get-PngBytes 256))
 
 # ICO with PNG-compressed images.
 $sizes = 16, 24, 32, 48, 64, 128, 256
@@ -62,7 +62,7 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
     $offset += $images[$i].Length
 }
 foreach ($img in $images) { $w.Write($img) }
-[IO.File]::WriteAllBytes((Join-Path $out 'agex.ico'), $ms.ToArray())
+[IO.File]::WriteAllBytes((Join-Path $out 'trex.ico'), $ms.ToArray())
 
 # ICNS with PNG entries (ic07 128, ic08 256, ic09 512, ic10 1024).
 function BE([uint32]$v) { $b = [BitConverter]::GetBytes($v); [Array]::Reverse($b); , $b }
@@ -78,5 +78,5 @@ $icns = New-Object System.IO.MemoryStream
 $icns.Write([Text.Encoding]::ASCII.GetBytes('icns'), 0, 4)
 $total = BE ([uint32]($body.Length + 8)); $icns.Write($total, 0, 4)
 $bodyBytes = $body.ToArray(); $icns.Write($bodyBytes, 0, $bodyBytes.Length)
-[IO.File]::WriteAllBytes((Join-Path $out 'agex.icns'), $icns.ToArray())
+[IO.File]::WriteAllBytes((Join-Path $out 'trex.icns'), $icns.ToArray())
 Get-ChildItem $out | Select-Object Name, Length

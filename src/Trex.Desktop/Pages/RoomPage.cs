@@ -1,0 +1,304 @@
+using System.Collections.ObjectModel;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// Live work: the explicit messages exchanged by the user, T-Rex and the
+/// agents, plus the task graph. Only messages agents actually sent and
+/// actions T-Rex actually took appear here; hidden reasoning never does.
+/// </summary>
+public sealed class RoomPage(MainWindow window) : AppPage(window)
+{
+    private static string DisplayAgent(string name) => name is "T-Rex" or "Trex" or "AGEX" or "Agex" or "Tirex" or "TIREX" ? "T-Rex" : name;
+    private readonly ObservableCollection<AgentMessage> _visible = [];
+    private readonly ListBox _list = new() { SelectionMode = SelectionMode.Single };
+    private readonly TextBox _search = new() { PlaceholderText = "Search messages", MinWidth = 200 };
+    private readonly ComboBox _agentFilter = new() { MinWidth = 150 };
+    private readonly ComboBox _taskFilter = new() { MinWidth = 150 };
+    private readonly ComboBox _typeFilter = new() { MinWidth = 150 };
+    private readonly ToggleSwitch _follow = new() { IsChecked = true, OnContent = "Follow live", OffContent = "Follow live" };
+    private readonly ToggleSwitch _tools = new() { IsChecked = true, OnContent = "Tool events", OffContent = "Tool events" };
+    private readonly HashSet<string> _expanded = [];
+    private readonly ContentControl _graph = new() { VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly StackPanel _memory = Kit.Column(10);
+    private readonly TextBlock _count = Kit.Text("", "caption");
+    private TabControl? _tabs;
+    private bool _allExpanded;
+
+    public override string Id => "room";
+    public override string Title => "Live work";
+    public override string Icon => Icons.Room;
+
+    private static readonly (MessageType? Value, string Label)[] Types =
+    [
+        (null, "All types"), (MessageType.Assignment, "Assignment"), (MessageType.Question, "Question"), (MessageType.Answer, "Answer"),
+        (MessageType.Result, "Result"), (MessageType.Review, "Review"), (MessageType.Revision, "Revision"), (MessageType.Status, "Status"),
+        (MessageType.ToolEvent, "Tool event"), (MessageType.System, "T-Rex notice"),
+    ];
+
+    protected override Control Build()
+    {
+        AutomationProperties.SetName(_search, "Search messages");
+        AutomationProperties.SetName(_agentFilter, "Filter by agent");
+        AutomationProperties.SetName(_taskFilter, "Filter by task");
+        AutomationProperties.SetName(_typeFilter, "Filter by message type");
+        AutomationProperties.SetName(_follow, "Follow live");
+        AutomationProperties.SetName(_tools, "Show tool events");
+        _typeFilter.ItemsSource = Types.Select(type => type.Label).ToList();
+        _typeFilter.SelectedIndex = 0;
+        _search.TextChanged += (_, _) => ApplyFilter();
+        _agentFilter.SelectionChanged += (_, _) => ApplyFilter();
+        _taskFilter.SelectionChanged += (_, _) => ApplyFilter();
+        _typeFilter.SelectionChanged += (_, _) => ApplyFilter();
+        _tools.IsCheckedChanged += (_, _) => ApplyFilter();
+        _list.ItemsSource = _visible;
+        _list.ItemTemplate = new FuncDataTemplate<AgentMessage>((message, _) => message is null ? new Border() : MessageCard(message), supportsRecycling: false);
+        Workspace.Messages.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewItems is not null)
+            {
+                foreach (AgentMessage message in e.NewItems) if (Matches(message)) _visible.Add(message);
+                UpdateCount();
+                ScrollToEnd();
+            }
+            else ApplyFilter();
+        };
+        Workspace.SessionChanged += () => { RefreshFilters(); ApplyFilter(); RefreshGraph(); RefreshMemory(); };
+        Workspace.Tasks.CollectionChanged += (_, _) => { RefreshFilters(); ScheduleGraph(); };
+        Workspace.RuntimeChanged += ScheduleGraph;
+        Workspace.RuntimeSelectionChanged += ScheduleGraph;
+        Workspace.ProjectChanged += () => { RuntimeGraph.CloseWorkspace(_graph.Content as Control); _graphSession = null; RefreshGraph(); };
+        Workspace.SettingsChanged += () => { if (_graph.Content is NexusGraphView nexus) nexus.RefreshContext(); };
+
+        var toolbar = Kit.Wrap(_search, _agentFilter, _taskFilter, _typeFilter, _follow, _tools,
+            Kit.Button("Expand all", ToggleExpandAll, "subtle", Icons.ChevronDown),
+            Kit.Button("Copy visible", () => _ = Window.CopyAsync(string.Join("\n\n", _visible.Select(Format))), "subtle", Icons.Copy));
+        var feed = new DockPanel();
+        var header = Kit.Column(8, toolbar, _count);
+        header.Margin = new Thickness(0, 0, 0, 8);
+        DockPanel.SetDock(header, Dock.Top);
+        feed.Children.Add(header);
+        feed.Children.Add(_list);
+
+        _tabs = new TabControl
+        {
+            ItemsSource = new[]
+            {
+                new TabItem { Header = "Conversation", Content = feed },
+                new TabItem { Header = "Task graph", Content = _graph },
+                new TabItem { Header = "Memory used", Content = new ScrollViewer { Content = _memory } },
+            },
+        };
+        var page = new DockPanel { Margin = new Thickness(32, 16, 32, 16) };
+        var title = Kit.PageHeader("Live work and handoff", "AI messages, task progress, and the memory shared with each agent.", Kit.Button("Activity history", () => Window.Navigate("sessions")));
+        DockPanel.SetDock(title, Dock.Top);
+        page.Children.Add(title);
+        page.Children.Add(_tabs);
+        RefreshFilters();
+        ApplyFilter();
+        RefreshGraph();
+        return page;
+    }
+
+    public override void OnShown() { RefreshFilters(); ApplyFilter(); RefreshGraph(); RefreshMemory(); }
+
+    private void RefreshMemory()
+    {
+        _memory.Children.Clear();
+        MemoryUse[] uses = [];
+        MemoryToolUse[] calls = [];
+        if (Workspace.Session is { } session) lock (session) { uses = session.MemoryUses.ToArray(); calls = session.MemoryToolUses.ToArray(); }
+        if (Workspace.Session is { } current)
+            foreach (var checkpoint in current.RecoveryCheckpoints.TakeLast(10))
+                _memory.Children.Add(Kit.Card(new Expander { Header = "Recovery · " + checkpoint.Availability + " · " + checkpoint.State,
+                    Content = Kit.Selectable(Trex.Core.Runtime.Redactor.Redact("Goal: " + checkpoint.Objective + "\nFrom: " + checkpoint.FailedAgent + "\nNext: " + checkpoint.NextAgent
+                        + "\n" + checkpoint.NextAction + "\nObserved files:\n" + string.Join("\n", checkpoint.FileObservations)
+                        + "\nEvidence:\n" + string.Join("\n", checkpoint.Evidence)), "small") }));
+        if (uses.Length == 0 && calls.Length == 0) { _memory.Children.Add(Kit.Text("No memory was sent. Enable project memory and destination access in Memory > Overview.", "body")); return; }
+        foreach (var use in uses.TakeLast(30))
+        {
+            var items = Kit.Column(6, Kit.Text($"{use.Agent} · {use.Provider} · {use.Task}", "subtitle"),
+                Kit.Text($"{use.Context.Items.Count} records · {use.Context.EstimatedTokens} estimated tokens · {use.Context.Milliseconds:F1} ms · {use.Context.StaleItems} require source verification", "caption"));
+            items.Children.Add(Kit.Text($"Intent: {use.Context.Intent} · {use.Context.EffectiveMode} · " +
+                (use.Context.Submitted ? "Submitted to agent adapter (receipt not attested)" : "Prepared context / legacy submission state unknown"), "caption"));
+            if (use.Context.FallbackReason is { } fallback) items.Children.Add(Kit.Text(fallback, "small"));
+            foreach (var group in use.Context.Evidence.GroupBy(e => e.Category))
+                items.Children.Add(new Expander { Header = $"{group.Key} · {group.Count()} · {group.Sum(e => e.Characters)} characters",
+                    Content = Kit.Selectable(string.Join('\n', group.Select(e => $"{e.Id} · {e.Source} · {e.State}\n{e.Reason}")), "small") });
+            foreach (var hit in use.Context.Items)
+                items.Children.Add(new Expander { Header = $"{hit.Record.Scope} · {hit.Record.Kind} · {hit.Record.Status} · {hit.Record.Source.Label}",
+                    Content = Kit.Column(5, Kit.Selectable(hit.Record.Content, "body"), Kit.Text(hit.Reason, "small"), Kit.Selectable(System.Text.Json.JsonSerializer.Serialize(hit.Record.Source, Trex.Core.Json.Options), "small")) });
+            items.Children.Add(new Expander { Header = "Exact context sent", Content = Kit.Selectable(use.Context.Text, "small") });
+            _memory.Children.Add(Kit.Card(items));
+        }
+        foreach (var call in calls)
+            _memory.Children.Add(Kit.Card(new Expander { Header = $"{call.At.ToLocalTime():T} · {call.Agent} · {call.Provider} · {call.Operation}", Content = Kit.Selectable(call.Text, "small") }));
+    }
+
+    public void FocusSearch() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _search.Focus());
+
+    private void RefreshFilters()
+    {
+        var agentSelection = _agentFilter.SelectedItem as string;
+        var agents = new List<string> { "All agents" };
+        agents.AddRange(ConversationMessages().SelectMany(message => new[] { message.From, message.To }).Where(name => name.Length > 0).Select(DisplayAgent).Distinct().OrderBy(name => name));
+        _agentFilter.ItemsSource = agents;
+        _agentFilter.SelectedItem = agentSelection is not null && agents.Contains(agentSelection) ? agentSelection : agents[0];
+        var taskSelection = _taskFilter.SelectedItem as string;
+        var tasks = new List<string> { "All tasks" };
+        tasks.AddRange(Workspace.Tasks.Select(task => TaskLabel(task.Id)));
+        _taskFilter.ItemsSource = tasks;
+        _taskFilter.SelectedItem = taskSelection is not null && tasks.Contains(taskSelection) ? taskSelection : tasks[0];
+    }
+
+    private string TaskLabel(string id) => Workspace.Tasks.FirstOrDefault(task => task.Id == id) is { } task ? $"{Number(id)} {task.Label}" : Number(id);
+
+    private static string Number(string id) => id.StartsWith("task-", StringComparison.Ordinal) && int.TryParse(id[5..], out var n) ? "#" + n : id;
+
+    private bool Matches(AgentMessage message)
+    {
+        if (_tools.IsChecked != true && message.Type == MessageType.ToolEvent) return false;
+        if (_agentFilter.SelectedIndex > 0 && _agentFilter.SelectedItem is string agent && DisplayAgent(message.From) != agent && DisplayAgent(message.To) != agent) return false;
+        if (_taskFilter.SelectedIndex > 0 && _taskFilter.SelectedItem is string task && !task.StartsWith(Number(message.TaskId) + " ", StringComparison.Ordinal)) return false;
+        if (_typeFilter.SelectedIndex > 0 && Types[_typeFilter.SelectedIndex].Value is { } type && message.Type != type) return false;
+        var query = _search.Text?.Trim() ?? "";
+        return query.Length == 0 || message.Text.Contains(query, StringComparison.OrdinalIgnoreCase) || message.From.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ApplyFilter()
+    {
+        _visible.Clear();
+        foreach (var message in ConversationMessages()) if (Matches(message)) _visible.Add(message);
+        UpdateCount();
+        ScrollToEnd();
+    }
+
+    private void ScrollToEnd()
+    {
+        if (_follow.IsChecked != true || _visible.Count == 0) return;
+        // After layout, so it also works when the page was not visible while messages arrived.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_visible.Count > 0) _list.ScrollIntoView(_visible[^1]); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private IEnumerable<AgentMessage> ConversationMessages() => Workspace.Thread.SelectMany(turn => turn.Messages).Concat(Workspace.Messages);
+
+    private void UpdateCount() => _count.Text = !ConversationMessages().Any()
+        ? "No messages yet. They appear here as soon as a request starts."
+        : $"{_visible.Count} of {ConversationMessages().Count()} messages";
+
+    private void ToggleExpandAll()
+    {
+        _allExpanded = !_allExpanded;
+        _expanded.Clear();
+        if (_allExpanded) foreach (var message in _visible) _expanded.Add(message.Id);
+        ApplyFilter();
+    }
+
+    private static (string Label, Tone Tone, string Icon) TypeLook(MessageType type) => type switch
+    {
+        MessageType.Assignment => ("Assignment", Tone.Accent, Icons.Send),
+        MessageType.Question => ("Question", Tone.Warning, Icons.Question),
+        MessageType.Answer => ("Answer", Tone.Info, Icons.Room),
+        MessageType.Result => ("Result", Tone.Success, Icons.Check),
+        MessageType.Review => ("Review", Tone.Info, Icons.Search),
+        MessageType.Revision => ("Revision", Tone.Warning, Icons.Refresh),
+        MessageType.ToolEvent => ("Tool event", Tone.Neutral, Icons.Tool),
+        MessageType.System => ("T-Rex", Tone.Neutral, Icons.Info),
+        _ => ("Status", Tone.Neutral, Icons.Dot),
+    };
+
+    private static string Format(AgentMessage message) =>
+        $"[{message.At.ToLocalTime():HH:mm:ss}] {message.From}{(message.To.Length > 0 ? " -> " + message.To : "")} ({message.Type}{(message.TaskId.Length > 0 ? ", " + Number(message.TaskId) : "")})\n{message.Text}";
+
+    private Control MessageCard(AgentMessage message)
+    {
+        var (label, tone, icon) = TypeLook(message.Type);
+        if (message.Type == MessageType.ToolEvent)
+        {
+            // Compact single line for tool events.
+            // The grid's last column takes the remaining width so long commands end in an ellipsis instead of overflowing.
+            var shown = Trex.Core.Runtime.Redactor.RedactPaths(message.Text);
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*"), ColumnSpacing = 8 };
+            Control[] cells = [Kit.Icon(Icons.Tool, 13, "Text3Brush"), Kit.Text($"{message.At.ToLocalTime():HH:mm:ss}", "caption"), Kit.Text(DisplayAgent(message.From), "caption"), Kit.Text(shown, "small")];
+            for (var i = 0; i < cells.Length; i++) { Grid.SetColumn(cells[i], i); cells[i].VerticalAlignment = VerticalAlignment.Center; line.Children.Add(cells[i]); }
+            ((TextBlock)cells[3]).TextWrapping = TextWrapping.NoWrap;
+            ((TextBlock)cells[3]).TextTrimming = TextTrimming.CharacterEllipsis;
+            ToolTip.SetTip(cells[3], shown);
+            return new Border { Padding = new Thickness(48, 3, 8, 3), Child = line, [AutomationProperties.NameProperty] = $"Tool event by {message.From}: {shown}" };
+        }
+        var expanded = _expanded.Contains(message.Id);
+        var long_ = message.Text.Length > 600 || message.Text.Count(ch => ch == '\n') > 8;
+        var text = Kit.Selectable(message.Text, "body");
+        if (long_ && !expanded) text.MaxLines = 8;
+        var header = Kit.Row(8,
+            Kit.Text(DisplayAgent(message.From), "body"),
+            message.To.Length > 0 ? Kit.Text("to " + message.To, "small") : null,
+            Kit.Badge(label, tone, icon),
+            message.TaskId.Length > 0 ? Kit.Badge(Number(message.TaskId), Tone.Neutral) : null,
+            Kit.Text(message.At.ToLocalTime().ToString("HH:mm:ss"), "caption"));
+        ((TextBlock)header.Children[0]).FontWeight = FontWeight.SemiBold;
+        var more = long_ ? Kit.Button(expanded ? "Show less" : "Show more", () => { if (!_expanded.Remove(message.Id)) _expanded.Add(message.Id); ApplyFilter(); }, "link") : null;
+        var copy = Kit.IconButton(Icons.Copy, "Copy message", () => _ = Window.CopyAsync(message.Text));
+        copy.VerticalAlignment = VerticalAlignment.Top;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(Kit.Avatar(message.From, 32));
+        var content = Kit.Column(4, header, text, more);
+        Grid.SetColumn(content, 1);
+        grid.Children.Add(content);
+        Grid.SetColumn(copy, 2);
+        grid.Children.Add(copy);
+        var card = new Border { Padding = new Thickness(12, 10), Margin = new Thickness(0, 4), CornerRadius = new CornerRadius(10), Child = grid };
+        card.Res(Border.BackgroundProperty, message.From == "User" ? "AccentSoftBrush" : message.Type == MessageType.System ? "Surface2Brush" : "SurfaceBrush");
+        card.BorderThickness = new Thickness(1);
+        card.Res(Border.BorderBrushProperty, "BorderBrush");
+        AutomationProperties.SetName(card, $"{label} from {message.From}{(message.To.Length > 0 ? " to " + message.To : "")}: {message.Text}");
+        return card;
+    }
+
+    // ------------------------------------------------------------- task graph
+
+    /// <summary>Live dependency graph: tasks are nodes and lines show what each task unlocks.</summary>
+    private bool _graphPending;
+    private void ScheduleGraph()
+    {
+        if (_graphPending) return; _graphPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _graphPending = false; RefreshGraph(); }, TimeSpan.FromMilliseconds(250));
+    }
+
+    private string? _graphSession;
+
+    private void RefreshGraph()
+    {
+        using var perfTiming = PerfDiagnostics.Time("room.graph");
+        var session = Workspace.Session;
+        if (session is null && Workspace.Project is { } project)
+            session = new Session { Id = "nexus-project:" + project.Path, Project = project.Path };
+        if (session is null)
+        {
+            RuntimeGraph.CloseWorkspace(_graph.Content as Control);
+            _graphSession = null;
+            _graph.Content = Kit.EmptyState(Icons.Graph, "No tasks yet", "Planned tasks and recorded work appear here.");
+            return;
+        }
+
+        var events = RuntimeEvents.Snapshot(session);
+        var selection = Workspace.SelectedRuntimeEventId;
+        if (_graphSession == session.Id && _graph.Content is Control graph
+            && RuntimeGraph.Update(graph, session, events, Workspace.SelectRuntimeEvent, selection, Workspace.IsRunning))
+            return;
+
+        RuntimeGraph.CloseWorkspace(_graph.Content as Control);
+        _graphSession = session.Id;
+        _graph.Content = RuntimeGraph.Build(session, events, Workspace.SelectRuntimeEvent, selection, live: Workspace.IsRunning,
+            graphState: Workspace.ConversationGraphState(session), saveGraphState: Workspace.SaveState, openArtifact: Window.WorkspacePanel.Open,
+            loadContext: token => Workspace.LoadNexusContextAsync(session.Project, token));
+    }
+}

@@ -1,0 +1,308 @@
+using Trex.Core.Platform;
+
+namespace Trex.Core.Agents;
+
+/// <summary>Status vocabulary shown for every agent, tool and integration.</summary>
+public enum AgentStatus
+{
+    /// <summary>T-Rex has an adapter, the tool is installed and its health check passed.</summary>
+    Supported,
+    /// <summary>Available but not yet checked (health check pending or skipped).</summary>
+    Available,
+    /// <summary>T-Rex has an adapter but the tool is not installed.</summary>
+    NotInstalled,
+    /// <summary>Installed, but T-Rex has no adapter for it.</summary>
+    DetectedUnsupported,
+    /// <summary>The tool or integration does not exist for this operating system.</summary>
+    PlatformUnsupported,
+    /// <summary>Installed but the user must sign in first.</summary>
+    AuthRequired,
+    /// <summary>Installed but the health check failed.</summary>
+    Broken,
+    Unknown,
+}
+
+public static class AgentStatusText
+{
+    public static string Label(AgentStatus status) => status switch
+    {
+        AgentStatus.Supported => "Ready",
+        AgentStatus.Available => "Available",
+        AgentStatus.NotInstalled => "Not installed",
+        AgentStatus.DetectedUnsupported => "Detected - not integrated",
+        AgentStatus.PlatformUnsupported => "Not available on this system",
+        AgentStatus.AuthRequired => "Sign-in required",
+        AgentStatus.Broken => "Not working",
+        _ => "Unknown",
+    };
+
+    /// <summary>Machine-readable code used in reports and the CLI.</summary>
+    public static string Code(AgentStatus status) => status switch
+    {
+        AgentStatus.Supported => "SUPPORTED",
+        AgentStatus.Available => "AVAILABLE",
+        AgentStatus.NotInstalled => "NOT_INSTALLED",
+        AgentStatus.DetectedUnsupported => "DETECTED_UNSUPPORTED",
+        AgentStatus.PlatformUnsupported => "PLATFORM_UNSUPPORTED",
+        AgentStatus.AuthRequired => "AUTH_REQUIRED",
+        AgentStatus.Broken => "BROKEN",
+        _ => "UNKNOWN",
+    };
+}
+
+public enum Capability
+{
+    ReadFiles, WriteFiles, RunCommands, WebResearch, Browser, CodeReview, Testing, Planning, Debugging, Mcp, Images, Documents, Skills,
+    RasterGeneration, ImageEditing, VideoProduction,
+}
+
+/// <summary>Implemented image input path. Model vision can still be unknown.</summary>
+public enum ImageTransportKind { None, NativeImageFlag, FileArgument, WorkspaceReadTool, HttpImagePayload }
+
+/// <summary>Where the prompt and project content are processed.</summary>
+public enum PrivacyKind { Local, Cloud, Mixed, Unknown }
+
+public enum AdapterStability { Stable, Beta }
+
+public sealed record AgentDetection
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public AgentStatus Status { get; init; }
+    public string? Path { get; init; }
+    public string Version { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public DateTimeOffset CheckedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Token and cost figures exactly as the agent reported them. Null fields mean "not reported".</summary>
+public sealed record UsageReport
+{
+    public long? ContextTokens { get; init; }
+    public long? ContextLimit { get; init; }
+    public long? RequestCount { get; init; }
+    public bool IsPartialAggregate { get; init; }
+    public IReadOnlyDictionary<string, string> RawMetadata { get; init; } = new Dictionary<string, string>();
+    public long? InputTokens { get; init; }
+    public long? OutputTokens { get; init; }
+    public long? CachedInputTokens { get; init; }
+    /// <summary>Reasoning tokens, when the agent reports them separately.</summary>
+    public long? ReasoningTokens { get; init; }
+    /// <summary>Cost exactly as the agent reported it; T-Rex never estimates it.</summary>
+    public decimal? CostUsd { get; init; }
+    public string Source { get; init; } = "";
+
+    public static UsageReport? Combine(UsageReport? a, UsageReport? b)
+    {
+        if (a is null) return b;
+        if (b is null) return a;
+        static long? Add(long? x, long? y) => x is null && y is null ? null : (x ?? 0) + (y ?? 0);
+        return new UsageReport
+        {
+            InputTokens = Add(a.InputTokens, b.InputTokens), OutputTokens = Add(a.OutputTokens, b.OutputTokens),
+            CachedInputTokens = Add(a.CachedInputTokens, b.CachedInputTokens), ReasoningTokens = Add(a.ReasoningTokens, b.ReasoningTokens),
+            CostUsd = a.CostUsd is null && b.CostUsd is null ? null : (a.CostUsd ?? 0) + (b.CostUsd ?? 0),
+            Source = a.Source == b.Source ? a.Source : "combined",
+            RequestCount = Add(a.RequestCount, b.RequestCount),
+            RawMetadata = a.RawMetadata.Concat(b.RawMetadata).GroupBy(pair => pair.Key).Take(40).ToDictionary(group => group.Key, group => group.Last().Value),
+            IsPartialAggregate = a.IsPartialAggregate || b.IsPartialAggregate || a.InputTokens is null || b.InputTokens is null || a.OutputTokens is null || b.OutputTokens is null || a.CostUsd is null != (b.CostUsd is null),
+        };
+    }
+}
+
+/// <summary>
+/// An MCP server made available to an agent for one run: either a local
+/// command (stdio) or a hosted endpoint (<see cref="Url"/>). Secret values are
+/// passed only through environment variables named here.
+/// </summary>
+public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> SecretEnvironment, string? Url = null, string? BearerEnvironmentVariable = null, string SkillId = "")
+{
+    public bool IsRemote => !string.IsNullOrEmpty(Url);
+}
+
+/// <summary>Instructions from an enabled skill, offered to the agent.</summary>
+public sealed record SkillContext(string Id, string Name, string Description, string Folder, string? InlineInstructions);
+
+public sealed record AgentInvocation
+{
+    internal bool WorkspaceMcpOnly { get; init; }
+    /// <summary>The built-in T-Rex control server is connected for this run (see TrexControlBridge).</summary>
+    public bool ControlBridgeAvailable { get; init; }
+    /// <summary>Maximum adapter invocations made by the T-Rex tool gateway. Native agents' internal model calls are not observable here.</summary>
+    public int AdapterRunLimit { get; init; } = 20;
+    public Trex.Core.Memory.MemoryTools? MemoryTools { get; init; }
+    public required string Prompt { get; init; }
+    public required string WorkingDirectory { get; init; }
+    public bool AllowWrites { get; init; }
+    public bool AllowNativeWorkspaceAutonomy { get; init; }
+    public Guid? NativeConversationId { get; init; }
+    public bool AllowCommands { get; init; } = true;
+    /// <summary>The run may use the network (the internet and servers on this computer). Only adapters with a network switch use it.</summary>
+    public bool AllowNetwork { get; init; }
+    public string? Model { get; init; }
+    public string? Effort { get; init; }
+    /// <summary>Model the agent should use for subagents it creates itself. Applied by adapters that support it.</summary>
+    public string? SubagentModel { get; init; }
+    /// <summary>False asks an agent that supports it to work without sub-agents. True leaves the agent's own behavior.</summary>
+    public bool SubagentsEnabled { get; init; } = true;
+    /// <summary>Upper limit on concurrent sub-agents for agents that document one. 0 keeps the agent's own limit.</summary>
+    public int MaxSubagents { get; init; }
+    /// <summary>Only for agents that declare support (see <see cref="ModelSettingsSupport"/>).</summary>
+    public double? Temperature { get; init; }
+    public int? ContextWindow { get; init; }
+    /// <summary>Optional OpenAI-compatible endpoint (only adapters that declare support use it).</summary>
+    public ProviderEndpoint? Provider { get; init; }
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(15);
+    public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(60);
+    public IReadOnlyList<SkillContext> Skills { get; init; } = [];
+    public IReadOnlyList<McpServerSpec> McpServers { get; init; } = [];
+    /// <summary>Use T-Rex's gateway even when this adapter has native MCP (for resource-only servers).</summary>
+    public bool ForceGateway { get; init; }
+    /// <summary>Optional exact server/tool allowlist. Null allows the approved request's tools; empty permits no calls.</summary>
+    public IReadOnlySet<string>? AllowedMcpTools { get; init; }
+    /// <summary>Fixed arguments for constrained connection probes; model-provided arguments cannot broaden them.</summary>
+    public IReadOnlyDictionary<string, string>? FixedMcpArguments { get; init; }
+    /// <summary>Files the user attached, already copied and converted by T-Rex.</summary>
+    public IReadOnlyList<Trex.Core.Attachments.Attachment> Attachments { get; init; } = [];
+    public string Label { get; init; } = "";
+    /// <summary>Explicit, user-visible progress: tool steps and short status lines. Never model reasoning.</summary>
+    public Action<AgentActivity>? OnActivity { get; init; }
+    /// <summary>Public response text received so far, excluding reasoning and tool arguments.</summary>
+    public Action<string>? OnResponseText { get; init; }
+    public Action<int>? OnProcessStarted { get; init; }
+    /// <summary>T-Rex asks for approval before a sensitive connected-tool call.</summary>
+    public Func<string, string, CancellationToken, Task<bool>>? ApproveSensitiveTool { get; init; }
+    /// <summary>Rechecks connection identity and permissions immediately before a gateway operation.</summary>
+    public Func<string, string, bool>? ValidateMcpCall { get; init; }
+}
+
+public enum ActivityKind { Status, ToolStarted, ToolFinished, Output }
+
+public enum AgentSurface { Activity, Browser, Terminal }
+
+public sealed record AgentActivity(ActivityKind Kind, string Text)
+{
+    public string Command { get; init; } = "";
+    public string? Stdout { get; init; }
+    public string? Stderr { get; init; }
+    public double? Seconds { get; init; }
+    public string State { get; init; } = "";
+    public Trex.Core.Sessions.RuntimeEventKind? EventKind { get; init; }
+    public Trex.Core.Sessions.RuntimeEventSource Source { get; init; } = Trex.Core.Sessions.RuntimeEventSource.Provider;
+    public string NativeType { get; init; } = "";
+    public string ParentId { get; init; } = "";
+    public string ChildAgent { get; init; } = "";
+    public string Path { get; init; } = "";
+    public string Detail { get; init; } = "";
+    public UsageReport? Usage { get; init; }
+    public AgentSurface Surface { get; init; } = AgentSurface.Activity;
+    public string Id { get; init; } = "";
+    public Uri? Url { get; init; }
+    public int? ExitCode { get; init; }
+    public string WorkingDirectory { get; init; } = "";
+    /// <summary>The provider explicitly rejected this identified operation before execution.</summary>
+    public bool ExecutionPrevented { get; init; }
+}
+
+public enum RunOutcome { Ok, NoResult, Failed, TimedOut, Cancelled, StartFailed, AuthRequired, Unavailable }
+
+/// <summary>One actual T-Rex adapter call. Native agents may make additional internal calls that are not exposed.</summary>
+public sealed record AdapterCallUsage(string ReportedModel, UsageReport? Usage, double? Seconds, string Outcome = "");
+
+public sealed record AgentRunResult
+{
+    public Trex.Core.Runtime.ProcessOutcome? ProcessOutcome { get; init; }
+    public string? HostTermination { get; init; }
+    public bool StreamsIncomplete { get; init; }
+    public Guid? NativeConversationId { get; init; }
+    public IReadOnlyList<AgentOutputArtifact> OutputArtifacts { get; init; } = [];
+    public string FailureStage { get; init; } = "";
+    /// <summary>Bounded, sanitized public diagnostics; never private reasoning.</summary>
+    public string Diagnostics { get; init; } = "";
+    public string ReportedModel { get; init; } = "";
+    public IReadOnlyList<AdapterCallUsage> AdapterCalls { get; init; } = [];
+    public bool SideEffectsPossible { get; init; }
+    internal bool DispatchBudgetBlocked { get; init; }
+    public ProviderFailure? Failure { get; init; }
+    public RunOutcome Outcome { get; init; }
+    public string Text { get; init; } = "";
+    public string Reason { get; init; } = "";
+    /// <summary>True when the failure happened before meaningful work, so another agent may retry.</summary>
+    public bool FallbackEligible { get; init; }
+    public UsageReport? Usage { get; init; }
+    public string CommandLine { get; init; } = "";
+    public int Pid { get; init; }
+    public int? ExitCode { get; init; }
+    public TimeSpan Duration { get; init; }
+    public bool Success => Outcome == RunOutcome.Ok && (!string.IsNullOrWhiteSpace(Text) || OutputArtifacts.Count > 0);
+}
+
+/// <summary>Binary output returned by a media-capable adapter, never inferred from vision input support.</summary>
+public sealed record AgentOutputArtifact(string Name, string MediaType, byte[] Content);
+
+/// <summary>
+/// Which model settings an agent actually accepts. The Agents page shows only
+/// these controls; a setting the agent cannot use is never offered.
+/// </summary>
+public sealed record ModelSettingsSupport
+{
+    public bool SupportsModelSelection { get; init; } = true;
+    public bool SupportsReasoningEffort => ReasoningEfforts.Count > 0;
+    /// <summary>Effort values the agent's command line accepts (from its documented flags).</summary>
+    public IReadOnlyList<string> ReasoningEfforts { get; init; } = [];
+    public bool SupportsTemperature { get; init; }
+    /// <summary>True when the agent can send images to its model (per model where the agent reports it).</summary>
+    public bool SupportsVision { get; init; }
+    /// <summary>The agent itself uses tools (reads files, runs commands).</summary>
+    public bool SupportsTools { get; init; }
+    public bool SupportsContextWindowSelection { get; init; }
+    /// <summary>The agent can be pointed at another OpenAI-compatible endpoint.</summary>
+    public bool SupportsCustomEndpoint { get; init; }
+    /// <summary>Where the facts above come from, shown under Advanced.</summary>
+    public string Source { get; init; } = "";
+}
+
+/// <summary>
+/// Connects T-Rex to one AI agent or runtime through a fixed, documented
+/// interface. Adapters never run arbitrary commands.
+/// </summary>
+public interface IAgentAdapter
+{
+    string Id { get; }
+    string Name { get; }
+    string Provider { get; }
+    string Description { get; }
+    AdapterStability Stability { get; }
+    IReadOnlySet<Capability> Capabilities { get; }
+    /// <summary>Documented mechanism this adapter uses to expose images to its model.</summary>
+    ImageTransportKind ImageTransport => ImageTransportKind.None;
+    /// <summary>True when the adapter can let the agent edit project files.</summary>
+    bool CanWriteFiles { get; }
+    /// <summary>True only when the agent has native subagents and a documented way to choose their model per run.</summary>
+    bool SupportsSubagentModel => false;
+    /// <summary>Sub-agent switches T-Rex can pass to this agent (disable, limit, model). None unless the CLI documents them.</summary>
+    SubagentSupport Subagents => SubagentSupport.NotControllable;
+    /// <summary>Read-only execution is enforced by the adapter's process/API boundary, not a prompt alone.</summary>
+    bool CanEnforceReadOnly => false;
+    /// <summary>Operating systems where the agent itself exists.</summary>
+    IReadOnlySet<OsKind> SupportedPlatforms { get; }
+    /// <summary>How many runs of this agent may execute at the same time.</summary>
+    int MaxConcurrentRuns { get; }
+    /// <summary>Model settings this agent accepts.</summary>
+    ModelSettingsSupport ModelSettings { get; }
+    PrivacyKind PrivacyFor(string? model);
+    /// <summary>Where the data goes, in plain words (e.g. "OpenAI cloud").</summary>
+    string DataDestination(string? model);
+
+    AgentDetection Detect(IPlatformService platform);
+    Task<AgentDetection> CheckHealthAsync(AgentDetection detection, CancellationToken cancellationToken);
+    /// <summary>Official install and sign-in strategy for this agent.</summary>
+    AgentSetupInfo Setup { get; }
+    /// <summary>False when the sign-in check could start a sign-in itself; T-Rex then runs it only when the user asks.</summary>
+    bool PassiveAuthCheck { get; }
+    /// <summary>Checks sign-in without using model quota (status command or local markers only).</summary>
+    Task<AuthCheck> CheckAuthAsync(AgentDetection detection, CancellationToken cancellationToken);
+    /// <summary>Models the agent itself reports; <see cref="ModelDiscoveryStatus.Unavailable"/> when it has no reliable list.</summary>
+    Task<ModelDiscovery> GetModelsAsync(AgentDetection detection, CancellationToken cancellationToken);
+    Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken);
+}

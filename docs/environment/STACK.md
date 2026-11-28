@@ -1,5 +1,7 @@
 # Proposed Stack
 
+Product update (2026-10-20): [T-Rex Memory](../MEMORY.md) adds an opt-in internal SQLite/FTS5 subsystem through Microsoft.Data.Sqlite. It requires no external service, embeddings or model API. Earlier "none retained" memory entries below describe the historical host setup; the T-Rex product now has this explicit isolated subsystem. No rejected memory server or host tool was reinstalled.
+
 Status: final-build baseline after Phase 5
 
 ## Design rule

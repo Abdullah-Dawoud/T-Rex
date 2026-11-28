@@ -1,0 +1,364 @@
+using Trex.Core.Agents;
+using Trex.Core.Sessions;
+using Trex.Core.Orchestration;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Trex.Core.Settings;
+
+namespace Trex.Desktop.Pages;
+
+public sealed partial class HomePage
+{
+    /// <summary>Gold used for the Leader star; amber outline for the Backup Leader. Readable on light and dark surfaces.</summary>
+    internal static readonly IBrush LeaderGold = new SolidColorBrush(Color.Parse("#F5B301"));
+    internal static readonly IBrush BackupAmber = new SolidColorBrush(Color.Parse("#D99A2B"));
+
+    private readonly Button _refreshModels = new();
+    private bool _refreshingModels;
+
+    private Control AgentsHeader()
+    {
+        _refreshModels.Classes.Add("inline");
+        _refreshModels.Content = Kit.Icon(Icons.Refresh, 14);
+        ToolTip.SetTip(_refreshModels, "Refresh models");
+        AutomationProperties.SetName(_refreshModels, "Refresh models");
+        _refreshModels.Click += (_, _) => _ = RefreshAllModelsAsync();
+        var title = Kit.Text("Agents", "caption", "Text2Brush");
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var row = Kit.Row(4, title, _refreshModels);
+        row.Margin = new Thickness(Kit.Space5, 2, 0, 0);
+        return row;
+    }
+
+    /// <summary>Refreshes model discovery for every agent on the team, then redraws the cards.</summary>
+    internal async Task RefreshAllModelsAsync()
+    {
+        if (_refreshingModels) return;
+        _refreshingModels = true;
+        _refreshModels.IsEnabled = false;
+        ToolTip.SetTip(_refreshModels, "Refreshing models...");
+        try
+        {
+            var ids = Workspace.Members().Select(member => member.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var results = await Task.WhenAll(ids.Select(id => Workspace.RefreshModelsAsync(id)));
+            var failed = ids.Zip(results).Where(pair => pair.Second is null or { Status: not (ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty) }).ToArray();
+            if (failed.Length > 0)
+                Window.Toast("Some model lists did not refresh", string.Join("\n", failed.Select(pair =>
+                    $"{Workspace.Core.Registry.Get(pair.First)?.Name ?? pair.First}: {pair.Second?.Message ?? "no answer"}")), ToastKind.Info);
+        }
+        finally
+        {
+            _refreshingModels = false;
+            _refreshModels.IsEnabled = true;
+            ToolTip.SetTip(_refreshModels, "Refresh models");
+            _rosterSignature = "";
+            RefreshAgentRoster();
+        }
+    }
+
+    /// <summary>Complete model label (family and version) for an agent card. The provider model ID stays unchanged.</summary>
+    internal string CardModelLabel(TeamMember member)
+    {
+        var catalog = Workspace.Core.Models.Cached(member.Id, member.Provider?.Id ?? "")?.Models ?? Workspace.Core.Models.Cached(member.Id)?.Models ?? [];
+        var model = member.Model is { Length: > 0 } id ? catalog.FirstOrDefault(item => item.Id == id) : null;
+        var label = model is not null ? ModelLabels.Complete(model) : member.Model is { Length: > 0 } raw ? ModelLabels.FromId(raw) ?? raw : "Auto model";
+        var effort = member.Effort ?? model?.DefaultEffort;
+        if (effort is { Length: > 0 }) label += " · " + ModelPicker.EffortText(effort);
+        return label;
+    }
+
+    private bool _rosterPending;
+
+    /// <summary>Coalesces bursts of agent, scan, settings and session events into one roster update per frame or so.</summary>
+    private void RefreshAgentRosterSoon()
+    {
+        if (_rosterPending) return;
+        _rosterPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _rosterPending = false; RefreshAgentRoster(); }, TimeSpan.FromMilliseconds(120));
+    }
+
+    private void RefreshAgentRoster()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.roster");
+        PerfDiagnostics.Mark("home.roster");
+        var members = Workspace.Members().DistinctBy(member => member.Id).ToArray();
+        var canWork = Workspace.IsRunning && Workspace.Session?.Status == SessionStatus.Running
+            && Workspace.PendingApprovals.Count == 0 && Workspace.Question is null;
+        var states = members.Select(member =>
+        {
+            var live = Workspace.AgentStates.GetValueOrDefault(member.Id);
+            var active = canWork && live?.State is AgentWorkState.Planning or AgentWorkState.Working or AgentWorkState.Answering or AgentWorkState.Reviewing;
+            var look = AgentStatusDot.Map(Workspace.Readiness(member.Id), live?.State, active,
+                Workspace.PendingApprovals.Any(approval => approval.Request.Agents.Contains(member.Name)),
+                Workspace.ModelRouteProblemCached(member, Workspace.Project?.Path, RefreshAgentRosterSoon), Workspace.ExecutionEvidence(member), live?.Text ?? "");
+            var usage = SummaryFor(member.Id);
+            return (Member: member, Look: look, Label: CardModelLabel(member), Usage: usage,
+                SignIn: Workspace.Readiness(member.Id) == AgentReadiness.InstalledAuthRequired);
+        }).ToArray();
+        var settings = Workspace.Settings;
+        var signature = string.Join("\n", states.Select(item => $"{item.Member.Id}|{item.Label}|{item.Look}|{item.SignIn}|{item.Usage.Evidence}|{item.Usage.UsedFraction}|{item.Usage.WeeklyTokens}"))
+            + $"|{settings.Leader}|{settings.BackupAgent}|{settings.BackupEnabled}|{settings.BackupWorker}|{settings.BackupWorkerEnabled}"
+            + "|chat:" + (Workspace.ChatAgents is null ? "*" : string.Join(",", Workspace.ChatAgents.Order())) + "|run:" + Workspace.IsRunning;
+        if (signature == _rosterSignature && _agentRoster.Children.Count > 0) return;
+        _rosterSignature = signature;
+        _agentRoster.Children.Clear();
+        foreach (var (member, look, label, usage, signIn) in states)
+            _agentRoster.Children.Add(AgentCard(member, look, label, usage, signIn));
+        if (states.Length == 0)
+            _agentRoster.Children.Add(Kit.Button("Connect an agent", () => Window.Navigate("agents"), "subtle", Icons.Agent));
+        foreach (var member in members)
+            if (Workspace.Core.Registry.Get(member.Id) is IAccountUsageSource) MaybeRefreshUsage(member.Id);
+    }
+
+    internal Control AgentCard(TeamMember member, AgentStatusDot.Look look, string label, AgentUsageSummary usage, bool signIn)
+    {
+        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
+        dot.Res(Shape.FillProperty, look.BrushKey);
+        // The dot is tiny; a transparent host gives the tooltip a usable hover target.
+        var dotHost = new Border { Child = dot, Padding = new Thickness(4), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Name = "StatusDot" };
+        ToolTip.SetTip(dotHost, look.Tooltip);
+        AutomationProperties.SetName(dotHost, member.Adapter.Name + " status: " + look.Tooltip);
+        AutomationProperties.SetHelpText(dotHost, look.State.ToString());
+
+        var name = Kit.Text(member.Adapter.Name, "small");
+        name.FontWeight = FontWeight.SemiBold;
+        name.VerticalAlignment = VerticalAlignment.Center;
+
+        var model = new Button { Content = Kit.Row(4, Kit.Text(label, "caption", "Text2Brush").Trimmed(200), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush")), MaxWidth = 230 };
+        model.Classes.Add("inline");
+        model.Click += (_, _) => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project);
+        ToolTip.SetTip(model, $"Model: {label}\nID: {member.Model ?? "Auto (agent default)"}\nClick to choose model and effort.");
+        AutomationProperties.SetName(model, "Choose model for " + member.Adapter.Name);
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*,Auto") };
+        void Put(Control control, int column) { Grid.SetColumn(control, column); header.Children.Add(control); }
+        Put(dotHost, 0);
+        Put(name, 1);
+        Put(RoleButton(member), 2);
+        Put(ChatUseToggle(member), 3);
+        Put(UsageRing(member, usage, 24), 4);
+
+        var content = Kit.Column(2, header, Kit.Row(2, model, TuneButton(member)));
+        if (signIn && member.Adapter.Setup.CanSignIn && !Workspace.IsRunning)
+            content.Children.Add(Kit.Button("Sign in", () => _ = Workspace.StartSignInAsync(member.Id), "link", Icons.Shield));
+        var card = new Border { Child = content, Padding = new Thickness(10, 6, 8, 6), Margin = new Thickness(0, 0, 8, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), MinWidth = 200 };
+        card.Classes.Add("agent-card");
+        card.Res(Border.BackgroundProperty, "SurfaceBrush");
+        var role = OrchestrationRoles.RoleOf(Workspace.Settings, member.Id);
+        if (role == AgentRole.Leader) card.BorderBrush = LeaderGold;
+        else card.Res(Border.BorderBrushProperty, "BorderBrush");
+        AutomationProperties.SetName(card, $"{member.Adapter.Name} agent card");
+        return card;
+    }
+
+    /// <summary>"In this chat": turns the agent on or off for the chat on screen only. Another chat keeps its own choice.</summary>
+    private Control ChatUseToggle(TeamMember member)
+    {
+        var use = new CheckBox { IsChecked = Workspace.UsesAgentInChat(member.Id), Content = Kit.Text("In this chat", "caption", "Text2Brush"), HorizontalAlignment = HorizontalAlignment.Right,
+            IsEnabled = !Workspace.IsRunning, MinHeight = 24, Margin = new Thickness(6, 0, 4, 0) };
+        ToolTip.SetTip(use, "Use this agent in this chat. The choice belongs to this chat only; other chats keep their own agents.");
+        AutomationProperties.SetName(use, "Use " + member.Adapter.Name + " in this chat");
+        use.IsCheckedChanged += (_, _) =>
+        {
+            if ((use.IsChecked == true) == Workspace.UsesAgentInChat(member.Id)) return;
+            Workspace.SetChatAgent(member.Id, use.IsChecked == true, Workspace.Members().Select(item => item.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+            if (use.IsChecked != Workspace.UsesAgentInChat(member.Id)) use.IsChecked = Workspace.UsesAgentInChat(member.Id); // a refused change (last agent) snaps back
+        };
+        return use;
+    }
+
+    /// <summary>Display names used everywhere for the four roles.</summary>
+    internal static string RoleLabel(AgentRole role) => role switch
+    {
+        AgentRole.Leader => "Primary Leader",
+        AgentRole.BackupLeader => "Backup Leader",
+        AgentRole.BackupWorker => "Backup Worker",
+        _ => "Normal Worker",
+    };
+
+    private Control RoleIcon(AgentRole role, bool enabled = true) => role switch
+    {
+        AgentRole.Leader => RoleGlyph(Icons.Star, LeaderGold, filled: true),
+        AgentRole.BackupLeader => RoleGlyph(Icons.Shield, enabled ? BackupAmber : Brushes.Gray, filled: false, text: "L"),
+        AgentRole.BackupWorker => RoleGlyph(Icons.Shield, enabled ? BackupAmber : Brushes.Gray, filled: false, text: "W"),
+        _ => Kit.Icon(Icons.Star, 14, "Text3Brush"),
+    };
+
+    /// <summary>
+    /// One role control per card: gold star for the Primary Leader, amber shield "L" for the Backup Leader,
+    /// amber shield "W" for the Backup Worker, hollow star for a Normal Worker. It opens an explicit choice,
+    /// so choosing one role never sets another by accident.
+    /// </summary>
+    internal Button RoleButton(TeamMember member)
+    {
+        var settings = Workspace.Settings;
+        var role = OrchestrationRoles.RoleOf(settings, member.Id);
+        var button = new Button { Name = "RoleButton" };
+        button.Classes.Add("inline");
+        var enabled = role switch { AgentRole.BackupLeader => settings.BackupEnabled, AgentRole.BackupWorker => settings.BackupWorkerEnabled, _ => true };
+        button.Content = RoleIcon(role, enabled);
+        var name = member.Adapter.Name;
+        var tip = role switch
+        {
+            AgentRole.Leader => $"{name} is the Primary Leader. It plans, assigns and reviews the work.",
+            AgentRole.BackupLeader => enabled
+                ? $"{name} is the Backup Leader. It works as a normal worker and becomes Leader only if the Primary Leader fails."
+                : $"{name} is set as Backup Leader, but promotion is turned off in AI Team settings. It works as a normal worker.",
+            AgentRole.BackupWorker => enabled
+                ? $"{name} is the Backup Worker. It waits in reserve and replaces a failed worker on a compatible task. It never becomes Leader."
+                : $"{name} is set as Backup Worker, but replacement is turned off in AI Team settings. It works as a normal worker.",
+            _ => $"{name} is a Normal Worker. Click to choose its role.",
+        };
+        ToolTip.SetTip(button, tip);
+        AutomationProperties.SetName(button, "Role for " + name + ": " + RoleLabel(role));
+        AutomationProperties.SetHelpText(button, role.ToString());
+
+        void Apply(AgentRole next)
+        {
+            if (next == AgentRole.Leader) OrchestrationRoles.SetLeader(settings, member.Id);
+            else if (next == AgentRole.Member) OrchestrationRoles.SetRole(settings, member.Id, AgentRole.Member);
+            else if (!OrchestrationRoles.SetRole(settings, member.Id, next) || OrchestrationRoles.RoleOf(settings, member.Id) != next)
+            { Window.Toast("Role not changed", "The Primary Leader cannot also hold a backup role.", ToastKind.Info); return; }
+            Workspace.SaveSettings();
+            _rosterSignature = "";
+            Avalonia.Threading.Dispatcher.UIThread.Post(RefreshAgentRoster);
+        }
+
+        Control Choice(AgentRole value, string detail)
+        {
+            var radio = new RadioButton { GroupName = "role-" + member.Id, IsChecked = role == value,
+                Content = Kit.Column(0, Kit.Row(6, RoleIcon(value), Kit.Text(RoleLabel(value), "small")), Kit.Text(detail, "caption", "Text2Brush")) };
+            radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true && role != value) { button.Flyout?.Hide(); Apply(value); } };
+            AutomationProperties.SetName(radio, RoleLabel(value));
+            return radio;
+        }
+        string Holder(string id) => id.Length == 0 || id.Equals(member.Id, StringComparison.OrdinalIgnoreCase) ? ""
+            : $" Replaces {Workspace.Core.Registry.Get(id)?.Name ?? id} in this role.";
+        var leaderId = settings.Leader.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "" : settings.Leader;
+        var panel = Kit.Column(8,
+            Kit.Text(name + " role", "body"),
+            Choice(AgentRole.Leader, "Plans, assigns and reviews. One per team." + Holder(leaderId)),
+            Choice(AgentRole.BackupLeader, "Works as a normal worker. Promoted to Leader only if the Primary Leader fails, then continues from the saved progress." + Holder(settings.BackupAgent)),
+            Choice(AgentRole.BackupWorker, "Waits in reserve. Replaces a failed worker on a compatible task, in priority order (first added is tried first). Several agents can be Backup Workers. Never becomes Leader."),
+            Choice(AgentRole.Member, "Receives tasks by work share, confidence and ability. Work shares never activate a backup role."));
+        if (!settings.BackupEnabled || !settings.BackupWorkerEnabled)
+            panel.Children.Add(Kit.Text((!settings.BackupEnabled ? "Backup Leader promotion is off. " : "") + (!settings.BackupWorkerEnabled ? "Backup Worker replacement is off. " : "")
+                + "Change this in AI Team > Advanced.", "caption", "WarningBrush"));
+        panel.Width = 300;
+        button.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        return button;
+    }
+
+    private static Control RoleGlyph(string icon, IBrush brush, bool filled, string? text = null)
+    {
+        var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = brush, StrokeThickness = 1.7, Fill = filled ? brush : Brushes.Transparent, StrokeJoin = PenLineJoin.Round };
+        var grid = new Grid { Width = 15, Height = 15 };
+        grid.Children.Add(new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { path } }, Width = 15, Height = 15 });
+        if (text is not null)
+        {
+            var letter = new TextBlock { Text = text, FontSize = 7.5, FontWeight = FontWeight.Bold, Foreground = brush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 1) };
+            grid.Children.Add(letter);
+        }
+        return grid;
+    }
+
+    /// <summary>
+    /// Sub-agent controls for one agent. Sub-agents are the agent's own feature, so the section states what this agent
+    /// supports, shows only controls that map to a documented switch, and reports the count seen in this conversation.
+    /// </summary>
+    private Control SubagentSection(TeamMember member, AgentOptions options)
+    {
+        var support = member.Adapter.Subagents;
+        var column = Kit.Column(6, Kit.Text("Sub-agents", "small"));
+        column.Children.Add(Kit.Badge(!support.Native ? "Not supported by T-Rex" : !options.SubagentsEnabled && support.CanDisable ? "Off for this agent"
+            : support.CanDisable || support.CanLimit || support.CanChooseModel ? "Controlled by the agent, with T-Rex limits" : "Controlled by the agent",
+            !support.Native ? Tone.Neutral : !options.SubagentsEnabled && support.CanDisable ? Tone.Warning : Tone.Info));
+        column.Children.Add(Kit.Text(support.Control, "caption", "Text2Brush"));
+        if (support.CanDisable)
+        {
+            var toggle = Kit.Toggle("Allow sub-agents", options.SubagentsEnabled, on => { options.SubagentsEnabled = on; Workspace.SaveSettings(); RefreshAgentRosterSoon(); },
+                "Off asks this agent to work alone. Nothing is spawned by T-Rex.");
+            AutomationProperties.SetName(toggle, "Allow sub-agents for " + member.Adapter.Name);
+            column.Children.Add(toggle);
+        }
+        if (support.CanLimit)
+        {
+            var max = new NumericUpDown { Minimum = 0, Maximum = 32, Increment = 1, Value = options.MaxSubagents, Width = 120, FormatString = "0", Name = "MaxSubagents" };
+            max.ValueChanged += (_, e) => { options.MaxSubagents = (int)(e.NewValue ?? 0); Workspace.SaveSettings(); };
+            max.IsEnabled = options.SubagentsEnabled;
+            AutomationProperties.SetName(max, "Maximum sub-agents for " + member.Adapter.Name);
+            column.Children.Add(Kit.Column(2, Kit.Text("Maximum at once (0 = the agent decides)", "small"), max));
+        }
+        if (support.CanChooseModel)
+        {
+            var models = Workspace.Core.Models.Cached(member.Id)?.Models ?? [];
+            var choices = new List<(string, string)> { ("", "Agent default") };
+            choices.AddRange(models.Select(model => (model.Id, ModelLabels.Complete(model))));
+            if (options.SubagentModel.Length > 0 && choices.All(choice => choice.Item1 != options.SubagentModel)) choices.Add((options.SubagentModel, options.SubagentModel));
+            column.Children.Add(Kit.Column(2, Kit.Text("Sub-agent model", "small"),
+                Kit.Combo(choices, options.SubagentModel, value => { options.SubagentModel = value; Workspace.SaveSettings(); }, 240)));
+        }
+        if (support.Native)
+        {
+            var (started, finished) = ObservedSubagents(member.Id);
+            column.Children.Add(Kit.Text(started == 0 ? "None reported in this conversation yet."
+                : $"Reported in this conversation: {started} started, {Math.Max(0, started - finished)} running now. Counted from the agent's own events.", "caption", "Text2Brush"));
+        }
+        return column;
+    }
+
+    /// <summary>Sub-agent events the agent itself reported in the open conversation. Never inferred or estimated.</summary>
+    private (int Started, int Finished) ObservedSubagents(string agentId)
+    {
+        if (Workspace.Session is not { } session) return (0, 0);
+        var events = RuntimeEvents.Snapshot(session).Where(item => item.Agent.Equals(agentId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return (events.Count(item => item.Kind == RuntimeEventKind.SubAgentStarted), events.Count(item => item.Kind == RuntimeEventKind.SubAgentCompleted));
+    }
+
+    /// <summary>Work share, confidence and sub-agent controls in a flyout behind one small icon.</summary>
+    private Control TuneButton(TeamMember member)
+    {
+        var id = member.Id;
+        var settings = Workspace.Settings;
+        var options = settings.AgentOptions.TryGetValue(id, out var existing) ? existing : settings.AgentOptions[id] = new AgentOptions();
+        var isBackup = OrchestrationRoles.IsBackupWorker(settings, id);
+        Control Slide(string label, string tip, int minimum, int value, Action<int> changed)
+        {
+            var text = Kit.Text($"{label}: {value}%", "small");
+            var slider = new Slider { Minimum = minimum, Maximum = 100, Value = value, TickFrequency = 5, IsSnapToTickEnabled = true, Width = 240 };
+            slider.ValueChanged += (_, e) => { var next = (int)Math.Round(e.NewValue); text.Text = $"{label}: {next}%"; changed(next); };
+            ToolTip.SetTip(slider, tip);
+            AutomationProperties.SetName(slider, label + " for " + member.Adapter.Name);
+            return Kit.Column(2, text, slider);
+        }
+        var panel = Kit.Column(10, Kit.Text(member.Adapter.Name + " work settings", "body"));
+        panel.Children.Add(Slide("Work share", "Target share of execution tasks when routing is Custom. A share never activates a backup role.", 0,
+            settings.CustomShares.GetValueOrDefault(id), value =>
+            {
+                settings.CustomShares[id] = value;
+                settings.Routing = RoutingPreset.Custom;
+                Workspace.SaveSettings();
+            }));
+        if (isBackup)
+            panel.Children.Add(Kit.Text("This agent is the Backup Worker. Its share never gives it tasks; it only replaces failed workers.", "caption", "WarningBrush"));
+        panel.Children.Add(Slide("Confidence", "Higher confidence gets harder and more critical tasks; lower gets routine ones.", 1, options.Confidence, value =>
+        {
+            options.Confidence = value;
+            Workspace.SaveSettings();
+        }));
+        panel.Children.Add(SubagentSection(member, options));
+        panel.Width = 280;
+        var tune = new Button { Content = Kit.Icon(Icons.Settings, 13, "Text3Brush"), Name = "TuneButton" };
+        tune.Classes.Add("inline");
+        ToolTip.SetTip(tune, $"Share {settings.CustomShares.GetValueOrDefault(id)}% · confidence {options.Confidence}%");
+        AutomationProperties.SetName(tune, "Work settings for " + member.Adapter.Name);
+        tune.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        return tune;
+    }
+}

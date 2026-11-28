@@ -1,5 +1,7 @@
 # Persistent Memory Comparison
 
+Product update (2026-10-20): T-Rex implements its own opt-in, project-scoped local subsystem with explicit temporal/provenance contracts. See [T-Rex Memory](../MEMORY.md). The comparison below remains the historical external-service evaluation; no rejected candidate was reintroduced.
+
 Date: 2026-09-19
 
 ## Decision

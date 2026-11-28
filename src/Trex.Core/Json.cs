@@ -1,0 +1,69 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Trex.Core;
+
+/// <summary>JSON settings for every file T-Rex stores (snake_case, enums as strings).</summary>
+public static class Json
+{
+    private static readonly object[] WriteLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
+    public static readonly JsonSerializerOptions Options = Create(indented: true);
+    public static readonly JsonSerializerOptions Compact = Create(indented: false);
+
+    private static JsonSerializerOptions Create(bool indented) => new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DictionaryKeyPolicy = null,
+        WriteIndented = indented,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        // Reading untrusted files: bound nesting.
+        MaxDepth = 64,
+    };
+
+    /// <summary>Writes JSON atomically (temp file then replace), so a crash never leaves a half-written file.</summary>
+    public static void WriteFile<T>(string path, T value)
+    {
+        path = Path.GetFullPath(path);
+        lock (WriteLocks[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % WriteLocks.Length])
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, value, Options);
+                    stream.Flush(flushToDisk: true);
+                }
+                ReplaceWithRetry(temp, path);
+            }
+            finally
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Windows can deny a replace for a moment while a scanner, indexer or reader holds the destination open.
+    /// A short bounded retry keeps one such blip from failing a save; a lasting denial still throws.
+    /// </summary>
+    private static void ReplaceWithRetry(string temp, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { File.Move(temp, path, overwrite: true); return; }
+            catch (Exception ex) when (attempt < 6 && ex is IOException or UnauthorizedAccessException)
+            { Thread.Sleep(20 * attempt); }
+        }
+    }
+
+    public static T? ReadFile<T>(string path) where T : class =>
+        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
+}

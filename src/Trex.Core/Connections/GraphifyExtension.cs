@@ -1,0 +1,154 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Trex.Core.Agents;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+using Trex.Core.Settings;
+
+namespace Trex.Core.Connections;
+
+public enum GraphifyIndexState { Missing, Invalid, Ready, TooLarge }
+
+public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService platform, ProcessRunner runner)
+{
+    public const string Id = "graphify-local";
+    public const string Version = "0.9.106";
+    private readonly SemaphoreSlim _operation = new(1);
+    private readonly object _graphGate = new();
+    private (string Path, DateTime Stamp, long Bytes, GraphifyGraph Graph)? _cachedGraph;
+    public ManagedInstall? Installed => packages.Installed(Id);
+    public bool HasInstallRecord => packages.HasInstallRecord(Id);
+    public bool HasUv => platform.FindExecutable("uv") is not null;
+
+    public async Task InstallAsync(CancellationToken token)
+    {
+        await _operation.WaitAsync(token).ConfigureAwait(false);
+        try { await packages.InstallAsync(Id, new("pypi", "graphifyy", Version, "graphify", []), null, token, "Graphify").ConfigureAwait(false); }
+        finally { _operation.Release(); }
+    }
+
+    public async Task UninstallAsync(CancellationToken token)
+    {
+        await _operation.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (!packages.Remove(Id)) throw new IOException("Graphify could not be removed. Close active Graphify sessions and retry.");
+        }
+        finally { _operation.Release(); }
+    }
+
+    public string GraphFile(string project)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(project));
+        if (OperatingSystem.IsWindows()) path = path.ToUpperInvariant();
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
+        return Path.Combine(platform.Paths.DataRoot, "code-graphs", key, "graph.json");
+    }
+
+    public async Task IndexAsync(string project, CancellationToken token)
+    {
+        var root = new DirectoryInfo(Path.GetFullPath(project));
+        if (!root.Exists) throw new DirectoryNotFoundException("The project folder is unavailable.");
+        for (var directory = root; directory is not null; directory = directory.Parent)
+            if (directory.LinkTarget is not null || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Graphify requires the actual project folder. Linked paths are not indexed.");
+        await _operation.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var install = Installed ?? throw new InvalidOperationException("Install Graphify from Tools first.");
+            var graph = GraphFile(project);
+            var rebuild = IndexState(project) == GraphifyIndexState.Invalid;
+            if (rebuild)
+            {
+                Memory.MemorySelectedFiles.DemandRegular(graph);
+                File.Move(graph, graph + ".invalid-" + Guid.NewGuid().ToString("N"));
+            }
+            await RunCoreAsync(install, project, rebuild ? ["update", root.FullName, "--no-cluster", "--force"]
+                : ["update", root.FullName, "--no-cluster"], token).ConfigureAwait(false);
+            if (IndexState(project) is not (GraphifyIndexState.Ready or GraphifyIndexState.TooLarge))
+                throw new IOException("Graphify did not produce a readable code index. Check that the project has supported source files.");
+        }
+        finally { _operation.Release(); }
+    }
+
+    public GraphifyIndexState IndexState(string project)
+    {
+        var file = new FileInfo(GraphFile(project));
+        if (!file.Exists) return GraphifyIndexState.Missing;
+        try
+        {
+            Memory.MemorySelectedFiles.DemandRegular(file.FullName);
+            if (file.Length > GraphifyGraph.MaxPreviewBytes) return GraphifyIndexState.TooLarge;
+            OpenGraph(project);
+            return GraphifyIndexState.Ready;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return GraphifyIndexState.Invalid;
+        }
+    }
+
+    public GraphifyGraph OpenGraph(string project)
+    {
+        var file = new FileInfo(GraphFile(project));
+        lock (_graphGate)
+        {
+            if (_cachedGraph is { } cached && cached.Path == file.FullName && cached.Stamp == file.LastWriteTimeUtc && cached.Bytes == file.Length)
+                return cached.Graph;
+            var graph = GraphifyGraph.Read(file.FullName);
+            _cachedGraph = (file.FullName, file.LastWriteTimeUtc, file.Length, graph);
+            return graph;
+        }
+    }
+
+    public IReadOnlyList<GraphifySymbol> FindCode(string project, string query, int limit = 6)
+    {
+        if (Installed is null || !File.Exists(GraphFile(project)) || string.IsNullOrWhiteSpace(query)) return [];
+        var stamp = File.GetLastWriteTimeUtc(GraphFile(project));
+        return OpenGraph(project).CurrentSourceLeads(Path.GetFullPath(project), query, stamp, limit);
+    }
+
+    public Task<string> QueryAsync(string project, string query, CancellationToken token) =>
+        RunAsync(project, ["query", query, "--graph", GraphFile(project), "--budget", "1600"], token);
+
+    public McpServerSpec? ServerFor(ProjectProfile project)
+    {
+        if (!project.GraphifyEnabled || !project.GraphifyAgentAccess || Installed is not { } install) return null;
+        var graph = GraphFile(project.Path);
+        var command = Path.Combine(Path.GetDirectoryName(install.Command)!,
+            OperatingSystem.IsWindows() ? "graphify-mcp.exe" : "graphify-mcp");
+        return File.Exists(command) && IndexState(project.Path) == GraphifyIndexState.Ready ? new("Graphify", command, ["--graph", graph],
+            new Dictionary<string, string>(), SkillId: Id) : null;
+    }
+
+    private async Task<string> RunAsync(string project, IReadOnlyList<string> args, CancellationToken token)
+    {
+        await _operation.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var install = Installed ?? throw new InvalidOperationException("Install Graphify from Tools first.");
+            return await RunCoreAsync(install, project, args, token).ConfigureAwait(false);
+        }
+        finally { _operation.Release(); }
+    }
+
+    private async Task<string> RunCoreAsync(ManagedInstall install, string project, IReadOnlyList<string> args, CancellationToken token)
+    {
+        var output = Path.GetDirectoryName(GraphFile(project))!;
+        Directory.CreateDirectory(output);
+        Memory.MemorySelectedFiles.DemandRegular(output);
+        var environment = packages.IsolatedToolEnvironment(Id);
+        environment["GRAPHIFY_OUT"] = output;
+        var result = await runner.RunAsync(new()
+        {
+            FileName = install.Command, Arguments = args, WorkingDirectory = output,
+            Environment = environment,
+            Timeout = TimeSpan.FromMinutes(8), MaxCaptureChars = 64 * 1024, HideCommandArguments = true, Label = "Graphify",
+        }, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (result.Outcome != ProcessOutcome.Ok)
+            throw new IOException($"Graphify {result.Outcome}: {Redactor.Redact(result.Stderr.Length > 0 ? result.Stderr : result.ErrorMessage)}");
+        return result.Stdout;
+    }
+}

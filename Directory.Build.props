@@ -1,13 +1,20 @@
 <Project>
-  <!-- Shared settings for every AGEX project. The product version lives in VERSION. -->
+  <!-- Shared settings for every T-Rex project. The product version lives in VERSION. -->
   <PropertyGroup>
-    <AgexVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</AgexVersion>
-    <Version>$(AgexVersion)</Version>
-    <InformationalVersion>$(AgexVersion)</InformationalVersion>
+    <!-- Optional local review output; retain existing obj/assets and normal build paths. -->
+    <BaseOutputPath Condition="'$(TirexReviewArtifacts)' != ''">$(TirexReviewArtifacts)/$(MSBuildProjectName)/</BaseOutputPath>
+    <!-- Avalonia compilation caches must never be shared by isolated review outputs.
+         Reuse only existing NuGet restore metadata; generated resources stay per build. -->
+    <MSBuildProjectExtensionsPath Condition="'$(TirexReviewArtifacts)' != ''">$(MSBuildProjectDirectory)/obj/</MSBuildProjectExtensionsPath>
+    <BaseIntermediateOutputPath Condition="'$(TirexReviewArtifacts)' != ''">$(TirexReviewArtifacts)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+    <TrexVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</TrexVersion>
+    <Version>$(TrexVersion)</Version>
+    <InformationalVersion>$(TrexVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Product>AGEX AI CONTROL CENTER</Product>
-    <Company>AGEX contributors</Company>
-    <Copyright>Copyright (c) AGEX contributors</Copyright>
+    <Product>T-Rex</Product>
+    <Company>T-Rex contributors</Company>
+    <Copyright>Copyright (c) T-Rex contributors</Copyright>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

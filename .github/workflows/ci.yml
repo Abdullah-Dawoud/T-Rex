@@ -1,6 +1,6 @@
 name: CI
 
-# Builds AGEX and runs the tests on Windows, macOS and Linux for every push and
+# Builds T-Rex and runs the tests on Windows, macOS and Linux for every push and
 # pull request. The tests use fake agents; no real agent or account is needed.
 on:
   push:
@@ -20,22 +20,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-2025, macos-15, macos-15-intel, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore and audit transitive dependencies
+        shell: pwsh
+        run: dotnet restore Trex.slnx -p:NuGetAuditMode=all '-warnaserror:NU1903,NU1904'
       - name: Build
-        run: dotnet build Agex.slnx -c Release
+        run: dotnet build Trex.slnx -c Release --no-restore
       - name: Test
-        run: dotnet test tests/Agex.Tests -c Release --no-build
+        run: dotnet test tests/Trex.Tests -c Release --no-build
+      - name: Desktop regression tests
+        run: dotnet test tests/Trex.Desktop.Tests -c Release --no-build
       - name: Installer syntax
         if: runner.os != 'Windows'
-        run: sh -n install/agex-install.sh && sh -n tools/sign-macos.sh
+        run: sh -n install/trex-install.sh && sh -n tools/sign-macos.sh
 
-  # The Autodesk AI Bridge: its tests, then the prebuilt package AGEX installs
+  # The Autodesk AI Bridge: its tests, then the prebuilt package T-Rex installs
   # (the Revit and AutoCAD plug-ins compile against Autodesk's reference packages).
   bridge:
     runs-on: windows-latest
@@ -50,30 +55,36 @@ jobs:
 
   # Runs the README one-command install against the newest published GitHub
   # release on each OS and processor, in a throw-away home folder. Checks
-  # release discovery, package selection, checksum and that 'agex' starts.
+  # release discovery, package selection, checksum and that 'trex' starts.
   install:
     if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - name: One-command install (macOS, Linux)
         if: runner.os != 'Windows'
         run: |
-          export HOME="$RUNNER_TEMP/home" AGEX_HOME="$RUNNER_TEMP/agex-home"
-          mkdir -p "$HOME"
-          curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/agex-install.sh | sh -s -- --no-launch
-          "$HOME/.local/bin/agex" version
+          export TREX_HOME="$RUNNER_TEMP/trex-home"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            target="$RUNNER_TEMP/T-Rex.app"
+            command_path="$target/Contents/MacOS/trex"
+          else
+            target="$RUNNER_TEMP/T-Rex"
+            command_path="$target/trex"
+          fi
+          sh install/trex-install.sh --install-dir "$target" --no-launch
+          "$command_path" version
       - name: One-command install (Windows)
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          $env:AGEX_HOME = "$env:RUNNER_TEMP\agex-home"
-          irm https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/agex-install.ps1 -OutFile "$env:TEMP\agex-install.ps1"
-          powershell -ExecutionPolicy Bypass -File "$env:TEMP\agex-install.ps1" -InstallDir "$env:RUNNER_TEMP\AGEX" -NoPath -NoShortcut -NoLaunch
+          $env:TREX_HOME = "$env:RUNNER_TEMP\trex-home"
+          & ./install/trex-install.ps1 -InstallDir "$env:RUNNER_TEMP\T-Rex" -NoPath -NoShortcut -NoLaunch
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP\AGEX\agex.exe" version
+          & "$env:RUNNER_TEMP\T-Rex\trex.exe" version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -1,0 +1,415 @@
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// Home's side list, like a chat app: New chat, the project, and recent
+/// conversations (a follow-up joins its conversation). Click one to reopen it;
+/// typing then continues it.
+/// </summary>
+public sealed class ConversationList : UserControl
+{
+    private readonly MainWindow _window;
+    private readonly StackPanel _items = new() { Spacing = 2 };
+    private readonly TextBox _search = new() { PlaceholderText = "Search conversations", MinHeight = 28, Padding = new Thickness(8, 2), IsVisible = false };
+    private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
+    private const string PinKey = "pinned_sessions";
+
+    public event Action? Picked;
+
+    public ConversationList(MainWindow window)
+    {
+        _window = window;
+        AutomationProperties.SetName(this, "Conversations");
+        AutomationProperties.SetName(_search, "Search conversations");
+        _search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
+        var header = Kit.Column(6, _search);
+        var scroll = new ScrollViewer { Content = _items, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var layout = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        header.Margin = new Thickness(0, 0, 0, 4);
+        layout.Children.Add(header);
+        layout.Children.Add(scroll);
+        // Part of the always-open sidebar: no frame of its own.
+        Content = layout;
+        Workspace.SessionChanged += RefreshSoon;
+        Workspace.ProjectChanged += () => Refresh();
+        Refresh();
+    }
+
+    /// <summary>Shows the compact search box under the header, or hides it (and clears the filter).</summary>
+    public void ToggleSearch()
+    {
+        _search.IsVisible = !_search.IsVisible;
+        if (_search.IsVisible) Dispatcher.UIThread.Post(() => _search.Focus(), DispatcherPriority.Input);
+        else _search.Text = "";
+    }
+
+    internal bool SearchVisible => _search.IsVisible;
+
+    /// <summary>Starts a new conversation (the button sits beside Home in the navigation).</summary>
+    public void NewChat() { _window.Page<HomePage>("home").NewConversation(); Picked?.Invoke(); }
+
+    private Workspace Workspace => _window.Workspace;
+
+    private bool _pending;
+    private string _signature = "";
+    private int _generation;
+
+    private void RefreshSoon()
+    {
+        if (_pending) return;
+        _pending = true;
+        // Streaming raises SessionChanged constantly; one rebuild a second is plenty for a list.
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _pending = false; Refresh(); }, TimeSpan.FromMilliseconds(900));
+    }
+
+    /// <summary>
+    /// Reads the session index off the UI thread and rebuilds the rows only when something that shows in them changed
+    /// (a title, a time, the running or open chat, a pin, a folder state, the search text).
+    /// </summary>
+    public void Refresh(bool force = false) => _ = RefreshAsync(force);
+
+    private async Task RefreshAsync(bool force)
+    {
+        var generation = ++_generation;
+        var all = await Task.Run(() => Workspace.Core.Sessions.List(null)).ConfigureAwait(true);
+        if (generation != _generation) return; // a newer refresh is already on its way
+        var running = Workspace.RunningSessionIds;
+        var signature = string.Join('|', _search.Text, Workspace.Session?.Id, Workspace.Project?.Path, string.Join(',', running.Order()), "u:" + string.Join(',', Workspace.UnreadSessionIds.Order()),
+            string.Join(',', Pinned().Order()), string.Join(',', _collapsed.Order()), string.Join(',', _showAll.Order()))
+            + "#" + string.Join(';', all.Select(item => item.Id + item.UpdatedAt.Ticks + item.Title + item.Status));
+        if (!force && signature == _signature) return;
+        _signature = signature;
+        Rebuild(all);
+    }
+
+    private void Rebuild(IReadOnlyList<SessionSummary> all)
+    {
+        using var perfTiming = PerfDiagnostics.Time("conversations.refresh");
+        PerfDiagnostics.Mark("conversations.refresh");
+        _items.Children.Clear();
+        // A conversation is shown by its latest turn; turns continued by a later one are folded into it.
+        var continued = all.Select(item => item.ContinuedFrom).Where(id => id.Length > 0).ToHashSet();
+        var query = (_search.Text ?? "").Trim();
+        var heads = all.Where(item => !continued.Contains(item.Id))
+            .Where(item => query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(item.Project.TrimEnd('/', '\\')).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (heads.Count == 0) { _items.Children.Add(Kit.Text(query.Length > 0 ? "No conversation matches." : "No conversations yet.", "small")); return; }
+        var pinned = Pinned();
+        var pins = heads.Where(item => pinned.Contains(item.Id)).ToList();
+        if (pins.Count > 0) AddFolder("Pinned", Icons.Star, pins, all, "*pinned");
+        // One collapsible folder per project; the open project comes first and chats without a project sit under "Chats".
+        var currentPath = Workspace.Project?.Path ?? "";
+        foreach (var group in heads.Where(item => !pinned.Contains(item.Id))
+                     .GroupBy(item => item.Projectless || item.Project.Length == 0 ? "" : Path.GetFullPath(item.Project).TrimEnd('/', '\\'), StringComparer.OrdinalIgnoreCase)
+                     .OrderByDescending(group => group.Key.Length > 0 && IsFolderPinned(group.Key))
+                     .ThenByDescending(group => group.Key.Length > 0 && SessionStore.SamePath(group.Key, currentPath))
+                     .ThenByDescending(group => group.Max(item => item.UpdatedAt)))
+        {
+            var name = group.Key.Length == 0 ? "Chats" : FolderAlias(group.Key) ?? Path.GetFileName(group.Key);
+            AddFolder(name, group.Key.Length == 0 ? Icons.Send : Icons.Folder, group.Take(40).ToList(), all, group.Key.Length == 0 ? "*chats" : group.Key);
+        }
+    }
+
+    private void AddFolder(string name, string icon, List<SessionSummary> chats, IReadOnlyList<SessionSummary> all, string key)
+    {
+        var searching = !string.IsNullOrWhiteSpace(_search.Text);
+        var open = searching || !_collapsed.Contains(key);
+        var chevron = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
+        chevron.RenderTransform = new RotateTransform(open ? 0 : -90);
+        var count = Kit.Text(chats.Count.ToString(), "caption");
+        var title = Kit.Text(name, "small"); title.FontWeight = FontWeight.SemiBold; title.TextTrimming = TextTrimming.CharacterEllipsis; title.TextWrapping = TextWrapping.NoWrap;
+        var isFolder = !key.StartsWith('*');
+        var pinnedFolder = isFolder && IsFolderPinned(key);
+        // Icon and title flush left; the count, the actions and the expand chevron sit on the right.
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var glyph = Kit.Icon(pinnedFolder ? Icons.Star : icon, 14, pinnedFolder ? "AccentBrush" : "Text3Brush"); row.Children.Add(glyph);
+        title.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(title, 1); row.Children.Add(title);
+        Grid.SetColumn(count, 2); row.Children.Add(count);
+        Grid.SetColumn(chevron, 4); row.Children.Add(chevron);
+        var folder = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 6) };
+        folder.Classes.Add("subtle");
+        if (isFolder)
+        {
+            // Pin, rename and remove, from the "..." button (shown on hover or keyboard focus) or the right-click menu.
+            var actions = new Button { Content = new TextBlock { Text = "•••", FontSize = 11, LetterSpacing = 1 }, Padding = new Thickness(6, 2), MinHeight = 24, MinWidth = 28, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
+            actions.Classes.Add("subtle");
+            AutomationProperties.SetName(actions, "More actions for folder " + name);
+            ToolTip.SetTip(actions, "Pin, rename or remove this folder");
+            Grid.SetColumn(actions, 3); row.Children.Add(actions);
+            var menu = new ContextMenu();
+            MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
+            menu.Items.Add(Item(pinnedFolder ? "Unpin folder" : "Pin folder", () => ToggleFolderPin(key)));
+            menu.Items.Add(Item("Rename folder...", () => _ = RenameFolderAsync(key, name)));
+            menu.Items.Add(Item("Remove folder...", () => _ = RemoveFolderAsync(key, name, all)));
+            folder.ContextMenu = menu;
+            void Reveal() => actions.Opacity = folder.IsPointerOver || actions.IsKeyboardFocusWithin || actions.IsPointerOver ? 1 : 0;
+            folder.PointerEntered += (_, _) => Reveal();
+            folder.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
+            actions.GotFocus += (_, _) => Reveal();
+            actions.LostFocus += (_, _) => Reveal();
+            actions.Click += (_, e) => { e.Handled = true; menu.Open(folder); };
+            menu.Closed += (_, _) => Reveal();
+        }
+        ToolTip.SetTip(folder, key.StartsWith('*') ? name : Trex.Core.Runtime.Redactor.RedactPaths(key));
+        AutomationProperties.SetName(folder, $"{name} folder, {chats.Count} conversation{(chats.Count == 1 ? "" : "s")}, {(open ? "expanded" : "collapsed")}");
+        folder.Click += (_, _) => { if (!_collapsed.Remove(key)) _collapsed.Add(key); Refresh(true); };
+        _items.Children.Add(folder);
+        if (!open) return;
+        var inner = Kit.Column(2);
+        inner.Margin = new Thickness(4, 0, 0, 4);
+        // Four recent chats per folder; "Show more..." reveals the rest. A search shows every match.
+        var showAll = searching || _showAll.Contains(key);
+        foreach (var head in showAll ? chats : chats.Take(RecentChatsShown)) inner.Children.Add(Row(head, all));
+        if (!searching && chats.Count > RecentChatsShown)
+        {
+            var more = new Button { Content = Kit.Text(showAll ? "Show less" : "Show more...", "caption"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
+            more.Classes.Add("subtle");
+            AutomationProperties.SetName(more, showAll ? $"Show fewer conversations in {name}" : $"Show {chats.Count - RecentChatsShown} more conversations in {name}");
+            more.Click += (_, _) => { if (!_showAll.Remove(key)) _showAll.Add(key); Refresh(true); };
+            inner.Children.Add(more);
+        }
+        _items.Children.Add(inner);
+    }
+
+    // ---- folders: pin, display name and removal. The pin list and the names are saved with the app settings (AdditionalData).
+    private const string FolderPinKey = "pinned_folders", FolderAliasKey = "folder_aliases";
+
+    private List<string> FolderPins()
+    {
+        var result = new List<string>();
+        if (Workspace.Settings.AdditionalData?.TryGetValue(FolderPinKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var item in value.EnumerateArray()) if (item.ValueKind == System.Text.Json.JsonValueKind.String && item.GetString() is { Length: > 0 } path) result.Add(path);
+        return result;
+    }
+
+    private bool IsFolderPinned(string path) => FolderPins().Any(pin => SessionStore.SamePath(pin, path));
+
+    private Dictionary<string, string> FolderAliases()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (Workspace.Settings.AdditionalData?.TryGetValue(FolderAliasKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Object)
+            foreach (var item in value.EnumerateObject()) if (item.Value.ValueKind == System.Text.Json.JsonValueKind.String && item.Value.GetString() is { Length: > 0 } alias) result[item.Name] = alias;
+        return result;
+    }
+
+    private string? FolderAlias(string path) => FolderAliases().FirstOrDefault(pair => SessionStore.SamePath(pair.Key, path)) is { Value: { Length: > 0 } alias } ? alias : null;
+
+    private void ToggleFolderPin(string path)
+    {
+        var pins = FolderPins();
+        if (pins.RemoveAll(pin => SessionStore.SamePath(pin, path)) == 0) pins.Add(path);
+        Workspace.Settings.AdditionalData ??= new();
+        Workspace.Settings.AdditionalData[FolderPinKey] = System.Text.Json.JsonSerializer.SerializeToElement(pins.Take(100).ToArray());
+        Workspace.SaveSettings();
+        Refresh(true);
+    }
+
+    private async Task RenameFolderAsync(string path, string current)
+    {
+        var box = new TextBox { Text = current, MinWidth = 320, PlaceholderText = Path.GetFileName(path) };
+        AutomationProperties.SetName(box, "Folder name");
+        var note = Kit.Text("Only the name shown in this list changes. The folder on disk keeps its name. Leave it empty to use the folder's own name.", "caption");
+        note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        if (await _window.Dialogs.ShowAsync("Rename folder", Kit.Column(8, box, note), ["Rename", "Cancel"], 0, 1) != 0) return;
+        var name = (box.Text ?? "").Trim();
+        var aliases = FolderAliases();
+        foreach (var key in aliases.Keys.Where(key => SessionStore.SamePath(key, path)).ToList()) aliases.Remove(key);
+        if (name.Length > 0 && name != Path.GetFileName(path)) aliases[path] = name.Length > 80 ? name[..80] : name;
+        Workspace.Settings.AdditionalData ??= new();
+        Workspace.Settings.AdditionalData[FolderAliasKey] = System.Text.Json.JsonSerializer.SerializeToElement(aliases);
+        Workspace.SaveSettings();
+        Refresh(true);
+    }
+
+    private async Task RemoveFolderAsync(string path, string name, IReadOnlyList<SessionSummary> all)
+    {
+        var turns = all.Where(item => !item.Projectless && SessionStore.SamePath(item.Project, path)).ToList();
+        if (turns.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("A chat is working here", "Stop it before removing this folder.", ToastKind.Info); return; }
+        var detail = $"\"{name}\" and its {turns.Count} recorded turn{(turns.Count == 1 ? "" : "s")} are removed from T-Rex on this computer. The folder and its files on disk are not touched. This cannot be undone.";
+        if (!await _window.ConfirmAsync("Remove folder from T-Rex?", detail, "Remove", "Cancel")) return;
+        DeleteChain(turns);
+        var settings = Workspace.Settings;
+        settings.RecentProjects.RemoveAll(item => SessionStore.SamePath(item, path));
+        if (settings.AdditionalData is { } extra)
+        {
+            extra[FolderPinKey] = System.Text.Json.JsonSerializer.SerializeToElement(FolderPins().Where(pin => !SessionStore.SamePath(pin, path)).ToArray());
+            extra[FolderAliasKey] = System.Text.Json.JsonSerializer.SerializeToElement(FolderAliases().Where(pair => !SessionStore.SamePath(pair.Key, path)).ToDictionary(pair => pair.Key, pair => pair.Value));
+        }
+        Workspace.SaveSettings();
+        Refresh(true);
+    }
+
+    internal const int RecentChatsShown = 4;
+    private readonly HashSet<string> _showAll = new(StringComparer.OrdinalIgnoreCase);
+
+    private HashSet<string> Pinned()
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (Workspace.Settings.AdditionalData?.TryGetValue(PinKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var item in value.EnumerateArray()) if (item.ValueKind == System.Text.Json.JsonValueKind.String && item.GetString() is { Length: > 0 } id) result.Add(id);
+        return result;
+    }
+
+    private void TogglePin(string id)
+    {
+        var pinned = Pinned();
+        if (!pinned.Remove(id)) pinned.Add(id);
+        Workspace.Settings.AdditionalData ??= new();
+        Workspace.Settings.AdditionalData[PinKey] = System.Text.Json.JsonSerializer.SerializeToElement(pinned.Take(200).ToArray());
+        Workspace.SaveSettings();
+        Refresh();
+    }
+
+    /// <summary>The turns of one conversation, latest first. The list shows the first turn's title and folds the later turns into one row.</summary>
+    internal static List<SessionSummary> ChainOf(SessionSummary head, IReadOnlyList<SessionSummary> all)
+    {
+        var chain = new List<SessionSummary> { head };
+        var id = head.ContinuedFrom;
+        while (id.Length > 0 && chain.Count < 200 && all.FirstOrDefault(item => item.Id == id) is { } earlier) { chain.Add(earlier); id = earlier.ContinuedFrom; }
+        return chain;
+    }
+
+    private async Task RenameAsync(SessionSummary head, IReadOnlyList<SessionSummary> chain, string currentTitle)
+    {
+        var box = new TextBox { Text = currentTitle, MinWidth = 320 };
+        AutomationProperties.SetName(box, "Conversation name");
+        if (await _window.Dialogs.ShowAsync("Rename conversation", box, ["Rename", "Cancel"], 0, 1) != 0) return;
+        var name = (box.Text ?? "").Trim();
+        if (name.Length == 0 || name == currentTitle) return;
+        name = name.Length > 120 ? name[..120] : name;
+        // Every turn carries the new name (the row shows the first turn's title, search matches the latest turn's), and the chat on screen keeps it too.
+        var failed = 0;
+        foreach (var turn in chain)
+        {
+            if (Workspace.Core.Sessions.Load(turn.Id) is not { } session) { failed++; continue; }
+            session.Title = name;
+            if (!Workspace.Core.Sessions.Save(session)) failed++;
+        }
+        Workspace.RenameOpenConversation(chain.Select(turn => turn.Id), name);
+        if (failed > 0) _window.Toast("Rename was not fully saved", "Check free storage and history-folder access, then try again.", ToastKind.Error);
+        Refresh(true);
+    }
+
+    private async Task DeleteAsync(SessionSummary head, IReadOnlyList<SessionSummary> chain, string title)
+    {
+        if (chain.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("This chat is working", "Stop it before deleting this conversation.", ToastKind.Info); return; }
+        if (!await _window.ConfirmAsync("Delete conversation?", $"\"{title}\" and its recorded work are removed from this computer ({chain.Count} turn{(chain.Count == 1 ? "" : "s")}). Files the agents wrote stay where they are. This cannot be undone.", "Delete", "Cancel")) return;
+        DeleteChain(chain);
+    }
+
+    /// <summary>Removes every turn of the conversations from storage, clears the chat on screen when it is one of them, and redraws the list at once.</summary>
+    private void DeleteChain(IEnumerable<SessionSummary> turns)
+    {
+        var ids = turns.Select(turn => turn.Id).ToList();
+        foreach (var id in ids) Workspace.Core.Sessions.Delete(id);
+        Workspace.ForgetDeletedConversations(ids);
+        Refresh(true);
+    }
+
+    private Control Row(SessionSummary head, IReadOnlyList<SessionSummary> all)
+    {
+        var turns = 1;
+        var id = head.ContinuedFrom;
+        var root = head;
+        while (id.Length > 0 && turns < 50 && all.FirstOrDefault(item => item.Id == id) is { } earlier) { turns++; root = earlier; id = earlier.ContinuedFrom; }
+        var title = Kit.Text(root.Title, "small");
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        // Arabic and English titles both start at the left edge; the right edge belongs to the running dot and the actions button.
+        title.HorizontalAlignment = HorizontalAlignment.Left;
+        title.TextAlignment = TextAlignment.Left;
+        title.FlowDirection = FlowDirection.LeftToRight;
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.Res(TextBlock.ForegroundProperty, "TextBrush");
+        var meta = Kit.Text($"{Kit.Ago(head.UpdatedAt)}{(turns > 1 ? $" · {turns} turns" : "")}", "caption");
+        meta.HorizontalAlignment = HorizontalAlignment.Left;
+        meta.TextAlignment = TextAlignment.Left;
+        var current = Workspace.Session is { } session && (session.Id == head.Id || Workspace.Thread.Any(turn => turn.Id == head.Id));
+        // One indicator only: a pulsing blue dot while this conversation is working. No status glyphs.
+        var running = Workspace.RunningSessionIds.Contains(head.Id);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+        var text = Kit.Column(1, title, meta);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(text);
+        // Blue while working in the background, green once it finished there and has not been opened since. Opening the chat clears the green dot.
+        var unread = !running && Workspace.UnreadSessionIds.Contains(head.Id);
+        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : "#4C9AFF")), IsVisible = running || unread, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
+        AutomationProperties.SetName(dot, unread ? "Finished, not opened yet" : "Running");
+        ToolTip.SetTip(dot, unread ? "Finished. Open the chat to read the answer." : "Running");
+        if (running) Pulse(dot);
+        Grid.SetColumn(dot, 1);
+        grid.Children.Add(dot);
+        var more = new Button { Content = new TextBlock { Text = "•••", FontSize = 11, LetterSpacing = 1 }, Padding = new Thickness(6, 2), MinHeight = 24, MinWidth = 28, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
+        more.Classes.Add("subtle");
+        AutomationProperties.SetName(more, "More actions for " + root.Title);
+        ToolTip.SetTip(more, "Pin, rename or delete");
+        Grid.SetColumn(more, 2);
+        grid.Children.Add(more);
+        var button = new Button { Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 9, 6, 9), MinHeight = 46 };
+        button.Classes.Add("subtle");
+        if (current) button.Classes.Add("active");
+        // The actions button shows on hover or keyboard focus (and stays while its menu is open).
+        void Reveal() => more.Opacity = button.IsPointerOver || more.IsKeyboardFocusWithin || more.IsPointerOver ? 1 : 0;
+        button.PointerEntered += (_, _) => Reveal();
+        button.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
+        more.GotFocus += (_, _) => Reveal();
+        more.LostFocus += (_, _) => Reveal();
+        ToolTip.SetTip(button, $"{root.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady)} · {ModeName(head.Mode)}");
+        AutomationProperties.SetName(button, $"{root.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady)}");
+        var menu = new ContextMenu();
+        MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
+        var isPinned = Pinned().Contains(head.Id);
+        menu.Items.Add(Item(isPinned ? "Unpin" : "Pin to top", () => TogglePin(head.Id)));
+        menu.Items.Add(Item("Rename...", () => _ = RenameAsync(head, ChainOf(head, all), root.Title)));
+        menu.Items.Add(Item("Delete...", () => _ = DeleteAsync(head, ChainOf(head, all), root.Title)));
+        button.ContextMenu = menu;
+        more.Click += (_, e) => { e.Handled = true; menu.Open(button); };  // Avalonia only opens a ContextMenu on the control it is attached to (button), never on a child.
+        menu.Closed += (_, _) => Reveal();
+        button.Click += (_, _) =>
+        {
+            if (Workspace.Core.Sessions.Load(head.Id) is not { } loaded) return;
+            // A running chat stays running in the background when another one opens. A chat of a different project opens in that project's own
+            // window, silently, so this window's run is never disturbed.
+            if (Workspace.IsRunning && !loaded.Projectless && !SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project))
+            { App.OpenProjectWindow(loaded.Project); return; }
+            if (loaded.Projectless) Workspace.ClearProject();
+            else if (!SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project)) Workspace.OpenProject(loaded.Project);
+            Workspace.ShowSession(loaded);
+            _window.Navigate("home");
+            Picked?.Invoke();
+        };
+        return button;
+    }
+
+    /// <summary>A slow fade in and out on the running dot. It stops when the dot leaves the screen.</summary>
+    private static void Pulse(Border dot)
+    {
+        var animation = new Avalonia.Animation.Animation
+        {
+            Duration = TimeSpan.FromMilliseconds(1100), IterationCount = Avalonia.Animation.IterationCount.Infinite,
+            Children =
+            {
+                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0), Setters = { new Setter(OpacityProperty, 0.35) } },
+                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0.5), Setters = { new Setter(OpacityProperty, 1.0) } },
+                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(1), Setters = { new Setter(OpacityProperty, 0.35) } },
+            },
+        };
+        var stop = new CancellationTokenSource();
+        dot.DetachedFromVisualTree += (_, _) => stop.Cancel();
+        _ = animation.RunAsync(dot, stop.Token);
+    }
+
+    public static string ModeName(string mode) => mode switch { "chat" => "Chat", "ask" => "Ask", "plan" => "Plan", "build" => "Build", _ => "Request" };
+
+    public static string ModeIcon(string mode) => mode switch { "chat" => Icons.Send, "ask" => Icons.Question, "plan" => Icons.Graph, _ => Icons.Tool };
+}

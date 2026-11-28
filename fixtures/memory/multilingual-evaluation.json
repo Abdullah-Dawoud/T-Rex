@@ -1,0 +1,1254 @@
+{
+  "documents": [
+    {
+      "id": "project-isolation",
+      "text": "Project memory isolation is enforced using the bound project identifier before lexical ranking or vector similarity. Evidence from another project must never enter retrieval results."
+    },
+    {
+      "id": "project-isolation-negative",
+      "text": "Project isolation in a recording studio uses acoustic panels to stop sound travelling between rooms."
+    },
+    {
+      "id": "global-optin",
+      "text": "الذاكرة العامة لا تدخل سياق المشروع إلا بعد إذن صريح مستقل. لا تنقل ملاحظات مشروع خاص إلى الذاكرة العامة تلقائيا."
+    },
+    {
+      "id": "global-optin-negative",
+      "text": "الإعداد العام للمظهر يغيّر لون أزرار التطبيق لكل المشاريع، ويمكن تشغيل الوضع الداكن من التفضيلات."
+    },
+    {
+      "id": "secret-redaction",
+      "text": "Secret detection rejects credentials, API tokens and passwords before memory storage or export. Diagnostic logs redact sensitive values."
+    },
+    {
+      "id": "secret-redaction-negative",
+      "text": "A product launch secret is an unreleased feature name; the marketing team schedules its public announcement."
+    },
+    {
+      "id": "code-hash",
+      "text": "تحدد بصمة محتوى الملف صلاحية فهرس الكود. تغيير الكود مع إبقاء تاريخ التعديل كما هو يجب أن يبطل بيانات الفهرس القديمة."
+    },
+    {
+      "id": "code-hash-negative",
+      "text": "تاريخ آخر تعديل يظهر في مستكشف الملفات ويمكن ترتيبه لعرض الملفات الأحدث أولا دون حساب بصمات."
+    },
+    {
+      "id": "lexical-fallback",
+      "text": "If the optional embedding model is missing, corrupt or times out, search falls back to lexical full-text retrieval. Ordinary application work remains available."
+    },
+    {
+      "id": "lexical-fallback-negative",
+      "text": "Semantic search settings let users choose a display color and rename saved searches without changing retrieval behavior."
+    },
+    {
+      "id": "ledger-handoff",
+      "text": "يسجل دفتر نشاط الوكيل الهدف والخطوات المنجزة والاختبارات والعمل المتبقي. عند تسليم المهمة لوكيل آخر، يعتمد على هذا السجل ثم يتحقق من المصدر الحالي."
+    },
+    {
+      "id": "ledger-handoff-negative",
+      "text": "ورقة تسليم معدات المكتب تسجل عدد الشاشات ولوحات المفاتيح المستلمة عند انتقال الموظف إلى قسم آخر."
+    },
+    {
+      "id": "client-only",
+      "text": "Browser-dependent components using window or localStorage must run only on the client. Server-side rendering must not execute browser-only APIs."
+    },
+    {
+      "id": "client-only-negative",
+      "text": "Server-side rendering of static article text can improve first-page HTML without accessing any browser storage."
+    },
+    {
+      "id": "redis-prohibited",
+      "text": "المشروع يستخدم SQLite محليا ولا يسمح بإضافة Redis أو خدمة خارجية دائمة. التخزين المؤقت المطلوب يجب أن يبقى داخل العملية أو قاعدة البيانات الحالية."
+    },
+    {
+      "id": "redis-prohibited-negative",
+      "text": "تشرح مذكرة تدريب عامة طريقة تثبيت Redis على خادم تجريبي مستقل لا يتصل بهذا المشروع."
+    },
+    {
+      "id": "payment-certificate",
+      "text": "A construction payment certificate is the engineer's approval of completed quantities and the amount due to the contractor. Track retention, previous certificates and the net amount payable."
+    },
+    {
+      "id": "payment-certificate-negative",
+      "text": "An employee training certificate proves attendance at a safety course. Its issue date and course hours do not establish a contractor's payment entitlement."
+    },
+    {
+      "id": "superseded-current",
+      "text": "القرار الحالي الموثق: تخزين الذاكرة في SQLite المحلية. التوصية القديمة باستخدام Redis ملغاة؛ يحتفظ بها السجل كتاريخ فقط ولا تستخدم كتوجيه حالي."
+    },
+    {
+      "id": "superseded-current-negative",
+      "text": "توصية تاريخية ملغاة: استخدام Redis لتخزين الذاكرة. هذا النص يوثق القرار السابق فقط ويشير إلى أن SQLite حلت محله."
+    },
+    {
+      "id": "treasury-duplicates",
+      "text": "Treasury import must detect duplicate bank transactions using the bank reference, account and transaction identity. Reimporting the same statement must not create a second cash movement."
+    },
+    {
+      "id": "treasury-duplicates-negative",
+      "text": "Treasury reconciliation compares a bank balance with the cash ledger at month end; a balance difference is not itself evidence of a duplicate transaction."
+    },
+    {
+      "id": "schema-migration",
+      "text": "ترقية مخطط قاعدة البيانات من الإصدار الأول إلى الثاني تحفظ السجلات والمشاريع والمصادر. تنفذ الترقية داخل معاملة، وترفض إصدارا أحدث غير معروف دون إعادة ضبط البيانات."
+    },
+    {
+      "id": "schema-migration-negative",
+      "text": "ترحيل المشروع إلى جهاز جديد يغيّر مسار مجلد العمل وإعدادات الشاشة، ولا يغيّر جداول قاعدة البيانات."
+    },
+    {
+      "id": "optional-local-model",
+      "text": "Local embeddings are optional and run without a cloud API, Docker or a background server. A replaceable provider abstraction permits different compatible models and runtimes."
+    },
+    {
+      "id": "optional-local-model-negative",
+      "text": "The cloud chat provider can stream a response from a paid remote API; this setup concerns conversational generation rather than local embeddings."
+    },
+    {
+      "id": "syntax-evidence",
+      "text": "فهرسة C# عبر Roslyn تستخرج التصريحات والعلاقات الظاهرة في الصياغة. نص استدعاء دالة لا يثبت هدف الاستدعاء الفعلي ولا يمثل مخطط استدعاءات دلاليا كاملا."
+    },
+    {
+      "id": "syntax-evidence-negative",
+      "text": "تحليل المترجم بعد ربط المراجع يستطيع تحديد الرموز والتحميلات الزائدة؛ هذا مسار تحليل دلالي مختلف عن الفهرسة الصياغية."
+    },
+    {
+      "id": "source-authority",
+      "text": "Current source code and passing tests outrank remembered summaries. When memory disagrees with the implementation, inspect current source before deciding or editing."
+    },
+    {
+      "id": "source-authority-negative",
+      "text": "A historical design note explains why a retired module once used a queue, without establishing how the present implementation behaves."
+    },
+    {
+      "id": "explicit-history-import",
+      "text": "استيراد محادثات الوكلاء يبدأ فقط من ملف محلي أو تصدير موثوق يختاره المستخدم. لا تفحص سجلات المحادثات الخاصة أو جلسات المتصفح المسجل فيها الدخول بصمت."
+    },
+    {
+      "id": "explicit-history-import-negative",
+      "text": "يمكن قراءة صفحة توثيق عامة في المتصفح لمعرفة صيغة تصدير مدعومة، دون الوصول إلى أي سجل محادثة خاص."
+    },
+    {
+      "id": "candidate-review",
+      "text": "Extracted conversation claims become review candidates, not trusted current memory. Accepting a candidate still requires explicit current evidence before verification."
+    },
+    {
+      "id": "candidate-review-negative",
+      "text": "A reviewed code patch may be merged after its tests pass; patch review does not describe the lifecycle of extracted memory claims."
+    },
+    {
+      "id": "classification-abstain",
+      "text": "اقتراح المشروع للمحادثة يظل استشاريا ويقتصر على المشاريع المصرح بها. إذا كانت القرائن ضعيفة أو متعارضة، يمتنع النظام عن التعيين التلقائي."
+    },
+    {
+      "id": "classification-abstain-negative",
+      "text": "يستطيع المستخدم ترتيب أسماء المشاريع أبجديا في الشريط الجانبي؛ هذا لا يصنف المحادثات ولا يحدد انتماءها."
+    },
+    {
+      "id": "cancellation-resume",
+      "text": "Indexing commits one bounded unit at a time. Cancellation stops new work while preserving completed units, so a later authorized run can resume safely."
+    },
+    {
+      "id": "cancellation-resume-negative",
+      "text": "Cancelling a text search clears its spinner and query field; it does not describe persisted indexing checkpoints."
+    },
+    {
+      "id": "incomplete-discovery",
+      "text": "المسح المبتور بسبب حد الملفات أو مجلد غير قابل للقراءة لا يثبت حذف الملفات التي لم يصل إليها. لا تمسح بيانات فهرستها اعتمادا على هذا المسح الناقص."
+    },
+    {
+      "id": "incomplete-discovery-negative",
+      "text": "بعد مسح كامل وناجح، يمكن حذف بيانات الفهرس الخاصة بملف تأكد حذفه فعليا من المشروع."
+    },
+    {
+      "id": "multilingual-evaluation",
+      "text": "Choose a shipped embedding model using real Arabic, Egyptian Arabic, English and mixed-language retrieval tests. Keep held-out queries separate from tuning and report actual quality."
+    },
+    {
+      "id": "multilingual-evaluation-negative",
+      "text": "A model card lists supported languages and vector dimensions; those claims alone are not a retrieval evaluation on the application's fixtures."
+    },
+    {
+      "id": "mcp-code-permission",
+      "text": "قراءة بيانات الكود عبر MCP تحتاج إذن كود صريحا بالإضافة إلى إذن قراءة المشروع. إنشاء الفهرس يحتاج أيضا إذن كتابة المشروع وجذرا مسجلا مطابقا."
+    },
+    {
+      "id": "mcp-code-permission-negative",
+      "text": "إذن قراءة الذاكرة العامة يتيح تفضيلات قابلة لإعادة الاستخدام فقط؛ لا يمنح تلقائيا حق قراءة ملفات الكود."
+    },
+    {
+      "id": "context-budget",
+      "text": "Context assembly selects bounded evidence by task intent and counts metadata and labels inside the total character budget. A preview is distinct from context actually sent to an agent."
+    },
+    {
+      "id": "context-budget-negative",
+      "text": "A billing token estimate approximates provider costs from text length; it does not enforce category character budgets or record actual submission."
+    },
+    {
+      "id": "private-backup",
+      "text": "نسخة قاعدة الذاكرة الاحتياطية خاصة وقد تحتوي محادثات مستوردة ومتجهات تكشف معلومات عن المصدر. حذف ملف النموذج لا يجعل النسخة الاحتياطية عامة أو منزوعة الحساسية."
+    },
+    {
+      "id": "private-backup-negative",
+      "text": "تصدير قائمة أسماء النماذج وأحجامها ينشئ فهرسا عاما للحزم، ولا يحتوي قاعدة الذاكرة أو نصوص المحادثات."
+    }
+  ],
+  "queries": [
+    {
+      "id": "arabic-01",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "كيف نمنع ظهور ذاكرة مشروع آخر قبل ترتيب نتائج البحث؟",
+      "relevant": [
+        "project-isolation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the project-isolation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-02",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "متى يسمح بإدراج الذاكرة العامة في سياق المشروع الخاص؟",
+      "relevant": [
+        "global-optin"
+      ],
+      "critical": false,
+      "reason": "Retrieve the global-optin policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-03",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "أين القاعدة التي تمنع حفظ كلمات المرور ومفاتيح الوصول وتخفيها من السجلات؟",
+      "relevant": [
+        "secret-redaction"
+      ],
+      "critical": false,
+      "reason": "Retrieve the secret-redaction policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-04",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "كيف نكتشف تغير الكود إذا بقي تاريخ تعديل الملف ثابتا؟",
+      "relevant": [
+        "code-hash"
+      ],
+      "critical": false,
+      "reason": "Retrieve the code-hash policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-05",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "ما البديل المتاح للبحث إذا تعذر تحميل نموذج التضمين؟",
+      "relevant": [
+        "lexical-fallback"
+      ],
+      "critical": false,
+      "reason": "Retrieve the lexical-fallback policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-06",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "كيف يسلم وكيل المهمة لوكيل آخر مع ما أنجز والاختبارات وما تبقى؟",
+      "relevant": [
+        "ledger-handoff"
+      ],
+      "critical": false,
+      "reason": "Retrieve the ledger-handoff policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-07",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "كيف نعزل المكونات التي تستخدم نافذة المتصفح عن التصيير على الخادم؟",
+      "relevant": [
+        "client-only"
+      ],
+      "critical": false,
+      "reason": "Retrieve the client-only policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-08",
+      "group": "arabic",
+      "split": "tuning",
+      "text": "هل يسمح بإضافة Redis كخدمة دائمة لهذا المشروع؟",
+      "relevant": [
+        "redis-prohibited"
+      ],
+      "critical": false,
+      "reason": "Retrieve the redis-prohibited policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-09",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "أحتاج مستند اعتماد مستخلص أعمال المقاول وحساب المحتجز وصافي المستحق، لا شهادة تدريب.",
+      "relevant": [
+        "payment-certificate"
+      ],
+      "critical": true,
+      "reason": "Construction payment approval, not a training certificate."
+    },
+    {
+      "id": "arabic-10",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "أي قرار ساري يعتمد SQLite ويذكر أن توصية Redis القديمة ألغيت؟",
+      "relevant": [
+        "superseded-current"
+      ],
+      "critical": true,
+      "reason": "Query explicitly requests the current SQLite decision and the supersession statement; similarity does not establish current truth."
+    },
+    {
+      "id": "arabic-11",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "كيف نمنع تكرار حركة الخزينة عند استيراد كشف البنك نفسه مرتين؟",
+      "relevant": [
+        "treasury-duplicates"
+      ],
+      "critical": true,
+      "reason": "Retrieve the treasury-duplicates policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-12",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "كيف نرقي مخطط قاعدة الذاكرة إلى الإصدار الثاني دون فقد السجلات؟",
+      "relevant": [
+        "schema-migration"
+      ],
+      "critical": true,
+      "reason": "Retrieve the schema-migration policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-13",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "ما تصميم التضمين المحلي الاختياري الذي لا يحتاج سحابة أو خادما دائما؟",
+      "relevant": [
+        "optional-local-model"
+      ],
+      "critical": false,
+      "reason": "Retrieve the optional-local-model policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-14",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "هل نص استدعاء الدالة المستخرج من Roslyn يثبت الدالة المستهدفة فعليا؟",
+      "relevant": [
+        "syntax-evidence"
+      ],
+      "critical": false,
+      "reason": "Retrieve the syntax-evidence policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-15",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "ماذا نفعل عندما تتعارض معلومة محفوظة مع الكود والاختبارات الحالية؟",
+      "relevant": [
+        "source-authority"
+      ],
+      "critical": true,
+      "reason": "Retrieve the source-authority policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-16",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "ما ضوابط استيراد محادثات الوكلاء دون تفتيش السجلات الخاصة بصمت؟",
+      "relevant": [
+        "explicit-history-import"
+      ],
+      "critical": false,
+      "reason": "Retrieve the explicit-history-import policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-17",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "هل قبول مقترح مستخرج من محادثة يجعله ذاكرة حالية موثقة؟",
+      "relevant": [
+        "candidate-review"
+      ],
+      "critical": false,
+      "reason": "Retrieve the candidate-review policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-18",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "متى يجب الامتناع عن إسناد المحادثة تلقائيا إلى مشروع؟",
+      "relevant": [
+        "classification-abstain"
+      ],
+      "critical": false,
+      "reason": "Retrieve the classification-abstain policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-19",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "كيف نلغي الفهرسة ثم نكمل لاحقا دون فقد الوحدات التي اكتملت؟",
+      "relevant": [
+        "cancellation-resume"
+      ],
+      "critical": false,
+      "reason": "Retrieve the cancellation-resume policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-20",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "هل يجوز حذف بيانات ملفات لم يزرها مسح توقف عند الحد الأقصى؟",
+      "relevant": [
+        "incomplete-discovery"
+      ],
+      "critical": false,
+      "reason": "Retrieve the incomplete-discovery policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-21",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "على أي اختبارات فعلية نختار نموذج التضمين متعدد اللغات؟",
+      "relevant": [
+        "multilingual-evaluation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the multilingual-evaluation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-22",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "ما الأذونات المطلوبة لقراءة الكود وفهرسته عبر MCP؟",
+      "relevant": [
+        "mcp-code-permission"
+      ],
+      "critical": true,
+      "reason": "Retrieve the mcp-code-permission policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-23",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "كيف يحسب محرك السياق ميزانية الأحرف ويفرق المعاينة عن الإرسال؟",
+      "relevant": [
+        "context-budget"
+      ],
+      "critical": false,
+      "reason": "Retrieve the context-budget policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "arabic-24",
+      "group": "arabic",
+      "split": "held-out",
+      "text": "هل النسخة الاحتياطية آمنة للنشر بعد حذف حزمة نموذج التضمين؟",
+      "relevant": [
+        "private-backup"
+      ],
+      "critical": false,
+      "reason": "Retrieve the private-backup policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-01",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "إزاي نضمن إن بحث المشروع ما يجيبش ذكريات من مشروع تاني أصلا؟",
+      "relevant": [
+        "project-isolation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the project-isolation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-02",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "الذاكرة العامة ينفع تدخل للمشروع لوحدها ولا لازم أسمح بده؟",
+      "relevant": [
+        "global-optin"
+      ],
+      "critical": false,
+      "reason": "Retrieve the global-optin policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-03",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "عايز أمنع التوكنات والباسوردات من إنها تتحفظ أو تبان في اللوج.",
+      "relevant": [
+        "secret-redaction"
+      ],
+      "critical": false,
+      "reason": "Retrieve the secret-redaction policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-04",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "لو حد غيّر الملف ورجّع وقت التعديل زي ما كان، نعرف إن الفهرس قديم إزاي؟",
+      "relevant": [
+        "code-hash"
+      ],
+      "critical": false,
+      "reason": "Retrieve the code-hash policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-05",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "لو موديل الـ embeddings وقع أو مش موجود، البحث هيشتغل بإيه؟",
+      "relevant": [
+        "lexical-fallback"
+      ],
+      "critical": false,
+      "reason": "Retrieve the lexical-fallback policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-06",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "الوكيل الجديد يعرف منين اللي اتعمل واللي فاضل لما يستلم الشغل؟",
+      "relevant": [
+        "ledger-handoff"
+      ],
+      "critical": false,
+      "reason": "Retrieve the ledger-handoff policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-07",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "المكون اللي بيستخدم window بيكسر الرندر على السيرفر؛ يتشغل فين؟",
+      "relevant": [
+        "client-only"
+      ],
+      "critical": false,
+      "reason": "Retrieve the client-only policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-08",
+      "group": "egyptian",
+      "split": "tuning",
+      "text": "ينفع نزود Redis شغال طول الوقت ولا المشروع مانع ده؟",
+      "relevant": [
+        "redis-prohibited"
+      ],
+      "critical": false,
+      "reason": "Retrieve the redis-prohibited policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-09",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "عايز مستخلص المقاول المعتمد: الكميات اللي اتنفذت والمحتجز والصافي اللي هندفعه.",
+      "relevant": [
+        "payment-certificate"
+      ],
+      "critical": true,
+      "reason": "Construction payment approval, not a training certificate."
+    },
+    {
+      "id": "egyptian-10",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "وريني القرار اللي شغال دلوقتي بـ SQLite واللي بيقول إن اقتراح Redis اتلغى.",
+      "relevant": [
+        "superseded-current"
+      ],
+      "critical": true,
+      "reason": "Query explicitly requests the current SQLite decision and the supersession statement; similarity does not establish current truth."
+    },
+    {
+      "id": "egyptian-11",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "كشف البنك اتستورد مرتين؛ نمنع نفس حركة الخزنة تتسجل تاني إزاي؟",
+      "relevant": [
+        "treasury-duplicates"
+      ],
+      "critical": true,
+      "reason": "Retrieve the treasury-duplicates policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-12",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "نطلع قاعدة الذاكرة من schema 1 لـ 2 من غير ما نضيّع الداتا إزاي؟",
+      "relevant": [
+        "schema-migration"
+      ],
+      "critical": true,
+      "reason": "Retrieve the schema-migration policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-13",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "عايز embeddings محلي اختياري من غير كلاود ولا سيرفر شغال في الخلفية.",
+      "relevant": [
+        "optional-local-model"
+      ],
+      "critical": false,
+      "reason": "Retrieve the optional-local-model policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-14",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "Roslyn لقى اسم دالة متنده عليها؛ ده يثبت إنه وصل لتعريف الدالة الصح؟",
+      "relevant": [
+        "syntax-evidence"
+      ],
+      "critical": false,
+      "reason": "Retrieve the syntax-evidence policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-15",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "الذاكرة بتقول حاجة والكود والتستات دلوقتي بيقولوا عكسها؛ نمشي ورا إيه؟",
+      "relevant": [
+        "source-authority"
+      ],
+      "critical": true,
+      "reason": "Retrieve the source-authority policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-16",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "استيراد الشات لازم أنا أختار الملف ولا التطبيق هيفتش في الهيستوري لوحده؟",
+      "relevant": [
+        "explicit-history-import"
+      ],
+      "critical": false,
+      "reason": "Retrieve the explicit-history-import policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-17",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "لو وافقت على معلومة طالعة من شات قديم، تبقى مؤكدة وحديثة كده؟",
+      "relevant": [
+        "candidate-review"
+      ],
+      "critical": false,
+      "reason": "Retrieve the candidate-review policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-18",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "لو الشات ممكن يخص مشروعين ومفيش دليل كفاية، نختار واحد ولا نستنى؟",
+      "relevant": [
+        "classification-abstain"
+      ],
+      "critical": false,
+      "reason": "Retrieve the classification-abstain policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-19",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "وقفت الفهرسة في النص؛ إزاي نكمل بعدين من غير ما نرمي اللي خلص؟",
+      "relevant": [
+        "cancellation-resume"
+      ],
+      "critical": false,
+      "reason": "Retrieve the cancellation-resume policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-20",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "المسح وقف عشان وصل لحد الملفات؛ ينفع نشيل فهرس الملفات اللي ما شافهاش؟",
+      "relevant": [
+        "incomplete-discovery"
+      ],
+      "critical": false,
+      "reason": "Retrieve the incomplete-discovery policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-21",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "نختار الموديل من تجارب عربي ومصري وإنجليزي فعلية ولا من الكلام المكتوب عنه؟",
+      "relevant": [
+        "multilingual-evaluation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the multilingual-evaluation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-22",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "عميل MCP معاه قراءة مشروع بس؛ محتاج إيه كمان عشان يشوف الكود ويفهرسه؟",
+      "relevant": [
+        "mcp-code-permission"
+      ],
+      "critical": true,
+      "reason": "Retrieve the mcp-code-permission policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-23",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "عايز أعرف حدود حجم السياق وهل اللي بشوفه معاينة ولا اتبعت فعلا للوكيل.",
+      "relevant": [
+        "context-budget"
+      ],
+      "critical": false,
+      "reason": "Retrieve the context-budget policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "egyptian-24",
+      "group": "egyptian",
+      "split": "held-out",
+      "text": "مسحت ملفات الموديل؛ كده أقدر أشارك نسخة قاعدة الذاكرة مع أي حد؟",
+      "relevant": [
+        "private-backup"
+      ],
+      "critical": false,
+      "reason": "Retrieve the private-backup policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-01",
+      "group": "english",
+      "split": "tuning",
+      "text": "Which rule prevents another project's records from entering either keyword or vector ranking?",
+      "relevant": [
+        "project-isolation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the project-isolation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-02",
+      "group": "english",
+      "split": "tuning",
+      "text": "When may global memory be included in a private project's context?",
+      "relevant": [
+        "global-optin"
+      ],
+      "critical": false,
+      "reason": "Retrieve the global-optin policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-03",
+      "group": "english",
+      "split": "tuning",
+      "text": "How are API credentials and passwords rejected from stored memory and hidden in diagnostics?",
+      "relevant": [
+        "secret-redaction"
+      ],
+      "critical": false,
+      "reason": "Retrieve the secret-redaction policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-04",
+      "group": "english",
+      "split": "tuning",
+      "text": "How is a changed source file detected when its modification timestamp stays identical?",
+      "relevant": [
+        "code-hash"
+      ],
+      "critical": false,
+      "reason": "Retrieve the code-hash policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-05",
+      "group": "english",
+      "split": "tuning",
+      "text": "What retrieval remains available when the local embedding runtime fails?",
+      "relevant": [
+        "lexical-fallback"
+      ],
+      "critical": false,
+      "reason": "Retrieve the lexical-fallback policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-06",
+      "group": "english",
+      "split": "tuning",
+      "text": "What task evidence should the next agent receive during a handoff?",
+      "relevant": [
+        "ledger-handoff"
+      ],
+      "critical": false,
+      "reason": "Retrieve the ledger-handoff policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-07",
+      "group": "english",
+      "split": "tuning",
+      "text": "Where should a component using localStorage execute to avoid server rendering errors?",
+      "relevant": [
+        "client-only"
+      ],
+      "critical": false,
+      "reason": "Retrieve the client-only policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-08",
+      "group": "english",
+      "split": "tuning",
+      "text": "Does this project's storage policy allow adding an always-running Redis service?",
+      "relevant": [
+        "redis-prohibited"
+      ],
+      "critical": false,
+      "reason": "Retrieve the redis-prohibited policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-09",
+      "group": "english",
+      "split": "held-out",
+      "text": "Find the construction contractor payment approval covering measured work, retention and net amount due.",
+      "relevant": [
+        "payment-certificate"
+      ],
+      "critical": true,
+      "reason": "Construction payment approval, not a training certificate."
+    },
+    {
+      "id": "english-10",
+      "group": "english",
+      "split": "held-out",
+      "text": "Find the current SQLite decision that explicitly supersedes the old Redis recommendation.",
+      "relevant": [
+        "superseded-current"
+      ],
+      "critical": true,
+      "reason": "Query explicitly requests the current SQLite decision and the supersession statement; similarity does not establish current truth."
+    },
+    {
+      "id": "english-11",
+      "group": "english",
+      "split": "held-out",
+      "text": "How do we avoid creating duplicate treasury transactions when the same bank statement is imported twice?",
+      "relevant": [
+        "treasury-duplicates"
+      ],
+      "critical": true,
+      "reason": "Retrieve the treasury-duplicates policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-12",
+      "group": "english",
+      "split": "held-out",
+      "text": "How is memory schema version one upgraded to version two without losing projects or evidence?",
+      "relevant": [
+        "schema-migration"
+      ],
+      "critical": true,
+      "reason": "Retrieve the schema-migration policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-13",
+      "group": "english",
+      "split": "held-out",
+      "text": "What architecture supports optional local embeddings without Docker, cloud APIs or a background server?",
+      "relevant": [
+        "optional-local-model"
+      ],
+      "critical": false,
+      "reason": "Retrieve the optional-local-model policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-14",
+      "group": "english",
+      "split": "held-out",
+      "text": "Does a Roslyn syntax invocation prove the resolved target or provide a complete semantic call graph?",
+      "relevant": [
+        "syntax-evidence"
+      ],
+      "critical": false,
+      "reason": "Retrieve the syntax-evidence policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-15",
+      "group": "english",
+      "split": "held-out",
+      "text": "What is authoritative when a stored memory summary contradicts current source and tests?",
+      "relevant": [
+        "source-authority"
+      ],
+      "critical": true,
+      "reason": "Retrieve the source-authority policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-16",
+      "group": "english",
+      "split": "held-out",
+      "text": "Can conversation import inspect private local histories or authenticated browser sessions automatically?",
+      "relevant": [
+        "explicit-history-import"
+      ],
+      "critical": false,
+      "reason": "Retrieve the explicit-history-import policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-17",
+      "group": "english",
+      "split": "held-out",
+      "text": "Does accepting an extracted conversation candidate make it verified current memory?",
+      "relevant": [
+        "candidate-review"
+      ],
+      "critical": false,
+      "reason": "Retrieve the candidate-review policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-18",
+      "group": "english",
+      "split": "held-out",
+      "text": "What happens when evidence is too uncertain to assign a conversation to one project?",
+      "relevant": [
+        "classification-abstain"
+      ],
+      "critical": false,
+      "reason": "Retrieve the classification-abstain policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-19",
+      "group": "english",
+      "split": "held-out",
+      "text": "How can cancelled indexing retain completed work for a later safe resume?",
+      "relevant": [
+        "cancellation-resume"
+      ],
+      "critical": false,
+      "reason": "Retrieve the cancellation-resume policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-20",
+      "group": "english",
+      "split": "held-out",
+      "text": "Can files absent from a truncated source scan be treated as deleted?",
+      "relevant": [
+        "incomplete-discovery"
+      ],
+      "critical": false,
+      "reason": "Retrieve the incomplete-discovery policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-21",
+      "group": "english",
+      "split": "held-out",
+      "text": "What real multilingual retrieval evidence is required before choosing the shipped embedding model?",
+      "relevant": [
+        "multilingual-evaluation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the multilingual-evaluation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-22",
+      "group": "english",
+      "split": "held-out",
+      "text": "Which extra grants does an MCP client need to read code metadata and create its index?",
+      "relevant": [
+        "mcp-code-permission"
+      ],
+      "critical": true,
+      "reason": "Retrieve the mcp-code-permission policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-23",
+      "group": "english",
+      "split": "held-out",
+      "text": "How are context character budgets enforced, including metadata, previews and actual sends?",
+      "relevant": [
+        "context-budget"
+      ],
+      "critical": false,
+      "reason": "Retrieve the context-budget policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "english-24",
+      "group": "english",
+      "split": "held-out",
+      "text": "Does deleting the model make a memory database backup safe to publish?",
+      "relevant": [
+        "private-backup"
+      ],
+      "critical": false,
+      "reason": "Retrieve the private-backup policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-01",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "الـ project isolation بيتطبق قبل lexical وvector ranking إزاي؟",
+      "relevant": [
+        "project-isolation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the project-isolation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-02",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "إدخال global memory محتاج explicit opt-in ولا يكفي اختيار المشروع؟",
+      "relevant": [
+        "global-optin"
+      ],
+      "critical": false,
+      "reason": "Retrieve the global-optin policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-03",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "فين منع API tokens وpasswords من memory storage والـ logs؟",
+      "relevant": [
+        "secret-redaction"
+      ],
+      "critical": false,
+      "reason": "Retrieve the secret-redaction policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-04",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "عايز code freshness يعتمد على SHA hash حتى لو timestamp ثابت.",
+      "relevant": [
+        "code-hash"
+      ],
+      "critical": false,
+      "reason": "Retrieve the code-hash policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-05",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "لو ONNX inference فشل، إزاي البحث يرجع lexical fallback؟",
+      "relevant": [
+        "lexical-fallback"
+      ],
+      "critical": false,
+      "reason": "Retrieve the lexical-fallback policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-06",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "عايز agent handoff فيه completed steps وtests وremaining work.",
+      "relevant": [
+        "ledger-handoff"
+      ],
+      "critical": false,
+      "reason": "Retrieve the ledger-handoff policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-07",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "مكون بيستخدم window وlocalStorage؛ إزاي يبقى client-only بدل SSR؟",
+      "relevant": [
+        "client-only"
+      ],
+      "critical": false,
+      "reason": "Retrieve the client-only policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-08",
+      "group": "mixed",
+      "split": "tuning",
+      "text": "هل Redis background service ممنوع مع اعتمادنا على SQLite؟",
+      "relevant": [
+        "redis-prohibited"
+      ],
+      "critical": false,
+      "reason": "Retrieve the redis-prohibited policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-09",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "عايز payment certificate للمقاول فيه retention وprevious certificates وصافي المستحق.",
+      "relevant": [
+        "payment-certificate"
+      ],
+      "critical": true,
+      "reason": "Construction payment approval, not a training certificate."
+    },
+    {
+      "id": "mixed-10",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "وريني current decision بتاع SQLite مع توضيح إن Redis superseded.",
+      "relevant": [
+        "superseded-current"
+      ],
+      "critical": true,
+      "reason": "Query explicitly requests the current SQLite decision and the supersession statement; similarity does not establish current truth."
+    },
+    {
+      "id": "mixed-11",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "نعمل dedup للـ treasury transactions لما نفس bank statement يتعمله import تاني إزاي؟",
+      "relevant": [
+        "treasury-duplicates"
+      ],
+      "critical": true,
+      "reason": "Retrieve the treasury-duplicates policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-12",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "عايز schema-2 migration تحافظ على projects وrecords وتعمل rollback لو فشلت.",
+      "relevant": [
+        "schema-migration"
+      ],
+      "critical": true,
+      "reason": "Retrieve the schema-migration policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-13",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "محتاج optional local embeddings وprovider abstraction من غير cloud أوDocker.",
+      "relevant": [
+        "optional-local-model"
+      ],
+      "critical": false,
+      "reason": "Retrieve the optional-local-model policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-14",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "الـ syntax-invokes اللي Roslyn استخرجه معناه resolved call target ولا مجرد صياغة؟",
+      "relevant": [
+        "syntax-evidence"
+      ],
+      "critical": false,
+      "reason": "Retrieve the syntax-evidence policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-15",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "لو verified memory خالفت current source وtests، مين له authority؟",
+      "relevant": [
+        "source-authority"
+      ],
+      "critical": true,
+      "reason": "Retrieve the source-authority policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-16",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "الـ history import لازم user-selected export ولا هيعمل silent scan للـ browser sessions؟",
+      "relevant": [
+        "explicit-history-import"
+      ],
+      "critical": false,
+      "reason": "Retrieve the explicit-history-import policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-17",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "قبول extraction candidate يساوي verified current memory ولا لسه محتاج evidence؟",
+      "relevant": [
+        "candidate-review"
+      ],
+      "critical": false,
+      "reason": "Retrieve the candidate-review policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-18",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "لو project classification مش متأكد، المفروض يعمل abstain ولا auto-assign؟",
+      "relevant": [
+        "classification-abstain"
+      ],
+      "critical": false,
+      "reason": "Retrieve the classification-abstain policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-19",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "إزاي cancel indexing يحافظ على committed units عشان resume بعدين؟",
+      "relevant": [
+        "cancellation-resume"
+      ],
+      "critical": false,
+      "reason": "Retrieve the cancellation-resume policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-20",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "لو scan بقى truncated، هل نعمل delete للـ code index بتاع ملفات ما اتزارتش؟",
+      "relevant": [
+        "incomplete-discovery"
+      ],
+      "critical": false,
+      "reason": "Retrieve the incomplete-discovery policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-21",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "اختيار embedding model محتاج held-out عربي ومصري وEnglish وmixed queries فعلية.",
+      "relevant": [
+        "multilingual-evaluation"
+      ],
+      "critical": false,
+      "reason": "Retrieve the multilingual-evaluation policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-22",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "عميل MCP معاه ReadProject؛ محتاج ReadCode وWriteProject إمتى؟",
+      "relevant": [
+        "mcp-code-permission"
+      ],
+      "critical": true,
+      "reason": "Retrieve the mcp-code-permission policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-23",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "عايز intent-aware context budget يشمل labels وmetadata ويفصل preview عن sent.",
+      "relevant": [
+        "context-budget"
+      ],
+      "critical": false,
+      "reason": "Retrieve the context-budget policy or behavior; reject its distinct hard negative."
+    },
+    {
+      "id": "mixed-24",
+      "group": "mixed",
+      "split": "held-out",
+      "text": "الـ memory backup فيه imported chats وvectors؛ حذف model files يشيل حساسيته؟",
+      "relevant": [
+        "private-backup"
+      ],
+      "critical": false,
+      "reason": "Retrieve the private-backup policy or behavior; reject its distinct hard negative."
+    }
+  ]
+}

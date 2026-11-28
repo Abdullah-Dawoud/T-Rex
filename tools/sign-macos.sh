@@ -1,8 +1,8 @@
 #!/bin/sh
-# Signs AGEX on macOS.
+# Signs T-Rex on macOS.
 #
-#   tools/sign-macos.sh app <path/to/AGEX.app>
-#   tools/sign-macos.sh dmg <path/to/agex.dmg>
+#   tools/sign-macos.sh app <path/to/T-Rex.app>
+#   tools/sign-macos.sh dmg <path/to/trex.dmg>
 #
 # With MACOS_SIGN_IDENTITY set (a "Developer ID Application: ..." identity in
 # the keychain) the app is signed with the hardened runtime. Without it the app

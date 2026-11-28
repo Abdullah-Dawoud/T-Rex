@@ -1,64 +1,83 @@
-# AGEX — AI Control Center
+# T-Rex
 
-AGEX lets several AI agents work together on your projects. You describe what you want; a leader agent plans the work, AGEX hands tasks to the agents you chose, checks what they did, and shows every step. Everything AGEX stores stays on your computer.
+T-Rex brings your projects, AI team, tools and knowledge into one desktop workspace. Open a project, describe the work, choose an AI and review the result. File changes and sensitive actions retain their existing approval boundaries.
 
-![AGEX Agent Room](docs/images/agent-room.png)
+T-Rex is a desktop app that runs a team of agents on your computer. It runs on Windows, macOS and Linux and keeps its data on your machine.
 
-*The Agent Room during a demo request (recorded with AGEX's test agents).*
+## Download and install
 
-## Install
+Download the archive for your system from the [latest release](https://github.com/Abdullah-Dawoud/Agex/releases/latest). No .NET SDK is needed.
 
-**Windows 10/11** (x64 or ARM64) — in PowerShell:
+| System | File |
+| --- | --- |
+| Windows 10 or later (64-bit) | `T-Rex-win-x64.zip` |
+| macOS on Apple silicon (M1 and later) | `T-Rex-macos-arm64.tar.gz` |
+| macOS on Intel | `T-Rex-macos-x64.tar.gz` |
+| Linux (64-bit) | `T-Rex-linux-x64.tar.gz` |
+
+**Windows.** Extract the zip to a folder you own, for example `C:\Apps\T-Rex`, and run `T-Rex.exe`. If SmartScreen warns about an unsigned app, choose *More info*, then *Run anyway*.
+
+**macOS.** Extract the archive (`tar -xzf T-Rex-macos-arm64.tar.gz`), drag `T-Rex.app` to *Applications* and open it. For an unsigned build, right-click the app, choose *Open*, and confirm once.
+
+**Linux.** Extract the archive and start the app:
+
+```bash
+tar -xzf T-Rex-linux-x64.tar.gz
+./trex/T-Rex
+```
+
+Verify a download against `SHA256SUMS.txt`, which is attached to each release.
+
+**Dictation.** The microphone button uses a local speech model (English and Arabic). The first time you use it, T-Rex downloads the multilingual `ggml-base.bin` model (about 142 MB) once into its data folder (`runtimes/whisper`). Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager).
+
+This checkout is T-Rex 2.6.0.
+
+## Try the isolated review
+
+If you have the portable RC package, open `Trex.exe`. No .NET SDK or PowerShell installation is required. Data is kept in the sibling `T-Rex Data` folder. The optional lifecycle scripts require a PowerShell host whose existing execution policy permits local scripts; T-Rex does not change that policy.
+
+To build from this checkout using the existing developer SDK, run from PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/agex-install.ps1 -OutFile "$env:TEMP\agex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\agex-install.ps1"
+& '.\scripts\package-trex-rc.ps1'
+& '.\.tmp\trex-rc\package\Trex-Install-RC.ps1' `
+  -InstallRoot "$PWD\.tmp\trex-rc\installed" `
+  -ProfileRoot "$PWD\.tmp\trex-rc\profile"
+& '.\.tmp\trex-rc\installed\Trex-Launch-RC.ps1'
 ```
 
-**macOS 14+** (Apple Silicon or Intel) and **Linux** (x64 or ARM64) — in Terminal:
+The package is self-contained for Windows x64. It uses an existing .NET SDK to build and never installs an SDK. The portable installation scripts verify every payload file, preserve the separate profile on upgrade and uninstall, and do not change registry, PATH, shortcuts or installed applications. This is a portable package, not a registered Windows installer. No model, voice dataset or agent CLI is bundled.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/agex-install.sh | sh
-```
+After copying the package elsewhere, run `Trex.exe` to use a sibling `T-Rex Data` folder, or install it with explicit separate application and profile folders. `TREX_PORTABLE_HOME` is the only profile override accepted by portable builds; inherited installed-app profile variables are ignored. Run `Trex-Uninstall-RC.ps1` with the same two folders to remove the verified application payload while retaining user data.
 
-The installer checks the download's SHA-256 before it installs anything, needs no administrator rights and no developer tools. Details, manual install and the macOS first-launch step: [docs/INSTALL.md](docs/INSTALL.md).
+## Find your work
 
-> **Status: AGEX 2.0.0 is a pre-release.** Runtime-tested on Windows x64 only. Windows ARM64, macOS (Intel and Apple Silicon) and Linux packages are built, and the test suite passes on Windows, macOS and Linux CI runners, but the app has not yet been run on real ARM64 Windows, Mac or Linux desktops. macOS and Windows packages are not code-signed. Details: [reports/platform-compatibility.md](reports/platform-compatibility.md), [reports/release-2.0.0.md](reports/release-2.0.0.md). To help test: [docs/MAC_TEST.md](docs/MAC_TEST.md), [docs/LINUX_TEST.md](docs/LINUX_TEST.md).
+- **Home:** open a project, attach files and ask T-Rex. Auto mode remains the default.
+- **Projects:** see recent work and important knowledge, then continue. Project settings are collapsed.
+- **AI Team:** connect supported agents and manage team workflows. Routing and custom services are under Advanced.
+- **Memory:** search project knowledge, inspect sources, review recent work and suggestions. Optional retrieval models, code indexing, the graph and backups remain available under Advanced.
+- **Tools:** browse the existing versioned catalog, review access and connect. Local tools have no T-Rex usage credits; external services keep their own quotas.
+- **Activity:** review previous tasks and results. Live work includes messages, task progress and Memory Used.
+- **Settings:** appearance, privacy, approvals, diagnostics and setup.
 
-## Use
+## AI and tools
 
-1. Open AGEX. The first start scans your computer for AI agents and walks you through setup.
-2. Choose a project folder.
-3. Type what you want done and press **Send**.
-4. Watch the plan, the agents' messages and the results live. Answer when an agent asks you something.
-5. Every request is saved under **Sessions**, with an **Undo changes** button when your project uses Git.
+Existing adapters remain: Codex, Antigravity, Claude Code, Gemini CLI, OpenCode and Ollama. Availability depends on installed software, sign-in and adapter capabilities. T-Rex opens each tool's own setup or login after approval; it does not silently change global AI configurations.
 
-AGEX works with agents you already have:
+The Tools catalog reuses the existing 21 MCP entries and secure installation flow. Initial suggestions prioritize Playwright, Repomix and public AWS documentation. Source, license, runtime, permissions, account requirements and external limits are visible before connection. A GitHub repository is not automatic trust. Package dependencies are not represented as exhaustively audited.
 
-| Agent | What AGEX uses | Status |
-| --- | --- | --- |
-| Codex CLI (OpenAI) | `codex exec` | Supported |
-| Antigravity CLI (Google) | `agy` stream mode | Supported |
-| Claude Code (Anthropic) | `claude -p` | Beta |
-| Gemini CLI (Google) | `gemini` non-interactive | Beta |
-| Ollama (local models) | local HTTP API | Beta — private, offline, text answers only |
+## Memory and privacy
 
-Other tools (OpenCode, Copilot CLI, Aider, IDEs…) are detected and shown as "detected, not integrated". Missing agents can be installed from their official source and signed in with their own sign-in, always after you confirm; the model picker lists the models each agent reports. More: [docs/AGENTS.md](docs/AGENTS.md), [docs/AGENT_INSTALLATION.md](docs/AGENT_INSTALLATION.md).
+Supported history formats are ChatGPT conversations.json, the verified Codex rollout subset, OpenCode session exports and Trex/T-Rex project sessions. Select or drop one export, inspect the preview, then confirm its destination. Uncertain project matches stay unassigned; bulk assignment requires an explicit choice. Claude and Gemini formats remain unsupported.
 
-**Skills** add know-how and tools, installed with one click from a reviewed catalog of 53 skills and tools (browser, web research, library docs, code review, testing, GitHub, Notion, Linear, deployments…), with ready-made packs. Every catalog entry is pinned to an exact version and checked by checksum; account-based tools connect with the provider's own key or sign-in. See [docs/SKILLS.md](docs/SKILLS.md).
+Current source and tests outrank remembered or imported claims. Semantic retrieval is optional and falls back to lexical retrieval. No private AI history or authenticated browser session is silently imported.
 
-Prefer the terminal? `agex run "add a README"` runs a request without the window; `agex help` lists every command.
+See [usage](docs/USAGE.md), [memory](docs/MEMORY.md), [security](docs/SECURITY.md), and [the T-Rex delivery report](reports/tirex-product-delivery.md).
 
-## Privacy in one paragraph
+This checkout is an unreleased local review. Public release readiness blockers are tracked in [the recovery report](reports/trex-product-recovery-release-readiness.md).
 
-AGEX has no account and sends no telemetry. Your settings, sessions and logs stay on this computer. Cloud agents (Codex, Antigravity, Claude Code, Gemini CLI) send your request and the files they read to their own providers — AGEX tells you which ones before the first request in a project. Ollama with a local model keeps everything on your machine. See [docs/SECURITY.md](docs/SECURITY.md).
+## Development and existing installations
 
-## Documentation
+Build the existing `Trex.slnx` solution with the existing .NET SDK. Namespaces remain `T-Rex.*`. Nonportable builds accept `TREX_HOME`, then `TIREX_HOME`, then `TREX_HOME`; the established data folder remains the default for compatibility. Portable RC builds use the isolation policy described above.
 
-- [Install](docs/INSTALL.md) · [Using AGEX](docs/USAGE.md) · [Agents](docs/AGENTS.md) · [Installing agents](docs/AGENT_INSTALLATION.md) · [Skills](docs/SKILLS.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md) · [Security and privacy](docs/SECURITY.md)
-- [Architecture](docs/ARCHITECTURE.md) · [Development and extension API](docs/DEVELOPMENT.md) · [Roadmap](docs/ROADMAP.md)
-- [Changelog](CHANGELOG.md) · Reports: [product maturity](reports/agex-product-maturity.md), [platforms](reports/platform-compatibility.md), [skills research](reports/skills-research.md), [comparison with similar projects](reports/competitive-analysis.md)
-
-This repository also keeps the developer-environment tools it started from (Codex mode profiles, environment doctor); see [docs/environment](docs/environment).
-
-License: [MIT](LICENSE).
+The repository identity remains `Abdullah-Dawoud/Agex`. Desktop automatic updates are disabled until a compatible T-Rex distribution feed is reviewed. Existing public installation scripts and the legacy CLI updater still describe the earlier T-Rex product; they are not T-Rex RC upgrade paths. Nothing in this checkout publishes a release automatically.

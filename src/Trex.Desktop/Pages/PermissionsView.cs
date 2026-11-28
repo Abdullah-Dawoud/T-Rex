@@ -1,0 +1,178 @@
+using Trex.Core.Orchestration;
+using Trex.Core.Settings;
+using Trex.Desktop.Ui;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>Approval mode and what agents may do, in plain words. Used in Home (composer) and Settings.</summary>
+public static class PermissionsView
+{
+    public static (string Label, string Help, Func<PermissionSettings, bool> Get, Action<PermissionSettings, bool> Set)[] Items { get; } =
+    [
+        ("Read files", "Agents may open and read files in the project.", p => p.ReadFiles, (p, v) => p.ReadFiles = v),
+        ("Write project files", "Agents may create and change files inside the project. T-Rex saves a snapshot first when the project uses Git.", p => p.WriteProject, (p, v) => p.WriteProject = v),
+        ("Run commands", "Agents may run programs such as tests, builds and local servers.", p => p.RunCommands, (p, v) => p.RunCommands = v),
+        ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
+        ("Computer control", "An agent may see the screen and use the mouse and keyboard. You can take over or stop at any time.", p => p.ComputerControl, (p, v) => p.ComputerControl = v),
+        ("Network", "Agents may use the internet and servers on this computer.", p => p.Network, (p, v) => p.Network = v),
+        ("MCP tools", "Agents may use connected tools (browser, GitHub, documentation and others you connected).", p => p.McpTools, (p, v) => p.McpTools = v),
+        ("External communication", "Agents may send emails or messages. Even when on, T-Rex asks before each one.", p => p.ExternalCommunication, (p, v) => p.ExternalCommunication = v),
+        ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each one.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
+    ];
+
+    /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
+    public static Control Build(Workspace workspace, Action? changed = null)
+    {
+        var group = Guid.NewGuid().ToString("N");
+        var modes = Kit.Column(6);
+        var fullAccess = new Button();
+        var projectProfile = Kit.Text("", "caption");
+        var readOnly = new Button { Content = "Read Only", Classes = { "subtle" } };
+        var projectWrite = new Button { Content = "Project Write", Classes = { "subtle" } };
+        AutomationProperties.SetName(readOnly, "Read Only");
+        AutomationProperties.SetName(projectWrite, "Project Write");
+        void SetProjectMode(bool allow)
+        {
+            workspace.SetProjectWriteAccess(allow);
+            RefreshProfiles();
+            changed?.Invoke();
+        }
+        void RefreshProfiles()
+        {
+            var canChoose = workspace.Project is not null && !workspace.Core.SafeMode;
+            var canWrite = canChoose && workspace.Project!.AllowWrites != false && workspace.Settings.Permissions.WriteProject;
+            readOnly.IsEnabled = canChoose && workspace.Project!.AllowWrites != false;
+            projectWrite.IsEnabled = canChoose && workspace.Project!.AllowWrites == false && workspace.Settings.Permissions.WriteProject;
+            projectProfile.Text = workspace.Project is null ? "Open a project to choose an execution profile."
+                : workspace.Core.SafeMode ? "Project profiles are unavailable in Safe Mode."
+                : workspace.FullAccessActive ? "Active · Project Full Access"
+                : canWrite ? "Active · Project Write"
+                : workspace.Settings.Permissions.WriteProject ? "Active · Read Only"
+                : "Active · Read Only. Profile-wide project writes are off.";
+            fullAccess.Content = workspace.FullAccessActive ? "Turn off Full Access" : "Enable Full Access";
+            fullAccess.IsEnabled = canWrite
+                && workspace.Settings.Approvals.Mode != ApprovalMode.AskEveryTime;
+        }
+        readOnly.Click += (_, _) => SetProjectMode(false);
+        projectWrite.Click += (_, _) => SetProjectMode(true);
+        RefreshProfiles();
+        fullAccess.Click += async (_, _) =>
+        {
+            await workspace.SetFullAccessAsync(!workspace.FullAccessActive);
+            RefreshProfiles();
+            changed?.Invoke();
+        };
+        foreach (var mode in new[] { ApprovalMode.AskEveryTime, ApprovalMode.AlwaysApproveSafeWorkspace, ApprovalMode.Smart })
+        {
+            var description = Kit.Text(ApprovalRules.ModeDescription(mode), "caption");
+            description.TextWrapping = TextWrapping.Wrap;
+            var radio = new RadioButton { GroupName = group, IsChecked = workspace.Settings.Approvals.Mode == mode, Content = Kit.Column(0, Kit.Text(ApprovalRules.ModeLabel(mode), "body"), description) };
+            var value = mode;
+            radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true) { workspace.SetApprovalMode(value); RefreshProfiles(); changed?.Invoke(); } };
+            AutomationProperties.SetName(radio, ApprovalRules.ModeLabel(mode));
+            modes.Children.Add(radio);
+        }
+        var switches = Kit.Column(4);
+        foreach (var (label, help, get, set) in Items)
+        {
+            var toggle = new ToggleSwitch { IsChecked = get(workspace.Settings.Permissions), OnContent = "On", OffContent = "Off" };
+            AutomationProperties.SetName(toggle, label);
+            toggle.IsCheckedChanged += async (_, _) =>
+            {
+                var enabled = toggle.IsChecked == true;
+                set(workspace.Settings.Permissions, enabled);
+                if (label == "Write project files" && !enabled) await workspace.SetFullAccessAsync(false);
+                workspace.SaveSettings();
+                RefreshProfiles();
+                changed?.Invoke();
+            };
+            switches.Children.Add(Kit.SettingRow(label, help, toggle));
+        }
+        var always = Kit.Text("Always confirmed, in every mode: payments, sending messages or emails, deleting significant data, account and security changes, publishing or submitting, and changing passwords, keys or tokens.", "caption");
+        always.TextWrapping = TextWrapping.Wrap;
+        return Kit.Column(10, Kit.Text("Project execution profile", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite),
+            Kit.Text("Approval mode", "subtitle"), modes,
+            Kit.SettingRow("Project Full Access", "Reuse covered approvals in this project window. Provider rules still apply. Reviewed scripts and destructive operations require separate approval.", fullAccess),
+            always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
+    }
+
+    public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
+    {
+        var choices = new List<(string Label, ApprovalScope Scope)> { ("Allow once", ApprovalScope.Once) };
+        if (approval.Request.CanRemember && approval.Project.Length > 0)
+        {
+            if (approval.Request.TaskId.Length > 0) choices.Add(("Allow for this task", ApprovalScope.Task));
+            choices.Add(("Allow for this session", ApprovalScope.Session));
+            if (!approval.Request.SessionOnly)
+            {
+                choices.Add(("Allow for this project", ApprovalScope.Project));
+                if (approval.Request.Provider.Length > 0) choices.Add(("Always allow this action for this provider", ApprovalScope.ProviderInProject));
+                choices.Add(("Ask every time", ApprovalScope.AskEveryTime));
+            }
+        }
+        var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(picker, "Approval scope");
+        var scopeHelp = Kit.Text("Only this approval. No saved rule.", "caption");
+        picker.SelectionChanged += (_, _) => scopeHelp.Text = choices[Math.Max(0, picker.SelectedIndex)].Scope switch
+        {
+            ApprovalScope.Task => "Only this task and project, within the current session.",
+            ApprovalScope.Session => "Only this session and project. Not saved across restarts.",
+            ApprovalScope.Project => "Saves this capability for this project across restarts.",
+            ApprovalScope.ProviderInProject => "Saves this capability for this provider and project across restarts.",
+            ApprovalScope.AskEveryTime => "Allows this request once. Future requests still ask.",
+            _ => "Only this approval. No saved rule."
+        };
+        var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
+            Kit.Selectable("Risk · " + approval.Request.Risk, "caption"),
+            approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
+            approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,
+            Kit.Text("Project · " + (approval.Project.Length > 0 ? approval.Project : "No project; one-time approval only"), "caption"),
+            approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
+            Kit.Text(approval.Request.CanRemember ? "This covers only: " + (approval.Request.CapabilityLabel.Length > 0 ? approval.Request.CapabilityLabel : "the task capabilities listed above") + ". Enabled capabilities still apply. Sensitive actions still ask." : "Auto cannot authorize this sensitive or unclassified action. Approve this specific operation to continue.", "caption"),
+            picker, scopeHelp, Kit.Wrap(Kit.Button("Continue", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary"),
+                Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "subtle")));
+        content.Classes.Add("inline-detail");
+        return content;
+    }
+
+    private static string ScopeLabel(ApprovalScope scope) => scope switch
+    {
+        ApprovalScope.Task => "This task", ApprovalScope.Session => "This session", ApprovalScope.Project => "Always in this project",
+        ApprovalScope.ProviderInProject => "This provider in this project", ApprovalScope.AskEveryTime => "Ask every time", _ => "Once"
+    };
+
+    public static Control Saved(Workspace workspace)
+    {
+        var rows = Kit.Column(6);
+        void Refresh()
+        {
+            rows.Children.Clear(); rows.Children.Add(Kit.Text("Saved approvals", "subtitle"));
+            if (workspace.ApprovalPersistenceWarning.Length > 0) rows.Children.Add(Kit.Text(workspace.ApprovalPersistenceWarning, "small", "DangerBrush"));
+            rows.Children.Add(Kit.Text("Exact project scopes. Session and task choices expire with their session. Revoke to ask again; choose a new scope at the next prompt.", "caption"));
+            foreach (var grant in workspace.ScopedApprovals)
+            {
+                Control? edit = null;
+                if (grant.Scope is ApprovalScope.Project or ApprovalScope.ProviderInProject or ApprovalScope.AskEveryTime)
+                {
+                    var scopes = new List<ApprovalScope> { ApprovalScope.Project, ApprovalScope.AskEveryTime };
+                    if (grant.Provider.Length > 0) scopes.Insert(1, ApprovalScope.ProviderInProject);
+                    var picker = new ComboBox { ItemsSource = scopes.Select(ScopeLabel).ToArray(), SelectedIndex = scopes.IndexOf(grant.Scope), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                    AutomationProperties.SetName(picker, "Edit saved approval scope");
+                    picker.SelectionChanged += (_, _) => { if (picker.SelectedIndex >= 0 && scopes[picker.SelectedIndex] != grant.Scope) { workspace.ChangeApprovalScope(grant.Id, scopes[picker.SelectedIndex]); Refresh(); } };
+                    edit = picker;
+                }
+                rows.Children.Add(Kit.Column(4, Kit.Text((grant.Label.Length > 0 ? grant.Label : "Task capabilities") + " \u00b7 " + ScopeLabel(grant.Scope), "small"),
+                    Kit.Text(grant.Project + (grant.Provider.Length > 0 ? " \u00b7 " + (grant.ProviderLabel.Length > 0 ? grant.ProviderLabel : grant.Provider) : ""), "caption"), edit,
+                    Kit.Button("Revoke approval", () => { workspace.RevokeApproval(grant.Id); Refresh(); }, "link")));
+            }
+            if (workspace.ScopedApprovals.Count == 0) rows.Children.Add(Kit.Text("No saved approvals", "caption"));
+        }
+        Refresh(); return rows;
+    }
+
+    public static async Task ShowAsync(MainWindow window, Action? changed = null) =>
+        await window.Dialogs.ShowAsync("Approvals and permissions", new ScrollViewer { Content = Build(window.Workspace, changed), MaxHeight = 480 }, ["Done"], maxWidth: 640);
+}

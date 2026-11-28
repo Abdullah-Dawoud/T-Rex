@@ -1,0 +1,471 @@
+using System.Text.Json;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+using Trex.Core.Sessions;
+
+namespace Trex.Core.Agents;
+
+/// <summary>
+/// Anthropic Claude Code in print mode (<c>claude -p --output-format stream-json</c>).
+/// The prompt goes through stdin. Built from the CLI's documented flags.
+/// </summary>
+public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService platform) : CliAgentAdapter(runner, platform), IAccountUsageSource
+{
+    public override string Id => "claude-code";
+    public override string Name => "Claude Code";
+    public override string Provider => "Anthropic";
+    public override string Description => "Coding, review, planning and documentation.";
+    public override ImageTransportKind ImageTransport => ImageTransportKind.WorkspaceReadTool;
+    public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
+    {
+        Capability.ReadFiles, Capability.WriteFiles, Capability.RunCommands, Capability.WebResearch, Capability.CodeReview,
+        Capability.Testing, Capability.Planning, Capability.Debugging, Capability.Mcp, Capability.Documents, Capability.Skills, Capability.Images,
+    };
+    public override string DataDestination(string? model) => "Anthropic cloud (Claude)";
+    protected override string[] CommandNames => ["claude"];
+    protected override string? NpmPackage => "@anthropic-ai/claude-code";
+    private static readonly string[] Efforts = ["low", "medium", "high", "xhigh", "max", "ultracode"];
+    public override ModelSettingsSupport ModelSettings { get; } = new()
+    {
+        ReasoningEfforts = Efforts, SupportsTools = true, SupportsVision = true,
+        Source = "Claude Code image files exposed in the authorized workspace for native Read tool inspection; per-model vision remains catalog-dependent.",
+    };
+
+    public override AgentSetupInfo Setup { get; } = new()
+    {
+        Method = InstallMethod.Npm,
+        NpmPackage = "@anthropic-ai/claude-code",
+        OfficialUrl = "https://code.claude.com/docs/en/setup",
+        ManualCommands = new Dictionary<OsKind, string>
+        {
+            [OsKind.Windows] = "irm https://claude.ai/install.ps1 | iex      (in PowerShell; or: winget install Anthropic.ClaudeCode)",
+            [OsKind.MacOS] = "curl -fsSL https://claude.ai/install.sh | bash      (or: brew install --cask claude-code)",
+            [OsKind.Linux] = "curl -fsSL https://claude.ai/install.sh | bash",
+        },
+        WhatGetsInstalled = "Claude Code through Anthropic's npm package @anthropic-ai/claude-code (it downloads the native Claude Code program). Anthropic recommends Node.js 22 or later for this method.",
+        SizeHint = "about 200 MB",
+        AdminNote = "No administrator rights on Windows. On macOS/Linux, do not use sudo; if npm reports a permission error, use Anthropic's native installer instead.",
+        AccountNote = "Needs a Claude Pro, Max, Team, Enterprise or Console account (the free plan does not include Claude Code). Your requests and the files it reads go to Anthropic.",
+        LoginArguments = [],
+        LoginInstructions = "A terminal opens and starts 'claude'. Follow its browser sign-in (or type /login). Claude Code stores the sign-in itself. Close the terminal afterwards.",
+        LoginDocsUrl = "https://code.claude.com/docs/en/authentication",
+    };
+
+    /// <summary>
+    /// Uses the newest installed Claude Code. The Claude desktop app keeps its own, usually much newer, Claude Code
+    /// under %APPDATA%\Claude\claude-code\&lt;version&gt;\&lt;build&gt;; an old npm install on PATH (for example 2.0.14)
+    /// lists only one model and has no effort option. An explicit TREX_CLAUDE_CODE_PATH always wins.
+    /// </summary>
+    public override AgentDetection Detect(IPlatformService platform)
+    {
+        var detection = base.Detect(platform);
+        if (Environment.GetEnvironmentVariable("TREX_CLAUDE_CODE_PATH") is { Length: > 0 } || !SupportedPlatforms.Contains(platform.Os)) return detection;
+        foreach (var (path, version) in DesktopInstalls(platform.Os))
+            if (detection.Path is null || CompareVersions(version, detection.Version) > 0)
+                detection = new AgentDetection { Id = Id, Name = Name, Status = AgentStatus.Available, Path = path, Version = version };
+        return detection;
+    }
+
+    internal static IEnumerable<(string Path, string Version)> DesktopInstalls(OsKind os)
+    {
+        var root = os switch
+        {
+            OsKind.Windows => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude-code"),
+            OsKind.MacOS => Path.Combine(UserHome, "Library", "Application Support", "Claude", "claude-code"),
+            _ => "",
+        };
+        if (root.Length == 0 || !Directory.Exists(root)) yield break;
+        var name = os == OsKind.Windows ? "claude.exe" : "claude";
+        string[] versions;
+        try { versions = Directory.GetDirectories(root); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+        foreach (var folder in versions)
+        {
+            var version = Path.GetFileName(folder);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+\.\d+")) continue;
+            string[] builds;
+            try { builds = Directory.GetDirectories(folder); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var build in builds)
+                if (File.Exists(Path.Combine(build, name))) yield return (Path.Combine(build, name), version);
+        }
+    }
+
+    /// <summary>Compares the leading numeric "major.minor.patch" of two version texts; unknown sorts lowest.</summary>
+    internal static int CompareVersions(string? left, string? right)
+    {
+        static Version? Parse(string? value) => System.Text.RegularExpressions.Regex.Match(value ?? "", @"(\d+)\.(\d+)(?:\.(\d+))?") is { Success: true } match
+            ? new Version(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value), match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : 0) : null;
+        var (a, b) = (Parse(left), Parse(right));
+        return a is null ? b is null ? 0 : -1 : b is null ? 1 : a.CompareTo(b);
+    }
+
+    /// <summary>Claude Code reads CLAUDE_CODE_SUBAGENT_MODEL for the subagents it creates.</summary>
+    public override bool SupportsSubagentModel => true;
+
+    public override SubagentSupport Subagents { get; } = new(Native: true, CanDisable: true, CanLimit: false, CanChooseModel: true,
+        "Claude Code starts sub-agents itself through its Agent tool and decides how many. T-Rex can turn them off for a run and choose their model; it cannot set a count.");
+
+    public override async Task<AuthCheck> CheckAuthAsync(AgentDetection detection, CancellationToken cancellationToken)
+    {
+        if (detection.Path is null) return AuthCheck.Unknown;
+        // Builds before 2.1 have no "auth" command: they would treat "auth status" as a prompt and run (and bill) a real request.
+        var result = SupportsAuthCommand(detection.Version)
+            ? await RunQuietAsync(detection, ["auth", "status"], "sign-in check", cancellationToken, 8).ConfigureAwait(false)
+            : new ProcessResult();
+        if (TryParseJson(result.Stdout.Trim()) is { } data && data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("loggedIn", out var state) && state.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return state.GetBoolean() ? new(AuthState.SignedIn) : new(AuthState.SignedOut, "Claude Code is not signed in.");
+        return WithConfirmation(AuthFromMarkers(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(UserHome, ".claude"),
+            UserHome, Platform.Os, name => HasEnvironment(name)), RecentlyVerified(detection.Version));
+    }
+
+    internal static bool SupportsAuthCommand(string? version)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(version ?? "", @"(\d+)\.(\d+)");
+        if (!match.Success) return true;
+        return int.Parse(match.Groups[1].Value) > 2 || int.Parse(match.Groups[1].Value) == 2 && int.Parse(match.Groups[2].Value) >= 1;
+    }
+
+    /// <summary>Plan name reported by the last Claude Code initialization ("Claude Pro"). Account e-mail is never read.</summary>
+    private string _plan = "";
+
+    /// <summary>
+    /// Claude Code does not expose account quota to non-interactive callers. T-Rex sums the per-message token usage that
+    /// Claude Code writes to its own local transcripts, labelled as a local count, and shows the plan Claude Code reports.
+    /// </summary>
+    public Task<AccountUsage> GetAccountUsageAsync(AgentDetection detection, CancellationToken cancellationToken)
+    {
+        if (detection.Path is null) return Task.FromResult(AccountUsage.NotReported("Claude Code is not installed."));
+        var config = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(UserHome, ".claude");
+        var windows = LocalUsageReaders.ClaudeTranscriptTokens(Path.Combine(config, "projects"), DateTimeOffset.UtcNow, cancellationToken);
+        if (windows.Count == 0)
+            return Task.FromResult(AccountUsage.NotReported("Claude Code has no local session transcripts yet, and it does not report account quota to other programs."));
+        return Task.FromResult(new AccountUsage
+        {
+            Origin = UsageOrigin.LocalTranscripts, Plan = _plan, TokenWindows = windows,
+            Source = "Local Claude Code transcripts (~/.claude/projects)",
+            Message = "Counted on this computer from Claude Code's own transcripts. Plan limits are not reported to other programs, so remaining quota is unknown.",
+        });
+    }
+
+    public override async Task<ModelDiscovery> GetModelsAsync(AgentDetection detection, CancellationToken cancellationToken)
+    {
+        if (detection.Path is null) return ModelDiscovery.Unavailable("Claude Code is not installed.");
+        return await CatalogAsync(detection, compatible: false, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ModelDiscovery> CatalogAsync(AgentDetection detection, bool compatible, ProcessResult? rejected, CancellationToken cancellationToken)
+    {
+        const string source = "Claude Code SDK initialization";
+        const string request = "{\"type\":\"control_request\",\"request_id\":\"tirex-model-catalog\",\"request\":{\"subtype\":\"initialize\"}}\n";
+        ProcessHandle? handle = null;
+        IReadOnlyList<ModelInfo>? models = null;
+        string? error = null;
+        var result = await Runner.RunAsync(new ProcessRequest
+        {
+            FileName = detection.Path, WorkingDirectory = Platform.Paths.DataRoot.EnsureDirectory(),
+            Arguments = compatible
+                ? ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}"]
+                : ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                    "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--tools", ""],
+            StdinText = request, KeepStdinOpen = true, Timeout = TimeSpan.FromSeconds(12), Label = "Claude Code model catalog",
+            OnStarted = process => handle = process,
+            OnStdoutLine = line =>
+            {
+                if (TryParseJson(line) is not { } message || Str(message, "type") != "control_response"
+                    || Obj(message, "response") is not { } envelope || Str(envelope, "request_id") != "tirex-model-catalog") return;
+                if (Str(envelope, "subtype") == "success" && Obj(envelope, "response") is { } payload)
+                    try
+                    {
+                        models = ParseModelCatalog(payload);
+                        if (Obj(payload, "account") is { } account && Str(account, "subscriptionType") is { Length: > 0 } plan) _plan = plan;
+                    }
+                    catch (JsonException) { error = "Claude Code sent an unreadable model catalog."; }
+                else error = Str(envelope, "error") ?? "Claude Code could not initialize its model catalog.";
+                handle?.CloseStdin();
+                handle?.Kill();
+            },
+        }, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (models is not null) return ModelDiscovery.From(models, source, "Claude Code reported no models.");
+        // Builds before 2.1 reject --no-session-persistence and --tools but answer the same initialize request without them
+        // (live 2.0.14: models [{value "default", displayName "Sonnet", description "Sonnet 4.5 for daily use"}]).
+        if (!compatible && error is null && (result.Stderr + " " + result.Stdout).Contains("unknown option", StringComparison.OrdinalIgnoreCase))
+            return await CatalogAsync(detection, compatible: true, result, cancellationToken).ConfigureAwait(false);
+        if (models is null && error is null && await AliasFallbackAsync(detection, rejected ?? result, cancellationToken).ConfigureAwait(false) is { } aliases)
+            return aliases;
+        if (error is not null && LooksLikeAuthProblem(error))
+            return ModelDiscovery.AuthenticationRequired("Sign in to Claude Code to see its models.", source);
+        return ModelDiscovery.CliFailure(result, Name, source);
+    }
+
+    /// <summary>
+    /// Older Claude Code builds reject the flags the model-catalog request needs (for example
+    /// "unknown option '--no-session-persistence'"). Those builds still document the model aliases
+    /// they accept in their own --help text, so list exactly those aliases, labelled as such.
+    /// </summary>
+    private async Task<ModelDiscovery?> AliasFallbackAsync(AgentDetection detection, ProcessResult catalogResult, CancellationToken cancellationToken)
+    {
+        var failure = (catalogResult.Stderr + " " + catalogResult.Stdout);
+        if (!failure.Contains("unknown option", StringComparison.OrdinalIgnoreCase)) return null;
+        var help = await RunQuietAsync(detection, ["--help"], "model help", cancellationToken, 10).ConfigureAwait(false);
+        var text = help.Stdout + " " + help.Stderr;
+        var line = System.Text.RegularExpressions.Regex.Match(text, @"alias for the latest\s+model\s*\(e\.g\.\s*([^)]*)\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!line.Success) return null;
+        var aliases = System.Text.RegularExpressions.Regex.Matches(line.Groups[1].Value, @"'([a-z][a-z0-9\-]*)'").Select(match => match.Groups[1].Value)
+            .Where(ModelName.IsValid).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (aliases.Length == 0) return null;
+        var models = aliases.Select(alias => new ModelInfo { Id = alias, Provider = "Anthropic", DisplayName = char.ToUpperInvariant(alias[0]) + alias[1..] + " (latest)",
+            Description = "Alias accepted by this Claude Code version. Update Claude Code to list exact models.", Efforts = [] }).ToArray();
+        return ModelDiscovery.From(models, "Claude Code --help aliases (this version cannot list models)", "Claude Code reported no models.");
+    }
+
+    internal static IReadOnlyList<ModelInfo> ParseModelCatalog(JsonElement payload)
+    {
+        if (!payload.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Missing Claude Code model catalog.");
+        return models.EnumerateArray().Where(model => model.ValueKind == JsonValueKind.Object && ModelName.IsValid(Str(model, "value")))
+            .Select(model =>
+            {
+                var id = Str(model, "value")!;
+                var efforts = model.TryGetProperty("supportedEffortLevels", out var levels) && levels.ValueKind == JsonValueKind.Array
+                    ? levels.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                        .Select(item => item.GetString()!).Where(Efforts.Contains).Distinct().ToArray()
+                    : [];
+                var resolved = Str(model, "resolvedModel");
+                var description = Str(model, "description") ?? "";
+                if (resolved is { Length: > 0 } && resolved != id) description = (description + " · resolves to " + resolved).Trim(' ', '·');
+                return new ModelInfo { Id = id, Provider = "Anthropic", DisplayName = ModelLabels.Complete(id, Str(model, "displayName") ?? "", Str(model, "description") ?? ""),
+                    Description = description, Efforts = efforts,
+                    ProviderDisplayName = resolved is { Length: > 0 } && resolved != id ? ModelLabels.FromId(resolved) : null };
+            }).DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// Fallback for older Claude Code builds. T-Rex looks only for the presence
+    /// of its sign-in markers (never their contents): an API key or OAuth token in
+    /// the environment, the credentials file (Windows/Linux), or the account entry
+    /// that accompanies a Keychain sign-in (macOS).
+    /// </summary>
+    internal static AuthCheck AuthFromMarkers(string configDir, string home, OsKind os, Func<string, bool> hasEnvironment)
+    {
+        if (hasEnvironment("ANTHROPIC_API_KEY") || hasEnvironment("ANTHROPIC_AUTH_TOKEN") || hasEnvironment("CLAUDE_CODE_OAUTH_TOKEN"))
+            return new AuthCheck(AuthState.SignedIn, "", "API key or token from the environment");
+        if (File.Exists(Path.Combine(configDir, ".credentials.json"))) return new AuthCheck(AuthState.SignedIn, "", "Claude account");
+        if (os == OsKind.MacOS)
+        {
+            try
+            {
+                var state = Path.Combine(home, ".claude.json");
+                if (File.Exists(state))
+                {
+                    using var document = JsonDocument.Parse(File.ReadAllText(state));
+                    if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("oauthAccount", out _))
+                        return new AuthCheck(AuthState.SignedIn, "Signed in through the macOS Keychain.", "Claude account");
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return AuthCheck.Unknown; }
+        }
+        return new AuthCheck(AuthState.SignedOut, "Claude Code is not signed in.");
+    }
+
+    private static readonly string[] ReadOnlyDenied = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+
+    internal static List<string> BuildArguments(AgentInvocation invocation)
+    {
+        var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
+        // Claude Code has no OS sandbox here: permissions are expressed through its
+        // permission mode and tool allow/deny lists.
+        if (invocation.AllowWrites) args.AddRange(["--permission-mode", "acceptEdits"]);
+        var denied = invocation.AllowWrites ? new List<string>() : [.. ReadOnlyDenied];
+        // Claude Code names its sub-agent tool "Task" in older builds and "Agent" in newer ones; denying both is harmless.
+        if (!invocation.SubagentsEnabled) denied.AddRange(["Task", "Agent"]);
+        if (invocation.AllowCommands) args.AddRange(["--allowedTools", "Bash"]);
+        else denied.Add("Bash");
+        if (denied.Count > 0) { args.Add("--disallowedTools"); args.AddRange(denied); }
+        if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
+        if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["--effort", effort]);
+        foreach (var folder in invocation.Skills.Select(skill => skill.Folder).Distinct()) args.AddRange(["--add-dir", folder]);
+        foreach (var folder in AttachmentFolders(invocation)) args.AddRange(["--add-dir", folder]);
+        if (invocation.McpServers.Count > 0)
+        {
+            // "${NAME}" is expanded by Claude Code from its own environment, so secret values stay off the command line.
+            var servers = invocation.McpServers.Where(server => ModelName.IsSafeKey(server.Name)).ToDictionary(
+                server => server.Name,
+                server => server.IsRemote
+                    ? (object)new
+                    {
+                        type = "http",
+                        url = server.Url,
+                        headers = server.BearerEnvironmentVariable is { Length: > 0 } bearer ? new Dictionary<string, string> { ["Authorization"] = "Bearer ${" + bearer + "}" } : new Dictionary<string, string>(),
+                    }
+                    : new
+                    {
+                        command = server.Command,
+                        args = server.Arguments,
+                        env = server.SecretEnvironment.Keys.ToDictionary(name => name, name => "${" + name + "}"),
+                    });
+            args.AddRange(["--mcp-config", JsonSerializer.Serialize(new { mcpServers = servers })]);
+        }
+        return args;
+    }
+
+    public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+    {
+        if (ModelSelection.InvocationProblem(this, invocation.Model, invocation.Effort) is { Length: > 0 } problem)
+            return ModelSelection.ConfigurationError(problem);
+        if (detection.Path is null) return new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "Claude Code is not installed.", FallbackEligible = true };
+        string? result = null;
+        string? error = null;
+        var isError = false;
+        var toolUses = 0;
+        var agentTasks = new Dictionary<string, string>(StringComparer.Ordinal);
+        UsageReport? usage = null;
+        var environment = Platform.ChildEnvironment();
+        if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
+        foreach (var server in invocation.McpServers)
+            foreach (var (name, value) in server.SecretEnvironment) environment[name] = value;
+
+        var run = await Runner.RunAsync(new ProcessRequest
+        {
+            FileName = detection.Path,
+            Arguments = BuildArguments(invocation),
+            WorkingDirectory = invocation.WorkingDirectory,
+            StdinText = WithSkills(invocation.Prompt, invocation.Skills),
+            Timeout = invocation.Timeout,
+            Environment = environment,
+            Label = $"Claude Code {invocation.Label}",
+            OnStarted = handle => invocation.OnProcessStarted?.Invoke(handle.Pid),
+            OnStdoutLine = line =>
+            {
+                if (TryParseJson(line) is not { } evt) return;
+                toolUses += HandleOperationalEvent(evt, invocation, agentTasks);
+                switch (Str(evt, "type"))
+                {
+                    case "assistant" when Obj(evt, "message") is { } assistant
+                        && assistant.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array:
+                        foreach (var block in blocks.EnumerateArray())
+                            if (Str(block, "type") == "text" && Str(block, "text") is { Length: > 0 } text)
+                                invocation.OnResponseText?.Invoke(text + "\n\n");
+                        break;
+                    case "result":
+                        result = Str(evt, "result");
+                        isError = evt.TryGetProperty("is_error", out var flag) && flag.ValueKind == JsonValueKind.True;
+                        if (isError) error = result ?? Str(evt, "subtype");
+                        decimal? cost = evt.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDecimal() : null;
+                        var u = Obj(evt, "usage");
+                        usage = new UsageReport
+                        {
+                            InputTokens = u is { } x ? Num(x, "input_tokens") : null, OutputTokens = u is { } y ? Num(y, "output_tokens") : null,
+                            CachedInputTokens = u is { } z ? Num(z, "cache_read_input_tokens") : null, CostUsd = cost, Source = "Claude Code",
+                            RawMetadata = u is { } reported ? ProviderUsage.NumericMetadata(reported) : new Dictionary<string, string>(),
+                        };
+                        break;
+                }
+            },
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (!isError && result is { Length: > 0 } && run.Outcome == ProcessOutcome.Ok)
+        {
+            RecordVerified(detection.Version);
+            return new AgentRunResult { Outcome = RunOutcome.Ok, Text = result.Trim(), Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration };
+        }
+        var failure = FailureFrom(run, error);
+        return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0 };
+    }
+
+    internal static int HandleOperationalEvent(JsonElement evt, AgentInvocation invocation, Dictionary<string, string> agentTasks)
+    {
+        var type = Str(evt, "type");
+        if (type == "system")
+        {
+            var subtype = Str(evt, "subtype") ?? "";
+            var taskId = Str(evt, "task_id") ?? "";
+            if (taskId.Length == 0) return 0;
+            if (subtype == "task_started")
+            {
+                if (Str(evt, "task_type") is not ("local_agent" or "remote_agent")) return 0;
+                if (agentTasks.Count < 1000) agentTasks[taskId] = Str(evt, "tool_use_id") ?? "";
+            }
+            else if (!agentTasks.ContainsKey(taskId) || subtype is not ("task_progress" or "task_notification")) return 0;
+            var status = Str(evt, "status") ?? "";
+            var kind = subtype == "task_started" ? RuntimeEventKind.SubAgentStarted
+                : subtype == "task_notification" && status == "completed" ? RuntimeEventKind.SubAgentCompleted
+                : subtype == "task_notification" && status == "failed" ? RuntimeEventKind.Error : RuntimeEventKind.Status;
+            var reported = Obj(evt, "usage");
+            var usage = reported is { } u ? new UsageReport
+            {
+                InputTokens = Num(u, "input_tokens"), OutputTokens = Num(u, "output_tokens"),
+                CachedInputTokens = Num(u, "cache_read_input_tokens"), Source = "Claude Code sub-agent", RawMetadata = ProviderUsage.NumericMetadata(u),
+            } : null;
+            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, kind switch
+            {
+                RuntimeEventKind.SubAgentStarted => "Sub-agent started",
+                RuntimeEventKind.SubAgentCompleted => "Sub-agent completed",
+                RuntimeEventKind.Error => "Sub-agent failed",
+                _ => "Sub-agent working",
+            })
+            {
+                EventKind = kind, NativeType = "system/" + subtype, Id = taskId, ChildAgent = taskId,
+                ParentId = agentTasks.GetValueOrDefault(taskId) ?? "", Usage = usage,
+                // Notification summaries can contain child transcripts. Only task descriptions and tool names are operational.
+                Detail = Redactor.Redact(Shorten(Str(evt, "description") ?? "", 1000))
+                    + (Str(evt, "last_tool_name") is { } tool ? "\nTool: " + Shorten(tool, 200) : "")
+                    + (status.Length > 0 ? "\nProvider state: " + status : ""),
+            });
+            return 0;
+        }
+        if (type is not ("assistant" or "user") || Obj(evt, "message") is not { } message
+            || !message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) return 0;
+        var parent = Str(evt, "parent_tool_use_id") ?? "";
+        var child = parent.Length == 0 ? "" : agentTasks.FirstOrDefault(pair => !pair.Key.StartsWith("tool:", StringComparison.Ordinal)
+            && !pair.Key.StartsWith("path:", StringComparison.Ordinal) && pair.Value == parent).Key ?? "";
+        var toolUses = 0;
+        foreach (var part in content.EnumerateArray())
+        {
+            if (Str(part, "type") == "tool_use" && type == "assistant")
+            {
+                toolUses++;
+                var input = Obj(part, "input");
+                var target = input is { } i ? Str(i, "file_path") ?? Str(i, "command") ?? Str(i, "pattern") ?? Str(i, "url") ?? "" : "";
+                var toolName = Str(part, "name") ?? "";
+                var id = Str(part, "id") ?? "";
+                if (id.Length > 0 && agentTasks.Count < 1000)
+                {
+                    agentTasks["tool:" + id] = toolName;
+                    if (input is { } fileInput && Str(fileInput, "file_path") is { } filePath)
+                        agentTasks["path:" + id] = Redactor.Redact(filePath);
+                }
+                var url = Uri.TryCreate(input is { } urlInput ? Str(urlInput, "url") : null, UriKind.Absolute, out var parsed) ? parsed : null;
+                invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, $"{toolName}{(target.Length > 0 ? ": " + Shorten(Redactor.Redact(target), 120) : "")}")
+                {
+                    Surface = toolName.Contains("browser", StringComparison.OrdinalIgnoreCase) || toolName.Contains("navigate", StringComparison.OrdinalIgnoreCase) ? AgentSurface.Browser
+                        : toolName == "Bash" ? AgentSurface.Terminal : AgentSurface.Activity,
+                    EventKind = toolName == "Read" ? RuntimeEventKind.FileRead
+                        : toolName.StartsWith("mcp__", StringComparison.Ordinal) ? RuntimeEventKind.McpCall : null,
+                    Id = id, ParentId = parent, ChildAgent = child, NativeType = "assistant/tool_use",
+                    Path = input is { } file ? Redactor.Redact(Str(file, "file_path") ?? "") : "",
+                    Detail = Redactor.Redact(Shorten(target, 8000)), Url = url, WorkingDirectory = invocation.WorkingDirectory,
+                });
+            }
+            else if (Str(part, "type") == "tool_result" && type == "user")
+            {
+                var id = Str(part, "tool_use_id") ?? "";
+                if (!agentTasks.TryGetValue("tool:" + id, out var tool)) continue;
+                var terminal = tool == "Bash";
+                if (terminal && Str(part, "content") is { Length: > 0 } output)
+                    invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Output, Redactor.Redact(Shorten(output, 8000)))
+                    { Surface = AgentSurface.Terminal, Id = id, ParentId = parent, ChildAgent = child, NativeType = "user/tool_result" });
+                var failed = part.TryGetProperty("is_error", out var error) && error.ValueKind == JsonValueKind.True;
+                invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolFinished, tool + (failed ? " failed" : " result reported"))
+                {
+                    EventKind = failed ? RuntimeEventKind.Error
+                        : tool is "Edit" or "MultiEdit" or "Write" or "NotebookEdit" ? RuntimeEventKind.FileChanged : null,
+                    Surface = terminal ? AgentSurface.Terminal : AgentSurface.Activity,
+                    Id = id, ParentId = parent, ChildAgent = child, NativeType = "user/tool_result", Path = agentTasks.GetValueOrDefault("path:" + id) ?? "",
+                    // The protocol does not provide a command exit code here.
+                });
+            }
+        }
+        return toolUses;
+    }
+}

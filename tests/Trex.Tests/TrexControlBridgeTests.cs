@@ -1,0 +1,86 @@
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using Trex.Core.Connections;
+
+namespace Trex.Tests;
+
+public sealed class TrexControlBridgeTests
+{
+    private static async Task<JsonElement> Ask(StreamReader reader, StreamWriter writer, object request)
+    {
+        await writer.WriteLineAsync(JsonSerializer.Serialize(request)); await writer.FlushAsync();
+        var line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        return JsonDocument.Parse(line!).RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task Agents_reach_the_tools_through_a_per_user_pipe_and_every_call_is_audited()
+    {
+        var opened = new List<string>();
+        var audit = new List<string>();
+        await using var bridge = new TrexControlBridge([
+            new ControlTool("browser_open", "Open a page.", new { url = new { type = "string" } }, ["url"], (args, _) =>
+            {
+                var url = args.GetProperty("url").GetString()!;
+                if (!url.StartsWith("https://")) throw new ArgumentException("Only https.");
+                opened.Add(url);
+                return Task.FromResult<object?>(new { opened = url });
+            }),
+        ]);
+        bridge.Audited += (name, summary, ok) => audit.Add($"{name}|{summary}|{ok}");
+        Assert.Equal("trex_control", bridge.Spec.Name);
+        Assert.Equal(TrexControlBridge.RelayFlag, bridge.Spec.Arguments[^1]);
+        var pipe = bridge.Spec.SecretEnvironment["TREX_CONTROL_PIPE"];
+
+        using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(5000);
+        using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
+        using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
+
+        var init = await Ask(reader, writer, new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-03-26", clientInfo = new { name = "test", version = "1" } } });
+        Assert.Equal("trex_control", init.GetProperty("result").GetProperty("serverInfo").GetProperty("name").GetString());
+        var list = await Ask(reader, writer, new { jsonrpc = "2.0", id = 2, method = "tools/list" });
+        Assert.Equal("browser_open", list.GetProperty("result").GetProperty("tools")[0].GetProperty("name").GetString());
+
+        var ok = await Ask(reader, writer, new { jsonrpc = "2.0", id = 3, method = "tools/call", @params = new { name = "browser_open", arguments = new { url = "https://www.youtube.com/results?search_query=Emaar" } } });
+        Assert.False(ok.GetProperty("result").GetProperty("isError").GetBoolean());
+        var bad = await Ask(reader, writer, new { jsonrpc = "2.0", id = 4, method = "tools/call", @params = new { name = "browser_open", arguments = new { url = "file:///c:/secret" } } });
+        Assert.True(bad.GetProperty("result").GetProperty("isError").GetBoolean());
+
+        Assert.Equal(["https://www.youtube.com/results?search_query=Emaar"], opened);
+        Assert.Contains(audit, entry => entry.StartsWith("browser_open|") && entry.EndsWith("|True"));
+        Assert.Contains(audit, entry => entry.StartsWith("browser_open|") && entry.EndsWith("|False"));
+    }
+
+    [Fact]
+    public void The_relay_refuses_to_start_without_the_app_pipe()
+    {
+        Environment.SetEnvironmentVariable("TREX_CONTROL_PIPE", null);
+        Assert.Equal(2, TrexControlBridge.RelayAsync([TrexControlBridge.RelayFlag]).GetAwaiter().GetResult());
+    }
+
+    [Fact]
+    public void The_agent_config_files_keep_every_other_entry_and_a_file_with_comments_is_never_rewritten()
+    {
+        var project = Path.Combine(Path.GetTempPath(), "trex-control-config-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        try
+        {
+            var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"], new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "trex-control-" + Guid.NewGuid().ToString("N") });
+            File.WriteAllText(Path.Combine(project, "opencode.json"), "{\"theme\":\"dark\",\"mcp\":{\"mine\":{\"type\":\"local\",\"command\":[\"x\"]}}}");
+            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec));
+            var opencode = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;
+            Assert.Equal("dark", opencode.GetProperty("theme").GetString());
+            Assert.True(opencode.GetProperty("mcp").TryGetProperty("mine", out _));
+            Assert.Equal("--trex-control-relay", opencode.GetProperty("mcp").GetProperty("trex_control").GetProperty("command")[1].GetString());
+            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec));
+            Assert.True(JsonDocument.Parse(File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json"))).RootElement.GetProperty("mcpServers").TryGetProperty("trex_control", out _));
+
+            File.WriteAllText(Path.Combine(project, "opencode.json"), "{ // my notes\n \"theme\": \"dark\" }");
+            Assert.False(ControlBridgeConfig.EnsureOpenCode(project, spec));
+            Assert.Contains("my notes", File.ReadAllText(Path.Combine(project, "opencode.json")));
+        }
+        finally { Directory.Delete(project, true); }
+    }
+}

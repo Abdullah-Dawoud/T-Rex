@@ -1,0 +1,852 @@
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using Trex.Core;
+using Trex.Core.Downloads;
+using Trex.Core.Orchestration;
+using Trex.Core.Sessions;
+using Trex.Core.Settings;
+using Trex.Desktop.Pages;
+using Trex.Desktop.Ui;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Animation;
+using Avalonia.Controls.Notifications;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+namespace Trex.Desktop;
+
+/// <summary>
+/// Application shell: navigation, top bar (project, team, search), the page
+/// area, the live team panel, dialogs, toasts and keyboard shortcuts.
+/// </summary>
+public sealed class MainWindow : Window, IWorkspaceUi
+{
+    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "projects", "agents", "memory", "connections", "sessions", "settings", "downloads" });
+    private readonly Workspace _workspace;
+    private readonly Grid _root = new();
+    private readonly Grid _shell = new();
+    private readonly ContentControl _content = new();
+    private readonly StackPanel _nav = new() { Spacing = 4 };
+    private readonly Border _navHost = new();
+    private readonly StackPanel _navBottom = new() { Spacing = 4 };
+    private const double SidebarWidth = 246, SidebarRailWidth = 48;
+    private bool _sidebarCollapsed;
+    private Control? _brandRow;
+    private Grid? _headerRow;
+    private Button? _searchButton, _sidebarToggle, _homeNewChat;
+    private readonly List<TextBlock> _navLabels = [];
+    private readonly List<Button> _navItemButtons = [];
+    private const string SidebarCollapsedKey = "sidebar_collapsed";
+
+    private bool ReadSidebarCollapsed() =>
+        _workspace.Settings.AdditionalData?.TryGetValue(SidebarCollapsedKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.True;
+
+    /// <summary>Click-only (never on hover): the sidebar becomes a 48 px icon rail, or opens again.</summary>
+    internal void SetSidebarCollapsed(bool collapsed)
+    {
+        _sidebarCollapsed = collapsed;
+        _workspace.Settings.AdditionalData ??= new();
+        _workspace.Settings.AdditionalData[SidebarCollapsedKey] = System.Text.Json.JsonSerializer.SerializeToElement(collapsed);
+        _workspace.SaveSettings();
+        ApplySidebar();
+    }
+
+    internal bool SidebarCollapsed => _sidebarCollapsed;
+
+    private void ApplySidebar()
+    {
+        var rail = _sidebarCollapsed;
+        var width = rail ? SidebarRailWidth : SidebarWidth;
+        _navSlot.Width = width; _navHost.Width = width;
+        _navHost.Padding = rail ? new Thickness(4, 12) : new Thickness(10, 12);
+        foreach (var label in _navLabels) label.IsVisible = !rail;
+        foreach (var button in _navItemButtons)
+        {
+            button.HorizontalContentAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            button.Padding = rail ? new Thickness(0, 5) : new Thickness(9, 5);
+        }
+        // The Downloads row carries a 22 px activity indicator after its label. Hidden labels leave that indicator (and the row spacing) beside the
+        // icon, which pushed the icon left of centre. In the rail the icon is alone in its row, like every other item.
+        if (_downloadIndicator is not null) _downloadIndicator.IsVisible = !rail;
+        if (_brandRow is not null) _brandRow.IsVisible = !rail;
+        if (_searchButton is not null) _searchButton.IsVisible = !rail;
+        if (_homeNewChat is not null) _homeNewChat.IsVisible = !rail;
+        if (_sidebarList is not null) _sidebarList.IsVisible = !rail;
+        if (_sidebarToggle is not null)
+        {
+            ToolTip.SetTip(_sidebarToggle, rail ? "Expand sidebar" : "Collapse sidebar");
+            _sidebarToggle.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        }
+        if (_headerRow is not null && _sidebarToggle is not null)
+        {
+            _headerRow.Margin = rail ? new Thickness(0, 0, 0, 6) : new Thickness(5, 0, 0, 6);
+            _headerRow.ColumnDefinitions[0].Width = rail ? new GridLength(0) : GridLength.Star;
+            Grid.SetColumnSpan(_sidebarToggle, rail ? 3 : 1);
+            Grid.SetColumn(_sidebarToggle, rail ? 0 : 2);
+        }
+    }
+    private readonly Panel _navSlot = new() { Width = SidebarWidth };
+    private ConversationList? _sidebarList;
+    private readonly Border _sidePanel = new();
+    private readonly ActivityPanel _activity;
+    private readonly WorkspacePanel _panel;
+    private readonly GridSplitter _splitter = new() { Width = 5, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+    private readonly Button _panelToggle;
+    // Collapsed workspace: a slim rail with one button per surface that has something in it.
+    private readonly Border _rail = new() { Width = 48 };
+    private readonly StackPanel _railItems = new() { Spacing = 4, Margin = new Thickness(4, 10) };
+    private bool _overlay;
+    private Window? _panelWindow;
+    private readonly Dictionary<string, AppPage> _pages = new();
+    private readonly Dictionary<string, Button> _navButtons = new();
+    private readonly TextBlock _downloadIndicatorLabel = Kit.Text("", "caption");
+    private Border? _downloadIndicator;
+    private Border? _downloadGlow;
+    private int _downloadRefreshQueued;
+    private (int Active, int Failed)? _downloadNavigationState;
+    private readonly Button _projectButton = new();
+    private readonly CommandPalette _palette;
+    private WindowNotificationManager? _toasts;
+    private AppPage? _current;
+
+    public DialogHost Dialogs { get; } = new();
+    public Control Palette => _palette;
+    public Workspace Workspace => _workspace;
+
+    public MainWindow(Workspace workspace)
+    {
+        _workspace = workspace;
+        workspace.Ui = this;
+        Title = TrexInfo.DisplayName;
+        Width = 1280; Height = 820; MinWidth = 720; MinHeight = 520;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://T-Rex/Assets/trex-256.png")));
+        _activity = new ActivityPanel(workspace);
+        _panel = new WorkspacePanel(this, _activity);
+        _controlBridge = Pages.TrexControlHost.Start(this);
+        _panel.CollapseRequested += () => SetPanelOpen(false);
+        _panel.ExpandRequested += () => { _workspace.Settings.WorkspacePanelWide = !_workspace.Settings.WorkspacePanelWide; _workspace.SaveSettings(); _shell.ColumnDefinitions[3].Width = new GridLength(0); UpdateLayoutForWidth(); };
+        _panel.IndicatorsChanged += BuildRail;
+        _panel.PopOutRequested += PopOutPanel;
+        _panelToggle = Kit.IconButton(Icons.SidePanel, "Show or hide the workspace panel", () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), Kit.ShortcutText("J"));
+        _palette = new CommandPalette(this);
+
+        foreach (var page in new AppPage[] { new HomePage(this), new RoomPage(this), new ProjectsPage(this), new MemoryPage(this), new TeamsPage(this), new ConnectionsPage(this), new AgentsPage(this), new SkillsPage(this), new SessionsPage(this), new SettingsPage(this), new DownloadsPage(this) })
+            _pages[page.Id] = page;
+
+        BuildShell();
+        _ = Task.Run(() => { try { workspace.Core.Integrations.WarmUp(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { } });
+        workspace.Core.Downloads.Changed += QueueDownloadNavigationRefresh;
+        workspace.Core.Integrations.Jobs.Changed += QueueDownloadNavigationRefresh;
+        workspace.Core.Integrations.Jobs.Changed += QueueInstallToasts;
+        Closed += (_, _) => { workspace.Core.ControlBridge = null; _ = _controlBridge.DisposeAsync().AsTask(); workspace.Core.Downloads.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueInstallToasts; };
+        RefreshDownloadNavigation();
+        _root.Children.Add(_shell);
+        _root.Children.Add(_palette);
+        _root.Children.Add(Dialogs);
+        Content = BuildChromeHost(_root);
+        MiddleAutoScroll.Attach(this);
+
+        if (!workspace.Settings.FirstRunComplete) ShowOnboarding();
+        else Navigate(workspace.State.LastPage is { Length: > 0 } last && _pages.ContainsKey(last) ? last : "home");
+
+        AddShortcuts();
+        if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, BuildMacMenu());
+        workspace.ProjectChanged += UpdateProjectButton;
+        workspace.SessionChanged += UpdateTitle;
+        UpdateProjectButton();
+        SizeChanged += (_, _) => UpdateLayoutForWidth();
+        Opened += OnOpened;
+        Ui.WindowTitleBarTheme.Attach(this);
+        HideCaptionFullScreenButton();
+        Activated += (_, _) => { StopFlash(); _ = _workspace.RefreshConnectionAuthAsync(); };
+    }
+
+    /// <summary>
+    /// Windows 10 cannot color the system caption (DWM caption color needs Windows 11), so the bar stayed black in the blue themes.
+    /// The client area now extends under the caption: the system buttons stay native, and a strip painted with the live "AppBg"
+    /// theme color fills the space behind them. Other platforms keep their normal window frame.
+    /// </summary>
+    private Control BuildChromeHost(Control body)
+    {
+        if (!OperatingSystem.IsWindows()) return body;
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = -1;
+        // Always a full-width title row (at least 32 px) above the sidebar, page and right-edge rail, so the caption buttons sit
+        // flush in the top-right corner and no side strip can reach up into that row.
+        var strip = new Border { Height = 32, IsHitTestVisible = true, ZIndex = 100 };
+        strip.Res(Border.BackgroundProperty, "AppBgBrush");
+        void Fit() => strip.Height = Math.Max(32, WindowDecorationMargin.Top);
+        PropertyChanged += (_, e) => { if (e.Property == WindowDecorationMarginProperty) Fit(); };
+        Fit();
+        var host = new DockPanel();
+        DockPanel.SetDock(strip, Dock.Top);
+        host.Children.Add(strip);
+        host.Children.Add(body);
+        return host;
+    }
+
+    /// <summary>
+    /// Avalonia draws its own caption buttons when the client area extends under the title bar, and adds a diagonal full-screen button
+    /// (PART_FullScreenButton) beside minimize, maximize and close. T-Rex keeps only the three standard buttons, so that button is hidden
+    /// whenever it appears, and stays hidden even if Avalonia tries to show it again.
+    /// </summary>
+    private void HideCaptionFullScreenButton()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var hooked = new HashSet<Control>();
+        void Apply()
+        {
+            foreach (var control in this.GetVisualDescendants().OfType<Control>().Where(item => item.Name is "PART_FullScreenButton" or "PART_PopoverFullScreenButton"))
+            {
+                control.IsVisible = false;
+                if (hooked.Add(control)) control.PropertyChanged += (_, args) => { if (args.Property == IsVisibleProperty && control.IsVisible) control.IsVisible = false; };
+            }
+        }
+        Opened += (_, _) => Apply();
+        LayoutUpdated += (_, _) => { if (hooked.Count == 0) Apply(); };
+        PropertyChanged += (_, args) => { if (args.Property == WindowStateProperty || args.Property == WindowDecorationMarginProperty) Dispatcher.UIThread.Post(Apply, DispatcherPriority.Loaded); };
+    }
+
+    private async void OnOpened(object? sender, EventArgs e)
+    {
+        _toasts = new WindowNotificationManager(this) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
+        Program.StartupLog("window_opened", $"Visible={IsVisible}; state={WindowState}", _workspace.Core.Platform.Paths);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_workspace.Settings.FirstRunComplete && _current is HomePage home && !Dialogs.IsOpen)
+                home.FocusComposer();
+        }, DispatcherPriority.Input);
+        foreach (var notice in _workspace.Core.StartupNotices) Toast(TrexInfo.DisplayName, notice, ToastKind.Info);
+        // Staged discovery: the window is already usable; results arrive in the background.
+        await _workspace.ScanAsync();
+        await CheckForUpdatesQuietlyAsync();
+    }
+
+    /// <summary>At most once a day, and only when the user allows it. Offline is not an error.</summary>
+    private async Task CheckForUpdatesQuietlyAsync()
+    {
+        var state = _workspace.State;
+        if (!_workspace.Core.Updates.ReleaseUpdatesEnabled || !_workspace.Settings.CheckForUpdates || DateTimeOffset.UtcNow - state.LastUpdateCheck < TimeSpan.FromDays(1)) return;
+        state.LastUpdateCheck = DateTimeOffset.UtcNow;
+        _workspace.SaveState();
+        try
+        {
+            var info = await _workspace.Core.Updates.CheckAsync(CancellationToken.None);
+            if (info.Available) Toast($"{TrexInfo.DisplayName} {info.LatestVersion} is available", "Open Settings > Updates to install it.", ToastKind.Info);
+        }
+        catch (Exception ex) { _workspace.Core.Log.Error("update_check_failed", ex); }
+    }
+
+    // ---------------------------------------------------------------- shell
+
+    private void BuildShell()
+    {
+        _shell.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto");
+        // Header row: brand on the left; search and the collapse toggle on the right. Collapsed, only the toggle stays.
+        _brandRow = Kit.Row(10, new BrandMark(26), Kit.Text(TrexInfo.DisplayName, "subtitle"));
+        _brandRow.VerticalAlignment = VerticalAlignment.Center;
+        _searchButton = Kit.IconButton(Icons.Search, "Search conversations", () => _sidebarList?.ToggleSearch());
+        _sidebarToggle = Kit.IconButton(Icons.SidebarLeft, "Collapse sidebar", () => SetSidebarCollapsed(!_sidebarCollapsed));
+        Avalonia.Automation.AutomationProperties.SetName(_sidebarToggle, "Collapse or expand the sidebar");
+        _headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 2, Margin = new Thickness(5, 0, 0, 6) };
+        _headerRow.Children.Add(_brandRow);
+        Grid.SetColumn(_searchButton, 1); _headerRow.Children.Add(_searchButton);
+        Grid.SetColumn(_sidebarToggle, 2); _headerRow.Children.Add(_sidebarToggle);
+        _nav.Children.Add(_headerRow);
+        foreach (var page in PrimaryNavigation.Select(id => _pages[id]))
+        {
+            var id = page.Id;
+            var index = _navButtons.Count + 1;
+            var label = new TextBlock { Text = page.Title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+            _navLabels.Add(label);
+            var icon = Kit.Icon(page.Icon, 18);
+            var row = Kit.Row(12, icon, label);
+            if (id == "downloads")
+            {
+                _downloadGlow = new Border { CornerRadius = new CornerRadius(7) };
+                _downloadIndicatorLabel.HorizontalAlignment = HorizontalAlignment.Center;
+                _downloadIndicatorLabel.VerticalAlignment = VerticalAlignment.Center;
+                _downloadIndicator = new Border { Child = new Grid { Children = { _downloadGlow, _downloadIndicatorLabel } },
+                    Opacity = 0, Width = 22, Height = 20, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(_downloadIndicator);
+            }
+            var button = new Button { Content = row };
+            button.Classes.Add("nav");
+            _navItemButtons.Add(button);
+            button.Click += (_, _) => Navigate(id);
+            ToolTip.SetTip(button, $"{page.Title}  ({Kit.ShortcutText(index.ToString())})");
+            AutomationProperties.SetName(button, page.Title);
+            _navButtons[id] = button;
+            // Settings is pinned to the foot of the sidebar; everything else is the top navigation.
+            // "+ New chat" sits on the Home row, right of Home, as its own quiet button.
+            if (id == "home")
+            {
+                // A compact square "+" (32 x 32) on the right; Home takes all the remaining width.
+                var newChat = Kit.IconButton(Icons.Plus, "New chat", () => _sidebarList?.NewChat());
+                newChat.Width = 32; newChat.Height = 32; newChat.MinWidth = 32; newChat.MinHeight = 32;
+                newChat.Padding = new Thickness(0);
+                newChat.HorizontalAlignment = HorizontalAlignment.Right;
+                newChat.VerticalAlignment = VerticalAlignment.Center;
+                _homeNewChat = newChat;
+                var homeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+                homeRow.Children.Add(button);
+                Grid.SetColumn(newChat, 1);
+                homeRow.Children.Add(newChat);
+                _nav.Children.Add(homeRow);
+                continue;
+            }
+            (id is "settings" ? _navBottom : _nav).Children.Add(button);
+        }
+        // One always-open sidebar: navigation on top, the project and chat tree in the middle (it scrolls), Settings pinned below.
+        _sidebarList = new ConversationList(this);
+        DockPanel.SetDock(_navBottom, Dock.Bottom);
+        DockPanel.SetDock(_nav, Dock.Top);
+        _navBottom.Margin = new Thickness(0, 8, 0, 0);
+        _sidebarList.Margin = new Thickness(0, 6, 0, 0);
+        _navHost.Child = new DockPanel { Children = { _navBottom, _nav, _sidebarList } };
+        _navHost.Padding = new Thickness(10, 12);
+        _navHost.Width = SidebarWidth;
+        _navHost.HorizontalAlignment = HorizontalAlignment.Left;
+        _navHost.BorderThickness = new Thickness(0, 0, 1, 0);
+        _navHost.Res(Border.BorderBrushProperty, "BorderBrush");
+        _navHost.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _navSlot.Children.Add(_navHost);
+        _shell.Children.Add(_navSlot);
+        _sidebarCollapsed = ReadSidebarCollapsed();
+        ApplySidebar();
+
+        var main = new DockPanel();
+        var top = BuildTopBar();
+        DockPanel.SetDock(top, Dock.Top);
+        main.Children.Add(top);
+        main.Children.Add(_content);
+        Grid.SetColumn(main, 1);
+        _shell.Children.Add(main);
+
+        _sidePanel.Child = _panel;
+        _sidePanel.BorderThickness = new Thickness(1, 0, 0, 0);
+        _sidePanel.Res(Border.BorderBrushProperty, "BorderBrush");
+        _sidePanel.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _shell.ColumnDefinitions[3].Width = new GridLength(Math.Clamp(_workspace.Settings.WorkspacePanelWidth, PanelMinWidth, PanelMaxWidth));
+        _shell.ColumnDefinitions[3].MinWidth = 0;
+        _shell.ColumnDefinitions[3].MaxWidth = PanelMaxWidth;
+        Grid.SetColumn(_splitter, 2);
+        _splitter.DragCompleted += (_, _) =>
+        {
+            _workspace.Settings.WorkspacePanelWidth = Math.Round(Math.Clamp(_shell.ColumnDefinitions[3].ActualWidth, PanelMinWidth, PanelMaxWidth));
+            _workspace.SaveSettings();
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_splitter, "Resize the workspace panel");
+        _shell.Children.Add(_splitter);
+        Grid.SetColumn(_sidePanel, 3);
+        _shell.Children.Add(_sidePanel);
+
+        _rail.Child = _railItems;
+        _rail.BorderThickness = new Thickness(1, 0, 0, 0);
+        _rail.Res(Border.BorderBrushProperty, "BorderBrush");
+        _rail.Res(Border.BackgroundProperty, "SurfaceBrush");
+        Grid.SetColumn(_rail, 4);
+        _shell.Children.Add(_rail);
+        BuildRail();
+    }
+
+    private readonly HashSet<string> _announcedInstalls = new(StringComparer.Ordinal);
+
+    /// <summary>A short message when a tool installation ends, whichever page is open.</summary>
+    private void QueueInstallToasts() => Dispatcher.UIThread.Post(() =>
+    {
+        foreach (var job in _workspace.Core.Integrations.Jobs.All().Where(job => !job.Active))
+        {
+            if (!_announcedInstalls.Add(job.Id + "@" + job.FinishedAt?.Ticks)) continue;
+            switch (job.State)
+            {
+                case Trex.Core.Integrations.InstallJobState.Succeeded: Toast(job.Name + " installed", "It is ready to use. Check Tools for its status.", ToastKind.Success); break;
+                case Trex.Core.Integrations.InstallJobState.Failed: Toast(job.Name + " could not be installed", job.Message + " Open Downloads for the output.", ToastKind.Error); break;
+                default: Toast(job.Name + " installation cancelled", "Nothing else was changed.", ToastKind.Info); break;
+            }
+        }
+    }, DispatcherPriority.Background);
+
+    private void QueueDownloadNavigationRefresh()
+    {
+        if (Interlocked.Exchange(ref _downloadRefreshQueued, 1) != 0) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            Interlocked.Exchange(ref _downloadRefreshQueued, 0);
+            RefreshDownloadNavigation();
+        }, DispatcherPriority.Background);
+    }
+
+    private void RefreshDownloadNavigation()
+    {
+        if (_downloadIndicator is not { } indicator || !_navButtons.TryGetValue("downloads", out var button)) return;
+        var operations = _workspace.Core.Downloads.GetAll().GroupBy(item => (Grouped: item.Group is not null, Id: item.Group?.Id ?? item.Id)).ToArray();
+        var active = operations.Count(group => group.Any(item => DownloadManager.IsActive(item.State))) + _workspace.Core.Integrations.Jobs.ActiveCount;
+        var failed = operations.Count(group => group.Any(item => item.State == DownloadState.Failed)) + _workspace.Core.Integrations.Jobs.FailedCount;
+        if (_downloadNavigationState == (active, failed)) return;
+        _downloadNavigationState = (active, failed);
+        indicator.Opacity = active + failed > 0 ? 1 : 0;
+        _downloadIndicatorLabel.Text = active > 0 ? active.ToString() : "!";
+        if (_downloadGlow is { } glow)
+        {
+            glow.Res(Border.BackgroundProperty, failed > 0 ? "WarningSoftBrush" : "AccentSoftBrush");
+            glow.Classes.Set("download-glow", active > 0 && ActualThemeVariant != App.HighContrast && TextShimmer.MotionEnabled);
+        }
+        _downloadIndicatorLabel.Res(TextBlock.ForegroundProperty, failed > 0 ? "WarningBrush" : "TextBrush");
+        var name = "Downloads";
+        if (active > 0) name += $", {active} active operation{(active == 1 ? "" : "s")}";
+        if (failed > 0) name += $", {failed} need attention";
+        AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, $"{name}  ({Kit.ShortcutText((PrimaryNavigation.Count).ToString())})");
+    }
+
+    /// <summary>The collapsed workspace: open it, or go straight to a surface ("Changes 3", "Browser 1").</summary>
+    private void BuildRail()
+    {
+        _railItems.Children.Clear();
+        _railItems.Children.Add(RailButton(Icons.SidePanel, "", "Open the workspace", () => SetPanelOpen(true)));
+        _railItems.Children.Add(RailButton(Icons.Pulse, "", "Activity", () => ShowSurface(WorkspaceSurface.Activity)));
+        foreach (var item in _panel.Indicators())
+        {
+            var captured = item.Surface;
+            _railItems.Children.Add(RailButton(item.Icon, item.Count > 0 ? item.Count.ToString() : "", item.Count > 0 ? $"{item.Label}: {item.Count}" : item.Label, () => ShowSurface(captured)));
+        }
+    }
+
+    private static Button RailButton(string icon, string count, string name, Action click)
+    {
+        var content = Kit.Column(0, Kit.Icon(icon, 18), count.Length > 0 ? Kit.Text(count, "caption").WithAlignment(TextAlignment.Center) : null);
+        content.HorizontalAlignment = HorizontalAlignment.Center;
+        var button = new Button { Content = content };
+        button.Classes.Add("rail");
+        button.Click += (_, _) => click();
+        ToolTip.SetTip(button, name);
+        ToolTip.SetPlacement(button, PlacementMode.Left);
+        AutomationProperties.SetName(button, name);
+        return button;
+    }
+
+    /// <summary>Opens the workspace on one surface.</summary>
+    public void ShowSurface(WorkspaceSurface surface)
+    {
+        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        _panel.Select(surface);
+    }
+
+    public void ShowActivity() => ShowSurface(WorkspaceSurface.Activity);
+
+    private Control BuildTopBar()
+    {
+        _projectButton.Classes.Add("subtle");
+        _projectButton.Click += (_, _) => ShowProjectMenu();
+        AutomationProperties.SetName(_projectButton, "Current project");
+        ToolTip.SetTip(_projectButton, $"Switch project  ({Kit.ShortcutText("O")})");
+        var search = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
+        var theme = Kit.IconButton(Icons.Moon, "Switch light or dark theme", ToggleTheme, Kit.ShortcutText("L", shift: true));
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(20, 10, 16, 6) };
+        bar.Children.Add(_projectButton);
+        var right = Kit.Row(4, search, _panelToggle, theme);
+        Grid.SetColumn(right, 1);
+        bar.Children.Add(right);
+        return bar;
+    }
+
+    private void UpdateProjectButton()
+    {
+        var project = _workspace.Project;
+        // One quiet line: chat works without a project; the folder matters only for work on files.
+        _projectButton.Content = Kit.Row(6,
+            Kit.Icon(Icons.Folder, 16, project is null ? "Text3Brush" : "AccentBrush"),
+            Kit.Text(project?.Name ?? "No project", "small").Trimmed(320),
+            Kit.Icon(Icons.ChevronDown, 12, "Text3Brush"));
+        ToolTip.SetTip(_projectButton, project is null ? "Chat works without a project. Choose a folder when agents should work on files." : Trex.Core.Runtime.Redactor.RedactPaths(project.Path));
+        UpdateTitle();
+    }
+
+    private void UpdateTitle()
+    {
+        using var perfTiming = PerfDiagnostics.Time("main.title");
+        var running = _workspace.IsRunning ? " - working" : "";
+        Title = _workspace.Project is { } project ? $"{project.Name} - {TrexInfo.DisplayName}{running}" : TrexInfo.DisplayName;
+    }
+
+    private void UpdateLayoutForWidth()
+    {
+        var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
+        // Keep the composer and answer reachable beside utilities throughout the supported window range.
+        _overlay = Bounds.Width is > 0 and < 720;
+        _rail.IsVisible = !(open && !_overlay);
+        _sidePanel.IsVisible = open;
+        _splitter.IsVisible = open && !_overlay;
+        var column = _shell.ColumnDefinitions[3];
+        _panel.SetExpanded(_workspace.Settings.WorkspacePanelWide);
+        if (!open || _overlay)
+        {
+            column.MinWidth = 0;
+            column.Width = new GridLength(0);
+            Grid.SetColumn(_sidePanel, open ? 1 : 3);
+            Grid.SetColumnSpan(_sidePanel, open ? 3 : 1);
+            _sidePanel.HorizontalAlignment = open ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+            // Before the first layout the window has no size yet: fall back to the compact width.
+            _sidePanel.Width = open ? Math.Max(PanelMinWidth, Math.Min(_workspace.Settings.WorkspacePanelWide ? Bounds.Width * 0.7 : 420, Bounds.Width - 120)) : double.NaN;
+            _sidePanel.ZIndex = open ? 20 : 0;
+            _sidePanel.BoxShadow = open ? BoxShadows.Parse("-8 0 24 0 #40000000") : default;
+        }
+        else
+        {
+            Grid.SetColumn(_sidePanel, 3);
+            Grid.SetColumnSpan(_sidePanel, 1);
+            _sidePanel.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _sidePanel.Width = double.NaN;
+            _sidePanel.ZIndex = 0;
+            _sidePanel.BoxShadow = default;
+            // Compact by default (the saved width, at most a third of the window); wide takes about half.
+            var limit = Math.Max(PanelMinWidth, Math.Min(PanelMaxWidth, Bounds.Width * (_workspace.Settings.WorkspacePanelWide ? 0.5 : 0.34)));
+            var width = _workspace.Settings.WorkspacePanelWide ? limit : Math.Clamp(_workspace.Settings.WorkspacePanelWidth, PanelMinWidth, limit);
+            if (column.Width.Value < 1 || column.Width.Value > limit || _workspace.Settings.WorkspacePanelWide) column.Width = new GridLength(width);
+            column.MinWidth = PanelMinWidth;
+            column.MaxWidth = Math.Max(PanelMinWidth, Math.Min(PanelMaxWidth, Bounds.Width * 0.6));
+        }
+        // The rail and the panel's own header open and close it; the top bar stays free of it.
+        _panelToggle.IsVisible = false;
+    }
+
+    private const double PanelMinWidth = 280, PanelMaxWidth = 900;
+
+    private readonly Trex.Core.Connections.TrexControlBridge _controlBridge;
+    public Trex.Core.Connections.TrexControlBridge ControlBridge => _controlBridge;
+    public WorkspacePanel WorkspacePanel => _panel;
+
+    public void OpenWeb(Uri uri)
+    {
+        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        _panel.OpenWeb(uri);
+    }
+
+    /// <summary>Opens the workspace panel on the Changes tab (from the change summary).</summary>
+    public void ShowChanges()
+    {
+        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        _panel.ShowChanges();
+    }
+
+    public void SetPanelOpen(bool open)
+    {
+        if (_panelWindow is not null) { _panelWindow.Activate(); return; }
+        _workspace.Settings.WorkspacePanelOpen = open;
+        _workspace.SaveSettings();
+        _shell.ColumnDefinitions[3].Width = new GridLength(0);
+        UpdateLayoutForWidth();
+    }
+
+    /// <summary>Moves the panel into its own resizable window; closing that window docks it again.</summary>
+    private void PopOutPanel()
+    {
+        if (_panelWindow is not null) { _panelWindow.Activate(); return; }
+        _sidePanel.Child = null;
+        _panelWindow = new Window
+        {
+            Title = $"{TrexInfo.DisplayName} workspace", Width = 760, Height = 820, MinWidth = 420, MinHeight = 400, Icon = Icon,
+            Content = new Border { Child = _panel }.Res(Border.BackgroundProperty, "SurfaceBrush"),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        _panelWindow.Closed += (_, _) =>
+        {
+            if (_panelWindow?.Content is Border border) border.Child = null;
+            _panelWindow = null;
+            _sidePanel.Child = _panel;
+            _shell.ColumnDefinitions[3].Width = new GridLength(0);
+            UpdateLayoutForWidth();
+        };
+        _panelWindow.Show(this);
+        UpdateLayoutForWidth();
+    }
+
+    public void Navigate(string id)
+    {
+        if (!_pages.TryGetValue(id, out var page)) return;
+        _current = page;
+        _content.Content = page.View;
+        var destination = id switch { "skills" => "connections", "teams" => "agents", "room" => "sessions", _ => id };
+        foreach (var (key, button) in _navButtons) button.Classes.Set("active", key == destination);
+        page.OnShown();
+        _workspace.State.LastPage = id;
+        UpdateLayoutForWidth();
+    }
+
+    public T Page<T>(string id) where T : AppPage => (T)_pages[id];
+
+    public void ShowOnboarding()
+    {
+        var onboarding = new OnboardingView(this, () =>
+        {
+            _root.Children.RemoveAt(0);
+            _root.Children.Insert(0, _shell);
+            Navigate("home");
+        });
+        _root.Children.RemoveAt(0);
+        _root.Children.Insert(0, onboarding);
+    }
+
+    // -------------------------------------------------------------- projects
+
+    public async Task PickProjectAsync()
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a project folder", AllowMultiple = false });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path) _workspace.OpenProject(path);
+    }
+
+    private void ShowProjectMenu()
+    {
+        var menu = new ContextMenu();
+        foreach (var path in _workspace.Settings.RecentProjects.Take(8))
+        {
+            var item = new MenuItem { Header = $"{Path.GetFileName(path.TrimEnd('/', '\\'))}  —  {Trex.Core.Runtime.Redactor.RedactPaths(path)}" };
+            item.Click += (_, _) => _workspace.OpenProject(path);
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var chat = new MenuItem { Header = "Chat without project" };
+        chat.Click += (_, _) => { _workspace.ClearProject(); Navigate("home"); };
+        menu.Items.Add(chat);
+        var open = new MenuItem { Header = "Open folder...", InputGesture = Kit.Gesture(Key.O) };
+        open.Click += async (_, _) => await PickProjectAsync();
+        menu.Items.Add(open);
+        var manage = new MenuItem { Header = "Manage projects" };
+        manage.Click += (_, _) => Navigate("projects");
+        menu.Items.Add(manage);
+        menu.Open(_projectButton);
+    }
+
+    // ----------------------------------------------------------------- theme
+
+    public void ToggleTheme()
+    {
+        var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark || ActualThemeVariant.InheritVariant == Avalonia.Styling.ThemeVariant.Dark;
+        _workspace.Settings.Theme = dark ? ThemeChoice.Light : ThemeChoice.Dark;
+        _workspace.SaveSettings();
+        App.ApplyTheme(_workspace.Settings.Theme);
+    }
+
+    // ------------------------------------------------------------- shortcuts
+
+    private void AddShortcuts()
+    {
+        void Bind(KeyGesture gesture, Action action) => KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = new RelayCommand(() =>
+        {
+            if (Dialogs.IsOpen) return;
+            // A focused terminal owns control keys such as Ctrl+N/F/J/K. Keep the
+            // explicit command-palette escape available without stealing shell editing.
+            if (FocusManager?.GetFocusedElement() is Control focused
+                && focused.GetVisualAncestors().OfType<NativeTerminalPane>().Any()
+                && !(gesture.Key == Key.P && gesture.KeyModifiers.HasFlag(KeyModifiers.Shift)) && gesture.Key != Key.Oem3) return;
+            action();
+        }) });
+        Bind(Kit.Gesture(Key.K), () => _palette.Open());
+        Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open());
+        Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync());
+        Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); });
+        Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"));
+        Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme);
+        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); });
+        Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen));
+        Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); });
+        var keys = new[] { Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8 };
+        var ids = PrimaryNavigation;
+        for (var index = 0; index < Math.Min(keys.Length, ids.Count); index++)
+        {
+            var id = ids[index];
+            Bind(Kit.Gesture(keys[index]), () => Navigate(id));
+        }
+    }
+
+    public IReadOnlyList<PaletteCommand> Commands() =>
+    [
+        new("New request", Icons.Plus, Kit.ShortcutText("N"), () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }),
+        new("Open project...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
+        new("Read terminal output", Icons.Terminal, "", () => { SetPanelOpen(true); _panel.ReadTerminalOutput(); }),
+        new("Preview a file...", Icons.File, "", () => { SetPanelOpen(true); _ = _panel.ChoosePreviewAsync(); }),
+        new("Agent recovery settings", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
+        new("Go to Home", Icons.Home, Kit.ShortcutText("1"), () => Navigate("home")),
+        new("Downloads and installations", Icons.Download, "", () => Navigate("downloads")),
+        new("Live work and handoff", Icons.Room, "", () => Navigate("room")),
+        new("Change agents and teams", Icons.Agent, "", () => Navigate("agents")),
+        new("Install a skill", Icons.Skills, "", () => Navigate("skills")),
+        new("Search sessions", Icons.History, "", () => { Navigate("sessions"); Page<SessionsPage>("sessions").FocusSearch(); }),
+        new("Open diagnostics", Icons.Info, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("diagnostics"); }),
+        new("Toggle light or dark theme", Icons.Moon, Kit.ShortcutText("L", shift: true), ToggleTheme),
+        new("Scan this computer again", Icons.Refresh, "", () => _ = _workspace.ScanAsync()),
+        new("Check for updates", Icons.Download, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("updates"); }),
+        new("Settings", Icons.Settings, Kit.ShortcutText(","), () => Navigate("settings")),
+        new("Keyboard shortcuts", Icons.Keyboard, "", ShowShortcuts),
+    ];
+
+    private void ShowShortcuts()
+    {
+        var rows = new (string Keys, string Action)[]
+        {
+            (Kit.ShortcutText("K"), "Search and commands"), (Kit.ShortcutText("Enter"), "Send request (in the request box)"),
+            (Kit.ShortcutText("N"), "New request"), (Kit.ShortcutText("O"), "Open project"), (Kit.ShortcutText("F"), "Search the Live work"),
+            (Kit.ShortcutText("1") + " ... " + Kit.ShortcutText("7"), "Go to a page"), (Kit.ShortcutText(","), "Settings"),
+            (Kit.ShortcutText("L", shift: true), "Light or dark theme"), ("Esc", "Close dialogs"),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 8, ColumnSpacing = 16 };
+        for (var index = 0; index < rows.Length; index++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var keys = Kit.Text(rows[index].Keys, "mono");
+            var action = Kit.Text(rows[index].Action, "body");
+            Grid.SetRow(keys, index); Grid.SetRow(action, index); Grid.SetColumn(action, 1);
+            grid.Children.Add(keys); grid.Children.Add(action);
+        }
+        _ = Dialogs.ShowAsync("Keyboard shortcuts", Kit.Column(8, Kit.Text("Shortcuts are optional; every action is also a button.", "small"), grid), ["Close"]);
+    }
+
+    private NativeMenu BuildMacMenu()
+    {
+        NativeMenuItem Item(string header, Action action, KeyGesture? gesture = null)
+        {
+            var item = new NativeMenuItem(header) { Gesture = gesture };
+            item.Click += (_, _) => action();
+            return item;
+        }
+        var file = new NativeMenu();
+        file.Items.Add(Item("New Request", () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }, Kit.Gesture(Key.N)));
+        file.Items.Add(Item("Open Project...", () => _ = PickProjectAsync(), Kit.Gesture(Key.O)));
+        var view = new NativeMenu();
+        foreach (var page in _pages.Values) { var id = page.Id; view.Items.Add(Item(page.Title, () => Navigate(id))); }
+        view.Items.Add(new NativeMenuItemSeparator());
+        view.Items.Add(Item("Toggle Dark Mode", ToggleTheme, Kit.Gesture(Key.L, shift: true)));
+        var help = new NativeMenu();
+        help.Items.Add(Item("Keyboard Shortcuts", ShowShortcuts));
+        help.Items.Add(Item("Diagnostics", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("diagnostics"); }));
+        var menu = new NativeMenu();
+        menu.Items.Add(new NativeMenuItem("File") { Menu = file });
+        menu.Items.Add(new NativeMenuItem("View") { Menu = view });
+        menu.Items.Add(new NativeMenuItem("Help") { Menu = help });
+        return menu;
+    }
+
+    // ------------------------------------------------------ IWorkspaceUi
+
+    public void Toast(string title, string message, ToastKind kind) =>
+        _toasts?.Show(new Notification(title, message, kind switch { ToastKind.Success => NotificationType.Success, ToastKind.Error => NotificationType.Error, _ => NotificationType.Information }, TimeSpan.FromSeconds(kind == ToastKind.Error ? 10 : 5)));
+
+    public void Notify(string title, string message, ToastKind kind, bool onlyWhenInactive = false)
+    {
+        // A finished request is already on screen in Home or the Live work: no toast on top of it.
+        var visible = IsActive && (onlyWhenInactive || _current?.Id is "home" or "room");
+        if (!visible) Toast(title, message, kind);
+        if (IsActive) return;
+        if (!_workspace.Core.Platform.Notify(title, message)) Flash();
+    }
+
+    public async Task<bool> ConfirmAsync(string title, string message, string confirm, string cancel) =>
+        await Dialogs.ShowAsync(title, Kit.Text(message, "body"), [confirm, cancel]) == 0;
+
+    public async Task<ApprovalDecision> ApprovalAsync(ApprovalRequest request)
+    {
+        var files = request.Title.Contains("change files", StringComparison.OrdinalIgnoreCase);
+        var detail = Kit.Text(request.Detail, "body");
+        detail.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var body = Kit.Column(10,
+            detail,
+            request.Agents.Count > 0 ? Kit.Text((files ? "Agents that may change files: " : "Agents: ") + string.Join(", ", request.Agents), "small") : null,
+            Kit.Text("Trust this session: T-Rex stops asking until it restarts, except for payments, sending messages, deleting data, publishing and changing passwords or keys.", "caption"));
+        foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        string[] buttons = files ? ["Allow", "Trust this session", "Allow and trust this project", "Don't allow"] : ["Allow", "Trust this session", "Don't allow"];
+        var choice = await Dialogs.ShowAsync(request.Title, body, buttons, defaultIndex: 0, cancelIndex: buttons.Length - 1);
+        return buttons[Math.Clamp(choice, 0, buttons.Length - 1)] switch
+        {
+            "Allow" when choice >= 0 => ApprovalDecision.Allow,
+            "Trust this session" => ApprovalDecision.AllowForSession,
+            "Allow and trust this project" => ApprovalDecision.AllowAndTrust,
+            _ => ApprovalDecision.Deny,
+        };
+    }
+
+    public async Task<MissingChoice> ResolveMissingAsync(MissingCapability missing, IReadOnlyList<MissingCapability> all)
+    {
+        var detail = Kit.Text(missing.Detail, "body");
+        detail.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var others = all.Where(item => item != missing).Select(item => Kit.Text("Also: " + item.Title + (item.Blocking ? "" : " (optional)"), "small")).ToArray();
+        var body = Kit.Column(10, [detail, .. others, Kit.Text("T-Rex never turns anything on without you. You can change this later under Settings > Approvals and permissions.", "caption")]);
+        foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var choice = await Dialogs.ShowAsync(missing.Title, body, [missing.FixLabel, "Continue without it", "Cancel"], defaultIndex: 0, cancelIndex: 2);
+        if (choice == 0 && missing.Fix == RecoveryKind.OpenAgents) { Navigate("agents"); return MissingChoice.Cancel; }
+        return choice switch { 0 => MissingChoice.Fix, 1 => MissingChoice.Continue, _ => MissingChoice.Cancel };
+    }
+
+    public async Task<ChecklistAnswer> ChecklistAsync(string title, string detail, IReadOnlyList<ChecklistItem> items)
+    {
+        var boxes = items.Select(item => (Item: item, Box: new CheckBox { IsChecked = item.Checked, Content = Kit.Column(1, Kit.Text(item.Label, "body"), Kit.Text(item.Detail, "caption", "Text3Brush")) })).ToList();
+        var intro = Kit.Text(detail, "body");
+        intro.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        foreach (var text in boxes.SelectMany(entry => ((StackPanel)entry.Box.Content!).Children.OfType<TextBlock>())) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var body = Kit.Column(10, [intro, .. boxes.Select(entry => (Control)entry.Box)]);
+        var choice = await Dialogs.ShowAsync(title, body, ["Install selected", "Continue without", "Cancel"], defaultIndex: 0, cancelIndex: 2);
+        if (choice == 2 || choice < 0) return new(true, true, []);
+        return new(true, false, choice == 0 ? boxes.Where(entry => entry.Box.IsChecked == true).Select(entry => entry.Item.Id).ToList() : []);
+    }
+
+    public bool RunInPanelTerminal(string program, IReadOnlyList<string> arguments, string folder, Action? finished = null)
+    {
+        try
+        {
+            SetPanelOpen(true);
+            return _panel.RunInTerminal(program, arguments, finished);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { return false; }
+    }
+
+    public Task<bool> ConnectToolAsync(string skillId) => new Pages.ConnectWizard(this).RunAsync(skillId);
+
+    public async Task CopyAsync(string text)
+    {
+        if (Clipboard is null) return;
+        var item = new Avalonia.Input.DataTransferItem();
+        item.Set(Avalonia.Input.DataFormat.Text, text);
+        var data = new Avalonia.Input.DataTransfer();
+        data.Add(item);
+        await Clipboard.SetDataAsync(data);
+        Toast("Copied", "Copied to the clipboard.", ToastKind.Success);
+    }
+
+    // ------------------------------------------------------ single instance
+
+    // ------------------------------------------------ Windows taskbar flash
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlashInfo { public uint Size; public IntPtr Window; public uint Flags; public uint Count; public uint Timeout; }
+
+    [DllImport("user32.dll")]
+    private static extern bool FlashWindowEx(ref FlashInfo info);
+
+    private void Flash()
+    {
+        if (!OperatingSystem.IsWindows() || TryGetPlatformHandle()?.Handle is not { } handle) return;
+        var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = handle, Flags = 3 | 12, Count = 0, Timeout = 0 };
+        FlashWindowEx(ref info);
+    }
+
+    private void StopFlash()
+    {
+        if (!OperatingSystem.IsWindows() || TryGetPlatformHandle()?.Handle is not { } handle) return;
+        var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = handle, Flags = 0 };
+        FlashWindowEx(ref info);
+    }
+}
+
+public sealed class RelayCommand(Action action) : System.Windows.Input.ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+    public bool CanExecute(object? parameter) => true;
+    public void Execute(object? parameter) => action();
+}

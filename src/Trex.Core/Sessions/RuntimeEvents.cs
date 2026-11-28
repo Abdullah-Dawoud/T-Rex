@@ -1,0 +1,93 @@
+using Trex.Core.Agents;
+using Trex.Core.Runtime;
+
+namespace Trex.Core.Sessions;
+
+public enum RuntimeEventKind
+{
+    Status, RequestStarted, TeamSelected, AgentStarted, AgentCompleted, SubAgentStarted, SubAgentCompleted,
+    PlanCreated, MemoryRead, SkillUsed, ToolStarted, ToolCompleted, McpCall, FileRead, FileChanged,
+    CommandStarted, CommandOutput, CommandCompleted, TestStarted, TestCompleted, ReviewStarted,
+    ReviewFinding, ApprovalRequired, Retry, Error, UsageUpdated, TaskCompleted, ApprovalUsed, OutputReady, DownloadChanged,
+}
+
+public enum RuntimeEventSource { Trex, Provider, Agent, FileWatcher, Synthetic }
+
+/// <summary>Public operational evidence only. Never contains private reasoning or whole provider payloads.</summary>
+public sealed record RuntimeEvent
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string SessionId { get; init; } = "";
+    public long Sequence { get; init; }
+    public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
+    public RuntimeEventKind Kind { get; init; }
+    public RuntimeEventSource Source { get; init; }
+    public string Agent { get; init; } = "";
+    public string Provider { get; init; } = "";
+    public string Model { get; init; } = "";
+    public string TaskId { get; init; } = "";
+    public string RunId { get; init; } = "";
+    public string ParentId { get; init; } = "";
+    public string NativeId { get; init; } = "";
+    public string NativeType { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Detail { get; init; } = "";
+    public string Path { get; init; } = "";
+    /// <summary>A reported browser navigation address, never inferred from terminal prose.</summary>
+    public string Url { get; init; } = "";
+    public string State { get; init; } = "";
+    public string FailureStage { get; init; } = "";
+    public string Diagnostics { get; init; } = "";
+    public string Command { get; init; } = "";
+    public string WorkingDirectory { get; init; } = "";
+    public string? Stdout { get; init; }
+    public string? Stderr { get; init; }
+    public bool OutputTruncated { get; init; }
+    public int? ExitCode { get; init; }
+    public double? Seconds { get; init; }
+    public UsageReport? Usage { get; init; }
+}
+
+public static class RuntimeEvents
+{
+    public const int MaximumEvents = 2000;
+    public const int MaximumDetail = 8000;
+    public static RuntimeEvent Append(Session session, RuntimeEvent item)
+    {
+        lock (session)
+        {
+            if (item.SessionId.Length > 0 && item.SessionId != session.Id) throw new ArgumentException("Event belongs to another session.");
+            var next = item with
+            {
+                SessionId = session.Id, Sequence = ++session.EventSequence,
+                Title = Clean(item.Title, 500), Detail = Clean(item.Detail, MaximumDetail), Path = Clean(item.Path, 2000), Url = Clean(item.Url, 2000),
+                Agent = Clean(item.Agent, 200), Provider = Clean(item.Provider, 200), Model = Clean(item.Model, 200),
+                NativeType = Clean(item.NativeType, 120), State = Clean(item.State, 120), Usage = item.Usage?.Sanitized(),
+                FailureStage = Clean(item.FailureStage, 120), Diagnostics = Clean(item.Diagnostics, MaximumDetail),
+                Command = Clean(item.Command, 2000), WorkingDirectory = Clean(item.WorkingDirectory, 2000),
+                Stdout = item.Stdout is null ? null : Clean(item.Stdout, MaximumDetail), Stderr = item.Stderr is null ? null : Clean(item.Stderr, MaximumDetail),
+                OutputTruncated = item.OutputTruncated || item.Detail.Length > MaximumDetail || item.Stdout?.Length > MaximumDetail || item.Stderr?.Length > MaximumDetail,
+                Id = Clean(item.Id, 200), RunId = Clean(item.RunId, 200), TaskId = Clean(item.TaskId, 200), ParentId = Clean(item.ParentId, 400), NativeId = Clean(item.NativeId, 200),
+            };
+            session.Events.Add(next);
+            if (session.Events.Count > MaximumEvents)
+            {
+                var removed = session.Events.Count - MaximumEvents;
+                session.Events.RemoveRange(0, removed); session.DroppedEvents += removed;
+            }
+            return next;
+        }
+    }
+    public static RuntimeEvent[] Snapshot(Session session) { lock (session) return session.Events.ToArray(); }
+    public static string SourceLabel(RuntimeEventSource source) => source switch
+    {
+        RuntimeEventSource.Provider => "Reported by provider", RuntimeEventSource.Agent => "Reported by agent",
+        RuntimeEventSource.FileWatcher => "Observed file comparison", RuntimeEventSource.Synthetic => "Synthetic / demo",
+        _ => "Observed by Trex",
+    };
+    private static string Clean(string text, int limit)
+    {
+        var safe = Redactor.Redact(text);
+        return safe.Length > limit ? safe[..limit] : safe;
+    }
+}

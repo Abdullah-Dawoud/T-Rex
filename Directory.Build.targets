@@ -1,0 +1,39 @@
+<Project>
+  <!-- Local Windows review outputs are not cross-platform release bundles. -->
+  <UsingTask TaskName="TrexReviewStoragePreflight" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ReviewPath ParameterType="System.String" Required="true" />
+      <MinimumBytes ParameterType="System.Int64" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var drive = new System.IO.DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(ReviewPath)));
+        if (!drive.IsReady || drive.AvailableFreeSpace < MinimumBytes)
+        {
+            Log.LogError("Insufficient build storage. Reserve at least " + MinimumBytes + " bytes. Audit with scripts/Manage-TrexStorage.ps1 -DryRun; cleanup requires approval of its exact manifest.");
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="TrexBuildStorageReserve" BeforeTargets="PrepareForBuild" Condition="'$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <TrexStorageProbePath Condition="'$(TirexReviewArtifacts)' != ''">$(TirexReviewArtifacts)</TrexStorageProbePath>
+      <TrexStorageProbePath Condition="'$(TirexReviewArtifacts)' == ''">$(MSBuildProjectDirectory)</TrexStorageProbePath>
+    </PropertyGroup>
+    <TrexReviewStoragePreflight ReviewPath="$(TrexStorageProbePath)" MinimumBytes="1073741824" />
+  </Target>
+  <Target Name="TrexBoundedReviewBuild" BeforeTargets="PrepareForBuild" Condition="'$(TirexReviewArtifacts)' != '' and '$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <TrexReviewFullPath>$([System.IO.Path]::TrimEndingDirectorySeparator($([System.IO.Path]::GetFullPath('$(TirexReviewArtifacts)'))))</TrexReviewFullPath>
+      <TrexCanonicalTestPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).tmp/trex-ownership-build'))</TrexCanonicalTestPath>
+      <TrexCanonicalReviewPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).tmp/trex-reliability-build'))</TrexCanonicalReviewPath>
+    </PropertyGroup>
+    <Error Condition="'$(TrexReviewFullPath)' != '$(TrexCanonicalTestPath)' and '$(TrexReviewFullPath)' != '$(TrexCanonicalReviewPath)' and '$(TrexAllowAdditionalReviewOutput)' != 'true'"
+           Text="Review retention permits two reusable output slots: .tmp/trex-ownership-build for tests and .tmp/trex-reliability-build for the current app. Reuse a slot. A deliberately isolated experiment requires explicit TrexAllowAdditionalReviewOutput=true and reviewed cleanup afterward." />
+  </Target>
+  <Target Name="TrexWindowsReviewRuntimeAssets" BeforeTargets="_CopyFilesMarkedCopyLocal" Condition="'$(TirexReviewArtifacts)' != '' and '$(OS)' == 'Windows_NT' and '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64' and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64')">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Identity)', '(?i)[/\\]runtimes[/\\](?!win-x64[/\\])')) or $([System.Text.RegularExpressions.Regex]::IsMatch('%(Identity)', '(?i)[/\\]runtimes[/\\].*\.pdb$'))" />
+    </ItemGroup>
+  </Target>
+</Project>

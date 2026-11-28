@@ -187,9 +187,9 @@ $modeProfiles = @("caveman", "coworker", "orchestrator")
 $modeProfileMissing = @($modeProfiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE (".codex\$_.config.toml")) -PathType Leaf) })
 if ($modeProfileMissing.Count -eq 0) { Add-Check "Mode profiles" "OK" "Caveman, Coworker, and Orchestrator profiles installed under $env:USERPROFILE\.codex" }
 else { Add-Check "Mode profiles" "WARNING" "Missing profiles: $($modeProfileMissing -join ', '); run .\setup.ps1 mode-profiles" }
-$agexCommand = Get-Command agex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($agexCommand) { Add-Check "AGEX" "OK" "agex command available ($($agexCommand.Source)); run 'agex doctor' for AGEX checks" }
-else { Add-Check "AGEX" "WARNING" "agex command not found; see docs/INSTALL.md" }
+$trexCommand = Get-Command trex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($trexCommand) { Add-Check "T-Rex" "OK" "trex command available ($($trexCommand.Source)); run 'trex doctor' for T-Rex checks" }
+else { Add-Check "T-Rex" "WARNING" "trex command not found; see docs/INSTALL.md" }
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "skills-sync.ps1") -PathType Leaf) { Add-Check "Skill sync" "OK" "Compatibility audit and backup-aware sync script present" }
 else { Add-Check "Skill sync" "ERROR" "scripts/skills-sync.ps1 missing" }
 

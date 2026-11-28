@@ -1,5 +1,7 @@
 # Persistent Memory Decision
 
+Superseding product decision (2026-10-20): add the internal local T-Rex Memory subsystem documented in [T-Rex Memory](../MEMORY.md). External engines remain excluded. Current source, project isolation, bounded context, provenance and explicit cloud permissions remain mandatory. This product decision does not change host Codex/Serena configuration.
+
 Review date: 2026-09-20
 
 Decision: retain project documents, AGENTS.md, and Git history. Retain no external memory engine or Serena project state.

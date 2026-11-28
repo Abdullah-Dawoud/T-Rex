@@ -1,4 +1,4 @@
-# Regenerates src/Agex.Core/Skills/skills-catalog.json (maintainers only).
+# Regenerates src/Trex.Core/Skills/skills-catalog.json (maintainers only).
 #
 #   powershell -File tools/update-skill-catalog.ps1 [-AsOf 2026-09-24]
 #
@@ -13,13 +13,13 @@
 # reports/skills-research.md.
 param([string]$AsOf = (Get-Date -Format 'yyyy-MM-dd'))
 $ErrorActionPreference = 'Stop'
-$research = Join-Path ([IO.Path]::GetTempPath()) ('agex-skill-sources-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$research = Join-Path ([IO.Path]::GetTempPath()) ('trex-skill-sources-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $research | Out-Null
 foreach ($repo in 'obra/superpowers', 'anthropics/skills', 'openai/skills', 'JuliusBrussee/caveman', 'trailofbits/skills', 'github/awesome-copilot') {
     git -c core.autocrlf=false clone --depth 1 --quiet "https://github.com/$repo.git" (Join-Path $research ($repo -replace '/', '__'))
     if ($LASTEXITCODE -ne 0) { throw "Could not clone $repo." }
 }
-$out = Join-Path $PSScriptRoot '..\src\Agex.Core\Skills\skills-catalog.json'
+$out = Join-Path $PSScriptRoot '..\src\Trex.Core\Skills\skills-catalog.json'
 $asOf = $AsOf
 $all = @('windows', 'macos', 'linux')
 $cli = @('codex', 'claude-code', 'antigravity', 'gemini-cli')
@@ -59,7 +59,7 @@ function Instr([hashtable]$s) {
 }
 
 function Mcp([hashtable]$s) {
-    $agentNote = 'MCP servers are passed to Codex and Claude Code for each request. Antigravity and Gemini CLI read MCP servers only from their own settings, so AGEX does not pass it to them.'
+    $agentNote = 'MCP servers are passed to Codex and Claude Code for each request. Antigravity and Gemini CLI read MCP servers only from their own settings, so T-Rex does not pass it to them.'
     [ordered]@{
         id = $s.id; name = $s.name; kind = 'mcp'; description = $s.desc; author = $s.author; version = $s.version
         license = $s.license; homepage = $s.homepage; categories = $s.cat; recommended = [bool]$s.rec
@@ -211,7 +211,7 @@ $skills = @(
     (Mcp @{ id = 'brave-search'; cost = 'free-tier'; name = 'Web Search (Brave)'; version = '2.1.4'; license = 'MIT'; author = 'Brave Software'; homepage = 'https://github.com/brave/brave-search-mcp-server'; date = '2026-09-17'
         desc = 'Web, news and image search through the Brave Search API.'; cat = @('Research', 'Web'); caps = @('web_research'); perms = @('network', 'run_commands', 'mcp'); tools = @('node')
         pop = @{ label = 'npm downloads of @brave/brave-search-mcp-server, last month'; value = 58065 }; notes = 'Pinned npm version 2.1.4 (published 2026-09-17). Search queries go to Brave.'
-        auth = (Key 'BRAVE_API_KEY' 'Brave Search API key' 'https://brave.com/search/api/' $null 'A free plan is available. AGEX does not test the key, because every test would use one search from your quota.')
+        auth = (Key 'BRAVE_API_KEY' 'Brave Search API key' 'https://brave.com/search/api/' $null 'A free plan is available. T-Rex does not test the key, because every test would use one search from your quota.')
         mcp = [ordered]@{ transport = 'stdio'; command = 'npx'; args = @('-y', '@brave/brave-search-mcp-server@2.1.4'); secret_env = @('BRAVE_API_KEY') } }),
     (Mcp @{ id = 'tavily-search'; cost = 'free-tier'; name = 'Web Research (Tavily)'; version = '0.2.22'; license = 'MIT'; author = 'Tavily'; homepage = 'https://github.com/tavily-ai/tavily-mcp'; date = '2026-08-05'
         desc = 'Search, extract and crawl the web with Tavily''s research API.'; cat = @('Research', 'Web'); caps = @('web_research'); perms = @('network', 'run_commands', 'mcp'); tools = @('node')
@@ -257,19 +257,19 @@ $skills = @(
     (Mcp @{ id = 'supabase-mcp'; cost = 'free-tier'; name = 'Supabase (read-only)'; version = '0.13.0'; license = 'Apache-2.0'; author = 'Supabase'; homepage = 'https://github.com/supabase/mcp'; date = '2026-09-17'
         desc = 'Inspect your Supabase projects: tables, schema, logs and docs. Started in read-only mode.'; cat = @('Data', 'DevOps'); caps = @('mcp'); perms = @('network', 'run_commands', 'mcp'); tools = @('node')
         pop = @{ label = 'npm downloads of @supabase/mcp-server-supabase, last month'; value = 406869 }; notes = 'Pinned npm version 0.13.0 (published 2026-09-17), started with --read-only.'
-        risk = 'Connects to your databases. AGEX starts it read-only; use a development project where possible.'
+        risk = 'Connects to your databases. T-Rex starts it read-only; use a development project where possible.'
         auth = (Key 'SUPABASE_ACCESS_TOKEN' 'Supabase personal access token' 'https://supabase.com/dashboard/account/tokens' ([ordered]@{ url = 'https://api.supabase.com/v1/projects'; header = 'Authorization'; scheme = 'Bearer '; extra_headers = [ordered]@{}; identity_field = '' }))
         mcp = [ordered]@{ transport = 'stdio'; command = 'npx'; args = @('-y', '@supabase/mcp-server-supabase@0.13.0', '--read-only'); secret_env = @('SUPABASE_ACCESS_TOKEN') } }),
     # ------------------------------------------------ Efficiency and computer use (added 2026-09-24)
     (Mcp @{ id = 'repomix'; cost = ''; name = 'Repository Packer (Repomix)'; version = '1.18.1'; license = 'MIT'; author = 'Kazuki Yamada (Repomix)'; homepage = 'https://github.com/yamadashy/repomix'; date = '2026-09-21'
         desc = 'Packs a repository or folder into one compact, AI-friendly file with token counts. Its compress mode keeps only code structure (signatures, types) so agents read far fewer tokens.'; cat = @('Efficiency', 'Developer'); caps = @('mcp'); perms = @('read_files', 'run_commands', 'mcp'); tools = @('node'); tags = @('popular')
         pop = @{ label = 'GitHub stars of yamadashy/repomix'; value = 28482 }; notes = 'Pinned npm version 1.18.1 (published 2026-09-21). Runs on this computer; it has a built-in secret scanner (Secretlint).'
-        note = 'The project states that compress mode reduces tokens by about 70%; AGEX has not measured this and the saving depends on the code.'
+        note = 'The project states that compress mode reduces tokens by about 70%; T-Rex has not measured this and the saving depends on the code.'
         mcp = [ordered]@{ transport = 'stdio'; command = 'npx'; args = @('-y', 'repomix@1.18.1', '--mcp'); secret_env = @() } }),
     (Mcp @{ id = 'serena'; cost = ''; trust = 'community'; name = 'Semantic Code Navigation (Serena)'; version = '1.7.0'; license = 'GPL-3.0-or-later (SolidLSP part MIT)'; author = 'Oraios AI'; homepage = 'https://github.com/oraios/serena'; date = '2026-08-09'
         desc = 'Finds symbols, references and definitions with language servers, so agents read the few functions they need instead of whole files.'; cat = @('Efficiency', 'Developer'); caps = @('mcp'); perms = @('read_files', 'write_files', 'run_commands', 'mcp'); tools = @('uv'); tags = @('popular', 'advanced')
         pop = @{ label = 'GitHub stars of oraios/serena'; value = 29773 }; notes = 'Pinned PyPI version 1.7.0 of serena-agent (published 2026-08-09). Runs on this computer and may download language servers on first use.'
-        note = 'It includes editing tools; agents still follow AGEX approvals. Needs Python through uv.'; risk = 'Can edit files and run language servers.'
+        note = 'It includes editing tools; agents still follow T-Rex approvals. Needs Python through uv.'; risk = 'Can edit files and run language servers.'
         mcp = [ordered]@{ transport = 'stdio'; command = 'uvx'; args = @('--from', 'serena-agent==1.7.0', 'serena', 'start-mcp-server'); secret_env = @() } }),
     (Mcp @{ id = 'figma-context'; cost = 'free-tier'; trust = 'community'; name = 'Figma Designs (Framelink)'; version = '0.13.2'; license = 'MIT'; author = 'GLips (Framelink)'; homepage = 'https://github.com/GLips/Figma-Context-MCP'; date = '2026-06-18'
         desc = 'Lets agents read the layout and styles of your Figma designs to build matching screens. Read only.'; cat = @('Design'); caps = @('mcp'); perms = @('network', 'run_commands', 'mcp'); tools = @('node'); tags = @('popular')
@@ -280,7 +280,7 @@ $skills = @(
         desc = 'Lets agents see the Windows desktop (screenshots and the UI tree) and click, type, scroll and open apps.'; cat = @('Automation'); caps = @('mcp'); perms = @('read_files', 'write_files', 'run_commands', 'network', 'mcp'); tools = @('uv'); tags = @('advanced')
         pop = @{ label = 'GitHub stars of CursorTouch/Windows-MCP'; value = 7153 }; notes = 'Pinned PyPI version 0.8.5 (published 2026-08-01). Needs Python 3.13 through uv.'
         note = 'Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.'
-        risk = 'Full control of your desktop: it can click anything, type anywhere, run PowerShell and change files. The project warns it can perform irreversible operations. AGEX asks before every use.'
+        risk = 'Full control of your desktop: it can click anything, type anywhere, run PowerShell and change files. The project warns it can perform irreversible operations. T-Rex asks before every use.'
         mcp = [ordered]@{ transport = 'stdio'; command = 'uvx'; args = @('windows-mcp==0.8.5', 'serve'); secret_env = @() } })
 )
 
@@ -297,7 +297,7 @@ $packs = @(
     [ordered]@{ id = 'documents-data'; name = 'Documents & Data Pack'; description = 'PDFs, notebooks, Notion and web data extraction.'; skills = @('pdf-documents', 'jupyter-notebook', 'notion-mcp', 'firecrawl') }
 )
 
-$catalog = [ordered]@{ format = 'agex-skill-catalog'; format_version = 2; updated = $asOf; source = 'Curated by AGEX. Every instruction skill is pinned to a commit and verified by SHA-256; every MCP server is pinned to a package version or is an official hosted endpoint.'; skills = $skills; packs = $packs }
+$catalog = [ordered]@{ format = 'trex-skill-catalog'; format_version = 2; updated = $asOf; source = 'Curated by T-Rex. Every instruction skill is pinned to a commit and verified by SHA-256; every MCP server is pinned to a package version or is an official hosted endpoint.'; skills = $skills; packs = $packs }
 $json = $catalog | ConvertTo-Json -Depth 12
 [IO.File]::WriteAllText($out, $json, [Text.UTF8Encoding]::new($false))
 "wrote $($skills.Count) skills and $($packs.Count) packs"

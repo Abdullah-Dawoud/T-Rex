@@ -1,0 +1,404 @@
+namespace Trex.Core.Settings;
+
+public enum ThemeChoice { System, Light, Dark }
+public enum BackgroundStyle { Black, BlueTinted }
+
+public enum LiveViewMode { Off, Normal, Detailed }
+
+/// <summary>Plain-language routing presets. Custom exposes exact weights under Advanced.</summary>
+public enum RoutingPreset { Automatic, Balanced, Fast, BestQuality, LowCost, LocalOnly, Custom }
+
+/// <summary>
+/// User settings. Everything here is portable between computers: no machine
+/// identifiers, no secrets. Secrets live in the OS secure store; per-machine
+/// paths (recent projects) are kept but are optional on import.
+/// </summary>
+public sealed class TrexSettings
+{
+    public bool AutoScanSkills { get; set; }
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
+    public const int CurrentSchema = 8;
+
+    public int SchemaVersion { get; set; } = CurrentSchema;
+    public bool FirstRunComplete { get; set; }
+    public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
+    public BackgroundStyle BackgroundStyle { get; set; } = BackgroundStyle.Black;
+    /// <summary>1.0 = default text size; 0.85 to 1.6 supported.</summary>
+    public double TextScale { get; set; } = 1.0;
+    public List<string> EnabledAgents { get; set; } = [];
+    /// <summary>
+    /// A greeting or small talk is answered by the fast model of the same agent (for example Flash instead of a reasoning model), because a reasoning model
+    /// can take over a minute to say hello. Questions, plans and work still use the model you chose.
+    /// </summary>
+    public bool FastModelForSmallTalk { get; set; } = true;
+    /// <summary>"auto" or an agent id.</summary>
+    public string Leader { get; set; } = "auto";
+    /// <summary>Agent that takes over unfinished work when another agent fails; empty means none.</summary>
+    public string BackupAgent { get; set; } = "";
+    /// <summary>When false the Backup Leader never takes over; the chosen agent works as a normal team member.</summary>
+    public bool BackupEnabled { get; set; } = true;
+    /// <summary>Agent held in reserve to replace a failed worker; empty means none. Never becomes Leader automatically.</summary>
+    public string BackupWorker { get; set; } = "";
+    /// <summary>Prioritized Backup Workers: the first replaces a failed worker, then the second, and so on. <see cref="BackupWorker"/> mirrors the first entry.</summary>
+    public List<string> BackupWorkers { get; set; } = [];
+    /// <summary>When false the Backup Worker never replaces anyone and works as a normal team member.</summary>
+    public bool BackupWorkerEnabled { get; set; } = true;
+    /// <summary>When an agent cannot run a task (quota, rate limit, blocked command, sign-in), another enabled agent takes it over automatically.</summary>
+    public bool AutoFailover { get; set; } = true;
+    public RoutingPreset Routing { get; set; } = RoutingPreset.Automatic;
+    /// <summary>Only used with <see cref="RoutingPreset.Custom"/>: relative share of tasks per agent id.</summary>
+    public Dictionary<string, int> CustomShares { get; set; } = new();
+    /// <summary>Order used by "Best quality". Users can change it; T-Rex does not claim a ranking of its own.</summary>
+    public List<string> QualityOrder { get; set; } = [];
+    public Dictionary<string, AgentOptions> AgentOptions { get; set; } = new()
+    {
+        ["codex"] = new AgentOptions(),
+        ["antigravity"] = new AgentOptions(),
+        ["claude-code"] = new AgentOptions(),
+        ["gemini-cli"] = new AgentOptions(),
+        ["ollama"] = new AgentOptions(),
+        ["hermes"] = new AgentOptions(),
+        ["agex-models"] = new AgentOptions(),
+    };
+    public int MaxParallelTasks { get; set; } = 3;
+    public int ProgressReviewRounds { get; set; } = 1;
+    public int MaximumExecutionMinutes { get; set; } = 30;
+    public int MaximumPlanningMinutes { get; set; } = 5;
+    public int MaximumReviewMinutes { get; set; } = 2;
+    public ExecutionLimitSettings TimeLimits { get; set; } = new();
+    public int WorkspaceIoLimitMiB { get; set; } = 2048;
+    public int MaximumAgentInvocations { get; set; } = 48;
+    public Trex.Core.Orchestration.RecoveryPolicy Recovery { get; set; } = new();
+    /// <summary>Model endpoints the user added (OpenAI-compatible). Keys live in the secure store.</summary>
+    public List<Trex.Core.Agents.ProviderProfile> Providers { get; set; } = [];
+    /// <summary>Job team in use: "auto" (T-Rex picks and combines the teams a request needs), the id of a team template, or empty for general work.</summary>
+    public string ActiveJobTeam { get; set; } = Trex.Core.Teams.AutoTeams.Id;
+    public List<Trex.Core.Teams.JobTeam> CustomJobTeams { get; set; } = [];
+    public List<System.Text.Json.JsonElement> InvalidJobTeamRecords { get; set; } = [];
+    public Dictionary<string, Trex.Core.Teams.DepartmentOverride> DepartmentOverrides { get; set; } = new();
+    /// <summary>Editor used for "Open in editor" (an id from discovery, e.g. "vscode"), or empty for the system default.</summary>
+    public string PreferredEditor { get; set; } = "";
+    /// <summary>Right-side workspace panel: width in pixels and whether it is open.</summary>
+    public double WorkspacePanelWidth { get; set; } = 380;
+    public bool WorkspacePanelOpen { get; set; }
+    /// <summary>The panel's wide layout (about half the window) instead of its compact width.</summary>
+    public bool WorkspacePanelWide { get; set; }
+    /// <summary>Controls the amount of tool activity shown in the workspace.</summary>
+    public LiveViewMode LiveView { get; set; } = LiveViewMode.Normal;
+    /// <summary>Per-agent skill assignment (agent id to skill ids). A skill assigned to no agent goes to every compatible agent.</summary>
+    public Dictionary<string, List<string>> AgentSkills { get; set; } = new();
+    /// <summary>Skills pinned to a job team (team id to skill ids): used whenever the team is in use.</summary>
+    public Dictionary<string, List<string>> TeamSkills { get; set; } = new();
+    /// <summary>Saved skill selections for the composer.</summary>
+    public List<Trex.Core.Skills.SkillProfile> SkillProfiles { get; set; } = [];
+    /// <summary>External MCP servers the user chose to leave where they are ("Use as-is"), as "source|name".</summary>
+    public List<string> AcknowledgedMcp { get; set; } = [];
+    /// <summary>Recommendations the user dismissed (not shown again).</summary>
+    public List<string> DismissedTips { get; set; } = [];
+    /// <summary>What the user did with GitHub library entries (installed, declined). Keyed by library id.</summary>
+    public Dictionary<string, Trex.Core.Integrations.IntegrationState> Integrations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Team setup items the user snoozed with "Not now", as "teamId/requirementId". Kept in the profile, so a new release keeps them.</summary>
+    public List<string> DeferredRequirements { get; set; } = [];
+    /// <summary>Team setup items the user hid for good with "Not for me", as "teamId/requirementId". They can be restored from the team's Hidden list.</summary>
+    public List<string> HiddenRequirements { get; set; } = [];
+    public int AgentTimeoutMinutes { get; set; } = 15;
+    /// <summary>Explicit local embedding bundle directory; empty keeps lexical-only operation.</summary>
+    public string MemoryEmbeddingBundle { get; set; } = "";
+    public List<AgentTeam> Teams { get; set; } =
+    [
+        new() { Id = "coding", Name = "Coding team", Agents = [], Leader = "auto" },
+        new() { Id = "research", Name = "Research team", Agents = [], Leader = "auto" },
+    ];
+    /// <summary>Empty = use <see cref="EnabledAgents"/> directly.</summary>
+    public string ActiveTeam { get; set; } = "";
+    public ApprovalPolicy Approvals { get; set; } = new();
+    public PermissionSettings Permissions { get; set; } = new();
+    public NotificationSettings Notifications { get; set; } = new();
+    public bool AutoPreviewCompletedArtifacts { get; set; } = true;
+    public PrivacySettings Privacy { get; set; } = new();
+    public SessionSettings Sessions { get; set; } = new();
+    public bool CheckForUpdates { get; set; } = true;
+    public bool AutoUpdateSkills { get; set; }
+    public bool StartWithSystem { get; set; }
+    public bool LaunchMinimized { get; set; }
+    public List<string> RecentProjects { get; set; } = [];
+    public string LastProject { get; set; } = "";
+}
+
+public sealed class AgentOptions
+{
+    /// <summary>Model id; empty means Auto (the agent's own default).</summary>
+    public string Model { get; set; } = "";
+    /// <summary>True when the id was typed under Advanced; T-Rex then never replaces it with Auto.</summary>
+    public bool CustomModel { get; set; }
+    /// <summary>Optional model endpoint (id of a provider in <see cref="TrexSettings.Providers"/>); empty = the agent's own service.</summary>
+    public string ProviderId { get; set; } = "";
+    public string Effort { get; set; } = "";
+    /// <summary>How much T-Rex trusts this agent with hard, critical work (1 to 100). 50 is neutral.</summary>
+    public int Confidence { get; set; } = 50;
+    /// <summary>Model this agent uses when it delegates to its own subagents; empty keeps the agent's default.</summary>
+    public string SubagentModel { get; set; } = "";
+    /// <summary>
+    /// Second model of this same agent. When the main model fails, hits a limit or is unavailable, T-Rex retries the work on this model first.
+    /// Only when it fails too does the work move to another agent. Empty means no model-level backup.
+    /// </summary>
+    public string BackupModel { get; set; } = "";
+    /// <summary>False asks this agent to work without its own sub-agents (only for agents with a documented switch).</summary>
+    public bool SubagentsEnabled { get; set; } = true;
+    /// <summary>Maximum concurrent sub-agents where the agent documents a limit; 0 keeps the agent's own limit.</summary>
+    public int MaxSubagents { get; set; }
+    public Dictionary<string, string> EffortByModel { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, SavedProviderModel> ModelsByProvider { get; set; } = new(StringComparer.Ordinal);
+
+    private static string ModelKey(string providerId, string modelId) => providerId + "|" + modelId;
+    public string GetEffort(string providerId, string modelId) =>
+        EffortByModel.GetValueOrDefault(ModelKey(providerId, modelId))
+        ?? (providerId == ProviderId && modelId == Model ? Effort : "");
+    public void SetEffort(string providerId, string modelId, string effort)
+    {
+        EffortByModel[ModelKey(providerId, modelId)] = effort;
+        if (providerId == ProviderId && modelId == Model) Effort = "";
+    }
+    public (string Model, bool Custom) GetModel(string providerId) =>
+        ModelsByProvider.TryGetValue(providerId, out var saved) ? (saved.Model, saved.Custom)
+        : providerId == ProviderId ? (Model, CustomModel) : ("", false);
+    public void RememberModel(string providerId, string modelId, bool custom)
+    {
+        ModelsByProvider[providerId] = new(modelId, custom);
+        if (providerId == ProviderId) { Model = modelId; CustomModel = custom; }
+    }
+    public AgentOptions Clone()
+    {
+        var clone = (AgentOptions)MemberwiseClone();
+        clone.EffortByModel = new(EffortByModel, StringComparer.Ordinal);
+        clone.ModelsByProvider = new(ModelsByProvider, StringComparer.Ordinal);
+        if (Effort.Length > 0)
+        {
+            clone.EffortByModel.TryAdd(ModelKey(ProviderId, Model), Effort);
+            clone.Effort = "";
+        }
+        return clone;
+    }
+    /// <summary>Sampling temperature, only for agents whose API accepts it (Ollama). Null = the model's default.</summary>
+    public double? Temperature { get; set; }
+    /// <summary>Context window in tokens, only for agents that accept it (Ollama num_ctx). Null = the model's default.</summary>
+    public int? ContextWindow { get; set; }
+    /// <summary>Codex: let it edit files (workspace-write sandbox). Other agents: allow file edits at all.</summary>
+    public bool AllowWrites { get; set; } = true;
+}
+
+public sealed record SavedProviderModel(string Model, bool Custom);
+
+public sealed class AgentTeam
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public List<string> Agents { get; set; } = [];
+    public string Leader { get; set; } = "auto";
+}
+
+/// <summary>How often T-Rex asks before agents act.</summary>
+public enum ApprovalMode
+{
+    /// <summary>Ask before every meaningful action (changing files, commands, browser, computer control).</summary>
+    AskEveryTime,
+    /// <summary>Ask only for sensitive actions, and before changes that cannot be undone.</summary>
+    Smart,
+    /// <summary>Allow everything turned on below for this T-Rex session. Sensitive actions still ask. Resets to Smart when T-Rex restarts.</summary>
+    TrustSession,
+    AlwaysApproveSafeWorkspace,
+}
+
+public sealed class ExecutionLimitSettings
+{
+    // Null imports a non-default legacy limit. Zero explicitly means unlimited.
+    public int? PlanningSeconds { get; set; }
+    public int? ExecutionSeconds { get; set; }
+    public int? ReviewSeconds { get; set; }
+    public int ToolSeconds { get; set; }
+    public bool MonitorInactivity { get; set; } = true;
+    public bool AutomaticRecovery { get; set; } = true;
+    /// <summary>
+    /// Minutes an agent may stay completely silent (no output, tool or file event) before T-Rex stops that call and lets
+    /// recovery or failover continue from the files already on disk. 0 turns the guard off.
+    /// </summary>
+    public int StallMinutes { get; set; } = 10;
+
+    public static TimeSpan Limit(int? seconds, int legacyMinutes = 0, int legacyDefault = 0) =>
+        seconds is > 0 ? TimeSpan.FromSeconds(Math.Clamp(seconds.Value, 1, 86400))
+        : seconds is null && legacyMinutes > 0 && legacyMinutes != legacyDefault
+            ? TimeSpan.FromMinutes(Math.Clamp(legacyMinutes, 1, 1440)) : System.Threading.Timeout.InfiniteTimeSpan;
+}
+
+/// <summary>What agents may do at all, in plain words. Turned-off capabilities are never given to agents.</summary>
+public sealed class PermissionSettings
+{
+    public bool ReadFiles { get; set; } = true;
+    public bool WriteProject { get; set; } = true;
+    public bool RunCommands { get; set; } = true;
+    public bool Browser { get; set; } = true;
+    public bool ComputerControl { get; set; }
+    public bool Network { get; set; } = true;
+    public bool McpTools { get; set; } = true;
+    /// <summary>Sending email, messages or posts. Even when on, each send asks first.</summary>
+    public bool ExternalCommunication { get; set; }
+    /// <summary>Deleting significant data. Even when on, each deletion asks first.</summary>
+    public bool DestructiveActions { get; set; }
+}
+
+public sealed class ApprovalPolicy
+{
+    public List<Trex.Core.Orchestration.ScopedApproval> Saved { get; set; } = [];
+    public ApprovalMode Mode { get; set; } = ApprovalMode.Smart;
+    /// <summary>Ask once per request before agents may change files (skipped for trusted projects).</summary>
+    public bool AskBeforeWrites { get; set; } = true;
+    /// <summary>When false, agents run without shell commands where the agent supports that restriction.</summary>
+    public bool AllowCommands { get; set; } = true;
+    /// <summary>Take a Git snapshot before agents change files (Git projects only).</summary>
+    public bool SnapshotBeforeWrites { get; set; } = true;
+}
+
+public sealed class NotificationSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool OnComplete { get; set; } = true;
+    public bool OnFailure { get; set; } = true;
+    public bool OnInputNeeded { get; set; } = true;
+    public bool OnApproval { get; set; } = true;
+    public bool SoundOnApproval { get; set; } = true;
+    /// <summary>Only notify about requests that ran at least this long.</summary>
+    public int MinimumSeconds { get; set; } = 20;
+    public bool SoundEnabled { get; set; } = true;
+    public string CompletionSound { get; set; } = "chime";
+    public int SoundVolume { get; set; } = 35;
+    public bool SoundOnFailure { get; set; }
+}
+
+public sealed class PrivacySettings
+{
+    /// <summary>Tell the user, once per project, which cloud services will receive project data.</summary>
+    public bool ExplainCloudUse { get; set; } = true;
+    /// <summary>The user has acknowledged that projectless chat may go to a cloud agent.</summary>
+    public bool CloudChatAcknowledged { get; set; }
+}
+
+public sealed class SessionSettings
+{
+    /// <summary>0 = keep forever.</summary>
+    public int RetentionDays { get; set; } = 90;
+    public int MaxSessions { get; set; } = 500;
+}
+
+/// <summary>Per-project preferences, stored locally in the T-Rex data folder (never in the project).</summary>
+public sealed class ProjectProfile
+{
+    /// <summary>The trust question was answered (Trust or Restricted mode), so it is not asked again for this folder.</summary>
+    public bool TrustDecided { get; set; }
+    public List<string> ProductionToolGrants { get; set; } = [];
+    public bool GraphifyEnabled { get; set; }
+    public bool GraphifyAgentAccess { get; set; }
+    public bool GraphifyAutoIndex { get; set; } = true;
+    /// <summary>Department selection is separate from the existing agent pool Team.</summary>
+    public string Department { get; set; } = "";
+    public bool UseGeneralWork { get; set; }
+    public Trex.Core.Teams.DepartmentOverride? DepartmentOverride { get; set; }
+    public Dictionary<string, Trex.Core.Teams.DepartmentOverride> InactiveDepartmentOverrides { get; set; } = new(StringComparer.Ordinal);
+    public List<string> DismissedDepartmentSuggestions { get; set; } = [];
+    /// <summary>Memory is opt-in; cloud/global/import access are separate choices.</summary>
+    public bool MemoryEnabled { get; set; }
+    /// <summary>After a run, T-Rex saves two or three plain facts (company, target format, main output) on this computer for the Memory page. The person can edit or delete them.</summary>
+    public bool MemoryAutoCapture { get; set; } = true;
+    public bool MemoryShareWithCloud { get; set; }
+    public bool MemoryReadCode { get; set; }
+    public bool MemoryReadGlobal { get; set; }
+    public bool MemoryReadImports { get; set; }
+    public bool MemoryAllowAgentWrites { get; set; }
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Empty = use the global setting.</summary>
+    public List<string> PreferredAgents { get; set; } = [];
+    /// <summary>Per-agent model and provider choices for this project; absent entries inherit global choices.</summary>
+    public Dictionary<string, AgentOptions> AgentOptions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string Team { get; set; } = "";
+    public RoutingPreset? Routing { get; set; }
+    /// <summary>Skill ids enabled for this project; null = all globally enabled skills.</summary>
+    public List<string>? Skills { get; set; }
+    /// <summary>Persistent manual composer skill choices for this project.</summary>
+    public Dictionary<string, bool> SkillOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public bool? AllowWrites { get; set; }
+    public bool AlwaysApproveSafeWorkspace { get; set; }
+    public bool Trusted { get; set; }
+    public bool CloudUseAcknowledged { get; set; }
+    public List<string> IgnoredFolders { get; set; } = [];
+    /// <summary>Extra instructions sent to every agent for this project.</summary>
+    public string Instructions { get; set; } = "";
+    /// <summary>Non-secret environment variables for agent processes in this project.</summary>
+    public Dictionary<string, string> Environment { get; set; } = new();
+    public DateTimeOffset LastOpened { get; set; }
+    public string DraftRequest { get; set; } = "";
+    public string DraftQueueReason { get; set; } = "";
+    /// <summary>Original paths attached to the unsent project draft; missing paths stay visible for recovery.</summary>
+    public List<string> DraftAttachments { get; set; } = [];
+    public string LastSessionId { get; set; } = "";
+    public string ChatMode { get; set; } = "Auto";
+}
+
+/// <summary>Crash-recovery state, saved while the app runs.</summary>
+public sealed class AppState
+{
+    public string DraftRequest { get; set; } = "";
+    public string? ProjectlessDraftRequest { get; set; }
+    public string DraftQueueReason { get; set; } = "";
+    /// <summary>Original paths attached to the unsent projectless draft; missing paths stay visible for recovery.</summary>
+    public List<string> DraftAttachments { get; set; } = [];
+    public string Project { get; set; } = "";
+    public List<string> SelectedAgents { get; set; } = [];
+    /// <summary>Manual skill choices for conversations without a project.</summary>
+    public Dictionary<string, bool> SkillOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string Team { get; set; } = "";
+    /// <summary>Session that was running when the app last stopped; offered for review, never restarted automatically.</summary>
+    public string UnfinishedSession { get; set; } = "";
+    /// <summary>Last open conversation without a project.</summary>
+    public string LastChatSessionId { get; set; } = "";
+    public bool CleanExit { get; set; } = true;
+    public string LastPage { get; set; } = "home";
+    /// <summary>Composer mode (Auto, Ask, Plan, Build).</summary>
+    public string ChatMode { get; set; } = "Auto";
+    /// <summary>Home's conversation list is open.</summary>
+    public bool HistoryOpen { get; set; }
+    public DateTimeOffset LastUpdateCheck { get; set; }
+    /// <summary>Last collaboration graph view and category filters.</summary>
+    public CollaborationGraphState CollaborationGraph { get; set; } = new();
+    /// <summary>Bounded saved collaboration canvases keyed by opaque project/conversation identity hashes.</summary>
+    public Dictionary<string, CollaborationGraphState> ConversationGraphs { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class CollaborationGraphState
+{
+    public bool HasNexusViewport { get; set; }
+    public double NexusZoom { get; set; } = 1;
+    public double NexusPanX { get; set; }
+    public double NexusPanY { get; set; }
+    public string NexusKindFilter { get; set; } = "All entities";
+    public double Zoom { get; set; } = 1;
+    public double OffsetX { get; set; }
+    public double OffsetY { get; set; }
+    public bool ShowAgents { get; set; } = true;
+    public bool ShowTasks { get; set; } = true;
+    public bool ShowTools { get; set; } = true;
+    public bool ShowArtifacts { get; set; } = true;
+    /// <summary>Per-node user layout, stored as canvas coordinates and validated when restored.</summary>
+    public Dictionary<string, GraphNodePosition> NodePositions { get; set; } = new(StringComparer.Ordinal);
+    public bool UsesVerticalLayout { get; set; }
+    public string Selected { get; set; } = "";
+    public string DetailNode { get; set; } = "";
+}
+
+public sealed class GraphNodePosition
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+}

@@ -1,0 +1,184 @@
+using System.Text.Json;
+using Avalonia.Threading;
+using Trex.Core.Connections;
+using Trex.Core.Integrations;
+using Trex.Core.Projects;
+using Trex.Core.Sessions;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// The tools of the built-in trex_control server, wired to the real window. Each call runs on the UI thread, so the person sees the panel, the browser,
+/// the terminal and the viewer move exactly as the agent asked. Installing anything always asks the person first.
+/// </summary>
+public sealed class TrexControlHost
+{
+    private readonly MainWindow _window;
+    private WorkspacePanel Panel => _window.WorkspacePanel;
+    private Workspace Workspace => _window.Workspace;
+
+    private TrexControlHost(MainWindow window) { _window = window; }
+
+    /// <summary>Starts the bridge for this window and hands it to the core, so requests under Full Access offer it to agents.</summary>
+    public static TrexControlBridge Start(MainWindow window)
+    {
+        var host = new TrexControlHost(window);
+        var bridge = new TrexControlBridge(host.Tools());
+        bridge.Audited += (name, summary, ok) => window.Workspace.Core.Log.Write("control_bridge_call", new { name, summary, ok });
+        window.Workspace.Core.ControlBridge = bridge;
+        return bridge;
+    }
+
+    private static object Prop(string type, string description) => new { type, description };
+
+    private static string Text(JsonElement args, string name, bool required = true)
+    {
+        var value = args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String ? element.GetString() ?? "" : "";
+        if (required && string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Missing argument: " + name);
+        return value;
+    }
+
+    private static Task<T> OnUi<T>(Func<T> work) => Dispatcher.UIThread.InvokeAsync(work).GetTask();
+    private static Task<T> OnUi<T>(Func<Task<T>> work) => Dispatcher.UIThread.InvokeAsync(work);
+
+    internal IReadOnlyList<ControlTool> Tools() =>
+    [
+        new("panel_open", "Open T-Rex's side panel, optionally on one surface: preview, browser, terminal, files, changes or activity.",
+            new { surface = Prop("string", "preview | browser | terminal | files | changes | activity") }, [],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var surface = Text(args, "surface", false).ToLowerInvariant();
+                _window.SetPanelOpen(true);
+                if (surface.Length > 0)
+                {
+                    if (!Enum.TryParse<WorkspaceSurface>(surface, true, out var target) || target is not (WorkspaceSurface.Preview or WorkspaceSurface.Browser or WorkspaceSurface.Terminal
+                        or WorkspaceSurface.Files or WorkspaceSurface.Changes or WorkspaceSurface.Activity)) throw new ArgumentException("Unknown surface: " + surface);
+                    _window.ShowSurface(target);
+                }
+                return new { open = true, surface };
+            })),
+        new("panel_close", "Close T-Rex's side panel.", new { }, [], (_, _) => OnUi<object?>(() => { _window.SetPanelOpen(false); return new { open = false }; })),
+        new("browser_open", "Open a web address (https, or http on this computer) in T-Rex's embedded browser, in the side panel. The person watches it load.",
+            new { url = Prop("string", "https://… address") }, ["url"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var uri = ParseWeb(Text(args, "url"));
+                var page = Navigate(uri);
+                return new { opened = page.Current?.AbsoluteUri ?? uri.AbsoluteUri };
+            })),
+        new("browser_search", "Search in T-Rex's embedded browser. site: youtube, google or web (DuckDuckGo). Opens the results page for the person to see.",
+            new { query = Prop("string", "What to search for"), site = Prop("string", "youtube | google | web (default web)") }, ["query"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var query = Text(args, "query");
+                if (query.Length > 300) throw new ArgumentException("The search is too long.");
+                var site = Text(args, "site", false).ToLowerInvariant();
+                var encoded = Uri.EscapeDataString(query);
+                var uri = site switch
+                {
+                    "youtube" => new Uri("https://www.youtube.com/results?search_query=" + encoded),
+                    "google" => new Uri("https://www.google.com/search?q=" + encoded),
+                    "" or "web" => new Uri("https://duckduckgo.com/?q=" + encoded),
+                    _ => throw new ArgumentException("site must be youtube, google or web."),
+                };
+                Navigate(uri);
+                return new { searched = query, site = site.Length == 0 ? "web" : site, url = uri.AbsoluteUri };
+            })),
+        new("browser_read", "Read the title and visible text of the page in T-Rex's browser (at most 20,000 characters). Wait a few seconds after browser_open or browser_search for the page to load.",
+            new { }, [],
+            async (_, _) => await OnUi<object?>(async () =>
+            {
+                var page = Panel.ActiveBrowser() ?? throw new InvalidOperationException("No browser tab is open. Call browser_open first.");
+                return new { url = page.Current?.AbsoluteUri ?? "", title = await page.ReadTitleAsync(), text = await page.ReadTextAsync() ?? "" };
+            })),
+        new("browser_close", "Close the browser tab you opened.", new { }, [], (_, _) => OnUi<object?>(() => new { closed = Panel.CloseActiveBrowser() })),
+        new("file_open", "Show a file in T-Rex's side panel viewer (video, 3D model, PDF, Word, web page, image or text). The path must be inside the open project.",
+            new { path = Prop("string", "Path inside the project") }, ["path"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var root = Workspace.Session?.Project ?? Workspace.Project?.Path ?? throw new InvalidOperationException("No project is open.");
+                var requested = Text(args, "path");
+                var full = Path.IsPathFullyQualified(requested) ? Path.GetFullPath(requested) : Path.GetFullPath(Path.Combine(root, requested));
+                if (!ProjectScanner.IsInside(root, full)) throw new UnauthorizedAccessException("Only files inside the open project can be shown.");
+                if (!File.Exists(full)) throw new FileNotFoundException("That file does not exist: " + requested);
+                _window.SetPanelOpen(true);
+                Panel.Open(full);
+                return new { shown = Path.GetFileName(full) };
+            })),
+        new("terminal_run", "Run one command in a visible terminal tab of T-Rex (the person can watch and stop it). Use it for commands the person should see.",
+            new { command = Prop("string", "The command line") }, ["command"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var command = Text(args, "command");
+                if (command.Length > 2000) throw new ArgumentException("The command is too long.");
+                _window.SetPanelOpen(true);
+                if (!Panel.RunCommandInTerminal(command)) throw new InvalidOperationException("T-Rex could not open a terminal tab.");
+                _window.ShowSurface(WorkspaceSurface.Terminal);
+                return new { started = true };
+            })),
+        new("tools_list", "List the tools, programs and agent skills T-Rex can install, with their state (Installed, Available, Installing, Failed). Optional text filter.",
+            new { query = Prop("string", "Filter by name or description") }, [],
+            (args, _) => Task.FromResult<object?>(Views(Text(args, "query", false)))),
+        new("tool_status", "State of one tool by id (as listed by tools_list), including what an install is doing right now.",
+            new { id = Prop("string", "Tool id") }, ["id"],
+            (args, _) =>
+            {
+                var entry = IntegrationCatalog.Get(Text(args, "id")) ?? throw new KeyNotFoundException("Unknown tool id.");
+                var view = Workspace.Core.Integrations.View(entry);
+                return Task.FromResult<object?>(new { id = entry.Id, name = entry.Name, status = view.Status.ToString(), detail = view.Detail });
+            }),
+        new("tool_install", "Ask T-Rex to install a missing tool or skill with its own installer. The person is asked to confirm. Poll tool_status afterwards.",
+            new { id = Prop("string", "Tool id from tools_list") }, ["id"],
+            (args, _) => OnUi<object?>(async () =>
+            {
+                var entry = IntegrationCatalog.Get(Text(args, "id")) ?? throw new KeyNotFoundException("Unknown tool id.");
+                if (entry.Install != IntegrationInstall.Command) throw new InvalidOperationException(entry.Name + " cannot be installed by T-Rex. It has its own install steps: " + entry.InstallUrl);
+                var view = Workspace.Core.Integrations.View(entry);
+                if (view.Status == IntegrationStatus.Installed) return new { id = entry.Id, status = "Installed" };
+                if (view.Status == IntegrationStatus.Installing) return new { id = entry.Id, status = "Installing" };
+                _window.SetPanelOpen(true);
+                if (!await _window.ConfirmAsync($"Install {entry.Name}?", $"An agent asked T-Rex to install {entry.Name}. {entry.InstallCommandText}. It installs for your user account only. Track it in Downloads.", "Install", "Not now"))
+                    return new { id = entry.Id, status = "Declined by the person" };
+                _window.Page<ConnectionsPage>("connections").StartInstall(entry);
+                return new { id = entry.Id, status = "Installing", next = "Call tool_status until it says Installed or Failed." };
+            })),
+        new("skills_list", "List installed agent skills and whether each is enabled.", new { }, [],
+            (_, _) => Task.FromResult<object?>(Workspace.Core.Skills.Installed().Select(skill => new { id = skill.Id, name = skill.Manifest.Name, enabled = skill.Enabled }).Take(200).ToList())),
+        new("skill_enable", "Enable an installed skill so agents can use it.", new { id = Prop("string", "Skill id from skills_list") }, ["id"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var id = Text(args, "id");
+                if (Workspace.Core.Skills.Installed().All(skill => skill.Id != id)) throw new KeyNotFoundException("That skill is not installed.");
+                Workspace.Core.Skills.SetEnabled(id, true);
+                Workspace.NotifyConnectionsChanged();
+                return new { id, enabled = true };
+            })),
+    ];
+
+    /// <summary>Shows the address in the browser tab the person already sees, or opens one. Agents therefore do not pile up tabs.</summary>
+    private WebPreview Navigate(Uri uri)
+    {
+        _window.SetPanelOpen(true);
+        if (Panel.ActiveBrowser() is { } page) { page.Show(uri, null); _window.ShowSurface(WorkspaceSurface.Browser); return page; }
+        return Panel.OpenWeb(uri) ?? throw new InvalidOperationException("T-Rex could not open a browser tab (limit reached or address not allowed).");
+    }
+
+    internal static Uri ParseWeb(string text)
+    {
+        var value = text.Trim();
+        if (!value.Contains("://", StringComparison.Ordinal)) value = "https://" + value;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !Trex.Core.Runtime.PreviewPolicy.IsAllowedWebTab(uri))
+            throw new ArgumentException("Only https addresses (or http on this computer) can be opened.");
+        return uri;
+    }
+
+    private object Views(string query)
+    {
+        var views = Workspace.Core.Integrations.Views();
+        if (query.Length > 0)
+            views = views.Where(view => view.Entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || view.Entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || view.Entry.Description.Contains(query, StringComparison.OrdinalIgnoreCase) || view.Entry.Category.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        return views.Take(60).Select(view => new { id = view.Entry.Id, name = view.Entry.Name, category = view.Entry.Category, status = view.Status.ToString(),
+            installable = view.Entry.Install == IntegrationInstall.Command }).ToList();
+    }
+}
