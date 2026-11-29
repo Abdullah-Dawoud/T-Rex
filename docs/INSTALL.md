@@ -19,13 +19,13 @@ T-Rex coordinates agents you install separately (Codex CLI, Antigravity CLI, Cla
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
+irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
 ```
 
 macOS and Linux (Terminal):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/trex-install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
 ```
 
 The installer:
@@ -43,7 +43,7 @@ If `~/.local/bin` is not on your PATH (macOS/Linux), the installer prints the on
 
 ## Manual install
 
-Download from [Releases](https://github.com/Abdullah-Dawoud/Agex/releases):
+Download from [Releases](https://github.com/Abdullah-Dawoud/T-rex/releases):
 
 - the package for your system (`trex-<version>-win-x64.zip`, `...-osx-arm64.zip` or `.dmg`, `...-linux-x64.tar.gz`, …),
 - `SHA256SUMS.txt`,

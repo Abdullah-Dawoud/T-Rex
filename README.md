@@ -6,7 +6,7 @@ T-Rex is a desktop app that runs a team of agents on your computer. It runs on W
 
 ## Download and install
 
-Download the archive for your system from the [latest release](https://github.com/Abdullah-Dawoud/Agex/releases/latest). No .NET SDK is needed.
+Download the archive for your system from the [latest release](https://github.com/Abdullah-Dawoud/T-rex/releases/latest). No .NET SDK is needed.
 
 | System | File |
 | --- | --- |
@@ -80,4 +80,4 @@ This checkout is an unreleased local review. Public release readiness blockers a
 
 Build the existing `Trex.slnx` solution with the existing .NET SDK. Namespaces remain `T-Rex.*`. Nonportable builds accept `TREX_HOME`, then `TIREX_HOME`, then `TREX_HOME`; the established data folder remains the default for compatibility. Portable RC builds use the isolation policy described above.
 
-The repository identity remains `Abdullah-Dawoud/Agex`. Desktop automatic updates are disabled until a compatible T-Rex distribution feed is reviewed. Existing public installation scripts and the legacy CLI updater still describe the earlier T-Rex product; they are not T-Rex RC upgrade paths. Nothing in this checkout publishes a release automatically.
+The repository is `Abdullah-Dawoud/T-rex` (renamed from `Agex`; old links redirect). Desktop automatic updates are disabled until a compatible T-Rex distribution feed is reviewed. Existing public installation scripts and the legacy CLI updater still describe the earlier T-Rex product; they are not T-Rex RC upgrade paths. Releases are published only when a `v*` tag is pushed: `.github/workflows/release.yml` then builds, smoke-tests and publishes the archives.
