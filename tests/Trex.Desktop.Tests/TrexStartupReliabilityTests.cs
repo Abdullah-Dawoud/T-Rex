@@ -19,7 +19,7 @@ public sealed class TrexStartupReliabilityTests
     [Fact]
     public async Task Activation_requires_host_acknowledgment_not_only_a_pipe_connection()
     {
-        var pipe = "ack-" + Guid.NewGuid().ToString("N");
+        var pipe = "ack-" + Guid.NewGuid().ToString("N")[..12];
         using var cancel = new CancellationTokenSource();
         var server = DesktopInstance.ListenAsync(pipe, () => Task.FromResult(false), cancel.Token);
         Assert.False(await DesktopInstance.ActivateAsync(pipe, TimeSpan.FromSeconds(3)));
@@ -30,7 +30,7 @@ public sealed class TrexStartupReliabilityTests
     [Fact]
     public async Task Acknowledged_activation_can_repeat_and_server_cancels_cleanly()
     {
-        var pipe = "ack-" + Guid.NewGuid().ToString("N"); var count = 0;
+        var pipe = "ack-" + Guid.NewGuid().ToString("N")[..12]; var count = 0;
         using var cancel = new CancellationTokenSource();
         var server = DesktopInstance.ListenAsync(pipe, () => { Interlocked.Increment(ref count); return Task.FromResult(true); }, cancel.Token);
         Assert.True(await DesktopInstance.ActivateAsync(pipe, TimeSpan.FromSeconds(3)));
@@ -41,7 +41,7 @@ public sealed class TrexStartupReliabilityTests
     [Fact]
     public async Task One_activation_callback_failure_does_not_disable_future_launches()
     {
-        var pipe = "ack-" + Guid.NewGuid().ToString("N"); var count = 0;
+        var pipe = "ack-" + Guid.NewGuid().ToString("N")[..12]; var count = 0;
         using var cancel = new CancellationTokenSource();
         var server = DesktopInstance.ListenAsync(pipe, () => ++count == 1 ? throw new InvalidOperationException("fixture failure") : Task.FromResult(true), cancel.Token);
         Assert.False(await DesktopInstance.ActivateAsync(pipe, TimeSpan.FromSeconds(3)));
