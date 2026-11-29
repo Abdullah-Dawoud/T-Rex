@@ -9,7 +9,6 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -30,17 +29,19 @@ public sealed class TrexProjectMemoryTests
         var host = new Window { Content = TechnicalView(main), Width = 1100, Height = 850 }; host.Show();
         try
         {
-            await Until(() => host.GetVisualDescendants().OfType<ComboBox>().Any(box => AutomationProperties.GetName(box) == "Memory project"));
+            // Pick the project only after the page's first asynchronous project load, which selects the active project.
+            await Until(() => host.GetVisualDescendants().OfType<ComboBox>().Any(box => AutomationProperties.GetName(box) == "Memory project" && box.ItemCount >= 2 && box.SelectedIndex >= 0), 600);
             var project = host.GetVisualDescendants().OfType<ComboBox>().Single(box => AutomationProperties.GetName(box) == "Memory project");
+            Assert.True(project.ItemCount >= 2);
             project.SelectedItem = "selected";
-            await Until(() => ExpandContext() && HasAgent("first-agent"));
+            await Until(() => ExpandContext() && HasAgent("first-agent"), 450);
             Assert.True(HasAgent("first-agent"));
             workspace.ShowSession(SessionWith("second-agent"));
-            await Until(() => ExpandContext() && !HasAgent("first-agent") && HasAgent("second-agent"));
+            await Until(() => ExpandContext() && !HasAgent("first-agent") && HasAgent("second-agent"), 450);
             Assert.Equal("selected", project.SelectedItem);
             Assert.DoesNotContain(host.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").Contains("first-agent"));
             Assert.Contains(host.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").Contains("second-agent"));
-            workspace.ClearSession(); await Until(() => { host.UpdateLayout(); return !HasAgent("second-agent"); });
+            workspace.ClearSession(); await Until(() => { host.UpdateLayout(); return !HasAgent("second-agent"); }, 450);
             Assert.DoesNotContain(host.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").Contains("second-agent"));
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
@@ -78,7 +79,7 @@ public sealed class TrexProjectMemoryTests
         try
         {
             var titles = new[] { "Project overview", "Decisions", "Verified facts and conventions", "Current and open work", "Handoffs and prior agent work", "Source references", "Imported and unverified", "Attention and conflicts" };
-            await Until(() => titles.All(title => host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == title)));
+            await Until(() => titles.All(title => host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == title)), 700);
             var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (var title in titles)
                 Assert.Contains(title, labels);
@@ -99,18 +100,18 @@ public sealed class TrexProjectMemoryTests
             Assert.Contains("Pin in project overview", buttons); Assert.Contains("Exclude from context", buttons);
             Assert.Contains(host.GetVisualDescendants().OfType<SelectableTextBlock>(), t => t.Text?.Contains("units-review") == true);
             host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Pin in project overview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Until(() => core.Memory.Get(grant, fact.Id)!.Tags.Contains("pinned"));
+            await Until(() => core.Memory.Get(grant, fact.Id)!.Tags.Contains("pinned"), 450);
             Assert.Contains("pinned", core.Memory.Get(grant, fact.Id)!.Tags);
             // The page redraws after the pin: open the record again once the redrawn list offers its actions.
-            await Until(() => OpenRecord(host, "Exclude from context"));
+            await Until(() => OpenRecord(host, "Exclude from context"), 450);
             host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Exclude from context").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.Archived);
+            await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.Archived, 450);
             Assert.Equal(MemoryStatus.Archived, core.Memory.Get(grant, fact.Id)!.Status);
             Assert.DoesNotContain(core.Memory.Search(grant, "invariant units"), hit => hit.Record.Id == fact.Id);
             host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Archived knowledge").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Until(() => OpenRecord(host, "Restore for review"));
+            await Until(() => OpenRecord(host, "Restore for review"), 450);
             host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Restore for review").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.NeedsVerification);
+            await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.NeedsVerification, 450);
             Assert.Equal(MemoryStatus.NeedsVerification, core.Memory.Get(grant, fact.Id)!.Status);
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
@@ -131,7 +132,7 @@ public sealed class TrexProjectMemoryTests
         try
         {
             await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? "").Contains("source-changed"))
-                && host.GetVisualDescendants().OfType<Button>().Any(button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction")));
+                && host.GetVisualDescendants().OfType<Button>().Any(button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction")), 700);
             var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
             Assert.Contains(labels, label => label.StartsWith("No verified facts in this view."));
             Assert.Contains(labels, label => label.Contains("source-changed"));
@@ -140,17 +141,17 @@ public sealed class TrexProjectMemoryTests
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }
 
-    // Waits for the asynchronously refreshed memory page instead of a fixed delay, which was too short on slow disks.
-    private static async Task Until(Func<bool> done, int timeoutMs = 15000)
+    // The memory page refreshes asynchronously. Each wait first sleeps the original fixed delay (so the first check is the
+    // same as before), then keeps checking at that pace on slow disks, where one fixed delay was too short.
+    private static async Task Until(Func<bool> done, int pollMs, int timeoutMs = 20000)
     {
         var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (DateTime.UtcNow < end)
+        do
         {
-            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(pollMs);
             if (done()) return;
-            await Task.Delay(50);
         }
-        Dispatcher.UIThread.RunJobs();
+        while (DateTime.UtcNow < end);
     }
 
     private static bool OpenRecord(Window host, string action)
