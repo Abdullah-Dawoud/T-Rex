@@ -114,7 +114,11 @@ if ($Uninstall) {
             }
         }
     }
-    Remove-Item -LiteralPath $InstallDir -Recurse -Force
+    # A virus scanner or a process that just exited can hold a file for a moment; retry before giving up.
+    for ($attempt = 1; ; $attempt++) {
+        try { Remove-Item -LiteralPath $InstallDir -Recurse -Force; break }
+        catch { if ($attempt -ge 8) { throw }; Start-Sleep -Seconds 2 }
+    }
     Write-Step "Removed $InstallDir"
     if ($Purge) {
         if (Test-Path -LiteralPath $dataRoot) { Remove-Item -LiteralPath $dataRoot -Recurse -Force; Write-Step "Removed T-Rex settings and history ($dataRoot)" }
