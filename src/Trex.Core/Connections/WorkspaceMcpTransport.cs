@@ -38,7 +38,7 @@ public sealed class WorkspaceMcpTransport : IAsyncDisposable
 
     internal WorkspaceMcpTransport(IEnumerable<object> tools, Func<string, JsonElement, CancellationToken, Task<object?>> call, CancellationToken token)
     {
-        var pipe = "trex-workspace-" + Guid.NewGuid().ToString("N");
+        var pipe = "tw-" + Guid.NewGuid().ToString("N");
         Spec = RelaySpec(new Dictionary<string, string> { [PipeVariable] = pipe });
         _pipe = new(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         _stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -206,8 +206,8 @@ public sealed class WorkspaceMcpTransport : IAsyncDisposable
     public static async Task<int> RelayAsync(string[] args)
     {
         var name = Environment.GetEnvironmentVariable(PipeVariable);
-        if (args is not [RelayFlag] || name is null || !name.StartsWith("trex-workspace-", StringComparison.Ordinal)
-            || !Guid.TryParseExact(name["trex-workspace-".Length..], "N", out _)) return 2;
+        if (args is not [RelayFlag] || name is null || !name.StartsWith("tw-", StringComparison.Ordinal)
+            || !Guid.TryParseExact(name["tw-".Length..], "N", out _)) return 2;
         using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         using var stop = new CancellationTokenSource();
         try

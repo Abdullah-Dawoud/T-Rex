@@ -37,7 +37,7 @@ public sealed class InteractiveTerminalTests
         var windows = OperatingSystem.IsWindows();
         await session.SendCommandAsync(windows ? "$terminalValue = 'persistent-value'; Set-Location .." : "terminalValue=persistent-value; cd ..");
         await session.SendCommandAsync(windows ? "Write-Output $terminalValue; Write-Output (Get-Location).Path" : "printf '%s\\n' \"$terminalValue\"; pwd");
-        await WaitForAsync(() => { lock (text) return text.ToString().Contains("persistent-value") && text.ToString().Contains(sandbox.Root); });
+        await WaitForAsync(() => { lock (text) return text.ToString().Contains("persistent-value") && text.ToString().Contains(sandbox.Root); }, () => { lock (text) return text.ToString() + " | expected folder " + sandbox.Root; });
         await WaitForAsync(() => !session.IsCommandRunning && session.CurrentDirectory == sandbox.Root);
         await session.SendCommandAsync(windows ? "Write-Output 'café 你好'" : "printf 'café 你好\\n'");
         try { await WaitForAsync(() => { lock (text) return text.ToString().Contains("café 你好"); }); }
@@ -46,7 +46,7 @@ public sealed class InteractiveTerminalTests
         await session.SendCommandAsync(windows ? "[Console]::Write('input-ready'); $answer = [Console]::ReadLine(); Write-Output ('answer=' + $answer)" : "printf input-ready; read answer; printf 'answer=%s\\n' \"$answer\"");
         // Let the shell enter the command before sending raw input: PowerShell's
         // command reader can otherwise read ahead and consume it as shell code.
-        await WaitForAsync(() => { lock (text) return text.ToString().Contains("input-ready"); });
+        await WaitForAsync(() => { lock (text) return text.ToString().Contains("input-ready"); }, () => { lock (text) return text.ToString(); });
         await session.SendLineAsync("hello-input");
         await WaitForAsync(() => { lock (text) return text.ToString().Contains("answer=hello-input"); });
         Assert.True(session.IsRunning);
@@ -132,9 +132,10 @@ public sealed class InteractiveTerminalTests
         Assert.Throws<ObjectDisposedException>(session.Start);
     }
 
-    private static async Task WaitForAsync(Func<bool> condition)
+    private static async Task WaitForAsync(Func<bool> condition, Func<string>? screen = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while (!condition()) await Task.Delay(30, timeout.Token);
+        try { while (!condition()) await Task.Delay(30, timeout.Token); }
+        catch (OperationCanceledException) when (screen is not null) { Assert.Fail("Timed out. Terminal output: " + screen()); }
     }
 }

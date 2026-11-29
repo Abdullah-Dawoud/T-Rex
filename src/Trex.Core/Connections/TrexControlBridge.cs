@@ -22,7 +22,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
     public const string RelayFlag = "--trex-control-relay";
     public const string ServerName = "trex_control";
     private const string PipeVariable = "TREX_CONTROL_PIPE";
-    private const string PipePrefix = "trex-control-";
+    private const string PipePrefix = "tc-";
     private readonly string _pipeName = PipePrefix + Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stop = new();
     private readonly IReadOnlyList<ControlTool> _tools;

@@ -31,6 +31,7 @@ public sealed class TrexAntigravityIncidentTests
         {
             // Re-create the legacy saved representation without changing the user's historical profile.
             session.RecoveryCheckpoints[0].WriteInspectionRequired = true;
+            session.Runs[0].ExitCode = -1; // the legacy record kept the raw -1 on every OS
             session.Events = session.Events.Select(evt => evt.Kind == RuntimeEventKind.CommandCompleted && evt.State == "Blocked"
                 ? evt with { Kind = RuntimeEventKind.CommandStarted, State = "Failed" } : evt).ToList();
             Assert.False(RequestEngine.RequiresWriteInspection(session));

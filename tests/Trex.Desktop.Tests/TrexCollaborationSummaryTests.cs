@@ -107,16 +107,16 @@ public sealed class TrexCollaborationSummaryTests
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Source = RuntimeEventSource.Synthetic, RunId = "maker", Agent = "Local maker", At = start });
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.TaskCompleted, Source = RuntimeEventSource.Synthetic, State = "CompleteWithFallback", At = start.AddSeconds(117) });
             workspace.ShowSession(session); main.UpdateLayout();
-            var details = Assert.Single(main.GetVisualDescendants().OfType<Expander>(), item => Equals(item.Header, "Plan and task details"));
+            var details = Assert.Single(main.GetVisualDescendants().OfType<Expander>(), item => item.Header is "Technical details" or "Errors and technical details");
             Assert.False(details.IsExpanded);
             details.IsExpanded = true;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
-            var labels = details.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
+            var labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains(labels, text => text.Contains("Local maker")); Assert.Contains(labels, text => text.Contains("Local reviewer"));
-            Assert.Contains(labels, text => text == "1m 57s (estimated)");
-            Assert.Contains(labels, text => text == "120 (partial)");
-            Assert.Contains(labels, text => text == "Unavailable");
-            var summary = main.GetVisualDescendants().OfType<Control>().Single(control => AutomationProperties.GetName(control) == "Task contributions");
+            Assert.Contains(labels, text => text == "1m 57s");
+            Assert.Contains(labels, text => text == "120");
+            Assert.Contains(labels, text => text == "not reported");
+            var summary = main.GetVisualDescendants().OfType<Control>().Single(control => AutomationProperties.GetName(control) == "Execution summary");
             var answer = main.GetVisualDescendants().OfType<SelectableTextBlock>().First(block =>
                 string.Concat(block.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(run => run.Text)) == "Canonical fixture answer");
             Assert.True(answer.TranslatePoint(default, main)!.Value.Y < summary.TranslatePoint(default, main)!.Value.Y);

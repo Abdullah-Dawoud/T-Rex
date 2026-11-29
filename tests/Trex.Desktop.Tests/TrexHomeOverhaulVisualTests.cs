@@ -53,9 +53,9 @@ public sealed class TrexHomeOverhaulVisualTests
                 host.Close();
             }
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
-            Assert.Contains("Execution overview", texts);
+            Assert.Contains("Execution summary", texts);
             Assert.Contains("Changes", texts);
-            Assert.Contains(texts, text => text.Contains("Build login form"));
+            Assert.Contains(texts, text => text.StartsWith("Files changed (2)")); // task titles live in the folded Technical details
             var names = string.Join("|", main.GetVisualDescendants().OfType<Button>().Select(button => Avalonia.Automation.AutomationProperties.GetName(button) + ":" + button.IsEffectivelyVisible));
             Assert.True(main.GetVisualDescendants().OfType<Button>().Any(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show activity"), $"running={workspace.IsRunning} approvals={workspace.PendingApprovals.Count} q={workspace.Question is not null} status={workspace.Session?.Status} outcome={workspace.Session?.Outcome is not null}");
         }

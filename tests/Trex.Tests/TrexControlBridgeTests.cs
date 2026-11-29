@@ -67,7 +67,7 @@ public sealed class TrexControlBridgeTests
         Directory.CreateDirectory(project);
         try
         {
-            var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"], new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "trex-control-" + Guid.NewGuid().ToString("N") });
+            var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"], new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "tc-" + Guid.NewGuid().ToString("N") });
             File.WriteAllText(Path.Combine(project, "opencode.json"), "{\"theme\":\"dark\",\"mcp\":{\"mine\":{\"type\":\"local\",\"command\":[\"x\"]}}}");
             Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec));
             var opencode = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;

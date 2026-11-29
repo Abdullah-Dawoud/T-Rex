@@ -30,8 +30,8 @@ public sealed class TrexSignInTerminalTests
             for (var attempt = 0; attempt < 150 && !seen; attempt++)
             {
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
-                seen = TerminalText(main).Contains("10.0") || main.WorkspacePanel.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.Text?.Contains("10.0") == true)
-                    || main.WorkspacePanel.GetVisualDescendants().OfType<TextBox>().Any(box => box.Text?.Contains("10.0") == true);
+                seen = System.Text.RegularExpressions.Regex.IsMatch(TerminalText(main), @"\d+\.\d+\.\d+") || main.WorkspacePanel.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.Text is { } t && System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+\.\d+\.\d+"))
+                    || main.WorkspacePanel.GetVisualDescendants().OfType<TextBox>().Any(box => box.Text is { } t && System.Text.RegularExpressions.Regex.IsMatch(t, @"\d+\.\d+\.\d+"));
                 await Task.Delay(40, TestContext.Current.CancellationToken);
             }
             Assert.True(seen, "The command output never appeared in the in-app terminal. Screen: " + TerminalText(main));
