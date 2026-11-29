@@ -68,7 +68,7 @@ function Copy-Common([string]$Target) {
 
 function Publish-App([string]$Rid, [string]$Target) {
     foreach ($project in "src/Trex.Desktop", "src/Trex.Cli") {
-        & $dotnet restore (Join-Path $root $project) -r $Rid --self-contained true @restoreArguments --nologo -p:TrexReleaseAssets=true
+        & $dotnet restore (Join-Path $root $project) -r $Rid -p:SelfContained=true @restoreArguments --nologo -p:TrexReleaseAssets=true
         if ($LASTEXITCODE -ne 0) { throw "Restoring $project for $Rid failed." }
         & $dotnet publish (Join-Path $root $project) -c $Configuration -r $Rid --self-contained true --no-restore -o $Target --nologo -v quiet -p:TrexReleaseAssets=true -p:DebugType=none -p:GenerateDocumentationFile=false
         if ($LASTEXITCODE -ne 0) { throw "Publishing $project for $Rid failed." }

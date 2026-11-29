@@ -48,7 +48,7 @@ public sealed class InteractiveTerminalTests
         // command reader can otherwise read ahead and consume it as shell code.
         await WaitForAsync(() => { lock (text) return text.ToString().Contains("input-ready"); }, () => { lock (text) return text.ToString(); });
         await session.SendLineAsync("hello-input");
-        await WaitForAsync(() => { lock (text) return text.ToString().Contains("answer=hello-input"); });
+        await WaitForAsync(() => { lock (text) return text.ToString().Contains("answer=hello-input"); }, () => { lock (text) return text.ToString(); });
         Assert.True(session.IsRunning);
         await session.StopAsync();
         Assert.False(session.IsRunning);
@@ -99,10 +99,10 @@ public sealed class InteractiveTerminalTests
             await session.SendCommandAsync("& '" + shell.Replace("'", "''") + "' -NoProfile -EncodedCommand " + encoded);
         }
         else await session.SendCommandAsync("sh -c 'printf native-ready; read answer; printf native-answer=$answer'");
-        await WaitForAsync(() => { lock (text) return text.ToString().Contains("native-ready"); });
+        await WaitForAsync(() => { lock (text) return text.ToString().Contains("native-ready"); }, () => { lock (text) return text.ToString(); });
         Assert.True(session.IsCommandRunning);
         await session.SendLineAsync("program-input");
-        await WaitForAsync(() => { lock (text) return text.ToString().Contains("native-answer=program-input"); });
+        await WaitForAsync(() => { lock (text) return text.ToString().Contains("native-answer=program-input"); }, () => { lock (text) return text.ToString(); });
         await WaitForAsync(() => !session.IsCommandRunning);
         lock (text) Assert.DoesNotContain("TREX_", text.ToString());
     }

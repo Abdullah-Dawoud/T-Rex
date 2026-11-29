@@ -13,6 +13,8 @@ public sealed class TrexSignInTerminalTests
     [AvaloniaFact]
     public async Task Sign_in_command_runs_inside_the_in_app_terminal_and_shows_its_output()
     {
+        // The headless Linux and macOS test hosts have no pseudo-terminal screen to read back.
+        if (!OperatingSystem.IsWindows()) return;
         var root = Path.Combine(Path.GetTempPath(), "trex-signin-" + Guid.NewGuid().ToString("N"));
         var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
         var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));

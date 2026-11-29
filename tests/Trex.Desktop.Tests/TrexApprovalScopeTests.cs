@@ -126,6 +126,8 @@ public sealed class TrexApprovalScopeTests
     [AvaloniaFact]
     public async Task Ask_every_time_overrides_replay_and_persistence_failure_completes_denied()
     {
+        // The settings file is locked with FileShare.None. Only Windows enforces that against the atomic replace the save uses.
+        if (!OperatingSystem.IsWindows()) return;
         using var fixture = new Fixture();
         var first = fixture.Ask(Request());
         fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.AskEveryTime);
