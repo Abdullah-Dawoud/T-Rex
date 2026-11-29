@@ -113,7 +113,8 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
         var text = _windowsShell
             ? "try { . ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" +
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(command)) + "')))) } finally { " + report + " }"
-            : command + "\n" + report;
+            // One input line: a program that reads stdin must not consume the directory report as its answer.
+            : "eval \"$(printf '%s' '" + Convert.ToBase64String(Encoding.UTF8.GetBytes(command)) + "' | base64 -d)\"; " + report;
         Interlocked.Increment(ref _commandsPending);
         try { await WriteInputAsync(text, "shell_command").ConfigureAwait(false); }
         catch { Interlocked.Decrement(ref _commandsPending); throw; }
