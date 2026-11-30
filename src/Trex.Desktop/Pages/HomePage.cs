@@ -742,7 +742,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         {
             _approvalCardKey = approvalKey;
             _approvalCards.Children.Clear();
-            foreach (var approval in approvals) _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
+            if (approvals.Count > 1) _approvalCards.Children.Add(PermissionsView.Checklist(Workspace, approvals));
+            else foreach (var approval in approvals) _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
         }
         RefreshAgentRoster();
         _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
@@ -1018,6 +1019,32 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _skillsButton.IsVisible = true;
         _skillsButton.Content = Kit.Row(4, Kit.Icon(Icons.Skills, 13), Kit.Text(skills.Count == 0 ? "Skills" : $"Skills · {skills.Count}", "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
         ToolTip.SetTip(_skillsButton, skills.Count == 0 ? "No skills for this message (you removed them)" : (chosen ? "Your choice: " : "Suggested for this message: ") + string.Join(", ", skills.Select(skill => skill.Manifest.Name)));
+        RefreshSkillTokens();
+    }
+
+    private readonly List<Control> _skillTokens = [];
+
+    /// <summary>One removable token per skill the user picked (slash menu or picker), next to the attachment cards, like a file.</summary>
+    private void RefreshSkillTokens()
+    {
+        foreach (var old in _skillTokens) _chips.Children.Remove(old);
+        _skillTokens.Clear();
+        var installed = Workspace.Core.Skills.Installed();
+        foreach (var (id, on) in Workspace.SkillOverrides.Where(pair => pair.Value).ToArray())
+        {
+            var name = installed.FirstOrDefault(skill => string.Equals(skill.Id, id, StringComparison.OrdinalIgnoreCase))?.Manifest.Name ?? id;
+            var captured = id;
+            var close = Kit.IconButton(Icons.Close, "Remove skill " + name, () => Workspace.SetSkillOverride(captured, null));
+            var token = new Border
+            {
+                Child = Kit.Row(6, Kit.Icon(Icons.Skills, 13), Kit.Text(SlashCommands.SkillCommand(name), "small"), close),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 2, 2), Margin = new Thickness(0, 0, 6, 6),
+            };
+            token.Res(Border.BackgroundProperty, "Surface2Brush");
+            AutomationProperties.SetName(token, "Skill " + name);
+            _skillTokens.Add(token); _chips.Children.Insert(0, token);
+        }
+        _chips.IsVisible = _chips.Children.Count > 0;
     }
 
     private bool _tipsPending;

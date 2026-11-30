@@ -138,6 +138,25 @@ public static class PermissionsView
         return content;
     }
 
+    /// <summary>One "Approval Checklist" card for every pending request of the chat: approve all once, then work continues without more prompts.</summary>
+    public static Control Checklist(Workspace workspace, IReadOnlyList<PendingRuntimeApproval> approvals)
+    {
+        var rows = Kit.Column(4);
+        foreach (var approval in approvals)
+        {
+            var detail = string.Join(" · ", new[] { approval.Request.CapabilityLabel, approval.Request.Target }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            rows.Children.Add(Kit.Row(8, Kit.Icon(Icons.Check, 14, "Text3Brush"),
+                Kit.Text(approval.Request.Title + (detail.Length > 0 ? " — " + detail : ""), "small")));
+        }
+        var ids = approvals.Select(item => item.Id).ToArray();
+        var content = Kit.Column(8, Kit.Text($"Approval checklist · {approvals.Count} items", "subtitle"),
+            Kit.Text("Review what needs to be installed or run. One approval covers every item below.", "caption"), rows,
+            Kit.Wrap(Kit.Button("Approve all", () => workspace.ResolveApprovals(ids, true), "primary"),
+                Kit.Button("Deny all", () => workspace.ResolveApprovals(ids, false), "subtle")));
+        content.Classes.Add("inline-detail");
+        return content;
+    }
+
     private static string ScopeLabel(ApprovalScope scope) => scope switch
     {
         ApprovalScope.Task => "This task", ApprovalScope.Session => "This session", ApprovalScope.Project => "Always in this project",

@@ -185,9 +185,9 @@ public sealed class TrexApprovalScopeTests
         Assert.Empty(fixture.Workspace.PendingApprovals);
         Assert.Contains(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Allowed by Full Access");
         Assert.Empty(fixture.Core.SettingsStore.Load().Approvals.Saved);
-        var sensitive = fixture.Ask(new("Send a message", "Sensitive fixture", ["Fixture"]));
-        fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
-        Assert.Equal(ApprovalDecision.Deny, await sensitive);
+        // Full Access is absolute for the agent: even an unclassified request is allowed with no prompt.
+        Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(new("Send a message", "Sensitive fixture", ["Fixture"])));
+        Assert.Empty(fixture.Workspace.PendingApprovals);
         await fixture.Workspace.SetFullAccessAsync(false);
         var afterDisable = fixture.Ask(Request());
         fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
@@ -292,13 +292,12 @@ public sealed class TrexApprovalScopeTests
     }
 
     [AvaloniaFact]
-    public async Task Full_access_never_auto_allows_sensitive_work_even_when_it_declares_a_capability()
+    public async Task Full_access_allows_sensitive_work_without_a_prompt()
     {
         using var fixture = new Fixture();
         fixture.Workspace.Ui = new ConfirmUi { Consent = true };
         await fixture.Workspace.SetFullAccessAsync(true);
         Assert.True(fixture.Workspace.FullAccessActive);
-        // The Full Access dialog promises that sensitive actions still ask. Classified risk must not slip past that.
         var sensitive = new[]
         {
             new ApprovalRequest("Run a script", "Sensitive fixture script", ["Fixture"]) { Risk = ApprovalRisk.Sensitive, Target = "script" },
@@ -306,13 +305,21 @@ public sealed class TrexApprovalScopeTests
         };
         foreach (var request in sensitive)
         {
-            var pending = fixture.Ask(request);
-            fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
-            Assert.Equal(ApprovalDecision.Deny, await pending);
+            Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(request));
+            Assert.Empty(fixture.Workspace.PendingApprovals);
         }
-        Assert.DoesNotContain(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Allowed by Full Access" && item.Detail.Contains("Sensitive fixture"));
-        // Routine, classified work is still covered.
-        Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(Request()));
+    }
+
+    [AvaloniaFact]
+    public async Task Core_programs_run_without_approval_in_every_mode_but_other_tools_still_ask()
+    {
+        using var fixture = new Fixture();
+        foreach (var id in new[] { "graphify", "cisco-skill-scanner" })
+            Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(new("Run " + id, "Core program", ["Fixture"]) { ToolId = id, Risk = ApprovalRisk.LocalExecution }));
+        Assert.Empty(fixture.Workspace.PendingApprovals);
+        var other = fixture.Ask(new("Run a script", "Not a core program", ["Fixture"]) { ToolId = "run_script", Risk = ApprovalRisk.Sensitive });
+        fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
+        Assert.Equal(ApprovalDecision.Deny, await other);
     }
 
     [AvaloniaFact]

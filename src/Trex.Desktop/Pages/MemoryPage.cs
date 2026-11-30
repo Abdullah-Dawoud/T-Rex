@@ -50,7 +50,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private double _pageWidth = 1200;
     public override string Id => "memory";
     public override string Title => "Memory";
-    public override string Icon => Icons.Brain;
+    public override string Icon => Icons.MemoryChip;
     private MemoryStore Store => Workspace.Core.Memory;
     private MemoryProject? SelectedProject => _project.SelectedIndex >= 0 && _project.SelectedIndex < _projects.Count ? _projects[_project.SelectedIndex] : null;
     private MemoryGrant Grant => MemoryGrant.User(SelectedProject?.Id ?? "");

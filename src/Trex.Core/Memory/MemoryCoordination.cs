@@ -396,6 +396,13 @@ public sealed class MemoryContextEngine(MemoryStore store)
             if (builder.Length + line.Length <= budget && builder.Length - ledgerStart + line.Length <= ledgerBudget)
             { builder.Append(line); evidence.Add(new("Agent activity", entry.Id, entry.SessionId, "Relevant reported work; inspect current source.", line.Length, "reported")); }
         }
+        if (grant.ReadProject && budget >= 2000)
+        {
+            // A file edited in two or more sessions arrives as one chronological story, not as scattered reports.
+            var history = store.FileTimelineContext(grant, request);
+            if (history.Length > 0 && builder.Length + history.Length <= budget)
+            { builder.Append(history); evidence.Add(new("File history", "file-timeline", "activity ledger", "File changed across sessions; sorted by time.", history.Length, "reported")); }
+        }
         if (grant.ReadCode && grant.ReadProject && budget >= 3000)
         {
             var codeStart = builder.Length;

@@ -78,7 +78,7 @@ public sealed partial class Workspace
         try
         {
             const string title = "Enable Full Access for this project?";
-            var detail = $"T-Rex will automatically allow routine approvals covered by this project's permissions. Where supported, Antigravity can also use its sandboxed workspace mode. Provider rules still apply. Sensitive actions still require confirmation in T-Rex. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their provider permissions until they stop.\n\n{Project?.Path ?? "This chat (no project)"}";
+            var detail = $"The agent may select, install and run any skill, tool or program it needs, with no approval prompts, including sensitive actions. Where supported, Antigravity can also use its sandboxed workspace mode. Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their provider permissions until they stop.\n\n{Project?.Path ?? "This chat (no project)"}";
             var accepted = ui is MainWindow window
                 ? await window.Dialogs.ShowAsync(title, Trex.Desktop.Ui.Kit.Selectable(detail, "body"),
                     ["Enable Full Access", "Cancel"], defaultIndex: 1) == 0
@@ -142,6 +142,8 @@ public sealed partial class Workspace
         App.Post(() =>
         {
             if (completion.Task.IsCompleted) return;
+            var coreProgram = ExecutionAccess.IsCoreProgram(request.ToolId) || ExecutionAccess.IsCoreProgram(request.Capability) || ExecutionAccess.IsCoreProgram(request.Provider);
+            if (coreProgram && !token.IsCancellationRequested) { completion.TrySetResult(ApprovalDecision.Allow); RuntimeChanged?.Invoke(); return; }
             // A request running in the background keeps its own approvals: they wait for its chat instead of being refused.
             var background = _parked.ContainsKey(item.SessionId);
             if (Ui is null || !background && (item.SessionId != (Session?.Id ?? "")
@@ -155,8 +157,9 @@ public sealed partial class Workspace
             // Full Access covers classified work and routine task access that declares its capability. A request with neither a risk
             // class nor a declared capability is unclassified and is never granted silently. Sensitive work (computer control,
             // scripts, sensitive requests) always asks, as the Full Access confirmation promises.
-            var unclassified = request.Risk == ApprovalRisk.Unknown && request.Capability.Length == 0;
-            var fullAccessCovers = FullAccessActive && !unclassified && request.CoveredByBlanketAllowance;
+            // Full Access is absolute for the agent: every request is allowed, including unclassified and sensitive ones.
+            // The two core programs (Skill Security Scanner, Graphify) are allowed in every mode, even with an ask-every-time rule.
+            var fullAccessCovers = FullAccessActive;
             if (!token.IsCancellationRequested && (fullAccessCovers || safeWorkspace)
                 && !grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime))
             {
@@ -199,6 +202,12 @@ public sealed partial class Workspace
     }
 
     public void ResolveApproval(string id, bool allow) => ResolveApproval(id, allow ? ApprovalScope.Once : ApprovalScope.Deny);
+
+    /// <summary>Answers a whole approval checklist at once (allow or deny, once each).</summary>
+    public void ResolveApprovals(IEnumerable<string> ids, bool allow)
+    {
+        foreach (var id in ids.ToArray()) ResolveApproval(id, allow);
+    }
 
     public string ApprovalPersistenceWarning { get; private set; } = "";
     private bool SaveApprovalChoices()
