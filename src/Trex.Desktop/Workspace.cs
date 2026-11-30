@@ -571,8 +571,10 @@ public sealed partial class Workspace : IEngineHost
         // An agent that was found on an earlier launch but is not found yet (PATH still starting up after login) is looked for again a few times.
         foreach (var attempt in Enumerable.Range(0, 3))
         {
-            var missing = Core.Registry.Adapters.Select(adapter => adapter.Id).Where(id => !installed.Contains(id, StringComparer.OrdinalIgnoreCase) && Core.Registry.PersistedPath?.Invoke(id) is { Length: > 0 })
-                .Where(id => Core.Registry.Detect(id).Status is not (AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported)).ToList();
+            // Detection scans PATH and reads version files: never on the UI thread.
+            var known = installed.ToArray();
+            var missing = await Task.Run(() => Core.Registry.Adapters.Select(adapter => adapter.Id).Where(id => !known.Contains(id, StringComparer.OrdinalIgnoreCase) && Core.Registry.PersistedPath?.Invoke(id) is { Length: > 0 })
+                .Where(id => Core.Registry.Detect(id).Status is not (AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported)).ToList());
             installed.AddRange(missing);
             if (missing.Count > 0 || attempt == 2) break;
             if (!Core.Registry.Adapters.Any(adapter => Core.Registry.PersistedPath?.Invoke(adapter.Id) is { Length: > 0 } && !installed.Contains(adapter.Id, StringComparer.OrdinalIgnoreCase))) break;
@@ -915,6 +917,27 @@ public sealed partial class Workspace : IEngineHost
         var detection = Core.Registry.DetectionForRun(adapter.Id);
         if (detection.Path is null) return false;
         var folder = Project?.Path ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // One click: agents with a browser sign-in command sign in in the background; the terminal is only the fallback.
+        if (Trex.Core.Agents.OneClickSignIn.BackgroundArguments(adapter.Id) is { } background)
+        {
+            Core.Log.Write("agent_sign_in_started", new { agent = adapter.Id, mode = "background" });
+            Ui?.Toast("Signing in", $"Finish signing in to {adapter.Name} in your browser. T-Rex detects it automatically.", ToastKind.Info);
+            var outcome = await Trex.Core.Agents.OneClickSignIn.RunAsync(Core.Runner, detection.Path, background, Core.Platform.Paths.DataRoot,
+                page => Avalonia.Threading.Dispatcher.UIThread.Post(() => Core.Platform.OpenUrl(page)),
+                async token => (await adapter.CheckAuthAsync(detection, token)).State == AuthState.SignedIn,
+                TimeSpan.FromMinutes(5), CancellationToken.None);
+            Core.Log.Write("agent_sign_in_finished", new { agent = adapter.Id, outcome = outcome.Outcome.ToString() });
+            if (outcome.Outcome == Trex.Core.Agents.SignInOutcome.SignedIn)
+            {
+                await AfterSignInCommandAsync(adapter, detection);
+                return true;
+            }
+            if (outcome.Outcome != Trex.Core.Agents.SignInOutcome.NeedsTerminal)
+            {
+                Ui?.Toast("Sign-in did not finish", outcome.Detail.Length > 0 ? outcome.Detail : "Try again, or sign in from a terminal.", ToastKind.Error);
+                return false;
+            }
+        }
         if (!(Ui?.RunInPanelTerminal(detection.Path, arguments, folder, () => _ = AfterSignInCommandAsync(adapter, detection)) ?? false) && !Core.Platform.RunInTerminal(detection.Path, arguments, folder))
         {
             Ui?.Toast("Could not open a terminal", $"Open a terminal yourself and run: {Path.GetFileNameWithoutExtension(detection.Path)} {string.Join(' ', arguments)}", ToastKind.Error);

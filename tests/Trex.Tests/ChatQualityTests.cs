@@ -28,7 +28,8 @@ public class ChatQualityTests
     {
         using var sandbox = new Sandbox("chat-fallback");
         sandbox.Mode("agy", "no-result");
-        var session = await Chat(sandbox, "hi", "antigravity", ["antigravity", "codex"]);
+        // Greetings go to the agent measured fastest; here that is Antigravity, so its failure is what triggers the fallback.
+        var session = await Chat(sandbox, "hi", "antigravity", ["antigravity", "codex"], core => core.Registry.RecordReplySeconds("antigravity", 1));
         Assert.Equal(SessionStatus.CompleteWithFallback, session.Status);
         Assert.Equal("chat", session.Mode);
         Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.From == "Codex");
@@ -45,7 +46,7 @@ public class ChatQualityTests
         using var sandbox = new Sandbox("chat-fallback-all");
         sandbox.Mode("agy", "no-result");
         sandbox.Mode("codex", "fail-start");
-        var session = await Chat(sandbox, "hello", "antigravity", ["antigravity", "codex", "opencode"]);
+        var session = await Chat(sandbox, "hello", "antigravity", ["antigravity", "codex", "opencode"], core => core.Registry.RecordReplySeconds("antigravity", 1));
         Assert.Equal(SessionStatus.CompleteWithFallback, session.Status);
         Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.From == "OpenCode");
     }

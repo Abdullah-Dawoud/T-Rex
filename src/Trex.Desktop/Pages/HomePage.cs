@@ -84,7 +84,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (e.Key == Key.V && e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) _ = PasteAttachmentsAsync();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // Nothing is matched against the text while it is typed: skills and tools follow the submitted request, not substrings.
-        var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, BuildComposerFooter()) };
+        var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, _voiceRow, BuildComposerFooter()) };
         BuildSlashAndContext();
         composer.Classes.Add("composer");
         DragDrop.SetAllowDrop(composer, true);
@@ -660,13 +660,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             AutomationProperties.SetName(stop, "Stop");
             built.Add(stop);
         }
-        try { built.Add(VoiceControl()); }
+        // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.
+        Control voice;
+        try { voice = VoiceControl(); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Workspace.Core.Log.Error("voice_control_failed", ex);
             ForgetDictation();
-            built.Add(VoiceControl());
+            voice = VoiceControl();
         }
+        if (IsDictating) { _voiceRow.Content = voice; _voiceRow.IsVisible = true; }
+        else { _voiceRow.Content = null; _voiceRow.IsVisible = false; built.Add(voice); }
         var send = Kit.Button("", () => _ = SendAsync(), "primary round", Icons.Send, "Send (Enter)");
         AutomationProperties.SetName(send, "Send");
         built.Add(send);
@@ -827,20 +831,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         foreach (var line in outcome.WhatHappened) details.Children.Add(Wrapped("• " + line, "small"));
         foreach (var line in outcome.Results.Take(12)) details.Children.Add(Kit.Selectable(line, "small"));
         body.Children.Add(Disclosure("Verification and changes", details));
-        var more = Kit.IconButton(Icons.Chevron, "More actions", () => { });
-        more.Click += (_, _) =>
-        {
-            var menu = new ContextMenu();
-            var retryWith = new MenuItem { Header = "Retry with other agents..." };
-            retryWith.Click += (_, _) => _ = RetryWithAsync(session);
-            var room = new MenuItem { Header = "Open in Live work" };
-            room.Click += (_, _) => Window.Navigate("room");
-            if (outcome.Recovery.Any(option => option.Kind == nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent))
-                && !RequestEngine.RequiresWriteInspection(session)) menu.Items.Add(retryWith);
-            menu.Items.Add(room);
-            menu.Open(more);
-        };
-        body.Children.Add(Kit.Text("Actions", "caption"));
         body.Children.Add(Kit.Row(2,
             Kit.IconButton(Icons.Copy, "Copy result", () => _ = Window.CopyAsync(outcome.Headline + "\n\n" + outcome.Reason + "\n\n" + string.Join("\n", outcome.Results))),
             session.ResultAcceptedAt.HasValue ? Kit.Selectable("Accepted", "small") :
@@ -858,8 +848,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 _composer.CaretIndex = _composer.Text.Length;
             }, "subtle") : null,
             failed ? null : Kit.IconButton(Icons.Refresh, "Run again", () => _ = Workspace.StartAsync(session.Request)),
-            session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo changes", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null,
-            more));
+            session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo changes", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null));
         _result.Content = body;
     }
 

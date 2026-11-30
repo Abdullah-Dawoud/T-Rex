@@ -99,6 +99,7 @@ public sealed class AgentRegistry
         if (_detections.TryGetValue(adapter.Id, out var previous) && previous.Path == detection.Path && previous.Status == AgentStatus.Supported)
             detection = detection with { Status = previous.Status, Version = previous.Version.Length > 0 ? previous.Version : detection.Version, Reason = previous.Reason };
         _detections[adapter.Id] = detection;
+        _detectedAt[adapter.Id] = DateTimeOffset.UtcNow;
         return detection;
     }
 
@@ -115,6 +116,7 @@ public sealed class AgentRegistry
             }
         }
         _detections[adapter.Id] = detection;
+        _detectedAt[adapter.Id] = DateTimeOffset.UtcNow;
         if (detection.Status == AgentStatus.Supported && Availability(adapter.Id).State is not (AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted)
             && (!_health.TryGetValue(adapter.Id, out var prior) || !prior.Health.RequiresSignIn))
             _health.TryRemove(adapter.Id, out _);
@@ -146,7 +148,22 @@ public sealed class AgentRegistry
     public AgentDetection? LastDetection(string id) => Get(id) is { } adapter && _detections.TryGetValue(adapter.Id, out var detection) ? detection : null;
 
     /// <summary>Refresh the executable path before each run; installs and PATH changes need no manual scan.</summary>
-    public AgentDetection DetectionForRun(string id) => Detect(id);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _detectedAt = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan DetectionReuse = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The detection a run or a screen uses. A detection from the last two minutes is reused while its program file still exists:
+    /// a full detection scans every PATH folder and reads version files, and screens and requests called it on the UI thread for every agent.
+    /// An explicit <see cref="Detect"/> (Re-detect, after an install) always scans again.
+    /// </summary>
+    public AgentDetection DetectionForRun(string id)
+    {
+        var key = Get(id)?.Id ?? id;
+        if (_detections.TryGetValue(key, out var known) && _detectedAt.TryGetValue(key, out var at) && DateTimeOffset.UtcNow - at < DetectionReuse
+            && known.Path is { Length: > 0 } path && (File.Exists(path) || Directory.Exists(path)))
+            return known;
+        return Detect(id);
+    }
 
     public AgentHealth Health(string id)
     {
@@ -184,6 +201,26 @@ public sealed class AgentRegistry
                 var streak = current.Streak + 1;
                 return immediate || streak >= 2 ? (streak, Unhealthy(reason, authRequired)) : (streak, current.Health with { Reason = reason });
             });
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> _replySeconds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Records how long a quick reply took end to end, as a moving average (most of it is the provider CLI starting).</summary>
+    public void RecordReplySeconds(string id, double seconds)
+    {
+        if (seconds <= 0 || double.IsNaN(seconds)) return;
+        _replySeconds.AddOrUpdate(Get(id)?.Id ?? id, seconds, (_, previous) => previous * 0.6 + seconds * 0.4);
+    }
+
+    /// <summary>
+    /// Expected seconds for a short reply from this agent. Measured replies win; before the first one, a typical cold start
+    /// measured on Windows (Claude Code about 4 s, OpenCode about 6 s, Codex about 10 s, Antigravity about 11 s and much more on a cold start).
+    /// </summary>
+    public double ExpectedReplySeconds(string id)
+    {
+        var key = Get(id)?.Id ?? id;
+        if (_replySeconds.TryGetValue(key, out var measured)) return measured;
+        return key switch { "claude-code" => 4, "ollama" => 5, "opencode" => 6, "gemini-cli" => 9, "codex" => 10, "antigravity" => 12, _ => 8 };
     }
 
     /// <summary>Clears cooldowns, for example after the user signs in and presses "Check again".</summary>

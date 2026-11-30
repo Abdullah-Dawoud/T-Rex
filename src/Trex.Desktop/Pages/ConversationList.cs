@@ -391,22 +391,19 @@ public sealed class ConversationList : UserControl
         return button;
     }
 
-    /// <summary>A slow fade in and out on the running dot. It stops when the dot leaves the screen.</summary>
+    /// <summary>
+    /// A slow fade in and out on the running dot. An opacity transition driven by one timer: Avalonia refuses to run an endless
+    /// keyframe animation with RunAsync ("Looping animations must not use the Run method"), which failed on every running chat.
+    /// The timer stops when the dot leaves the screen.
+    /// </summary>
     private static void Pulse(Border dot)
     {
-        var animation = new Avalonia.Animation.Animation
-        {
-            Duration = TimeSpan.FromMilliseconds(1100), IterationCount = Avalonia.Animation.IterationCount.Infinite,
-            Children =
-            {
-                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0), Setters = { new Setter(OpacityProperty, 0.35) } },
-                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0.5), Setters = { new Setter(OpacityProperty, 1.0) } },
-                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(1), Setters = { new Setter(OpacityProperty, 0.35) } },
-            },
-        };
-        var stop = new CancellationTokenSource();
-        dot.DetachedFromVisualTree += (_, _) => stop.Cancel();
-        _ = animation.RunAsync(dot, stop.Token);
+        dot.Transitions = [new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(550) }];
+        var timer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(550), Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => dot.Opacity = dot.Opacity > 0.7 ? 0.35 : 1.0);
+        dot.AttachedToVisualTree += (_, _) => timer.Start();
+        dot.DetachedFromVisualTree += (_, _) => timer.Stop();
+        if (TopLevel.GetTopLevel(dot) is not null) timer.Start();
     }
 
     public static string ModeName(string mode) => mode switch { "chat" => "Chat", "ask" => "Ask", "plan" => "Plan", "build" => "Build", _ => "Request" };

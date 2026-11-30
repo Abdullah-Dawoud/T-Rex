@@ -205,7 +205,12 @@ public sealed class MainWindow : Window, IWorkspaceUi
         {
             foreach (var control in this.GetVisualDescendants().OfType<Control>().Where(item => item.Name is "PART_FullScreenButton" or "PART_PopoverFullScreenButton"))
             {
+                // Hidden and zero-sized, and its grid column (if any) collapsed: a hidden button that keeps its slot pushed
+                // minimize, maximize and close away from the top-right corner.
                 control.IsVisible = false;
+                control.Width = 0; control.MinWidth = 0; control.MaxWidth = 0; control.Margin = default;
+                if (control.Parent is Grid grid && Grid.GetColumn(control) is var column && column < grid.ColumnDefinitions.Count)
+                    grid.ColumnDefinitions[column].Width = new GridLength(0);
                 if (hooked.Add(control)) control.PropertyChanged += (_, args) => { if (args.Property == IsVisibleProperty && control.IsVisible) control.IsVisible = false; };
             }
         }

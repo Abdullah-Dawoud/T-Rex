@@ -311,10 +311,16 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
         { log?.Error("model_cache_invalid", ex); return null; }
     }
 
+    /// <summary>Keys with no stored list, so screens that ask many times a second do not touch the disk each time.</summary>
+    private readonly ConcurrentDictionary<string, long> _missing = new(StringComparer.OrdinalIgnoreCase);
+
     private ModelDiscovery? CachedKey(string key)
     {
         if (_cache.TryGetValue(key, out var discovery)) return discovery;
-        return Load(key) is { } stored ? _cache.GetOrAdd(key, stored) : null;
+        if (_missing.TryGetValue(key, out var at) && Environment.TickCount64 - at < 30_000) return null;
+        if (Load(key) is { } stored) { _missing.TryRemove(key, out _); return _cache.GetOrAdd(key, stored); }
+        _missing[key] = Environment.TickCount64;
+        return null;
     }
 
     public ModelDiscovery? Cached(string id, string? providerId = null, string? projectPath = null) =>
@@ -377,6 +383,7 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("model_cache_write_failed", ex); }
             }
             else discovery = PreserveModels(discovery, cached ?? Load(key));
+            _missing.TryRemove(key, out _);
             return _cache[key] = discovery;
         }
         finally { gate.Release(); }

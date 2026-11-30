@@ -670,8 +670,9 @@ public sealed partial class RequestEngine
     {
         var kind = Intent.Kind;
         var needsFiles = kind != RequestKind.Chat && !_options.Projectless;
-        var responder = PinnedDepartmentMember("executor") ?? PickResponder(needsFiles);
-        if (responder.Id != _leader.Id) PromoteLeader(responder);
+        var responder = PinnedDepartmentMember("executor") ?? (kind == RequestKind.Chat ? PickFastestResponder() : PickResponder(needsFiles));
+        // A greeting goes to the fastest agent without saying the Leader "failed": nothing failed.
+        if (responder.Id != _leader.Id) PromoteLeader(responder, quiet: kind == RequestKind.Chat);
         // A greeting does not need a reasoning model: use the fast model of the same agent (same family, same provider) so it answers in seconds.
         var quickModel = kind == RequestKind.Chat && responder.Model != null && _options.QuickReplyModels.GetValueOrDefault(responder.Id) is { Length: > 0 } quick ? quick : null;
         if (quickModel is not null)
@@ -688,7 +689,10 @@ public sealed partial class RequestEngine
         });
         SetAgent(responder, kind == RequestKind.Plan ? AgentWorkState.Planning : AgentWorkState.Answering, "", kind == RequestKind.Plan ? "Writing the plan" : "Answering");
         var prompt = BuildDirectPrompt(kind, responder);
+        var replyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         var call = await CallAgentAsync(responder, prompt, label, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct: true).ConfigureAwait(false);
+        if (kind == RequestKind.Chat && call.Result.Success)
+            _registry.RecordReplySeconds(call.Member.Id, System.Diagnostics.Stopwatch.GetElapsedTime(replyStarted).TotalSeconds);
         if (!call.Result.Success)
         {
             var reason = $"No agent could give {label}. {call.Result.Reason}";
@@ -711,6 +715,18 @@ public sealed partial class RequestEngine
     }
 
     /// <summary>The leader, unless the reply needs project files and the leader cannot read them.</summary>
+    /// <summary>
+    /// A greeting needs no particular agent: the healthy agent of this chat that answers fastest replies (measured, see
+    /// <see cref="AgentRegistry.ExpectedReplySeconds"/>). The leader wins ties, so a fast leader keeps answering.
+    /// </summary>
+    private TeamMember PickFastestResponder()
+    {
+        var fresh = _options.Members.Where(member => _registry.Health(member.Id).Healthy && !_registry.RecentlyFailed(member.Id)
+            && ConfigurationFailure(member) is null).ToList();
+        if (fresh.Count == 0) return PickResponder(false);
+        return fresh.OrderBy(member => _registry.ExpectedReplySeconds(member.Id) - (member.Id == _leader.Id ? 0.5 : 0)).First();
+    }
+
     private TeamMember PickResponder(bool needsFiles)
     {
         // Healthy agents first; among them, ones whose last run did not fail, so a broken agent is not picked again and again.
@@ -1881,10 +1897,11 @@ public sealed partial class RequestEngine
     /// its unstarted worker tasks move to the Backup Worker (or another compatible agent) so it can lead.
     /// Completed tasks stay as they are; the new Leader continues from the saved state.
     /// </summary>
-    private void PromoteLeader(TeamMember next)
+    private void PromoteLeader(TeamMember next, bool quiet = false)
     {
         var previous = _leader;
-        if (IsBackupLeader(next))
+        if (quiet) { }
+        else if (IsBackupLeader(next))
         {
             BackupActivated = true;
             AddTimeline(TimelineKind.Fallback, $"Backup Leader {next.Name} took over after {previous.Name} failed. Completed work is kept.");

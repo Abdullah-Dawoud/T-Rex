@@ -11,6 +11,8 @@ namespace Trex.Desktop.Pages;
 public sealed partial class HomePage
 {
     private IDictation? _dictation;
+    /// <summary>The recording strip's own row above the composer toolbar; empty and hidden when not dictating.</summary>
+    private readonly ContentControl _voiceRow = new() { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 2) };
     private DispatcherTimer? _voiceClock;
     private DateTime _voiceStarted;
     private TimeSpan _voiceBefore;

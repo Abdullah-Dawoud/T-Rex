@@ -146,6 +146,9 @@ public sealed class SidebarAndVoiceTests
             Assert.Contains(Buttons(main), button => ToolTip.GetTip(button)?.ToString() == "Resume dictation");
             Assert.Contains("Finish dictation", Buttons(main).Select(AutomationProperties.GetName));
             Assert.Contains("Send", Buttons(main).Select(AutomationProperties.GetName));
+            // The recording strip has its own row: Send and the toolbar keep real, on-screen size while dictating.
+            Assert.All(Buttons(main).Where(button => AutomationProperties.GetName(button) is "Send" or "Attach files and options"),
+                button => Assert.True(button.IsEffectivelyVisible && button.Bounds.Width > 0));
             Click(Buttons(main).Single(button => ToolTip.GetTip(button)?.ToString() == "Resume dictation")); main.UpdateLayout();
             Assert.False(fake.Paused);
             Assert.Contains("Finish dictation", Buttons(main).Select(AutomationProperties.GetName));

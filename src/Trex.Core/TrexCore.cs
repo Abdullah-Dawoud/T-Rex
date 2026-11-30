@@ -313,7 +313,15 @@ public sealed class TrexCore : IAgentStatistics
                 Temperature = support.SupportsTemperature ? options.Temperature : null,
                 ContextWindow = support.SupportsContextWindowSelection ? options.ContextWindow : null,
             };
-            members.Add(ConfigureModel(member, options, discovery, providerId, model, disappeared));
+            var configured = ConfigureModel(member, options, discovery, providerId, model, disappeared);
+            // A saved main model that the agent's catalog no longer lists (or cannot run) is replaced by the marked Backup Model
+            // when that one is valid, so the agent stays usable instead of failing before its first call.
+            if (configured.ModelConfigurationProblem.Length > 0 && chosen is null && options.BackupModel is { Length: > 0 } backup
+                && !string.Equals(backup, model, StringComparison.Ordinal)
+                && ModelSelection.Resolve(backup, false, discovery) is var (backupModel, backupMissing) && !backupMissing
+                && ConfigureModel(member, options, discovery, providerId, backupModel, false) is { ModelConfigurationProblem.Length: 0 } replacement)
+                configured = replacement;
+            members.Add(configured);
         }
         return members;
     }
