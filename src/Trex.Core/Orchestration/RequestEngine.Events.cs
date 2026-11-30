@@ -61,6 +61,17 @@ public sealed partial class RequestEngine
         lock (_recoveryUses)
         {
             var used = _recoveryUses.GetValueOrDefault(destination);
+            // The user's own roster is their consent: with Auto failover on, an enabled agent takes over without a prompt.
+            // Moving work from a local model to a cloud destination still asks, because the data would leave this computer.
+            var leavesComputer = RecoveryDestination.ForMember(from).Privacy == Agents.PrivacyKind.Local && destination.Privacy != Agents.PrivacyKind.Local;
+            if (_options.AutomaticRecovery && _options.AutoFailover && !leavesComputer && used < _options.MaximumAutomaticHandoffs
+                && _options.Members.Any(member => member.Id.Equals(to.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                _recoveryUses[destination] = used + 1;
+                _recoveryAuthorizations[to.Id] = (destination, true);
+                AddTimeline(TimelineKind.Fallback, $"Automatic handoff to {to.Name} / {to.Model ?? "Auto"} ({used + 1} of {_options.MaximumAutomaticHandoffs}) after {from.Name} could not complete {purpose}. Destination: {FallbackDestination(to)}. Existing permissions remain in force.");
+                return true;
+            }
             if (_options.AutomaticRecovery && _options.Recovery.CanAutoSwitch(destination, operation, used, _options.Projectless ? "" : _options.Project))
             {
                 _recoveryUses[destination] = used + 1;
@@ -73,8 +84,8 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Approval, $"Alternative available: {to.Name}. Waiting for permission to change agent for {purpose}.");
         try
         {
-            var decision = await _host.RequestApprovalAsync(new("Use another agent?", $"{from.Name} cannot complete {purpose}.\nAlternative: {to.Name} / {to.Model ?? "Auto"}\nDestination: {FallbackDestination(to)}\nPrivacy: {to.Privacy}\nOperation: {operation}. Cost and native capabilities may differ. Usage and pricing are not guaranteed. Existing project/tool permissions still apply.", [to.Name]), token).ConfigureAwait(false);
-            var allowed = decision is ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession;
+            var decision = await _approvals.RequestAsync(new("Use another agent?", $"{from.Name} cannot complete {purpose}.\nAlternative: {to.Name} / {to.Model ?? "Auto"}\nDestination: {FallbackDestination(to)}\nPrivacy: {to.Privacy}\nOperation: {operation}. Cost and native capabilities may differ. Usage and pricing are not guaranteed. Existing project/tool permissions still apply.", [to.Name]), token, ApprovalStage.Request).ConfigureAwait(false);
+            var allowed = ApprovalCoordinator.Allows(decision);
             if (allowed) lock (_recoveryUses) _recoveryAuthorizations[to.Id] = (destination, false);
             return allowed;
         }

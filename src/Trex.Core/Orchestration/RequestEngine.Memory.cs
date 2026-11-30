@@ -35,7 +35,7 @@ public sealed partial class RequestEngine
         Tasks().Where(t => t.State != TaskState.Done).Select(t => t.Label).ToArray(),
         Session.Question is { } question ? [question.Question] : []);
 
-    private (string Prompt, MemoryTools? Tools) MemoryFor(TeamMember member, string prompt, string taskId, string purpose)
+    private async Task<(string Prompt, MemoryTools? Tools)> MemoryForAsync(TeamMember member, string prompt, string taskId, string purpose, CancellationToken cancellationToken)
     {
         // Fast path: a greeting or small talk needs no recalled records, no code-graph lookup and no memory server for the provider to start.
         if (Intent.Kind == RequestKind.Chat) return (prompt, null);
@@ -58,9 +58,9 @@ public sealed partial class RequestEngine
             var tools = MemoryAccessTools(store, grant, member, destination);
             if (optional < 500) return (prompt, tools);
             var retrieval = new MemoryContextEngine(store);
-            var context = retrieval.Build(grant, query, _options.Project, maxCharacters: Math.Min(6000, optional), priorities: priorities);
+            var context = await retrieval.BuildAsync(grant, query, _options.Project, maxCharacters: Math.Min(6000, optional), priorities: priorities, cancellationToken).ConfigureAwait(false);
             if (!FitsContext(member, prompt + "\n\n" + context.Text))
-                context = retrieval.Build(grant, query, _options.Project, maxCharacters: Math.Clamp(optional * 3 / 4, 500, 4500), priorities: priorities);
+                context = await retrieval.BuildAsync(grant, query, _options.Project, maxCharacters: Math.Clamp(optional * 3 / 4, 500, 4500), priorities: priorities, cancellationToken).ConfigureAwait(false);
             // Retain the exact bounded handoff supplied beside retrieval, so recipient inspection
             // and estimated context overhead describe the actual dispatched memory payload.
             var handoffRoom = optional - context.Text.Length - 2;
@@ -115,8 +115,8 @@ public sealed partial class RequestEngine
                 },
                 ApproveWrite = async (operation, token) =>
                 {
-                    var decision = await _host.RequestApprovalAsync(new("Allow memory change?", member.Name + " requests " + operation + ". The change stays in this project's memory.", [member.Name]), token).ConfigureAwait(false);
-                    return decision is ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession;
+                    var decision = await _approvals.RequestAsync(new("Allow memory change?", member.Name + " requests " + operation + ". The change stays in this project's memory.", [member.Name]), token, ApprovalStage.Request).ConfigureAwait(false);
+                    return ApprovalCoordinator.Allows(decision);
                 },
             };
 

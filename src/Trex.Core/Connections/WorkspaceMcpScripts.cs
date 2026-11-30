@@ -36,12 +36,5 @@ internal static class WorkspaceMcpScripts
         };
     }
 
-    internal static IDictionary<string, string?> EnvironmentFor(IPlatformService platform)
-    {
-        var original = platform.ChildEnvironment();
-        var clean = new Dictionary<string, string?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (var key in new[] { "PATH", "SystemRoot", "SystemDrive", "WINDIR", "TEMP", "TMP", "TMPDIR", "PATHEXT", "LANG", "LC_ALL" })
-            if (original.TryGetValue(key, out var value)) clean[key] = value;
-        return clean;
-    }
+    internal static IDictionary<string, string?> EnvironmentFor(IPlatformService platform) => ChildEnvironments.Minimal(platform);
 }

@@ -11,6 +11,13 @@ namespace Trex.Tests;
 /// <summary>T-Rex 2.5: "Connected" means an agent really received the connection and a read-only call through it worked.</summary>
 public class ConnectionReadinessTests
 {
+    /// <summary>MCP servers do not inherit the test process environment, so the fake server reads its mode from a TEMP file.</summary>
+    private static void SetFakeMcpMode(string? mode)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "trex-fake-mcp-mode.txt");
+        if (mode is null) File.Delete(file); else File.WriteAllText(file, mode);
+    }
+
     private static InstalledSkill AddFakeServer(TrexCore core, string name = "Fake Items") =>
         core.Skills.AddMcpServer(name, Sandbox.FakeAgentPath, ["mcp-server"], new Dictionary<string, string>());
 
@@ -100,7 +107,7 @@ public class ConnectionReadinessTests
     public async Task Server_that_does_not_start_is_broken_before_any_agent_runs()
     {
         using var sandbox = new Sandbox("ready-server-crash");
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "crash");
+        SetFakeMcpMode("crash");
         try
         {
             var core = sandbox.Core();
@@ -110,7 +117,7 @@ public class ConnectionReadinessTests
             Assert.Contains("Server check failed", check.Message);
             Assert.DoesNotContain(sandbox.FakeLog(), line => line.StartsWith("codex|"));
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]
@@ -172,7 +179,7 @@ public class ConnectionReadinessTests
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
         var spec = core.Skills.SpecFor(skill)!;
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "tool-error");
+        SetFakeMcpMode("tool-error");
         try
         {
             var failure = await Assert.ThrowsAsync<IOException>(() => core.McpProbe.CallAsync(spec, "list_items", JsonSerializer.SerializeToElement(new { }), CancellationToken.None));
@@ -184,7 +191,7 @@ public class ConnectionReadinessTests
             Assert.False(check.Ok);
             Assert.Equal(ConnectionState.Broken, Item(core, skill.Id).State);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]
@@ -193,7 +200,7 @@ public class ConnectionReadinessTests
         using var sandbox = new Sandbox("gateway-session");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "counter");
+        SetFakeMcpMode("counter");
         try
         {
             await using var session = await core.McpProbe.OpenSessionAsync(core.Skills.SpecFor(skill)!, CancellationToken.None);
@@ -202,7 +209,7 @@ public class ConnectionReadinessTests
             Assert.Contains("\"text\":\"1\"", first);
             Assert.Contains("\"text\":\"2\"", second);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Theory]
@@ -211,7 +218,7 @@ public class ConnectionReadinessTests
     public async Task Working_tools_remain_usable_without_a_resource_list(string mode)
     {
         using var sandbox = new Sandbox("tool-only-health");
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", mode);
+        SetFakeMcpMode(mode);
         try
         {
             var core = sandbox.Core();
@@ -220,7 +227,7 @@ public class ConnectionReadinessTests
             Assert.True(check.Ok, check.Message);
             Assert.Equal(ConnectionState.Connected, Item(core, skill.Id).State);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]
@@ -248,9 +255,9 @@ public class ConnectionReadinessTests
         profile.SkillOverrides["saved-skill"] = true;
         core.SettingsStore.SaveProject(profile);
         var skill = AddFakeServer(core);
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "crash");
+        SetFakeMcpMode("crash");
         try { Assert.False((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None)).Ok); }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
         Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None)).Ok);
         var restarted = sandbox.Core();
         var restored = restarted.SettingsStore.LoadProject(sandbox.Project);
@@ -292,7 +299,7 @@ public class ConnectionReadinessTests
     public async Task Resource_only_connection_is_usable_by_native_and_gateway_agents(string agent)
     {
         using var sandbox = new Sandbox("resource-only");
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "resources-only");
+        SetFakeMcpMode("resources-only");
         try
         {
             var core = sandbox.Core();
@@ -302,14 +309,14 @@ public class ConnectionReadinessTests
             Assert.Equal("trex_read_resource", check.Tool);
             Assert.Equal(ConnectionState.Connected, Item(core, skill.Id).State);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]
     public async Task Resource_only_server_without_tools_capability_can_be_read()
     {
         using var sandbox = new Sandbox("resource-no-tool-capability");
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "resources-no-tools-capability");
+        SetFakeMcpMode("resources-no-tools-capability");
         try
         {
             var core = sandbox.Core();
@@ -317,14 +324,14 @@ public class ConnectionReadinessTests
             var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
             Assert.True(check.Ok, check.Message);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]
     public async Task Listed_resources_work_when_optional_tool_list_fails()
     {
         using var sandbox = new Sandbox("resource-without-tool-list");
-        Environment.SetEnvironmentVariable("FAKE_MCP_MODE", "tools-list-error");
+        SetFakeMcpMode("tools-list-error");
         try
         {
             var core = sandbox.Core();
@@ -333,7 +340,7 @@ public class ConnectionReadinessTests
             Assert.True(check.Ok, check.Message);
             Assert.Equal("trex_read_resource", check.Tool);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_MCP_MODE", null); }
+        finally { SetFakeMcpMode(null); }
     }
 
     [Fact]

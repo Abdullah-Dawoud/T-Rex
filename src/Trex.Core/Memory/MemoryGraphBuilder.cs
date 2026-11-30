@@ -3,7 +3,7 @@ namespace Trex.Core.Memory;
 /// <summary>A bounded projection of stored evidence, never a generated or inferred architecture graph.</summary>
 public sealed class MemoryGraphBuilder(MemoryStore store)
 {
-    public MemoryGraph Build(MemoryGrant grant, string query)
+    public async Task<MemoryGraph> BuildAsync(MemoryGrant grant, string query, CancellationToken cancellationToken = default)
     {
         var nodes = new Dictionary<string, MemoryGraphNode>();
         var edges = new HashSet<MemoryEdge>();
@@ -47,7 +47,7 @@ public sealed class MemoryGraphBuilder(MemoryStore store)
             { var id = "commit:" + commit; Node(id, "commit", commit, commit); Edge(taskId, id, "related_commit"); }
         }
         if (grant.ReadProject && grant.ReadCode && store.Projects().FirstOrDefault(p => p.Id == grant.ProjectId) is { } project)
-            foreach (var symbol in new MemoryCodeIndex(store).Search(grant, project.Path, query, 8))
+            foreach (var symbol in await new MemoryCodeIndex(store).SearchAsync(grant, project.Path, query, 8, cancellationToken).ConfigureAwait(false))
             {
                 var id = "code:" + symbol.Path + ":" + symbol.Name;
                 var file = "file:" + symbol.Path;

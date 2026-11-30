@@ -21,7 +21,7 @@ public interface ILocalEmbeddingProvider
 /// Loading and inference errors are deliberately returned to the caller, which owns lexical fallback.
 /// This provider never fetches files, registers custom native operators, or writes configuration.
 /// </summary>
-public sealed class OnnxMemoryEmbedding : ILocalEmbeddingProvider, IDisposable
+public sealed class OnnxMemoryEmbedding : ILocalEmbeddingProvider, IAsyncDisposable
 {
     private const long MaximumModelBytes = 768L * 1024 * 1024;
     private readonly InferenceSession _session;
@@ -227,9 +227,10 @@ public sealed class OnnxMemoryEmbedding : ILocalEmbeddingProvider, IDisposable
             throw new InvalidDataException("Embedding artifact SHA256 mismatch.");
     }
 
-    public void Dispose()
+    /// <summary>Waits for the running inference without blocking a thread, then releases the ONNX session.</summary>
+    public async ValueTask DisposeAsync()
     {
-        _gate.Wait();
+        await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (_disposed) return;

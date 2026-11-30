@@ -7,8 +7,6 @@ public sealed partial class RequestEngine
     private readonly HashSet<string> _timingRuns = new(StringComparer.Ordinal);
     private int _timingQueued;
     private bool _timingRecovery;
-    private int _timingInvocationApprovals;
-    private int _timingDispatchApprovals;
     private int _timingLocalProduction;
     private readonly double _priorExemptSeconds;
 
@@ -67,12 +65,8 @@ public sealed partial class RequestEngine
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
     }
 
-    private async Task<ApprovalDecision> AwaitInvocationApprovalAsync(ApprovalRequest request, CancellationToken token, bool beforeDispatch = false)
-    {
-        lock (Session) { if (beforeDispatch) _timingDispatchApprovals++; else _timingInvocationApprovals++; RefreshTimingPhase(); }
-        try { return await _host.RequestApprovalAsync(request, token).ConfigureAwait(false); }
-        finally { lock (Session) { if (beforeDispatch) _timingDispatchApprovals--; else _timingInvocationApprovals--; RefreshTimingPhase(); } }
-    }
+    private Task<ApprovalDecision> AwaitInvocationApprovalAsync(ApprovalRequest request, CancellationToken token, bool beforeDispatch = false) =>
+        _approvals.RequestAsync(request, token, beforeDispatch ? ApprovalStage.Dispatch : ApprovalStage.Invocation);
 
     private async Task ObserveInactivityAsync(PeriodicTimer timer, string agent, string taskId, string runId,
         Func<long> lastActivity, CancellationToken token)
@@ -83,7 +77,7 @@ public sealed partial class RequestEngine
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
             {
                 lock (Session)
-                    if (Session.Status != SessionStatus.Running || _timingInvocationApprovals > 0) continue;
+                    if (Session.Status != SessionStatus.Running || _approvals.PendingInvocation > 0) continue;
                 var stamp = lastActivity();
                 var quiet = System.Diagnostics.Stopwatch.GetElapsedTime(stamp);
                 if (stamp == reported || quiet < TimeSpan.FromMinutes(2)) continue;
@@ -109,7 +103,7 @@ public sealed partial class RequestEngine
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
             {
                 lock (Session)
-                    if (Session.Status != SessionStatus.Running || _timingInvocationApprovals > 0) continue;
+                    if (Session.Status != SessionStatus.Running || _approvals.PendingInvocation > 0) continue;
                 var quiet = System.Diagnostics.Stopwatch.GetElapsedTime(lastActivity());
                 if (quiet < _options.StallLimit) continue;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId, State = "Failed",
@@ -141,8 +135,8 @@ public sealed partial class RequestEngine
     private void RefreshTimingPhase() => TaskTiming.Transition(Session, Session.Status switch
     {
         SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval when _timingRuns.Count == 0 => TaskTimingPhase.Waiting,
-        _ when _timingInvocationApprovals > 0 && _timingInvocationApprovals >= _timingRuns.Count => TaskTimingPhase.Waiting,
-        _ when _timingDispatchApprovals > 0 && _timingRuns.Count == 0 && _timingLocalProduction == 0 => TaskTimingPhase.Waiting,
+        _ when _approvals.PendingInvocation > 0 && _approvals.PendingInvocation >= _timingRuns.Count => TaskTimingPhase.Waiting,
+        _ when _approvals.PendingDispatch > 0 && _timingRuns.Count == 0 && _timingLocalProduction == 0 => TaskTimingPhase.Waiting,
         SessionStatus.Paused => TaskTimingPhase.Paused,
         _ when _timingRuns.Count > 0 || _timingLocalProduction > 0 => TaskTimingPhase.Active,
         _ when _timingRecovery => TaskTimingPhase.Recovery,

@@ -84,7 +84,7 @@ public static class IntegrationProbe
         if (!known || DateTimeOffset.UtcNow - cached.At > TimeSpan.FromMinutes(1))
         {
             if (Running.TryAdd(module, true))
-                _ = Task.Run(() =>
+                Runtime.Background.FireAndLog(() =>
                 {
                     try
                     {
@@ -93,7 +93,7 @@ public static class IntegrationProbe
                         if (!string.Equals(before, after, StringComparison.Ordinal)) Changed?.Invoke();
                     }
                     finally { Running.TryRemove(module, out _); }
-                });
+                }, "integration_probe_" + module);
         }
         return known ? cached.Result : null;
     }

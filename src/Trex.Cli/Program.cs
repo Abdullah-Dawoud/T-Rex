@@ -497,7 +497,7 @@ public static class Program
         Console.Write($"Download and install T-Rex {info.LatestVersion}? [y/N] ");
         if (Console.ReadLine()?.Trim().ToLowerInvariant() is not ("y" or "yes")) return 0;
         var downloaded = await core.Updates.DownloadAsync(info, null, CancellationToken.None);
-        Console.WriteLine(downloaded.SignatureVerified ? "Signature and checksum verified." : "Checksum verified.");
+        Console.WriteLine("Signature and checksum verified.");
         return core.Updates.StartInstaller(downloaded) ? Print("The installer is running; T-Rex restarts when it finishes.") : Print("The installer is missing; download the release manually.");
     }
 

@@ -221,13 +221,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         menu.Items.Add(fullAccess);
         menu.Items.Add(new Separator());
         var team = new MenuItem { Header = "Team" };
-        var activeTeam = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
-        team.Items.Add(Choice(Trex.Core.Teams.AutoTeams.Name, Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project), () => PickTeam(Trex.Core.Teams.AutoTeams.Id)));
-        team.Items.Add(Choice("General work (no Team)", activeTeam is null && !Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project), () => PickTeam("")));
+        var teamChoice = Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project);
+        team.Items.Add(Choice(Trex.Core.Teams.AutoTeams.Name, teamChoice.IsAuto, () => PickTeam(Trex.Core.Teams.AutoTeams.Id)));
+        team.Items.Add(Choice("General work (no Team)", teamChoice.IsGeneral, () => PickTeam("")));
         foreach (var job in Trex.Core.Teams.DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project))
         {
             var id = job.Id;
-            team.Items.Add(Choice(job.Name, activeTeam?.Id == id, () => PickTeam(id)));
+            team.Items.Add(Choice(job.Name, teamChoice.Mode == Trex.Core.Teams.TeamMode.Specific && teamChoice.TeamId == id, () => PickTeam(id)));
         }
         team.Items.Add(new Separator());
         team.Items.Add(Item("Teams page...", () => Window.Navigate("teams")));
@@ -367,7 +367,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (_jobButton is not null)
         {
             _jobButton.IsVisible = true;
-            _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.AutoTeams.IsActive(Workspace.Settings, Workspace.Project) ? "Team · Auto" : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
+            _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project).IsAuto ? "Team · Auto" : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
                 Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
         }
     }
@@ -446,11 +446,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private Control BuildTrustBanner()
     {
         var title = Kit.Text("Do you trust this folder?", "subtitle");
-        var detail = Kit.Text("Trusting it lets agents read, write and run commands here without asking each time. Restricted mode keeps every approval.", "small");
+        var detail = Kit.Text("Trusting it lets agents read and change files here without asking each time. Commands, scripts, network and sensitive actions still ask. Restricted mode keeps every approval.", "small");
         detail.TextWrapping = TextWrapping.Wrap;
-        var trust = Kit.Button("Trust folder & enable full agent access", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "primary", Icons.Check);
+        var trust = Kit.Button("Trust folder", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "primary", Icons.Check);
         var restricted = Kit.Button("Restricted mode", () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle");
-        AutomationProperties.SetName(trust, "Trust this folder and enable full agent access");
+        AutomationProperties.SetName(trust, "Trust this folder for routine file access");
         AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
         _trustBanner.Child = Kit.Column(8, title, detail, Kit.Row(8, trust, restricted));
         _trustBanner.Res(Border.BackgroundProperty, "SurfaceBrush");
@@ -742,8 +742,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         {
             _approvalCardKey = approvalKey;
             _approvalCards.Children.Clear();
-            if (approvals.Count > 1) _approvalCards.Children.Add(PermissionsView.Checklist(Workspace, approvals));
-            else foreach (var approval in approvals) _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
+            // Routine items can share one checklist. Anything else is approved on its own card.
+            var routine = approvals.Where(item => item.Request.Routine).ToList();
+            if (routine.Count > 1) _approvalCards.Children.Add(PermissionsView.Checklist(Workspace, routine));
+            foreach (var approval in approvals.Where(item => routine.Count <= 1 || !item.Request.Routine))
+                _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
         }
         RefreshAgentRoster();
         _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);

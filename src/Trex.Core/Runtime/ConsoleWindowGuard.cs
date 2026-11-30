@@ -22,7 +22,7 @@ internal sealed class ConsoleWindowGuard : IDisposable
     {
         if (!OperatingSystem.IsWindows() || _stop.IsCancellationRequested) return;
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
-        _ = Task.Run(LoopAsync);
+        Background.FireAndLog(LoopAsync, "console_window_guard");
     }
 
     private async Task LoopAsync()

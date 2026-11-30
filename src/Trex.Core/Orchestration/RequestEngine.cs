@@ -26,6 +26,7 @@ public sealed partial class RequestEngine
     private readonly SessionStore? _store;
     private readonly GitService? _git;
     private readonly IEngineHost _host;
+    private readonly ApprovalCoordinator _approvals;
     private readonly TrexLog? _log;
     private readonly List<ChatItem> _chat = [];
     private readonly Dictionary<string, int> _toolEvents = new();
@@ -59,6 +60,7 @@ public sealed partial class RequestEngine
         _options = options;
         _registry = registry;
         _host = host;
+        _approvals = new ApprovalCoordinator(host, () => { lock (Session) RefreshTimingPhase(); });
         _store = store;
         _git = git;
         _log = log;
@@ -270,7 +272,7 @@ public sealed partial class RequestEngine
         var needsBlender = NeedsBlender;
         if (Intent.Kind == RequestKind.Build && !_resumeInterrupted)
         {
-            if (BlenderWorkspaceRoute && BlenderWorkspaceProblem() is { Length: > 0 } bindingProblem)
+            if (BlenderWorkspaceRoute && await BlenderWorkspaceProblemAsync(cancellationToken).ConfigureAwait(false) is { Length: > 0 } bindingProblem)
             {
                 Complete(bindingProblem, "BLOCKED", false, "", false, started);
                 return Session;
@@ -792,11 +794,11 @@ public sealed partial class RequestEngine
     {
         SetStatus(SessionStatus.WaitingForApproval);
         AddTimeline(TimelineKind.Approval, "Waiting for your approval: this request involves sensitive actions");
-        var decision = await _host.RequestApprovalAsync(new ApprovalRequest(
+        var decision = await _approvals.RequestAsync(new ApprovalRequest(
             "This request involves sensitive actions",
             "It may involve: " + string.Join("; ", Intent.Sensitive) + ". Agents will still ask you before each one. Continue?",
             _options.Members.Select(member => member.Name).ToList())
-            { Risk = Intent.Sensitive.Contains("Paying or buying something") ? ApprovalRisk.Financial : ApprovalRisk.Sensitive }, cancellationToken).ConfigureAwait(false);
+            { Risk = Intent.Sensitive.Contains("Paying or buying something") ? ApprovalRisk.Financial : ApprovalRisk.Sensitive }, cancellationToken, ApprovalStage.Request).ConfigureAwait(false);
         SetStatus(SessionStatus.Running);
         var allowed = decision != ApprovalDecision.Deny;
         AddTimeline(TimelineKind.Approval, allowed ? "You allowed the request to continue" : "You stopped the request");
@@ -2022,6 +2024,7 @@ public sealed partial class RequestEngine
         Func<TeamMember, string>? fallbackPrompt = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        member = WithWorkingModel(member);
         if (CheckRequestBudget() is { Length: > 0 } budgetProblem)
         {
             _failureQueue.Enqueue(budgetProblem);
@@ -2182,6 +2185,20 @@ public sealed partial class RequestEngine
             }
             _failureQueue.Enqueue($"{member.Name} ({purpose}): {result.Reason}");
             if (direct && result.Outcome == RunOutcome.TimedOut) _registry.RegisterResult(member.Id, false, result.Reason);
+            // A model the provider rejects (removed, renamed, not in the catalog) is a problem of that model only:
+            // the same agent's configured backup model is tried before the request gives up or moves to another agent.
+            if (invalidConfiguration && !cancellationToken.IsCancellationRequested && result.Outcome != RunOutcome.Cancelled && allowFallback
+                && _options.BackupModels.TryGetValue(member.Id, out var replacementModel) && replacementModel.Length > 0
+                && !string.Equals(replacementModel, member.Model, StringComparison.Ordinal)
+                && member with { Model = replacementModel, Effort = null } is var replacementMember && ConfigurationFailure(replacementMember) is null
+                && backupModelUsed.Add(member.Id))
+            {
+                AddTimeline(TimelineKind.Fallback, $"{member.Name} could not use {member.Model ?? "its main model"} for {purpose}. Retrying on the backup model {replacementModel}.", taskId);
+                _workingModels[member.Id] = replacementModel;
+                member = replacementMember;
+                capacityRetries = 0;
+                continue;
+            }
             if (invalidConfiguration && purpose == "planning" && Intent.Has(NeededCapability.EditProject)
                 && !_options.Members.Any(candidate => candidate.CanWrite && ConfigurationFailure(candidate) is null))
                 return new(member, result with { Reason = result.Reason + " No compatible agent has permission to edit project files. Review model and write settings in Agents." });
@@ -2290,7 +2307,7 @@ public sealed partial class RequestEngine
             }
             if (toolContext.Length > 0) prompt += "\n\n" + toolContext;
         }
-        var memory = MemoryFor(member, prompt, taskId, purpose);
+        var memory = await MemoryForAsync(member, prompt, taskId, purpose, cancellationToken).ConfigureAwait(false);
         prompt = memory.Prompt;
         var dispatch = ReserveDispatch(member, prompt, purpose, taskId,
             System.Diagnostics.Stopwatch.GetElapsedTime(contextStarted).TotalMilliseconds, out var budgetProblem, out var budgetBlocked);
@@ -2305,7 +2322,7 @@ public sealed partial class RequestEngine
         var activeStarted = ExecutionElapsedSeconds;
         string? stageStop = null;
         if (!double.IsPositiveInfinity(phaseSeconds) || requestBudget.MaximumElapsed != Timeout.InfiniteTimeSpan)
-            _ = EnforceElapsedBudgetAsync(budgetTimer, invocationDeadline, activeStarted, phaseSeconds, budgetPhase, reason => stageStop = reason);
+            Runtime.Background.FireAndLog(() => EnforceElapsedBudgetAsync(budgetTimer, invocationDeadline, activeStarted, phaseSeconds, budgetPhase, reason => stageStop = reason), "elapsed_budget", _log);
         var invocationToken = invocationDeadline.Token;
         var invocationCallbackGate = new object();
         var invocationFinished = false;
@@ -2336,11 +2353,11 @@ public sealed partial class RequestEngine
         var firstPublicActivity = false;
         using var inactivityTimer = _options.MonitorInactivity ? new PeriodicTimer(TimeSpan.FromSeconds(15)) : null;
         if (inactivityTimer is not null)
-            _ = ObserveInactivityAsync(inactivityTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), invocationToken);
+            Runtime.Background.FireAndLog(() => ObserveInactivityAsync(inactivityTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), invocationToken), "inactivity_monitor", _log);
         TimeSpan? stalledFor = null;
         using var stallTimer = _options.StallLimit == Timeout.InfiniteTimeSpan ? null : new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(_options.StallLimit.TotalSeconds / 4, 0.25, 15)));
         if (stallTimer is not null)
-            _ = StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, invocationDeadline, invocationToken);
+            Runtime.Background.FireAndLog(() => StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, invocationDeadline, invocationToken), "stall_monitor", _log);
         var tools = taskId.Length > 0 ? UsesTools(member).Select(tool => tool.Spec!).ToList() : [];
         var nativeChat = direct && purpose == "the reply" && Intent.Kind == RequestKind.Chat
             && member.Adapter is AntigravityAdapter && member.Model is { Length: > 0 }
@@ -2419,7 +2436,7 @@ public sealed partial class RequestEngine
                         $"{member.Name} wants to call {server}/{tool}. This action may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. Approve this specific call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId }, token);
-                    return decision is ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession;
+                    return ApprovalCoordinator.Allows(decision);
                 }
                 finally
                 {

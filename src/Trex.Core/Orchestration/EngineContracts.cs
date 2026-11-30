@@ -13,6 +13,8 @@ public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<
 {
     public string DecisionId { get; } = Guid.NewGuid().ToString("N");
     public string ToolId { get; init; } = "";
+    /// <summary>The program the request runs, when known. Core-program trust is checked against this path and its hash, never the tool name.</summary>
+    public string ExecutablePath { get; init; } = "";
     // Only explicitly classified, non-sensitive engine gates can be remembered.
     public string Capability { get; init; } = "";
     public string Provider { get; init; } = "";
@@ -28,6 +30,8 @@ public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<
     /// </summary>
     public bool CoveredByBlanketAllowance => Risk is not (ApprovalRisk.Sensitive or ApprovalRisk.Destructive or ApprovalRisk.Financial or ApprovalRisk.ExternalWrite);
     public bool CanRemember => Capability.Length > 0 && CoveredByBlanketAllowance;
+    /// <summary>Routine work that Full Access and a trusted folder may allow without asking: reads, project writes, and task access with a declared capability.</summary>
+    public bool Routine => Risk is ApprovalRisk.ReadOnly or ApprovalRisk.WorkspaceWrite || Risk == ApprovalRisk.Unknown && Capability.Length > 0;
 }
 
 /// <summary>What the desktop app or CLI provides so the engine can involve the user.</summary>
@@ -122,6 +126,10 @@ public sealed class RequestOptions
     /// <summary>A call that reports nothing for this long is stopped (a hung render, a command waiting on stdin). Infinite = off.</summary>
     public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(10);
     public bool AutomaticRecovery { get; init; } = true;
+    /// <summary>The user's "Auto failover" setting: another enabled agent takes over a failed agent's work without a prompt.</summary>
+    public bool AutoFailover { get; init; }
+    /// <summary>How many automatic handoffs one request may make to the same agent.</summary>
+    public int MaximumAutomaticHandoffs { get; init; } = 3;
     public int MaxRounds { get; init; } = 6;
     public int MaxAutoFallbacks { get; init; } = 2;
     public RecoveryPolicy Recovery { get; init; } = new();

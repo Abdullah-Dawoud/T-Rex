@@ -20,7 +20,11 @@ public sealed partial class MemoryStore
         try
         {
             var next = new OnnxMemoryEmbedding(directory);
-            EmbeddingProvider = next; SemanticUnavailableReason = null; return true;
+            var previous = EmbeddingProvider;
+            EmbeddingProvider = next; SemanticUnavailableReason = null;
+            if (previous is IAsyncDisposable old && !ReferenceEquals(old, next))
+                Runtime.Background.FireAndLog(async () => await old.DisposeAsync().ConfigureAwait(false), "embedding_provider_dispose");
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException
             or System.Text.Json.JsonException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException or TypeInitializationException or DllNotFoundException)

@@ -74,7 +74,7 @@ internal static class MemoryCommand
                 if (args.Contains("--review-tools"))
                 {
                     var reviewCore = new TrexCore(platform);
-                    var context = new MemoryContextEngine(store).Build(user, "payment certificate", projectPath);
+                    var context = await new MemoryContextEngine(store).BuildAsync(user, "payment certificate", projectPath);
                     reviewCore.Sessions.Save(new Trex.Core.Sessions.Session
                     {
                         Id = "tirex-review-demo", Project = projectPath, Title = "Demo: inspect previous project work (no AI ran)",
@@ -92,12 +92,12 @@ internal static class MemoryCommand
                 break;
             case "semantic-index": result = await store.RebuildSemanticAsync(user); break;
             case "code-index": result = await new MemoryCodeIndex(store).IndexAsync(user, projectPath); break;
-            case "code": result = new MemoryCodeIndex(store).Search(user, projectPath, query); break;
+            case "code": result = await new MemoryCodeIndex(store).SearchAsync(user, projectPath, query); break;
             case "candidates": result = new MemoryIntelligence(store).Candidates(user); break;
             case "extract": result = new MemoryIntelligence(store).Extract(user, Option(args, "--id") ?? throw new ArgumentException("Use --id <source-id>.")); break;
             case "accept": case "reject": result = (object?)new MemoryIntelligence(store).Review(user, Option(args, "--id") ?? throw new ArgumentException("Use --id <candidate-id>."), operation == "accept") ?? new { rejected = true }; break;
-            case "context": result = new MemoryContextEngine(store).Build(user, query, projectPath); break;
-            case "handoff": Console.WriteLine(new MemoryContextEngine(store).Handoff(user, query, projectPath)); return 0;
+            case "context": result = await new MemoryContextEngine(store).BuildAsync(user, query, projectPath); break;
+            case "handoff": Console.WriteLine(await new MemoryContextEngine(store).HandoffAsync(user, query, projectPath)); return 0;
             case "export":
                 RequireNewFile(file); await File.WriteAllTextAsync(file!, store.Export(user)); result = new { exported = file }; break;
             case "backup":

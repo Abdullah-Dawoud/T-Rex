@@ -43,7 +43,7 @@ Settings, projects, sessions and logs are plain JSON in your user folder (see [I
 
 ## Updates
 
-The installer and the in-app updater install only a package whose SHA-256 matches the release's `SHA256SUMS.txt`. When the project publishes a release signing key, T-Rex also requires a valid ECDSA signature on that file, which protects against a tampered release. Until then the checksum protects against damaged or swapped downloads but not against someone who can publish a release on the repository; the Diagnostics page says which mode is active.
+The in-app updater installs only a package whose SHA-256 matches the release's `SHA256SUMS.txt` and whose `SHA256SUMS.txt.sig` is a valid ECDSA P-256 signature from the release key built into T-Rex (`UpdateService.ReleasePublicKeyPem`). An unsigned or checksum-only release is never installed. The private key is kept only in the GitHub secret `AGEX_RELEASE_SIGNING_KEY`, and the Release workflow refuses to publish without it. The standalone installer scripts check the SHA-256 only.
 
 ## Build-time telemetry
 

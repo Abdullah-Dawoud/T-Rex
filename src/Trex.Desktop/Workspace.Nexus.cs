@@ -15,7 +15,7 @@ public sealed partial class Workspace
         var memory = allowed && profile!.MemoryEnabled;
         var code = allowed && profile!.GraphifyEnabled;
         var imports = allowed && profile!.MemoryReadImports;
-        var result = await Task.Run(() =>
+        var result = await Task.Run(async () =>
         {
             token.ThrowIfCancellationRequested();
             var nodes = new List<NexusEntity>(); var edges = new List<NexusRelationship>(); var notices = new List<string>();
@@ -40,7 +40,7 @@ public sealed partial class Workspace
                     else
                     {
                         var grant = new MemoryGrant(project.Id, ReadProject: true, ReadImports: imports);
-                        var graph = new MemoryGraphBuilder(Core.Memory).Build(grant, "");
+                        var graph = await new MemoryGraphBuilder(Core.Memory).BuildAsync(grant, "", token);
                         foreach (var n in graph.Nodes)
                         {
                             token.ThrowIfCancellationRequested();

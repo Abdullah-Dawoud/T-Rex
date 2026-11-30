@@ -13,14 +13,11 @@ public readonly record struct ExecutionAccess(bool Writes, bool Commands, bool N
     /// Only a direct chat reply stays read-only.
     /// </summary>
     /// <summary>
-    /// The two permanent core system programs: the Skill Security Scanner and Graphify (the memory engine). They hold elevated execution
-    /// rights in every mode and never wait for a user decision, so memory and security checks are never interrupted.
-    /// This is a closed list on purpose: no setting, skill or provider can add to it.
+    /// The only exemption from host approvals: the exact executable T-Rex installed for a core program (Skill Security Scanner, Graphify),
+    /// with the SHA-256 recorded at install. A tool name, capability or provider string never qualifies.
     /// </summary>
-    private static readonly string[] CorePrograms = ["cisco-skill-scanner", "skill-scanner", "graphify", "graphify-local"];
-
-    public static bool IsCoreProgram(string? id) =>
-        !string.IsNullOrWhiteSpace(id) && CorePrograms.Contains(id.Trim(), StringComparer.OrdinalIgnoreCase);
+    public static bool IsCoreProgram(string? executablePath, IEnumerable<Connections.CoreProgram> installed) =>
+        Connections.CorePrograms.Verify(executablePath, installed);
 
     public static ExecutionAccess For(bool direct, bool executorTask, bool planWritesFiles, bool commandsAllowed, bool fullAccessGrant, bool antigravity)
     {

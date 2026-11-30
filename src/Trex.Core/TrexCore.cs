@@ -29,6 +29,7 @@ public sealed class TrexCore : IAgentStatistics
         Platform = platform ?? PlatformFactory.Create();
         SafeMode = safeMode;
         Log = new TrexLog(Platform.Paths.LogsRoot);
+        Runtime.Background.Log ??= Log;
         Runner = new ProcessRunner(Platform, Log);
         SettingsStore = new SettingsStore(Platform.Paths, Log);
         Settings = SettingsStore.Load();
@@ -605,6 +606,7 @@ public sealed class TrexCore : IAgentStatistics
             Confidence = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => Math.Clamp(pair.Value.Confidence, 1, 100), StringComparer.OrdinalIgnoreCase),
             SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
             BackupModels = BackupModelsFor(profile),
+            AutoFailover = Settings.AutoFailover,
             QuickReplyModels = QuickReplyModelsFor(allowed, profile),
             SubagentPolicies = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => new Trex.Core.Agents.SubagentPolicy(pair.Value.SubagentsEnabled, Math.Clamp(pair.Value.MaxSubagents, 0, 32)), StringComparer.OrdinalIgnoreCase),
             BackupAgent = OrchestrationRoles.EffectiveBackupLeader(Settings),
@@ -707,7 +709,7 @@ public sealed class TrexCore : IAgentStatistics
         foreach (var issue in SettingsStore.LoadIssues) builder.AppendLine("  Issue: " + issue);
         builder.AppendLine($"  Free disk space: {FreeSpace(Platform.Paths.DataRoot)}");
         builder.AppendLine();
-        builder.AppendLine($"Updates: automatic check {(Settings.CheckForUpdates ? "on" : "off")}; release signing key {(UpdateService.ReleasePublicKeyPem.Length > 0 ? "present" : "not configured (checksum verification only)")}");
+        builder.AppendLine($"Updates: automatic check {(Settings.CheckForUpdates ? "on" : "off")}; signed releases required");
         return Redactor.ForSharing(builder.ToString());
     }
 

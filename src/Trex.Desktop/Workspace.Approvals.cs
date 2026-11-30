@@ -78,7 +78,7 @@ public sealed partial class Workspace
         try
         {
             const string title = "Enable Full Access for this project?";
-            var detail = $"The agent may select, install and run any skill, tool or program it needs, with no approval prompts, including sensitive actions. Where supported, Antigravity can also use its sandboxed workspace mode. Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their provider permissions until they stop.\n\n{Project?.Path ?? "This chat (no project)"}";
+            var detail = $"T-Rex will automatically allow routine approvals in this project: reading, changing project files and declared task access. Where supported, Antigravity can also use its sandboxed workspace mode. Provider rules still apply. Commands, scripts, network, sensitive and unclassified actions still ask in T-Rex. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their provider permissions until they stop.\n\n{Project?.Path ?? "This chat (no project)"}";
             var accepted = ui is MainWindow window
                 ? await window.Dialogs.ShowAsync(title, Trex.Desktop.Ui.Kit.Selectable(detail, "body"),
                     ["Enable Full Access", "Cancel"], defaultIndex: 1) == 0
@@ -142,8 +142,6 @@ public sealed partial class Workspace
         App.Post(() =>
         {
             if (completion.Task.IsCompleted) return;
-            var coreProgram = ExecutionAccess.IsCoreProgram(request.ToolId) || ExecutionAccess.IsCoreProgram(request.Capability) || ExecutionAccess.IsCoreProgram(request.Provider);
-            if (coreProgram && !token.IsCancellationRequested) { completion.TrySetResult(ApprovalDecision.Allow); RuntimeChanged?.Invoke(); return; }
             // A request running in the background keeps its own approvals: they wait for its chat instead of being refused.
             var background = _parked.ContainsKey(item.SessionId);
             if (Ui is null || !background && (item.SessionId != (Session?.Id ?? "")
@@ -154,27 +152,25 @@ public sealed partial class Workspace
                 && Project is { AlwaysApproveSafeWorkspace: true, AllowWrites: not false }
                 && Settings.Permissions.WriteProject && request.Risk == ApprovalRisk.WorkspaceWrite
                 && request.Capability == "write-project" && SessionStore.SamePath(request.Target, item.Project);
-            // Full Access covers classified work and routine task access that declares its capability. A request with neither a risk
-            // class nor a declared capability is unclassified and is never granted silently. Sensitive work (computer control,
-            // scripts, sensitive requests) always asks, as the Full Access confirmation promises.
-            // Full Access is absolute for the agent: every request is allowed, including unclassified and sensitive ones.
-            // The two core programs (Skill Security Scanner, Graphify) are allowed in every mode, even with an ask-every-time rule.
-            var fullAccessCovers = FullAccessActive;
-            if (!token.IsCancellationRequested && (fullAccessCovers || safeWorkspace)
-                && !grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime))
+            var askEveryTime = grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime);
+            var outcome = HostApprovalPolicy.Decide(request, askEveryTime, FullAccessActive, safeWorkspace,
+                savedGrant: Settings.Approvals.Mode != ApprovalMode.AskEveryTime && grants.Length > 0, Core.Packages.CorePrograms());
+            if (!token.IsCancellationRequested && outcome != HostApprovalPolicy.Outcome.Ask)
             {
+                var title = outcome switch
+                {
+                    HostApprovalPolicy.Outcome.CoreProgram => "Allowed: verified core program",
+                    HostApprovalPolicy.Outcome.WorkspacePolicy => "Allowed by workspace policy",
+                    HostApprovalPolicy.Outcome.SavedGrant => "Used saved approval",
+                    _ => "Allowed by Full Access",
+                };
+                var detail = outcome == HostApprovalPolicy.Outcome.SavedGrant
+                    ? $"{request.Title} · {grants[0].Scope} · {(grants[0].Label.Length > 0 ? grants[0].Label : "Approved task capabilities")} · {grants[0].Project}"
+                    : $"{request.Title} · {request.CapabilityLabel} · {item.Project}";
                 if (completion.TrySetResult(ApprovalDecision.Allow) && Session is { } session)
-                    RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, Title = safeWorkspace ? "Allowed by workspace policy" : "Allowed by Full Access",
-                        Detail = $"{request.Title} · {request.CapabilityLabel} · {item.Project}", TaskId = request.TaskId, State = "Allowed" });
+                    RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, Title = title, Detail = detail, TaskId = request.TaskId, State = "Allowed" });
                 RuntimeChanged?.Invoke();
                 return;
-            }
-            if (!token.IsCancellationRequested && Settings.Approvals.Mode != Trex.Core.Settings.ApprovalMode.AskEveryTime
-                && grants.Length > 0 && !grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime))
-            {
-                var grant = grants[0];
-                if (Session is { } session) RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, Title = "Used saved approval", Detail = $"{request.Title} · {grant.Scope} · {(grant.Label.Length > 0 ? grant.Label : "Approved task capabilities")} · {grant.Project}", State = "Allowed" });
-                completion.TrySetResult(ApprovalDecision.Allow); RuntimeChanged?.Invoke(); return;
             }
             if (request.CanRemember && _approvals.Values.FirstOrDefault(entry =>
                 entry.Waiters.Any(waiter => !waiter.Task.IsCompleted) && entry.Item.SessionId == item.SessionId && entry.Item.Project == item.Project
@@ -203,10 +199,19 @@ public sealed partial class Workspace
 
     public void ResolveApproval(string id, bool allow) => ResolveApproval(id, allow ? ApprovalScope.Once : ApprovalScope.Deny);
 
-    /// <summary>Answers a whole approval checklist at once (allow or deny, once each).</summary>
-    public void ResolveApprovals(IEnumerable<string> ids, bool allow)
+    /// <summary>
+    /// Allows every routine item of an approval checklist once. Sensitive and unclassified items are never part of "Approve all":
+    /// they stay pending and are approved one by one.
+    /// </summary>
+    public void ApproveRoutine(IEnumerable<string> ids)
     {
-        foreach (var id in ids.ToArray()) ResolveApproval(id, allow);
+        foreach (var id in ids.ToArray())
+            if (_approvals.TryGetValue(id, out var pending) && pending.Item.Request.Routine) ResolveApproval(id, ApprovalScope.Once);
+    }
+
+    public void DenyAll(IEnumerable<string> ids)
+    {
+        foreach (var id in ids.ToArray()) ResolveApproval(id, ApprovalScope.Deny);
     }
 
     public string ApprovalPersistenceWarning { get; private set; } = "";

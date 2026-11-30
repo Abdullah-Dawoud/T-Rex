@@ -43,7 +43,7 @@ public sealed class MemoryTests
     }
 
     [Fact]
-    public void Expiry_and_hash_changes_require_current_verification()
+    public async Task Expiry_and_hash_changes_require_current_verification()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "memory.db"));
@@ -55,7 +55,7 @@ public sealed class MemoryTests
         });
         store.Verify(grant, item.Id, box.Project);
         File.WriteAllText(Path.Combine(box.Project, "code.cs"), "version two");
-        var context = new MemoryContextEngine(store).Build(grant, "payment", box.Project);
+        var context = (await new MemoryContextEngine(store).BuildAsync(grant, "payment", box.Project));
         Assert.Contains(context.Items, hit => hit.Record.Status == MemoryStatus.NeedsVerification);
         Assert.Contains("verify", context.Text, StringComparison.OrdinalIgnoreCase);
         store.Record(grant, Record("Expired payment detail") with { ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1) });

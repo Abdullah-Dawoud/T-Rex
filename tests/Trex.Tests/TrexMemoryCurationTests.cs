@@ -41,7 +41,7 @@ public sealed class TrexMemoryCurationTests
     }
 
     [Fact]
-    public void Pin_retains_provenance_and_authority_and_archive_restore_requires_review()
+    public async Task Pin_retains_provenance_and_authority_and_archive_restore_requires_review()
     {
         using var box = new Sandbox(); var store = new MemoryStore(Path.Combine(box.Home, "memory.db"));
         var grant = new MemoryGrant(store.Project(box.Project).Id, true, true);
@@ -52,7 +52,7 @@ public sealed class TrexMemoryCurationTests
         Assert.Contains("pinned", pinned.Tags); Assert.Equal(item.Source, pinned.Source);
         Assert.Equal(item.Status, pinned.Status); Assert.Equal(item.UpdatedAt, pinned.UpdatedAt);
         store.Archive(grant, item.Id);
-        Assert.DoesNotContain(new MemoryContextEngine(store).Build(grant, "retry", box.Project).Items, hit => hit.Record.Id == item.Id);
+        Assert.DoesNotContain((await new MemoryContextEngine(store).BuildAsync(grant, "retry", box.Project)).Items, hit => hit.Record.Id == item.Id);
         store.RestoreArchived(grant, item.Id);
         var restored = store.Get(grant, item.Id)!;
         Assert.Equal(MemoryStatus.NeedsVerification, restored.Status); Assert.Null(restored.LastVerifiedAt);

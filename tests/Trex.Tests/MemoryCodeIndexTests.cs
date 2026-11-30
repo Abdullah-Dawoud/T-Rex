@@ -16,9 +16,9 @@ public sealed class MemoryCodeIndexTests
         var store = new MemoryStore(Path.Combine(box.Home, "memory.db")); var grant = MemoryGrant.User(store.Project(box.Project).Id);
         File.WriteAllText(Path.Combine(box.Project, "Private.cs"), "class Private {} ");
         var index = new MemoryCodeIndex(store); await index.IndexAsync(grant, box.Project);
-        Assert.NotEmpty(index.Search(grant, box.Project, "Private"));
+        Assert.NotEmpty((await index.SearchAsync(grant, box.Project, "Private")));
         File.WriteAllText(Path.Combine(box.Project, policy), pattern);
-        Assert.Empty(index.Search(grant, box.Project, "Private"));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "Private")));
     }
     [Fact]
     public async Task Indexes_exact_symbols_and_syntax_relationships_with_ranges()
@@ -29,7 +29,7 @@ public sealed class MemoryCodeIndexTests
         File.WriteAllText(Path.Combine(box.Project, "Example.cs"), "using System;\nnamespace Demo;\nclass Example : IDisposable { public void Dispose() { Console.WriteLine(1); } }");
         var index = new MemoryCodeIndex(store);
         Assert.Equal(1, (await index.IndexAsync(grant, box.Project)).Changed);
-        var hit = Assert.Single(index.Search(grant, box.Project, "Demo.Example.Dispose"));
+        var hit = Assert.Single((await index.SearchAsync(grant, box.Project, "Demo.Example.Dispose")));
         Assert.Equal("method", hit.Kind);
         Assert.Equal(3, hit.Line);
         Assert.Contains(hit.Relationships, x => x.Contains("syntax-invokes:Console.WriteLine", StringComparison.Ordinal));
@@ -50,9 +50,9 @@ public sealed class MemoryCodeIndexTests
         Assert.Equal(1, (await index.IndexAsync(grant, box.Project)).Unchanged);
         File.WriteAllText(path, "class AfterX {}");
         File.SetLastWriteTimeUtc(path, stamp);
-        Assert.Empty(index.Search(grant, box.Project, "Before"));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "Before")));
         Assert.Equal(1, (await index.IndexAsync(grant, box.Project)).Changed);
-        Assert.Single(index.Search(grant, box.Project, "AfterX"));
+        Assert.Single((await index.SearchAsync(grant, box.Project, "AfterX")));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class MemoryCodeIndexTests
         await index.IndexAsync(grant, box.Project);
         File.Delete(Path.Combine(box.Project, "Gone.cs"));
         File.WriteAllText(Path.Combine(box.Project, ".gitignore"), "Keep.cs\n");
-        Assert.Empty(index.Search(grant, box.Project, "Keep"));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "Keep")));
         Assert.Equal(2, (await index.IndexAsync(grant, box.Project)).Removed);
     }
 
@@ -79,10 +79,10 @@ public sealed class MemoryCodeIndexTests
         var grant = MemoryGrant.User(store.Project(box.Project).Id);
         var index = new MemoryCodeIndex(store);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.IndexAsync(grant with { ReadCode = false }, box.Project));
-        Assert.Throws<UnauthorizedAccessException>(() => index.Search(grant with { ReadCode = false }, box.Project, "x"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.SearchAsync(grant with { ReadCode = false }, box.Project, "x"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.IndexAsync(grant, box.Home));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.IndexAsync(grant with { WriteProject = false }, box.Project));
-        Assert.Throws<UnauthorizedAccessException>(() => index.Search(grant with { ProjectId = "forged" }, box.Project, "x"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.SearchAsync(grant with { ProjectId = "forged" }, box.Project, "x"));
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public sealed class MemoryCodeIndexTests
         var index = new MemoryCodeIndex(store);
         await index.IndexAsync(a, box.Project);
         await index.IndexAsync(b, box.Home);
-        Assert.Empty(index.Search(a, box.Project, "PrivateBeta"));
-        Assert.Single(index.Search(b, box.Home, "PrivateBeta"));
+        Assert.Empty((await index.SearchAsync(a, box.Project, "PrivateBeta")));
+        Assert.Single((await index.SearchAsync(b, box.Home, "PrivateBeta")));
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class MemoryCodeIndexTests
         File.WriteAllText(Path.Combine(box.Project, "Huge.cs"), new string('x', 2 * 1024 * 1024 + 1));
         var index = new MemoryCodeIndex(store);
         await index.IndexAsync(grant, box.Project, ["Skip.cs"]);
-        Assert.Empty(index.Search(grant, box.Project, ""));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "")));
     }
 
     [Fact]
@@ -130,11 +130,11 @@ public sealed class MemoryCodeIndexTests
         File.WriteAllText(Path.Combine(nested, ".gitignore"), "Private.cs\n!Private.cs");
         var index = new MemoryCodeIndex(store);
         await index.IndexAsync(grant, box.Project);
-        Assert.Empty(index.Search(grant, box.Project, "Private"));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "Private")));
         File.WriteAllText(Path.Combine(box.Project, "Visible.cs"), "class Visible {}");
         File.WriteAllText(Path.Combine(box.Project, ".gitignore"), new string('#', 65 * 1024));
         await index.IndexAsync(grant, box.Project);
-        Assert.Empty(index.Search(grant, box.Project, "Visible"));
+        Assert.Empty((await index.SearchAsync(grant, box.Project, "Visible")));
     }
 
     [Fact]

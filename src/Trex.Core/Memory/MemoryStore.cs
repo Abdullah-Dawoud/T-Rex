@@ -8,7 +8,7 @@ namespace Trex.Core.Memory;
 /// <summary>Local transactional storage. Each operation owns its connection; SQLite serializes writers across processes.</summary>
 public sealed partial class MemoryStore(string databasePath)
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
     public string DatabasePath { get; } = Path.GetFullPath(databasePath);
 
     internal SqliteConnection Open(bool maintenance = false)
@@ -57,6 +57,17 @@ public sealed partial class MemoryStore(string databasePath)
                     Execute(connection, "CREATE TABLE memory_sources(id TEXT PRIMARY KEY,project TEXT NOT NULL,body TEXT NOT NULL); CREATE INDEX memory_sources_project ON memory_sources(project); CREATE TABLE memory_snapshots(id TEXT NOT NULL,project TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(id,project)); PRAGMA user_version=3;", transaction);
                     version = 3;
                 }
+                if (version == 3)
+                {
+                    // Indexed link from each activity to the files it changed, so a file history never scans activity JSON.
+                    Execute(connection, ActivityFilesSchema + """
+                        INSERT OR IGNORE INTO activity_files(activity,project,path)
+                          SELECT activity.id, activity.project, lower(ltrim(replace(trim(json_each.value),char(92),'/'),'./'))
+                          FROM activity, json_each(activity.body,'$.files_changed') WHERE json_valid(activity.body);
+                        PRAGMA user_version=4;
+                        """, transaction);
+                    version = 4;
+                }
                 if (version != SchemaVersion) throw new InvalidOperationException("Memory schema changed during initialization.");
                 transaction.Commit();
             }
@@ -85,6 +96,12 @@ public sealed partial class MemoryStore(string databasePath)
         CREATE TABLE events(id TEXT PRIMARY KEY, project TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL,
           text TEXT NOT NULL, source TEXT NOT NULL);
         CREATE INDEX events_scope ON events(project,at);
+        """;
+
+    internal const string ActivityFilesSchema = """
+        CREATE TABLE IF NOT EXISTS activity_files(activity TEXT NOT NULL REFERENCES activity(id) ON DELETE CASCADE,
+          project TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY(activity,path));
+        CREATE INDEX IF NOT EXISTS activity_files_path ON activity_files(project,path);
         """;
 
     internal static SqliteCommand Command(SqliteConnection connection, string sql, SqliteTransaction? transaction = null, params (string, object?)[] args)

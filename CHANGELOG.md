@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.6.2
+
+### Security and stability cleanup
+
+- Full Access and trusted folders cover routine work only: reads, project file changes and declared task access. Commands, scripts, network, sensitive and unclassified actions always ask, and a saved "ask every time" rule always wins.
+- Core programs (Skill Security Scanner, Graphify) are recognized only by the exact executable T-Rex installed and the SHA-256 recorded at install, never by name.
+- Approval checklist: every row shows its risk. "Approve all" covers routine items only; sensitive items keep their own card.
+- File history: a file changed in two or more sessions is read from an indexed table (memory schema 4), only for files that exist in the project, and past agent text is quoted as data, not instructions.
+- MCP servers receive only system and profile variables plus the variables they declare, not the whole user environment.
+- Updates: T-Rex installs only releases signed with the T-Rex release key. Checksum-only releases are rejected, and the Release workflow refuses to publish without the signing key.
+- Approvals in the request engine go through one `ApprovalCoordinator`; host policy is one `HostApprovalPolicy`.
+- Memory context, code search and the knowledge graph are fully asynchronous. Background work runs through one logged helper.
+- Agent action buttons: an agent can add a fenced `trex-action` block to its reply. T-Rex shows it as a native button: open an https page (after you confirm the host), install a reviewed catalog tool or skill, or open a T-Rex page. No action runs a command; invalid actions are dropped.
+- Recovery: when a provider rejects an agent's main model, T-Rex retries on that agent's backup model and keeps using it for the rest of the request. With "Auto failover" on, another enabled agent takes over a failed agent's work without a prompt (at most 3 handoffs per agent; moving work from a local model to the cloud still asks).
+- Auto team selection scores specific and ambiguous cues; one ambiguous word such as "script" or "edit" no longer forms a team. Team mode (Auto, General, Specific) is evaluated in one place per project.
+
 ## 2.6.1
 
 ### Full Access, core programs, skill chips and file history

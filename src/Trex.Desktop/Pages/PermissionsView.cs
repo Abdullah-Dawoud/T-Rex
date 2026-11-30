@@ -138,21 +138,26 @@ public static class PermissionsView
         return content;
     }
 
-    /// <summary>One "Approval Checklist" card for every pending request of the chat: approve all once, then work continues without more prompts.</summary>
+    /// <summary>
+    /// One checklist card for routine pending requests of the chat. Every row shows its risk. "Approve all" allows only routine
+    /// items once; sensitive or unclassified items are never covered by it and keep their own card.
+    /// </summary>
     public static Control Checklist(Workspace workspace, IReadOnlyList<PendingRuntimeApproval> approvals)
     {
         var rows = Kit.Column(4);
         foreach (var approval in approvals)
         {
-            var detail = string.Join(" · ", new[] { approval.Request.CapabilityLabel, approval.Request.Target }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            rows.Children.Add(Kit.Row(8, Kit.Icon(Icons.Check, 14, "Text3Brush"),
-                Kit.Text(approval.Request.Title + (detail.Length > 0 ? " — " + detail : ""), "small")));
+            var request = approval.Request;
+            var detail = string.Join(" · ", new[] { request.CapabilityLabel, request.Target }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            rows.Children.Add(Kit.Row(8, Kit.Text("Risk · " + request.Risk, "caption", request.Routine ? "Text3Brush" : "WarningBrush"),
+                Kit.Text(request.Title + (detail.Length > 0 ? " — " + detail : ""), "small")));
         }
-        var ids = approvals.Select(item => item.Id).ToArray();
+        var routine = approvals.Where(item => item.Request.Routine).Select(item => item.Id).ToArray();
+        var all = approvals.Select(item => item.Id).ToArray();
         var content = Kit.Column(8, Kit.Text($"Approval checklist · {approvals.Count} items", "subtitle"),
-            Kit.Text("Review what needs to be installed or run. One approval covers every item below.", "caption"), rows,
-            Kit.Wrap(Kit.Button("Approve all", () => workspace.ResolveApprovals(ids, true), "primary"),
-                Kit.Button("Deny all", () => workspace.ResolveApprovals(ids, false), "subtle")));
+            Kit.Text("Approve all allows each routine item once. Sensitive items are approved one by one.", "caption"), rows,
+            Kit.Wrap(Kit.Button($"Approve all ({routine.Length})", () => workspace.ApproveRoutine(routine), "primary"),
+                Kit.Button("Deny all", () => workspace.DenyAll(all), "subtle")));
         content.Classes.Add("inline-detail");
         return content;
     }

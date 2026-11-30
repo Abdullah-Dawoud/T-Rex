@@ -67,9 +67,9 @@ internal static class ProfessionalReviewSeed
             Messages = [new() { From = "Trex", Type = MessageType.Result, Text = "Decision: preserve source-first authority.\nRemaining: human review and real provider verification.\nSynthetic example: no AI ran and no tests were executed." }],
             Outcome = new() { Headline = "Synthetic native-session example", Reason = "No AI call or code change occurred.", Verification = "Not run; fixture only." } };
         NativeSessionRecorder.Capture(core.Memory, user with { ReadGlobal = false, ReadImports = false }, session);
-        session.MemoryUses = [new("Synthetic example (not run)", "No provider", "Prepared local handoff", new MemoryContextEngine(core.Memory).Build(user, "source boundaries review", codingProject))];
+        session.MemoryUses = [new("Synthetic example (not run)", "No provider", "Prepared local handoff", await new MemoryContextEngine(core.Memory).BuildAsync(user, "source boundaries review", codingProject))];
         core.Sessions.Save(session);
-        await File.WriteAllTextAsync(Path.Combine(codingProject, "synthetic-handoff.md"), "# Synthetic professional handoff\n\nNo AI ran.\n\n" + new MemoryContextEngine(core.Memory).Handoff(user, session.Request, codingProject,
+        await File.WriteAllTextAsync(Path.Combine(codingProject, "synthetic-handoff.md"), "# Synthetic professional handoff\n\nNo AI ran.\n\n" + await new MemoryContextEngine(core.Memory).HandoffAsync(user, session.Request, codingProject,
             new("Inspect source and preserve boundaries", ["Synthetic project and evidence prepared"], ["Human UX review", "Explicit real-provider checks"], ["All model output remains unverified"])));
         var cli = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "trex.exe" : "trex");
         var local = core.Skills.AddMcpServer("Demo project memory · local read-only", cli, ["memory", "mcp", "--project", codingProject], new Dictionary<string, string>(),
@@ -82,7 +82,7 @@ internal static class ProfessionalReviewSeed
         core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
         core.Settings.LastProject = codingProject; core.Settings.RecentProjects = projects.ToList(); core.Settings.ActiveJobTeam = "software-builder";
         core.SettingsStore.Save(core.Settings);
-        if (trexReview) TrexRuntimeReviewSeed.Seed(core, projects);
+        if (trexReview) await TrexRuntimeReviewSeed.SeedAsync(core, projects);
         await File.WriteAllTextAsync(marker, JsonSerializer.Serialize(new { synthetic = true, version = 1, projects, localHandshake = new { probe.Ok, probe.ServerName, probe.Tools, probe.Message },
             readinessExamples = new[] { "Ready: all required/recommended capabilities satisfied (simulation)", "Partially ready: recommended skill missing (simulation)", "Needs setup: required AI unavailable (simulation)" },
             limitations = "Synthetic fixtures; no AI, paid APIs, external history or package installation." }, new JsonSerializerOptions { WriteIndented = true }));

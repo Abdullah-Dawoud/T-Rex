@@ -30,11 +30,15 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
     public bool ReleaseUpdatesEnabled { get; } = releaseUpdatesEnabled;
 
     /// <summary>
-    /// PEM public key (ECDSA P-256) used to verify SHA256SUMS.txt.sig. Empty
-    /// until the project owner creates a release signing key (see docs/DEVELOPMENT.md);
-    /// until then releases are verified by checksum only and the UI says so.
+    /// PEM public key (ECDSA P-256) that verifies SHA256SUMS.txt.sig. Every update must carry a valid signature from this key;
+    /// an unsigned or checksum-only release is never installed. The private key lives only in the GitHub secret AGEX_RELEASE_SIGNING_KEY.
     /// </summary>
-    public const string ReleasePublicKeyPem = "";
+    public const string ReleasePublicKeyPem = """
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0HGwIt5P09Hj/A4lKB0lE22kcBnk
+        YQCYv1eYcF65np+mOzlDTxbs/d1qT9VmsIoo5NJ7GfEpvMWW022/HxbkGw==
+        -----END PUBLIC KEY-----
+        """;
 
     private static HttpClient CreateHttp()
     {
@@ -85,8 +89,9 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
             var message = !newer ? $"T-Rex {current} is up to date."
                 : package is null ? $"T-Rex {latest} is available, but not for {platform.RuntimeId} yet."
                 : sums is null ? $"T-Rex {latest} is available, but it has no checksum file, so T-Rex will not install it."
+                : signature is null ? $"T-Rex {latest} is available, but it is not signed, so T-Rex will not install it."
                 : $"T-Rex {latest} is available.";
-            return new UpdateInfo(newer && package is not null && sums is not null, current, latest.Length > 0 ? latest : current, notes, package, sums, signature, message);
+            return new UpdateInfo(newer && package is not null && sums is not null && signature is not null, current, latest.Length > 0 ? latest : current, notes, package, sums, signature, message);
         }
     }
 
@@ -94,18 +99,14 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
     public async Task<DownloadedUpdate> DownloadAsync(UpdateInfo info, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         if (!ReleaseUpdatesEnabled) throw new InvalidOperationException("Automatic updates are disabled for this T-Rex review.");
-        if (!info.Available || info.Package is null || info.Checksums is null) throw new InvalidOperationException("No verified update is available.");
+        if (!info.Available || info.Package is null || info.Checksums is null || info.Signature is null) throw new InvalidOperationException("No signed update is available.");
         var folder = Path.Combine(platform.Paths.Updates, info.LatestVersion);
         Directory.CreateDirectory(folder);
         var sumsText = await _http.GetStringAsync(info.Checksums.Url, cancellationToken).ConfigureAwait(false);
-        var signatureVerified = false;
-        if (ReleasePublicKeyPem.Length > 0)
-        {
-            if (info.Signature is null) throw new InvalidDataException("This release is not signed, but this T-Rex build requires signed releases.");
-            var signature = await _http.GetByteArrayAsync(info.Signature.Url, cancellationToken).ConfigureAwait(false);
-            if (!VerifySignature(Encoding.UTF8.GetBytes(sumsText), signature, ReleasePublicKeyPem)) throw new InvalidDataException("The release signature is not valid. The update was not installed.");
-            signatureVerified = true;
-        }
+        // The checksums come from the same release as the package, so they prove nothing until the signature over them is valid.
+        var signature = await _http.GetByteArrayAsync(info.Signature.Url, cancellationToken).ConfigureAwait(false);
+        if (!VerifySignature(Encoding.UTF8.GetBytes(sumsText), signature, ReleasePublicKeyPem)) throw new InvalidDataException("The release signature is not valid. The update was not installed.");
+        const bool signatureVerified = true;
         var expected = ExpectedHash(sumsText, info.Package.Name) ?? throw new InvalidDataException($"{info.Package.Name} is not listed in SHA256SUMS.txt.");
         var target = Path.Combine(folder, info.Package.Name);
         var partial = target + ".part";

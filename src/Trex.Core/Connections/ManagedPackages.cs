@@ -9,7 +9,11 @@ namespace Trex.Core.Connections;
 public sealed record ManagedLaunch(string Command, IReadOnlyList<string> Arguments);
 
 /// <summary>An MCP package installed by T-Rex: the pinned version and how to start it.</summary>
-public sealed record ManagedInstall(string SkillId, string Kind, string Package, string Version, string Command, IReadOnlyList<string> Arguments, DateTimeOffset InstalledAt);
+public sealed record ManagedInstall(string SkillId, string Kind, string Package, string Version, string Command, IReadOnlyList<string> Arguments, DateTimeOffset InstalledAt)
+{
+    /// <summary>SHA-256 of <see cref="Command"/> recorded when T-Rex installed it. Empty for records written by older versions.</summary>
+    public string CommandSha256 { get; init; } = "";
+}
 
 /// <summary>The pinned package behind an npx or uvx command line from the reviewed catalog.</summary>
 public sealed record PackageRef(string Kind, string Name, string Version, string Executable, IReadOnlyList<string> RestArguments)
@@ -128,7 +132,8 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             cancellationToken.ThrowIfCancellationRequested();
             var location = RecordPath(skillId);
             if (File.Exists(location)) Memory.MemorySelectedFiles.DemandRegular(location);
-            var repaired = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, existing.Command, existing.Arguments, DateTimeOffset.UtcNow);
+            var repaired = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, existing.Command, existing.Arguments, DateTimeOffset.UtcNow)
+                { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(existing.Command) };
             Json.WriteFile(location, repaired);
             progress?.Report("Restored the install record for " + package.Spec);
             return repaired;
@@ -157,7 +162,8 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
                 ? await InstallNpmAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false)
                 : await InstallPythonAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            var record = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, launch.Command, launch.Arguments, DateTimeOffset.UtcNow);
+            var record = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, launch.Command, launch.Arguments, DateTimeOffset.UtcNow)
+                { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(launch.Command) };
             Json.WriteFile(RecordPath(skillId), record);
             foreach (var old in Directory.GetDirectories(folder).Where(path => !path.Equals(target, StringComparison.OrdinalIgnoreCase)))
                 try { Directory.Delete(old, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -224,6 +230,12 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
     {
         public void Report(string value) { progress?.Report(value); operation?.ReportProgress(value); }
     }
+
+    /// <summary>The installed core programs (Skill Security Scanner, Graphify) with the executable hash recorded at install.</summary>
+    public IReadOnlyList<CoreProgram> CorePrograms() =>
+        Trex.Core.Connections.CorePrograms.Ids.Select(Installed).OfType<ManagedInstall>()
+            .Where(install => install.CommandSha256.Length == 64)
+            .Select(install => new CoreProgram(install.SkillId, install.Command, install.CommandSha256)).ToArray();
 
     public bool Remove(string skillId)
     {

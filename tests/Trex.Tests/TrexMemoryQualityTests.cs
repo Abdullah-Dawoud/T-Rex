@@ -34,7 +34,7 @@ public sealed class TrexMemoryQualityTests
         File.WriteAllText(path, "changed");
         Assert.DoesNotContain("oldrule eight attempts", JsonSerializer.Serialize(await tools.CallAsync("memory.get", args, default)));
         Assert.DoesNotContain("oldrule eight attempts", JsonSerializer.Serialize(await tools.CallAsync("memory.search", JsonSerializer.SerializeToElement(new { query = "oldrule" }), default)));
-        Assert.DoesNotContain("oldrule eight attempts", new MemoryContextEngine(store).Build(grant, "oldrule", box.Home).Text);
+        Assert.DoesNotContain("oldrule eight attempts", (await new MemoryContextEngine(store).BuildAsync(grant, "oldrule", box.Home)).Text);
         File.WriteAllText(path, "current");
         Assert.Contains("oldrule eight attempts", JsonSerializer.Serialize(await tools.CallAsync("memory.get", args, default)));
         Assert.Equal("oldrule eight attempts", store.Get(grant, item.Id)!.Content); // historical evidence is retained
@@ -78,7 +78,7 @@ public sealed class TrexMemoryQualityTests
     }
 
     [Fact]
-    public void Changed_source_content_is_withheld_and_duplicate_candidates_do_not_consume_context()
+    public async Task Changed_source_content_is_withheld_and_duplicate_candidates_do_not_consume_context()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "memory.db"));
@@ -88,7 +88,7 @@ public sealed class TrexMemoryQualityTests
         store.Verify(grant, stale.Id, box.Project);
         File.WriteAllText(Path.Combine(box.Project, "retry.txt"), "new: retry only twice");
         for (var i = 0; i < 4; i++) store.Record(grant, new() { Content = "Retry policy uses bounded backoff", Source = new("user", "discussion-" + i, "Decision") });
-        var context = new MemoryContextEngine(store).Build(grant, "retry policy", box.Project);
+        var context = (await new MemoryContextEngine(store).BuildAsync(grant, "retry policy", box.Project));
         Assert.DoesNotContain("allows eight attempts", context.Text);
         Assert.Single(context.Items, hit => hit.Record.Content.Contains("bounded backoff"));
         Assert.Contains(context.Evidence, evidence => evidence.Id == stale.Id && evidence.State == "source-changed");
@@ -127,7 +127,7 @@ public sealed class TrexMemoryQualityTests
 
     // Explicit opt-in report destination; fixtures never write to real application profiles.
     [Fact]
-    public void Reproducible_arabic_english_quality_benchmark()
+    public async Task Reproducible_arabic_english_quality_benchmark()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "benchmark.db"));
@@ -168,7 +168,7 @@ public sealed class TrexMemoryQualityTests
         var stale = store.Record(grant, new() { Content = "freshnesspolicy legacy-obsolete-eight-attempts", Source = new("file", "rules.txt", "Rules", MemoryHashes.FileHash(box.Project, "rules.txt")) });
         store.Verify(grant, stale.Id, box.Project); File.WriteAllText(Path.Combine(box.Project, "rules.txt"), "two");
         for (var i = 0; i < 4; i++) store.Record(grant, new() { Content = "freshnesspolicy bounded current retry advice", Source = new("user", "duplicate-" + i, "Reported") });
-        var context = new MemoryContextEngine(store).Build(grant, "freshnesspolicy", box.Project);
+        var context = (await new MemoryContextEngine(store).BuildAsync(grant, "freshnesspolicy", box.Project));
         var capture = new MemoryNativeCapture(store);
         var before = store.Search(grant, "dedupbenchmark", 100).Count;
         for (var i = 0; i < 10; i++) capture.RecordCompletion(grant, new() { SessionId = "repeat-task", Decisions = ["Decision: dedupbenchmark bounded retries"] });
@@ -184,7 +184,7 @@ public sealed class TrexMemoryQualityTests
             context_characters = context.Text.Length, context_estimated_tokens = context.EstimatedTokens,
             retrieve_p50_ms = Percentile(latency, .5), retrieve_p95_ms = Percentile(latency, .95), write_p50_ms = Percentile(writes.Skip(1).ToList(), .5),
             database_bytes = new FileInfo(store.DatabasePath).Length,
-            repeated_discovery = RediscoveryFixture(),
+            repeated_discovery = await RediscoveryFixtureAsync(),
             correctness_note = "Fixture retrieval only. Not measured human/agent productivity; current source must still be read before edits."
         };
         var destination = Environment.GetEnvironmentVariable("TREX_MEMORY_BENCH_REPORT");
@@ -194,7 +194,7 @@ public sealed class TrexMemoryQualityTests
 
     private static double Percentile(List<double> values, double percentile) => values.Order().ElementAt(Math.Clamp((int)Math.Ceiling(values.Count * percentile) - 1, 0, values.Count - 1));
 
-    private static object RediscoveryFixture()
+    private static async Task<object> RediscoveryFixtureAsync()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "rediscovery.db"));
@@ -215,7 +215,7 @@ public sealed class TrexMemoryQualityTests
                 var expected = round == 1 && query == "PaymentRetry" ? "PaymentRetry=3" : initial;
                 var all = Directory.GetFiles(box.Project, "*.txt").Select(path => { baselineReads++; return File.ReadAllText(path); }).ToArray();
                 if (all.Contains(expected)) baselineCorrect++;
-                var context = new MemoryContextEngine(store).Build(grant, query, box.Project);
+                var context = (await new MemoryContextEngine(store).BuildAsync(grant, query, box.Project));
                 hashReads += context.SourceVerificationReads;
                 if (round == 1 && query == "PaymentRetry" && !context.Text.Contains("PaymentRetry=2")) staleRejected++;
                 var source = context.Items.FirstOrDefault(hit => hit.Record.Source.Type == "file");

@@ -1,0 +1,33 @@
+namespace Trex.Core.Platform;
+
+/// <summary>Environments for child processes that must not inherit the user's secrets.</summary>
+public static class ChildEnvironments
+{
+    /// <summary>System locations only. No tokens, keys or other user variables.</summary>
+    private static readonly string[] System = ["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"];
+
+    /// <summary>Profile folders. Paths, not secrets; Node and Python tools fail to start without a home folder.</summary>
+    private static readonly string[] Profile = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
+
+    /// <summary>The allowlisted variables for a script run by a workspace tool.</summary>
+    public static IDictionary<string, string?> Minimal(IPlatformService platform) => Pick(platform.ChildEnvironment(), System);
+
+    /// <summary>
+    /// The environment of an MCP server: the allowlist, the profile folders, and only the variables the server
+    /// declares in <paramref name="secrets"/> (its configured <c>SecretEnvironment</c>).
+    /// </summary>
+    public static IDictionary<string, string?> ForMcpServer(IPlatformService platform, IReadOnlyDictionary<string, string> secrets)
+    {
+        var environment = Pick(platform.ChildEnvironment(), [.. System, .. Profile]);
+        foreach (var (name, value) in secrets) environment[name] = value;
+        return environment;
+    }
+
+    private static Dictionary<string, string?> Pick(IDictionary<string, string?> source, IEnumerable<string> keys)
+    {
+        var clean = new Dictionary<string, string?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var key in keys)
+            if (source.TryGetValue(key, out var value)) clean[key] = value;
+        return clean;
+    }
+}

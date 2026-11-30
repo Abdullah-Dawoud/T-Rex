@@ -116,7 +116,7 @@ public sealed class MemoryCodeIndex(MemoryStore store)
         return state;
     }
 
-    public IReadOnlyList<CodeSymbol> Search(MemoryGrant grant, string root, string query, int limit = 8)
+    public async Task<IReadOnlyList<CodeSymbol>> SearchAsync(MemoryGrant grant, string root, string query, int limit = 8, CancellationToken cancellationToken = default)
     {
         Authorize(grant, root, false);
         if (query.Length > 500) throw new ArgumentException("Code query exceeds 500 characters.");
@@ -125,7 +125,7 @@ public sealed class MemoryCodeIndex(MemoryStore store)
         if (Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")))
         {
             // Cached source may have become private since indexing; Git owns all current exclude semantics.
-            var current = DiscoverAsync(root, [], CancellationToken.None).GetAwaiter().GetResult();
+            var current = await DiscoverAsync(root, [], cancellationToken).ConfigureAwait(false);
             if (current.Incomplete) return [];
             eligible = current.Files.ToHashSet(StringComparer.Ordinal);
         }

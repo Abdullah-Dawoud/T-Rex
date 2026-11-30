@@ -72,7 +72,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
                 await pipe.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
                 var connected = pipe;
                 pipe = null;
-                _ = Task.Run(() => ServeAsync(connected));
+                Runtime.Background.FireAndLog(() => ServeAsync(connected), "control_bridge_serve");
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { if (_stop.IsCancellationRequested) break; }
             finally { if (pipe is not null) await pipe.DisposeAsync().ConfigureAwait(false); }

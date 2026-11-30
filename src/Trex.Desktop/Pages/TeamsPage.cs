@@ -87,16 +87,18 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         _refreshTimer.Restart();
         if (_open is not null) { _open = DepartmentCustomization.All(Workspace.Settings).FirstOrDefault(team => team.Id == _open.Id); if (_open is not null) { _body.Content = BuildSetup(Configured(_open)); return; } }
         var active = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
+        var choice = TeamChoice.For(Workspace.Settings, Workspace.Project);
+        var unavailable = choice.Mode == TeamMode.Specific && active is null;
         var categories = new WrapPanel { Orientation = Orientation.Horizontal }.FillCards();
         foreach (var team in DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project)) categories.Children.Add(TeamCard(team));
         _body.Content = Kit.Column(16,
             Kit.PageHeader("Teams", "Choose one workflow or combine Teams. T-Rex assigns enabled agents to the work.",
                 Kit.Button("Select or Combine Teams", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
             Kit.Card(Kit.Row(10, Kit.Icon(Icons.Team, 20, "AccentBrush"),
-                Kit.Column(2, Kit.Text(AutoTeams.IsActive(Workspace.Settings, Workspace.Project) ? "In use: " + AutoTeams.Name : active is null ? "No team selected: General work" : $"In use: {active.Name}", "subtitle"),
-                    Kit.Text(AutoTeams.IsActive(Workspace.Settings, Workspace.Project) ? "T-Rex reads each request and combines the Teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to fix one team instead." : active is null ? "Requests use your agents without a team brief. Pick a team below for its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
-                active is null && !AutoTeams.IsActive(Workspace.Settings, Workspace.Project) ? null : Kit.Button("Stop using", () => UseTeam(null), "subtle"))),
-            active is null && !AutoTeams.IsActive(Workspace.Settings, Workspace.Project) && Workspace.Project?.UseGeneralWork != true && (Workspace.Project?.Department.Length > 0 || Workspace.Settings.ActiveJobTeam.Length > 0) ? Kit.Card(Kit.Text("The selected department is unavailable. Choose another team below or repair its saved definition. Other settings are retained.", "small")) : null,
+                Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "No team selected: General work" : $"In use: {active.Name}", "subtitle"),
+                    Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the Teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to fix one team instead." : active is null ? "Requests use your agents without a team brief. Pick a team below for its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
+                choice.IsGeneral ? null : Kit.Button("Stop using", () => UseTeam(null), "subtle"))),
+            unavailable ? Kit.Card(Kit.Text("The selected department is unavailable. Choose another team below or repair its saved definition. Other settings are retained.", "small")) : null,
             BuildRecommendations(), categories);
     }
 

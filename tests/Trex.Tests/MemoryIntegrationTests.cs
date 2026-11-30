@@ -21,18 +21,18 @@ public sealed class MemoryIntegrationTests
         Assert.Contains("payment evidence", observed);
     }
     [Fact]
-    public void Graph_links_real_agents_tasks_files_sources_and_scoped_memories()
+    public async Task Graph_links_real_agents_tasks_files_sources_and_scoped_memories()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "memory.db"));
         var grant = MemoryGrant.User(store.Project(box.Project).Id);
         var memory = store.Record(grant, new() { Content = "payment architecture", Source = new("file", "PaymentService.cs", "PaymentService") });
         store.RecordActivity(grant, new() { Agent = "Claude", Task = "payment fix", FilesChanged = ["PaymentService.cs"], MemoryIds = [memory.Id], SessionId = "session-1" });
-        var graph = new MemoryGraphBuilder(store).Build(grant, "payment");
+        var graph = (await new MemoryGraphBuilder(store).BuildAsync(grant, "payment"));
         Assert.Contains(graph.Nodes, n => n.Kind == "agent" && n.Label == "Claude");
         Assert.Contains(graph.Nodes, n => n.Kind == "file" && n.Reference == "PaymentService.cs");
         Assert.Contains(graph.Edges, e => e.Relation == "used_memory" && e.To == "memory:" + memory.Id);
-        Assert.DoesNotContain(new MemoryGraphBuilder(store).Build(new MemoryGrant(grant.ProjectId, ReadProject: true), "payment").Nodes, n => n.Kind == "agent");
+        Assert.DoesNotContain((await new MemoryGraphBuilder(store).BuildAsync(new MemoryGrant(grant.ProjectId, ReadProject: true), "payment")).Nodes, n => n.Kind == "agent");
         Assert.True(graph.Nodes.Count <= 100);
     }
 
@@ -71,7 +71,7 @@ public sealed class MemoryIntegrationTests
     }
 
     [Fact]
-    public void Ledger_context_handoff_conflicts_and_budget_are_real_and_bounded()
+    public async Task Ledger_context_handoff_conflicts_and_budget_are_real_and_bounded()
     {
         using var box = new Sandbox();
         var store = new MemoryStore(Path.Combine(box.Home, "memory.db"));
@@ -81,10 +81,10 @@ public sealed class MemoryIntegrationTests
             store.Record(grant, new() { Content = text, Kind = MemoryKind.Decision, Source = new("user", "statement", "Decision") });
         Assert.Single(store.Conflicts(grant, "Redis"));
         var engine = new MemoryContextEngine(store);
-        var handoff = engine.Handoff(grant, "payment correction", box.Project);
+        var handoff = (await engine.HandoffAsync(grant, "payment correction", box.Project));
         Assert.Contains("Claude", handoff);
         Assert.Contains("Browser verification", handoff);
-        Assert.True(engine.Build(grant, "payment", box.Project, 700).Text.Length <= 700);
+        Assert.True((await engine.BuildAsync(grant, "payment", box.Project, 700)).Text.Length <= 700);
     }
 
     [Fact]

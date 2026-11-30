@@ -165,8 +165,9 @@ public static class DepartmentCustomization
     public static IReadOnlyList<JobTeam> All(TrexSettings settings) => JobTeamCatalog.All.Concat(settings.CustomJobTeams.Where(team => !string.IsNullOrWhiteSpace(team.Id) && JobTeamCatalog.Get(team.Id) is null)).Select(team => Apply(team, settings.DepartmentOverrides.GetValueOrDefault(team.Id))).ToArray();
     public static JobTeam? Resolve(TrexSettings settings, ProjectProfile? project = null)
     {
-        if (project?.UseGeneralWork == true) return null;
-        var id = string.IsNullOrWhiteSpace(project?.Department) ? settings.ActiveJobTeam : project.Department;
+        var choice = TeamChoice.For(settings, project);
+        if (choice.Mode != TeamMode.Specific) return null;
+        var id = choice.TeamId;
         var team = Catalog(settings, project).FirstOrDefault(item => item.Id == id);
         if (team is null) return null;
         team = Apply(team, project?.Department == id ? project.DepartmentOverride : null);

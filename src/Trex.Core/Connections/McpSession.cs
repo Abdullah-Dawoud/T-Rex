@@ -38,8 +38,9 @@ public sealed class McpSession : IAsyncDisposable
             };
             if (target.RawArguments is { } raw) info.Arguments = raw;
             else foreach (var argument in target.Arguments) info.ArgumentList.Add(argument);
-            foreach (var (name, value) in platform.ChildEnvironment()) info.Environment[name] = value;
-            foreach (var (name, value) in spec.SecretEnvironment) info.Environment[name] = value;
+            // Only the allowlist and the variables this server declares; the user's other secrets stay out.
+            info.Environment.Clear();
+            foreach (var (name, value) in Platform.ChildEnvironments.ForMcpServer(platform, spec.SecretEnvironment)) info.Environment[name] = value;
             process = Process.Start(info) ?? throw new IOException("The MCP server did not start.");
             process.ErrorDataReceived += (_, _) => { }; // drain stderr without logging possible secrets
             process.BeginErrorReadLine();

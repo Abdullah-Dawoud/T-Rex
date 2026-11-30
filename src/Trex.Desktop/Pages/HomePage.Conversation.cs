@@ -213,6 +213,79 @@ public sealed partial class HomePage
 
     private Control ConversationMarkdown(string text, Session session)
     {
+        // Agent action blocks become native buttons; the text keeps only the prose.
+        var (prose, actions) = Trex.Core.Orchestration.AgentActions.Extract(text);
+        var body = ConversationText(prose, session);
+        return actions.Count == 0 ? body : Kit.Column(10, body, AgentActionCard(actions));
+    }
+
+    /// <summary>
+    /// Buttons an agent offered in its reply. Every click is checked again here: a web page opens only after the user confirms
+    /// the host, and an install goes through the same consent and review flow as the Tools page. No action runs a command.
+    /// </summary>
+    private Control AgentActionCard(IReadOnlyList<Trex.Core.Orchestration.AgentAction> actions)
+    {
+        var buttons = Kit.Wrap();
+        foreach (var action in actions)
+        {
+            var captured = action;
+            var (icon, style) = action.Kind switch
+            {
+                Trex.Core.Orchestration.AgentActionKind.OpenUrl => (Icons.External, "subtle"),
+                Trex.Core.Orchestration.AgentActionKind.InstallTool => (Icons.Download, "primary"),
+                _ => (Icons.Chevron, "subtle"),
+            };
+            var button = Kit.Button(action.Label, () => _ = RunAgentActionAsync(captured), style, icon);
+            ToolTip.SetTip(button, action.Detail.Length > 0 ? action.Detail + "\n" + ActionTargetText(action) : ActionTargetText(action));
+            Avalonia.Automation.AutomationProperties.SetName(button, action.Label);
+            buttons.Children.Add(button);
+        }
+        return Kit.Card(Kit.Column(6, Kit.Text("Suggested next step", "caption", "Text3Brush"), buttons), 10);
+    }
+
+    private static string ActionTargetText(Trex.Core.Orchestration.AgentAction action) => action.Kind switch
+    {
+        Trex.Core.Orchestration.AgentActionKind.OpenUrl => "Opens " + new Uri(action.Target).Host + " in your browser",
+        Trex.Core.Orchestration.AgentActionKind.InstallTool => "Installs " + action.Target + " after you confirm",
+        _ => "Opens " + action.Target + " in T-Rex",
+    };
+
+    private async Task RunAgentActionAsync(Trex.Core.Orchestration.AgentAction action)
+    {
+        try
+        {
+            switch (action.Kind)
+            {
+                case Trex.Core.Orchestration.AgentActionKind.OpenUrl:
+                    var uri = new Uri(action.Target);
+                    var open = await Window.Dialogs.ShowAsync("Open this page?",
+                        Kit.Selectable($"An agent suggested this page.\n\n{uri.Host}\n{uri.AbsoluteUri}", "body"), ["Open in browser", "Cancel"], defaultIndex: 1, cancelIndex: 1);
+                    if (open == 0) Workspace.Core.Platform.OpenUrl(uri);
+                    break;
+                case Trex.Core.Orchestration.AgentActionKind.InstallTool:
+                    var install = await Window.Dialogs.ShowAsync("Install " + action.Target + "?",
+                        Kit.Selectable("An agent asked for this tool or skill. T-Rex installs only reviewed catalog items, with the same checks as the Tools page.", "body"),
+                        ["Continue", "Cancel"], defaultIndex: 1, cancelIndex: 1);
+                    if (install != 0) break;
+                    if (Workspace.Core.Skills.Catalog().Skills.Any(skill => skill.Id == action.Target))
+                        await Window.Page<SkillsPage>("skills").InstallByIdAsync(action.Target);
+                    else if (Trex.Core.Connections.ProductionTools.FindDefinition(action.Target) is { } tool)
+                        await Window.Page<ConnectionsPage>("connections").InstallProductionToolAsync(tool);
+                    else Window.Page<ConnectionsPage>("connections").OpenTool(action.Target);
+                    break;
+                default:
+                    Window.Navigate(action.Target);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or UriFormatException)
+        {
+            Window.Toast("Action did not run", ex.Message, ToastKind.Info);
+        }
+    }
+
+    private Control ConversationText(string text, Session session)
+    {
         var files = Deliverables(session);
         return Markdown.View(text, copy: value => _ = Window.CopyAsync(value), link: target =>
         {

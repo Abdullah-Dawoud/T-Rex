@@ -20,7 +20,7 @@ public sealed class MemoryPhase2BoundaryTests
         var deleted = false;
         var progress = new InlineProgress(_ => { if (!deleted) { deleted = true; store.DeleteProject(grant); } });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new MemoryCodeIndex(store).IndexAsync(grant, box.Project, progress: progress));
-        Assert.Empty(new MemoryCodeIndex(store).Search(grant, box.Project, ""));
+        Assert.Empty((await new MemoryCodeIndex(store).SearchAsync(grant, box.Project, "")));
     }
     private sealed class Delayed : ILocalEmbeddingProvider
     {

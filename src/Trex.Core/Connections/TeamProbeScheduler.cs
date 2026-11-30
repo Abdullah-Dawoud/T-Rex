@@ -37,7 +37,7 @@ public sealed class TeamProbeScheduler
                     results[index] = new(requests[index].Id, cancellationToken.IsCancellationRequested ? TeamProbeState.Cancelled : TeamProbeState.NotRun,
                         $"Check stopped after {watch.Elapsed.TotalSeconds:F1}s; process termination may still be pending.");
                     // An uncooperative operation retains this worker's slot; do not increase live concurrency.
-                    if (pending is { IsCompleted: false }) { _ = pending.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted); return; }
+                    if (pending is { IsCompleted: false }) { Runtime.Background.FireAndLog(() => pending, "team_probe_abandoned"); return; }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
                 { results[index] = new(requests[index].Id, TeamProbeState.Failed, Redactor.Redact(ex.Message)); }

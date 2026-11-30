@@ -167,8 +167,17 @@ public sealed partial class RequestEngine
         return AttachmentsFor(to).Count == _options.Attachments.Count;
     }
 
+    /// <summary>Agents whose main model the provider rejected in this request, and the backup model that replaced it.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _workingModels = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The member with the model that works in this request: once the backup model replaced a rejected main model, later calls use it too.</summary>
+    private TeamMember WithWorkingModel(TeamMember member) =>
+        _workingModels.TryGetValue(member.Id, out var model) && !string.Equals(model, member.Model, StringComparison.Ordinal)
+            ? member with { Model = model, Effort = null } : member;
+
     private AgentRunResult? ConfigurationFailure(TeamMember member)
     {
+        member = WithWorkingModel(member);
         if (_invalidDestinations.TryGetValue(RecoveryDestination.ForMember(member), out var failure)) return failure;
         var problem = member.ModelConfigurationProblem.Length > 0 ? member.ModelConfigurationProblem
             : ModelSelection.InvocationProblem(member.Adapter, member.Model, member.Effort);

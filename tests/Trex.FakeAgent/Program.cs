@@ -17,7 +17,10 @@ var argsList = args.ToList();
 // "mcp-server": a small MCP server over stdio (FAKE_MCP_MODE ok | crash | no-tools).
 if (argsList.FirstOrDefault() == "mcp-server")
 {
-    var mcpMode = Environment.GetEnvironmentVariable("FAKE_MCP_MODE") ?? "ok";
+    // MCP servers get no inherited user variables, so a test can also set the mode through a file in TEMP (which is passed on).
+    var modeFile = Path.Combine(Path.GetTempPath(), "trex-fake-mcp-mode.txt");
+    var mcpMode = Environment.GetEnvironmentVariable("FAKE_MCP_MODE")
+        ?? (File.Exists(modeFile) && File.ReadAllText(modeFile).Trim() is { Length: > 0 } fromFile ? fromFile : "ok");
     if (mcpMode == "crash") { Console.Error.WriteLine("error: fake MCP server crashed"); return 4; }
     var input = new StreamReader(Console.OpenStandardInput(), utf8);
     var calls = 0;

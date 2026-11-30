@@ -104,6 +104,8 @@ public sealed partial class MemoryStore
         Execute(c, "INSERT INTO activity VALUES($id,$p,$at,$body)", t, ("$id", entry.Id), ("$p", grant.ProjectId),
             ("$at", entry.StartedAt.ToUniversalTime().ToString("O")), ("$body", body));
         Execute(c, "INSERT INTO activity_fts VALUES($id,$text)", t, ("$id", entry.Id), ("$text", MemoryText.Normalize(Redactor.Redact(entry.Task + " " + entry.Result))));
+        foreach (var file in entry.FilesChanged.Select(FileKey).Where(key => key.Length > 0).Distinct(StringComparer.Ordinal).Take(200))
+            Execute(c, "INSERT OR IGNORE INTO activity_files(activity,project,path) VALUES($id,$p,$path)", t, ("$id", entry.Id), ("$p", grant.ProjectId), ("$path", file));
         Event(c, t, grant.ProjectId, "agent_activity", entry.Agent + ": " + entry.Task, entry.Id);
         t.Commit();
     }
@@ -285,6 +287,7 @@ public sealed partial class MemoryStore
         }
         if (Convert.ToInt32(Scalar(backup, "PRAGMA user_version")) >= 3)
         { tables["memory_sources"] = ["id", "project", "body"]; tables["memory_snapshots"] = ["id", "project", "body"]; }
+        if (Convert.ToInt32(Scalar(backup, "PRAGMA user_version")) >= 4) tables["activity_files"] = ["activity", "project", "path"];
         foreach (var (table, expected) in tables)
         {
             if (Scalar(backup, "SELECT type FROM sqlite_master WHERE name=$name", null, ("$name", table)) as string != "table")
@@ -343,7 +346,8 @@ public sealed partial class MemoryStore
 /// <summary>Selection is lexical and bounded. No embedding/model calls and no fabricated avoided-file metrics.</summary>
 public sealed class MemoryContextEngine(MemoryStore store)
 {
-    public MemoryContext Build(MemoryGrant grant, string request, string projectPath, int maxCharacters = 6000, IReadOnlyList<MemoryKind>? priorities = null)
+    public async Task<MemoryContext> BuildAsync(MemoryGrant grant, string request, string projectPath, int maxCharacters = 6000,
+        IReadOnlyList<MemoryKind>? priorities = null, CancellationToken cancellationToken = default)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var budget = Math.Clamp(maxCharacters, 500, 12000);
@@ -356,7 +360,7 @@ public sealed class MemoryContextEngine(MemoryStore store)
             : Regex.IsMatch(request, @"where|implemented|symbol|فين|مكان", RegexOptions.IgnoreCase) ? "code"
             : Regex.IsMatch(request, @"prefer|usually|تفضيل", RegexOptions.IgnoreCase) ? "preference" : "general";
         // Retrieve candidates before compacting: repeated reports must not crowd useful evidence out of context.
-        var retrieval = store.SearchAdvancedAsync(grant, request, limit: 100).GetAwaiter().GetResult();
+        var retrieval = await store.SearchAdvancedAsync(grant, request, limit: 100, token: cancellationToken).ConfigureAwait(false);
         var memoryBudget = Math.Max(0, budget - builder.Length);
         if (budget >= 3000) memoryBudget = Math.Min(memoryBudget, intent == "decision" ? 3400 : 2800);
         var memoryStart = builder.Length;
@@ -399,15 +403,18 @@ public sealed class MemoryContextEngine(MemoryStore store)
         if (grant.ReadProject && budget >= 2000)
         {
             // A file edited in two or more sessions arrives as one chronological story, not as scattered reports.
-            var history = store.FileTimelineContext(grant, request);
+            var history = store.FileTimelineContext(grant, request, projectPath);
             if (history.Length > 0 && builder.Length + history.Length <= budget)
             { builder.Append(history); evidence.Add(new("File history", "file-timeline", "activity ledger", "File changed across sessions; sorted by time.", history.Length, "reported")); }
         }
         if (grant.ReadCode && grant.ReadProject && budget >= 3000)
         {
             var codeStart = builder.Length;
-            foreach (var symbol in Regex.Matches(request, @"[\p{L}\p{N}_.]{3,}").Select(m => m.Value).Take(8)
-                .SelectMany(term => new MemoryCodeIndex(store).Search(grant, projectPath, term)).DistinctBy(s => s.Name).Take(8))
+            var index = new MemoryCodeIndex(store);
+            var symbols = new List<CodeSymbol>();
+            foreach (var term in Regex.Matches(request, @"[\p{L}\p{N}_.]{3,}").Select(m => m.Value).Take(8))
+                symbols.AddRange(await index.SearchAsync(grant, projectPath, term, cancellationToken: cancellationToken).ConfigureAwait(false));
+            foreach (var symbol in symbols.DistinctBy(s => s.Name).Take(8))
             {
                 var line = "CURRENT CODE LOCATION (read source before edits): " + JsonSerializer.Serialize(symbol, Json.Compact) + "\n";
                 if (builder.Length + line.Length > budget || builder.Length - codeStart + line.Length > 1100) continue;
@@ -428,9 +435,9 @@ public sealed class MemoryContextEngine(MemoryStore store)
         { Intent = intent, Evidence = evidence, EffectiveMode = retrieval.EffectiveMode, FallbackReason = retrieval.FallbackReason, SourceVerificationReads = sourceGuard.SourceReads };
     }
 
-    public string Handoff(MemoryGrant grant, string goal, string projectPath, WorkingMemory? working = null)
+    public async Task<string> HandoffAsync(MemoryGrant grant, string goal, string projectPath, WorkingMemory? working = null, CancellationToken cancellationToken = default)
     {
-        var context = Build(grant, goal, projectPath, 4500);
+        var context = await BuildAsync(grant, goal, projectPath, 4500, cancellationToken: cancellationToken).ConfigureAwait(false);
         var state = working is null ? "" : JsonSerializer.Serialize(working, Json.Compact);
         if (state.Length > 1500) state = state[..1500] + " [truncated]";
         return "Goal: " + goal[..Math.Min(goal.Length, 500)] + "\nWorking state: " + state

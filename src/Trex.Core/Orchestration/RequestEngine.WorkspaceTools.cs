@@ -18,7 +18,7 @@ public sealed partial class RequestEngine
 
     internal static bool ExplicitWorkspaceMcp(string request) => request.Contains("T-Rex workspace MCP", StringComparison.OrdinalIgnoreCase);
 
-    private string BlenderWorkspaceProblem()
+    private async Task<string> BlenderWorkspaceProblemAsync(CancellationToken cancellationToken)
     {
         if (!_options.Permissions.ReadFiles) return "T-Rex file reads are disabled.";
         if (!_options.Permissions.McpTools) return "T-Rex MCP tools are disabled.";
@@ -27,8 +27,9 @@ public sealed partial class RequestEngine
         var binding = WorkspaceMcpTransport.CheckAntigravityBinding(_options.Project);
         if (binding == AntigravityWorkspaceBinding.StaleRelay)
         {
-            try { WorkspaceMcpTransport.ConfigureAntigravityAsync(_options.Project, default, true).GetAwaiter().GetResult(); }
-            catch { }
+            // A failed repair is not fatal here: the next Antigravity start reports the binding problem itself.
+            try { await WorkspaceMcpTransport.ConfigureAntigravityAsync(_options.Project, cancellationToken, true).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log?.Error("antigravity_binding_repair_failed", ex); }
         }
         return "";
     }

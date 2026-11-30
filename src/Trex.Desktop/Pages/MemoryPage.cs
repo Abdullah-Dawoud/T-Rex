@@ -234,9 +234,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 var activity = section is "Overview" or "Search" or "Projects" ? Store.Activities(grant, query, 12) : [];
                 var sources = section is "Sources" or "Search" ? new MemoryIngestion(Store).Search(grant, query, 30) : [];
                 var events = section == "Timeline" ? Store.Timeline(grant, 100, since, until, eventKind, query) : [];
-                var graph = section == "Knowledge Graph" ? new MemoryGraphBuilder(Store).Build(scoped, query) : new MemoryGraph([], []);
+                var graph = section == "Knowledge Graph" ? await new MemoryGraphBuilder(Store).BuildAsync(scoped, query) : new MemoryGraph([], []);
                 var conflicts = section is "Decisions" or "Attention" or "Projects" ? Store.Conflicts(scoped, query) : [];
-                var code = section == "Code" ? new MemoryCodeIndex(Store).Search(grant, projectRoot, query, 24) : [];
+                var code = section == "Code" ? await new MemoryCodeIndex(Store).SearchAsync(grant, projectRoot, query, 24) : [];
                 var candidates = section is "Candidates" or "Attention" ? new MemoryIntelligence(Store).Candidates(grant) : [];
                 var registrations = section == "Sources" ? new MemorySourceRegistry(Store).List(grant) : [];
                 var graphHits = scoped.ReadProject && section is ("Search" or "Code" or "Projects")
@@ -271,7 +271,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                         var session = Workspace.Session;
                         var taskGrant = Grant;
                         var goal = session is not null && Trex.Core.Sessions.SessionStore.SamePath(session.Project, project.Path) ? session.Request : query;
-                        var handoff = await Task.Run(() => new MemoryContextEngine(Store).Handoff(taskGrant, goal, project.Path));
+                        var handoff = await Task.Run(() => new MemoryContextEngine(Store).HandoffAsync(taskGrant, goal, project.Path));
                         await Window.CopyAsync(handoff);
                     })),
                     Kit.Button("Rebuild indexes", () => _ = Guard(async () => { await Task.Run(Store.RebuildIndexes); Refresh(); })),

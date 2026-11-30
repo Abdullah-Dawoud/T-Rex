@@ -72,8 +72,9 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
         };
         if (target.RawArguments is { } raw) info.Arguments = raw;
         else foreach (var argument in target.Arguments) info.ArgumentList.Add(argument);
-        foreach (var (name, value) in platform.ChildEnvironment()) info.Environment[name] = value;
-        foreach (var (name, value) in spec.SecretEnvironment) info.Environment[name] = value;
+        // Only the allowlist and the variables this server declares; the user's other secrets stay out.
+        info.Environment.Clear();
+        foreach (var (name, value) in Platform.ChildEnvironments.ForMcpServer(platform, spec.SecretEnvironment)) info.Environment[name] = value;
         Process process;
         try { process = Process.Start(info) ?? throw new InvalidOperationException("The server did not start."); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)

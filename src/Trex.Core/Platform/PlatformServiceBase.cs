@@ -189,12 +189,22 @@ public abstract class PlatformServiceBase : IPlatformService
             foreach (var argument in arguments) psi.ArgumentList.Add(argument);
             using var process = Process.Start(psi);
             if (process is null) return null;
-            var output = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
+            // Event-based reads: no thread waits on a Task, and WaitForExit() below drains both streams.
+            var output = new System.Text.StringBuilder();
+            process.OutputDataReceived += (_, e) => { if (e.Data is { } line) lock (output) output.Append(line).Append('\n'); };
+            process.ErrorDataReceived += (_, _) => { };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
             if (stdin is not null) process.StandardInput.Write(stdin);
             process.StandardInput.Close();
-            if (!process.WaitForExit(timeoutMs)) { try { process.Kill(true); } catch { } return null; }
-            return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
+            if (!process.WaitForExit(timeoutMs))
+            {
+                try { process.Kill(true); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { Trex.Core.Runtime.Background.Log?.Error("helper_kill_failed", ex); }
+                return null;
+            }
+            process.WaitForExit();
+            lock (output) return process.ExitCode == 0 ? output.ToString() : null;
         }
         catch (Exception) { return null; }
     }

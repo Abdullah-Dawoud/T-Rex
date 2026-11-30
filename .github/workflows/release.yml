@@ -231,8 +231,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           STABLE: ${{ vars.AGEX_STABLE_RELEASE }}
         run: |
-          if [ "$STABLE" = "true" ] && [ -z "$AGEX_RELEASE_SIGNING_KEY" ]; then
-            echo "A stable release requires a checksum-signing key." >&2
+          if [ -z "$AGEX_RELEASE_SIGNING_KEY" ]; then
+            echo "Every release requires the checksum-signing key (secret AGEX_RELEASE_SIGNING_KEY). T-Rex installs only signed releases." >&2
             exit 1
           fi
           cp install/trex-install.ps1 install/trex-install.sh src/Trex.Core/Skills/skills-catalog.json dist/
@@ -241,7 +241,7 @@ jobs:
           cd dist
           sha256sum * | sort -k 2 > SHA256SUMS.txt
           cd ..
-          if [ -n "$AGEX_RELEASE_SIGNING_KEY" ]; then dotnet run tools/sign-release.cs -- sign dist/SHA256SUMS.txt; else echo "Release checksums are not signed (no AGEX_RELEASE_SIGNING_KEY)."; fi
+          dotnet run tools/sign-release.cs -- sign dist/SHA256SUMS.txt
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

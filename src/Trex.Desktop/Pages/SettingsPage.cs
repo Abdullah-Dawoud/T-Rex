@@ -267,7 +267,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             {
                 progress.IsVisible = true;
                 var downloaded = await Workspace.Core.Updates.DownloadAsync(_update, new Progress<double>(value => progress.Value = value), CancellationToken.None);
-                var how = downloaded.SignatureVerified ? "Its signature and checksum were verified." : "Its checksum was verified (this release is not signed).";
+                const string how = "Its signature and checksum were verified.";
                 if (!await Window.ConfirmAsync($"Install T-Rex {downloaded.Version}?", $"{how} T-Rex closes, updates only its own files, and starts again. Your settings and sessions are kept.", "Install now", "Later")) return;
                 if (!Workspace.Core.Updates.StartInstaller(downloaded)) { await Window.Dialogs.MessageAsync("Update not started", "The installer that came with T-Rex is missing. Download the new version from the releases page instead."); return; }
                 (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
@@ -286,7 +286,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             progress,
             Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install),
             Kit.SettingRow("Check for updates automatically", "Once a day, when T-Rex starts.", Toggle(S.CheckForUpdates, value => { S.CheckForUpdates = value; Save(); })),
-            Kit.Text(UpdateService.ReleasePublicKeyPem.Length > 0 ? "Releases must carry a valid signature from the T-Rex release key." : "This build verifies release checksums. Signature checking turns on when the project publishes a release signing key.", "caption"));
+            Kit.Text("Releases must carry a valid signature from the T-Rex release key. Unsigned releases are not installed.", "caption"));
     }
 
     private Control Backup()

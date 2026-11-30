@@ -7,7 +7,7 @@ namespace Trex.Cli;
 
 internal static class TrexRuntimeReviewSeed
 {
-    public static void Seed(TrexCore core, string[] projects)
+    public static async Task SeedAsync(TrexCore core, string[] projects)
     {
         foreach (var project in projects)
         {
@@ -27,7 +27,7 @@ internal static class TrexRuntimeReviewSeed
             Add(RuntimeEventKind.PlanCreated, "Plan · source, implementation, verification, review", "Independent reads may run in parallel. Conflicting writes serialize. Sensitive work requires approval. Quality gates below are synthetic examples.");
             Add(RuntimeEventKind.AgentStarted, "Main implementation agent · simulated", AgentNativeCapabilities.For(core.Registry.Get("codex")!).Summary, parent: "");
             var grant = MemoryGrant.User(core.Memory.Project(project).Id) with { ReadGlobal = false };
-            var context = new MemoryContextEngine(core.Memory).Build(grant, "source decision review", project);
+            var context = await new MemoryContextEngine(core.Memory).BuildAsync(grant, "source decision review", project);
             session.MemoryUses.Add(new("Synthetic main agent", "Synthetic local review", "demo", context));
             Add(RuntimeEventKind.MemoryRead, "T-Rex Memory · prepared local context", "Synthetic retrieval preview. Context was not submitted to any provider.\n" + context.Text);
             Add(RuntimeEventKind.SkillUsed, "Using software workflow · simulated", "Selected workflow does not prove an external tool ran.");
