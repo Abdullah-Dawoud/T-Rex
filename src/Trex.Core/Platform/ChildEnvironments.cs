@@ -4,7 +4,9 @@ namespace Trex.Core.Platform;
 public static class ChildEnvironments
 {
     /// <summary>System locations only. No tokens, keys or other user variables.</summary>
-    private static readonly string[] System = ["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"];
+    /// <remarks>The .NET install location is included: a .NET program cannot start without it when .NET is not in its default folder.</remarks>
+    private static readonly string[] System = ["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+        "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64"];
 
     /// <summary>Profile folders. Paths, not secrets; Node and Python tools fail to start without a home folder.</summary>
     private static readonly string[] Profile = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
