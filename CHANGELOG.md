@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.9
 
 - Work share is removed: the slider, the per-agent share fields, the Custom routing preset and the share setting. Consumption and confidence decide routing. An old Custom preset is read as Automatic.
 - Approvals: every action has one category (internal and reversible, external, irreversible, financial). Only the last three prompt; reversible work inside the project, such as reading or a file change T-Rex can undo, runs without a question (an explicit ask-every-time rule still applies). One approval object carries the category, a one-line summary and the exact action.
