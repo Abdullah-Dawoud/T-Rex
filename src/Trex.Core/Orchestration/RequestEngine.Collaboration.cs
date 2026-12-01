@@ -169,11 +169,10 @@ public sealed partial class RequestEngine
     internal static int EstimatePromptTokens(TeamMember member, string prompt)
     {
         var extraBytes = System.Text.Encoding.UTF8.GetByteCount(prompt) - prompt.Length;
-        var charsPerToken = member.Id == "ollama" ? 2.2 : 3.0;
-        return (int)Math.Ceiling(prompt.Length / charsPerToken + extraBytes);
+        return (int)Math.Ceiling(prompt.Length / member.Adapter.CharsPerToken + extraBytes);
     }
 
-    private static int ProviderOverhead(TeamMember member) => member.Id == "ollama" ? 256 : 128;
+    private static int ProviderOverhead(TeamMember member) => member.Adapter.PromptOverheadTokens;
 
     private static long AvailableInputTokens(TeamMember member)
     {

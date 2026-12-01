@@ -284,6 +284,12 @@ public interface IAgentAdapter
     SubagentSupport Subagents => SubagentSupport.NotControllable;
     /// <summary>Read-only execution is enforced by the adapter's process/API boundary, not a prompt alone.</summary>
     bool CanEnforceReadOnly => false;
+    /// <summary>Characters per token this agent's models average, for prompt budgeting. Declared data: the engine never branches on the agent id.</summary>
+    double CharsPerToken => 3.0;
+    /// <summary>Tokens the provider adds around every prompt, for prompt budgeting.</summary>
+    int PromptOverheadTokens => 128;
+    /// <summary>True when the agent's process can stop before any tool work for a transient reason. T-Rex then checks its health and retries once.</summary>
+    bool RetriesOnceAfterEarlyStop => false;
     /// <summary>Operating systems where the agent itself exists.</summary>
     IReadOnlySet<OsKind> SupportedPlatforms { get; }
     /// <summary>How many runs of this agent may execute at the same time.</summary>

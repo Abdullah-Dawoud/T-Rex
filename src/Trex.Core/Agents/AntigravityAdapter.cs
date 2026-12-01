@@ -21,6 +21,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         await AntigravityQuota.ReadAsync(AntigravityQuota.DaemonFolder, cancellationToken).ConfigureAwait(false)
         ?? AccountUsage.NotReported("Antigravity reports quota only through its local language server, which runs while the Antigravity app or an interactive agy session is open. Open Antigravity, then refresh usage. The agy command has no usage command, and T-Rex does not estimate quota.");
 
+    public override bool RetriesOnceAfterEarlyStop => true;
     public override string Id => "antigravity";
     public override string Name => "Antigravity";
     public override string Provider => "Google";

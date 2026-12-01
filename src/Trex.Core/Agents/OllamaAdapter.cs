@@ -33,6 +33,8 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
     public IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability> { Capability.Planning, Capability.CodeReview, Capability.Documents, Capability.Images };
     public bool CanWriteFiles => false;
     public bool CanEnforceReadOnly => true;
+    public double CharsPerToken => 2.2;
+    public int PromptOverheadTokens => 256;
     public IReadOnlySet<OsKind> SupportedPlatforms { get; } = new HashSet<OsKind> { OsKind.Windows, OsKind.MacOS, OsKind.Linux };
     public int MaxConcurrentRuns => 1;
     public ModelSettingsSupport ModelSettings { get; } = new()

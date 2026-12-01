@@ -2235,13 +2235,13 @@ public sealed partial class RequestEngine
             }
             if (_options.AutomaticRecovery && !result.Success && !invalidConfiguration && result.Failure?.Code != "http_503"
                 && result.Failure?.State != AgentAvailabilityState.PermissionBlocked
-                && purpose is not ("single bounded media production" or "video evidence review") && !HasAutomaticRecovery(member) && member.Id == "antigravity" && result.FallbackEligible
+                && purpose is not ("single bounded media production" or "video evidence review") && !HasAutomaticRecovery(member) && member.Adapter.RetriesOnceAfterEarlyStop && result.FallbackEligible
                 // Write dispatches are never replayed on the same agent; they move to a replacement instead.
                 && !(allowWrites && !direct)
                 && result.Outcome is RunOutcome.Failed or RunOutcome.NoResult or RunOutcome.StartFailed
                 && antigravityRetried.Add(member.Id) && !cancellationToken.IsCancellationRequested)
             {
-                AddTimeline(TimelineKind.Warning, "Antigravity stopped before tool work. Checking its process and retrying once.", taskId);
+                AddTimeline(TimelineKind.Warning, $"{member.Name} stopped before tool work. Checking its process and retrying once.", taskId);
                 var recovered = await _registry.CheckHealthAsync(member.Id, cancellationToken).ConfigureAwait(false);
                 if (recovered.Status == AgentStatus.Supported) continue;
             }

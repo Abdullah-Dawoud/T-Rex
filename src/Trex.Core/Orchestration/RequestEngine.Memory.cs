@@ -53,7 +53,7 @@ public sealed partial class RequestEngine
             lock (Session) remaining = budget.MaximumTotalPromptCharacters - Session.ReservedPromptCharacters;
             var optional = (int)Math.Clamp(Math.Min(budget.MaximumPromptCharacters, remaining) - prompt.Length - 2, 0, 12_000);
             var tokensRemaining = AvailableInputTokens(member) - EstimatePromptTokens(member, prompt);
-            optional = (int)Math.Clamp(Math.Min(optional, tokensRemaining * (member.Id == "ollama" ? 2.2 : 3.0) - 2), 0, 12_000);
+            optional = (int)Math.Clamp(Math.Min(optional, tokensRemaining * member.Adapter.CharsPerToken - 2), 0, 12_000);
             var destination = member.Provider?.Name ?? member.Adapter.DataDestination(member.Model);
             var tools = MemoryAccessTools(store, grant, member, destination);
             if (optional < 500) return (prompt, tools);

@@ -27,6 +27,9 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     public virtual ImageTransportKind ImageTransport => Capabilities.Contains(Capability.Images) ? ImageTransportKind.WorkspaceReadTool : ImageTransportKind.None;
     public virtual bool CanWriteFiles => Capabilities.Contains(Capability.WriteFiles);
     public virtual bool CanEnforceReadOnly => false;
+    public virtual double CharsPerToken => 3.0;
+    public virtual int PromptOverheadTokens => 128;
+    public virtual bool RetriesOnceAfterEarlyStop => false;
     public virtual bool SupportsSubagentModel => false;
     public virtual SubagentSupport Subagents => SubagentSupport.NotControllable;
     public virtual IReadOnlySet<OsKind> SupportedPlatforms { get; } = new HashSet<OsKind> { OsKind.Windows, OsKind.MacOS, OsKind.Linux };
