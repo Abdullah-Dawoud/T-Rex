@@ -39,7 +39,7 @@ public class RuntimeTests
         var output = Path.Combine(sandbox.Root, "out.txt");
         var result = await Runner(sandbox).RunAsync(new ProcessRequest
         {
-            FileName = Sandbox.FakeAgentPath, Arguments = ["exec", "-o", output, "-"], WorkingDirectory = sandbox.Project,
+            FileName = Sandbox.FakeAgentPath, Environment = sandbox.Platform.ChildEnvironment(), Arguments = ["exec", "-o", output, "-"], WorkingDirectory = sandbox.Project,
             StdinText = $"ORIGINAL USER GOAL:\n{goal}\nFILES YOU OWN: (none)\n",
         });
         Assert.Equal(ProcessOutcome.Ok, result.Outcome);
@@ -56,7 +56,7 @@ public class RuntimeTests
         var watch = Stopwatch.StartNew();
         var result = await Runner(sandbox).RunAsync(new ProcessRequest
         {
-            FileName = Sandbox.FakeAgentPath, Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x",
+            FileName = Sandbox.FakeAgentPath, Environment = sandbox.Platform.ChildEnvironment(), Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x",
             Timeout = TimeSpan.FromSeconds(2), OnStarted = handle => pid = handle.Pid,
         });
         Assert.Equal(ProcessOutcome.TimedOut, result.Outcome);
@@ -72,7 +72,7 @@ public class RuntimeTests
         sandbox.Mode("codex", "slow");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1.5));
         var runner = Runner(sandbox);
-        var result = await runner.RunAsync(new ProcessRequest { FileName = Sandbox.FakeAgentPath, Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x" }, cancellation.Token);
+        var result = await runner.RunAsync(new ProcessRequest { FileName = Sandbox.FakeAgentPath, Environment = sandbox.Platform.ChildEnvironment(), Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x" }, cancellation.Token);
         Assert.Equal(ProcessOutcome.Cancelled, result.Outcome);
         Assert.Empty(runner.OwnedProcessIds);
     }
@@ -85,7 +85,7 @@ public class RuntimeTests
         var lines = 0;
         var result = await Runner(sandbox).RunAsync(new ProcessRequest
         {
-            FileName = Sandbox.FakeAgentPath, Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x",
+            FileName = Sandbox.FakeAgentPath, Environment = sandbox.Platform.ChildEnvironment(), Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x",
             MaxCaptureChars = 1_000_000, OnStdoutLine = _ => lines++, Timeout = TimeSpan.FromMinutes(2),
         });
         Assert.Equal(ProcessOutcome.Ok, result.Outcome);

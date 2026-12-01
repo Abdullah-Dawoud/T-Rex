@@ -135,7 +135,7 @@ public sealed class TrexRecoveryPolicyTests
         var a = new TeamMember(failed, null, null, false, PrivacyKind.Local);
         var b = new TeamMember(next, null, null, false, PrivacyKind.Local);
         var engine = new RequestEngine(new() { Project = box.Project, Request = "Inspect source", Intent = new(RequestKind.Question, NeededCapability.ReadProject, "Fixture"),
-            Members = [a, b], Leader = a }, new AgentRegistry(box.Platform, [failed, next]), new ChangingDestinationHost(() => next.Destination = "Changed local service"));
+            Members = [a, b], Leader = a, Routing = Trex.Core.Settings.RoutingPreset.Custom }, new AgentRegistry(box.Platform, [failed, next]), new ChangingDestinationHost(() => next.Destination = "Changed local service"));
         await engine.RunAsync(default);
         Assert.Empty(next.Calls);
     }

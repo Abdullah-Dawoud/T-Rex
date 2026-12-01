@@ -65,7 +65,7 @@ public sealed class FileTimelineAndCoreProgramTests
     [Fact]
     public void Policy_keeps_sensitive_work_and_ask_every_time_rules_out_of_full_access()
     {
-        var routine = new ApprovalRequest("t", "d", []) { Capability = "task-access:commands;" };
+        var routine = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.ReadOnly, Capability = "task-access:commands;" };
         var sensitive = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Sensitive, Capability = "x" };
         var execution = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.LocalExecution, Capability = "x" };
         var unclassified = new ApprovalRequest("t", "d", []);

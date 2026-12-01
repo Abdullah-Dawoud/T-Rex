@@ -50,6 +50,8 @@ public sealed class HermesAdapter(ProcessRunner runner, IPlatformService platfor
         UsageReport? usage = null;
         var run = await Runner.RunAsync(new ProcessRequest
         {
+            // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
+            Environment = Platform.ChildEnvironment(),
             FileName = detection.Path,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,

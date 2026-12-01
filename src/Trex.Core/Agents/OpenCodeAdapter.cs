@@ -381,6 +381,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         string? sessionId = null;
         var run = await Runner.RunAsync(new ProcessRequest
         {
+            // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
+            Environment = Platform.ChildEnvironment(),
             FileName = detection.Path,
             Arguments = BuildArguments(invocation, version >= 2),
             WorkingDirectory = invocation.WorkingDirectory,

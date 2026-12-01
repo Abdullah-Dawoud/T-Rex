@@ -66,7 +66,7 @@ public sealed partial class RequestEngine
             var leavesComputer = RecoveryDestination.ForMember(from).Privacy == Agents.PrivacyKind.Local && destination.Privacy != Agents.PrivacyKind.Local;
             // Full Access and Automatic routing are the user's standing consent to use their enabled agents: a Leader, Backup Leader,
             // worker or Backup Worker takes over without a prompt, whatever the destination. Only the handoff limit still stops it.
-            var autonomous = FullAccessGranted || _options.Routing == Trex.Core.Settings.RoutingPreset.Automatic;
+            var autonomous = FullAccessGranted || (_options.AutoFailover && _options.Routing == Trex.Core.Settings.RoutingPreset.Automatic);
             var onRoster = _options.Members.Any(member => member.Id.Equals(to.Id, StringComparison.OrdinalIgnoreCase));
             if (autonomous && onRoster && used >= _options.MaximumAutomaticHandoffs) return false;
             if (_options.AutomaticRecovery && (_options.AutoFailover || autonomous) && (autonomous || !leavesComputer) && used < _options.MaximumAutomaticHandoffs

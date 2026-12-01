@@ -60,7 +60,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         var result = await Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path, Arguments = VersionArguments, WorkingDirectory = Platform.Paths.DataRoot.EnsureDirectory(),
-            Timeout = TimeSpan.FromSeconds(30), Label = $"{Name} health check",
+            Timeout = TimeSpan.FromSeconds(30), Label = $"{Name} health check", Environment = Platform.ChildEnvironment(),
         }, cancellationToken).ConfigureAwait(false);
         if (result.Succeeded)
         {
@@ -93,7 +93,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path!, Arguments = arguments, WorkingDirectory = workingDirectory ?? Platform.Paths.DataRoot.EnsureDirectory(),
-            Timeout = TimeSpan.FromSeconds(seconds), Label = $"{Name} {label}",
+            Timeout = TimeSpan.FromSeconds(seconds), Label = $"{Name} {label}", Environment = Platform.ChildEnvironment(),
         }, cancellationToken);
 
     /// <summary>Folders holding the user's attachments, to be made readable for the agent.</summary>

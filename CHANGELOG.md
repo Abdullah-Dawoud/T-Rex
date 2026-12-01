@@ -1,6 +1,8 @@
 # Changelog
 
-## 2.6.5
+## 2.6.6
+
+Includes everything in 2.6.5, which was tagged but not published.
 
 - Agent handoffs and failovers are silent under Full Access or Automatic routing: the "Use another agent?" prompt no longer appears, and a backup agent takes over at once (up to three handoffs per request).
 - A task whose declared output file (video, audio, document) exists, is non-empty and valid is marked completed even when the agent CLI exits with an error.

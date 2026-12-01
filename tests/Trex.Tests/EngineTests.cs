@@ -170,10 +170,21 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task A_task_whose_declared_file_exists_is_done_even_when_the_agent_reports_no_result()
+    {
+        using var sandbox = new Sandbox("delivered-despite-exit");
+        sandbox.Mode("codex", "no-result");
+        sandbox.LeaderPlans(TwoTasks, Done);
+        var session = await Run(sandbox, "Create two files", leader: "antigravity", configure: core => core.Settings.AutoFailover = false);
+        Assert.All(session.Tasks, task => Assert.Equal(TaskState.Done, task.State));
+        Assert.True(File.Exists(Path.Combine(sandbox.Project, "docs", "b.txt")));
+    }
+
+    [Fact]
     public async Task One_failed_task_gives_partial()
     {
         using var sandbox = new Sandbox("partial");
-        sandbox.Mode("codex", "no-result");
+        sandbox.Mode("codex", "fail-start");
         sandbox.LeaderPlans(TwoTasks.Replace("\"Codex\"", "\"Codex\""), """{"goal_status":"BLOCKED","reason":"Codex failed.","tasks":[]}""");
         // Automatic failover off: the failed task stays failed and the request is partial.
         var session = await Run(sandbox, "Create two files", leader: "antigravity", configure: core => core.Settings.AutoFailover = false);

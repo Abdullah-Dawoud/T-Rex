@@ -113,6 +113,8 @@ public sealed class GeminiCliAdapter(ProcessRunner runner, IPlatformService plat
         invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "Gemini CLI is working (it reports results when finished)"));
         var run = await Runner.RunAsync(new ProcessRequest
         {
+            // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
+            Environment = Platform.ChildEnvironment(),
             FileName = detection.Path,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
