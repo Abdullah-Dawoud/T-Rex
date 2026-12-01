@@ -26,7 +26,7 @@ public sealed class SkillPicker(MainWindow window)
         var pins = team is null ? new HashSet<string>() : new HashSet<string>(Workspace.Settings.TeamSkills.GetValueOrDefault(team.Id) ?? []);
         var suggested = Workspace.SuggestedSkills(draft).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var overrides = new Dictionary<string, bool>(Workspace.SkillOverrides, StringComparer.OrdinalIgnoreCase);
-        bool Selected(string id) => overrides.TryGetValue(id, out var add) ? add : suggested.Contains(id);
+        bool Selected(string id) => overrides.TryGetValue(id, out var add) && add;
         var recommended = team?.Requirements.Where(item => item.Kind == RequirementKind.Skill).Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
         var search = new TextBox { PlaceholderText = "Search skills and MCP tools", MinWidth = 260 };
@@ -85,7 +85,7 @@ public sealed class SkillPicker(MainWindow window)
 
         var suggestedSkills = installed.Where(skill => suggested.Contains(skill.Id)).ToList();
         sections.Children.Add(suggestedSkills.Count > 0
-            ? Section("Suggested for this message", suggestedSkills)
+            ? Section("Suggested by your team (the planner decides per task)", suggestedSkills)
             : Kit.Text("Skills are chosen when you send your request. Add any skill below to keep it on for this conversation.", "small"));
         if (team is not null)
         {

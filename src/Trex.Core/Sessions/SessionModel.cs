@@ -111,6 +111,10 @@ public sealed class TaskItem
     public string Phase { get; set; } = "";
     /// <summary>What the task is expected to deliver, as planned before it ran.</summary>
     public string ExpectedOutput { get; set; } = "";
+    /// <summary>Capability ids the planning model chose for this task (validated). Empty when it chose none.</summary>
+    public List<string> Capabilities { get; set; } = [];
+    /// <summary>The model's reason for that choice, recorded as it gave it.</summary>
+    public string CapabilityReason { get; set; } = "";
     /// <summary>Why the task is Blocked: permission, dependency, tool or provider. Empty when not blocked.</summary>
     public string BlockKind { get; set; } = "";
     /// <summary>Prerequisite task ids that stopped this task from running.</summary>

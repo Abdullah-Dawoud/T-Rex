@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Selection: the planning model chooses skills and tools per task from the registered, enabled and permitted candidates. T-Rex only validates the choice, returns a structured error for an invalid one (two retries), and never substitutes a capability. The keyword trees (CapabilityTree, SkillRelevance) and the forced FFmpeg install check are removed. Team and department pins are suggestions.
+
 ## 2.6.8
 
 - Every child process now has hard limits: it is stopped after 60 minutes in total, or after 10 minutes without any output. A tool call of an MCP server is stopped after 15 minutes. An infinite or oversized timeout is replaced by these limits.

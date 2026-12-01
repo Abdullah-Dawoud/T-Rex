@@ -618,23 +618,6 @@ public class RuntimeUxTests
     // -------------------------------------------------------- token savings
 
     [Fact]
-    public void Auto_skills_skip_what_cannot_matter()
-    {
-        var game = RequestClassifier.Classify("open the game as a normal user and play it and if you find any bugs fix it");
-        const string context = "open the game as a normal user and play it and if you find any bugs fix it";
-        Assert.False(SkillRelevance.IsRelevant("pdf-documents", game, context));
-        Assert.False(SkillRelevance.IsRelevant("jupyter-notebook", game, context));
-        Assert.False(SkillRelevance.IsRelevant("security-threat-model", game, context));
-        Assert.False(SkillRelevance.IsRelevant("web-fetch", game, context));
-        Assert.False(SkillRelevance.IsRelevant("playwright-mcp", game, context)); // handed out by capability routing
-        Assert.True(SkillRelevance.IsRelevant("systematic-debugging", game, context));
-        Assert.False(SkillRelevance.IsRelevant("requesting-code-review", game, context)); // no review was asked for
-        Assert.True(SkillRelevance.IsRelevant("webapp-testing", game, context));
-        Assert.True(SkillRelevance.IsRelevant("pdf-documents", game, context + " report.pdf"));
-        Assert.False(SkillRelevance.IsRelevant("systematic-debugging", RequestClassifier.Classify("hi"), "hi"));
-    }
-
-    [Fact]
     public void Settings_from_2_2_keep_their_command_choice()
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse("""{"schema_version":4,"approvals":{"allow_commands":false,"ask_before_writes":true}}""")!.AsObject();

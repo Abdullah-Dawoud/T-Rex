@@ -36,12 +36,5 @@ public class PromptSizeTests(ITestOutputHelper output)
         output.WriteLine($"Leader prompt: {leader} chars; direct answer: {ask} chars; chat: {hi} chars.");
         Assert.True(ask < leader * 0.4, $"{ask} vs {leader}");
         Assert.True(hi < 800, $"{hi}");
-
-        // Skills on Auto: the eleven skills of a real game session; only those that can matter are sent.
-        string[] skills = ["caveman", "caveman-review", "differential-review", "jupyter-notebook", "pdf-documents", "requesting-code-review", "security-best-practices", "security-threat-model", "systematic-debugging", "test-driven-development", "writing-plans"];
-        const string game = "open the game as a normal user and try to play it and if u find any bugs fix it just use mouse and keybord to play";
-        var sent = skills.Count(id => SkillRelevance.IsRelevant(id, RequestClassifier.Classify(game), game));
-        output.WriteLine($"Game request skills: {skills.Length} before, {sent} after.");
-        Assert.Equal(2, sent); // debugging and tests: the task is a bug hunt. A skill with no rule (caveman, a style) is sent only when chosen or named.
     }
 }

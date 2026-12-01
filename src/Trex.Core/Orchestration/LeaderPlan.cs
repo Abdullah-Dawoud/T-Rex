@@ -21,6 +21,10 @@ public sealed class PlannedTask
     public bool OptionalReview { get; set; }
     public string Phase { get; set; } = "";
     public string ExpectedOutput { get; set; } = "";
+    /// <summary>Capability ids the planning model chose for this task, already validated. Empty when it chose none.</summary>
+    public List<string> Capabilities { get; set; } = [];
+    /// <summary>The model's stated reason for its capability choice.</summary>
+    public string CapabilityReason { get; set; } = "";
 }
 
 public sealed class LeaderPlan
@@ -33,7 +37,7 @@ public sealed class LeaderPlan
     public List<PlannedTask> Tasks { get; set; } = [];
 }
 
-public sealed class PlanException(string message) : Exception(message);
+public class PlanException(string message) : Exception(message);
 
 /// <summary>
 /// Validates the leader's JSON plan and maps it onto canonical task ids.
@@ -80,7 +84,9 @@ public static partial class LeaderPlanParser
     private static string Alias(string reference) => Separators().Replace(reference.Trim().ToLowerInvariant(), "-").Trim('-');
 
     /// <param name="resolveAgent">Maps an executor name from the plan to an allowed agent id, or null.</param>
-    public static LeaderPlan Parse(string text, IReadOnlyList<TaskItem> existing, Func<string, string?> resolveAgent)
+    /// <param name="candidates">When given, the capabilities each task chose are validated against it. A refused choice throws
+    /// <see cref="CapabilitySelectionException"/> with the structured errors so the model can choose again; nothing is substituted.</param>
+    public static LeaderPlan Parse(string text, IReadOnlyList<TaskItem> existing, Func<string, string?> resolveAgent, CapabilityCandidateSet? candidates = null)
     {
         JsonElement root;
         try
@@ -135,6 +141,9 @@ public static partial class LeaderPlanParser
             var executor = Str(raw, "executor") ?? "";
             if (objective.Length == 0) throw new PlanException("A task has no objective.");
             var agent = resolveAgent(executor) ?? throw new PlanException($"Task executor '{executor}' is not an available agent.");
+            var chosenCapabilities = Strings(raw, "capabilities").Select(value => value.Trim()).Where(value => value.Length > 0).ToList();
+            if (candidates is not null && candidates.Validate(chosenCapabilities) is { Count: > 0 } refused)
+                throw new CapabilitySelectionException(CapabilityCandidateSet.ErrorMessage(Str(raw, "title") ?? Str(raw, "id") ?? objective, refused));
             string id;
             do { id = $"task-{next++:d4}"; } while (!used.Add(id));
             var aliases = new[] { Str(raw, "id"), Str(raw, "title"), objective }.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!).Distinct().ToList();
@@ -144,6 +153,8 @@ public static partial class LeaderPlanParser
                 AffectedFiles = Strings(raw, "affected_files").Where(path => path.Length > 0).ToList(),
                 Phase = (Str(raw, "phase") ?? "").Trim(), ExpectedOutput = (Str(raw, "expected_output") ?? "").Trim(),
                 OptionalReview = raw.TryGetProperty("optional_review", out var optional) && optional.ValueKind == JsonValueKind.True,
+                Capabilities = candidates is null ? [] : candidates.Canonical(chosenCapabilities).ToList(),
+                CapabilityReason = (Str(raw, "capability_reason") ?? "").Trim(),
             });
             AddReference(id, id);
             foreach (var alias in aliases) AddReference(alias, id);

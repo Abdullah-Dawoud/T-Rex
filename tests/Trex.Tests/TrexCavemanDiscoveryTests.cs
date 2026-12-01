@@ -41,12 +41,11 @@ public sealed class TrexCavemanDiscoveryTests
         Assert.Contains("Copyright (c) Microsoft Corporation", File.ReadAllText(Path.Combine(installed.Folder, "LICENSE")));
         Assert.Contains("disable-model-invocation: true", File.ReadAllText(Path.Combine(installed.Folder, "SKILL.md")));
         var ordinary = "Fix a source bug";
-        Assert.DoesNotContain(installed.Id, SkillSelection.Suggested([installed], RequestClassifier.Classify(ordinary), ordinary, null, null));
+        Assert.DoesNotContain(installed.Id, SkillSelection.Resolve([installed], ordinary, null));
         Assert.Empty(manager.ForRequest(null).Instructions);
         var activation = "/caveman full\nExplain this project.";
-        Assert.Contains(installed.Id, SkillSelection.Suggested([installed], RequestClassifier.Classify(activation), activation, null, null));
-        var explicitIds = SkillSelection.Resolve([installed], RequestClassifier.Classify(ordinary), ordinary, null, null,
-            new Dictionary<string, bool> { [installed.Id] = true });
+        Assert.Contains(installed.Id, SkillSelection.Resolve([installed], activation, null));
+        var explicitIds = SkillSelection.Resolve([installed], ordinary, new Dictionary<string, bool> { [installed.Id] = true });
         var adapter = new CodexAdapter(new ProcessRunner(box.Platform), box.Platform);
         var supplied = manager.ForProvider(manager.ForRequest(null, explicitIds), adapter);
         Assert.Equal(installed.Id, Assert.Single(supplied.Instructions).Id);

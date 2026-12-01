@@ -433,7 +433,8 @@ public sealed class TrexCore : IAgentStatistics
         IReadOnlyList<Trex.Core.Attachments.Attachment>? attachments = null, string teamBrief = "", ChatMode mode = ChatMode.Build, bool skillsChosen = false,
         string localUrl = "", CapabilityPlan? capabilities = null, bool projectless = false, RequestIntent? intentOverride = null,
         DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
-        string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null)
+        string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
+        CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -569,6 +570,8 @@ public sealed class TrexCore : IAgentStatistics
                     department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
                 && SkillManager.PolicyAllows(skill.Manifest, Settings.Permissions, Settings.Approvals.AllowCommands);
         skills = skills.Where(skill => SkillPolicyAllows(skill.Id)).ToArray();
+        candidateSkills = candidateSkills?.Where(skill => SkillPolicyAllows(skill.Id)).ToArray() ?? [];
+        candidateServers = candidateServers?.Where(server => SkillPolicyAllows(server.SkillId)).ToArray() ?? [];
         mcpServers = mcpServers.Where(server => SkillPolicyAllows(server.SkillId)).ToArray();
         var productionAccess = !inspectionOnly && intent.Kind == RequestKind.Build;
         var productionTools = productionAccess
@@ -601,11 +604,12 @@ public sealed class TrexCore : IAgentStatistics
                 && (prior.UsesWorkspaceMcp || RequestEngine.ExplicitWorkspaceMcp(prior.Request)),
             PreviousNativeConversation = previousNativeConversation,
             SkillsChosen = skillsChosen, LocalUrl = localUrl, Recovery = Settings.Recovery,
+            CandidateCapabilities = candidates ?? CapabilityCandidateSet.Empty, CandidateSkills = candidateSkills, CandidateMcpServers = candidateServers,
             ValidateSkillsForDispatch = adapter =>
             {
-                var valid = Skills.ForProvider(new(skills, mcpServers, []), adapter);
+                var valid = Skills.ForProvider(new(skills.Concat(candidateSkills).ToArray(), mcpServers.Concat(candidateServers).ToArray(), []), adapter);
                 return valid.Instructions.Select(skill => skill.Id).Concat(valid.McpServers.Select(server => server.SkillId))
-                    .Concat(mcpServers.Where(server => !registeredSkills.ContainsKey(server.SkillId)).Select(server => server.SkillId))
+                    .Concat(mcpServers.Concat(candidateServers).Where(server => !registeredSkills.ContainsKey(server.SkillId)).Select(server => server.SkillId))
                     .Where(SkillPolicyAllows).ToHashSet();
             },
             Project = project, StorageRoot = Platform.Paths.DataRoot, Projectless = projectless, Request = request, Members = allowed, Leader = leader, Routing = preset,

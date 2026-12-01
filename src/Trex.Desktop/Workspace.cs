@@ -329,21 +329,19 @@ public sealed partial class Workspace : IEngineHost
     public Trex.Core.Projects.TextBaseline? LastBaseline { get; private set; }
     public Trex.Core.Projects.TextBaseline? Baseline => Engine?.Baseline ?? LastBaseline;
 
-    /// <summary>Skills T-Rex would suggest for this message on its own (before the user's choices).</summary>
+    /// <summary>Skills the team or department pinned. They are only shown to the planning model as suggestions; nothing is chosen from the wording of a message.</summary>
     public IReadOnlyList<string> SuggestedSkills(string draft)
     {
-        var intent = RequestClassifier.Classify(draft, Mode, Project?.Path, PendingAttachments.Count > 0);
         var team = Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, Project);
-        return SkillSelection.Suggested(Core.Skills.Installed(), intent, SkillContext(draft), Project?.Skills, Trex.Core.Teams.DepartmentCustomization.SkillPins(Settings, team));
+        var candidates = SkillSelection.Candidates(Core.Skills.Installed(), Project?.Skills, SkillOverrides).Select(skill => skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return SkillSelection.Suggestions(Trex.Core.Teams.DepartmentCustomization.SkillPins(Settings, team)).Where(candidates.Contains).ToList();
     }
 
-    /// <summary>Skills the next request would use for this message: suggestions plus the user's choices.</summary>
+    /// <summary>Skills the next request uses for every task: the user's own choices. The planner picks any others per task.</summary>
     public IReadOnlyList<Trex.Core.Skills.InstalledSkill> EffectiveSkills(string draft = "")
     {
-        var intent = RequestClassifier.Classify(draft, Mode, Project?.Path, PendingAttachments.Count > 0);
         var installed = Core.Skills.Installed();
-        var team = Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, Project);
-        var ids = SkillSelection.Resolve(installed, intent, SkillContext(draft), Project?.Skills, Trex.Core.Teams.DepartmentCustomization.SkillPins(Settings, team), SkillOverrides);
+        var ids = SkillSelection.Resolve(installed, SkillContext(draft), SkillOverrides);
         return installed.Where(skill => ids.Contains(skill.Id)).ToList();
     }
 
@@ -1190,13 +1188,10 @@ public sealed partial class Workspace : IEngineHost
             capabilities = PlanFor();
         }
         // Capability bridge: a production request works with any model, because T-Rex's local tools do the media. Missing runtimes become one-click fixes.
-        if (!inspectionOnly && intent.Kind == RequestKind.Build && (Trex.Core.Orchestration.CreativeProduction.IsProduction(request, jobTeam)
-            || auto is not null && Trex.Core.Orchestration.CapabilityTree.Traverse(intent, SkillContext(request)).Any(item => item.Provider.Id == "program:ffmpeg")))
+        if (!inspectionOnly && intent.Kind == RequestKind.Build && Trex.Core.Orchestration.CreativeProduction.IsProduction(request, jobTeam))
         {
             var platform = Core.Platform;
-            var gaps = Trex.Core.Orchestration.CreativeProduction.Gaps(request, ffmpeg: platform.FindExecutable("ffmpeg") is not null || Trex.Core.Connections.ProductionTools.FindDefinition("ffmpeg") is { } ff && Core.ProductionTools.Resolve(ff, profile, Settings.Permissions, members, Core.SafeMode, Settings.Approvals.AllowCommands).Installation.Executable is not null,
-                voiceEngine: platform.FindExecutable("espeak-ng") is not null || Trex.Core.Integrations.IntegrationProbe.Detect(platform, Trex.Core.Integrations.IntegrationCatalog.Get("piper-tts")!) is not null,
-                imageTool: platform.FindExecutable("magick") is not null,
+            var gaps = Trex.Core.Orchestration.CreativeProduction.Gaps(request,
                 blender: Trex.Core.Connections.ProductionTools.FindDefinition("blender") is { } bl && Core.ProductionTools.Resolve(bl, profile, Settings.Permissions, members, Core.SafeMode, Settings.Approvals.AllowCommands).Installation.Executable is not null);
             capabilities = capabilities with { Missing = capabilities.Missing.Concat(gaps).ToList() };
             // Team · Auto: one checklist for everything worth installing (free and open-source tools), not one dialog per tool.
@@ -1319,22 +1314,30 @@ public sealed partial class Workspace : IEngineHost
             else { profile.CloudUseAcknowledged = true; Core.SettingsStore.SaveProject(profile); }
         }
 
-        // Skills follow the task: T-Rex suggests the ones that matter (a Team's pinned skills are candidates, not a limit),
-        // and the user's additions and removals for this request win. Without a project only skills the user added are used.
+        // Skills: the user's own additions go to every task. Under Team · Auto the planning model chooses any others per task from the
+        // registered, enabled and permitted candidates; T-Rex only validates that choice. A Team's pinned skills are suggestions to the model.
         var teamPins = Trex.Core.Teams.DepartmentCustomization.SkillPins(Settings, jobTeam);
         var skillsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         // Connections are not tied to a project folder: the same rules apply with or without one.
-        // Team · Auto: the capability tree names the reviewed skills and tools this task needs; missing ones are installed
-        // without a question under Full Access, otherwise after one checklist. A failed install never stops the request.
-        if (auto is not null && !inspectionOnly && !await EquipFromTreeAsync(intent, SkillContext(request))) return false;
         var installedSkills = Core.Skills.Installed();
-        var chosenSkills = SkillSelection.Resolve(installedSkills, intent, SkillContext(request), projectless ? null : profile.Skills, teamPins, SkillOverrides);
+        var chosenSkills = SkillSelection.Resolve(installedSkills, SkillContext(request), SkillOverrides);
         var permittedSkills = installedSkills.Where(skill => SkillManager.PolicyAllows(skill.Manifest, Settings.Permissions,
             Settings.Approvals.AllowCommands, jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)).Select(skill => skill.Id).ToHashSet();
         chosenSkills = chosenSkills.Where(permittedSkills.Contains).ToArray();
         var active = Core.Skills.ForRequest(null, chosenSkills);
         var instructions = active.Instructions.ToList();
         var servers = active.McpServers.ToList();
+        // Team · Auto: everything registered, enabled and permitted is a candidate. Manual: the user decided, so there is nothing to choose.
+        var candidateSkills = auto is null || inspectionOnly ? [] : SkillSelection.Candidates(installedSkills, projectless ? null : profile.Skills, SkillOverrides)
+            .Where(skill => permittedSkills.Contains(skill.Id) && !chosenSkills.Contains(skill.Id) && !CapabilityRouting.KnownTools.ContainsKey(skill.Id)).ToList();
+        var candidateActive = candidateSkills.Count == 0 ? null : Core.Skills.ForRequest(null, candidateSkills.Select(skill => skill.Id).ToArray());
+        var candidateContexts = candidateActive?.Instructions.ToList() ?? [];
+        var candidateServers = candidateActive?.McpServers.ToList() ?? [];
+        // Skills that ask for consent are covered by Team · Auto exactly as before (no modal question).
+        foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
+        var candidateSet = CapabilityCandidateSet.Build(
+            candidateSkills.Select(skill => new RegisteredCapability(CapabilityKind.Skill, skill.Id, skill.Manifest.Name, skill.Manifest.Description)),
+            suggestions: teamPins);
         var skillPreparationMs = System.Diagnostics.Stopwatch.GetElapsedTime(skillsStarted).TotalMilliseconds;
         foreach (var (skill, ask) in active.NeedApproval)
         {
@@ -1372,7 +1375,8 @@ public sealed partial class Workspace : IEngineHost
                 nativeWorkspaceAutonomy: fullAccess,
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
-                    && fullAccess?.Invoke() != false);
+                    && fullAccess?.Invoke() != false,
+                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly) engine.Session.RecoveryCheckpoints.AddRange(unresolvedWrites);
         }
@@ -1569,42 +1573,6 @@ public sealed partial class Workspace : IEngineHost
 
     public void Pause() => Engine?.Pause();
     public void Resume() => Engine?.Resume();
-
-    /// <summary>An explicit retry can reuse this profile's original staged attachments; changed selections take precedence.</summary>
-    /// <summary>Installs the reviewed skills and tools the capability tree wants for this request. Returns false only when the user cancels.</summary>
-    private async Task<bool> EquipFromTreeAsync(RequestIntent intent, string context)
-    {
-        // Fast path: nothing to equip for a greeting or any request the tree does not match, so skip reading installed skills and the catalog.
-        var wanted = Trex.Core.Orchestration.CapabilityTree.Traverse(intent, context);
-        if (wanted.Count == 0) return true;
-        IReadOnlyList<Trex.Core.Skills.EquipCandidate> missing;
-        try
-        {
-            missing = Trex.Core.Skills.SkillEquipper.Missing(wanted, Core.Skills.Installed(), Core.Skills.Catalog(), Core.Skills);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return true; }
-        if (missing.Count == 0) return true;
-        IReadOnlyList<string> approved = missing.Select(item => item.Manifest.Id).ToList();
-        if (!FullAccessActive)
-        {
-            if (Ui is null) return true;
-            var answer = await Ui.ChecklistAsync("Add skills and tools for this task?",
-                "T-Rex matched this task to free, reviewed skills and tools it does not have yet. Tick what to add; T-Rex installs them and continues.",
-                missing.Select(item => new ChecklistItem(item.Manifest.Id, item.Manifest.Name, item.Manifest.Description)).ToList());
-            if (answer.Handled && answer.Cancelled) return false;
-            approved = answer.Handled ? answer.Selected : [];
-        }
-        foreach (var item in missing.Where(item => approved.Contains(item.Manifest.Id)))
-        {
-            try { await Core.Skills.InstallAsync(item.Manifest, null, null, CancellationToken.None); }
-            catch (Exception ex) when (ex is Trex.Core.Skills.SkillException or IOException or HttpRequestException or InvalidOperationException or UnauthorizedAccessException)
-            {
-                Ui?.Toast("Could not add " + item.Manifest.Name, ex.Message, ToastKind.Info);
-            }
-        }
-        NotifyConnectionsChanged();
-        return true;
-    }
 
     /// <summary>Applies a one-click fix for a missing capability. Returns false when the user has to act elsewhere first.</summary>
     public async Task<bool> FixAsync(RecoveryKind fix, string argument)

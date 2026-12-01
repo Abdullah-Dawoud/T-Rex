@@ -63,24 +63,18 @@ public static partial class CreativeProduction
     public const string Bridge =
         "MEDIA: if your own tools can generate an image, clip, voice or music directly, use them: that is the best route. "
         + "Anything they cannot make, build with commands in the project folder, and never answer that you cannot. "
-        + "Local options: video FFmpeg (or MoviePy, Remotion, Editly); voice Piper or espeak-ng; images Pillow, ImageMagick, SVG; 3D Blender scripts. "
-        + "Check each file in the task that makes it (ffprobe for video); a trivial check is not a separate task. One clip or asset is one task. "
-        + "If a program is missing, stop and name it in one line so T-Rex can offer the install. Never ask the user to write or run code.";
+        + "Use whichever registered tool or program on this computer fits each asset; no particular one is required. "
+        + "Check each file in the task that makes it; a trivial check is not a separate task. One clip or asset is one task. "
+        + "If the tool you need is missing, stop and name it in one line so T-Rex can offer the install. Never ask the user to write or run code.";
 
-    /// <summary>Runtimes a request needs that this computer does not have yet, as one-click fixes. Only what the request really needs is listed.</summary>
-    public static IReadOnlyList<MissingCapability> Gaps(string request, bool ffmpeg, bool voiceEngine, bool imageTool, bool blender)
+    /// <summary>
+    /// A program the user explicitly named in the request and this computer does not have. Nothing is inferred from the kind of request:
+    /// a video, voice or image request never makes a particular program a requirement. Only an explicit request for 3D names Blender.
+    /// </summary>
+    public static IReadOnlyList<MissingCapability> Gaps(string request, bool blender)
     {
         request ??= "";
         var gaps = new List<MissingCapability>();
-        var wantsVideo = Regex.IsMatch(request, @"\b(?:videos?|ads?|adverts?|commercials?|clips?|reels?|trailers?|animation|mp4)\b|فيديو|إعلان|اعلان", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var wantsVoice = Regex.IsMatch(request, @"\b(?:voice-?overs?|narrat\w*|speech|tts|dubb\w*|audio)\b|تعليق صوتي", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var wantsImages = Regex.IsMatch(request, @"\b(?:images?|posters?|logos?|storyboards?|thumbnails?|banners?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if ((wantsVideo || wantsVoice) && !ffmpeg)
-            gaps.Add(new(NeededCapability.RunShell, "FFmpeg is not installed", "T-Rex builds video and audio with FFmpeg on this computer, with whichever model you chose. One click installs it.", RecoveryKind.InstallTool, "program:ffmpeg"));
-        if (wantsVoice && !voiceEngine)
-            gaps.Add(new(NeededCapability.RunShell, "No local voice engine", "A voice-over needs a text-to-speech engine on this computer. Piper gives natural voices, including Arabic. One click installs it.", RecoveryKind.InstallTool, "piper-tts", Blocking: false));
-        if (wantsImages && !imageTool)
-            gaps.Add(new(NeededCapability.RunShell, "No image toolkit", "ImageMagick resizes, composes and annotates frames. It is optional; agents can also use Python.", RecoveryKind.InstallTool, "imagemagick", Blocking: false));
         if (Requests3D(request) && !blender)
             gaps.Add(new(NeededCapability.RunShell, "Blender is not installed", "You asked for 3D. T-Rex drives Blender in the background; review its install and access.", RecoveryKind.OpenProductionTools, "blender", Blocking: false));
         return gaps;
@@ -94,7 +88,7 @@ public static partial class CreativeProduction
         + "Never invent client facts, prices, offers or addresses; label creative assumptions. "
         + (wants3D
             ? "The user asked for 3D: include the 3D team and name the scene, script and renders for the video team."
-            : "The user did not ask for 3D: Do not plan Blender, 3D modeling or a 3D team. Use 2D design, images, typography, motion graphics and stills with camera moves, assembled with FFmpeg. "
+            : "The user did not ask for 3D: Do not plan Blender, 3D modeling or a 3D team. Use 2D design, images, typography, motion graphics and stills with camera moves, assembled with the tools you chose. "
               + $"Only if the brief proves 2D cannot deliver an essential asset, add one task whose objective starts with \"{ThreeDMarker} <specific reason>\".");
 
     /// <summary>A message for the leader when its plan contains 3D work that nobody asked for and the plan gives no reason; otherwise null.</summary>
@@ -107,7 +101,7 @@ public static partial class CreativeProduction
     /// <summary>
     /// True only when a task really does 3D work. Judged sentence by sentence: a sentence that names 3D but also says "no", "not", "without", "instead of"
     /// or "2D" is a statement that 3D is NOT used (for example "2D frames, no 3D") and never counts. A 3D word needs a 3D action next to it.
-    /// A task that works in 2D (frames, motion graphics, FFmpeg) is never 3D by itself.
+    /// A task that works in 2D (frames, motion graphics, media assembly) is never 3D by itself.
     /// </summary>
     public static bool PlansThreeDWork(string text)
     {

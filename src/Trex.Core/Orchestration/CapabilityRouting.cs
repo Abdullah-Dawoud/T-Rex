@@ -103,6 +103,9 @@ public static class CapabilityRouting
         ["windows-mcp"] = ToolServerKind.Computer,
     };
 
+    /// <summary>The first reviewed catalog entry of a kind, offered as the one-click connect fix. It is a suggestion for the user, never a requirement.</summary>
+    public static string CatalogToolOf(ToolServerKind kind) => KnownTools.Where(pair => pair.Value == kind).Select(pair => pair.Key).FirstOrDefault() ?? "";
+
     public static bool HasNativeBrowser(TeamMember member) => member.Adapter.Capabilities.Contains(Capability.Browser);
     public static bool AcceptsMcp(TeamMember member) => true;
 
@@ -135,8 +138,9 @@ public static class CapabilityRouting
                 browserAgents.AddRange(members.Where(HasNativeBrowser).Select(member => member.Id));
                 if (browserTools.Count > 0)
                 {
+                    // Every registered, enabled and permitted browser tool is offered; none is singled out.
                     var takers = members.Where(AcceptsMcp).ToList();
-                    if (takers.Count > 0) { chosen.Add(browserTools[0]); browserAgents.AddRange(takers.Select(member => member.Id)); }
+                    if (takers.Count > 0) { chosen.AddRange(browserTools); browserAgents.AddRange(takers.Select(member => member.Id)); }
                 }
                 if (browserAgents.Count == 0)
                 {
@@ -145,7 +149,7 @@ public static class CapabilityRouting
                         ? new(NeededCapability.Browser, "Connected tools are turned off", "A browser tool is installed, but 'MCP tools' is off in your permissions.", RecoveryKind.EnableMcp, Blocking: intent.Has(NeededCapability.Browser))
                         : installed is { Enabled: false }
                             ? new(NeededCapability.Browser, $"{installed.Name} is turned off", "Turn it on so agents can open and use pages in a real browser.", RecoveryKind.TurnOnTool, installed.SkillId, intent.Has(NeededCapability.Browser))
-                            : new(NeededCapability.Browser, "No browser tool is connected", "Connect Browser (Playwright MCP) so agents can open pages, click and type in a real browser.", RecoveryKind.ConnectTool, "playwright-mcp", intent.Has(NeededCapability.Browser)));
+                            : new(NeededCapability.Browser, "No browser tool is connected", "Connect a browser tool so agents can open pages, click and type in a real browser.", RecoveryKind.ConnectTool, CatalogToolOf(ToolServerKind.Browser), intent.Has(NeededCapability.Browser)));
                 }
             }
         }
@@ -156,13 +160,13 @@ public static class CapabilityRouting
             if (!windows)
             {
                 if (intent.Has(NeededCapability.ComputerControl))
-                    missing.Add(new(NeededCapability.ComputerControl, "Computer control is not available here", "T-Rex's reviewed computer-control tool (Windows-MCP) works on Windows only.", RecoveryKind.Retry, Blocking: required));
+                    missing.Add(new(NeededCapability.ComputerControl, "Computer control is not available here", "T-Rex's reviewed computer-control tools work on Windows only.", RecoveryKind.Retry, Blocking: required));
             }
             else if (!permissions.ComputerControl)
                 missing.Add(new(NeededCapability.ComputerControl, "Computer control is turned off", "Agents can use the mouse and keyboard only when 'Computer control' is on. You can take over or stop at any time.", RecoveryKind.EnableComputerControl, Blocking: required));
             else if (computerTools.Count > 0 && members.Any(AcceptsMcp))
             {
-                chosen.Add(computerTools[0]);
+                chosen.AddRange(computerTools);
                 computerAgents.AddRange(members.Where(AcceptsMcp).Select(member => member.Id));
             }
             else
@@ -170,7 +174,7 @@ public static class CapabilityRouting
                 var installed = tools.FirstOrDefault(tool => tool.Kind == ToolServerKind.Computer);
                 missing.Add(installed is { Enabled: false }
                     ? new(NeededCapability.ComputerControl, $"{installed.Name} is turned off", "Turn it on so agents can see the screen and use the mouse and keyboard.", RecoveryKind.TurnOnTool, installed.SkillId, required)
-                    : new(NeededCapability.ComputerControl, "No computer-control tool is connected", "Connect Windows Computer Use (Windows-MCP) so agents can see the screen, click and type.", RecoveryKind.ConnectTool, "windows-mcp", required));
+                    : new(NeededCapability.ComputerControl, "No computer-control tool is connected", "Connect a computer-control tool so agents can see the screen, click and type.", RecoveryKind.ConnectTool, CatalogToolOf(ToolServerKind.Computer), required));
             }
         }
 
@@ -192,8 +196,8 @@ public static class CapabilityRouting
     {
         var parts = new List<string> { member.CanWrite ? "can read and edit project files" : member.CanReadFiles ? "can read project files but must not edit them" : "text only: cannot open or edit files; give it self-contained questions" };
         if (member.CanReadFiles && commands) parts.Add("can run commands");
-        if (plan.BrowserAgents.Contains(member.Id)) parts.Add(HasNativeBrowser(member) ? "has a built-in browser" : "can open and use pages in a real browser (Playwright tool)");
-        if (plan.ComputerAgents.Contains(member.Id)) parts.Add("can see the screen and use the mouse and keyboard (Windows Computer Use tool)");
+        if (plan.BrowserAgents.Contains(member.Id)) parts.Add(HasNativeBrowser(member) ? "has a built-in browser" : "can open and use pages in a real browser (through a browser tool)");
+        if (plan.ComputerAgents.Contains(member.Id)) parts.Add("can see the screen and use the mouse and keyboard (through a computer-control tool)");
         return string.Join("; ", parts);
     }
 }

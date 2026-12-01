@@ -200,47 +200,44 @@ public class ChatQualityTests
         return ids.Select(id => new InstalledSkill { Id = id, Manifest = catalog.Single(skill => skill.Id == id), Enabled = true }).ToList();
     }
 
-    private static IReadOnlyList<string> Resolve(IReadOnlyList<InstalledSkill> installed, string request, IReadOnlyCollection<string>? pins = null, Dictionary<string, bool>? overrides = null) =>
-        SkillSelection.Resolve(installed, RequestClassifier.Classify(request), request, null, pins, overrides);
+    private static IReadOnlyList<string> Resolve(IReadOnlyList<InstalledSkill> installed, string request, Dictionary<string, bool>? overrides = null) =>
+        SkillSelection.Resolve(installed, request, overrides);
 
     [Fact]
-    public void Hi_uses_no_skills_even_with_a_Team_active()
+    public void Wording_never_selects_a_skill_so_nothing_is_supplied_without_a_choice()
     {
         using var sandbox = new Sandbox("skills-hi");
         var installed = Installed(sandbox.Core(), "systematic-debugging", "requesting-code-review", "test-driven-development", "pdf-documents");
-        Assert.Empty(Resolve(installed, "hi", pins: ["systematic-debugging", "requesting-code-review", "test-driven-development"]));
-        Assert.Empty(Resolve(installed, "what can you do?"));
+        foreach (var request in new[] { "hi", "what can you do?", "fix this bug in the login form", "review this code before I merge it", "summarize report.pdf" })
+            Assert.Empty(Resolve(installed, request));
     }
 
-    [Theory]
-    [InlineData("fix this bug in the login form", "systematic-debugging")]
-    [InlineData("review this code before I merge it", "requesting-code-review")]
-    [InlineData("summarize report.pdf", "pdf-documents")]
-    public void Suggested_skills_follow_the_task(string request, string expected)
+    [Fact]
+    public void Every_enabled_skill_is_a_candidate_for_the_planner_whatever_the_request_says()
     {
         using var sandbox = new Sandbox("skills-task");
         var installed = Installed(sandbox.Core(), "systematic-debugging", "requesting-code-review", "pdf-documents");
-        var chosen = Resolve(installed, request);
-        Assert.Contains(expected, chosen);
-        Assert.True(chosen.Count < installed.Count, string.Join(",", chosen));
+        Assert.Equal(["systematic-debugging", "requesting-code-review", "pdf-documents"], SkillSelection.Candidates(installed, null, null).Select(skill => skill.Id));
     }
 
     [Fact]
-    public void Team_pins_are_recommendations_not_a_limit()
+    public void Team_pins_are_suggestions_not_a_limit_and_not_a_selection()
     {
         using var sandbox = new Sandbox("skills-team");
         var installed = Installed(sandbox.Core(), "systematic-debugging", "pdf-documents");
-        // A skill that is not pinned to the Team is still used when the task needs it.
-        Assert.Contains("pdf-documents", Resolve(installed, "extract the tables from invoice.pdf", pins: ["systematic-debugging"]));
+        Assert.Equal(["systematic-debugging", "pdf-documents"], SkillSelection.Candidates(installed, null, null).Select(skill => skill.Id));
+        Assert.Equal(["systematic-debugging"], SkillSelection.Suggestions(["systematic-debugging"]));
+        Assert.Empty(Resolve(installed, "extract the tables from invoice.pdf"));
     }
 
     [Fact]
-    public void A_skill_the_user_adds_is_used_even_outside_the_Team()
+    public void A_skill_the_user_adds_is_used_even_when_it_is_not_a_candidate()
     {
         using var sandbox = new Sandbox("skills-add");
         var installed = Installed(sandbox.Core(), "caveman", "systematic-debugging");
-        installed[0].Enabled = false; // off for Auto
-        Assert.Contains("caveman", Resolve(installed, "hi", pins: ["systematic-debugging"], overrides: new() { ["caveman"] = true }));
+        installed[0].Enabled = false; // off for the planner
+        Assert.DoesNotContain(installed[0], SkillSelection.Candidates(installed, null, null));
+        Assert.Contains("caveman", Resolve(installed, "hi", overrides: new() { ["caveman"] = true }));
     }
 
     [Fact]
@@ -249,21 +246,21 @@ public class ChatQualityTests
         using var sandbox = new Sandbox("skills-persistent-choice");
         var installed = Installed(sandbox.Core(), "systematic-debugging", "pdf-documents");
         var chosen = new Dictionary<string, bool> { ["systematic-debugging"] = true };
-        Assert.Contains("systematic-debugging", Resolve(installed, "fix the crash", pins: ["pdf-documents"], overrides: chosen));
-        Assert.Contains("systematic-debugging", Resolve(installed, "hi", pins: [], overrides: chosen));
+        Assert.Contains("systematic-debugging", Resolve(installed, "fix the crash", overrides: chosen));
+        Assert.Contains("systematic-debugging", Resolve(installed, "hi", overrides: chosen));
         chosen["systematic-debugging"] = false;
-        Assert.DoesNotContain("systematic-debugging", Resolve(installed, "fix the crash", pins: ["systematic-debugging"], overrides: chosen));
+        Assert.DoesNotContain("systematic-debugging", Resolve(installed, "fix the crash", overrides: chosen));
     }
 
     [Fact]
-    public void A_suggested_skill_the_user_removes_stays_removed()
+    public void A_skill_the_user_removes_stays_removed_from_the_candidates()
     {
         using var sandbox = new Sandbox("skills-remove");
         var installed = Installed(sandbox.Core(), "systematic-debugging", "test-driven-development");
-        Assert.Contains("systematic-debugging", Resolve(installed, "fix the crash on startup"));
-        var chosen = Resolve(installed, "fix the crash on startup", overrides: new() { ["systematic-debugging"] = false });
-        Assert.DoesNotContain("systematic-debugging", chosen);
-        Assert.Contains("test-driven-development", chosen);
+        var removed = new Dictionary<string, bool> { ["systematic-debugging"] = false };
+        var candidates = SkillSelection.Candidates(installed, null, removed).Select(skill => skill.Id).ToList();
+        Assert.DoesNotContain("systematic-debugging", candidates);
+        Assert.Contains("test-driven-development", candidates);
     }
 
     // ------------------------------------------------------------ workspace

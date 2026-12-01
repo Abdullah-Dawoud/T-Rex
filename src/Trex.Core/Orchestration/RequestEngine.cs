@@ -100,13 +100,31 @@ public sealed partial class RequestEngine
         Session.Mode = Intent.Kind switch { RequestKind.Chat => "chat", RequestKind.Question => "ask", RequestKind.Plan => "plan", _ => "build" };
         Session.ChosenMode = options.ChosenMode.ToString().ToLowerInvariant();
         Session.Needs = RequestIntent.Each(Intent.Needs).Select(RequestIntent.CapabilityText).ToList();
-        // Auto skills: only those that can matter for this request (fewer tokens in every prompt).
-        var context = options.Request + " " + string.Join(" ", options.Attachments.Select(item => item.Name));
-        _skills = options.SkillsChosen ? options.Skills : options.Skills.Where(skill => SkillRelevance.IsRelevant(skill.Id, Intent, context)).ToList();
-        _servers = options.SkillsChosen ? options.McpServers : options.McpServers.Where(server => SkillRelevance.IsRelevant(server.SkillId, Intent, context)).ToList();
-        if (!options.Permissions.McpTools) _servers = [];
-        if (_skills.Count != options.Skills.Count) Session.Skills = _skills.Select(skill => skill.Name).ToList();
+        // Skills and tools in Skills/McpServers are the user's explicit choice and go to every task. Anything else the planning
+        // model picks per task from CandidateCapabilities; no keyword or pattern decides it.
+        _skills = options.Skills;
+        _servers = options.Permissions.McpTools ? options.McpServers : [];
     }
+
+    /// <summary>Skills a task is given: the user's own choice plus what the planning model chose for this task.</summary>
+    private IReadOnlyList<SkillContext> SuppliedSkills(string taskId)
+    {
+        if (taskId.Length == 0 || _options.CandidateSkills.Count == 0) return _skills;
+        var chosen = ChosenCapabilities(taskId);
+        if (chosen.Count == 0) return _skills;
+        return _skills.Concat(_options.CandidateSkills.Where(skill => chosen.Contains(skill.Id) && _skills.All(have => have.Id != skill.Id))).ToList();
+    }
+
+    private IReadOnlyList<McpServerSpec> SuppliedServers(string taskId)
+    {
+        if (taskId.Length == 0 || _options.CandidateMcpServers.Count == 0 || !_options.Permissions.McpTools) return _servers;
+        var chosen = ChosenCapabilities(taskId);
+        if (chosen.Count == 0) return _servers;
+        return _servers.Concat(_options.CandidateMcpServers.Where(server => (chosen.Contains(server.SkillId) || chosen.Contains(server.Name)) && _servers.All(have => have.Name != server.Name))).ToList();
+    }
+
+    private HashSet<string> ChosenCapabilities(string taskId) =>
+        (Tasks().FirstOrDefault(task => task.Id == taskId)?.Capabilities ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How T-Rex handles this request and what it needs.</summary>
     public RequestIntent Intent { get; }
@@ -428,19 +446,40 @@ public sealed partial class RequestEngine
                 SetAgent(_leader, AgentWorkState.Idle, "", "Waiting");
                 leaderSucceeded = true;
 
-                LeaderPlan plan;
-                try { plan = ParsePlan(call.Result.Text); }
-                catch (PlanException ex)
+                LeaderPlan? parsedPlan = null;
+                PlanException? planFailure = null;
+                var planText = call.Result.Text;
+                try { parsedPlan = ParsePlan(planText); }
+                catch (PlanException ex) { planFailure = ex; }
+                // A plan that is invalid gets one repair. A refused capability choice gets up to MaximumRetries: the model chooses again,
+                // T-Rex never picks a replacement, and the failure is surfaced when the retries run out.
+                var planRepairs = 0;
+                var planAbandoned = false;
+                while (parsedPlan is null && planFailure is not null)
                 {
-                    AddTimeline(TimelineKind.Warning, $"The leader's plan was not valid ({ex.Message}). Asking it to fix the plan once.");
-                    _log?.Write("leader_plan_invalid", new { session = Session.Id, error = ex.Message, reply = Truncate(call.Result.Text, 2000) });
+                    var allowed = planFailure is CapabilitySelectionException ? CapabilityCandidateSet.MaximumRetries : 1;
+                    if (planRepairs >= allowed)
+                    {
+                        reason = planRepairs == 1 ? $"The leader returned an invalid plan twice: {planFailure.Message}"
+                            : $"The leader's capability choice was refused after {planRepairs} retries: {planFailure.Message}";
+                        AddTimeline(TimelineKind.Failed, planRepairs == 1 ? "The leader's plan was still invalid after one repair." : $"The leader's capability choice was still invalid after {planRepairs} retries. No capability was substituted.");
+                        planAbandoned = true;
+                        break;
+                    }
+                    planRepairs++;
+                    AddTimeline(TimelineKind.Warning, planRepairs == 1 ? $"The leader's plan was not valid ({planFailure.Message}). Asking it to fix the plan once."
+                        : $"The leader's capability choice was refused ({planFailure.Message}). Asking it to choose again ({planRepairs} of {allowed}).");
+                    _log?.Write("leader_plan_invalid", new { session = Session.Id, error = planFailure.Message, reply = Truncate(planText, 2000) });
                     var failed = Tasks().Where(task => task.State is TaskState.Failed or TaskState.RepairRequired).Select(task => task.Id).ToList();
-                    var repairPrompt = prompt + $"\n\nYour previous reply was invalid: {ex.Message}\nReturn only the corrected JSON plan. Do not call tools. Every task in [{string.Join(", ", failed)}] needs a new task whose repair_for includes its exact id. Previous reply:\n{Truncate(call.Result.Text, 2000)}";
+                    var repairPrompt = prompt + $"\n\nYour previous reply was invalid: {planFailure.Message}\nReturn only the corrected JSON plan. Do not call tools. Every task in [{string.Join(", ", failed)}] needs a new task whose repair_for includes its exact id. Previous reply:\n{Truncate(planText, 2000)}";
                     var repair = await CallAgentAsync(_leader, repairPrompt, "plan repair", "", allowFallback: false, needsWrite: false, allowWrites: false, requirePlanning: true, cancellationToken).ConfigureAwait(false);
-                    if (!repair.Result.Success) { reason = $"The leader could not repair its plan. {repair.Result.Reason}"; AddTimeline(TimelineKind.Failed, reason); break; }
-                    try { plan = ParsePlan(repair.Result.Text); }
-                    catch (PlanException again) { reason = $"The leader returned an invalid plan twice: {again.Message}"; AddTimeline(TimelineKind.Failed, "The leader's plan was still invalid after one repair."); break; }
+                    if (!repair.Result.Success) { reason = $"The leader could not repair its plan. {repair.Result.Reason}"; AddTimeline(TimelineKind.Failed, reason); planAbandoned = true; break; }
+                    planText = repair.Result.Text;
+                    try { parsedPlan = ParsePlan(planText); planFailure = null; }
+                    catch (PlanException again) { planFailure = again; }
                 }
+                if (planAbandoned || parsedPlan is null) break;
+                LeaderPlan plan = parsedPlan;
 
                 reason = plan.Reason;
                 leaderStatus = plan.Status.ToString().ToUpperInvariant();
@@ -561,7 +600,8 @@ public sealed partial class RequestEngine
     private LeaderPlan ParsePlan(string text)
     {
         var plan = LeaderPlanParser.Parse(text, Tasks(),
-            executor => executor.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "" : ResolveExecutor(executor));
+            executor => executor.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "" : ResolveExecutor(executor),
+            _options.CandidateCapabilities.Any ? _options.CandidateCapabilities : null);
         if (CreativeProduction.IsProduction(_options.Request, _options.Department) && CreativeProduction.Unrequested3D(plan, _options.Request) is { } problem)
             throw new PlanException(problem);
         return plan;
@@ -870,7 +910,7 @@ public sealed partial class RequestEngine
                 : "For deliverables that require Blender, name Blender in the task objective and declare project-relative scene, script or rendered output paths. Plan in logical stages when helpful and use a file and command capable executor.");
         if (CreativeProduction.IsProduction(_options.Request, _options.Department))
             builder.AppendLine(CreativeProduction.Guidance(CreativeProduction.Requests3D(_options.Request)));
-        builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\"}]}");
+        builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
         builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} total tasks. Use only agents that add value; the selected team is an available pool, not a requirement to invoke everyone.");
         builder.AppendLine($"PROJECT FOLDER: {_options.Project}");
         if (_options.Projectless) builder.AppendLine("This is an Trex-owned conversation workspace, not a user project. Create requested reports, documents, code and other artifacts here; the user can save or export them later.");
@@ -880,6 +920,7 @@ public sealed partial class RequestEngine
             builder.AppendLine("Production runtimes for authorized task execution: " + string.Join(", ",
                 productionTools.Select(tool => tool.Tool.Name + (tool.Executable is null ? " (missing)" : " (available)"))) + ".");
         builder.Append(CapabilitySection());
+        builder.Append(_options.CandidateCapabilities.PromptSection());
         builder.AppendLine("ROUTING PREFERENCE: " + _options.RoutingGuidance);
         if (_options.ProjectInstructions.Length > 0) builder.AppendLine("PROJECT INSTRUCTIONS FROM THE USER:").AppendLine(_options.ProjectInstructions);
         if (_options.PreviousContext.Length > 0) builder.AppendLine("EARLIER SESSION THIS REQUEST CONTINUES:").AppendLine(_options.PreviousContext);
@@ -985,11 +1026,11 @@ public sealed partial class RequestEngine
             builder.AppendLine("Use your built-in browser to open and test pages.");
         builder.AppendLine(SensitiveRules());
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine(WindowsEncodingHint);
-        builder.AppendLine("COMMANDS: give every long command a time limit and visible progress, and never let one wait for input (ffmpeg: -nostdin -y -preset veryfast -progress pipe:1; shell: add a timeout). "
+        builder.AppendLine("COMMANDS: give every long command a time limit and visible progress, and never let one wait for input (disable prompts, add a timeout). "
             + "If a command prints nothing for 2 minutes, stop it and rerun a lighter version. Skip any step whose output file already exists and is valid.");
         builder.AppendLine("OUTPUT FILES: write every test, probe or scratch render under _tmp/ (never name a final file test, tmp or scratch). T-Rex never delivers files from _tmp/ or _test/. "
-            + "Render video to _tmp/ first with -movflags +faststart -pix_fmt yuv420p, wait for the command to exit, check it with ffprobe (and ffmpeg -v error -i FILE -f null -), then move it to its final path in one step: never write the final .mp4 directly, a half-written file will not play. "
-            + "Give the final file a clear name and check it with ffprobe (duration, video and audio streams) before you report it done. If the final render exists and passes, report success: never report failure because an earlier test file was bad.");
+            + "Render media to _tmp/ first, wait for the command to exit, check the file with a media inspection tool you have, then move it to its final path in one step: never write the final media file directly, a half-written file will not play. "
+            + "Give the final file a clear name and check it (duration, video and audio streams) before you report it done. If the final render exists and passes, report success: never report failure because an earlier test file was bad.");
         builder.AppendLine("Always finish with a reply, even after writing files. Reply with ONLY JSON: {\"result\":\"what you actually did, what you checked, and any blocker\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]}. The messages array is optional; T-Rex delivers messages.");
         return builder.ToString();
     }
@@ -1063,6 +1104,7 @@ public sealed partial class RequestEngine
                 Agent = selected, DepartmentRole = pinnedExecutor is null ? "" : pinnedRole,
                 Dependencies = planned.Dependencies, AffectedFiles = planned.AffectedFiles, RepairFor = planned.RepairFor,
                 Phase = planned.Phase, ExpectedOutput = planned.ExpectedOutput.Length > 0 ? planned.ExpectedOutput : string.Join(", ", planned.AffectedFiles),
+                Capabilities = planned.Capabilities.ToList(), CapabilityReason = planned.CapabilityReason,
                 State = TaskState.Queued, CountsTowardTaskShare = execution,
                 Note = handedOver ? $"{Member(selected).Name} takes the worker share of {_leader.Name}, which was promoted to Leader"
                     : distribute ? "Assigned by T-Rex using work shares and agent capabilities"
@@ -2305,8 +2347,8 @@ public sealed partial class RequestEngine
         if (member.PromptEffort is { Length: > 0 } depth) prompt += "\n" + ReasoningDepth.Instruction(depth);
         if (direct && _options.Department is not null)
         {
-            var suppliedSkills = _skills.Where(skill => DispatchSkill(skill.Id)).Select(skill => skill.Name);
-            var suppliedServers = _servers.Where(server => DispatchSkill(server.SkillId)).Select(server => server.Name);
+            var suppliedSkills = SuppliedSkills(taskId).Where(skill => DispatchSkill(skill.Id)).Select(skill => skill.Name);
+            var suppliedServers = SuppliedServers(taskId).Where(server => DispatchSkill(server.SkillId)).Select(server => server.Name);
             prompt += "\nSupplied skill instructions: " + string.Join(", ", suppliedSkills.DefaultIfEmpty("none")) + "."
                 + "\nMCP servers supplied for this reply: " + string.Join(", ", suppliedServers.DefaultIfEmpty("none"))
                 + ". A supplied connection is not proof that the service responds.";
@@ -2354,7 +2396,9 @@ public sealed partial class RequestEngine
             Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId,
             Seconds = System.Diagnostics.Stopwatch.GetElapsedTime(contextStarted).TotalSeconds,
             Detail = $"Prepared {prompt.Length:N0} prompt characters and saved the dispatch checkpoint. Provider token usage is recorded separately." });
-        foreach (var skill in _skills.Where(skill => DispatchSkill(skill.Id)))
+        var suppliedForRun = SuppliedSkills(taskId).Where(skill => DispatchSkill(skill.Id)).ToList();
+        var suppliedServersForRun = SuppliedServers(taskId).Where(server => DispatchSkill(server.SkillId)).ToList();
+        foreach (var skill in suppliedForRun)
             Emit(new() { Kind = RuntimeEventKind.SkillUsed, Title = "Skill supplied: " + skill.Name, Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId, Detail = "T-Rex supplied these instructions. This does not prove the provider followed them." });
         Emit(new() { Kind = RuntimeEventKind.AgentStarted, RunId = runId, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider,
             Model = member.Model ?? "Auto", TaskId = taskId, Title = purpose,
@@ -2439,8 +2483,8 @@ public sealed partial class RequestEngine
             Timeout = _options.AgentTimeout,
             ToolTimeout = _options.ToolTimeout,
             // Connections are system-wide and available in direct chat as well as planned work.
-            Skills = _skills.Where(skill => DispatchSkill(skill.Id)).ToList(),
-            McpServers = (evidenceOnly ? [] : _servers.Where(server => DispatchSkill(server.SkillId)).Concat(tools).ToList())
+            Skills = suppliedForRun,
+            McpServers = (evidenceOnly ? [] : suppliedServersForRun.Concat(tools).ToList())
                 .Concat(control is not null && member.Adapter is ClaudeCodeAdapter or CodexAdapter ? [control] : []).ToList(),
             ApproveSensitiveTool = async (server, tool, token) =>
             {
@@ -2796,7 +2840,7 @@ public sealed partial class RequestEngine
         {
             if (!_options.Permissions.Browser) Add(RecoveryKind.EnableBrowser, "Enable browser", "Agents need a real browser to open and use the page.");
             else if (_options.Capabilities.Tools.All(tool => tool.Kind != ToolServerKind.Browser))
-                Add(RecoveryKind.ConnectTool, "Connect required tool", "Connect Browser (Playwright MCP) so enabled agents can open, click and type in a real browser.", "playwright-mcp");
+                Add(RecoveryKind.ConnectTool, "Connect required tool", "Connect a browser tool so enabled agents can open, click and type in a real browser.", CapabilityRouting.CatalogToolOf(ToolServerKind.Browser));
             if (OperatingSystem.IsWindows() && !_options.Permissions.ComputerControl)
                 Add(RecoveryKind.EnableComputerControl, "Enable computer control", "Let an agent see the screen and use the mouse and keyboard.");
         }

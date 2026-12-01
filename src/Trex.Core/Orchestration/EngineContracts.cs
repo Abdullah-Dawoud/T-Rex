@@ -144,8 +144,15 @@ public sealed class RequestOptions
     public PermissionSettings Permissions { get; init; } = new();
     /// <summary>Which agents and tools can do what the request needs.</summary>
     public CapabilityPlan Capabilities { get; init; } = new();
-    /// <summary>True when the user chose the skills for this request; otherwise T-Rex sends only relevant ones.</summary>
+    /// <summary>True when the user chose the skills for this request. <see cref="Skills"/> then holds exactly the user's choice.</summary>
     public bool SkillsChosen { get; init; }
+    /// <summary>Team · Auto: the registered, enabled and permitted capabilities the planning model may choose from per task.
+    /// Empty (Manual) means the user decides and the model chooses nothing.</summary>
+    public CapabilityCandidateSet CandidateCapabilities { get; init; } = CapabilityCandidateSet.Empty;
+    /// <summary>Skills behind <see cref="CandidateCapabilities"/>. Supplied to a task only after the model chose them for it.</summary>
+    public IReadOnlyList<SkillContext> CandidateSkills { get; init; } = [];
+    /// <summary>Connected tools behind <see cref="CandidateCapabilities"/>, supplied per task like <see cref="CandidateSkills"/>.</summary>
+    public IReadOnlyList<McpServerSpec> CandidateMcpServers { get; init; } = [];
     /// <summary>Address where T-Rex serves the project on this computer (empty when not needed).</summary>
     public string LocalUrl { get; init; } = "";
 }

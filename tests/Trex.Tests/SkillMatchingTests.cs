@@ -1,37 +1,47 @@
 using Trex.Core.Orchestration;
+using Trex.Core.Skills;
 
 namespace Trex.Tests;
 
+/// <summary>Skills are matched by registration and the user's choice, never by words in the request.</summary>
 public class SkillMatchingTests
 {
-    private static bool Relevant(string skill, string request, ChatMode mode = ChatMode.Auto) =>
-        SkillRelevance.IsRelevant(skill, RequestClassifier.Classify(request, mode), request);
+    private static InstalledSkill Installed(string id, bool enabled = true, string disabledReason = "", bool explicitOnly = false) =>
+        new() { Id = id, Enabled = enabled, DisabledReason = disabledReason, Manifest = new SkillManifest { Id = id, Name = id, Description = "d", ExplicitInvocationOnly = explicitOnly, InvocationCommand = explicitOnly ? "/" + id : "" } };
 
     [Theory]
-    [InlineData("custom-blender-export")]
-    [InlineData("custom-blender-modeling")]
-    [InlineData("custom-blender-cameras")]
-    [InlineData("custom-remotion-render")]
-    [InlineData("pdf-documents")]
-    [InlineData("some-unknown-specialist-skill")]
-    public void A_general_question_matches_no_specialist_skill(string skill)
+    [InlineData("hi")]
+    [InlineData("what can u do for me ?")]
+    [InlineData("Merge these pdf files")]
+    [InlineData("Export the Blender scene as glb")]
+    [InlineData("Make a 10 second reel with animated titles")]
+    public void No_request_wording_supplies_a_skill(string request)
     {
-        Assert.False(Relevant(skill, "what can u do for me ?"));
-        Assert.False(Relevant(skill, "hi"));
+        var skills = new[] { Installed("pdf-documents"), Installed("custom-blender-export"), Installed("custom-remotion-render"), Installed("some-unknown-specialist-skill") };
+        Assert.Empty(SkillSelection.Resolve(skills, request, null));
     }
 
-    [Theory]
-    [InlineData("custom-blender-export", "Export the Blender scene as glb")]
-    [InlineData("custom-remotion-render", "Make a 10 second reel with animated titles")]
-    [InlineData("pdf-documents", "Merge these pdf files")]
-    public void A_request_that_names_the_subject_still_matches(string skill, string request) =>
-        Assert.True(Relevant(skill, request));
+    [Fact]
+    public void Candidates_are_every_enabled_usable_skill_inside_the_project_policy()
+    {
+        var skills = new[] { Installed("a"), Installed("b", enabled: false), Installed("c", disabledReason: "needs a tool"), Installed("d"), Installed("e", explicitOnly: true) };
+        Assert.Equal(["a", "d"], SkillSelection.Candidates(skills, null, null).Select(skill => skill.Id));
+        Assert.Equal(["a"], SkillSelection.Candidates(skills, ["a", "b", "c", "e"], null).Select(skill => skill.Id));
+    }
 
     [Fact]
-    public void An_unknown_skill_matches_only_when_a_distinctive_word_of_its_name_is_in_the_request()
+    public void A_skill_with_its_own_command_is_used_only_when_the_user_types_that_command()
     {
-        Assert.True(SkillRelevance.NamesSubject("acme-invoice-helper", "please create an invoice for March"));
-        Assert.False(SkillRelevance.NamesSubject("acme-invoice-helper", "what can u do for me ?"));
-        Assert.False(SkillRelevance.NamesSubject("custom-skill-workflow", "custom skill workflow best practices"));
+        var skills = new[] { Installed("style", explicitOnly: true) };
+        Assert.Empty(SkillSelection.Resolve(skills, "make it short", null));
+        Assert.Equal(["style"], SkillSelection.Resolve(skills, "/style\nmake it short", null));
+    }
+
+    [Fact]
+    public void User_additions_and_removals_are_the_only_other_inputs()
+    {
+        var skills = new[] { Installed("a"), Installed("b") };
+        Assert.Equal(["a"], SkillSelection.Resolve(skills, "hi", new Dictionary<string, bool> { ["a"] = true, ["b"] = false }));
+        Assert.Empty(SkillSelection.Resolve(skills, "hi", new Dictionary<string, bool> { ["missing"] = true }));
     }
 }

@@ -7,19 +7,6 @@ namespace Trex.Tests;
 /// <summary>Fixes found in live logs: skill verification, Antigravity command permission, capability bridge, usage windows.</summary>
 public sealed class AuditFixesTests
 {
-    [Theory]
-    [InlineData("remotion-render", "Make a 9:16 TikTok ad video for a bakery", true)]
-    [InlineData("custom-remotion-create", "Build a 4 second promo clip with captions", true)]
-    [InlineData("blender-modeling", "Make a 9:16 TikTok ad video for a bakery", false)]
-    [InlineData("blender-materials", "Create a 3D scene in Blender and render it", true)]
-    [InlineData("tirex-ad-video-workflow", "Make a TikTok ad for Emaar Middle Delta", true)]
-    [InlineData("remotion-render", "Fix the failing unit test in the parser", false)]
-    public void Auto_equips_the_installed_skill_families_that_match_the_request_and_never_assumes_3D(string skill, string request, bool expected)
-    {
-        var intent = RequestClassifier.Classify(request);
-        Assert.Equal(expected, SkillRelevance.IsRelevant(skill, intent, request));
-    }
-
     [Fact]
     public void Antigravity_gets_an_exact_allow_rule_for_each_T_Rex_control_tool_and_never_a_blanket_mcp_rule()
     {
@@ -110,17 +97,13 @@ public sealed class AuditFixesTests
     {
         Assert.Contains("never answer that you cannot", CreativeProduction.Bridge);
         Assert.Contains("use them: that is the best route", CreativeProduction.Bridge);
-        Assert.Contains("FFmpeg", CreativeProduction.Guidance(false));
+        Assert.DoesNotContain("FFmpeg", CreativeProduction.Guidance(false));
 
-        var gaps = CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", ffmpeg: false, voiceEngine: false, imageTool: true, blender: true);
-        var ffmpeg = Assert.Single(gaps, item => item.Argument == "program:ffmpeg");
-        Assert.True(ffmpeg.Blocking);
-        Assert.Equal(RecoveryKind.InstallTool, ffmpeg.Fix);
-        Assert.False(Assert.Single(gaps, item => item.Argument == "piper-tts").Blocking);
-        // Only what the request needs is listed, and 3D only when asked.
-        Assert.Empty(CreativeProduction.Gaps("Make a video ad", ffmpeg: true, voiceEngine: false, imageTool: false, blender: false));
-        Assert.Contains(CreativeProduction.Gaps("Make a 3D video ad", ffmpeg: true, voiceEngine: true, imageTool: true, blender: false), item => item.Argument == "blender");
-        Assert.DoesNotContain(CreativeProduction.Gaps("Make a video ad", ffmpeg: true, voiceEngine: true, imageTool: true, blender: false), item => item.Argument == "blender");
+        // A video, voice or image request never makes a particular program a requirement. Only an explicit 3D request names Blender.
+        Assert.Empty(CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", blender: true));
+        Assert.Empty(CreativeProduction.Gaps("Make a video ad", blender: false));
+        Assert.Contains(CreativeProduction.Gaps("Make a 3D video ad", blender: false), item => item.Argument == "blender");
+        Assert.DoesNotContain(CreativeProduction.Gaps("Make a video ad", blender: false), item => item.Argument == "blender");
     }
 
     [Fact]

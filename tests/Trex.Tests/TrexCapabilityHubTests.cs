@@ -70,18 +70,18 @@ public sealed class TrexCapabilityHubTests
     }
 
     [Fact]
-    public async Task Auto_selection_does_not_supply_all_twelve_installed_department_workflows()
+    public async Task Auto_selection_supplies_no_installed_workflow_until_the_model_chooses_it()
     {
         using var box = new Sandbox("capability-proportional"); var core = box.Core();
         foreach (var manifest in core.Skills.Catalog().Skills.Where(item => BundledWorkflows.Payload(item) is not null))
             await core.Skills.InstallAsync(manifest, null, null, default);
         const string request = "Fix a failing C# test";
-        var chosen = Trex.Core.Orchestration.SkillSelection.Resolve(core.Skills.Installed(),
-            Trex.Core.Orchestration.RequestClassifier.Classify(request), request, null, null, null);
-        Assert.Contains("tirex-software-workflow", chosen);
-        Assert.DoesNotContain("tirex-marketing-workflow", chosen);
-        Assert.DoesNotContain("tirex-jobs-workflow", chosen);
-        Assert.InRange(chosen.Count, 1, 4);
+        // Nothing is supplied from the wording of the request; every enabled workflow is only a candidate the planner may pick per task.
+        var chosen = Trex.Core.Orchestration.SkillSelection.Resolve(core.Skills.Installed(), request, null);
+        Assert.Empty(chosen);
+        var candidates = Trex.Core.Orchestration.SkillSelection.Candidates(core.Skills.Installed(), null, null);
+        Assert.Contains(candidates, skill => skill.Id == "tirex-software-workflow");
+        Assert.Contains(candidates, skill => skill.Id == "tirex-marketing-workflow");
     }
 
     [Fact]
