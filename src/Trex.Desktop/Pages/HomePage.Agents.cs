@@ -269,31 +269,23 @@ public sealed partial class HomePage
     }
 
     /// <summary>
-    /// Sub-agent controls for one agent. Sub-agents are the agent's own feature, so the section states what this agent
-    /// supports, shows only controls that map to a documented switch, and reports the count seen in this conversation.
+    /// The one sub-agent template shared by every provider: an on/off toggle and a type/model dropdown, each shown only when the agent
+    /// has a documented switch for it. An agent without sub-agent support gets a single "Not supported" line.
     /// </summary>
     private Control SubagentSection(TeamMember member, AgentOptions options)
     {
         var support = member.Adapter.Subagents;
         var column = Kit.Column(6, Kit.Text("Sub-agents", "small"));
-        column.Children.Add(Kit.Badge(!support.Native ? "Not supported by T-Rex" : !options.SubagentsEnabled && support.CanDisable ? "Off for this agent"
-            : support.CanDisable || support.CanLimit || support.CanChooseModel ? "Controlled by the agent, with T-Rex limits" : "Controlled by the agent",
-            !support.Native ? Tone.Neutral : !options.SubagentsEnabled && support.CanDisable ? Tone.Warning : Tone.Info));
-        column.Children.Add(Kit.Text(support.Control, "caption", "Text2Brush"));
+        if (!support.Native)
+        {
+            column.Children.Add(Kit.Text("Not supported", "caption", "Text2Brush"));
+            return column;
+        }
         if (support.CanDisable)
         {
-            var toggle = Kit.Toggle("Allow sub-agents", options.SubagentsEnabled, on => { options.SubagentsEnabled = on; Workspace.SaveSettings(); RefreshAgentRosterSoon(); },
-                "Off asks this agent to work alone. Nothing is spawned by T-Rex.");
-            AutomationProperties.SetName(toggle, "Allow sub-agents for " + member.Adapter.Name);
+            var toggle = Kit.Toggle("Sub-agents", options.SubagentsEnabled, on => { options.SubagentsEnabled = on; Workspace.SaveSettings(); RefreshAgentRosterSoon(); });
+            AutomationProperties.SetName(toggle, "Sub-agents for " + member.Adapter.Name);
             column.Children.Add(toggle);
-        }
-        if (support.CanLimit)
-        {
-            var max = new NumericUpDown { Minimum = 0, Maximum = 32, Increment = 1, Value = options.MaxSubagents, Width = 120, FormatString = "0", Name = "MaxSubagents" };
-            max.ValueChanged += (_, e) => { options.MaxSubagents = (int)(e.NewValue ?? 0); Workspace.SaveSettings(); };
-            max.IsEnabled = options.SubagentsEnabled;
-            AutomationProperties.SetName(max, "Maximum sub-agents for " + member.Adapter.Name);
-            column.Children.Add(Kit.Column(2, Kit.Text("Maximum at once (0 = the agent decides)", "small"), max));
         }
         if (support.CanChooseModel)
         {
@@ -301,24 +293,11 @@ public sealed partial class HomePage
             var choices = new List<(string, string)> { ("", "Agent default") };
             choices.AddRange(models.Select(model => (model.Id, ModelLabels.Complete(model))));
             if (options.SubagentModel.Length > 0 && choices.All(choice => choice.Item1 != options.SubagentModel)) choices.Add((options.SubagentModel, options.SubagentModel));
-            column.Children.Add(Kit.Column(2, Kit.Text("Sub-agent model", "small"),
-                Kit.Combo(choices, options.SubagentModel, value => { options.SubagentModel = value; Workspace.SaveSettings(); }, 240)));
-        }
-        if (support.Native)
-        {
-            var (started, finished) = ObservedSubagents(member.Id);
-            column.Children.Add(Kit.Text(started == 0 ? "None reported in this conversation yet."
-                : $"Reported in this conversation: {started} started, {Math.Max(0, started - finished)} running now. Counted from the agent's own events.", "caption", "Text2Brush"));
+            var combo = Kit.Combo(choices, options.SubagentModel, value => { options.SubagentModel = value; Workspace.SaveSettings(); }, 240);
+            AutomationProperties.SetName(combo, "Sub-agent type for " + member.Adapter.Name);
+            column.Children.Add(combo);
         }
         return column;
-    }
-
-    /// <summary>Sub-agent events the agent itself reported in the open conversation. Never inferred or estimated.</summary>
-    private (int Started, int Finished) ObservedSubagents(string agentId)
-    {
-        if (Workspace.Session is not { } session) return (0, 0);
-        var events = RuntimeEvents.Snapshot(session).Where(item => item.Agent.Equals(agentId, StringComparison.OrdinalIgnoreCase)).ToArray();
-        return (events.Count(item => item.Kind == RuntimeEventKind.SubAgentStarted), events.Count(item => item.Kind == RuntimeEventKind.SubAgentCompleted));
     }
 
     /// <summary>Work share, confidence and sub-agent controls in a flyout behind one small icon.</summary>

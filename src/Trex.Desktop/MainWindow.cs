@@ -182,6 +182,14 @@ public sealed class MainWindow : Window, IWorkspaceUi
         // flush in the top-right corner and no side strip can reach up into that row.
         var strip = new Border { Height = 32, IsHitTestVisible = true, ZIndex = 100 };
         strip.Res(Border.BackgroundProperty, "AppBgBrush");
+        // The strip owns the pointer over the whole title row, so it must start the window move itself: dragging moves the window and a
+        // double click toggles maximize, as a native caption does.
+        strip.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(strip).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            else BeginMoveDrag(e);
+        };
         void Fit() => strip.Height = Math.Max(32, WindowDecorationMargin.Top);
         PropertyChanged += (_, e) => { if (e.Property == WindowDecorationMarginProperty) Fit(); };
         Fit();

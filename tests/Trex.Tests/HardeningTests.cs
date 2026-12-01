@@ -58,4 +58,29 @@ public sealed class HardeningTests
         }
         finally { File.Delete(exe); }
     }
+
+    [Fact]
+    public void An_infinite_or_oversized_timeout_is_replaced_by_the_ceiling()
+    {
+        var ceiling = TimeSpan.FromMinutes(15);
+        Assert.Equal(ceiling, Trex.Core.Runtime.ProcessLimits.Clamp(Timeout.InfiniteTimeSpan, ceiling));
+        Assert.Equal(ceiling, Trex.Core.Runtime.ProcessLimits.Clamp(TimeSpan.FromHours(6), ceiling));
+        Assert.Equal(TimeSpan.FromMinutes(2), Trex.Core.Runtime.ProcessLimits.Clamp(TimeSpan.FromMinutes(2), ceiling));
+    }
+
+    [Fact]
+    public async Task A_silent_process_is_killed_after_the_silence_limit_even_with_an_infinite_timeout()
+    {
+        using var sandbox = new Sandbox("silence");
+        sandbox.Mode("codex", "slow");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = await new Trex.Core.Runtime.ProcessRunner(sandbox.Platform).RunAsync(new Trex.Core.Runtime.ProcessRequest
+        {
+            FileName = Sandbox.FakeAgentPath, Arguments = ["exec", "-"], WorkingDirectory = sandbox.Project, StdinText = "x",
+            Environment = sandbox.Platform.ChildEnvironment(), Timeout = Timeout.InfiniteTimeSpan, SilenceLimit = TimeSpan.FromSeconds(1),
+        }).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(Trex.Core.Runtime.ProcessOutcome.TimedOut, result.Outcome);
+        Assert.Equal("silence_deadline", result.HostTermination);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20));
+    }
 }

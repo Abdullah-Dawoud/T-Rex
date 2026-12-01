@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.8
+
+- Every child process now has hard limits: it is stopped after 60 minutes in total, or after 10 minutes without any output. A tool call of an MCP server is stopped after 15 minutes. An infinite or oversized timeout is replaced by these limits.
+- The sub-agent settings use one layout for every agent: a toggle and a model dropdown, each shown only when the agent supports it. An agent without native sub-agents shows one "Not supported" line.
+- The title strip of the window moves the window when dragged, and a double-click maximizes or restores it.
+- Text in buttons, single-line text boxes, combo boxes and badges is centered vertically.
+- The changes table shows 5 files by default with a "Show more" button. Added lines are green and removed lines are red.
+- The built-in 3D preview uses smooth shading, a sky and ground ambient light, key, fill and rim lights, and a studio reflection.
+
 ## 2.6.7
 
 Includes everything in 2.6.5 and 2.6.6, which were tagged but not published.

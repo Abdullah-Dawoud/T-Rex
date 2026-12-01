@@ -241,6 +241,7 @@
       <Setter Property="Padding" Value="12,6" />
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
@@ -394,6 +395,10 @@
       <Setter Property="BorderThickness" Value="2" />
     </Style>
 
+    <!-- Text sits in the vertical middle of its box: buttons, text boxes, combo boxes and the label inside a bordered badge. -->
+    <Style Selector="Button > TextBlock, Border > TextBlock"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="ComboBox"><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+    <Style Selector="TextBox[AcceptsReturn=False]"><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
     <Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
       <Setter Property="FontSize" Value="{DynamicResource FontBody}" />

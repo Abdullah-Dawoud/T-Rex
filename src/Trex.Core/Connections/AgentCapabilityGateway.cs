@@ -162,7 +162,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 string output;
                 var toolFailed = false;
                 using var callTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                callTimeout.CancelAfter(invocation.ToolTimeout);
+                callTimeout.CancelAfter(Trex.Core.Runtime.ProcessLimits.Clamp(invocation.ToolTimeout, Trex.Core.Runtime.ProcessLimits.ToolCall));
                 try
                 {
                     sideEffectsPossible |= sensitive;

@@ -18,7 +18,7 @@ public sealed class TrexApprovalScopeTests
 {
     private static ApprovalRequest Request(string provider = "fixture-provider", string task = "task-a") =>
         new("Allow fixture command?", "Run a local fixture command.", ["Fixture"])
-        { Capability = "task-access:commands;", Provider = provider, TaskId = task };
+        { Risk = ApprovalRisk.WorkspaceWrite, Capability = "task-access:commands;", Provider = provider, TaskId = task };
 
     [AvaloniaFact]
     public async Task Provider_grant_replays_with_status_evidence_and_revocation_asks_again()

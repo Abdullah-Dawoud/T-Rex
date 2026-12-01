@@ -17,7 +17,10 @@ public sealed class ProcessRequest
     public string? StdinText { get; init; }
     /// <summary>When true stdin stays open after <see cref="StdinText"/>; the caller closes it through <see cref="ProcessHandle"/>.</summary>
     public bool KeepStdinOpen { get; init; }
+    /// <summary>The longest the process may run. Never longer than <see cref="ProcessLimits.HardLifetime"/>: an infinite value is replaced by that ceiling.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(15);
+    /// <summary>The longest the process may print nothing. Never longer than <see cref="ProcessLimits.MaximumSilence"/>.</summary>
+    public TimeSpan SilenceLimit { get; init; } = ProcessLimits.MaximumSilence;
     public IDictionary<string, string?>? Environment { get; init; }
     /// <summary>Environment variable names whose values must never appear in diagnostics.</summary>
     public IReadOnlyCollection<string> SecretEnvironmentNames { get; init; } = [];
@@ -173,9 +176,11 @@ public sealed class ProcessRunner
         var stderr = new CappedBuffer(request.MaxCaptureChars);
         var launchMs = started.Elapsed.TotalMilliseconds;
         long firstOutput = -1;
+        long lastOutput = started.ElapsedTicks;
         void ObserveLine(string line, Action<string>? observer)
         {
             Interlocked.CompareExchange(ref firstOutput, started.ElapsedTicks, -1);
+            Interlocked.Exchange(ref lastOutput, started.ElapsedTicks);
             observer?.Invoke(line);
         }
         ProcessOutcome outcome;
@@ -183,8 +188,27 @@ public sealed class ProcessRunner
         string error = "";
         try
         {
-            using var timeout = new CancellationTokenSource(request.Timeout);
+            using var timeout = new CancellationTokenSource(ProcessLimits.Clamp(request.Timeout, ProcessLimits.HardLifetime));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+            // A process that prints nothing for the silence limit is stuck: it is killed the same way as one that runs out of time.
+            var silenceLimit = ProcessLimits.Clamp(request.SilenceLimit, ProcessLimits.MaximumSilence);
+            var silent = false;
+            var watchdog = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!linked.IsCancellationRequested)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(silenceLimit.TotalSeconds / 4, 0.05, 5)), linked.Token).ConfigureAwait(false);
+                        var quiet = TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency);
+                        if (quiet < silenceLimit) continue;
+                        silent = true;
+                        timeout.Cancel();
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) { }
+            });
             request.OnStarted?.Invoke(handle);
             var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), linked.Token);
             var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), linked.Token);
@@ -203,12 +227,13 @@ public sealed class ProcessRunner
             catch (OperationCanceledException)
             {
                 outcome = cancellationToken.IsCancellationRequested ? ProcessOutcome.Cancelled : ProcessOutcome.TimedOut;
-                handle.RecordHostTermination(outcome == ProcessOutcome.Cancelled ? "request_cancellation" : "process_deadline");
+                handle.RecordHostTermination(outcome == ProcessOutcome.Cancelled ? "request_cancellation" : silent ? "silence_deadline" : "process_deadline");
+                if (silent && outcome == ProcessOutcome.TimedOut) error = $"The program printed nothing for {silenceLimit.TotalMinutes:0.#} minutes and was stopped.";
                 containment?.Dispose();
                 KillTree(process);
             }
             linked.Cancel();
-            try { await Task.WhenAll(stdinTask, stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch (Exception) { }
+            try { await Task.WhenAll(stdinTask, stdoutPump, stderrPump, watchdog).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch (Exception) { }
         }
         catch (Exception ex)
         {

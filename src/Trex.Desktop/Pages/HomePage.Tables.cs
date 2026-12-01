@@ -157,20 +157,44 @@ public sealed partial class HomePage
         heading.Children.Add(Kit.Button("Open in Changes", () => Window.ShowChanges(), "link"));
         var table = Kit.Column(0, TableLine(TableGrid(ChangeColumns, [Cell("File", "caption", "Text2Brush"), Cell("Status", "caption", "Text2Brush"), Cell("Lines", "caption", "Text2Brush")], header: true), header: true));
         table.Name = "ChangesTable";
-        foreach (var row in rows.Take(15))
+        Control RowOf(ChangeRow row)
         {
             var path = Cell(row.Path); ToolTip.SetTip(path, row.Tooltip);
-            table.Children.Add(TableLine(TableGrid(ChangeColumns, [path, Kit.Badge(row.Status, row.Tone), Cell(row.Lines, "caption", "Text2Brush")], header: false)));
+            return TableLine(TableGrid(ChangeColumns, [path, Kit.Badge(row.Status, row.Tone), LinesCell(row.Lines)], header: false));
         }
-        Control body = TableFrame(table);
-        if (rows.Count > 15)
+        // Five files at a time: the rest sit behind one "Show more" button at the bottom of the table.
+        foreach (var row in rows.Take(ChangesShownByDefault)) table.Children.Add(RowOf(row));
+        if (rows.Count > ChangesShownByDefault)
         {
             var rest = Kit.Column(0);
-            foreach (var row in rows.Skip(15))
-                rest.Children.Add(TableLine(TableGrid(ChangeColumns, [Cell(row.Path), Kit.Badge(row.Status, row.Tone), Cell(row.Lines, "caption", "Text2Brush")], header: false)));
-            body = Kit.Column(4, body, Ui.Disclosure.Create($"{rows.Count - 15} more files", TableFrame(rest)));
+            foreach (var row in rows.Skip(ChangesShownByDefault)) rest.Children.Add(RowOf(row));
+            rest.IsVisible = false;
+            var more = new Button { Name = "ChangesShowMore", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, MinHeight = 26, Padding = new Thickness(0, 2) };
+            more.Classes.Add("subtle");
+            void Label()
+            {
+                more.Content = Kit.Row(6, Kit.Icon(rest.IsVisible ? Icons.ChevronUp : Icons.ChevronDown, 12, "Text3Brush"),
+                    Kit.Text(rest.IsVisible ? "Show less" : $"Show {rows.Count - ChangesShownByDefault} more", "caption", "Text2Brush"));
+                AutomationProperties.SetName(more, rest.IsVisible ? "Show fewer changed files" : $"Show {rows.Count - ChangesShownByDefault} more changed files");
+            }
+            more.Click += (_, _) => { rest.IsVisible = !rest.IsVisible; Label(); };
+            Label();
+            table.Children.Add(rest);
+            table.Children.Add(more);
         }
-        return Kit.Column(6, heading, body);
+        return Kit.Column(6, heading, TableFrame(table));
+    }
+
+    private const int ChangesShownByDefault = 5;
+
+    /// <summary>Added lines in green and removed lines in red; a binary file shows plain text.</summary>
+    private static Control LinesCell(string lines)
+    {
+        var parts = lines.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2 || !parts[0].StartsWith('+')) return Cell(lines, "caption", "Text2Brush");
+        var added = Cell(parts[0], "caption", "SuccessBrush");
+        var removed = Cell(parts[1], "caption", "DangerBrush");
+        return Kit.Row(6, added, removed);
     }
 
     private Border? _activityHost, _activityBody;
