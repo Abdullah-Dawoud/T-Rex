@@ -69,7 +69,11 @@ public sealed class FileTimelineAndCoreProgramTests
         var sensitive = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Sensitive, Capability = "x" };
         var execution = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.LocalExecution, Capability = "x" };
         var unclassified = new ApprovalRequest("t", "d", []);
-        Assert.Equal(HostApprovalPolicy.Outcome.FullAccess, HostApprovalPolicy.Decide(routine, false, true, false, false, []));
+        // Reading is reversible internal work: it runs with or without Full Access. A file change that cannot be undone is routine work Full Access covers.
+        Assert.Equal(HostApprovalPolicy.Outcome.InternalReversible, HostApprovalPolicy.Decide(routine, false, true, false, false, []));
+        var writeWithoutUndo = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite, Capability = "write-project" };
+        Assert.Equal(HostApprovalPolicy.Outcome.FullAccess, HostApprovalPolicy.Decide(writeWithoutUndo, false, true, false, false, []));
+        Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(writeWithoutUndo, false, false, false, false, []));
         Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(routine, true, true, false, false, []));
         foreach (var request in new[] { sensitive, execution, unclassified })
             Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(request, false, true, false, false, []));

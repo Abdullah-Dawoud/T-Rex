@@ -30,4 +30,64 @@ public sealed class ApprovalPolicyTests
         Assert.True(request.CoveredByBlanketAllowance);
         Assert.False(request.CanRemember);
     }
+
+    // ------------------------------------------------------------------ categories: only external, irreversible and financial ask
+
+    [Theory]
+    [InlineData(ApprovalRisk.ReadOnly, false, ApprovalCategory.InternalReversible)]
+    [InlineData(ApprovalRisk.WorkspaceWrite, true, ApprovalCategory.InternalReversible)]
+    [InlineData(ApprovalRisk.WorkspaceWrite, false, ApprovalCategory.Irreversible)]
+    [InlineData(ApprovalRisk.LocalExecution, true, ApprovalCategory.Irreversible)]
+    [InlineData(ApprovalRisk.Destructive, true, ApprovalCategory.Irreversible)]
+    [InlineData(ApprovalRisk.Unknown, true, ApprovalCategory.Irreversible)]
+    [InlineData(ApprovalRisk.Network, false, ApprovalCategory.External)]
+    [InlineData(ApprovalRisk.ExternalWrite, false, ApprovalCategory.External)]
+    [InlineData(ApprovalRisk.Sensitive, true, ApprovalCategory.External)]
+    [InlineData(ApprovalRisk.Financial, true, ApprovalCategory.Financial)]
+    public void Every_risk_has_one_category(ApprovalRisk risk, bool canUndo, ApprovalCategory expected)
+    {
+        Assert.Equal(expected, ApprovalClassifier.Classify(risk, canUndo));
+        var request = new ApprovalRequest("t", "d", []) { Risk = risk, CanUndo = canUndo };
+        Assert.Equal(expected, request.Category);
+        Assert.Equal(expected != ApprovalCategory.InternalReversible, request.NeedsPrompt);
+    }
+
+    [Fact]
+    public void Every_action_kind_is_classified_and_only_the_last_three_categories_prompt()
+    {
+        foreach (var action in Enum.GetValues<ActionKind>())
+        {
+            var category = ApprovalClassifier.Classify(action, canUndo: false);
+            Assert.Equal(category != ApprovalCategory.InternalReversible, ApprovalClassifier.Prompts(category));
+        }
+        Assert.Equal(ApprovalCategory.InternalReversible, ApprovalClassifier.Classify(ActionKind.ReadFiles, false));
+        Assert.Equal(ApprovalCategory.InternalReversible, ApprovalClassifier.Classify(ActionKind.WriteFiles, true));
+        Assert.Equal(ApprovalCategory.Irreversible, ApprovalClassifier.Classify(ActionKind.Destructive, true));
+        Assert.Equal(ApprovalCategory.External, ApprovalClassifier.Classify(ActionKind.ExternalCommunication, true));
+    }
+
+    [Fact]
+    public void Reversible_internal_work_runs_without_a_prompt_and_everything_else_still_asks()
+    {
+        var read = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.ReadOnly };
+        var undoableWrite = new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite, CanUndo = true };
+        Assert.Equal(HostApprovalPolicy.Outcome.InternalReversible, HostApprovalPolicy.Decide(read, false, false, false, false, []));
+        Assert.Equal(HostApprovalPolicy.Outcome.InternalReversible, HostApprovalPolicy.Decide(undoableWrite, false, false, false, false, []));
+        foreach (var risk in new[] { ApprovalRisk.Network, ApprovalRisk.ExternalWrite, ApprovalRisk.Sensitive, ApprovalRisk.Destructive, ApprovalRisk.Financial, ApprovalRisk.LocalExecution, ApprovalRisk.Unknown })
+            Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(new ApprovalRequest("t", "d", []) { Risk = risk }, false, true, false, false, []));
+        // An explicit ask-every-time rule is configuration and still wins.
+        Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(read, askEveryTime: true, false, false, false, []));
+    }
+
+    [Fact]
+    public void One_approval_object_carries_a_category_a_one_line_summary_and_the_exact_action()
+    {
+        var request = new ApprovalRequest("Allow connected tool action?", "long text", ["agent"]) { Risk = ApprovalRisk.Financial, Summary = "Agent calls shop/purchase", Payload = "shop/purchase" };
+        Assert.Equal(ApprovalCategory.Financial, request.Category);
+        Assert.Equal("Agent calls shop/purchase", request.OneLine);
+        Assert.Equal("shop/purchase", request.ExactAction);
+        var plain = new ApprovalRequest("Title only", "details", []) { Target = "C:/project" };
+        Assert.Equal("Title only", plain.OneLine);
+        Assert.Equal("C:/project", plain.ExactAction);
+    }
 }

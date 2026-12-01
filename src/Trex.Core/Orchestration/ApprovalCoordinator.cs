@@ -42,7 +42,7 @@ public sealed class ApprovalCoordinator(IEngineHost host, Action pendingChanged)
 /// <summary>What a host may allow without asking. One rule for the desktop app and tests.</summary>
 public static class HostApprovalPolicy
 {
-    public enum Outcome { Ask, CoreProgram, FullAccess, WorkspacePolicy, SavedGrant }
+    public enum Outcome { Ask, CoreProgram, InternalReversible, FullAccess, WorkspacePolicy, SavedGrant }
 
     /// <param name="askEveryTime">The user saved an "ask every time" rule that matches. It always wins.</param>
     /// <param name="fullAccess">Full Access is on, or the folder is trusted.</param>
@@ -53,6 +53,8 @@ public static class HostApprovalPolicy
         if (askEveryTime) return Outcome.Ask;
         // A core program is the exact installed executable with its recorded hash, never a name.
         if (request.ExecutablePath.Length > 0 && ExecutionAccess.IsCoreProgram(request.ExecutablePath, corePrograms)) return Outcome.CoreProgram;
+        // Reversible work inside the project runs without a prompt. Only external, irreversible and financial actions are asked about.
+        if (!request.NeedsPrompt) return Outcome.InternalReversible;
         // Full Access and trusted folders cover routine work only. Execution, network, sensitive, destructive, financial,
         // external and unclassified requests always ask.
         if (FullAccessPolicy.For(fullAccess).AutoApproves(request)) return Outcome.FullAccess;

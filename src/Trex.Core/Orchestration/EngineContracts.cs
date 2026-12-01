@@ -9,8 +9,51 @@ public enum ApprovalDecision { Allow, AllowAndTrust, Deny, AllowForSession }
 
 public enum ApprovalRisk { Unknown, ReadOnly, WorkspaceWrite, LocalExecution, Network, ExternalWrite, Sensitive, Destructive, Financial }
 
+/// <summary>
+/// What kind of thing an action is. Only External, Irreversible and Financial ever prompt; InternalReversible runs.
+/// (An explicit "ask every time" rule from the user is configuration and still applies.)
+/// </summary>
+public enum ApprovalCategory { InternalReversible, External, Irreversible, Financial }
+
+/// <summary>The one classification of every tool call and action. Anything not provably reversible and internal is not InternalReversible.</summary>
+public static class ApprovalClassifier
+{
+    /// <param name="canUndo">T-Rex saved a snapshot first, so file changes can be undone.</param>
+    public static ApprovalCategory Classify(ApprovalRisk risk, bool canUndo) => risk switch
+    {
+        ApprovalRisk.ReadOnly => ApprovalCategory.InternalReversible,
+        ApprovalRisk.WorkspaceWrite => canUndo ? ApprovalCategory.InternalReversible : ApprovalCategory.Irreversible,
+        ApprovalRisk.Network or ApprovalRisk.ExternalWrite or ApprovalRisk.Sensitive => ApprovalCategory.External,
+        ApprovalRisk.Financial => ApprovalCategory.Financial,
+        // Local execution cannot be shown to be reversible, and an unclassified request is never assumed to be safe.
+        _ => ApprovalCategory.Irreversible,
+    };
+
+    public static ApprovalCategory Classify(ActionKind action, bool canUndo) => action switch
+    {
+        ActionKind.ReadFiles => ApprovalCategory.InternalReversible,
+        ActionKind.WriteFiles => canUndo ? ApprovalCategory.InternalReversible : ApprovalCategory.Irreversible,
+        ActionKind.Browser or ActionKind.Network or ActionKind.ExternalCommunication or ActionKind.ComputerControl => ApprovalCategory.External,
+        _ => ApprovalCategory.Irreversible,
+    };
+
+    public static bool Prompts(ApprovalCategory category) => category != ApprovalCategory.InternalReversible;
+}
+
 public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<string> Agents)
 {
+    /// <summary>True when T-Rex saved a snapshot before a file change, so it can be undone.</summary>
+    public bool CanUndo { get; init; }
+    /// <summary>The category of this approval. It follows from the risk and, for file changes, from whether the change can be undone.</summary>
+    public ApprovalCategory Category => ApprovalClassifier.Classify(Risk, CanUndo);
+    /// <summary>True when this request needs a decision from the user (every category except InternalReversible).</summary>
+    public bool NeedsPrompt => ApprovalClassifier.Prompts(Category);
+    /// <summary>One human line saying what is about to happen.</summary>
+    public string Summary { get; init; } = "";
+    /// <summary>The exact action to be performed, for example the tool call or the command.</summary>
+    public string Payload { get; init; } = "";
+    public string OneLine => Summary.Length > 0 ? Summary : Title;
+    public string ExactAction => Payload.Length > 0 ? Payload : Target.Length > 0 ? Target : Detail;
     public string DecisionId { get; } = Guid.NewGuid().ToString("N");
     public string ToolId { get; init; } = "";
     /// <summary>The program the request runs, when known. Core-program trust is checked against this path and its hash, never the tool name.</summary>

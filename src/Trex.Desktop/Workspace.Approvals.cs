@@ -161,6 +161,7 @@ public sealed partial class Workspace
                 var title = outcome switch
                 {
                     HostApprovalPolicy.Outcome.CoreProgram => "Allowed: verified core program",
+                    HostApprovalPolicy.Outcome.InternalReversible => "Allowed: reversible work inside the project",
                     HostApprovalPolicy.Outcome.WorkspacePolicy => "Allowed by workspace policy",
                     HostApprovalPolicy.Outcome.SavedGrant => "Used saved approval",
                     _ => "Allowed by Full Access",

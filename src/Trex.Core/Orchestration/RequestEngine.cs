@@ -1578,6 +1578,8 @@ public sealed partial class RequestEngine
                 "Allow agents to change files?",
                 $"The plan changes files in the project \"{Path.GetFileName(_options.Project.TrimEnd('/', '\\'))}\"." + (_git?.IsRepository(_options.Project) == true && _options.SnapshotBeforeWrites ? " T-Rex saves a Git snapshot first so you can undo." : ""),
                 writers) { Capability = "write-project", CapabilityLabel = "Project file changes", Risk = ApprovalRisk.WorkspaceWrite,
+                    CanUndo = _options.SnapshotBeforeWrites && _git?.IsRepository(_options.Project) == true,
+                    Summary = "Agents change files in " + Path.GetFileName(_options.Project.TrimEnd('/', '\\')), Payload = "write-project " + _options.Project,
                     Target = _options.Project, TaskId = task?.Id ?? "" }, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
             if (task is null) SetStatus(SessionStatus.Running);
             _writesAllowed = decision != ApprovalDecision.Deny;
@@ -2512,6 +2514,7 @@ public sealed partial class RequestEngine
                     var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest("Allow connected tool action?",
                         $"{member.Name} wants to call {server}/{tool}. This action may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. Approve this specific call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
+                            Summary = $"{member.Name} calls {server}/{tool}", Payload = $"{server}/{tool}",
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
                             // The program the connected server launches; core-program trust is decided on this path and its hash.
                             ExecutablePath = _servers.FirstOrDefault(spec => spec.Name == server)?.Command ?? "" }, token);
