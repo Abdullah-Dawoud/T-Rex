@@ -12,7 +12,7 @@ public static class ControlBridgeConfig
 {
     /// <summary>What every agent is told when the control tools are available.</summary>
     public const string Hint = "\n\nMCP server \"trex_control\" operates T-Rex for the user: panel_open/panel_close, browser_open/browser_search/browser_read/browser_close (embedded browser), "
-        + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install (the user confirms installs). Use it instead of asking the user to do these by hand.";
+        + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install/install_request (you can only request an install; T-Rex decides and may ask the user). Use it instead of asking the user to do these by hand.";
 
     public static bool EnsureOpenCode(string project, McpServerSpec spec)
     {

@@ -1,3 +1,4 @@
+using Trex.Core.Installs;
 using System.Text.Json;
 using Avalonia.Threading;
 using Trex.Core.Connections;
@@ -127,7 +128,7 @@ public sealed class TrexControlHost
                 var view = Workspace.Core.Integrations.View(entry);
                 return Task.FromResult<object?>(new { id = entry.Id, name = entry.Name, status = view.Status.ToString(), detail = view.Detail });
             }),
-        new("tool_install", "Ask T-Rex to install a missing tool or skill with its own installer. The person is asked to confirm. Poll tool_status afterwards.",
+        new("tool_install", "Ask T-Rex to install a missing tool from its own catalog. You can only request: T-Rex installs it without a question when the person turned on Full Access, and otherwise shows one dialog. Poll tool_status afterwards.",
             new { id = Prop("string", "Tool id from tools_list") }, ["id"],
             (args, _) => OnUi<object?>(async () =>
             {
@@ -136,11 +137,33 @@ public sealed class TrexControlHost
                 var view = Workspace.Core.Integrations.View(entry);
                 if (view.Status == IntegrationStatus.Installed) return new { id = entry.Id, status = "Installed" };
                 if (view.Status == IntegrationStatus.Installing) return new { id = entry.Id, status = "Installing" };
-                _window.SetPanelOpen(true);
-                if (!await _window.ConfirmAsync($"Install {entry.Name}?", $"An agent asked T-Rex to install {entry.Name}. {entry.InstallCommandText}. It installs for your user account only. Track it in Downloads.", "Install", "Not now"))
-                    return new { id = entry.Id, status = "Declined by the person" };
-                _window.Page<ConnectionsPage>("connections").StartInstall(entry);
-                return new { id = entry.Id, status = "Installing", next = "Call tool_status until it says Installed or Failed." };
+                // Request only: the agent never performs the install. The pipeline decides (silent for the catalog under Full Access, otherwise the one dialog).
+                var project = Workspace.Project?.Path ?? "";
+                var access = Workspace.Access;
+                var started = Task.Run(async () =>
+                {
+                    var outcome = await Workspace.Core.Installs.RunAsync(CatalogIntegrationInstall.RequestFor(entry, "an agent"), CatalogIntegrationInstall.Actions(Workspace.Core.Integrations), access, project, CancellationToken.None);
+                    Workspace.NotifyConnectionsChanged();
+                    if (outcome.Status != Trex.Core.Installs.InstallStatus.Installed) Workspace.Core.Log.Write("install_request", new { id = entry.Id, status = outcome.Status.ToString(), outcome.Message });
+                });
+                return new { id = entry.Id, status = "Requested", next = "Call tool_status until it says Installed or Failed." };
+            })),
+        new("install_request", "Ask T-Rex to install a skill from a GitHub folder (https://github.com/owner/repo/tree/ref/folder). You can only request: T-Rex shows the person one dialog with the repository link, the exact commit, the content hash and what it may run, and installs only if they allow it. Poll skills_list afterwards.",
+            new { url = Prop("string", "GitHub folder link of the skill") }, ["url"],
+            (args, _) => OnUi<object?>(() =>
+            {
+                var link = Text(args, "url");
+                var name = link.TrimEnd('/').Split('/').LastOrDefault() ?? "skill";
+                var request = new Trex.Core.Installs.InstallRequest(Trex.Core.Installs.InstallKind.GitHubSkill, "github:" + link, name, link, "an agent");
+                var project = Workspace.Project?.Path ?? "";
+                var access = Workspace.Access;
+                var started = Task.Run(async () =>
+                {
+                    var outcome = await Workspace.Core.Installs.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(Workspace.Core.Skills), access, project, CancellationToken.None);
+                    Workspace.NotifyConnectionsChanged();
+                    Workspace.Core.Log.Write("install_request", new { id = request.Id, status = outcome.Status.ToString(), outcome.Message });
+                });
+                return Task.FromResult<object?>(new { status = "Requested", next = "Call skills_list to see whether it was installed." });
             })),
         new("skills_list", "List installed agent skills and whether each is enabled.", new { }, [],
             (_, _) => Task.FromResult<object?>(Workspace.Core.Skills.Installed().Select(skill => new { id = skill.Id, name = skill.Manifest.Name, enabled = skill.Enabled }).Take(200).ToList())),

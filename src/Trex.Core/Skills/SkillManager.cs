@@ -883,6 +883,15 @@ public sealed partial class SkillManager
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
     }
 
+    /// <summary>SHA-256 over the sorted relative paths and file hashes of a staged folder. The same files always give the same value.</summary>
+    public static string ContentHash(string folder)
+    {
+        var lines = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(path => (Relative: Path.GetRelativePath(folder, path).Replace(Path.DirectorySeparatorChar, '/'), Hash: Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant()))
+            .OrderBy(item => item.Relative, StringComparer.Ordinal).Select(item => item.Relative + (char)0 + item.Hash);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join((char)10, lines)))).ToLowerInvariant();
+    }
+
     [GeneratedRegex(@"^https://github\.com/(?<owner>[A-Za-z0-9_.\-]+)/(?<repo>[A-Za-z0-9_.\-]+)/tree/(?<ref>[^/]+)/(?<path>.+?)/?$")]
     private static partial Regex GitHubTreeUrl();
 
@@ -891,7 +900,7 @@ public sealed partial class SkillManager
     /// resolved to a commit and every file is hashed at install time, so later
     /// changes upstream are detected. The files are not reviewed by T-Rex.
     /// </summary>
-    public async Task<InstalledSkill> AddFromGitHubAsync(string url, IProgress<InstallProgress>? progress, CancellationToken cancellationToken, ReviewStagedSkill? review = null)
+    public async Task<InstalledSkill> AddFromGitHubAsync(string url, IProgress<InstallProgress>? progress, CancellationToken cancellationToken, ReviewStagedSkill? review = null, GitHubInstallGate? gate = null)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var sourceUri) || sourceUri.Scheme != Uri.UriSchemeHttps
             || !sourceUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || !sourceUri.IsDefaultPort || sourceUri.UserInfo.Length > 0)
@@ -994,6 +1003,9 @@ public sealed partial class SkillManager
                 File.Copy(cachePath, destination);
             }
             var (name, description) = ReadSkillMd(File.ReadAllText(Path.Combine(staging, "SKILL.md")));
+            // The files are staged and every blob hash matched GitHub's tree. The gate sees the exact commit and content hash before anything is registered.
+            if (gate is not null && !await gate(new GitHubStagedSkill(repository, commit, basePath, ContentHash(staging), files.Select(file => file.Path[(basePath.Length + 1)..]).Order(StringComparer.Ordinal).ToList()), operationToken).ConfigureAwait(false))
+                throw new SkillException("The install was not approved.");
             await ReviewStagingAsync(staging, review, operationToken).ConfigureAwait(false);
             _downloadManager?.UpdateGroupMetadata(importId, name, "Community skill import");
             var skill = RegisterLocal(staging, name, description, SkillTrust.Community, $"https://github.com/{repository}/tree/{commit}/{basePath}");

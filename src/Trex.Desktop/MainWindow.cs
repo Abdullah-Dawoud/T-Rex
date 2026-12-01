@@ -123,6 +123,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     {
         _workspace = workspace;
         workspace.Ui = this;
+        workspace.Core.InstallPromptHandler = (model, _) => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => InstallApprovalAsync(model));
         Title = TrexInfo.DisplayName;
         Width = 1280; Height = 820; MinWidth = 720; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -763,6 +764,33 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirm, string cancel) =>
         await Dialogs.ShowAsync(title, Kit.Text(message, "body"), [confirm, cancel]) == 0;
+
+    /// <summary>
+    /// The one install dialog. The repository link is a real link the person can open before deciding; the default button is Deny.
+    /// </summary>
+    public async Task<Trex.Core.Installs.InstallChoice> InstallApprovalAsync(Trex.Core.Installs.InstallDialogModel model)
+    {
+        Control Row(string label, string value) { var text = Kit.Selectable(label + ": " + value, "body"); return text; }
+        var link = Kit.Button(model.RepositoryUrl, () =>
+        {
+            if (Uri.TryCreate(model.RepositoryUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+                try { Workspace.Core.Platform.OpenUrl(uri); } catch (Exception ex) { Toast("Could not open the link", ex.Message, ToastKind.Error); }
+        }, "inline", Icons.External, "Open this link in your browser to inspect it before you decide");
+        AutomationProperties.SetName(link, "Open " + model.RepositoryUrl);
+        var body = Kit.Column(8,
+            Kit.Text(model.What, "body"),
+            Kit.Text(model.RequestedBy.Length > 0 ? "Requested by: " + model.RequestedBy : "Requested by you", "small"),
+            Kit.Text("Source", "small"), link,
+            Row("Pinned to", model.Pin),
+            Row("Content hash (SHA-256)", model.ContentHash),
+            Kit.Text("What it may run", "small"),
+            Kit.Text(model.Runs.Count == 0 ? "Nothing." : string.Join("\n", model.Runs.Select(item => "- " + item)), "body"),
+            Kit.Text("T-Rex checks the content against this hash again after it installs and removes it if it does not match.", "caption"));
+        foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        // Allow, Deny, Always allow for this project. Deny is the default and the answer to Esc.
+        var index = await Dialogs.ShowAsync(model.Title, body, ["Allow", "Deny", "Always allow for this project"], defaultIndex: 1, cancelIndex: 1, maxWidth: 640);
+        return index switch { 0 => Trex.Core.Installs.InstallChoice.Allow, 2 => Trex.Core.Installs.InstallChoice.AlwaysAllowForProject, _ => Trex.Core.Installs.InstallChoice.Deny };
+    }
 
     public async Task<ApprovalDecision> ApprovalAsync(ApprovalRequest request)
     {

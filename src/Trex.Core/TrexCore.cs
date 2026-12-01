@@ -682,6 +682,29 @@ public sealed class TrexCore : IAgentStatistics
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// The one install pipeline. The app sets <see cref="InstallPromptHandler"/>; without a handler every install that needs a decision is declined.
+    /// </summary>
+    public Trex.Core.Installs.InstallPipeline Installs => _installs ??= new(Path.Combine(Platform.Paths.DataRoot, "installs"),
+        new HandlerPrompt(this), request => IsCatalogInstall(request));
+    private Trex.Core.Installs.InstallPipeline? _installs;
+    public Func<Trex.Core.Installs.InstallDialogModel, CancellationToken, Task<Trex.Core.Installs.InstallChoice>>? InstallPromptHandler { get; set; }
+
+    private sealed class HandlerPrompt(TrexCore core) : Trex.Core.Installs.IInstallPrompt
+    {
+        public Task<Trex.Core.Installs.InstallChoice> AskAsync(Trex.Core.Installs.InstallDialogModel model, CancellationToken cancellationToken) =>
+            core.InstallPromptHandler is { } handler ? handler(model, cancellationToken) : Task.FromResult(Trex.Core.Installs.InstallChoice.Deny);
+    }
+
+    /// <summary>True only for something inside T-Rex's own catalog. A request cannot claim it: the lookup is here.</summary>
+    private bool IsCatalogInstall(Trex.Core.Installs.InstallRequest request) => request.Kind switch
+    {
+        Trex.Core.Installs.InstallKind.Skill => Skills.Catalog().Skills.Any(skill => skill.Id.Equals(request.Id, StringComparison.OrdinalIgnoreCase)),
+        Trex.Core.Installs.InstallKind.Integration => Trex.Core.Integrations.IntegrationCatalog.Get(request.Id) is not null,
+        Trex.Core.Installs.InstallKind.ProductionTool => Trex.Core.Connections.ProductionTools.FindDefinition(request.Id) is not null,
+        _ => false,
+    };
+
     /// <summary>Measured counters and the last quota each provider reported. Persisted next to the settings.</summary>
     public AgentLedger Ledger => _ledger ??= new AgentLedger(Path.Combine(Platform.Paths.DataRoot, "agent-ledger.json"));
     private AgentLedger? _ledger;

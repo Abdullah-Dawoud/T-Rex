@@ -1601,16 +1601,14 @@ public sealed partial class Workspace : IEngineHost
             case RecoveryKind.TurnOnTool: Core.Skills.SetEnabled(argument, true); NotifyConnectionsChanged(); break;
             case RecoveryKind.InstallTool:
             {
-                // One click installs the runtime as a visible install job (also listed in Downloads), checked by the same probe as Re-check.
-                Trex.Core.Integrations.IntegrationResult result;
-                if (argument == "program:ffmpeg")
-                    result = await Core.Integrations.InstallProgramAsync("ffmpeg", "FFmpeg", "Gyan.FFmpeg", () => Core.Platform.FindExecutable("ffmpeg"), CancellationToken.None);
-                else if (Trex.Core.Integrations.IntegrationCatalog.Get(argument) is { } entry)
-                    result = await Core.Integrations.InstallAsync(entry, null, CancellationToken.None);
-                else return false;
-                Ui?.Toast(result.Succeeded ? "Installed" : "Install failed", result.Message, result.Succeeded ? ToastKind.Success : ToastKind.Error);
+                // One install pipeline: silent for T-Rex's own catalog under Full Access, otherwise the one dialog; pinned, hashed and audited.
+                if (Trex.Core.Integrations.IntegrationCatalog.Get(argument) is not { } entry) return false;
+                var outcome = await Core.Installs.RunAsync(Trex.Core.Installs.CatalogIntegrationInstall.RequestFor(entry, "you"), Trex.Core.Installs.CatalogIntegrationInstall.Actions(Core.Integrations),
+                    Access, Project?.Path ?? "", CancellationToken.None);
+                var installed = outcome.Status == Trex.Core.Installs.InstallStatus.Installed;
+                Ui?.Toast(installed ? "Installed" : outcome.Status == Trex.Core.Installs.InstallStatus.Declined ? "Not installed" : "Install failed", outcome.Message, installed ? ToastKind.Success : ToastKind.Error);
                 NotifyConnectionsChanged();
-                return result.Succeeded;
+                return installed;
             }
             case RecoveryKind.ConnectTool:
                 if (Ui is null || !await Ui.ConnectToolAsync(argument)) return false;
@@ -1767,6 +1765,8 @@ public interface IWorkspaceUi
     Task<MissingChoice> ResolveMissingAsync(MissingCapability missing, IReadOnlyList<MissingCapability> all);
     /// <summary>One approval card with a checkbox per recommended tool. Handled is false when the UI has no such card (the per-tool flow is used instead).</summary>
     Task<ChecklistAnswer> ChecklistAsync(string title, string detail, IReadOnlyList<ChecklistItem> items) => Task.FromResult(new ChecklistAnswer(false, false, []));
+    /// <summary>The one install dialog: what, the exact link, the pin, the hash and what it may run. Declines when the UI has no such dialog.</summary>
+    Task<Trex.Core.Installs.InstallChoice> InstallApprovalAsync(Trex.Core.Installs.InstallDialogModel model) => Task.FromResult(Trex.Core.Installs.InstallChoice.Deny);
     /// <summary>Runs the connection wizard for a catalog tool. True when it ended connected.</summary>
     Task<bool> ConnectToolAsync(string skillId);
     /// <summary>Runs a program in T-Rex's own terminal panel. False when that is not possible, so no console window opens by surprise.</summary>

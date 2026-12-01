@@ -720,7 +720,13 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Kit.Row(8, url, Kit.Button("Add", async () =>
             {
                 status.Text = "Downloading...";
-                try { var skill = await Workspace.Core.Skills.AddFromGitHubAsync(url.Text ?? "", null, CancellationToken.None, ReviewSkillSecurityAsync); status.Text = $"Added {skill.Manifest.Name}. It is off-limits for commands until you allow them."; Refresh(); changed?.Invoke(); }
+                try
+                {
+                    // External source: the one install dialog shows the link, the exact commit and the content hash before anything is installed.
+                    var link = (url.Text ?? "").Trim();
+                    var request = new Trex.Core.Installs.InstallRequest(Trex.Core.Installs.InstallKind.GitHubSkill, "github:" + link, link.TrimEnd('/').Split('/').LastOrDefault() ?? "skill", link, "you");
+                    var outcome = await Workspace.Core.Installs.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(Workspace.Core.Skills, ReviewSkillSecurityAsync), Workspace.Access, Workspace.Project?.Path ?? "", CancellationToken.None);
+                    status.Text = outcome.Status == Trex.Core.Installs.InstallStatus.Installed ? $"Added {request.Name}. It is off-limits for commands until you allow them." : outcome.Message; Refresh(); changed?.Invoke(); }
                 catch (OperationCanceledException) { status.Text = "Import cancelled."; }
                 catch (SkillException ex) { status.Text = ex.Message; }
             }, "primary")), status));

@@ -46,7 +46,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
     public static readonly string[] KnownTools =
     [
         "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_close", "file_open", "terminal_run",
-        "tools_list", "tool_status", "tool_install", "skills_list", "skill_enable",
+        "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "skill_enable",
     ];
 
     public IReadOnlyList<string> ToolNames => _tools.Select(tool => tool.Name).ToList();

@@ -8,6 +8,16 @@ public sealed record SkillScanFinding(string Severity, string Title, string File
 public sealed record SkillScanReport(IReadOnlyList<SkillScanFinding> Findings);
 public delegate Task<bool> ReviewStagedSkill(string folder, CancellationToken cancellationToken);
 
+/// <summary>What a GitHub skill import resolved to before anything is registered: the repository, the exact commit and the hash of the staged files.</summary>
+public sealed record GitHubStagedSkill(string Repository, string Commit, string BasePath, string ContentHash, IReadOnlyList<string> Files)
+{
+    /// <summary>The link of the skill folder at this exact commit, for the approval dialog.</summary>
+    public string PinnedUrl => $"https://github.com/{Repository}/tree/{Commit}/{BasePath}";
+}
+
+/// <summary>Called after staging and hash verification and before registration. Returning false stops the import.</summary>
+public delegate Task<bool> GitHubInstallGate(GitHubStagedSkill staged, CancellationToken cancellationToken);
+
 public interface ISkillSecurityScanner
 {
     Task<SkillScanReport> ScanAsync(string folder, CancellationToken cancellationToken);

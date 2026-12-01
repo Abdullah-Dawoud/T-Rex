@@ -123,6 +123,57 @@ public sealed class CommunitySkillDownloadTests
         Assert.Equal(0, handler.RawRequests);
     }
 
+    private sealed class Capture(Trex.Core.Installs.InstallChoice choice) : Trex.Core.Installs.IInstallPrompt
+    {
+        public List<Trex.Core.Installs.InstallDialogModel> Shown { get; } = [];
+        public Task<Trex.Core.Installs.InstallChoice> AskAsync(Trex.Core.Installs.InstallDialogModel model, CancellationToken cancellationToken) { Shown.Add(model); return Task.FromResult(choice); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_external_GitHub_skill_shows_the_link_commit_and_hash_before_anything_is_installed(bool allow)
+    {
+        using var sandbox = new Sandbox("github-install-dialog");
+        var content = "---\nname: Fixture Skill\ndescription: Imported fixture\n---\nInstructions.\n"u8.ToArray();
+        var blob = Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes($"blob {content.Length}\0").Concat(content).ToArray())).ToLowerInvariant();
+        using var http = new HttpClient(new GitHubHandler(content, blob));
+        var manager = new SkillManager(sandbox.Platform, downloads: http);
+        var prompt = new Capture(allow ? Trex.Core.Installs.InstallChoice.Allow : Trex.Core.Installs.InstallChoice.Deny);
+        var pipeline = new Trex.Core.Installs.InstallPipeline(Path.Combine(sandbox.Root, "installs"), prompt, _ => false);
+        const string url = "https://github.com/example/skills/tree/main/demo";
+        var request = new Trex.Core.Installs.InstallRequest(Trex.Core.Installs.InstallKind.GitHubSkill, "github:example/skills/demo", "demo", url, "agent");
+
+        var outcome = await pipeline.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(manager), Trex.Core.Orchestration.FullAccessPolicy.On, sandbox.Project, default);
+
+        var dialog = Assert.Single(prompt.Shown);
+        Assert.Equal(url, dialog.RepositoryUrl);
+        Assert.Equal("0123456789012345678901234567890123456789", dialog.Pin);
+        Assert.Equal(64, dialog.ContentHash.Length);
+        if (allow)
+        {
+            Assert.Equal(Trex.Core.Installs.InstallStatus.Installed, outcome.Status);
+            var skill = Assert.Single(manager.Installed());
+            Assert.Equal(dialog.Pin, skill.Manifest.Source!.Commit);
+            Assert.Equal(dialog.ContentHash, outcome.Record!.ContentHash);
+            Assert.Equal(skill.Id, outcome.Record.LocalId);
+            Assert.True(await pipeline.UninstallAsync(request.Id, Trex.Core.Installs.GitHubSkillInstall.Actions(manager), default));
+            Assert.Empty(manager.Installed());
+        }
+        else
+        {
+            Assert.Equal(Trex.Core.Installs.InstallStatus.Declined, outcome.Status);
+            Assert.Empty(manager.Installed());
+        }
+    }
+
+    [Fact]
+    public void The_pinned_link_replaces_the_branch_with_the_commit()
+    {
+        Assert.Equal("https://github.com/example/skills/tree/0123456789012345678901234567890123456789/demo",
+            Trex.Core.Installs.GitHubSkillInstall.PinnedUrl("https://github.com/example/skills/tree/main/demo?tab=readme", "0123456789012345678901234567890123456789"));
+    }
+
     private sealed class GitHubHandler(byte[] content, string blob, bool blockMetadata = false, string branch = "main") : HttpMessageHandler
     {
         public int RawRequests { get; private set; }
@@ -137,6 +188,8 @@ public sealed class CommunitySkillDownloadTests
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
             if (Uri.UnescapeDataString(path).EndsWith("/commits/" + branch, StringComparison.Ordinal))
+                return await Json("{\"sha\":\"0123456789012345678901234567890123456789\"}");
+            if (path.EndsWith("/commits/0123456789012345678901234567890123456789", StringComparison.Ordinal))
                 return await Json("{\"sha\":\"0123456789012345678901234567890123456789\"}");
             if (path.Contains("/commits/", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (path.EndsWith("/git/trees/0123456789012345678901234567890123456789", StringComparison.Ordinal))
