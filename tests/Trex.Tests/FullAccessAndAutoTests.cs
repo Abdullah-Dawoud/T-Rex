@@ -25,7 +25,7 @@ public sealed class FullAccessAndAutoTests
     [InlineData(false, true, false, false, true, true, false, false, true)] // a task that may neither write nor run commands: no shell rights, but still the same Antigravity workspace mode
     public void Execution_access_is_decided_in_one_place(bool direct, bool executor, bool writes, bool commands, bool grant, bool antigravity, bool expectWrites, bool expectCommands, bool expectAutonomy)
     {
-        var access = ExecutionAccess.For(direct, executor, writes, commands, grant, antigravity);
+        var access = ExecutionAccess.For(direct, executor, writes, commands, FullAccessPolicy.For(grant), buildRunsCommands: false, nativeWorkspaceMode: antigravity);
         Assert.Equal((expectWrites && !direct, expectCommands && !direct, expectAutonomy), (access.Writes, access.Commands, access.NativeAutonomy));
     }
 
@@ -50,7 +50,7 @@ public sealed class FullAccessAndAutoTests
     [Fact]
     public void Every_provider_turns_an_executor_grant_into_file_write_and_shell_rights()
     {
-        var access = ExecutionAccess.For(direct: false, executorTask: true, planWritesFiles: true, commandsAllowed: true, fullAccessGrant: true, antigravity: false);
+        var access = ExecutionAccess.For(direct: false, executorTask: true, planWritesFiles: true, commandsAllowed: true, access: FullAccessPolicy.On, buildRunsCommands: false, nativeWorkspaceMode: false);
         var invocation = new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = access.Writes, AllowCommands = access.Commands, AllowNetwork = true };
 
         var claude = ClaudeCodeAdapter.BuildArguments(invocation);
@@ -226,5 +226,57 @@ public sealed class FullAccessAndAutoTests
             Assert.Equal(3, reader.Length);
         }
         finally { try { File.Delete(path); } catch (IOException) { } }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the two axes
+
+    [Fact]
+    public void Full_Access_has_one_enumerated_list_of_effects_and_nothing_about_selection()
+    {
+        Assert.Equal(["RoutineApprovals", "ShellCommands", "NativeWorkspaceMode", "ProductionRuntimes", "SkillConsent", "CatalogInstalls"],
+            FullAccessPolicy.Effects.Select(effect => effect.ToString()));
+        Assert.All(FullAccessPolicy.Effects, effect => Assert.NotEmpty(FullAccessPolicy.Describe(effect)));
+        Assert.DoesNotContain(FullAccessPolicy.Effects, effect => effect.ToString().Contains("Select", StringComparison.OrdinalIgnoreCase) || effect.ToString().Contains("Team", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Without_the_grant_no_effect_is_allowed_and_with_it_every_listed_effect_is()
+    {
+        Assert.All(FullAccessPolicy.Effects, effect => Assert.False(FullAccessPolicy.Off.Allows(effect)));
+        Assert.All(FullAccessPolicy.Effects, effect => Assert.True(FullAccessPolicy.On.Allows(effect)));
+        Assert.False(FullAccessPolicy.Off.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite }));
+        Assert.True(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite }));
+        Assert.False(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Financial }));
+        Assert.False(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Destructive }));
+    }
+
+    [Theory]
+    [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
+    public void Auto_and_Full_Access_are_independent(bool auto, bool fullAccess)
+    {
+        var axes = new AccessAxes(auto, fullAccess);
+        // Selection follows Auto only; execution follows Full Access only. No combination lets one widen the other.
+        Assert.Equal(auto ? SelectionAuthority.System : SelectionAuthority.User, axes.Selection);
+        Assert.Equal(fullAccess, axes.Execution.Granted);
+        Assert.All(FullAccessPolicy.Effects, effect => Assert.Equal(fullAccess, axes.Execution.Allows(effect)));
+        Assert.Equal(axes.Selection, new AccessAxes(auto, !fullAccess).Selection);
+        Assert.Equal(axes.Execution, new AccessAxes(!auto, fullAccess).Execution);
+    }
+
+    [Fact]
+    public void Each_axis_has_a_one_sentence_explanation()
+    {
+        Assert.Single(FullAccessPolicy.Explanation.Split(". ", StringSplitOptions.RemoveEmptyEntries).Take(1));
+        Assert.Contains("never decides which team, skills or tools", FullAccessPolicy.Explanation);
+        Assert.Contains("never widens what agents may do", AccessAxes.AutoExplanation);
+    }
+
+    [Fact]
+    public void Native_workspace_mode_needs_the_grant_or_a_build_that_runs_commands_and_never_applies_to_a_direct_reply()
+    {
+        Assert.False(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.Off, false, true).NativeAutonomy);
+        Assert.True(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.On, false, true).NativeAutonomy);
+        Assert.False(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.On, false, false).NativeAutonomy);
+        Assert.False(ExecutionAccess.For(true, false, false, true, FullAccessPolicy.On, true, true).NativeAutonomy);
     }
 }

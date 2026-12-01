@@ -1179,7 +1179,7 @@ public sealed partial class Workspace : IEngineHost
         {
             var missing = capabilities.Blocking.First();
             // Full Access (or a trusted folder): the tool the request needs is turned on or installed without a question.
-            if (FullAccessActive && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
+            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
             var choice = await Ui.ResolveMissingAsync(missing, capabilities.Missing);
             if (choice == MissingChoice.Cancel) return false;
             if (choice == MissingChoice.Continue) break;
@@ -1200,7 +1200,7 @@ public sealed partial class Workspace : IEngineHost
             {
                 IReadOnlyList<string> approvedTools = wanted.Select(item => item.Argument).ToList();
                 var handled = true;
-                if (!FullAccessActive)
+                if (!Access.Allows(AccessEffect.CatalogInstalls))
                 {
                     var answer = await Ui.ChecklistAsync("Install tools for better results?",
                         "T-Rex checked this computer. These free tools would improve the result. Tick what to install; T-Rex installs and configures them and then continues.",
@@ -1333,8 +1333,12 @@ public sealed partial class Workspace : IEngineHost
         var candidateActive = candidateSkills.Count == 0 ? null : Core.Skills.ForRequest(null, candidateSkills.Select(skill => skill.Id).ToArray());
         var candidateContexts = candidateActive?.Instructions.ToList() ?? [];
         var candidateServers = candidateActive?.McpServers.ToList() ?? [];
-        // Skills that ask for consent are covered by Team · Auto exactly as before (no modal question).
-        foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
+        // A candidate that needs consent is a candidate only when Full Access or Trust this session already answers the consent question.
+        // Auto decides who chooses; it never grants consent. Otherwise the user can still add the skill themselves and is asked then.
+        var consentAnswered = Settings.Approvals.Mode == ApprovalMode.TrustSession || Access.Allows(AccessEffect.SkillConsent);
+        var needConsent = (candidateActive?.NeedApproval ?? []).Select(item => item.Skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (consentAnswered) foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
+        else candidateSkills = candidateSkills.Where(skill => !needConsent.Contains(skill.Id)).ToList();
         var candidateSet = CapabilityCandidateSet.Build(
             candidateSkills.Select(skill => new RegisteredCapability(CapabilityKind.Skill, skill.Id, skill.Manifest.Name, skill.Manifest.Description)),
             suggestions: teamPins);
@@ -1344,7 +1348,8 @@ public sealed partial class Workspace : IEngineHost
             // In "Trust this session" skills are allowed; otherwise T-Rex asks once for this request.
             // Full Access or a trusted folder covers the skills the request needs, so nothing is asked.
             // Team · Auto chose these skills for this request itself, so it never interrupts with a modal question either.
-            if (Settings.Approvals.Mode == ApprovalMode.TrustSession || FullAccessActive || auto is not null) { Core.Skills.AddApproved(skill, instructions, servers); continue; }
+            // Consent is an execution question: Full Access or Trust this session answer it. Auto (who chooses) never does.
+            if (Settings.Approvals.Mode == ApprovalMode.TrustSession || Access.Allows(AccessEffect.SkillConsent)) { Core.Skills.AddApproved(skill, instructions, servers); continue; }
             if (Ui is null) break;
             var decisionId = Guid.NewGuid().ToString("N");
             var operation = string.Join(", ", ask.Select(SkillText.Permission));

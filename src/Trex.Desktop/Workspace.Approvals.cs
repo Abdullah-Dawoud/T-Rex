@@ -16,6 +16,7 @@ public sealed partial class Workspace
     private bool _confirmingFullAccess;
     private const string ChatKey = "*conversation*";
     /// <summary>Full Access is on for the open project (switch or trusted folder), or for a chat without a project (switch only).</summary>
+    public FullAccessPolicy Access => FullAccessPolicy.For(FullAccessActive);
     public bool FullAccessActive => FullAccessBase(Project) && (Project is { Trusted: true } || (Session is { } session ? session.FullAccess : DraftFullAccess));
 
     private bool FullAccessBase(ProjectProfile? project) => !Core.SafeMode && Settings.Approvals.Mode != ApprovalMode.AskEveryTime && Settings.Permissions.WriteProject

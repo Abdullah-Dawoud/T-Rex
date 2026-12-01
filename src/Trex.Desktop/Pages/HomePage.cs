@@ -172,7 +172,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         AutomationProperties.SetName(_skillsButton, "Persistent skills for this project or conversation");
         _fullAccess.Classes.Add("chip");
         _fullAccess.IsVisible = Workspace.FullAccessActive;
-        ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window");
+        ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
         _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
         var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess);
         left.VerticalAlignment = VerticalAlignment.Center;
@@ -369,6 +369,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             _jobButton.IsVisible = true;
             _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project).IsAuto ? "Team · Auto" : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
                 Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+            ToolTip.SetTip(_jobButton, Trex.Core.Orchestration.AccessAxes.AutoExplanation);
         }
     }
 

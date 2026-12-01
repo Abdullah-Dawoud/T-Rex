@@ -1216,6 +1216,8 @@ public sealed partial class RequestEngine
 
     /// <summary>The user turned Full Access on for this project and this request started under that grant.</summary>
     private bool FullAccessGranted => _options.NativeWorkspaceAutonomy?.Invoke() == true;
+    /// <summary>Every Full Access effect in this engine is asked through this one object.</summary>
+    private FullAccessPolicy Access => FullAccessPolicy.For(FullAccessGranted);
 
     /// <summary>
     /// Auto picks Build for work that changes things, and Build means full execution: when the user has allowed commands, every provider runs them
@@ -1225,8 +1227,8 @@ public sealed partial class RequestEngine
         && (Intent.Has(NeededCapability.RunShell) || Intent.Has(NeededCapability.EditProject));
 
     private bool AllowsTaskCommands(TaskItem? task) => _options.AllowCommands
-        // Media production runs FFmpeg and ffprobe in every phase, including tasks that only check a file. Under Full Access none of them is read-only.
-        && (FullAccessGranted && CreativeProduction.IsProduction(_options.Request, _options.Department)
+        // Media production runs its programs in every phase, including tasks that only check a file. Under Full Access none of them is read-only.
+        && (Access.Allows(AccessEffect.ShellCommands) && CreativeProduction.IsProduction(_options.Request, _options.Department)
             || !(UsesTaskShares && task is { CountsTowardTaskShare: true, NeedsWrite: false }
                 && !Intent.Has(NeededCapability.RunShell)));
 
@@ -2450,11 +2452,11 @@ public sealed partial class RequestEngine
         // One rule for every provider, phase and role: see ExecutionAccess. Under Full Access the shell is open to all of them
         // (as far as the user's own "run commands" setting allows); without it a planning call stays read-only.
         var execution = ExecutionAccess.For(direct, executorTask: taskId.Length > 0, planWritesFiles: allowWrites,
-            commandsAllowed: FullAccessGranted || BuildRunsCommands ? _options.AllowCommands
+            commandsAllowed: Access.Allows(AccessEffect.ShellCommands) || BuildRunsCommands ? _options.AllowCommands
                 : !(budgetPhase == "Planning" && member.Adapter is AntigravityAdapter)
                     && AllowsTaskCommands(taskId.Length > 0 ? Tasks().FirstOrDefault(task => task.Id == taskId) : null),
-            fullAccessGrant: FullAccessGranted || BuildRunsCommands,
-            antigravity: member.Adapter is AntigravityAdapter);
+            access: Access, buildRunsCommands: BuildRunsCommands,
+            nativeWorkspaceMode: member.Adapter is AntigravityAdapter);
         var control = ControlServerFor(member, taskId, evidenceOnly);
         var invocation = new AgentInvocation
         {

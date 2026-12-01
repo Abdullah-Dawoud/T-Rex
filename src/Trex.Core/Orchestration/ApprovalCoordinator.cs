@@ -55,7 +55,7 @@ public static class HostApprovalPolicy
         if (request.ExecutablePath.Length > 0 && ExecutionAccess.IsCoreProgram(request.ExecutablePath, corePrograms)) return Outcome.CoreProgram;
         // Full Access and trusted folders cover routine work only. Execution, network, sensitive, destructive, financial,
         // external and unclassified requests always ask.
-        if (fullAccess && request.Routine) return Outcome.FullAccess;
+        if (FullAccessPolicy.For(fullAccess).AutoApproves(request)) return Outcome.FullAccess;
         if (safeWorkspace) return Outcome.WorkspacePolicy;
         return savedGrant ? Outcome.SavedGrant : Outcome.Ask;
     }

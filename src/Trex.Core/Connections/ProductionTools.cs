@@ -385,7 +385,7 @@ public sealed class ProductionTools(IPlatformService platform, DownloadManager d
         var compatible = members.Any(CanRun);
         var permitted = !safeMode && commandsAllowed && permissions.RunCommands && permissions.ReadFiles && permissions.WriteProject && profile?.AllowWrites != false;
         // One policy for every standard program: a trusted folder or the user's Full Access covers them all, so no per-program box is needed.
-        var authorized = permitted && (fullAccess || profile?.Trusted == true || profile?.ProductionToolGrants.Contains(tool.Id) == true);
+        var authorized = permitted && (FullAccessPolicy.For(fullAccess).Allows(AccessEffect.ProductionRuntimes) || profile?.Trusted == true || profile?.ProductionToolGrants.Contains(tool.Id) == true);
         var verification = LastVerification(install);
         bool? operational = verification?.Succeeded;
         var state = install.Executable is null ? RequirementState.NotInstalled
