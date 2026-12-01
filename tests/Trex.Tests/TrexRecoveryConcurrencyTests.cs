@@ -10,7 +10,6 @@ namespace Trex.Tests;
 public sealed class TrexRecoveryConcurrencyTests
 {
     [Theory]
-    [InlineData(RoutingPreset.Custom)]
     [InlineData(RoutingPreset.Balanced)]
     public async Task Two_equal_share_tasks_overlap_on_distinct_agents_even_if_planner_names_one(RoutingPreset route)
     {
@@ -37,7 +36,7 @@ public sealed class TrexRecoveryConcurrencyTests
         {
             Project = box.Project, Request = "Summarize two unrelated documents separately. Shares: first: 50%, second: 50%.",
             Intent = new(RequestKind.Build, NeededCapability.ReadProject, "Fixture"), Members = [Member(first), Member(second)], Leader = Member(first),
-            Routing = route, TaskShares = new Dictionary<string, int> { ["first"] = 50, ["second"] = 50 },
+            Routing = route,
             MaxParallel = 2, MaxRounds = 2, AllowCommands = true,
         }, new AgentRegistry(box.Platform, [first, second]), new ScriptedHost());
         using var timeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(20));

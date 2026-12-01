@@ -52,15 +52,15 @@ public class BackupLeaderPolicyTests
         .Concat(session.Tasks.Select(task => $"TASK {task.Id} {task.Agent} {task.State} {task.Error}")));
 
     [Fact]
-    public async Task A_backup_worker_with_the_largest_share_receives_no_work_while_everyone_is_healthy()
+    public async Task A_backup_worker_with_high_confidence_receives_no_work_while_everyone_is_healthy()
     {
         using var sandbox = new Sandbox("backup-worker-share");
         sandbox.LeaderPlans(ThreeTasks, Done);
         var (session, engine) = await Run(sandbox, "Create three files", core =>
         {
             Roles(core, "codex", backupWorker: "claude-code");
-            core.Settings.Routing = RoutingPreset.Custom;
-            core.Settings.CustomShares = new() { ["codex"] = 10, ["antigravity"] = 10, ["claude-code"] = 100 };
+            core.Settings.Routing = RoutingPreset.Balanced;
+            core.Settings.AgentOptions["claude-code"].Confidence = 100;
         }, ["codex", "antigravity", "claude-code"]);
         Assert.Equal(3, session.Tasks.Count);
         Assert.DoesNotContain(session.Tasks, task => task.Agent == "claude-code");

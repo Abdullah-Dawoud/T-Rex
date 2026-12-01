@@ -115,7 +115,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         var teams = new List<(string, string)> { ("", "Use the global choice") };
         teams.AddRange(Workspace.Settings.Teams.Select(team => (team.Id, team.Name)));
         var routing = new List<(RoutingPreset?, string)> { (null, "Use the global choice") };
-        routing.AddRange(Enum.GetValues<RoutingPreset>().Select(preset => ((RoutingPreset?)preset, Router.Title(preset))));
+        routing.AddRange(Enum.GetValues<RoutingPreset>().Where(item => item != RoutingPreset.Custom).Select(preset => ((RoutingPreset?)preset, Router.Title(preset))));
         var instructions = new TextBox { Text = profile.Instructions, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 90, PlaceholderText = "For example: Use British English. Never touch the migrations folder." };
         AutomationProperties.SetName(instructions, "Project instructions");
         instructions.LostFocus += (_, _) => { profile.Instructions = instructions.Text ?? ""; Save(); };

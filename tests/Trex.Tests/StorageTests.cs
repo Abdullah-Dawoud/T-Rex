@@ -22,8 +22,8 @@ public class StorageTests
         var store = new SettingsStore(sandbox.Platform.Paths);
         var settings = store.Load();
         Assert.Equal(TrexSettings.CurrentSchema, settings.SchemaVersion);
-        Assert.Equal(RoutingPreset.Custom, settings.Routing);
-        Assert.Equal(10, settings.CustomShares["codex"]);
+        // Work shares were removed: an old codex/antigravity split is read as Automatic routing.
+        Assert.Equal(RoutingPreset.Automatic, settings.Routing);
         Assert.Equal("gpt-x", settings.AgentOptions["codex"].Model);
         Assert.False(settings.AgentOptions["codex"].AllowWrites);
         Assert.Equal("codex", settings.Leader);

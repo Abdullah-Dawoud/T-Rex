@@ -6,7 +6,7 @@ namespace Trex.Core.Settings;
 /// </summary>
 public enum AgentRole
 {
-    /// <summary>Normal worker: receives tasks by work share, confidence and ability.</summary>
+    /// <summary>Normal worker: receives tasks by confidence, consumption and ability.</summary>
     Member,
     /// <summary>Primary Leader: plans, assigns and reviews.</summary>
     Leader,
@@ -18,7 +18,7 @@ public enum AgentRole
 
 /// <summary>
 /// Single place that changes role settings, so roles never contradict each other.
-/// Work shares and confidence never activate a backup role.
+/// Confidence and consumption never activate a backup role.
 /// </summary>
 public static class OrchestrationRoles
 {

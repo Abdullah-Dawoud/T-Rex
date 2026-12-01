@@ -5,7 +5,7 @@ public enum BackgroundStyle { Black, BlueTinted }
 
 public enum LiveViewMode { Off, Normal, Detailed }
 
-/// <summary>Plain-language routing presets. Custom exposes exact weights under Advanced.</summary>
+/// <summary>Plain-language routing presets. Custom is a legacy value from the removed work-share setting; it is read as Automatic and never offered.</summary>
 public enum RoutingPreset { Automatic, Balanced, Fast, BestQuality, LowCost, LocalOnly, Custom }
 
 /// <summary>
@@ -47,8 +47,6 @@ public sealed class TrexSettings
     /// <summary>When an agent cannot run a task (quota, rate limit, blocked command, sign-in), another enabled agent takes it over automatically.</summary>
     public bool AutoFailover { get; set; } = true;
     public RoutingPreset Routing { get; set; } = RoutingPreset.Automatic;
-    /// <summary>Only used with <see cref="RoutingPreset.Custom"/>: relative share of tasks per agent id.</summary>
-    public Dictionary<string, int> CustomShares { get; set; } = new();
     /// <summary>Order used by "Best quality". Users can change it; T-Rex does not claim a ranking of its own.</summary>
     public List<string> QualityOrder { get; set; } = [];
     public Dictionary<string, AgentOptions> AgentOptions { get; set; } = new()

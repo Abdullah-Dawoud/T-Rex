@@ -94,9 +94,8 @@ public static class Migrations
         if (strategy.Equals("Balanced", StringComparison.OrdinalIgnoreCase)) settings.Routing = RoutingPreset.Balanced;
         else if (codexShare is { } share)
         {
-            var codex = strategy switch { "Coding-heavy" => 20, "Research-heavy" => 70, _ => Math.Clamp(share, 0, 100) };
-            settings.Routing = RoutingPreset.Custom;
-            settings.CustomShares = new() { ["codex"] = codex, ["antigravity"] = 100 - codex };
+            // Work shares were removed: an old split is read as Automatic routing.
+            settings.Routing = RoutingPreset.Automatic;
         }
 
         settings.AgentOptions["codex"] = new AgentOptions

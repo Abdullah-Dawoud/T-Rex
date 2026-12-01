@@ -167,7 +167,7 @@ public sealed class SettingsStore
         settings.CustomJobTeams ??= [];
         settings.DepartmentOverrides ??= new();
         settings.Teams = settings.Teams.Where(team => !string.IsNullOrWhiteSpace(team.Id)).GroupBy(team => team.Id).Select(group => group.First()).ToList();
-        settings.CustomShares ??= new();
+        if (settings.Routing == RoutingPreset.Custom) settings.Routing = RoutingPreset.Automatic;
         settings.QualityOrder ??= [];
         OrchestrationRoles.Normalize(settings);
         return settings;

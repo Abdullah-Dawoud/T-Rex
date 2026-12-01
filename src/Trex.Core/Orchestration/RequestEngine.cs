@@ -905,7 +905,7 @@ public sealed partial class RequestEngine
         builder.AppendLine("- Use reasonable defaults. NEEDS_INPUT only when an answer is truly needed: up to eight questions, two to six options each (T-Rex adds a custom answer), never repeat an answered one. Answers never authorize sensitive actions. questions:[{id,prompt,optional,multi_select,options:[{id,label,description}]}]; a plain question string also works.");
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine("- " + WindowsEncodingHint);
         if (UsesTaskShares)
-            builder.AppendLine("- Each independently requested deliverable is its own execution task with executor Auto (T-Rex applies work shares). Add dependencies only when a task needs another's output; add no review just to involve another agent.");
+            builder.AppendLine("- Each independently requested deliverable is its own execution task with executor Auto (T-Rex spreads them). Add dependencies only when a task needs another's output; add no review just to involve another agent.");
         if (NeedsBlender)
             builder.AppendLine(WorkspaceMcpRequested
                 ? "For 3D scenes, plan in logical stages when helpful (site layout, modular geometry, materials and lighting, verification checkpoints). Declare exact project-relative Python scripts and .blend outputs. The executor creates scripts using create_text, then calls execute_blender to generate and verify saved scenes."
@@ -1109,7 +1109,7 @@ public sealed partial class RequestEngine
                 Capabilities = planned.Capabilities.ToList(), CapabilityReason = planned.CapabilityReason,
                 State = TaskState.Queued, CountsTowardTaskShare = execution,
                 Note = handedOver ? $"{Member(selected).Name} takes the worker share of {_leader.Name}, which was promoted to Leader"
-                    : distribute ? "Assigned by T-Rex using work shares and agent capabilities"
+                    : distribute ? "Assigned by T-Rex using even spreading and agent capabilities"
                     : automatic ? "Assigned by T-Rex using agent capabilities" : "Assigned by " + _leader.Name,
             };
             lock (Session) Session.Tasks.Add(task);

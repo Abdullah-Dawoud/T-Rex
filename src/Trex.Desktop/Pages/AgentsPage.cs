@@ -349,7 +349,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         _routing.Children.Clear();
         var group = Guid.NewGuid().ToString("N");
         var presets = Kit.Column(6);
-        foreach (var preset in Enum.GetValues<RoutingPreset>())
+        foreach (var preset in Enum.GetValues<RoutingPreset>().Where(item => item != RoutingPreset.Custom))
         {
             var radio = new RadioButton { GroupName = group, IsChecked = Workspace.Settings.Routing == preset, Content = Kit.Column(0, Kit.Text(Router.Title(preset), "body"), Kit.Text(Router.Describe(preset), "caption")) };
             var value = preset;
@@ -412,7 +412,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             }
         }
         RebuildWorkers();
-        var backupWorker = Kit.SettingRow("Backup Workers (any number, in priority order)", "Wait in reserve and receive no tasks from work shares. When a worker fails (quota, sign-in, crash), Backup Worker #1 takes the task, then #2, and so on. Never become Leader. Only one Primary Leader and one Backup Leader are allowed.",
+        var backupWorker = Kit.SettingRow("Backup Workers (any number, in priority order)", "Wait in reserve and receive no tasks while the team is healthy. When a worker fails (quota, sign-in, crash), Backup Worker #1 takes the task, then #2, and so on. Never become Leader. Only one Primary Leader and one Backup Leader are allowed.",
             workerList);
         var workerSwitch = Kit.Toggle("Enable Backup Worker", Workspace.Settings.BackupWorkerEnabled, on => { Workspace.Settings.BackupWorkerEnabled = on; Workspace.SaveSettings(); });
         workerSwitch.Name = "BackupWorkerEnabledSwitch";
@@ -421,13 +421,6 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             workerSwitch);
 
         var advanced = Kit.Column(6);
-        foreach (var adapter in Workspace.Core.Registry.Adapters.Where(adapter => adapter is not ProviderAdapter))
-        {
-            var id = adapter.Id;
-            var share = new NumericUpDown { Minimum = 0, Maximum = 100, Increment = 5, Value = Workspace.Settings.CustomShares.GetValueOrDefault(id), Width = 140, FormatString = "0" };
-            share.ValueChanged += (_, _) => { Workspace.Settings.CustomShares[id] = (int)(share.Value ?? 0); Workspace.SaveSettings(); };
-            advanced.Children.Add(Kit.SettingRow($"{adapter.Name} share (%)", "Work share when Custom is active for this workspace.", share));
-        }
         var order = new TextBox { Text = string.Join(", ", Workspace.Settings.QualityOrder), MinWidth = 320 };
         order.LostFocus += (_, _) => { Workspace.Settings.QualityOrder = (order.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); Workspace.SaveSettings(); };
         advanced.Children.Add(Kit.SettingRow("Best-quality order", "Agent ids, best first. This is your preference; T-Rex does not rank agents itself.", order));

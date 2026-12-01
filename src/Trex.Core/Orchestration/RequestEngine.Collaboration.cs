@@ -28,10 +28,8 @@ public sealed class InvocationCheckpoint
 
 public sealed partial class RequestEngine
 {
-    private bool UsesTaskShares => _options.Routing is RoutingPreset.Balanced or RoutingPreset.Custom;
-
-    private int TaskWeight(TeamMember member) => _options.Routing == RoutingPreset.Custom
-        ? Math.Clamp(_options.TaskShares.GetValueOrDefault(member.Id), 0, 100) : 1;
+    /// <summary>Balanced routing spreads execution tasks evenly across eligible agents.</summary>
+    private bool UsesTaskShares => _options.Routing == RoutingPreset.Balanced;
 
     private bool UserNamedExecutor(string id)
     {
@@ -89,7 +87,7 @@ public sealed partial class RequestEngine
     /// <summary>The tier the planning model gave the task, or the engine's own estimate when it gave none.</summary>
     internal static DifficultyTier TierOf(PlannedTask task, string role) => task.Difficulty ?? ConfidenceTiers.FromScore(TaskDifficulty(task, role));
 
-    /// <summary>Remaining quota in steps of 10 so work shares still decide between agents that are close.</summary>
+    /// <summary>Remaining quota in steps of 10 so even spreading still decides between agents that are close.</summary>
     private double RemainingStep(TeamMember member) => Math.Floor((RoutingOf(member).RemainingPercent ?? ConsumptionLimitOf(member)) / 10d);
 
     /// <summary>0 (routine) to 1 (hard or critical), from what the task asks for and what it touches.</summary>
@@ -122,14 +120,14 @@ public sealed partial class RequestEngine
             candidates = candidates.Where(ProductionTools.CanRun).ToList();
         if (distribute)
         {
-            var eligible = candidates.Where(member => _registry.Health(member.Id).Healthy && TaskWeight(member) > 0).ToArray();
+            var eligible = candidates.Where(member => _registry.Health(member.Id).Healthy ).ToArray();
             var counts = Tasks().Where(item => item.CountsTowardTaskShare && item.State is not (TaskState.Skipped or TaskState.Cancelled))
                 .GroupBy(item => item.Agent).ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
             if (eligible.Length > 0)
                 return eligible.OrderByDescending(member => task.AffectedFiles.Count == 0 || RoleFit(member, role, _options.AllowCommands))
                     .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))
                     .ThenByDescending(member => RemainingStep(member))
-                    .ThenBy(member => (counts.GetValueOrDefault(member.Id) + 1d) / TaskWeight(member))
+                    .ThenBy(member => counts.GetValueOrDefault(member.Id))
                     .ThenByDescending(member => member.Id == task.Agent)
                     .First();
         }

@@ -246,7 +246,7 @@ public sealed partial class HomePage
             Choice(AgentRole.Leader, "Plans, assigns and reviews. One per team." + Holder(leaderId)),
             Choice(AgentRole.BackupLeader, "Works as a normal worker. Promoted to Leader only if the Primary Leader fails, then continues from the saved progress." + Holder(settings.BackupAgent)),
             Choice(AgentRole.BackupWorker, "Waits in reserve. Replaces a failed worker on a compatible task, in priority order (first added is tried first). Several agents can be Backup Workers. Never becomes Leader."),
-            Choice(AgentRole.Member, "Receives tasks by work share, confidence and ability. Work shares never activate a backup role."));
+            Choice(AgentRole.Member, "Receives tasks by confidence, consumption and ability. They never activate a backup role."));
         if (!settings.BackupEnabled || !settings.BackupWorkerEnabled)
             panel.Children.Add(Kit.Text((!settings.BackupEnabled ? "Backup Leader promotion is off. " : "") + (!settings.BackupWorkerEnabled ? "Backup Worker replacement is off. " : "")
                 + "Change this in AI Team > Advanced.", "caption", "WarningBrush"));
@@ -300,7 +300,7 @@ public sealed partial class HomePage
         return column;
     }
 
-    /// <summary>Work share, confidence and sub-agent controls in a flyout behind one small icon.</summary>
+    /// <summary>Confidence, consumption and sub-agent controls in a flyout behind one small icon.</summary>
     private Control TuneButton(TeamMember member)
     {
         var id = member.Id;
@@ -317,15 +317,8 @@ public sealed partial class HomePage
             return Kit.Column(2, text, slider);
         }
         var panel = Kit.Column(10, Kit.Text(member.Adapter.Name + " work settings", "body"));
-        panel.Children.Add(Slide("Work share", "Target share of execution tasks when routing is Custom. A share never activates a backup role.", 0,
-            settings.CustomShares.GetValueOrDefault(id), value =>
-            {
-                settings.CustomShares[id] = value;
-                settings.Routing = RoutingPreset.Custom;
-                Workspace.SaveSettings();
-            }));
         if (isBackup)
-            panel.Children.Add(Kit.Text("This agent is the Backup Worker. Its share never gives it tasks; it only replaces failed workers.", "caption", "WarningBrush"));
+            panel.Children.Add(Kit.Text("This agent is the Backup Worker. Confidence and consumption never give it tasks; it only replaces failed workers.", "caption", "WarningBrush"));
         // Confidence and consumption: 10 to 100 in steps of 10. A project value, when set, wins over the global one.
         var project = Workspace.Project;
         var resolved = RoutingResolver.Resolve(settings, project, id);
@@ -363,7 +356,7 @@ public sealed partial class HomePage
         panel.Width = 280;
         var tune = new Button { Content = Kit.Icon(Icons.Settings, 13, "Text3Brush"), Name = "TuneButton" };
         tune.Classes.Add("inline");
-        ToolTip.SetTip(tune, $"Share {settings.CustomShares.GetValueOrDefault(id)}% · confidence {resolved.Confidence}% · consumption {resolved.Consumption}%");
+        ToolTip.SetTip(tune, $"Confidence {resolved.Confidence}% · consumption {resolved.Consumption}%");
         AutomationProperties.SetName(tune, "Work settings for " + member.Adapter.Name);
         tune.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
         return tune;

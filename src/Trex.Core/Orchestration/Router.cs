@@ -55,7 +55,6 @@ public sealed class Router(TrexSettings settings, IAgentStatistics? statistics =
         RoutingPreset.BestQuality => "Prefers agents in your quality order (Settings > Agents).",
         RoutingPreset.LowCost => "Prefers local and free agents; cloud agents only when needed.",
         RoutingPreset.LocalOnly => "Only agents that run on this computer. Nothing is sent to cloud services.",
-        RoutingPreset.Custom => "Distributes execution tasks by your shares. Planning and review are separate.",
         _ => "",
     };
 
@@ -82,7 +81,6 @@ public sealed class Router(TrexSettings settings, IAgentStatistics? statistics =
         {
             RoutingPreset.Fast => members.OrderBy(member => statistics?.MedianSeconds(member.Id) ?? double.MaxValue).ThenBy(QualityRank).ToList(),
             RoutingPreset.LowCost => members.OrderBy(member => member.Privacy == PrivacyKind.Local ? 0 : 1).ThenBy(QualityRank).ToList(),
-            RoutingPreset.Custom => members.OrderByDescending(member => settings.CustomShares.GetValueOrDefault(member.Id)).ThenBy(QualityRank).ToList(),
             _ => members.OrderBy(QualityRank).ToList(),
         };
     }
@@ -155,7 +153,6 @@ public sealed class Router(TrexSettings settings, IAgentStatistics? statistics =
             RoutingPreset.BestQuality => $"Prefer agents in this order: {string.Join(", ", ordered)}.",
             RoutingPreset.LowCost => $"Prefer local agents first ({string.Join(", ", members.Where(m => m.Privacy == PrivacyKind.Local).Select(m => m.Name).DefaultIfEmpty("none"))}); use cloud agents only when the task needs them.",
             RoutingPreset.LocalOnly => "Only local agents are available. Nothing may be sent to cloud services.",
-            RoutingPreset.Custom => "Target share of tasks: " + string.Join(", ", members.Select(member => $"{member.Name} {settings.CustomShares.GetValueOrDefault(member.Id)}%")) + ".",
             _ => "Assign each task to the agent best suited to it.",
         };
     }

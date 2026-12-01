@@ -118,7 +118,6 @@ public sealed class RequestOptions
     public required IReadOnlyList<TeamMember> Members { get; init; }
     public required TeamMember Leader { get; init; }
     public RoutingPreset Routing { get; init; } = RoutingPreset.Automatic;
-    public IReadOnlyDictionary<string, int> TaskShares { get; init; } = new Dictionary<string, int>();
     /// <summary>Per-agent confidence (10 to 100 in steps of 10), the project's value already applied. Higher confidence gets harder tasks.</summary>
     public IReadOnlyDictionary<string, int> Confidence { get; init; } = new Dictionary<string, int>();
     /// <summary>Per-agent consumption limit (10 to 100 in steps of 10): the share of the provider quota T-Rex may spend.</summary>

@@ -615,7 +615,6 @@ public sealed class TrexCore : IAgentStatistics
             },
             Project = project, StorageRoot = Platform.Paths.DataRoot, Projectless = projectless, Request = request, Members = allowed, Leader = leader, Routing = preset,
             RoutingGuidance = router.Guidance(allowed, preset),
-            TaskShares = new Dictionary<string, int>(Settings.CustomShares, StringComparer.OrdinalIgnoreCase),
             // The project's value wins over the global one; both are already on the 10-step scale.
             Confidence = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Confidence, StringComparer.OrdinalIgnoreCase),
             Consumption = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Consumption, StringComparer.OrdinalIgnoreCase),
