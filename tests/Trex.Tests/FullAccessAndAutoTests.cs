@@ -208,8 +208,10 @@ public sealed class FullAccessAndAutoTests
     {
         // Live: a half-written final .mp4 was opened by the previewer and Windows reported 0xc00d36f2.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Core", "Orchestration", "RequestEngine.cs"));
-        Assert.Contains("-movflags +faststart -pix_fmt yuv420p", source);
-        Assert.Contains("never write the final .mp4 directly", source);
+        Assert.Contains("Render media to _tmp/ first", source);
+        Assert.Contains("never write the final media file directly", source);
+        // The rule is tool-neutral: it never names the program that renders the file.
+        Assert.DoesNotContain("-movflags", source);
     }
 
     [Fact]

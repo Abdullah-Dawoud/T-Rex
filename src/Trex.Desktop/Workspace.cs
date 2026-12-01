@@ -1376,7 +1376,7 @@ public sealed partial class Workspace : IEngineHost
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
                     && fullAccess?.Invoke() != false,
-                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers);
+                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members));
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly) engine.Session.RecoveryCheckpoints.AddRange(unresolvedWrites);
         }
@@ -1573,6 +1573,13 @@ public sealed partial class Workspace : IEngineHost
 
     public void Pause() => Engine?.Pause();
     public void Resume() => Engine?.Resume();
+
+    /// <summary>Enabled agents outside this request's team: only ever offered as "enable one more agent" when nobody on the team can take work.</summary>
+    private IReadOnlyList<Trex.Core.Orchestration.TeamMember> SpareMembersFor(ProjectProfile profile, IReadOnlyList<Trex.Core.Orchestration.TeamMember> members)
+    {
+        try { return Core.BuildMembers(profile, null, null, ChatModels).Where(spare => members.All(member => !member.Id.Equals(spare.Id, StringComparison.OrdinalIgnoreCase))).ToList(); }
+        catch (InvalidOperationException) { return []; }
+    }
 
     /// <summary>Applies a one-click fix for a missing capability. Returns false when the user has to act elsewhere first.</summary>
     public async Task<bool> FixAsync(RecoveryKind fix, string argument)

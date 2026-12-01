@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fallback chain: when an agent fails, is unavailable or has used up its consumption, its work moves on inside the configured team (Backup Leader for a Leader; Backup Workers, then the Backup Leader, then members for a worker) with no question. Every switch is logged with the reason and both agent ids. The "Use another agent?" prompt is gone. The only remaining question is "Enable one more agent?", asked when nobody on the team can take the work.
 - Confidence and consumption: two sliders per agent, 10 to 100 in steps of 10 (confidence default 50, consumption default 100), globally with an optional per-project override that is shown as winning. Tasks are routed by confidence tier (above 70 hard, 50 to 70 moderate, 25 to 50 routine, below 25 filler) and by remaining consumption from the provider-reported quota. An agent whose quota is used up gets no more tasks; an unknown quota is shown as unknown. Counters (assigned, completed, failed, retried, average duration, tokens) and a measured success rate are shown beside the setting and never replace it.
 - Selection: the planning model chooses skills and tools per task from the registered, enabled and permitted candidates. T-Rex only validates the choice, returns a structured error for an invalid one (two retries), and never substitutes a capability. The keyword trees (CapabilityTree, SkillRelevance) and the forced FFmpeg install check are removed. Team and department pins are suggestions.
 

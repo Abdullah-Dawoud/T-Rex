@@ -80,6 +80,8 @@ public sealed class RequestOptions
     public IReadOnlyDictionary<string, int> Confidence { get; init; } = new Dictionary<string, int>();
     /// <summary>Per-agent consumption limit (10 to 100 in steps of 10): the share of the provider quota T-Rex may spend.</summary>
     public IReadOnlyDictionary<string, int> Consumption { get; init; } = new Dictionary<string, int>();
+    /// <summary>Enabled agents that are not part of this request's team. Used only to propose the smallest fix when nobody on the team can take work.</summary>
+    public IReadOnlyList<TeamMember> SpareMembers { get; init; } = [];
     /// <summary>Measured counters and the provider-reported quota. Null in tests that do not measure.</summary>
     public AgentLedger? Ledger { get; init; }
     /// <summary>Per-agent preferred model for the subagents that agent creates.</summary>

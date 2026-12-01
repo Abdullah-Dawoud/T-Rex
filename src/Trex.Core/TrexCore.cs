@@ -434,7 +434,8 @@ public sealed class TrexCore : IAgentStatistics
         string localUrl = "", CapabilityPlan? capabilities = null, bool projectless = false, RequestIntent? intentOverride = null,
         DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
-        CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null)
+        CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null,
+        IReadOnlyList<TeamMember>? spareMembers = null)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -618,7 +619,7 @@ public sealed class TrexCore : IAgentStatistics
             // The project's value wins over the global one; both are already on the 10-step scale.
             Confidence = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Confidence, StringComparer.OrdinalIgnoreCase),
             Consumption = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Consumption, StringComparer.OrdinalIgnoreCase),
-            Ledger = Ledger,
+            Ledger = Ledger, SpareMembers = spareMembers ?? [],
             SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
             BackupModels = BackupModelsFor(profile),
             AutoFailover = Settings.AutoFailover,

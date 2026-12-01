@@ -54,45 +54,53 @@ public sealed partial class RequestEngine
         _ => RuntimeEventKind.Status,
     };
 
-    private async Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly)
+    /// <summary>
+    /// Moves work to the next agent of the configured team. Nothing is asked: the user's roster and roles already answered who may take over.
+    /// Every switch is logged with the reason and both agent ids. It stops only when the user chose to stay with the selected agent,
+    /// or when the bounded number of handoffs for the request is used.
+    /// </summary>
+    private Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly, string reason = "")
     {
-        if (_options.Recovery.Mode == RecoveryMode.StaySelected) return false;
+        if (_options.Recovery.Mode == RecoveryMode.StaySelected) return Task.FromResult(false);
         var destination = RecoveryDestination.ForMember(to);
+        reason = reason.Length > 0 ? reason : $"{from.Name} could not complete {purpose}";
         lock (_recoveryUses)
         {
             var used = _recoveryUses.GetValueOrDefault(destination);
-            // The user's own roster is their consent: with Auto failover on, an enabled agent takes over without a prompt.
-            // Moving work from a local model to a cloud destination still asks, because the data would leave this computer.
-            var leavesComputer = RecoveryDestination.ForMember(from).Privacy == Agents.PrivacyKind.Local && destination.Privacy != Agents.PrivacyKind.Local;
-            // Full Access and Automatic routing are the user's standing consent to use their enabled agents: a Leader, Backup Leader,
-            // worker or Backup Worker takes over without a prompt, whatever the destination. Only the handoff limit still stops it.
-            var autonomous = FullAccessGranted || (_options.AutoFailover && _options.Routing == Trex.Core.Settings.RoutingPreset.Automatic);
-            var onRoster = _options.Members.Any(member => member.Id.Equals(to.Id, StringComparison.OrdinalIgnoreCase));
-            if (autonomous && onRoster && used >= _options.MaximumAutomaticHandoffs) return false;
-            if (_options.AutomaticRecovery && (_options.AutoFailover || autonomous) && (autonomous || !leavesComputer) && used < _options.MaximumAutomaticHandoffs
-                && onRoster)
+            if (used >= _options.MaximumAutomaticHandoffs)
             {
-                _recoveryUses[destination] = used + 1;
-                _recoveryAuthorizations[to.Id] = (destination, true);
-                AddTimeline(TimelineKind.Fallback, $"Automatic handoff to {to.Name} / {to.Model ?? "Auto"} ({used + 1} of {_options.MaximumAutomaticHandoffs}) after {from.Name} could not complete {purpose}. Destination: {FallbackDestination(to)}. Existing permissions remain in force.");
-                return true;
+                AddTimeline(TimelineKind.Warning, $"No handoff from {from.Id} to {to.Id}: the limit of {_options.MaximumAutomaticHandoffs} handoffs per destination is used. Reason: {reason}.");
+                return Task.FromResult(false);
             }
-            if (_options.AutomaticRecovery && _options.Recovery.CanAutoSwitch(destination, operation, used, _options.Projectless ? "" : _options.Project))
-            {
-                _recoveryUses[destination] = used + 1;
-                _recoveryAuthorizations[to.Id] = (destination, true);
-                AddTimeline(TimelineKind.Fallback, $"Preapproved continuation: {to.Name} / {to.Model ?? "Auto"}; bounded invocation {used + 1}. Destination: {FallbackDestination(to)}. Existing permissions remain in force.");
-                return true;
-            }
+            _recoveryUses[destination] = used + 1;
+            _recoveryAuthorizations[to.Id] = (destination, true);
+            AddTimeline(TimelineKind.Fallback, $"Handoff {from.Id} to {to.Id} ({used + 1} of {_options.MaximumAutomaticHandoffs}). Reason: {reason}. Destination: {FallbackDestination(to)}. Existing permissions remain in force.");
+            _log?.Write("agent_handoff", new { session = Session.Id, from = from.Id, to = to.Id, reason, purpose, operation = operation.ToString() });
         }
+        return Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// The only handoff question that remains: no agent on the configured team can take the work. T-Rex proposes the smallest fix,
+    /// enabling one more agent that is already set up, and asks once. A yes adds the agent for this request only.
+    /// </summary>
+    private async Task<TeamMember?> ProposeSpareAgentAsync(TeamMember failed, string purpose, bool needsWrite, bool requireCommands, string why, CancellationToken token)
+    {
+        if (_options.Recovery.Mode == RecoveryMode.StaySelected) return null;
+        var spare = _options.SpareMembers.FirstOrDefault(member => member.Id != failed.Id && _enabledSpares.All(added => added.Id != member.Id)
+            && _registry.Health(member.Id).Healthy && ConfigurationFailure(member) is null && !ConsumptionExhausted(member)
+            && (!needsWrite || member.CanWrite) && (!requireCommands || member.Adapter.Capabilities.Contains(Capability.RunCommands)));
+        if (spare is null) return null;
         SetStatus(SessionStatus.WaitingForApproval);
-        AddTimeline(TimelineKind.Approval, $"Alternative available: {to.Name}. Waiting for permission to change agent for {purpose}.");
+        AddTimeline(TimelineKind.Approval, $"No agent on your team can take {purpose}. Proposed fix: enable {spare.Name} for this request.");
         try
         {
-            var decision = await _approvals.RequestAsync(new("Use another agent?", $"{from.Name} cannot complete {purpose}.\nAlternative: {to.Name} / {to.Model ?? "Auto"}\nDestination: {FallbackDestination(to)}\nPrivacy: {to.Privacy}\nOperation: {operation}. Cost and native capabilities may differ. Usage and pricing are not guaranteed. Existing project/tool permissions still apply.", [to.Name]), token, ApprovalStage.Request).ConfigureAwait(false);
-            var allowed = ApprovalCoordinator.Allows(decision);
-            if (allowed) lock (_recoveryUses) _recoveryAuthorizations[to.Id] = (destination, false);
-            return allowed;
+            var decision = await _approvals.RequestAsync(new("Enable one more agent?",
+                $"No agent on your team can take '{purpose}' ({why}).\nSmallest fix: enable {spare.Name} / {spare.Model ?? "Auto"} for this request.\nDestination: {FallbackDestination(spare)}\nPrivacy: {spare.Privacy}",
+                [spare.Name]) { Risk = ApprovalRisk.ExternalWrite, Target = spare.Id }, token, ApprovalStage.Request).ConfigureAwait(false);
+            if (!ApprovalCoordinator.Allows(decision)) return null;
+            lock (_enabledSpares) _enabledSpares.Add(spare);
+            return spare;
         }
         finally { SetStatus(SessionStatus.Running); }
     }

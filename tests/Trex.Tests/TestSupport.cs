@@ -97,11 +97,15 @@ public sealed class ScriptedHost(ApprovalDecision approval = ApprovalDecision.Al
 {
     private readonly Queue<string> _answers = new(answers);
     public int ApprovalRequests { get; private set; }
+    public List<string> ApprovalTitles { get; } = [];
+    public List<ApprovalRequest> ApprovalList { get; } = [];
     public List<string> Questions { get; } = [];
 
     public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
     {
         ApprovalRequests++;
+        ApprovalTitles.Add(request.Title);
+        ApprovalList.Add(request);
         return Task.FromResult(approval);
     }
 

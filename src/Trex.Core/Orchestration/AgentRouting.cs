@@ -215,3 +215,18 @@ public static class TaskRouter
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
             .ToList();
 }
+
+/// <summary>
+/// The order in which work moves on when an agent fails, is unavailable or has used up its consumption:
+/// the Backup Leader takes over a failed Leader; a failed worker goes to the Backup Workers in their listed order,
+/// then to the Backup Leader, then to any other member. A Backup Worker never takes over the Leader role.
+/// </summary>
+public static class FallbackChain
+{
+    public const string Order = "Leader, then Backup Leader, then Backup Worker, then Member";
+
+    /// <summary>Lower goes first.</summary>
+    public static int Key(bool leaderFailed, bool isBackupLeader, int backupWorkerRank) =>
+        leaderFailed ? isBackupLeader ? 0 : 1
+        : backupWorkerRank != int.MaxValue ? backupWorkerRank : isBackupLeader ? 1_000 : 10_000;
+}

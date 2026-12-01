@@ -657,7 +657,8 @@ public sealed partial class RequestEngine
         return member?.Id;
     }
 
-    private TeamMember Member(string id) => _options.Members.First(member => member.Id == id);
+    private readonly List<TeamMember> _enabledSpares = [];
+    private TeamMember Member(string id) => _options.Members.Concat(_enabledSpares).First(member => member.Id == id);
     private TeamMember TaskMember(TaskItem task) =>
         _options.DepartmentRoleMembers.GetValueOrDefault(task.DepartmentRole) is { } pinned && pinned.Id == task.Agent ? pinned : Member(task.Agent);
 
@@ -1500,11 +1501,14 @@ public sealed partial class RequestEngine
         var requiresRuntime = _options.ProductionTools is not null && task.NeedsWrite && TaskProductionTools(task.AffectedFiles, task.Objective).Any();
         if (_savedBlenderStep?.TaskId == task.Id) return true;
         var fitsWrite = !task.NeedsWrite || member.CanWrite && (!requiresRuntime || Trex.Core.Connections.ProductionTools.CanRun(member));
-        if (configuration is null && health.Healthy && fitsWrite) return true;
-        var why = configuration?.Reason ?? (!health.Healthy ? $"{member.Name} is unavailable: {health.Reason}"
+        var exhausted = ConsumptionExhausted(member);
+        if (configuration is null && health.Healthy && fitsWrite && !exhausted) return true;
+        var why = exhausted ? $"{member.Name} used up the consumption you allowed" : configuration?.Reason ?? (!health.Healthy ? $"{member.Name} is unavailable: {health.Reason}"
             : !member.CanWrite ? $"{member.Name} does not have permission to edit project files" : $"{member.Name} cannot run the required local command");
         var alternative = FallbackFor(member, task.NeedsWrite, requirePlanning: false, requireCommands: requiresRuntime);
-        if (alternative is not null && await ApproveFallbackAsync(member, alternative, task.Label, cancellationToken, task.NeedsWrite ? RecoveryOperation.Write : RecoveryOperation.ReadOnly).ConfigureAwait(false))
+        // Nobody on the configured team can take the work: the one thing worth asking is the smallest fix, enabling one more agent.
+        alternative ??= await ProposeSpareAgentAsync(member, task.Label, task.NeedsWrite, requiresRuntime, why, cancellationToken).ConfigureAwait(false);
+        if (alternative is not null && await ApproveFallbackAsync(member, alternative, task.Label, cancellationToken, task.NeedsWrite ? RecoveryOperation.Write : RecoveryOperation.ReadOnly, why).ConfigureAwait(false))
         {
             lock (Session) { task.Note = $"Reassigned from {member.Name}: {why}"; task.Agent = alternative.Id; }
             lock (_fallbacks) _fallbacks.Add((member.Name, alternative.Name, Number(task.Id), false));
@@ -1978,7 +1982,7 @@ public sealed partial class RequestEngine
     /// <summary>Compatible replacement for a worker task: the Backup Worker first, then the most confident ready agent.</summary>
     private TeamMember? WorkerReplacement(TeamMember from, bool needsWrite) =>
         _options.Members.Where(member => member.Id != from.Id && member.Id != _leader.Id && _registry.Health(member.Id).Healthy
-                && ConfigurationFailure(member) is null && (!needsWrite || member.CanWrite))
+                && ConfigurationFailure(member) is null && !ConsumptionExhausted(member) && (!needsWrite || member.CanWrite))
             .OrderBy(member => BackupWorkerRank(member))
             .ThenBy(member => _registry.RecentlyFailed(member.Id) ? 1 : 0)
             .ThenByDescending(member => ConfidenceOf(member))
@@ -2059,10 +2063,11 @@ public sealed partial class RequestEngine
             .Where(member => !requirePlanning || member.Adapter.Capabilities.Contains(Capability.Planning))
             // The Backup Worker never takes over the Leader's role.
             .Where(member => !(leaderFailed && IsBackupWorker(member)))
+            .Where(member => !ConsumptionExhausted(member))
             .Where(member => CompatibleRecovery(failed, member, needsWrite, requirePlanning))
-            // Backup Workers are tried in their priority order (#1, then #2, ...) before any other agent.
+            // The explicit chain (see FallbackChain): Backup Leader for a failed Leader; Backup Workers in listed order, then the Backup Leader, then members for a worker.
             .OrderBy(member => _registry.RecentlyFailed(member.Id) ? 1 : 0)
-            .ThenBy(member => leaderFailed ? IsBackupLeader(member) ? 0 : 1 : BackupWorkerRank(member))
+            .ThenBy(member => FallbackChain.Key(leaderFailed, IsBackupLeader(member), BackupWorkerRank(member)))
             .ThenBy(member => member.CanReadFiles == failed.CanReadFiles ? 0 : 1)
             .ThenByDescending(member => ConfidenceOf(member))
             .FirstOrDefault();
@@ -2128,11 +2133,14 @@ public sealed partial class RequestEngine
                 unavailable = new() { Outcome = RunOutcome.Unavailable, Reason = $"Provider unavailable. {member.Name}: {health.Reason}",
                     Failure = _registry.Availability(member.Id) };
         }
+        // The consumption the user allowed is used up: the agent receives no more work, the same as an unavailable one.
+        if (unavailable is null && ConsumptionExhausted(member))
+            unavailable = new() { Outcome = RunOutcome.Unavailable, Reason = $"{member.Name} used up the consumption you allowed." };
         if (unavailable is not null)
         {
             var unavailableCheckpoint = Checkpoint(member, taskId, purpose, unavailable, writesPossible: false);
             var other = allowFallback && limit > 0 ? FallbackFor(member, needsWrite, requirePlanning, tried, requireCommands) : null;
-            if (other is not null && !await ApproveFallbackAsync(member, other, purpose, cancellationToken, operation).ConfigureAwait(false)) other = null;
+            if (other is not null && !await ApproveFallbackAsync(member, other, purpose, cancellationToken, operation, unavailable.Reason).ConfigureAwait(false)) other = null;
             if (other is null)
             {
                 _failureQueue.Enqueue(unavailable.Reason);

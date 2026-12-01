@@ -127,17 +127,20 @@ public sealed class TrexRecoveryPolicyTests
     }
 
     [Fact]
-    public async Task Destination_changed_during_approval_does_not_reuse_consent()
+    public async Task A_handoff_inside_the_configured_team_asks_nothing_and_uses_the_destination_at_switch_time()
     {
         using var box = new Sandbox("changed-recovery-destination");
         var failed = new RecoveryAdapter("first", box.Platform, _ => new() { Outcome = RunOutcome.Failed, Failure = AgentAvailability.HttpFailure(429, "rate_limit_exceeded") });
-        var next = new RecoveryAdapter("next", box.Platform, _ => new() { Outcome = RunOutcome.Ok, Text = "Must not run" });
+        var next = new RecoveryAdapter("next", box.Platform, _ => new() { Outcome = RunOutcome.Ok, Text = "Answer from the next agent" });
         var a = new TeamMember(failed, null, null, false, PrivacyKind.Local);
         var b = new TeamMember(next, null, null, false, PrivacyKind.Local);
+        var host = new ScriptedHost(ApprovalDecision.Deny);
         var engine = new RequestEngine(new() { Project = box.Project, Request = "Inspect source", Intent = new(RequestKind.Question, NeededCapability.ReadProject, "Fixture"),
-            Members = [a, b], Leader = a, Routing = Trex.Core.Settings.RoutingPreset.Custom }, new AgentRegistry(box.Platform, [failed, next]), new ChangingDestinationHost(() => next.Destination = "Changed local service"));
+            Members = [a, b], Leader = a, Routing = Trex.Core.Settings.RoutingPreset.Custom, MaxAutoFallbacks = 2 }, new AgentRegistry(box.Platform, [failed, next]), host);
         await engine.RunAsync(default);
-        Assert.Empty(next.Calls);
+        // The user's roster already answered who may take over: nothing is asked, even with a host that would deny.
+        Assert.Equal(0, host.ApprovalRequests);
+        Assert.NotEmpty(next.Calls);
     }
 
     [Fact]
