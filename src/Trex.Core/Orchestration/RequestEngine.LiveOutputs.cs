@@ -66,6 +66,23 @@ public sealed partial class RequestEngine
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
+    /// <summary>True when there are declared outputs and each one is new or changed since <paramref name="baseline"/>, not empty, and not invalid.</summary>
+    private bool DeclaredOutputsDelivered(IReadOnlyDictionary<string, OutputStamp?> baseline)
+    {
+        if (!_options.Permissions.ReadFiles || baseline.Count == 0) return false;
+        foreach (var (path, previous) in baseline)
+        {
+            if (ReadOutputStamp(path) is not { } current || current == previous) return false;
+            try
+            {
+                if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
+                if (Trex.Core.Artifacts.ArtifactVerifier.Verify(path).Check == Trex.Core.Artifacts.ArtifactCheck.Invalid) return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+        return true;
+    }
+
     private void ReconcileDeclaredOutputs(TaskItem task, IReadOnlyDictionary<string, OutputStamp?> baseline)
     {
         if (!_options.Permissions.ReadFiles) return;

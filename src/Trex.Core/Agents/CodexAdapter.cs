@@ -316,6 +316,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "Codex connection interrupted · Waiting for the provider")
             { NativeType = "provider_reconnecting", State = "Waiting" });
         }
+        // Exempt from the allowlist on purpose: Codex signs in and reaches its provider (OPENAI_*, CODEX_*, proxy and certificate settings) through the user environment. The agent is the program the user chose to run with those credentials.
         var environment = Platform.ChildEnvironment();
         foreach (var server in invocation.McpServers)
             foreach (var (name, value) in server.SecretEnvironment) environment[name] = value;

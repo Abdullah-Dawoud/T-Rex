@@ -235,7 +235,9 @@ public sealed partial class HomePage
                 Trex.Core.Orchestration.AgentActionKind.InstallTool => (Icons.Download, "primary"),
                 _ => (Icons.Chevron, "subtle"),
             };
-            var button = Kit.Button(action.Label, () => _ = RunAgentActionAsync(captured), style, icon);
+            // A web page button always shows the real host inside the button, so the label cannot hide where it goes.
+            var text = action.Kind == Trex.Core.Orchestration.AgentActionKind.OpenUrl ? $"{action.Label} · {new Uri(action.Target).Host}" : action.Label;
+            var button = Kit.Button(text, () => Trex.Core.Runtime.Background.FireAndLog(() => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => RunAgentActionAsync(captured)), "agent action"), style, icon);
             ToolTip.SetTip(button, action.Detail.Length > 0 ? action.Detail + "\n" + ActionTargetText(action) : ActionTargetText(action));
             Avalonia.Automation.AutomationProperties.SetName(button, action.Label);
             buttons.Children.Add(button);

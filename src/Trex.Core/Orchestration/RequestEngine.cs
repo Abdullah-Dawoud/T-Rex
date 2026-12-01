@@ -80,7 +80,7 @@ public sealed partial class RequestEngine
             foreach (var task in Session.Tasks.Where(task => task.State == TaskState.Blocked))
                 task.QueuedAtInterruption = true;
         if (session?.Timing is { } resumedLedger) resumedLedger.RunningStamp = null;
-        _priorExemptSeconds = Session.Timing is { } priorTiming ? ExemptSeconds(priorTiming.PhaseSeconds) : 0;
+        _priorExemptSeconds = Session.Timing is { } priorTiming ? TimingMonitor.ExemptSeconds(priorTiming.PhaseSeconds) : 0;
         TaskTiming.Start(Session, session is null ? options.SubmittedAt ?? Session.CreatedAt : DateTimeOffset.UtcNow, _submissionStamp);
         Session.Project = options.Project;
         Session.Projectless = options.Projectless;
@@ -222,7 +222,7 @@ public sealed partial class RequestEngine
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Complete("Cancelled by you.", "BLOCKED", false, "", true, started);
+            await CompleteAsync("Cancelled by you.", "BLOCKED", false, "", true, started);
             return Session;
         }
     }
@@ -258,14 +258,14 @@ public sealed partial class RequestEngine
             {
                 if (await AskInteractiveAsync(restoredQuestion, cancellationToken).ConfigureAwait(false) is null)
                 {
-                    Complete("Clarification remains saved. Resume explicitly when ready.", "BLOCKED", false, "", cancellationToken.IsCancellationRequested, started);
+                    await CompleteAsync("Clarification remains saved. Resume explicitly when ready.", "BLOCKED", false, "", cancellationToken.IsCancellationRequested, started);
                     return Session;
                 }
                 RestoreQuestionTask(restoredQuestion);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Complete("Cancelled. Clarification answers remain saved.", "BLOCKED", false, "", true, started);
+                await CompleteAsync("Cancelled. Clarification answers remain saved.", "BLOCKED", false, "", true, started);
                 return Session;
             }
         }
@@ -274,7 +274,7 @@ public sealed partial class RequestEngine
         {
             if (BlenderWorkspaceRoute && await BlenderWorkspaceProblemAsync(cancellationToken).ConfigureAwait(false) is { Length: > 0 } bindingProblem)
             {
-                Complete(bindingProblem, "BLOCKED", false, "", false, started);
+                await CompleteAsync(bindingProblem, "BLOCKED", false, "", false, started);
                 return Session;
             }
             var required = Trex.Core.Connections.ProductionTools.NativeOutputs(_options.Request);
@@ -291,7 +291,7 @@ public sealed partial class RequestEngine
             if (toolProblem.Length > 0)
             {
                 _failureQueue.Enqueue(toolProblem);
-                Complete(toolProblem, "BLOCKED", false, "", false, started);
+                await CompleteAsync(toolProblem, "BLOCKED", false, "", false, started);
                 return Session;
             }
         }
@@ -310,7 +310,7 @@ public sealed partial class RequestEngine
             var nativeProblem = AntigravityAdapter.WindowsCompatibilityNote;
             Emit(new() { Kind = RuntimeEventKind.Error, Agent = _leader.Name, NativeType = "provider_permission_configuration",
                 Title = "Antigravity Full Access is unavailable", Detail = nativeProblem });
-            Complete(nativeProblem, "BLOCKED", false, "", false, started);
+            await CompleteAsync(nativeProblem, "BLOCKED", false, "", false, started);
             return Session;
         }
         if (Intent.Kind != RequestKind.Build)
@@ -326,13 +326,13 @@ public sealed partial class RequestEngine
                 _failureQueue.Enqueue(direct.Item2);
             }
             finally { foreach (var member in _options.Members) SetAgent(member, AgentWorkState.Idle, "", ""); }
-            Complete(direct.Item2, direct.Item1, direct.Item4, direct.Item3, cancellationToken.IsCancellationRequested, started);
+            await CompleteAsync(direct.Item2, direct.Item1, direct.Item4, direct.Item3, cancellationToken.IsCancellationRequested, started);
             return Session;
         }
 
         if (Intent.Sensitive.Count > 0 && !await ConfirmSensitiveAsync(cancellationToken).ConfigureAwait(false))
         {
-            Complete("Stopped: you did not allow the sensitive actions this request involves.", "BLOCKED", true, "", false, started);
+            await CompleteAsync("Stopped: you did not allow the sensitive actions this request involves.", "BLOCKED", true, "", false, started);
             return Session;
         }
         _before = ProjectScanner.List(_options.Project, _options.IgnoredFolders);
@@ -358,7 +358,7 @@ public sealed partial class RequestEngine
                 await DeliverMessagesAsync(cancellationToken).ConfigureAwait(false);
                 UpdateChanges();
                 var resumed = await FinishVerifiedOutputsAsync(cancellationToken, skipOptionalReview: true).ConfigureAwait(false);
-                Complete(resumed ?? "Saved work was retained. Inspect the remaining tasks before requesting further changes.",
+                await CompleteAsync(resumed ?? "Saved work was retained. Inspect the remaining tasks before requesting further changes.",
                     resumed is null ? "BLOCKED" : "COMPLETE", true, resumed ?? "", false, started);
                 return Session;
             }
@@ -382,7 +382,7 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Info, "Direct isolated task: one executor, bounded file ownership and self-review; independent review was not run.", task.Id);
                     await RunTaskGraphAsync(cancellationToken).ConfigureAwait(false);
                     var succeeded = task.State == TaskState.Done;
-                    Complete(ExecutorReply.ResultText(task.Result), succeeded ? "COMPLETE" : "BLOCKED", succeeded, "Self-review by executor. " + task.Verification + " Independent review: Not applicable to this proven isolated text task. Tests: only observed tool output is evidence.", cancellationToken.IsCancellationRequested, started);
+                    await CompleteAsync(ExecutorReply.ResultText(task.Result), succeeded ? "COMPLETE" : "BLOCKED", succeeded, "Self-review by executor. " + task.Verification + " Independent review: Not applicable to this proven isolated text task. Tests: only observed tool output is evidence.", cancellationToken.IsCancellationRequested, started);
                     return Session;
                 }
             }
@@ -391,7 +391,7 @@ public sealed partial class RequestEngine
                 // Text-only teams (local models): small models do not follow the
                 // planning protocol reliably, so ask for a direct answer instead.
                 (leaderStatus, reason, verification, leaderSucceeded) = await DirectAnswerAsync(cancellationToken).ConfigureAwait(false);
-                Complete(reason, leaderStatus, leaderSucceeded, verification, cancellationToken.IsCancellationRequested, started);
+                await CompleteAsync(reason, leaderStatus, leaderSucceeded, verification, cancellationToken.IsCancellationRequested, started);
                 return Session;
             }
             var round = 0;
@@ -554,7 +554,7 @@ public sealed partial class RequestEngine
             foreach (var member in _options.Members) SetAgent(member, AgentWorkState.Idle, "", "");
         }
 
-        Complete(reason, leaderStatus, leaderSucceeded, verification, cancellationToken.IsCancellationRequested, started);
+        await CompleteAsync(reason, leaderStatus, leaderSucceeded, verification, cancellationToken.IsCancellationRequested, started);
         return Session;
     }
 
@@ -1619,6 +1619,9 @@ public sealed partial class RequestEngine
             await observation.ConfigureAwait(false);
             ReconcileDeclaredOutputs(task, declared);
         }
+        // The deliverable is the proof. When every declared file was written during this invocation and passes its own check, a nonzero exit
+        // or an error message from the agent does not fail the task; the provider failure stays in the diagnostics.
+        if (!call.Result.Success && call.Result.Outcome != RunOutcome.Cancelled && DeclaredOutputsDelivered(declared)) call = call with { RecoveredOutput = true };
         if (call.Result.Success) lock (Session) foreach (var item in inbox) item.State = "DELIVERED";
         if (ChangedHandoffInput(inputs) is { } changed)
             lock (Session) task.Contract!.InputIntegrityIssue = changed;
@@ -1646,7 +1649,7 @@ public sealed partial class RequestEngine
         var integrity = task.Contract?.InputIntegrityIssue ?? "";
         var verification = integrity.Length > 0 ? new VerificationResult(false, integrity)
             : call.RecoveredOutput
-            ? new VerificationResult(true, "Declared files changed during this invocation and the PNG passed independent checks. Provider failure retained in diagnostics.")
+            ? new VerificationResult(true, "Declared files were written during this invocation and passed independent checks. Provider failure retained in diagnostics.")
             : Verify(task);
         lock (Session) task.Verification = verification.Reason;
         if (integrity.Length == 0 && !call.Result.Success && !call.RecoveredOutput && await TryBrowserRecoveryAsync(task, member, task.Error, cancellationToken).ConfigureAwait(false)) return;
@@ -2272,7 +2275,7 @@ public sealed partial class RequestEngine
         CancellationToken cancellationToken, bool direct = false, Guid? clarificationConversation = null)
     {
         if (ConfigurationFailure(member) is { } configuration) return configuration;
-        var budgetPhase = BudgetPhase(purpose);
+        var budgetPhase = TimingMonitor.BudgetPhase(purpose);
         var dispatchGate = _dispatchGates.GetOrAdd(member.Id, _ => new SemaphoreSlim(Math.Clamp(member.Adapter.MaxConcurrentRuns, 1, 32)));
         lock (Session) { _timingQueued++; RefreshTimingPhase(); }
         var queueStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -2452,7 +2455,9 @@ public sealed partial class RequestEngine
                     var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest("Allow connected tool action?",
                         $"{member.Name} wants to call {server}/{tool}. This action may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. Approve this specific call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
-                            Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId }, token);
+                            Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
+                            // The program the connected server launches; core-program trust is decided on this path and its hash.
+                            ExecutablePath = _servers.FirstOrDefault(spec => spec.Name == server)?.Command ?? "" }, token);
                     return ApprovalCoordinator.Allows(decision);
                 }
                 finally
@@ -2632,7 +2637,7 @@ public sealed partial class RequestEngine
     // ============================================================ outcome
 
     /// <summary>ffprobe-checks the newest production media and binds the verified file as the deliverable (see MediaQa). Bounded, and never fails the run.</summary>
-    private string? VerifyMediaDeliverables()
+    private async Task<string?> VerifyMediaDeliverablesAsync()
     {
         var platform = _options.WorkspacePlatform;
         if (platform is null || Session.Project.Length == 0) return null;
@@ -2640,14 +2645,14 @@ public sealed partial class RequestEngine
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var runner = _options.ProductionRunner ?? new ProcessRunner(platform);
-            var note = Task.Run(() => MediaQa.VerifyAsync(Session, _options.Request, runner, platform, limit.Token)).GetAwaiter().GetResult();
+            var note = await MediaQa.VerifyAsync(Session, _options.Request, runner, platform, limit.Token).ConfigureAwait(false);
             if (note is not null) AddTimeline(TimelineKind.Info, note);
             return note;
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
     }
 
-    private void Complete(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
+    private async Task CompleteAsync(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
     {
         UpdateChanges();
         if (leaderStatus == "COMPLETE" && !cancelled && Tasks().FirstOrDefault(task => task.State == TaskState.Skipped && !task.OptionalReview) is { } skipped)
@@ -2717,7 +2722,7 @@ public sealed partial class RequestEngine
             SessionStatus.Cancelled => "Request cancelled.",
             _ => "Tasks finished, but the leader did not confirm the goal.",
         };
-        var mediaNote = cancelled ? null : VerifyMediaDeliverables();
+        var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
         TaskTiming.Complete(Session);
         var timing = TaskTiming.Build(Session);
         var outcome = new Outcome

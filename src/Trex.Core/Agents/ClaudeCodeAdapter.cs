@@ -320,6 +320,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var toolUses = 0;
         var agentTasks = new Dictionary<string, string>(StringComparer.Ordinal);
         UsageReport? usage = null;
+        // Exempt from the allowlist on purpose: Claude Code signs in and reaches its provider (ANTHROPIC_*, CLAUDE_CODE_*, AWS/Google/Azure cloud credentials, proxy settings) through the user environment. The agent is the program the user chose to run with those credentials.
         var environment = Platform.ChildEnvironment();
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
         foreach (var server in invocation.McpServers)

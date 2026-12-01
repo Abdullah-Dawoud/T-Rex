@@ -138,7 +138,8 @@ public sealed class ProcessRunner
         if (target.RawArguments is not null) psi.Arguments = target.RawArguments;
         else foreach (var argument in target.Arguments) psi.ArgumentList.Add(argument);
         psi.Environment.Clear();
-        foreach (var pair in request.Environment ?? _platform.ChildEnvironment())
+        // A request that names no environment gets the allowlist, never the whole user environment.
+        foreach (var pair in request.Environment ?? Trex.Core.Platform.ChildEnvironments.Default(_platform))
             if (pair.Value is not null) psi.Environment[pair.Key] = pair.Value;
 
         var process = new Process { StartInfo = psi };

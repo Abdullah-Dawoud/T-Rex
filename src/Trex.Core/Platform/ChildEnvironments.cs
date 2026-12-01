@@ -11,6 +11,16 @@ public static class ChildEnvironments
     /// <summary>Profile folders. Paths, not secrets; Node and Python tools fail to start without a home folder.</summary>
     private static readonly string[] Profile = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 
+    /// <summary>Operating-system locations a Windows or POSIX program needs to start. Paths and counts, never secrets.</summary>
+    private static readonly string[] Runtime = ["ComSpec", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "PROCESSOR_ARCHITECTURE",
+        "NUMBER_OF_PROCESSORS", "OS", "USERNAME", "USER", "SHELL", "TERM"];
+
+    /// <summary>
+    /// The environment of a program that supplies none of its own (version checks, tool probes, installers): the allowlist,
+    /// the profile folders and the operating-system locations. User tokens and keys are never inherited by default.
+    /// </summary>
+    public static IDictionary<string, string?> Default(IPlatformService platform) => Pick(platform.ChildEnvironment(), [.. System, .. Profile, .. Runtime]);
+
     /// <summary>The allowlisted variables for a script run by a workspace tool.</summary>
     public static IDictionary<string, string?> Minimal(IPlatformService platform) => Pick(platform.ChildEnvironment(), System);
 

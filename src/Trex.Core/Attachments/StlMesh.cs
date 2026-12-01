@@ -9,7 +9,7 @@ public readonly record struct MeshTriangle(Vector3 A, Vector3 B, Vector3 C, uint
 public sealed partial record StlMesh(IReadOnlyList<MeshTriangle> Preview, int TriangleCount)
 {
     private const int MaximumTriangles = 200_000;
-    private const int PreviewTriangles = 5000;
+    private const int PreviewTriangles = 20000;
 
     public static StlMesh Read(string path, CancellationToken token)
     {
@@ -106,7 +106,7 @@ public sealed partial record StlMesh(IReadOnlyList<MeshTriangle> Preview, int Tr
                 previous = next;
             }
         }
-        return Finish(triangles);
+        return Finish(triangles, yUp: true); // OBJ files from Blender, Maya and most tools are Y-up
 
         Vector3 Vertex(string field)
         {
@@ -123,9 +123,19 @@ public sealed partial record StlMesh(IReadOnlyList<MeshTriangle> Preview, int Tr
             float.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && float.IsFinite(value) && Math.Abs(value) < 1e14f;
     }
 
-    private static StlMesh Finish(List<MeshTriangle> triangles)
+    /// <param name="yUp">The source format is Y-up (glTF, OBJ). The viewer is Z-up like STL, so the model is turned upright instead of lying on its side.</param>
+    private static StlMesh Finish(List<MeshTriangle> triangles, bool yUp = false)
         {
             if (triangles.Count == 0) throw new InvalidDataException("Mesh has no triangles.");
+            if (yUp)
+            {
+                static Vector3 Upright(Vector3 v) => new(v.X, -v.Z, v.Y);
+                for (var index = 0; index < triangles.Count; index++)
+                {
+                    var t = triangles[index];
+                    triangles[index] = new MeshTriangle(Upright(t.A), Upright(t.B), Upright(t.C), t.Color);
+                }
+            }
             var min = triangles.Aggregate(triangles[0].A, (a, t) => Vector3.Min(a, Vector3.Min(t.A, Vector3.Min(t.B, t.C))));
             var max = triangles.Aggregate(triangles[0].A, (a, t) => Vector3.Max(a, Vector3.Max(t.A, Vector3.Max(t.B, t.C))));
             var center = (max + min) / 2;

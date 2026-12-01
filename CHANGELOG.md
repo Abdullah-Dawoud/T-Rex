@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.5
+
+- Agent handoffs and failovers are silent under Full Access or Automatic routing: the "Use another agent?" prompt no longer appears, and a backup agent takes over at once (up to three handoffs per request).
+- A task whose declared output file (video, audio, document) exists, is non-empty and valid is marked completed even when the agent CLI exits with an error.
+- Core programs are matched by their installed path and SHA-256 before approval, and an unclassified request always asks for approval.
+- Child processes started by the default process runner receive only an allowlisted environment. The agent CLIs and Git keep the full environment, which is documented in code.
+- Agent action buttons show the target host, and a label that names a different domain is rejected.
+- One-click sign-in only opens known sign-in sites and falls back to opening the page when the agent does not report that it opened a browser.
+- The 3D preview shows glTF, GLB and OBJ models upright, with studio lighting, higher detail, a wider zoom range and a double-click view reset.
+- The install CI job waits for the release packages of the tagged version before it installs them.
+- Memory and timing rules moved out of the request engine into their own classes, and remaining sync-over-async calls were removed.
+- This release is published as a stable release.
+
 ## 2.6.4
 
 - Greetings and short chat questions are answered by the fastest ready agent instead of always the Leader, and a greeting no longer announces a Leader change.

@@ -70,7 +70,7 @@ public sealed partial record StlMesh
         }
         else
             foreach (var mesh in meshes.EnumerateArray()) AddMesh(mesh, Matrix4x4.Identity);
-        return Finish(triangles);
+        return Finish(triangles, yUp: true); // glTF is Y-up by specification
 
         void Walk(int index, Matrix4x4 parent, int depth)
         {

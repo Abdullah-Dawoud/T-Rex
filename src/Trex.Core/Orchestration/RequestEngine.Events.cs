@@ -64,8 +64,13 @@ public sealed partial class RequestEngine
             // The user's own roster is their consent: with Auto failover on, an enabled agent takes over without a prompt.
             // Moving work from a local model to a cloud destination still asks, because the data would leave this computer.
             var leavesComputer = RecoveryDestination.ForMember(from).Privacy == Agents.PrivacyKind.Local && destination.Privacy != Agents.PrivacyKind.Local;
-            if (_options.AutomaticRecovery && _options.AutoFailover && !leavesComputer && used < _options.MaximumAutomaticHandoffs
-                && _options.Members.Any(member => member.Id.Equals(to.Id, StringComparison.OrdinalIgnoreCase)))
+            // Full Access and Automatic routing are the user's standing consent to use their enabled agents: a Leader, Backup Leader,
+            // worker or Backup Worker takes over without a prompt, whatever the destination. Only the handoff limit still stops it.
+            var autonomous = FullAccessGranted || _options.Routing == Trex.Core.Settings.RoutingPreset.Automatic;
+            var onRoster = _options.Members.Any(member => member.Id.Equals(to.Id, StringComparison.OrdinalIgnoreCase));
+            if (autonomous && onRoster && used >= _options.MaximumAutomaticHandoffs) return false;
+            if (_options.AutomaticRecovery && (_options.AutoFailover || autonomous) && (autonomous || !leavesComputer) && used < _options.MaximumAutomaticHandoffs
+                && onRoster)
             {
                 _recoveryUses[destination] = used + 1;
                 _recoveryAuthorizations[to.Id] = (destination, true);

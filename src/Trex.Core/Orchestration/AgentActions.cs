@@ -84,11 +84,36 @@ public static partial class AgentActions
         return Text(item, "kind").ToLowerInvariant() switch
         {
             "open_url" when Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
-                && uri.UserInfo.Length == 0 && !uri.IsLoopback && uri.Host.Contains('.') => new(AgentActionKind.OpenUrl, label, uri.AbsoluteUri, detail),
+                && uri.UserInfo.Length == 0 && !uri.IsLoopback && uri.Host.Contains('.') && !NamesOtherDomain(label + " " + detail, uri.Host)
+                => new(AgentActionKind.OpenUrl, label, uri.AbsoluteUri, detail),
             "install_tool" when CatalogId().IsMatch(target) => new(AgentActionKind.InstallTool, label, target, detail),
             "open_page" when Pages.Contains(target) => new(AgentActionKind.OpenPage, label, target, detail),
             _ => null,
         };
+    }
+
+    [GeneratedRegex(@"(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex DomainName();
+
+    /// <summary>
+    /// True when the button text names a web domain that is not the target's host (or a parent of it). A label such as "Open google.com"
+    /// on a link to another site is a spoof, so the action is dropped.
+    /// </summary>
+    public static bool NamesOtherDomain(string text, string host)
+    {
+        try
+        {
+            foreach (Match match in DomainName().Matches(text))
+            {
+                var named = match.Value.TrimEnd('.').ToLowerInvariant();
+                if (named.StartsWith("www.", StringComparison.Ordinal)) named = named[4..];
+                var actual = host.ToLowerInvariant();
+                if (actual == named || actual.EndsWith("." + named, StringComparison.Ordinal) || named.EndsWith("." + actual, StringComparison.Ordinal)) continue;
+                return true;
+            }
+            return false;
+        }
+        catch (RegexMatchTimeoutException) { return true; }
     }
 
     /// <summary>One line of plain text: no control characters or line breaks, bounded length.</summary>

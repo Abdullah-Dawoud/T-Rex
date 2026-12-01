@@ -17,6 +17,8 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 
     private async Task<ProcessResult> GitAsync(string project, IEnumerable<string> arguments, IDictionary<string, string?>? extraEnvironment = null, CancellationToken cancellationToken = default)
     {
+        // Exempt from the allowlist on purpose: Git finds the user's credential helper, SSH agent (SSH_AUTH_SOCK), proxy and GIT_* settings
+        // only through the user environment, and pushes would fail without them. Git runs only the fixed commands built in this class.
         var environment = platform.ChildEnvironment();
         environment["GIT_TERMINAL_PROMPT"] = "0";
         environment["GIT_OPTIONAL_LOCKS"] = "0";

@@ -30,8 +30,8 @@ public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<
     /// </summary>
     public bool CoveredByBlanketAllowance => Risk is not (ApprovalRisk.Sensitive or ApprovalRisk.Destructive or ApprovalRisk.Financial or ApprovalRisk.ExternalWrite);
     public bool CanRemember => Capability.Length > 0 && CoveredByBlanketAllowance;
-    /// <summary>Routine work that Full Access and a trusted folder may allow without asking: reads, project writes, and task access with a declared capability.</summary>
-    public bool Routine => Risk is ApprovalRisk.ReadOnly or ApprovalRisk.WorkspaceWrite || Risk == ApprovalRisk.Unknown && Capability.Length > 0;
+    /// <summary>Routine work that Full Access and a trusted folder may allow without asking: reads and project writes. Unclassified requests always ask.</summary>
+    public bool Routine => Risk is ApprovalRisk.ReadOnly or ApprovalRisk.WorkspaceWrite;
 }
 
 /// <summary>What the desktop app or CLI provides so the engine can involve the user.</summary>

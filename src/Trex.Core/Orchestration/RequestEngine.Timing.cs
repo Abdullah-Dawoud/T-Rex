@@ -10,11 +10,8 @@ public sealed partial class RequestEngine
     private int _timingLocalProduction;
     private readonly double _priorExemptSeconds;
 
-    private static double ExemptSeconds(IReadOnlyDictionary<TaskTimingPhase, double> phases) =>
-        phases.GetValueOrDefault(TaskTimingPhase.Waiting) + phases.GetValueOrDefault(TaskTimingPhase.Paused);
-
     public double ExecutionElapsedSeconds => Math.Max(0, LiveElapsedSeconds -
-        Math.Max(0, ExemptSeconds(TaskTiming.Build(Session).PhaseSeconds) - _priorExemptSeconds));
+        Math.Max(0, TimingMonitor.ExemptSeconds(TaskTiming.Build(Session).PhaseSeconds) - _priorExemptSeconds));
 
     private TimeSpan ExecutionRemaining
     {
@@ -25,13 +22,6 @@ public sealed partial class RequestEngine
         }
     }
 
-    private static string BudgetPhase(string purpose) => purpose switch
-    {
-        var value when value.StartsWith("planning", StringComparison.Ordinal) || value.StartsWith("plan repair", StringComparison.Ordinal) => "Planning",
-        var value when value.Contains("review", StringComparison.OrdinalIgnoreCase) => "Review",
-        _ => "",
-    };
-
     private double StageSecondsRemaining(string stage, CollaborationBudget budget)
     {
         if (stage.Length == 0) return double.PositiveInfinity;
@@ -39,7 +29,7 @@ public sealed partial class RequestEngine
         if (duration == Timeout.InfiniteTimeSpan) return double.PositiveInfinity;
         var limit = duration.TotalSeconds;
         lock (Session)
-            return limit - Session.Dispatches.Where(call => BudgetPhase(call.Purpose) == stage).Sum(call => call.ActiveSeconds);
+            return limit - Session.Dispatches.Where(call => TimingMonitor.BudgetPhase(call.Purpose) == stage).Sum(call => call.ActiveSeconds);
     }
 
     private async Task EnforceElapsedBudgetAsync(PeriodicTimer timer, CancellationTokenSource deadline,

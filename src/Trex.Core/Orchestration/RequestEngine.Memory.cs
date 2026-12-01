@@ -47,7 +47,7 @@ public sealed partial class RequestEngine
                 throw new UnauthorizedAccessException("Memory grant does not match the active project.");
             var query = taskId.Length > 0 && Tasks().FirstOrDefault(t => t.Id == taskId) is { } task ? task.Title + " " + task.Objective : _options.Request;
             var role = purpose + " " + (taskId.Length > 0 ? Tasks().FirstOrDefault(t => t.Id == taskId)?.Objective ?? taskId : "plan");
-            var priorities = MemoryRoleContext.Priorities(role, _options.Department?.MemoryProfile.Priorities.Select(MemoryPriority));
+            var priorities = MemoryRoleContext.Priorities(role, _options.Department?.MemoryProfile.Priorities.Select(MemoryContext.KindForPriority));
             var budget = Session.ExecutionBudget ?? _options.Budget;
             long remaining;
             lock (Session) remaining = budget.MaximumTotalPromptCharacters - Session.ReservedPromptCharacters;
@@ -195,19 +195,5 @@ public sealed partial class RequestEngine
         _log?.Error(operation, exception);
         Session.MemoryCaptureError = Runtime.Redactor.Redact(exception.Message);
         AddTimeline(TimelineKind.Warning, "Project memory capture needs retry. Session work is retained: " + Session.MemoryCaptureError);
-    }
-
-    private static MemoryKind MemoryPriority(string priority)
-    {
-        var text = priority.ToLowerInvariant();
-        if (text.Contains("architect") || text.Contains("topology") || text.Contains("boundary")) return MemoryKind.Architecture;
-        if (text.Contains("bug") || text.Contains("lesson") || text.Contains("incident") || text.Contains("finding")) return MemoryKind.BugLesson;
-        if (text.Contains("decision") || text.Contains("design")) return MemoryKind.Decision;
-        if (text.Contains("definition") || text.Contains("terminology") || text.Contains("unit")) return MemoryKind.Terminology;
-        if (text.Contains("schema") || text.Contains("source") || text.Contains("evidence") || text.Contains("reference")) return MemoryKind.Integration;
-        if (text.Contains("audience") || text.Contains("position") || text.Contains("constraint") || text.Contains("claim")) return MemoryKind.BusinessRule;
-        if (text.Contains("preference") || text.Contains("feedback")) return MemoryKind.DeveloperPreference;
-        if (text.Contains("task") || text.Contains("unresolved") || text.Contains("application state")) return MemoryKind.TaskState;
-        return MemoryKind.Workflow;
     }
 }
