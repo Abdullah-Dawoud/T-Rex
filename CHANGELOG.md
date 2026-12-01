@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.4
+
+- Greetings and short chat questions are answered by the fastest ready agent instead of always the Leader, and a greeting no longer announces a Leader change.
+- Agent detection is reused for two minutes, and the model list is no longer re-read from disk when it is missing. Both removed repeated work that slowed every message and froze the window.
+- Startup agent detection and sign-in follow-up run off the UI thread.
+- One-click sign-in: for Claude Code and Codex, T-Rex runs the agent's browser sign-in in the background, opens the sign-in page, and finishes when the agent reports the account is ready. Other agents keep the terminal sign-in.
+- When an agent's saved model is no longer available, its backup model is used instead of failing.
+- The composer toolbar and Send button stay visible while dictating, and the chevron above the composer is removed.
+- Fixed an unobserved exception from the looping pulse animation in the conversation list.
+
 ## 2.6.3
 
 Includes everything in 2.6.2, which was tagged but not published.

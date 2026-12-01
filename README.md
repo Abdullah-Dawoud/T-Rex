@@ -30,7 +30,7 @@ Verify a download against `SHA256SUMS.txt`, which is attached to each release.
 
 **Dictation.** The microphone button uses a local speech model (English and Arabic). The first time you use it, T-Rex downloads the multilingual `ggml-base.bin` model (about 142 MB) once into its data folder (`runtimes/whisper`). Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager).
 
-This checkout is T-Rex 2.6.3.
+This checkout is T-Rex 2.6.4.
 
 ## Try the isolated review
 
