@@ -81,7 +81,7 @@ public sealed class TrexProcessLifecycleTests
             var result = await runner.RunAsync(new()
             {
                 FileName = PowerShell, Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded(script)],
-                WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(15)
+                WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(15), Environment = box.Platform.ChildEnvironment()
             }).WaitAsync(TimeSpan.FromSeconds(20));
             Assert.True(result.Succeeded, result.ErrorMessage + result.Stderr);
             var identity = result.Stdout.Trim().Split(':');

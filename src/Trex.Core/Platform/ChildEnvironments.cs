@@ -13,7 +13,9 @@ public static class ChildEnvironments
 
     /// <summary>Operating-system locations a Windows or POSIX program needs to start. Paths and counts, never secrets.</summary>
     private static readonly string[] Runtime = ["ComSpec", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "PROCESSOR_ARCHITECTURE",
-        "NUMBER_OF_PROCESSORS", "OS", "USERNAME", "USER", "SHELL", "TERM"];
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION", "OS", "USERNAME", "USER", "SHELL", "TERM",
+        "PSModulePath", "ALLUSERSPROFILE", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "PUBLIC", "HOMEDRIVE", "HOMEPATH",
+        "COMPUTERNAME", "USERDOMAIN", "DriverData"];
 
     /// <summary>
     /// The environment of a program that supplies none of its own (version checks, tool probes, installers): the allowlist,

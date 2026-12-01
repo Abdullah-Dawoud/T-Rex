@@ -248,7 +248,7 @@ public sealed class TrexDepartmentWorkflowTests
             var command = OperatingSystem.IsWindows() ? "if ((Get-Content -Raw -LiteralPath 'note.txt') -eq 'Hello world') { Write-Output 'PASS spelling'; exit 0 }; exit 1" : "test \"$(cat note.txt)\" = 'Hello world' && echo 'PASS spelling'";
             invocation.OnActivity?.Invoke(new(ActivityKind.ToolStarted, "spelling assertion") { Id = "check", Surface = AgentSurface.Terminal });
             var check = await new ProcessRunner(box.Platform).RunAsync(new() { FileName = shell, WorkingDirectory = invocation.WorkingDirectory,
-                Arguments = OperatingSystem.IsWindows() ? ["-NoProfile", "-Command", command] : ["-c", command], Timeout = TimeSpan.FromSeconds(10) });
+                Arguments = OperatingSystem.IsWindows() ? ["-NoProfile", "-Command", command] : ["-c", command], Timeout = TimeSpan.FromSeconds(10), Environment = box.Platform.ChildEnvironment() });
             invocation.OnActivity?.Invoke(new(ActivityKind.Output, check.Stdout) { Id = "check", Surface = AgentSurface.Terminal });
             invocation.OnActivity?.Invoke(new(ActivityKind.ToolFinished, "spelling assertion") { Id = "check", Surface = AgentSurface.Terminal, ExitCode = check.ExitCode });
             Assert.True(check.Succeeded); Assert.Equal(0, check.ExitCode);
