@@ -615,7 +615,10 @@ public sealed class TrexCore : IAgentStatistics
             Project = project, StorageRoot = Platform.Paths.DataRoot, Projectless = projectless, Request = request, Members = allowed, Leader = leader, Routing = preset,
             RoutingGuidance = router.Guidance(allowed, preset),
             TaskShares = new Dictionary<string, int>(Settings.CustomShares, StringComparer.OrdinalIgnoreCase),
-            Confidence = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => Math.Clamp(pair.Value.Confidence, 1, 100), StringComparer.OrdinalIgnoreCase),
+            // The project's value wins over the global one; both are already on the 10-step scale.
+            Confidence = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Confidence, StringComparer.OrdinalIgnoreCase),
+            Consumption = Settings.AgentOptions.Keys.ToDictionary(id => id, id => RoutingResolver.Resolve(Settings, profile, id).Consumption, StringComparer.OrdinalIgnoreCase),
+            Ledger = Ledger,
             SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
             BackupModels = BackupModelsFor(profile),
             AutoFailover = Settings.AutoFailover,
@@ -677,6 +680,10 @@ public sealed class TrexCore : IAgentStatistics
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
+
+    /// <summary>Measured counters and the last quota each provider reported. Persisted next to the settings.</summary>
+    public AgentLedger Ledger => _ledger ??= new AgentLedger(Path.Combine(Platform.Paths.DataRoot, "agent-ledger.json"));
+    private AgentLedger? _ledger;
 
     public double? MedianSeconds(string agentId) => _medians.TryGetValue(agentId, out var value) ? value : null;
 

@@ -128,6 +128,7 @@ public sealed partial class RequestEngine
 
     /// <summary>How T-Rex handles this request and what it needs.</summary>
     public RequestIntent Intent { get; }
+    private readonly HashSet<string> _ledgerKeys = new(StringComparer.Ordinal);
     private readonly IReadOnlyList<SkillContext> _skills;
     private readonly IReadOnlyList<McpServerSpec> _servers;
 
@@ -910,7 +911,7 @@ public sealed partial class RequestEngine
                 : "For deliverables that require Blender, name Blender in the task objective and declare project-relative scene, script or rendered output paths. Plan in logical stages when helpful and use a file and command capable executor.");
         if (CreativeProduction.IsProduction(_options.Request, _options.Department))
             builder.AppendLine(CreativeProduction.Guidance(CreativeProduction.Requests3D(_options.Request)));
-        builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
+        builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
         builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} total tasks. Use only agents that add value; the selected team is an available pool, not a requirement to invoke everyone.");
         builder.AppendLine($"PROJECT FOLDER: {_options.Project}");
         if (_options.Projectless) builder.AppendLine("This is an Trex-owned conversation workspace, not a user project. Create requested reports, documents, code and other artifacts here; the user can save or export them later.");
@@ -1618,6 +1619,8 @@ public sealed partial class RequestEngine
     {
         var member = TaskMember(task);
         lock (Session) { task.Attempts++; task.Started = DateTimeOffset.UtcNow; }
+        // Counters come from real events: the first start of a task under an agent is an assignment, a later start under the same agent a retry.
+        lock (_ledgerKeys) _options.Ledger?.Assigned(member.Id, retry: !_ledgerKeys.Add($"start:{task.Id}:{member.Id}"));
         UpdateTask(task, TaskState.Starting);
         PrepareTaskContract(task, member);
         var inputs = SnapshotHandoffInputs(task);
@@ -2662,6 +2665,7 @@ public sealed partial class RequestEngine
             if (Session.Runs.Count > 200) { Session.Runs.RemoveAt(0); Session.DroppedRuns++; }
             if (result.Usage is { } usage) Session.Usage[member.Id] = UsageReport.Combine(Session.Usage.GetValueOrDefault(member.Id), usage)!;
         }
+        _options.Ledger?.TokensUsed(member.Id, result.Usage);
         _log?.Write("agent_run", new { session = Session.Id, agent = member.Id, purpose, outcome = result.Outcome.ToString(), seconds = Math.Round(result.Duration.TotalSeconds, 1), reason = result.Reason });
         Emit(new() { Kind = RuntimeEventKind.UsageUpdated, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider, Model = result.ReportedModel.Length > 0 ? result.ReportedModel : member.Model ?? "Auto", TaskId = taskId, RunId = runId, ParentId = runId, Source = result.Usage is null ? RuntimeEventSource.Trex : RuntimeEventSource.Provider, Title = ProviderUsage.Describe(result.Usage), Usage = result.Usage, Seconds = result.Duration.TotalSeconds });
         Emit(new() { Kind = result.Success ? RuntimeEventKind.AgentCompleted : RuntimeEventKind.Error, Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId,
@@ -2943,6 +2947,8 @@ public sealed partial class RequestEngine
             }
             if (state is TaskState.Done or TaskState.Failed or TaskState.Cancelled or TaskState.RepairRequired or TaskState.Skipped or TaskState.Blocked)
                 task.Ended ??= DateTimeOffset.UtcNow;
+            if (state is TaskState.Done or TaskState.Failed && task.Agent.Length > 0 && _ledgerKeys.Add($"end:{task.Id}:{task.Attempts}:{task.Agent}"))
+                _options.Ledger?.Finished(task.Agent, state == TaskState.Done, task.Started is { } began ? ((task.Ended ?? DateTimeOffset.UtcNow) - began).TotalSeconds : 0);
             if (task.Contract is { } contract)
             {
                 contract.State = state.ToString();

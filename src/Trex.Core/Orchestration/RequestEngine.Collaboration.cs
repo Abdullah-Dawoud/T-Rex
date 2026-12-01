@@ -75,7 +75,22 @@ public sealed partial class RequestEngine
     /// <summary>True once the Backup Worker has replaced a failed or promoted worker.</summary>
     public bool BackupWorkerActivated { get; private set; }
 
-    private int ConfidenceOf(TeamMember member) => Math.Clamp(_options.Confidence.GetValueOrDefault(member.Id, 50), 1, 100);
+    private int ConfidenceOf(TeamMember member) => Math.Clamp(_options.Confidence.GetValueOrDefault(member.Id, RoutingScale.DefaultConfidence), RoutingScale.Minimum, RoutingScale.Maximum);
+
+    private int ConsumptionLimitOf(TeamMember member) => Math.Clamp(_options.Consumption.GetValueOrDefault(member.Id, RoutingScale.DefaultConsumption), RoutingScale.Minimum, RoutingScale.Maximum);
+
+    /// <summary>The agent as the router sees it: the user's two percentages and the provider-reported usage (unknown when none is reported).</summary>
+    internal RoutingCandidate RoutingOf(TeamMember member, int load = 0) =>
+        new(member.Id, ConfidenceOf(member), ConsumptionLimitOf(member), _options.Ledger?.QuotaUsedPercent(member.Id), load);
+
+    /// <summary>True when the provider reports the agent used up the quota the user allowed. An agent that reports nothing is never exhausted.</summary>
+    internal bool ConsumptionExhausted(TeamMember member) => RoutingOf(member).Exhausted;
+
+    /// <summary>The tier the planning model gave the task, or the engine's own estimate when it gave none.</summary>
+    internal static DifficultyTier TierOf(PlannedTask task, string role) => task.Difficulty ?? ConfidenceTiers.FromScore(TaskDifficulty(task, role));
+
+    /// <summary>Remaining quota in steps of 10 so work shares still decide between agents that are close.</summary>
+    private double RemainingStep(TeamMember member) => Math.Floor((RoutingOf(member).RemainingPercent ?? ConsumptionLimitOf(member)) / 10d);
 
     /// <summary>0 (routine) to 1 (hard or critical), from what the task asks for and what it touches.</summary>
     internal static double TaskDifficulty(PlannedTask task, string role)
@@ -90,9 +105,6 @@ public sealed partial class RequestEngine
         return Math.Clamp(score, 0, 1);
     }
 
-    /// <summary>Closeness of the agent's confidence to the task difficulty, in coarse steps so task shares still decide ties.</summary>
-    private double ConfidenceFit(TeamMember member, PlannedTask task, string role) =>
-        Math.Round(1 - Math.Abs(ConfidenceOf(member) / 100d - TaskDifficulty(task, role)), 1);
 
     private TeamMember SelectTaskMember(PlannedTask task, string role, LeaderPlan plan, bool distribute = false)
     {
@@ -100,7 +112,9 @@ public sealed partial class RequestEngine
             .Select(item => item.Agent)
             .Concat(plan.Tasks.Where(item => task.Dependencies.Contains(item.Id)).Select(item => item.Agent))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tier = TierOf(task, role);
         var candidates = _options.Members.Where(member => ConfigurationFailure(member) is null
+            && !ConsumptionExhausted(member)
             && !IsReservedBackup(member)
             && CanReceiveSessionContext(member) && (!IsPinnedDestination(_leader) || member.Id == _leader.Id)
             && (task.AffectedFiles.Count == 0 || member.CanWrite)).ToList();
@@ -113,7 +127,8 @@ public sealed partial class RequestEngine
                 .GroupBy(item => item.Agent).ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
             if (eligible.Length > 0)
                 return eligible.OrderByDescending(member => task.AffectedFiles.Count == 0 || RoleFit(member, role, _options.AllowCommands))
-                    .ThenByDescending(member => ConfidenceFit(member, task, role))
+                    .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))
+                    .ThenByDescending(member => RemainingStep(member))
                     .ThenBy(member => (counts.GetValueOrDefault(member.Id) + 1d) / TaskWeight(member))
                     .ThenByDescending(member => member.Id == task.Agent)
                     .First();
@@ -121,7 +136,8 @@ public sealed partial class RequestEngine
         return candidates.OrderByDescending(member => _registry.Health(member.Id).Healthy)
             .ThenByDescending(member => RoleFit(member, role, _options.AllowCommands))
             .ThenByDescending(member => (role is "reviewer" or "tester") && !dependencyAgents.Contains(member.Id))
-            .ThenByDescending(member => ConfidenceFit(member, task, role))
+            .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))
+            .ThenByDescending(member => RemainingStep(member))
             .ThenByDescending(member => member.CanReadFiles)
             .FirstOrDefault() ?? _leader;
     }

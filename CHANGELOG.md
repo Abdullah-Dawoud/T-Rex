@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Confidence and consumption: two sliders per agent, 10 to 100 in steps of 10 (confidence default 50, consumption default 100), globally with an optional per-project override that is shown as winning. Tasks are routed by confidence tier (above 70 hard, 50 to 70 moderate, 25 to 50 routine, below 25 filler) and by remaining consumption from the provider-reported quota. An agent whose quota is used up gets no more tasks; an unknown quota is shown as unknown. Counters (assigned, completed, failed, retried, average duration, tokens) and a measured success rate are shown beside the setting and never replace it.
 - Selection: the planning model chooses skills and tools per task from the registered, enabled and permitted candidates. T-Rex only validates the choice, returns a structured error for an invalid one (two retries), and never substitutes a capability. The keyword trees (CapabilityTree, SkillRelevance) and the forced FFmpeg install check are removed. Team and department pins are suggestions.
 
 ## 2.6.8

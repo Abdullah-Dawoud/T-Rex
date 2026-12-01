@@ -25,6 +25,8 @@ public sealed class PlannedTask
     public List<string> Capabilities { get; set; } = [];
     /// <summary>The model's stated reason for its capability choice.</summary>
     public string CapabilityReason { get; set; } = "";
+    /// <summary>How hard the planning model says this task is. Null when it did not say; routing then falls back to its own estimate.</summary>
+    public DifficultyTier? Difficulty { get; set; }
 }
 
 public sealed class LeaderPlan
@@ -155,6 +157,7 @@ public static partial class LeaderPlanParser
                 OptionalReview = raw.TryGetProperty("optional_review", out var optional) && optional.ValueKind == JsonValueKind.True,
                 Capabilities = candidates is null ? [] : candidates.Canonical(chosenCapabilities).ToList(),
                 CapabilityReason = (Str(raw, "capability_reason") ?? "").Trim(),
+                Difficulty = ConfidenceTiers.Parse(Str(raw, "difficulty")),
             });
             AddReference(id, id);
             foreach (var alias in aliases) AddReference(alias, id);

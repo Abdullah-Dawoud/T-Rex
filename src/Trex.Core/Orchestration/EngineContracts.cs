@@ -76,8 +76,12 @@ public sealed class RequestOptions
     public required TeamMember Leader { get; init; }
     public RoutingPreset Routing { get; init; } = RoutingPreset.Automatic;
     public IReadOnlyDictionary<string, int> TaskShares { get; init; } = new Dictionary<string, int>();
-    /// <summary>Per-agent confidence (1 to 100). Higher-confidence agents get harder, more critical tasks.</summary>
+    /// <summary>Per-agent confidence (10 to 100 in steps of 10), the project's value already applied. Higher confidence gets harder tasks.</summary>
     public IReadOnlyDictionary<string, int> Confidence { get; init; } = new Dictionary<string, int>();
+    /// <summary>Per-agent consumption limit (10 to 100 in steps of 10): the share of the provider quota T-Rex may spend.</summary>
+    public IReadOnlyDictionary<string, int> Consumption { get; init; } = new Dictionary<string, int>();
+    /// <summary>Measured counters and the provider-reported quota. Null in tests that do not measure.</summary>
+    public AgentLedger? Ledger { get; init; }
     /// <summary>Per-agent preferred model for the subagents that agent creates.</summary>
     public IReadOnlyDictionary<string, string> SubagentModels { get; init; } = new Dictionary<string, string>();
     /// <summary>Agent id to its backup model (same agent, other model). Tried before any other agent takes over.</summary>

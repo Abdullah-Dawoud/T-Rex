@@ -307,11 +307,11 @@ public sealed partial class HomePage
         var settings = Workspace.Settings;
         var options = settings.AgentOptions.TryGetValue(id, out var existing) ? existing : settings.AgentOptions[id] = new AgentOptions();
         var isBackup = OrchestrationRoles.IsBackupWorker(settings, id);
-        Control Slide(string label, string tip, int minimum, int value, Action<int> changed)
+        Control Slide(string label, string tip, int minimum, int value, Action<int> changed, int step = 5)
         {
             var text = Kit.Text($"{label}: {value}%", "small");
-            var slider = new Slider { Minimum = minimum, Maximum = 100, Value = value, TickFrequency = 5, IsSnapToTickEnabled = true, Width = 240 };
-            slider.ValueChanged += (_, e) => { var next = (int)Math.Round(e.NewValue); text.Text = $"{label}: {next}%"; changed(next); };
+            var slider = new Slider { Minimum = minimum, Maximum = 100, Value = value, TickFrequency = step, IsSnapToTickEnabled = true, Width = 240 };
+            slider.ValueChanged += (_, e) => { var next = (int)Math.Round(e.NewValue / step) * step; text.Text = $"{label}: {next}%"; changed(next); };
             ToolTip.SetTip(slider, tip);
             AutomationProperties.SetName(slider, label + " for " + member.Adapter.Name);
             return Kit.Column(2, text, slider);
@@ -326,16 +326,44 @@ public sealed partial class HomePage
             }));
         if (isBackup)
             panel.Children.Add(Kit.Text("This agent is the Backup Worker. Its share never gives it tasks; it only replaces failed workers.", "caption", "WarningBrush"));
-        panel.Children.Add(Slide("Confidence", "Higher confidence gets harder and more critical tasks; lower gets routine ones.", 1, options.Confidence, value =>
+        // Confidence and consumption: 10 to 100 in steps of 10. A project value, when set, wins over the global one.
+        var project = Workspace.Project;
+        var resolved = RoutingResolver.Resolve(settings, project, id);
+        var projectOverride = project?.AgentRouting.GetValueOrDefault(id);
+        void SaveRouting(Action<AgentRoutingOverride?> project_, Action global)
         {
-            options.Confidence = value;
-            Workspace.SaveSettings();
-        }));
+            if (project is not null && projectOverride is not null) { project_(projectOverride); Workspace.Core.SettingsStore.SaveProject(project); }
+            else { global(); Workspace.SaveSettings(); }
+        }
+        panel.Children.Add(Slide("Confidence", "Above 70: hard and complex tasks. 50 to 70: moderately complex. 25 to 50: routine and simple. Below 25: very simple, repetitive, parallel filler.",
+            RoutingScale.Minimum, resolved.Confidence, value => SaveRouting(local => local!.Confidence = value, () => options.Confidence = value), RoutingScale.Step));
+        panel.Children.Add(Slide("Consumption", "The share of this agent's quota T-Rex may spend. When the provider reports it used up, the agent gets no more tasks and the router moves on.",
+            RoutingScale.Minimum, resolved.Consumption, value => SaveRouting(local => local!.Consumption = value, () => options.Consumption = value), RoutingScale.Step));
+        panel.Children.Add(Kit.Text(resolved.Explain, "caption", "Text3Brush"));
+        if (project is not null)
+        {
+            var scope = new CheckBox { Content = "Use different values for this project", IsChecked = projectOverride is not null };
+            scope.IsCheckedChanged += (_, _) =>
+            {
+                if (scope.IsChecked == true) project.AgentRouting[id] = new AgentRoutingOverride { Confidence = resolved.Confidence, Consumption = resolved.Consumption };
+                else project.AgentRouting.Remove(id);
+                Workspace.Core.SettingsStore.SaveProject(project);
+            };
+            panel.Children.Add(scope);
+        }
+        // Measured beside the user's number; it never replaces it.
+        var counters = Workspace.Core.Ledger.Counters(id);
+        var quota = Workspace.Core.Ledger.QuotaUsedPercent(id);
+        panel.Children.Add(Kit.Text("Measured success rate: " + (counters.SuccessRate is { } rate ? $"{rate:P0} of {counters.Finished} finished tasks" : "no finished task yet")
+            + $"\nTasks: {counters.Assigned} assigned, {counters.Completed} completed, {counters.Failed} failed, {counters.Retried} retried"
+            + (counters.AverageSeconds is { } seconds ? $", {seconds:F0} s on average" : "")
+            + "\nQuota used: " + (quota is { } used ? $"{used:F0}% (reported by the provider)" : "unknown (the provider reports none)")
+            + (counters.TokensUsed > 0 ? $"\nTokens used: {counters.TokensUsed:N0}" : ""), "caption", "Text3Brush"));
         panel.Children.Add(SubagentSection(member, options));
         panel.Width = 280;
         var tune = new Button { Content = Kit.Icon(Icons.Settings, 13, "Text3Brush"), Name = "TuneButton" };
         tune.Classes.Add("inline");
-        ToolTip.SetTip(tune, $"Share {settings.CustomShares.GetValueOrDefault(id)}% · confidence {options.Confidence}%");
+        ToolTip.SetTip(tune, $"Share {settings.CustomShares.GetValueOrDefault(id)}% · confidence {resolved.Confidence}% · consumption {resolved.Consumption}%");
         AutomationProperties.SetName(tune, "Work settings for " + member.Adapter.Name);
         tune.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
         return tune;

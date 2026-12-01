@@ -135,8 +135,18 @@ public sealed class AgentOptions
     /// <summary>Optional model endpoint (id of a provider in <see cref="TrexSettings.Providers"/>); empty = the agent's own service.</summary>
     public string ProviderId { get; set; } = "";
     public string Effort { get; set; } = "";
-    /// <summary>How much T-Rex trusts this agent with hard, critical work (1 to 100). 50 is neutral.</summary>
-    public int Confidence { get; set; } = 50;
+    private int _confidence = Trex.Core.Orchestration.RoutingScale.DefaultConfidence;
+    private int _consumption = Trex.Core.Orchestration.RoutingScale.DefaultConsumption;
+    /// <summary>
+    /// How much T-Rex trusts this agent with hard work: 10 to 100 in steps of 10 (default 50). Above 70 hard and complex tasks, 50 to 70 moderate,
+    /// 25 to 50 routine, below 25 very simple repetitive filler. A stored value from an older version moves to the nearest step.
+    /// </summary>
+    public int Confidence { get => _confidence; set => _confidence = Trex.Core.Orchestration.RoutingScale.Snap(value); }
+    /// <summary>
+    /// The share of this agent's provider quota T-Rex may spend: 10 to 100 in steps of 10 (default 100). When the provider-reported usage reaches it,
+    /// the agent stops receiving tasks and the router moves on.
+    /// </summary>
+    public int Consumption { get => _consumption; set => _consumption = Trex.Core.Orchestration.RoutingScale.Snap(value); }
     /// <summary>Model this agent uses when it delegates to its own subagents; empty keeps the agent's default.</summary>
     public string SubagentModel { get; set; } = "";
     /// <summary>
@@ -320,6 +330,8 @@ public sealed class ProjectProfile
     public List<string> PreferredAgents { get; set; } = [];
     /// <summary>Per-agent model and provider choices for this project; absent entries inherit global choices.</summary>
     public Dictionary<string, AgentOptions> AgentOptions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Per-project confidence and consumption. A value set here wins over the global setting for this project only.</summary>
+    public Dictionary<string, Trex.Core.Orchestration.AgentRoutingOverride> AgentRouting { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string Team { get; set; } = "";
     public RoutingPreset? Routing { get; set; }
     /// <summary>Skill ids enabled for this project; null = all globally enabled skills.</summary>

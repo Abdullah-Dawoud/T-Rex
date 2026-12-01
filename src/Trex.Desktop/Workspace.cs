@@ -786,7 +786,7 @@ public sealed partial class Workspace : IEngineHost
     {
         if (Core.Registry.Get(id) is not IAccountUsageSource source) return;
         var detection = Core.Registry.DetectionForRun(id);
-        try { AccountUsage[id] = await source.GetAccountUsageAsync(detection, CancellationToken.None); }
+        try { AccountUsage[id] = await source.GetAccountUsageAsync(detection, CancellationToken.None); Core.Ledger.SetQuota(id, AccountUsage[id]); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Core.Log.Error("account_usage_failed", ex, new { agent = id });

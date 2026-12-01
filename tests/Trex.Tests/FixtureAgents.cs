@@ -14,7 +14,7 @@ internal sealed class FixtureAdapter(IPlatformService platform, string id, IEnum
     public override string Name => id;
     public override string Provider => "Fixture";
     public override string Description => "Scriptable fixture agent";
-    public override IReadOnlySet<Capability> Capabilities { get; } = (capabilities ?? [Capability.ReadFiles, Capability.Planning]).ToHashSet();
+    public override IReadOnlySet<Capability> Capabilities { get; } = (capabilities ?? [Capability.ReadFiles, Capability.Planning, Capability.WriteFiles, Capability.CodeReview]).ToHashSet();
     protected override string[] CommandNames => [];
     public override AgentSetupInfo Setup { get; } = new() { OfficialUrl = "https://example.invalid" };
     public override AgentDetection Detect(IPlatformService service) => new() { Id = id, Name = id, Status = AgentStatus.Supported };
