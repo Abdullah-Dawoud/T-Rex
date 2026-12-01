@@ -122,6 +122,9 @@ public sealed class TrexMemoryHandoffJourneyTests(Xunit.Abstractions.ITestOutput
         public string Prompt { get; private set; } = "";
         public override string Id => name; public override string Name => name; public override string Provider => "Local simulated adapter";
         public override string Description => "Deterministic memory journey";
+        // Declared adapter data (the engine no longer branches on the agent id): this fixture declares what the Ollama adapter declares.
+        public override double CharsPerToken => name == "ollama" ? 2.2 : 3.0;
+        public override int PromptOverheadTokens => name == "ollama" ? 256 : 128;
         public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability> { Capability.ReadFiles, Capability.Planning };
         protected override string[] CommandNames => [];
         public override AgentSetupInfo Setup { get; } = new() { OfficialUrl = "https://example.invalid" };

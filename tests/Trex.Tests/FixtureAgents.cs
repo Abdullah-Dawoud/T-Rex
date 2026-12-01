@@ -10,6 +10,7 @@ internal sealed class FixtureAdapter(IPlatformService platform, string id, IEnum
     : CliAgentAdapter(new ProcessRunner(platform), platform)
 {
     public int Calls { get; private set; }
+    public List<AgentInvocation> Invocations { get; } = [];
     public override string Id => id;
     public override string Name => id;
     public override string Provider => "Fixture";
@@ -23,6 +24,7 @@ internal sealed class FixtureAdapter(IPlatformService platform, string id, IEnum
     public override Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         Calls++;
+        lock (Invocations) Invocations.Add(invocation);
         return Task.FromResult(run?.Invoke(invocation) ?? new AgentRunResult { Outcome = RunOutcome.Ok, Text = "{}" });
     }
 

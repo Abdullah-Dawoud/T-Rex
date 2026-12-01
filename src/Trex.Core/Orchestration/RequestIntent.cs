@@ -302,7 +302,7 @@ public static partial class RequestClassifier
         if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
             || Trex.Core.Connections.ProductionTools.RequestsNewScene(asked))) needs |= NeededCapability.EditProject;
         if (ShellWords().IsMatch(text)) needs |= NeededCapability.RunShell;
-        // Making an ad, video, voice-over or storyboard is production work: it writes files and runs FFmpeg. A request such as
+        // Making an ad, video, voice-over or storyboard is production work: it writes files and runs media programs. A request such as
         // "produce a 30 second ad" must never be answered read-only just because it has no verb from the generic lists.
         if (!forbidsChanges && CreativeProduction.IsProduction(asked, null)) needs |= NeededCapability.EditProject | NeededCapability.RunShell;
         var browser = BrowserWords().IsMatch(text);

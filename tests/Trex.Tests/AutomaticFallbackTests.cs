@@ -126,4 +126,23 @@ public sealed class AutomaticFallbackTests
         var events = File.ReadAllText(Path.Combine(directory.FullName, "src", "Trex.Core", "Orchestration", "RequestEngine.Events.cs"));
         Assert.DoesNotContain("Use another agent?", events);
     }
+
+    [Fact]
+    public void Per_agent_differences_are_adapter_data_and_the_engine_has_no_agent_id_branch()
+    {
+        var ollama = new OllamaAdapter();
+        Assert.Equal((2.2, 256), (ollama.CharsPerToken, ollama.PromptOverheadTokens));
+        using var box = new Sandbox("adapter-data");
+        Assert.Equal((3.0, 128), (new FixtureAdapter(box.Platform, "x").CharsPerToken, new FixtureAdapter(box.Platform, "x").PromptOverheadTokens));
+        Assert.True(new AntigravityAdapter(new ProcessRunner(box.Platform), box.Platform).RetriesOnceAfterEarlyStop);
+        Assert.False(new CodexAdapter(new ProcessRunner(box.Platform), box.Platform).RetriesOnceAfterEarlyStop);
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
+        foreach (var file in new[] { "RequestEngine.cs", "RequestEngine.Collaboration.cs", "RequestEngine.Memory.cs" })
+        {
+            var text = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Trex.Core", "Orchestration", file));
+            Assert.DoesNotContain("Id == \"ollama\"", text);
+            Assert.DoesNotContain("Id == \"antigravity\"", text);
+        }
+    }
 }
