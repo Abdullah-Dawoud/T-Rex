@@ -170,8 +170,16 @@ public sealed record AgentInvocation
     /// <summary>Public response text received so far, excluding reasoning and tool arguments.</summary>
     public Action<string>? OnResponseText { get; init; }
     public Action<int>? OnProcessStarted { get; init; }
-    /// <summary>T-Rex asks for approval before a sensitive connected-tool call.</summary>
-    public Func<string, string, CancellationToken, Task<bool>>? ApproveSensitiveTool { get; init; }
+    /// <summary>
+    /// T-Rex asks the user before every connected-tool call that a trusted source has not classified as read-only.
+    /// The approval names the exact server identity, tool and canonical arguments. Null means such calls are denied.
+    /// </summary>
+    public Func<Trex.Core.Connections.McpCallApproval, CancellationToken, Task<bool>>? ApproveSensitiveTool { get; init; }
+    /// <summary>
+    /// Trusted read-only classification supplied by T-Rex itself (never by the server): the server definition object T-Rex
+    /// created and the tool name. Calls it accepts run without a per-call approval. Null trusts nothing.
+    /// </summary>
+    public Func<McpServerSpec, string, bool>? TrustedReadOnlyMcpTool { get; init; }
     /// <summary>Rechecks connection identity and permissions immediately before a gateway operation.</summary>
     public Func<string, string, bool>? ValidateMcpCall { get; init; }
 }

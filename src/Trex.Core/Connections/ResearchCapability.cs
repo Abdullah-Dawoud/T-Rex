@@ -9,6 +9,10 @@ public static class ResearchCapability
 {
     public const string Endpoint = "https://mcp.exa.ai/mcp";
 
+    /// <summary>Reviewed search and read tools of the default hosted research server. A tool not listed here is asked about.</summary>
+    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
+        { "web_search_exa", "crawling_exa", "get_code_context_exa", "company_research_exa", "linkedin_search_exa", "deep_researcher_start", "deep_researcher_check" };
+
     public static IReadOnlyList<McpServerSpec> AddDefault(RequestIntent intent, PermissionSettings permissions, IReadOnlyList<McpServerSpec> selected)
     {
         if (!intent.Has(NeededCapability.ExternalNetwork) || !permissions.Network || !permissions.McpTools

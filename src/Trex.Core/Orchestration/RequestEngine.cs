@@ -2501,20 +2501,28 @@ public sealed partial class RequestEngine
             Skills = suppliedForRun,
             McpServers = (evidenceOnly ? [] : suppliedServersForRun.Concat(tools).ToList())
                 .Concat(control is not null && member.Adapter is ClaudeCodeAdapter or CodexAdapter ? [control] : []).ToList(),
-            ApproveSensitiveTool = async (server, tool, token) =>
+            // Connected tools: deny by default. Only T-Rex's own trusted classification skips the per-call question (see McpCallPolicy).
+            TrustedReadOnlyMcpTool = (spec, tool) => control is not null && ReferenceEquals(spec, control) && Trex.Core.Connections.TrexControlBridge.ReadOnlyTools.Contains(tool)
+                || _options.TrustedReadOnlyServers.Any(trusted => trusted.Covers(spec, tool)),
+            // The user's Connected tools switch is read again before every call; turning it off stops further calls in a running request.
+            ValidateMcpCall = (server, _) => !suppliedServersForRun.Any(spec => spec.Name == server) || _options.Permissions.McpTools,
+            ApproveSensitiveTool = async (call, token) =>
             {
-                var destructive = Regex.IsMatch(tool, @"(^|[_\-.])(delete|remove|destroy|drop)([_\-.]|$)", RegexOptions.IgnoreCase);
-                var payment = Regex.IsMatch(tool, @"(^|[_\-.])(purchase|pay)([_\-.]|$)", RegexOptions.IgnoreCase);
-                if (destructive ? !_options.Permissions.DestructiveActions : !_options.Permissions.ExternalCommunication) return false;
+                var server = call.Server; var tool = call.Tool;
+                // The name only picks the wording and the switch that must be on. An unknown name is asked about, never assumed harmless.
+                var destructive = call.Hint == Trex.Core.Connections.McpEffectHint.Destructive;
+                var payment = call.Hint == Trex.Core.Connections.McpEffectHint.Financial;
+                if (destructive && !_options.Permissions.DestructiveActions) return false;
+                if ((payment || call.Hint == Trex.Core.Connections.McpEffectHint.ExternalSend) && !_options.Permissions.ExternalCommunication) return false;
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 Emit(new() { Kind = RuntimeEventKind.Status, NativeType = "provider_tool_approval", Agent = member.Name,
                     TaskId = taskId, RunId = runId, State = "Waiting", Title = "Waiting for connected tool approval", Detail = $"{server}/{tool}" });
                 try
                 {
                     var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest("Allow connected tool action?",
-                        $"{member.Name} wants to call {server}/{tool}. This action may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. Approve this specific call?", [member.Name])
+                        $"{member.Name} wants to call {server}/{tool} with {call.ArgumentsPreview}. T-Rex cannot verify what this tool does; it may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. The tool's name and description come from the connected server. Approve this exact call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
-                            Summary = $"{member.Name} calls {server}/{tool}", Payload = $"{server}/{tool}",
+                            Summary = $"{member.Name} calls {server}/{tool}", Payload = call.ExactAction,
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
                             // The program the connected server launches; core-program trust is decided on this path and its hash.
                             ExecutablePath = _servers.FirstOrDefault(spec => spec.Name == server)?.Command ?? "" }, token);

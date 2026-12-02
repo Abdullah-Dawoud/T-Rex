@@ -53,7 +53,7 @@ public sealed class TrexCapabilityJourneyTests
         core.ConnectionChecks.RecordHandshake(new() { SkillId = server.Id, Agent = "fixture", Ok = handshake.Ok,
             Message = handshake.Message, Configuration = ConnectionTester.Configuration(server, spec) });
         watch.Restart();
-        var toolCheck = await core.ConnectionTester.TestAsync(server.Id, "codex", default, TimeSpan.FromSeconds(15));
+        var toolCheck = await core.ConnectionTester.TestAsync(server.Id, "codex", default, TimeSpan.FromSeconds(15), confirmCall: ConnectionTestApproval.ListItems);
         measurements["FakeAdapterReadOnlyToolJourneyMs"] = watch.Elapsed.TotalMilliseconds;
         Assert.True(toolCheck.Ok, toolCheck.Message); Assert.True(toolCheck.ToolSeen); Assert.Equal("list_items", toolCheck.Tool);
         watch.Restart();

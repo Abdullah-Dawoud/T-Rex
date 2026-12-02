@@ -42,7 +42,7 @@ public class ConnectionReadinessTests
         using var sandbox = new Sandbox("ready-ok");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.True(check.Ok, check.Message);
         Assert.True(check.ToolSeen);
         Assert.Equal("list_items", check.Tool); // the tool that only reads, never create_item
@@ -68,7 +68,7 @@ public class ConnectionReadinessTests
         sandbox.Mode("codex", "no-tools");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.False(check.Ok);
         Assert.Contains("did not receive the tools", check.Message);
         var item = Item(core, skill.Id);
@@ -83,7 +83,7 @@ public class ConnectionReadinessTests
         sandbox.Mode("codex", "fail-start");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.False(check.Ok);
         Assert.Contains("could not run the test", check.Message);
         Assert.Equal(ConnectionState.Configured, Item(core, skill.Id).State);
@@ -96,7 +96,7 @@ public class ConnectionReadinessTests
         sandbox.Mode("codex", "tool-fails");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+        var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.False(check.Ok);
         Assert.True(check.ToolSeen);
         Assert.Contains("read-only call failed", check.Message);
@@ -112,7 +112,7 @@ public class ConnectionReadinessTests
         {
             var core = sandbox.Core();
             var skill = AddFakeServer(core);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.False(check.Ok);
             Assert.Contains("Server check failed", check.Message);
             Assert.DoesNotContain(sandbox.FakeLog(), line => line.StartsWith("codex|"));
@@ -129,7 +129,7 @@ public class ConnectionReadinessTests
         core.Skills.Disconnect("notion-mcp", notion);
         typeof(SkillManager).GetMethod("Upsert", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .Invoke(core.Skills, [new InstalledSkill { Id = notion.Id, Manifest = notion, Enabled = true, PermissionChoices = notion.Permissions.ToDictionary(permission => permission, _ => PermissionChoice.AlwaysAllow) }]);
-        var check = await core.ConnectionTester.TestAsync("notion-mcp", "codex", CancellationToken.None);
+        var check = await core.ConnectionTester.TestAsync("notion-mcp", "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.False(check.Ok);
         Assert.Contains("not configured", check.Message);
         Assert.Empty(sandbox.FakeLog());
@@ -142,14 +142,14 @@ public class ConnectionReadinessTests
         var core = sandbox.Core();
         core.Settings.EnabledAgents = ["codex", "antigravity", "gemini-cli", "opencode"];
         var skill = AddFakeServer(core);
-        var refused = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
+        var refused = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.True(refused.Ok, refused.Message);
         Assert.True(refused.ToolSeen);
-        var gemini = await core.ConnectionTester.TestAsync(skill.Id, "gemini-cli", CancellationToken.None);
+        var gemini = await core.ConnectionTester.TestAsync(skill.Id, "gemini-cli", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.True(gemini.Ok, gemini.Message);
-        var openCode = await core.ConnectionTester.TestAsync(skill.Id, "opencode", CancellationToken.None);
+        var openCode = await core.ConnectionTester.TestAsync(skill.Id, "opencode", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.True(openCode.Ok, openCode.Message);
-        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None)).Ok);
+        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems)).Ok);
         var item = Item(core, skill.Id);
         Assert.Equal(ConnectionState.Connected, item.State);
         Assert.Contains("Usable by Codex, Antigravity, Gemini CLI, OpenCode", item.Detail);
@@ -167,7 +167,7 @@ public class ConnectionReadinessTests
         var skill = AddFakeServer(core);
         for (var request = 0; request < 3; request++)
         {
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, TimeSpan.FromMinutes(2));
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, TimeSpan.FromMinutes(2), confirmCall: ConnectionTestApproval.ListItems);
             Assert.True(check.Ok, $"Request {request + 1}: {check.Message}");
         }
     }
@@ -187,7 +187,7 @@ public class ConnectionReadinessTests
             var probe = await core.McpProbe.TestAsync(spec, CancellationToken.None, readOnlyTool: "list_items");
             Assert.False(probe.Ok);
             Assert.Contains("failed call", probe.Message);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.False(check.Ok);
             Assert.Equal(ConnectionState.Broken, Item(core, skill.Id).State);
         }
@@ -223,7 +223,7 @@ public class ConnectionReadinessTests
         {
             var core = sandbox.Core();
             var skill = AddFakeServer(core);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.True(check.Ok, check.Message);
             Assert.Equal(ConnectionState.Connected, Item(core, skill.Id).State);
         }
@@ -236,9 +236,9 @@ public class ConnectionReadinessTests
         using var sandbox = new Sandbox("agent-independent-health");
         var core = sandbox.Core();
         var skill = AddFakeServer(core);
-        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None)).Ok);
+        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems)).Ok);
         sandbox.Mode("codex", "fail-start");
-        var failed = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None);
+        var failed = await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
         Assert.False(failed.Ok);
         Assert.True(failed.AgentFailure);
         Assert.Equal(ConnectionState.Connected, Item(core, skill.Id).State);
@@ -256,9 +256,9 @@ public class ConnectionReadinessTests
         core.SettingsStore.SaveProject(profile);
         var skill = AddFakeServer(core);
         SetFakeMcpMode("crash");
-        try { Assert.False((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None)).Ok); }
+        try { Assert.False((await core.ConnectionTester.TestAsync(skill.Id, "codex", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems)).Ok); }
         finally { SetFakeMcpMode(null); }
-        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None)).Ok);
+        Assert.True((await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems)).Ok);
         var restarted = sandbox.Core();
         var restored = restarted.SettingsStore.LoadProject(sandbox.Project);
         Assert.Equal("saved-team", restored.Team);
@@ -304,7 +304,7 @@ public class ConnectionReadinessTests
         {
             var core = sandbox.Core();
             var skill = AddFakeServer(core);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, agent, CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, agent, CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.True(check.Ok, check.Message);
             Assert.Equal("trex_read_resource", check.Tool);
             Assert.Equal(ConnectionState.Connected, Item(core, skill.Id).State);
@@ -321,7 +321,7 @@ public class ConnectionReadinessTests
         {
             var core = sandbox.Core();
             var skill = AddFakeServer(core);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.True(check.Ok, check.Message);
         }
         finally { SetFakeMcpMode(null); }
@@ -336,7 +336,7 @@ public class ConnectionReadinessTests
         {
             var core = sandbox.Core();
             var skill = AddFakeServer(core);
-            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None);
+            var check = await core.ConnectionTester.TestAsync(skill.Id, "antigravity", CancellationToken.None, confirmCall: ConnectionTestApproval.ListItems);
             Assert.True(check.Ok, check.Message);
             Assert.Equal("trex_read_resource", check.Tool);
         }

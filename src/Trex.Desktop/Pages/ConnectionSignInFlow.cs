@@ -21,7 +21,7 @@ public sealed class ConnectionSignInFlow(MainWindow window)
         if (manifest.Kind != SkillKind.Mcp) return true;
         var agent = AgentToolSupport.Split(Workspace.Core.Registry, Workspace.Settings.EnabledAgents, manifest).Usable.FirstOrDefault();
         if (agent is null) { window.Toast(manifest.Name, "Sign-in verified. Enable an agent to finish connection testing.", ToastKind.Info); return false; }
-        var check = await Workspace.Core.ConnectionTester.TestAsync(manifest.Id, agent.Id, CancellationToken.None);
+        var check = await Workspace.Core.ConnectionTester.TestAsync(manifest.Id, agent.Id, CancellationToken.None, confirmCall: Workspace.ConfirmConnectionTestCallAsync);
         Workspace.NotifyConnectionsChanged();
         window.Toast(manifest.Name, check.Ok ? "Connected and usable by your agents." : "Sign-in verified, but agent access failed: " + check.Message,
             check.Ok ? ToastKind.Success : ToastKind.Error);

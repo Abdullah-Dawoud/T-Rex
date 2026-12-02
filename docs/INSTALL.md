@@ -31,8 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/
 The installer:
 
 1. Detects your system and processor and picks the matching package.
-2. Downloads it and `SHA256SUMS.txt` from the GitHub release.
-3. Checks the package's SHA-256. If it does not match, nothing is extracted or installed.
+2. Downloads it, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from the GitHub release.
+3. Checks the signature of `SHA256SUMS.txt` with the T-Rex release key built into the installer (the same key the in-app updater uses), then the package's SHA-256. If either check fails, nothing is extracted or installed. On macOS and Linux the signature check needs `openssl`.
 4. Installs T-Rex:
    - Windows: `%LOCALAPPDATA%\Programs\T-Rex`, adds `trex` to your user PATH and an **T-Rex** Start Menu shortcut.
    - macOS: `~/Applications/T-Rex.app`, links `trex` into `~/.local/bin`.
@@ -46,8 +46,19 @@ If `~/.local/bin` is not on your PATH (macOS/Linux), the installer prints the on
 Download from [Releases](https://github.com/Abdullah-Dawoud/T-rex/releases):
 
 - the package for your system (`trex-<version>-win-x64.zip`, `...-osx-arm64.zip` or `.dmg`, `...-linux-x64.tar.gz`, …),
-- `SHA256SUMS.txt`,
+- `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` (keep both in the package's folder),
 - `trex-install.ps1` or `trex-install.sh`.
+
+The release public key (ECDSA P-256) is:
+
+```text
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0HGwIt5P09Hj/A4lKB0lE22kcBnk
+YQCYv1eYcF65np+mOzlDTxbs/d1qT9VmsIoo5NJ7GfEpvMWW022/HxbkGw==
+-----END PUBLIC KEY-----
+```
+
+An offline install checks the signature of `SHA256SUMS.txt` before it trusts any checksum. Without the signature, pass the package's SHA-256 yourself (`-ExpectedSha256` / `--sha256`) only when you obtained it from a source you trust.
 
 Then install that file offline:
 
@@ -79,7 +90,7 @@ Unsigned Windows builds can show "Windows protected your PC" the first time. Cho
 - In the app: **Settings → Updates → Check now**, then **Download and install**. T-Rex checks at most once a day when the automatic check is on.
 - In a terminal: `trex update` (or `trex update --check`).
 
-Updates come from the GitHub release. The package must match `SHA256SUMS.txt`, and when the release is signed, the checksum file's signature must match the key built into T-Rex. T-Rex then closes, replaces only its own files and starts again. Settings, sessions and skills are kept.
+Updates come from the GitHub release. The package must match `SHA256SUMS.txt`, and the checksum file's signature must match the key built into T-Rex; an unsigned release is never installed. T-Rex then closes, replaces only its own files and starts again. Settings, sessions and skills are kept.
 
 ## Uninstalling
 
