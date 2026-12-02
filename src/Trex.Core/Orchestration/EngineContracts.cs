@@ -144,6 +144,11 @@ public sealed class RequestOptions
     public string Team { get; init; } = "";
     public IReadOnlyList<SkillContext> Skills { get; init; } = [];
     public IReadOnlyList<McpServerSpec> McpServers { get; init; } = [];
+    /// <summary>
+    /// Server definitions T-Rex itself created and reviewed as read-only (by object identity, never by name), with the tools
+    /// that may run without a per-call question. Everything else a connected server offers is asked about.
+    /// </summary>
+    public IReadOnlyList<Trex.Core.Connections.TrustedMcpServer> TrustedReadOnlyServers { get; init; } = [];
     public Trex.Core.Connections.McpProbe? McpProbe { get; init; }
     /// <summary>Skills pinned to particular agents (skill id to agent ids). A skill not listed goes to every compatible agent.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();

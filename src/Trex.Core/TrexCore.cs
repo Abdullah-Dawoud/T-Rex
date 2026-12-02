@@ -528,11 +528,18 @@ public sealed class TrexCore : IAgentStatistics
         }
         var graphAccess = !projectless && !Skills.SafeMode && effectivePermissions.ReadFiles
             && profile.GraphifyEnabled && profile.GraphifyAgentAccess;
+        // Servers T-Rex itself creates here are the only ones classified read-only, by object identity (see McpCallPolicy).
+        var trustedServers = new List<TrustedMcpServer>();
         if (graphAccess && effectivePermissions.McpTools && Graphify.ServerFor(profile) is { } graphify
             && !mcpServers.Any(server => server.SkillId == GraphifyExtension.Id))
+        {
             mcpServers = [.. mcpServers, graphify];
+            trustedServers.Add(new(graphify, null));
+        }
         // Free hosted search and fetch are T-Rex defaults, independent of project, Team, skill and agent.
+        var beforeResearch = mcpServers.Count;
         mcpServers = ResearchCapability.AddDefault(intent, effectivePermissions, mcpServers);
+        if (mcpServers.Count > beforeResearch) trustedServers.Add(new(mcpServers[^1], ResearchCapability.ReadOnlyTools));
         // A text-only team cannot read the project: its questions and plans are answered from the context T-Rex sends.
         capabilities ??= CapabilityRouting.Plan(intent, allowed, effectivePermissions, ToolServers(), Platform.Os == OsKind.Windows,
             hostOwnsFileWrites: false);
@@ -632,7 +639,7 @@ public sealed class TrexCore : IAgentStatistics
             SkillProviderAgents = Skills.Installed().ToDictionary(skill => skill.Id,
                 skill => (IReadOnlySet<string>)allowed.Where(member => skill.DisabledReason.Length == 0
                     && Trex.Core.Skills.SkillManager.ProviderCompatible(skill.Manifest, member.Adapter)).Select(member => member.Id).ToHashSet()),
-            Team = teamName, Skills = skills, McpServers = mcpServers, McpProbe = McpProbe, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
+            Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
             AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && Settings.Approvals.AllowCommands,
             CanWriteArtifacts = () => profile.AllowWrites != false && Settings.Permissions.WriteProject && workspaceWriteAllowed?.Invoke() != false,
             CanUseWorkspaceMcp = () => !SafeMode && Settings.Permissions.McpTools && Settings.Permissions.ReadFiles,
@@ -654,7 +661,8 @@ public sealed class TrexCore : IAgentStatistics
             StallLimit = StallLimitOverride ?? (Settings.TimeLimits.StallMinutes > 0 ? TimeSpan.FromMinutes(Math.Clamp(Settings.TimeLimits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan),
             PreviousContext = previousContext, ContinuedFrom = continuedFrom, ClonedFrom = clonedFrom,
             MaxAutoFallbacks = Settings.AutoFailover ? 2 : 0,
-            ControlBridge = SafeMode || projectless || nativeWorkspaceAutonomy?.Invoke() != true ? null : ControlBridge?.Spec,
+            // A request with narrower request-local permissions (inspection, local-first) never gets the bridge: the bridge reads only the user's settings.
+            ControlBridge = SafeMode || projectless || nativeWorkspaceAutonomy?.Invoke() != true || !ReferenceEquals(effectivePermissions, Settings.Permissions) ? null : ControlBridge?.Spec,
         };
         return new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
     }

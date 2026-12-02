@@ -26,7 +26,7 @@ tar -xzf T-Rex-linux-x64.tar.gz
 ./trex/T-Rex
 ```
 
-Verify a download against `SHA256SUMS.txt`, which is attached to each release.
+Verify a download against `SHA256SUMS.txt`, which is attached to each release, and check that file's signature (`SHA256SUMS.txt.sig`): `openssl dgst -sha256 -verify release-key.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt`, with the public key from [docs/INSTALL.md](docs/INSTALL.md). A checksum file alone does not prove who published the package. The one-command installers do both checks for you.
 
 **Dictation.** The microphone button uses a local speech model (English and Arabic). The first time you use it, T-Rex downloads the multilingual `ggml-base.bin` model (about 142 MB) once into its data folder (`runtimes/whisper`). Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager).
 

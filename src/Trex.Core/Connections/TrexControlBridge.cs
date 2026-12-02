@@ -7,9 +7,43 @@ using Trex.Core.Memory;
 
 namespace Trex.Core.Connections;
 
+/// <summary>The user's permission switches a control tool needs. Full Access never stands in for any of them.</summary>
+[Flags]
+public enum ControlRequirement
+{
+    None = 0,
+    /// <summary>Permissions: Browser.</summary>
+    Browser = 1,
+    /// <summary>Permissions: Network (reaching an address that is not on this computer).</summary>
+    Network = 2,
+    /// <summary>Permissions: Run commands, the command approval policy, and Full Access's shell-command effect.</summary>
+    RunCommands = 4,
+}
+
+/// <summary>The current state of the switches, read at every call. Each value must already combine every user and project setting that applies.</summary>
+public sealed record ControlPermissions(bool Browser, bool Network, bool RunCommands)
+{
+    public static ControlPermissions None { get; } = new(false, false, false);
+
+    public bool Allows(ControlRequirement required) =>
+        (!required.HasFlag(ControlRequirement.Browser) || Browser)
+        && (!required.HasFlag(ControlRequirement.Network) || Network)
+        && (!required.HasFlag(ControlRequirement.RunCommands) || RunCommands);
+
+    public static string Describe(ControlRequirement missing) => string.Join(", ", new[]
+    {
+        missing.HasFlag(ControlRequirement.Browser) ? "Browser" : null,
+        missing.HasFlag(ControlRequirement.Network) ? "Network" : null,
+        missing.HasFlag(ControlRequirement.RunCommands) ? "Run commands" : null,
+    }.OfType<string>());
+}
+
 /// <summary>One tool an agent can call to control T-Rex itself (the side panel, its browser, terminal, file viewer and installers).</summary>
 public sealed record ControlTool(string Name, string Description, object Properties, string[] Required, Func<JsonElement, CancellationToken, Task<object?>> Handler)
 {
+    /// <summary>Switches checked by the bridge before the handler runs. Handlers check again at the operation itself.</summary>
+    public ControlRequirement Requires { get; init; }
+
     internal object Definition => new { name = Name, description = Description, inputSchema = new { type = "object", properties = Properties, required = Required, additionalProperties = false } };
 }
 
@@ -26,15 +60,18 @@ public sealed class TrexControlBridge : IAsyncDisposable
     private readonly string _pipeName = PipePrefix + Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stop = new();
     private readonly IReadOnlyList<ControlTool> _tools;
+    private readonly Func<ControlPermissions>? _permissions;
     private readonly Task _accept;
     private int _disposed;
 
     /// <summary>Raised for every call (tool name, short summary, whether it worked) so the Activity view can show what an agent did.</summary>
     public event Action<string, string, bool>? Audited;
 
-    public TrexControlBridge(IEnumerable<ControlTool> tools)
+    /// <param name="permissions">The user's current switches, read at every call. Null denies every tool that needs a switch.</param>
+    public TrexControlBridge(IEnumerable<ControlTool> tools, Func<ControlPermissions>? permissions = null)
     {
         _tools = tools.ToList();
+        _permissions = permissions;
         Spec = RelaySpec(new Dictionary<string, string> { [PipeVariable] = _pipeName });
         _accept = AcceptAsync();
     }
@@ -46,8 +83,36 @@ public sealed class TrexControlBridge : IAsyncDisposable
     public static readonly string[] KnownTools =
     [
         "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_close", "file_open", "terminal_run",
-        "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "skill_enable",
+        "tools_list", "tool_status", "tool_install", "install_request", "skills_list",
     ];
+
+    /// <summary>What opening or reading an address needs: Browser always, and Network unless the address is on this computer.</summary>
+    public static ControlRequirement ForAddress(Uri? address) =>
+        ControlRequirement.Browser | (address is { IsLoopback: true } ? ControlRequirement.None : ControlRequirement.Network);
+
+    /// <summary>The switches as they are now. A failure to read them counts as every switch off.</summary>
+    public ControlPermissions CurrentPermissions()
+    {
+        try { return _permissions?.Invoke() ?? ControlPermissions.None; }
+        catch (Exception ex) when (ex is InvalidOperationException or NullReferenceException) { return ControlPermissions.None; }
+    }
+
+    /// <summary>Throws when a switch the operation needs is off. Handlers call it at the operation boundary, after any wait.</summary>
+    public void Demand(ControlRequirement required)
+    {
+        var current = CurrentPermissions();
+        if (current.Allows(required)) return;
+        var missing = required & ~((current.Browser ? ControlRequirement.Browser : 0) | (current.Network ? ControlRequirement.Network : 0)
+            | (current.RunCommands ? ControlRequirement.RunCommands : 0));
+        throw new UnauthorizedAccessException("Turned off in T-Rex Permissions: " + ControlPermissions.Describe(missing) + ". Full Access does not override it. Ask the user to change the setting.");
+    }
+
+    /// <summary>
+    /// Bridge tools that only show, read or request (the install pipeline decides installs). They still pass the bridge's own
+    /// permission checks. Navigation and terminal commands are not in this list: the tool gateway asks about each exact call.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
+        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "tools_list", "tool_status", "tool_install", "install_request", "skills_list" };
 
     public IReadOnlyList<string> ToolNames => _tools.Select(tool => tool.Name).ToList();
 
@@ -100,6 +165,8 @@ public sealed class TrexControlBridge : IAsyncDisposable
         var summary = Summarize(arguments);
         try
         {
+            // Dispatch boundary: the user's switches are read now, not when the tool was listed or the request started.
+            Demand(tool.Requires);
             var result = await tool.Handler(arguments, token).ConfigureAwait(false);
             Audited?.Invoke(name, summary, true);
             return result;

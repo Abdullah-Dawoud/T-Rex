@@ -63,7 +63,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The wait below may last 40 minutes: Release builds, tests and signs every platform first (2.6.9 took about 18 minutes).
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       # A push to main that carries a new VERSION is tagged at the same moment, and the Release workflow needs several
@@ -79,10 +80,10 @@ jobs:
             echo "No tag $version yet; installing the newest published release."
             exit 0
           fi
-          for attempt in $(seq 1 50); do
+          for attempt in $(seq 1 120); do
             count="$(gh release view "$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)"
             if [ "${count:-0}" -ge 10 ]; then echo "Release $version has $count files."; exit 0; fi
-            echo "Waiting for release $version packages ($attempt/50)..."
+            echo "Waiting for release $version packages ($attempt/120)..."
             sleep 20
           done
           echo "Release $version did not get its packages in time." >&2

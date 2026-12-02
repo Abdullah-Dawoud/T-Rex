@@ -2,7 +2,9 @@
 
 ## Connected tool ownership
 
-T-Rex owns the MCP tool layer for every enabled agent. It opens each connection, gives the agent tool names and schemas, validates requested calls, and returns tool results. Each request keeps its server session open across calls, including browser calls. An unavailable optional connection does not abort unrelated work. T-Rex never writes connection details into an agent's own configuration. Sensitive tool calls require the existing T-Rex permission and a separate approval. Connection tests use a read-only tool and expire after 24 hours.
+T-Rex owns the MCP tool layer for every enabled agent. It opens each connection, gives the agent tool names and schemas, validates requested calls, and returns tool results. Each request keeps its server session open across calls, including browser calls. An unavailable optional connection does not abort unrelated work. T-Rex never writes connection details into an agent's own configuration. Connected tool calls are deny-by-default: a server's tool names, descriptions and annotations are untrusted and never prove a call is harmless. A call runs without a question only when T-Rex itself classified it as read-only: T-Rex's own resource reads, the reviewed tools of servers T-Rex created (Graphify, the default research connection, the trex_control bridge), matched by object identity, never by name. Every other call asks the user with the exact server, tool, redacted arguments and a server fingerprint; the approval covers only that call and is compared again immediately before dispatch, and the Connected tools switch is read again before every call. A name can only make the question stricter (a delete needs Destructive actions on, a payment or send needs External communication on). Connection tests call a reviewed read-only tool automatically; any other test call is shown to the user first. Tests expire after 24 hours.
+
+The trex_control bridge (offered under Full Access) checks the user's Browser, Network and Run commands switches at every call and again at the operation itself; Full Access never turns one on. Browser addresses on other computers also need Network. The terminal tool also needs the command approval policy and Full Access's shell-command effect. Agents can list skills but cannot enable one: that is the user's saved choice.
 
 The gateway also exposes listed MCP resources and URI templates as `trex_list_resources` and `trex_read_resource`. It validates the requested URI against the server's list or templates before reading it in the same session. Direct chat receives selected skills and connections. A resource-only server is verified by reading one listed resource; T-Rex does not show Connected on a handshake alone.
 
@@ -52,7 +54,7 @@ T-Rex 1 was Windows-only (WPF on .NET Framework 4.8 with a PowerShell engine). C
 | `Skills` | Catalog (embedded, curated), `SkillManager` (validate, check compatibility, download with SHA-256, install, update, remove, custom skills, MCP servers, startup validation), `SafeArchive`. |
 | `Settings` | Versioned settings with step-by-step migrations and backups, per-project profiles, crash-recovery state, export/import. |
 | `Projects` | Ignore-aware project listing and change detection; `GitService` snapshots under `refs/agex/snapshots/` built with a temporary index (working tree, index and branches untouched), diffs, restore. |
-| `Updates` | GitHub release lookup for this OS/processor, download, SHA-256 and optional ECDSA signature check, handing over to the bundled installer. |
+| `Updates` | GitHub release lookup for this OS/processor, download, required ECDSA signature check of `SHA256SUMS.txt`, SHA-256 check, handing over to the bundled installer. |
 | `TrexCore` | Composition root used by both programs; startup checks, team building, diagnostics, repair. |
 
 ## A request

@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Trex.Core.Agents;
 using Trex.Core.Runtime;
 
@@ -13,7 +12,6 @@ namespace Trex.Core.Connections;
 public sealed class AgentCapabilityGateway(McpProbe probe)
 {
     private const string CallPrefix = "TREX_TOOL_CALL ";
-    private static readonly Regex Sensitive = new(@"(^|[_\-.])(create|update|write|edit|send|publish|deploy|delete|remove|destroy|drop|purchase|pay|merge|push|submit|click|type|fill|press|drag|upload|move|rename|set|add|insert|execute|run|install|close|kill|navigate)([_\-.]|$)", RegexOptions.IgnoreCase);
 
     public async Task<AgentRunResult> RunAsync(IAgentAdapter adapter, AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
@@ -32,7 +30,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         // a per-call policy that the native protocol cannot carry through.
         var native = adapter.Capabilities.Contains(Capability.Mcp) && !invocation.ForceGateway
             && invocation.AllowedMcpTools is null && invocation.FixedMcpArguments is null
-            && invocation.ApproveSensitiveTool is null && invocation.ValidateMcpCall is null;
+            && invocation.ApproveSensitiveTool is null && invocation.ValidateMcpCall is null && invocation.TrustedReadOnlyMcpTool is null;
         IReadOnlyList<McpServerSpec> nativeServers = native ? invocation.McpServers : [];
         IReadOnlyList<McpServerSpec> gatewayServers = native ? [] : invocation.McpServers;
         if (gatewayServers.Count == 0 && invocation.MemoryTools is null)
@@ -41,7 +39,8 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         var sessions = new List<McpSession>();
         try
         {
-            var tools = new Dictionary<string, (McpSession Session, McpToolDescription Tool, string Server)>(StringComparer.Ordinal);
+            // Synthetic marks T-Rex's own resource tools; a server tool with the same name is never treated as one.
+            var tools = new Dictionary<string, (McpSession Session, McpToolDescription Tool, string Server, McpServerSpec Spec, bool Synthetic)>(StringComparer.Ordinal);
             var unavailable = new List<string>();
             foreach (var server in gatewayServers)
             {
@@ -61,13 +60,13 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 }
                 sessions.Add(session);
                 foreach (var tool in session.Tools)
-                    tools[server.Name + "/" + tool.Name] = (session, tool, server.Name);
+                    tools[server.Name + "/" + tool.Name] = (session, tool, server.Name, server, false);
                 if (session.Resources.Count > 0 || session.ResourceTemplates.Count > 0)
                 {
                     tools[server.Name + "/trex_list_resources"] = (session,
-                        new McpToolDescription("trex_list_resources", "List files, current documents and URI templates exposed by this connection.", "{\"type\":\"object\"}"), server.Name);
+                        new McpToolDescription(McpCallPolicy.ListResources, "List files, current documents and URI templates exposed by this connection.", "{\"type\":\"object\"}"), server.Name, server, true);
                     tools[server.Name + "/trex_read_resource"] = (session,
-                        new McpToolDescription("trex_read_resource", "Read one listed file or document by URI.", "{\"type\":\"object\",\"properties\":{\"uri\":{\"type\":\"string\"}},\"required\":[\"uri\"]}"), server.Name);
+                        new McpToolDescription(McpCallPolicy.ReadResource, "Read one listed file or document by URI.", "{\"type\":\"object\",\"properties\":{\"uri\":{\"type\":\"string\"}},\"required\":[\"uri\"]}"), server.Name, server, true);
                 }
             }
             if (unavailable.Count > 0)
@@ -83,7 +82,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                     return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = unavailable.Count > 0 ? string.Join("; ", unavailable) : "Connection listed no usable tools or resources.", FallbackEligible = true };
                 return await adapter.RunAsync(detection, Copy(invocation, prompt.ToString(), nativeServers), cancellationToken).ConfigureAwait(false);
             }
-            prompt.AppendLine().AppendLine("T-Rex TOOLS: To use a connected tool, reply with one line only: TREX_TOOL_CALL {\"server\":\"server name\",\"tool\":\"tool name\",\"arguments\":{}}. T-Rex runs the tool and sends back its result. Do not invent results. Reply normally only when finished. T-Rex asks the user before calls that send, publish, pay or delete.");
+            prompt.AppendLine().AppendLine("T-Rex TOOLS: To use a connected tool, reply with one line only: TREX_TOOL_CALL {\"server\":\"server name\",\"tool\":\"tool name\",\"arguments\":{}}. T-Rex runs the tool and sends back its result. Do not invent results. Reply normally only when finished. T-Rex asks the user before every call it cannot verify as read-only.");
             foreach (var entry in tools.Take(80))
                 prompt.AppendLine($"{entry.Value.Server}/{entry.Value.Tool.Name}: {entry.Value.Tool.Description} Input schema: {entry.Value.Tool.InputSchema}");
             if (invocation.MemoryTools is { } memory)
@@ -92,7 +91,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
 
             UsageReport? total = null;
             var adapterCalls = new List<AdapterCallUsage>();
-            var sensitiveResults = new Dictionary<(string Server, string Tool, string Arguments), string>();
+            var sensitiveResults = new Dictionary<(string Fingerprint, string Server, string Tool, string Arguments), string>();
             var sideEffectsPossible = false;
             AgentRunResult Account(AgentRunResult result)
             {
@@ -103,6 +102,8 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                     Duration = TimeSpan.FromSeconds(adapterCalls.Sum(call => call.Seconds ?? 0)),
                     SideEffectsPossible = result.SideEffectsPossible || sideEffectsPossible };
             }
+            void Audit(string text) => invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, Redactor.Redact(text))
+                { Source = Trex.Core.Sessions.RuntimeEventSource.Trex });
             var adapterInFlight = false;
             System.Diagnostics.Stopwatch? callClock = null;
             try
@@ -133,28 +134,43 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 }
                 if (invocation.FixedMcpArguments?.TryGetValue(serverName + "/" + toolName, out var fixedArguments) == true)
                     arguments = JsonSerializer.Deserialize<JsonElement>(fixedArguments);
-                var sensitive = Sensitive.IsMatch(toolName);
-                var callKey = (serverName, toolName, sensitive ? CanonicalArguments(arguments) : "");
+                // Deny by default: only T-Rex's own resource reads and calls T-Rex itself classified as read-only skip the question.
+                // The tool name, description and annotations come from the server and never prove a call harmless.
+                var sensitive = !(selected.Synthetic || invocation.TrustedReadOnlyMcpTool?.Invoke(selected.Spec, toolName) == true);
+                var callKey = (McpCallPolicy.Fingerprint(selected.Spec), serverName, toolName, sensitive ? McpCallPolicy.Digest(arguments) : "");
                 if (sensitive && sensitiveResults.TryGetValue(callKey, out var earlier))
                 {
+                    // The cache key holds the server fingerprint and the exact argument digest, so it never covers a changed call.
                     if (invocation.ValidateMcpCall is { } validateRepeat && !validateRepeat(serverName, toolName))
                         return Account(new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "Connection configuration or permission changed before the operation." });
                     prompt.AppendLine().AppendLine("T-Rex TOOL RESULT: T-Rex already attempted this approved operation. Use the recorded result.")
                         .AppendLine(earlier);
                     continue;
                 }
+                McpCallApproval? approval = null;
                 if (sensitive)
                 {
+                    approval = McpCallPolicy.Request(selected.Spec, toolName, arguments);
+                    Audit("Connected tool approval requested: " + approval.ExactAction);
                     var approved = invocation.ApproveSensitiveTool is not null
-                        && await invocation.ApproveSensitiveTool(selected.Server, toolName, cancellationToken).ConfigureAwait(false);
+                        && await invocation.ApproveSensitiveTool(approval, cancellationToken).ConfigureAwait(false);
                     if (!approved)
                     {
+                        Audit("Connected tool call denied: " + serverName + "/" + toolName);
                         prompt.AppendLine().AppendLine("T-Rex TOOL ERROR: User approval was not granted. Do not retry this action. Report it as blocked.");
                         continue;
                     }
+                    Audit("Connected tool call approved: " + serverName + "/" + toolName);
                 }
                 if (invocation.ValidateMcpCall is { } validate && !validate(serverName, toolName))
                     return Account(new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "Connection configuration or permission changed before the operation." });
+                // Revalidate the binding immediately before dispatch: same session, same server identity, same tool, same canonical arguments.
+                if (approval is not null && (!tools.TryGetValue(serverName + "/" + toolName, out var current) || !ReferenceEquals(current.Session, selected.Session)
+                    || !McpCallPolicy.StillMatches(approval, current.Spec, toolName, arguments)))
+                {
+                    Audit("Connected tool call blocked: the approved call changed before dispatch.");
+                    return Account(new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "The approved connected-tool call changed before the operation." });
+                }
                 var callId = Guid.NewGuid().ToString("N");
                 var callWatch = System.Diagnostics.Stopwatch.StartNew();
                 invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, selected.Server + "/" + toolName)
@@ -166,12 +182,9 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 try
                 {
                     sideEffectsPossible |= sensitive;
-                    output = toolName switch
-                    {
-                        "trex_list_resources" => JsonSerializer.Serialize(new { resources = selected.Session.Resources, templates = selected.Session.ResourceTemplates }),
-                        "trex_read_resource" => await selected.Session.ReadResourceAsync(arguments.GetProperty("uri").GetString() ?? "", callTimeout.Token).ConfigureAwait(false),
-                        _ => await selected.Session.CallAsync(toolName, arguments, callTimeout.Token).ConfigureAwait(false),
-                    };
+                    output = !selected.Synthetic ? await selected.Session.CallAsync(toolName, arguments, callTimeout.Token).ConfigureAwait(false)
+                        : toolName == McpCallPolicy.ListResources ? JsonSerializer.Serialize(new { resources = selected.Session.Resources, templates = selected.Session.ResourceTemplates })
+                        : await selected.Session.ReadResourceAsync(arguments.GetProperty("uri").GetString() ?? "", callTimeout.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -213,35 +226,6 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         finally { foreach (var session in sessions) await session.DisposeAsync(); }
     }
 
-    private static string CanonicalArguments(JsonElement arguments)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream)) Write(arguments, writer);
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream.ToArray()));
-
-        static void Write(JsonElement value, Utf8JsonWriter writer)
-        {
-            switch (value.ValueKind)
-            {
-                case JsonValueKind.Object:
-                    writer.WriteStartObject();
-                    foreach (var property in value.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                    {
-                        writer.WritePropertyName(property.Name);
-                        Write(property.Value, writer);
-                    }
-                    writer.WriteEndObject();
-                    break;
-                case JsonValueKind.Array:
-                    writer.WriteStartArray();
-                    foreach (var item in value.EnumerateArray()) Write(item, writer);
-                    writer.WriteEndArray();
-                    break;
-                default: value.WriteTo(writer); break;
-            }
-        }
-    }
-
     private static bool TryCall(string text, out string server, out string tool, out JsonElement arguments)
     {
         server = tool = "";
@@ -272,6 +256,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         Provider = source.Provider, Timeout = source.Timeout, Skills = source.Skills, McpServers = servers,
         Attachments = source.Attachments, Label = source.Label, OnActivity = source.OnActivity,
         OnProcessStarted = source.OnProcessStarted, ApproveSensitiveTool = source.ApproveSensitiveTool, ForceGateway = source.ForceGateway,
+        TrustedReadOnlyMcpTool = source.TrustedReadOnlyMcpTool,
         ValidateMcpCall = source.ValidateMcpCall,
         AllowedMcpTools = source.AllowedMcpTools,
         FixedMcpArguments = source.FixedMcpArguments,

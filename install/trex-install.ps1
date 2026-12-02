@@ -5,8 +5,9 @@
 #
 # What it does:
 #   1. Checks Windows 10/11 and the processor (x64 or ARM64).
-#   2. Downloads the T-Rex package for this processor and SHA256SUMS.txt from GitHub Releases.
-#   3. Verifies the package's SHA-256. Stops on any mismatch.
+#   2. Downloads the T-Rex package for this processor, SHA256SUMS.txt and its signature from GitHub Releases.
+#   3. Verifies the signature of SHA256SUMS.txt with T-Rex's release key (ECDSA P-256, the key the app's updater uses),
+#      then the package's SHA-256. Stops on any failure: a checksum file alone does not prove who published it.
 #   4. Installs to %LOCALAPPDATA%\Programs\T-Rex, replacing only T-Rex's own files.
 #   5. Adds the "trex" command to your user PATH and an "T-Rex" Start Menu shortcut.
 #   6. Starts T-Rex.
@@ -46,6 +47,37 @@ $dataRoot = [IO.Path]::GetFullPath($dataRoot).TrimEnd('\', '/')
 $compare = [StringComparison]::OrdinalIgnoreCase
 if (("$dataRoot\").StartsWith("$InstallDir\", $compare) -or ("$InstallDir\").StartsWith("$dataRoot\", $compare)) {
     Stop-Install "Install and profile directories must be separate."
+}
+
+# T-Rex release key (ECDSA P-256, SubjectPublicKeyInfo). Same key as UpdateService.ReleasePublicKeyPem in the app.
+$ReleasePublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0HGwIt5P09Hj/A4lKB0lE22kcBnkYQCYv1eYcF65np+mOzlDTxbs/d1qT9VmsIoo5NJ7GfEpvMWW022/HxbkGw=="
+
+# Verifies a DER (RFC 3279) ECDSA-SHA256 signature over $Data with the release key. Works in Windows PowerShell 5.1 and PowerShell 7.
+function Test-ReleaseSignature([byte[]]$Data, [byte[]]$Signature) {
+    try {
+        $spki = [Convert]::FromBase64String($ReleasePublicKey)
+        $point = $spki[($spki.Length - 65)..($spki.Length - 1)]
+        if ($point[0] -ne 4) { return $false }
+        # BCRYPT_ECCPUBLIC_BLOB: magic "ECS1" (P-256 public), key length 32, then X and Y.
+        $blob = [byte[]](@(0x45, 0x43, 0x53, 0x31, 32, 0, 0, 0) + $point[1..64])
+        $key = [Security.Cryptography.CngKey]::Import($blob, [Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob)
+        $ecdsa = New-Object Security.Cryptography.ECDsaCng($key)
+        $ecdsa.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256
+        # DER SEQUENCE { INTEGER r, INTEGER s } to the 64-byte r||s form CNG expects.
+        if ($Signature.Length -lt 8 -or $Signature[0] -ne 0x30) { return $false }
+        $index = 2; if ($Signature[1] -band 0x80) { $index = 2 + ($Signature[1] -band 0x7F) }
+        $raw = New-Object byte[] 64
+        foreach ($part in 0, 1) {
+            if ($Signature[$index] -ne 0x02) { return $false }
+            $length = $Signature[$index + 1]; $value = $Signature[($index + 2)..($index + 1 + $length)]
+            $value = @($value | Select-Object -Skip ([Math]::Max(0, $length - 32)))
+            if ($value.Count -gt 32) { return $false }
+            [Array]::Copy([byte[]]$value, 0, $raw, $part * 32 + (32 - $value.Count), $value.Count)
+            $index += 2 + $length
+        }
+        return $ecdsa.VerifyData($Data, $raw)
+    }
+    catch { return $false }
 }
 
 function Assert-NoReparsePoint([string]$Path) {
@@ -162,13 +194,22 @@ try {
         $wanted = "trex-$($info.tag_name.TrimStart('v'))-win-$arch.zip"
         $asset = @($info.assets | Where-Object { $_.name -eq $wanted })
         $sumAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" })
+        $sigAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt.sig" })
         if (-not $asset.Count) { Stop-Install "The release $($info.tag_name) has no package for Windows $arch ($wanted)." }
         if (-not $sumAsset.Count) { Stop-Install "The release $($info.tag_name) has no checksum file, so it will not be installed." }
+        if (-not $sigAsset.Count) { Stop-Install "The release $($info.tag_name) has no signed checksum file, so it will not be installed." }
         $zip = Join-Path $work $wanted
         $Checksums = Join-Path $work "SHA256SUMS.txt"
         Write-Step "Downloading T-Rex $($info.tag_name) for $arch..."
         Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile $zip -UseBasicParsing
         Invoke-WebRequest -Uri $sumAsset[0].browser_download_url -OutFile $Checksums -UseBasicParsing
+        $signatureFile = "$Checksums.sig"
+        Invoke-WebRequest -Uri $sigAsset[0].browser_download_url -OutFile $signatureFile -UseBasicParsing
+        # Authenticity first: the checksum list must carry T-Rex's release signature.
+        if (-not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($signatureFile)))) {
+            Stop-Install "The release signature is not valid. The download may be altered; nothing was installed."
+        }
+        Write-Step "Release signature verified"
         $source = "github:$Repository@$($info.tag_name)"
     }
 
@@ -178,6 +219,15 @@ try {
     if (-not $expected) {
         if (-not $Checksums) { $Checksums = Join-Path (Split-Path -Parent $zip) "SHA256SUMS.txt" }
         if (-not (Test-Path -LiteralPath $Checksums -PathType Leaf)) { Stop-Install "SHA256SUMS.txt not found, so the package cannot be verified." }
+        # A local checksum list proves authenticity only with T-Rex's signature beside it.
+        if ($Package) {
+            $localSignature = "$Checksums.sig"
+            if (-not (Test-Path -LiteralPath $localSignature -PathType Leaf) -or
+                -not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($localSignature)))) {
+                Stop-Install "SHA256SUMS.txt is not signed with the T-Rex release key. Pass -ExpectedSha256 with a hash you obtained from a trusted source, or use the signed release files."
+            }
+            Write-Step "Release signature verified"
+        }
         $expected = @(Get-Content -LiteralPath $Checksums | Where-Object { $_ -match ('\s\*?' + [regex]::Escape($name) + '$') } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
         if (-not $expected) { Stop-Install "$name is not listed in SHA256SUMS.txt." }
     }
@@ -219,7 +269,10 @@ try {
     # Retire an install made under the old product name (own files only, identified by its install marker).
     $legacyDir = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "Programs\AGEX")).TrimEnd('\', '/')
     $legacyMarker = Join-Path $legacyDir "install.json"
-    if (($legacyDir -ine $InstallDir) -and (Test-Path -LiteralPath $legacyMarker -PathType Leaf)) {
+    # Only a default-location install replaces the old default-location product. A custom -InstallDir (tests, side-by-side
+    # installs) never touches another installation.
+    $defaultInstall = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "Programs\T-Rex")).TrimEnd('\', '/')
+    if (($InstallDir -ieq $defaultInstall) -and ($legacyDir -ine $InstallDir) -and (Test-Path -LiteralPath $legacyMarker -PathType Leaf)) {
         try {
             if ((Get-Content -LiteralPath $legacyMarker -Raw | ConvertFrom-Json).product -in @("AGEX", "T-Rex")) {
                 foreach ($name in "AgexDesktop", "agex", "T-Rex", "trex") {

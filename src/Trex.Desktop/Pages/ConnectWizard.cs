@@ -388,7 +388,7 @@ public sealed class ConnectWizard(MainWindow window)
             return false;
         }
         step.Set(null, $"{agent.Name} gets this connection and calls one tool that only reads (about a minute)...");
-        var check = await Task.Run(() => Workspace.Core.ConnectionTester.TestAsync(skillId, agent.Id, CancellationToken.None));
+        var check = await Task.Run(() => Workspace.Core.ConnectionTester.TestAsync(skillId, agent.Id, CancellationToken.None, confirmCall: Workspace.ConfirmConnectionTestCallAsync));
         step.Set(check.Ok, check.Ok ? check.Message + " Ready." : check.Message, check.Ok ? [] : [Kit.Button("Test again", () => _ = AgentStepAsync(skillId, step, agent.Id), "subtle", Icons.Refresh)]);
         Workspace.NotifyConnectionsChanged();
         return check.Ok;

@@ -143,6 +143,9 @@ public static class ReadOnlyTools
         [Trex.Core.Teams.AutodeskBridge.SkillId] = ("autodesk_list_instances", "{}"),
     };
 
+    /// <summary>True only for a call on T-Rex's reviewed list for this connection. A name that merely looks like a read is not reviewed.</summary>
+    public static bool IsReviewed(string skillId, string tool) => Known.TryGetValue(skillId, out var known) && known.Tool == tool;
+
     private static readonly Regex Reading = new(@"(^|[_\-.])(list|get|read|status|version|info|describe)([_\-.]|$)", RegexOptions.IgnoreCase);
     private static readonly Regex Changing = new(@"(create|update|delete|remove|write|send|post|submit|click|type|fill|press|drag|upload|move|rename|set|add|insert|execute|run|install|deploy|merge|push|close|kill|navigate)", RegexOptions.IgnoreCase);
 
@@ -193,7 +196,12 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
         return "mcp-v2|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)));
     }
 
-    public async Task<ConnectionCheck> TestAsync(string skillId, string agentId, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    /// <param name="confirmCall">
+    /// Asks the user about the exact test call when T-Rex cannot verify the chosen tool only reads (its name comes from the server).
+    /// Null means such a call is not made.
+    /// </param>
+    public async Task<ConnectionCheck> TestAsync(string skillId, string agentId, CancellationToken cancellationToken, TimeSpan? timeout = null,
+        Func<McpCallApproval, CancellationToken, Task<bool>>? confirmCall = null)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         ConnectionCheck Result(bool ok, string message, bool seen = false, string tool = "", string configuration = "", bool agentFailure = false, bool environmentMissing = false) =>
@@ -233,6 +241,8 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
         }
         // 2. A resource-only server is useful too: prove T-Rex can read one listed document.
         var pick = ReadOnlyTools.Pick(skillId, server.Tools, server.Descriptions);
+        // Only a reviewed call (T-Rex's list for this connection) or a protocol resource read runs without asking.
+        var reviewed = pick is { } chosenPick && ReadOnlyTools.IsReviewed(skillId, chosenPick.Tool);
         var advertised = server.Tools;
         if (server.Tools.Count == 0)
         {
@@ -243,7 +253,8 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
                 if (resourceSession.Resources.FirstOrDefault() is not { } resource)
                     return Record(Result(false, "The server started but offers no tools or listed resources.", configuration: configuration));
                 await resourceSession.ReadResourceAsync(resource.Uri, cancellationToken).ConfigureAwait(false);
-                pick = ("trex_read_resource", JsonSerializer.Serialize(new { uri = resource.Uri }));
+                pick = (McpCallPolicy.ReadResource, JsonSerializer.Serialize(new { uri = resource.Uri }));
+                reviewed = true;
                 advertised = [pick.Value.Tool];
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException)
@@ -254,6 +265,8 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
 
         if (pick is null)
             return Record(Result(false, "Server responds, but no approved automatic test call is available. Use an explicitly reviewed task to test it with an AI.", configuration: configuration, environmentMissing: true));
+        if (!reviewed && confirmCall is null)
+            return Record(Result(false, $"Server responds. T-Rex cannot verify that \"{pick.Value.Tool}\" only reads, so it did not call it. Test from the app to approve the exact call, or use an explicitly reviewed task.", configuration: configuration, environmentMissing: true));
         if (!StillAuthorized()) return Record(Result(false, "Configuration or permission changed during the server check. Review setup and retry.", configuration: configuration));
 
         // 3. The agent receives only the fixed harmless call selected above.
@@ -274,6 +287,9 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
                 McpServers = [spec],
                 ForceGateway = true,
                 ValidateMcpCall = (_, _) => StillAuthorized(),
+                TrustedReadOnlyMcpTool = reviewed ? (candidate, tool) => ReferenceEquals(candidate, spec) && tool == pick.Value.Tool : null,
+                ApproveSensitiveTool = reviewed || confirmCall is null ? null
+                    : (call, token) => call.Server == spec.Name && call.Tool == pick.Value.Tool ? confirmCall(call, token) : Task.FromResult(false),
                 AllowedMcpTools = new HashSet<string>(pick is { } safe ? [spec.Name + "/" + safe.Tool] : [], StringComparer.Ordinal),
                 FixedMcpArguments = pick is { } fixedCall ? new Dictionary<string, string> { [spec.Name + "/" + fixedCall.Tool] = string.IsNullOrWhiteSpace(fixedCall.Arguments) ? "{}" : fixedCall.Arguments } : null,
                 Label = "connection test " + skillId,

@@ -19,6 +19,8 @@ public sealed class TrexGatewayTests
         var result = await Gateway(box).RunAsync(adapter, Detection, new()
         {
             Prompt = "Read once", WorkingDirectory = box.Project, McpServers = [spec],
+            // A server-named tool is never assumed read-only; even after the user's approval the fresh check still blocks it.
+            ApproveSensitiveTool = (_, _) => Task.FromResult(true),
             ValidateMcpCall = (_, _) => false,
         }, default);
         Assert.False(result.Success); Assert.Contains("permission changed", result.Reason);
@@ -45,7 +47,7 @@ public sealed class TrexGatewayTests
         var result = await Gateway(box).RunAsync(adapter, Detection, new()
         {
             Prompt = "Create one item", WorkingDirectory = box.Project, McpServers = [spec],
-            ApproveSensitiveTool = (_, _, _) => { approvals++; return Task.FromResult(true); },
+            ApproveSensitiveTool = (_, _) => { approvals++; return Task.FromResult(true); },
             ValidateMcpCall = (_, _) => !revoke || adapter.Invocations.Count == 1,
         }, default);
         Assert.Single(File.ReadAllLines(log), line => line == "tools/call");
@@ -68,7 +70,7 @@ public sealed class TrexGatewayTests
         };
         var registry = new AgentRegistry(box.Platform, [adapter]);
         var result = await new ConnectionTester(box.Platform, core.Skills, registry, core.McpProbe, core.ConnectionChecks)
-            .TestAsync(skill.Id, adapter.Id, default);
+            .TestAsync(skill.Id, adapter.Id, default, confirmCall: (call, _) => Task.FromResult(call.Tool == "list_items"));
         Assert.False(result.Ok); Assert.False(result.ToolSeen); Assert.False(result.ToolVerified);
         Assert.Contains("did not receive", result.Message);
     }
@@ -170,7 +172,7 @@ public sealed class TrexGatewayTests
             ForceGateway = constraint == "forced",
             AllowedMcpTools = constraint == "allowlist" ? new HashSet<string>() : null,
             FixedMcpArguments = constraint == "arguments" ? new Dictionary<string, string>() : null,
-            ApproveSensitiveTool = constraint == "approval" ? (_, _, _) => Task.FromResult(false) : null,
+            ApproveSensitiveTool = constraint == "approval" ? (_, _) => Task.FromResult(false) : null,
         }, default);
         Assert.Empty(Assert.Single(adapter.Invocations).McpServers);
     }

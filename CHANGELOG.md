@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (security)
+
+- Connected tools are deny-by-default. A server's tool names and descriptions no longer decide whether a call is asked about (names such as `transferFunds`, `deleteRecord` or `t_7` used to run without a question). Only T-Rex's own resource reads and reviewed read-only tools of servers T-Rex created run without a question. Every other call asks with the exact server, tool, arguments and server fingerprint, and the approval is checked again just before the call. A repeated identical call reuses its recorded result; changed arguments ask again.
+- The Full Access control bridge honours the Browser, Network and Run commands switches at every call and again at the operation. Opening an address on another computer needs Network. The terminal tool also needs the command policy and Full Access. Installs requested through the bridge need Network.
+- Agents can no longer enable a skill (the `skill_enable` bridge tool is removed). Enabling a skill stays the user's choice in Skills.
+- "Test with agent" calls a tool automatically only when it is on T-Rex's reviewed list; any other test call is shown to the user first.
+- The one-command installers verify the ECDSA signature of `SHA256SUMS.txt` before trusting a checksum, like the in-app updater. An install to a custom folder no longer removes an old AGEX installation in the default folder.
+- CI: the install check waits up to 40 minutes for the release packages, which take about 18 minutes to publish.
+
 ## 2.6.9
 
 - Work share is removed: the slider, the per-agent share fields, the Custom routing preset and the share setting. Consumption and confidence decide routing. An old Custom preset is read as Automatic.

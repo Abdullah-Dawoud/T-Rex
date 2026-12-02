@@ -19,6 +19,16 @@ public sealed partial class Workspace
     public FullAccessPolicy Access => FullAccessPolicy.For(FullAccessActive);
     public bool FullAccessActive => FullAccessBase(Project) && (Project is { Trusted: true } || (Session is { } session ? session.FullAccess : DraftFullAccess));
 
+    /// <summary>
+    /// Asks the user about one exact connection-test call that T-Rex cannot verify as read-only (the tool's name comes from the server).
+    /// The question shows the server, tool, arguments and server fingerprint; nothing else is approved.
+    /// </summary>
+    public Task<bool> ConfirmConnectionTestCallAsync(Trex.Core.Connections.McpCallApproval call, CancellationToken token) =>
+        Ui is not { } ui ? Task.FromResult(false)
+            : Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ui.ConfirmAsync("Allow this test call?",
+                $"To test the connection, T-Rex will call {call.ExactAction} once. T-Rex cannot verify what this tool does: its name and description come from the connected server. Allow only if you trust this server.",
+                "Call it once", "Cancel"));
+
     private bool FullAccessBase(ProjectProfile? project) => !Core.SafeMode && Settings.Approvals.Mode != ApprovalMode.AskEveryTime && Settings.Permissions.WriteProject
         && (project is null || project.AllowWrites != false);
 

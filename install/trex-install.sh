@@ -6,7 +6,8 @@
 #
 # What it does:
 #   1. Detects macOS or Linux and the processor (Apple Silicon/arm64 or x64).
-#   2. Downloads the T-Rex package and SHA256SUMS.txt from GitHub Releases.
+#   2. Downloads the T-Rex package, SHA256SUMS.txt and its signature from GitHub Releases, and
+#      verifies the signature with T-Rex's release key (openssl) before trusting any checksum.
 #   3. Verifies the package's SHA-256. Stops on any mismatch; nothing is extracted before that.
 #   4. macOS: installs T-Rex.app to ~/Applications. Linux: installs to ~/.local/share/trex.
 #   5. Links the "trex" command into ~/.local/bin (and adds a menu entry on Linux).
@@ -130,6 +131,15 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# T-Rex release key (ECDSA P-256). Same key as UpdateService.ReleasePublicKeyPem in the app.
+verify_release_signature() {
+  command -v openssl >/dev/null 2>&1 || fail "openssl is required to verify the release signature."
+  printf '%s\n' "-----BEGIN PUBLIC KEY-----" "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0HGwIt5P09Hj/A4lKB0lE22kcBnk" "YQCYv1eYcF65np+mOzlDTxbs/d1qT9VmsIoo5NJ7GfEpvMWW022/HxbkGw==" "-----END PUBLIC KEY-----" > "$WORK/release-key.pem"
+  openssl dgst -sha256 -verify "$WORK/release-key.pem" -signature "$2" "$1" >/dev/null 2>&1 \
+    || fail "The release signature is not valid. The download may be altered; nothing was installed."
+  say "Release signature verified"
+}
+
 if [ -n "$PACKAGE" ]; then
   [ -f "$PACKAGE" ] || fail "Package not found: $PACKAGE"
   FILE="$PACKAGE"
@@ -137,6 +147,9 @@ if [ -n "$PACKAGE" ]; then
   if [ -z "$EXPECTED" ]; then
     SUMS="$(dirname "$PACKAGE")/SHA256SUMS.txt"
     [ -f "$SUMS" ] || fail "SHA256SUMS.txt not found, so the package cannot be verified."
+    # A local checksum list proves authenticity only with T-Rex's signature beside it.
+    [ -f "$SUMS.sig" ] || fail "SHA256SUMS.txt is not signed. Pass --sha256 with a hash from a trusted source, or use the signed release files."
+    verify_release_signature "$SUMS" "$SUMS.sig"
     EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$SUMS" | head -n 1 | cut -d ' ' -f 1)"
   fi
 else
@@ -171,6 +184,9 @@ else
   FILE="$WORK/$NAME"
   curl -fL --progress-bar "$URL" -o "$FILE" || fail "Download failed."
   curl -fsSL "$SUMS_URL" -o "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
+  # Authenticity first: a checksum file from the same place as the package does not prove who published it.
+  curl -fsSL "$SUMS_URL.sig" -o "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
+  verify_release_signature "$WORK/SHA256SUMS.txt" "$WORK/SHA256SUMS.txt.sig"
   EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$WORK/SHA256SUMS.txt" | head -n 1 | cut -d ' ' -f 1)"
 fi
 
