@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (security)
+## 2.6.10
 
 - Connected tools are deny-by-default. A server's tool names and descriptions no longer decide whether a call is asked about (names such as `transferFunds`, `deleteRecord` or `t_7` used to run without a question). Only T-Rex's own resource reads and reviewed read-only tools of servers T-Rex created run without a question. Every other call asks with the exact server, tool, arguments and server fingerprint, and the approval is checked again just before the call. A repeated identical call reuses its recorded result; changed arguments ask again.
 - The Full Access control bridge honours the Browser, Network and Run commands switches at every call and again at the operation. Opening an address on another computer needs Network. The terminal tool also needs the command policy and Full Access. Installs requested through the bridge need Network.
