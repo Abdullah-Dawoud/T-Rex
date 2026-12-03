@@ -196,7 +196,7 @@ public static partial class RequestClassifier
     [GeneratedRegex(@"\b(https?|file)://[^\s""'<>)\]]+", RegexOptions.IgnoreCase)]
     private static partial Regex UrlPattern();
 
-    [GeneratedRegex(@"(?<![\w/])(?:[A-Za-z]:\\|\\\\|~/|/(?:home|Users|etc|var|opt|mnt)/)[^\s""'<>|]*")]
+    [GeneratedRegex(@"(?<![\w/])(?:[A-Za-z]:\\|\\\\|~/|/(?:home|Users|etc|var|opt|mnt|tmp|private|Volumes|media|srv|root)/)[^\s""'<>|]*")]
     private static partial Regex AbsolutePath();
 
     /// <summary>Absolute and ~/ paths named in a request, with trailing punctuation removed.</summary>

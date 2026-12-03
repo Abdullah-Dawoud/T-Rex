@@ -25,6 +25,20 @@ public sealed class OutsideReadTests
         Assert.True(stripped!.Has(NeededCapability.OutsideFiles));
     }
 
+    [Theory]
+    [InlineData("/tmp/trex-outside/notes.txt")]
+    [InlineData("/private/var/folders/ab/T/app.log")]
+    [InlineData("/Volumes/Backup/report.csv")]
+    [InlineData("/media/usb/data.json")]
+    [InlineData("/srv/logs/app.log")]
+    [InlineData("/root/notes.txt")]
+    public void Unix_temp_and_volume_paths_are_outside_files(string path)
+    {
+        // The temp folder on Linux and macOS CI is /tmp; before this, such paths were not recognised and the request got a plain reply.
+        Assert.Contains(path, RequestClassifier.AbsolutePaths("Summarize " + path));
+        Assert.True(RequestClassifier.Classify("Summarize " + path, ChatMode.Ask, null, false).Has(NeededCapability.OutsideFiles));
+    }
+
     [Fact]
     public void The_decision_follows_the_settings_and_protected_locations_are_refused_in_every_mode()
     {
