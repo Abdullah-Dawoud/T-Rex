@@ -225,7 +225,9 @@ jobs:
             rm -rf "$work"
           done
           ls -l dist/T-Rex-*
-      # Installs of the earlier product (AGEX) look only for agex-<version>-<rid>; publish the same bytes under that name too.
+      # Installs of the earlier product (AGEX) look only for agex-<version>-<rid>. Windows and Linux get the compatibility packages the
+      # build made (tools/New-CompatPackage.ps1); macOS gets the same bytes under that name. The check fails when a name is missing or a
+      # compatibility package lacks what the AGEX installer needs.
       - name: Legacy asset names
         shell: bash
         run: |

@@ -40,8 +40,14 @@ public sealed class TrexTerminalUiTests
             { host.KeyPress(key, modifiers, PhysicalKey.None, null); host.KeyRelease(key, modifiers, PhysicalKey.None, null); }
             async Task Until(Func<bool> condition)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                while (!condition()) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(30, timeout.Token); }
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (!condition())
+                {
+                    // On timeout, record what the terminal showed so a CI-only failure says which step stalled.
+                    if (DateTime.UtcNow > deadline)
+                        Assert.Fail("Terminal step timed out. Placeholder: " + prompt.PlaceholderText + ". Output tail: " + (output.Text ?? "")[Math.Max(0, (output.Text ?? "").Length - 600)..]);
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(30);
+                }
             }
             async Task Run(string command, string evidence)
             {

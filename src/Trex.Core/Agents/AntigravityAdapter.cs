@@ -200,14 +200,17 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     internal static string SettingsFor(AgentInvocation invocation)
     {
         var allow = new List<string>();
-        // One shared policy (CommandPolicy). Any command only under Full Access; otherwise read-only commands plus what the user approved.
+        // The user's access level for Antigravity (Settings), only on a call that may write files (NativeAccess).
+        var elevated = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites) != NativeAccessLevel.Standard;
+        // One shared policy (CommandPolicy). Any command only under Full Access or an Extended or Full access level; otherwise read-only
+        // commands plus what the user approved.
         allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
-            invocation.AllowCommands && invocation.AllowNativeWorkspaceAutonomy && invocation.AllowAnyCommand, invocation.AllowCommands ? invocation.ApprovedCommands : [])));
+            invocation.AllowCommands && (invocation.AllowNativeWorkspaceAutonomy && invocation.AllowAnyCommand || elevated), invocation.AllowCommands ? invocation.ApprovedCommands : [])));
         // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. Without this rule a new file is denied and the turn ends empty.
         // Full Access is per request, never per role (see ExecutionAccess): a planner or reviewer that writes a note must not end the turn
         // and block every later step, so the grant covers the file tools whether or not this role was planned to write.
         // agy names its file tools differently by agent and mode (write_file/edit_file, write_to_file/replace_file_content/...): allow every spelling.
-        if (invocation.AllowNativeWorkspaceAutonomy) allow.AddRange(FileToolRules);
+        if (invocation.AllowNativeWorkspaceAutonomy || elevated) allow.AddRange(FileToolRules);
         if (invocation.ControlBridgeAvailable && invocation.AllowNativeWorkspaceAutonomy)
             allow.AddRange(Connections.TrexControlBridge.KnownTools.Select(tool => $"mcp({Connections.TrexControlBridge.ServerName}/{tool})"));
         return JsonSerializer.Serialize(new { permissions = new { allow } });
@@ -224,7 +227,14 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         };
         // agy's sandbox restricts its terminal (no local servers, no network). It is left off only when the
         // user allowed commands and network for a request that needs them (a local page or a browser).
-        if (UsesWorkspaceMode(invocation))
+        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        if (access != NativeAccessLevel.Standard)
+        {
+            // Extended keeps agy's terminal sandbox; Full turns it off. Auto mode only when commands are allowed for this request.
+            if (access == NativeAccessLevel.Extended) args.Add("--sandbox");
+            args.AddRange(["--mode", invocation.AllowCommands ? "auto" : "accept-edits"]);
+        }
+        else if (UsesWorkspaceMode(invocation))
         {
             args.AddRange(["--sandbox", "--mode", invocation.AllowCommands ? "auto" : "accept-edits"]);
         }
@@ -250,7 +260,8 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// chose a shell redirect). Say so up front so it uses its file tools, which accept-edits mode allows.
     /// </summary>
     internal static string CommandRule(AgentInvocation invocation) =>
-        invocation.WorkspaceMcpOnly || invocation is { AllowCommands: true, AllowNativeWorkspaceAutonomy: true } ? ""
+        invocation.WorkspaceMcpOnly || invocation is { AllowCommands: true, AllowNativeWorkspaceAutonomy: true }
+            || invocation.AllowCommands && NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites) != NativeAccessLevel.Standard ? ""
         : invocation.AllowCommands
             ? "\n\nShell access: only version checks, dir, ls and git status run in this run; any other command is denied and ends the turn. List, read and write files with your file tools."
             : "\n\nShell commands are not permitted in this run. Create and edit files only with your file-editing tools; do not call run_command.";
@@ -259,6 +270,17 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         JsonSerializer.Serialize(new { message = new { content = prompt }, @event = "user" });
 
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+    {
+        var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);
+        // The CLI refused the user's access level (for example a policy set by the organization): show its reason and run one level lower,
+        // never higher. Only a refusal before any work is retried.
+        var level = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
+        var retry = await RunAtLevelAsync(detection, invocation with { NativeAccess = NativeAccess.Lower(level) }, cancellationToken).ConfigureAwait(false);
+        return retry with { AccessNotice = NativeAccess.RefusalNotice(Id, level, result.Reason.Length > 0 ? result.Reason : result.Diagnostics) };
+    }
+
+    private async Task<AgentRunResult> RunAtLevelAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         if (ModelSelection.InvocationProblem(this, invocation.Model, invocation.Effort) is { Length: > 0 } problem)
             return ModelSelection.ConfigurationError(problem);

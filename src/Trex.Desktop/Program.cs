@@ -57,6 +57,7 @@ public static class Program
                 StartupLog(activated ? "activation_acknowledged" : "activation_failed", activated ? "Existing window restored" : "Existing profile did not acknowledge a usable window; retry after closing that instance.");
                 return activated ? 0 : 2;
             }
+            if (!StartupSmokeTest && StartLegacyMigration()) return 0;
             StartupLog("startup_begin", "Starting desktop lifetime");
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
@@ -88,6 +89,28 @@ public static class Program
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             StartupLog("restart_failed", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// First start after the AGEX updater installed the compatibility package into its own folder: hand over to the installer that came in
+    /// that package, which moves T-Rex to its own folder and starts it from there. Once per version; a failed move is reported on the next start.
+    /// </summary>
+    private static bool StartLegacyMigration()
+    {
+        try
+        {
+            var platform = PlatformFactory.Create();
+            var folder = Trex.Core.Updates.UpdateService.InstallFolder(platform.Os, AppContext.BaseDirectory);
+            if (!Trex.Core.Updates.UpdateService.NeedsLegacyMigration(platform.Os, folder, platform.Paths)) return false;
+            var launch = new Trex.Core.Updates.UpdateService(platform, releaseUpdatesEnabled: false).StartLegacyMigration(folder);
+            StartupLog("legacy_migration_started", "Moving the AGEX installation to the T-Rex folder; log: " + launch.LogPath, platform.Paths);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            StartupLog("legacy_migration_failed", ex.Message);
+            return false;
         }
     }
 

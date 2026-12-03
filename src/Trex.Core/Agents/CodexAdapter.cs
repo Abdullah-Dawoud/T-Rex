@@ -248,12 +248,20 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             "--sandbox", invocation.AllowWrites ? "workspace-write" : "read-only",
             "-o", lastMessagePath,
         };
+        // The user's access level for Codex (Settings): its documented sandbox flags, only on a call that may write files (NativeAccess).
+        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        if (access != NativeAccessLevel.Standard)
+        {
+            var sandbox = args.IndexOf("--sandbox");
+            args.RemoveRange(sandbox, 2);
+            args.InsertRange(sandbox, NativeAccess.Contract("codex", access).Flags);
+        }
         if (!invocation.AllowCommands) args.AddRange(["-c", "features.shell_tool=false"]);
         // Codex's multi-agent feature is on by default. Both settings are Codex's own documented config keys.
         if (!invocation.SubagentsEnabled) args.AddRange(["-c", "features.multi_agent=false"]);
         else if (invocation.MaxSubagents > 0) args.AddRange(["-c", $"agents.max_threads={invocation.MaxSubagents.ToString(System.Globalization.CultureInfo.InvariantCulture)}"]);
         // Codex's documented switch for network inside the workspace-write sandbox (servers on this computer and the internet).
-        if (invocation.AllowWrites && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
+        if (access == NativeAccessLevel.Standard && invocation.AllowWrites && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["-c", $"model_reasoning_effort=\"{effort}\""]);
         if (invocation.Provider is { } provider)

@@ -61,7 +61,8 @@ public partial class App : Application
         PerfDiagnostics.StartFromEnvironment();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _core = new TrexCore(safeMode: Program.SafeMode, releaseUpdatesEnabled: false);
+            // Updates install only releases signed with the T-Rex release key (see UpdateService); Settings > Updates offers them.
+            _core = new TrexCore(safeMode: Program.SafeMode);
             _core.Start();
             ApplyBackground(_core.Settings.BackgroundStyle);
             ApplyTheme(_core.Settings.Theme);

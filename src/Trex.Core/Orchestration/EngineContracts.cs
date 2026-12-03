@@ -134,6 +134,8 @@ public sealed class RequestOptions
     public IReadOnlyDictionary<string, string> QuickReplyModels { get; init; } = new Dictionary<string, string>();
     /// <summary>Per-agent sub-agent choice. Missing means the agent keeps its own behavior.</summary>
     public IReadOnlyDictionary<string, SubagentPolicy> SubagentPolicies { get; init; } = new Dictionary<string, SubagentPolicy>();
+    /// <summary>The user's access level per agent id for agents whose CLI supports one (Settings; see <see cref="NativeAccess"/>). Missing means Standard.</summary>
+    public IReadOnlyDictionary<string, NativeAccessLevel> NativeAccess { get; init; } = new Dictionary<string, NativeAccessLevel>();
     /// <summary>Agent that inherits unfinished work first when another agent fails. Empty means none.</summary>
     public string BackupAgent { get; init; } = "";
     /// <summary>Backup Worker: held in reserve, replaces a failed worker on a compatible task, never promoted to Leader. Empty means none.</summary>

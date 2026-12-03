@@ -36,6 +36,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly StackPanel _tips = new();
     private readonly Button _skillsButton = new();
     private readonly Button _fullAccess = new() { Content = "● Full Access on", IsVisible = false };
+    /// <summary>Shown while any agent's CLI has an access level above Standard (Settings, Agent access).</summary>
+    private readonly Button _agentAccess = new() { IsVisible = false };
     private ConnectionUi? _connectionUi;
     private ConnectionUi ConnectionUi => _connectionUi ??= new ConnectionUi(Window);
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -109,7 +111,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _clock.Tick += (_, _) => RefreshLive();
         Workspace.RuntimeChanged += RefreshLiveSoon;
         Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); };
-        Workspace.SettingsChanged += () => _fullAccess.IsVisible = Workspace.FullAccessActive;
+        Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshAgentAccess(); };
         Workspace.AgentChanged += _ => { PerfDiagnostics.Mark("ev.agent"); RefreshAgentRoster(); };
         Workspace.Tasks.CollectionChanged += (_, _) => RefreshLiveSoon();
         Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); };
@@ -174,7 +176,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _fullAccess.IsVisible = Workspace.FullAccessActive;
         ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
         _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
-        var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess);
+        _agentAccess.Classes.Add("chip");
+        ToolTip.SetTip(_agentAccess, "An agent's own CLI runs with more access than T-Rex's per-request permissions. Change or turn it off in Settings > Approvals and permissions > Agent access.");
+        _agentAccess.Click += (_, _) => Window.Navigate("settings");
+        RefreshAgentAccess();
+        var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess, _agentAccess);
         left.VerticalAlignment = VerticalAlignment.Center;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
         grid.Children.Add(left);
@@ -1306,5 +1312,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             lines.Children.Add(border);
         }
         await Window.Dialogs.ShowAsync(path, lines, ["Close"], maxWidth: 900);
+    }
+
+    private void RefreshAgentAccess()
+    {
+        var text = SettingsPage.AccessIndicator(Workspace.Settings);
+        _agentAccess.Content = "● " + text;
+        _agentAccess.IsVisible = text.Length > 0;
     }
 }

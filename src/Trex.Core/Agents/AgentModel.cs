@@ -142,6 +142,10 @@ public sealed record AgentInvocation
     public required string WorkingDirectory { get; init; }
     public bool AllowWrites { get; init; }
     public bool AllowNativeWorkspaceAutonomy { get; init; }
+    /// <summary>
+    /// The user's access level for this agent's own CLI (Settings, per agent). Applied only to calls that may write files; see <see cref="NativeAccess"/>.
+    /// </summary>
+    public NativeAccessLevel NativeAccess { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
     /// <summary>
@@ -251,6 +255,8 @@ public sealed record AgentRunResult
     public IReadOnlyList<string> DeniedCommands { get; init; } = [];
     public string Text { get; init; } = "";
     public string Reason { get; init; } = "";
+    /// <summary>Set when the agent's CLI refused the user's access level and the run moved down a level; shown to the user with the CLI's reason.</summary>
+    public string AccessNotice { get; init; } = "";
     /// <summary>True when the failure happened before meaningful work, so another agent may retry.</summary>
     public bool FallbackEligible { get; init; }
     public UsageReport? Usage { get; init; }

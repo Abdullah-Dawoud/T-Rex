@@ -36,9 +36,32 @@ public sealed class TrexSignInTerminalTests
                     || main.WorkspacePanel.GetVisualDescendants().OfType<TextBox>().Any(box => box.Text is { } t && System.Text.RegularExpressions.Regex.IsMatch(t, @"\d+\.\d+\.\d+"));
                 await Task.Delay(40, TestContext.Current.CancellationToken);
             }
-            Assert.True(seen, "The command output never appeared in the in-app terminal. Screen: " + TerminalText(main));
+            var status = main.WorkspacePanel.GetVisualDescendants().OfType<Trex.Desktop.Pages.NativeTerminalPane>().FirstOrDefault()?.StatusText ?? "no terminal pane";
+            Assert.True(seen, "The command output never appeared in the in-app terminal. Status: " + status + ". Screen: " + TerminalText(main));
         }
         finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [Fact]
+    public async Task Shell_bootstrap_restores_ctrl_c_without_starting_the_compiler()
+    {
+        // Add-Type starts the C# compiler, which took seconds on a cold CI runner and delayed the first prompt past the
+        // sign-in terminal's wait (CI run 47182263372). The bootstrap must restore Ctrl+C with an in-memory P/Invoke instead.
+        if (!OperatingSystem.IsWindows()) return;
+        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var script = Trex.Desktop.Pages.NativeTerminalPane.PowerShellBootstrap + "\n" +
+            "'CTRLC=' + $global:TrexCtrlCRestored\n" +
+            "'COMPILED='+ @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { -not $_.IsDynamic -and $_.Location -like ([IO.Path]::GetTempPath() + '*') }).Count";
+        var info = new System.Diagnostics.ProcessStartInfo(shell) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)) })
+            info.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var output = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(Trex.Desktop.Pages.NativeTerminalPane.PowerShellBootstrap.Split('\n'), line => !line.TrimStart().StartsWith('#') && line.Contains("Add-Type", StringComparison.Ordinal));
+        Assert.True(output.Contains("CTRLC=True"), "Output: " + output + " Error: " + error);
+        Assert.Contains("COMPILED=0", output);
     }
 
     private static string TerminalText(MainWindow main)

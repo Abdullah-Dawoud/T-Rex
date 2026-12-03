@@ -1,0 +1,204 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+
+namespace Trex.Core.Updates;
+
+/// <summary>What the installer recorded about one update run (update-result.json).</summary>
+public sealed record UpdateOutcome(bool Ok, string Version, string? FailedStep, string Message, string? LogPath, string? PreviousDir);
+
+/// <summary>A started installer: the script that runs, where it records its outcome, and its log.</summary>
+public sealed record UpdateLaunch(string ScriptPath, bool ScriptFromRelease, string ResultPath, string LogPath, string ReadyPath);
+
+/// <summary>
+/// Files the app and the installer share for one update, all in the profile's update folder and none holding a secret:
+/// <list type="bullet">
+/// <item>update-pending.json, written by the app when it starts the installer, so an installer that never finished is reported too;</item>
+/// <item>update-result.json, written by the installer when it finishes (ok, version, failed_step, message, log_path, previous_dir);</item>
+/// <item>ready.json, written by the app once its window is open. The installer waits for it (with this process id) before it removes the
+/// previous version: that is the health check.</item>
+/// </list>
+/// </summary>
+public static class UpdateHandoff
+{
+    public const string ResultFileName = "update-result.json";
+    public const string PendingFileName = "update-pending.json";
+    public const string ReadyFileName = "ready.json";
+    public const string MigrationFileName = "legacy-migration.json";
+
+    public static string ResultPath(AppPaths paths) => Path.Combine(paths.Updates, ResultFileName);
+    public static string PendingPath(AppPaths paths) => Path.Combine(paths.Updates, PendingFileName);
+    public static string ReadyPath(AppPaths paths) => Path.Combine(paths.Updates, ReadyFileName);
+    public static string MigrationPath(AppPaths paths) => Path.Combine(paths.Updates, MigrationFileName);
+    public static string LogPath(AppPaths paths, string version) => Path.Combine(paths.LogsRoot, $"update-{version}.log");
+
+    /// <summary>Clears the files of an earlier run and records that an installer for <paramref name="version"/> is starting.</summary>
+    public static void BeginRun(AppPaths paths, string version, string previousVersion, string logPath, bool scriptFromRelease)
+    {
+        Directory.CreateDirectory(paths.Updates);
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        foreach (var stale in new[] { ResultPath(paths), ReadyPath(paths) }) TryDelete(stale);
+        Write(PendingPath(paths), new JsonObject
+        {
+            ["version"] = version, ["previous_version"] = previousVersion, ["log_path"] = logPath,
+            ["script_from_release"] = scriptFromRelease, ["started_at"] = DateTimeOffset.UtcNow.ToString("o"),
+        });
+    }
+
+    /// <summary>Writes the ready file for the installer's health check. Called once the main window is open.</summary>
+    public static void WriteReady(AppPaths paths, int processId, string version, TrexLog? log = null)
+    {
+        try
+        {
+            Directory.CreateDirectory(paths.Updates);
+            Write(ReadyPath(paths), new JsonObject { ["pid"] = processId, ["version"] = version, ["at"] = DateTimeOffset.UtcNow.ToString("o") });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("update_ready_write_failed", ex); }
+    }
+
+    /// <summary>True while an installer started by this profile has not recorded its result yet.</summary>
+    public static bool IsRunPending(AppPaths paths) => File.Exists(PendingPath(paths)) && !File.Exists(ResultPath(paths));
+
+    /// <summary>
+    /// Reads and removes the outcome of the last update. Without a result file, a pending note means the installer stopped before it recorded
+    /// one: running the version it installed counts as success, anything else as a failure. Returns null when there was no update.
+    /// </summary>
+    public static UpdateOutcome? TakeOutcome(AppPaths paths, string currentVersion, TrexLog? log = null)
+    {
+        var resultPath = ResultPath(paths);
+        var pendingPath = PendingPath(paths);
+        try
+        {
+            if (File.Exists(resultPath))
+            {
+                var outcome = ReadResult(File.ReadAllText(resultPath));
+                TryDelete(resultPath); TryDelete(pendingPath);
+                if (outcome is not null) log?.Write("update_outcome", new { ok = outcome.Ok, version = outcome.Version, step = outcome.FailedStep });
+                return outcome;
+            }
+            if (!File.Exists(pendingPath)) return null;
+            var pending = JsonNode.Parse(File.ReadAllText(pendingPath)) as JsonObject;
+            TryDelete(pendingPath);
+            var version = Text(pending?["version"]) ?? "";
+            var logPath = Text(pending?["log_path"]);
+            log?.Write("update_outcome_missing", new { version, current = currentVersion });
+            return version.Length > 0 && TrexInfo.CompareVersions(version, currentVersion) == 0
+                ? new UpdateOutcome(true, version, null, $"T-Rex {version} is installed.", logPath, null)
+                : new UpdateOutcome(false, version, "unknown", "The installer stopped before it recorded a result.", logPath, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            log?.Error("update_outcome_read_failed", ex);
+            TryDelete(resultPath); TryDelete(pendingPath);
+            return new UpdateOutcome(false, "", "unknown", "The update result could not be read.", null, null);
+        }
+    }
+
+    /// <summary>Waits while an installer is still running (it writes its result after the new version reports ready), then takes the outcome.</summary>
+    public static async Task<UpdateOutcome?> WaitForOutcomeAsync(AppPaths paths, string currentVersion, TimeSpan timeout, TrexLog? log, CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (IsRunPending(paths) && DateTime.UtcNow < deadline) await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+        return TakeOutcome(paths, currentVersion, log);
+    }
+
+    public static UpdateOutcome? ReadResult(string json)
+    {
+        if (JsonNode.Parse(json.TrimStart('﻿')) is not JsonObject root) return null;
+        var ok = root["ok"] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
+        return new UpdateOutcome(ok, Text(root["version"]) ?? "", Text(root["failed_step"]), Text(root["message"]) ?? "", Text(root["log_path"]), Text(root["previous_dir"]));
+    }
+
+    /// <summary>Plain words for the installer's step names.</summary>
+    public static string StepLabel(string? step) => step switch
+    {
+        "check-system" => "checking this computer",
+        "close-app" => "closing T-Rex",
+        "download" => "downloading the package",
+        "verify" => "verifying the package",
+        "extract" => "unpacking the package",
+        "close-processes" => "closing other T-Rex programs",
+        "swap" => "replacing the program files",
+        "check-new-version" => "checking the new version",
+        "path" => "updating the PATH",
+        "shortcut" => "creating the Start Menu shortcut",
+        "launch" => "starting the new version",
+        "health-check" => "waiting for the new version to open",
+        "cleanup" => "removing the previous version",
+        "unknown" or null or "" => "an unknown step",
+        _ => step,
+    };
+
+    /// <summary>The title and text shown for an outcome: what happened, which step failed, what to do, and where the log is.</summary>
+    public static (string Title, string Text) Describe(UpdateOutcome outcome, string currentVersion, string manualDownloadUrl)
+    {
+        var version = outcome.Version.Length > 0 ? outcome.Version : "the new version";
+        if (outcome.Ok)
+        {
+            var kept = outcome.PreviousDir is { Length: > 0 } dir ? $" The previous version could not be removed yet; T-Rex removes {dir} on a later start." : "";
+            return ($"Updated to T-Rex {version}", $"T-Rex {version} is installed and running.{kept}");
+        }
+        var text = new StringBuilder();
+        text.Append($"The update stopped while {StepLabel(outcome.FailedStep)}. ");
+        if (outcome.Message.Length > 0) text.Append(outcome.Message.TrimEnd('.')).Append(". ");
+        text.Append($"You are using T-Rex {currentVersion}; nothing was lost. ");
+        text.Append($"Try again from Settings > Updates, or download T-Rex {version} by hand: {manualDownloadUrl}");
+        if (outcome.LogPath is { Length: > 0 } logPath) text.Append($"\nLog: {logPath}");
+        return ($"The update to T-Rex {version} did not finish", text.ToString());
+    }
+
+    /// <summary>
+    /// Removes folders an earlier install left next to <paramref name="installFolder"/> (".trex-old-*", ".trex-failed-*", ".trex-new-*"), only
+    /// when they carry a T-Rex or AGEX install record. Never throws; returns how many were removed.
+    /// </summary>
+    public static int CleanLeftovers(string installFolder, TrexLog? log = null)
+    {
+        var removed = 0;
+        try
+        {
+            var parent = Path.GetDirectoryName(Path.GetFullPath(installFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (parent is null || !Directory.Exists(parent)) return 0;
+            foreach (var folder in Directory.EnumerateDirectories(parent, ".trex-*"))
+            {
+                var name = Path.GetFileName(folder);
+                if (!(name.StartsWith(".trex-old-", StringComparison.Ordinal) || name.StartsWith(".trex-failed-", StringComparison.Ordinal) || name.StartsWith(".trex-new-", StringComparison.Ordinal))) continue;
+                if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint) || !IsOwnedFolder(folder)) continue;
+                try { Directory.Delete(folder, recursive: true); removed++; log?.Write("update_leftover_removed", new { folder = name }); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Write("update_leftover_kept", new { folder = name, error = ex.GetType().Name }); }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("update_leftover_scan_failed", ex); }
+        return removed;
+    }
+
+    /// <summary>True when the folder holds an install.json written by the T-Rex or AGEX installer.</summary>
+    public static bool IsOwnedFolder(string folder) => ProductOf(Path.Combine(folder, InstallMarker.FileName)) is { } product &&
+        (product == TrexInfo.DisplayName || TrexInfo.LegacyNames.Products.Contains(product, StringComparer.Ordinal));
+
+    /// <summary>The "product" of an install record, or null.</summary>
+    public static string? ProductOf(string markerPath)
+    {
+        try
+        {
+            if (!File.Exists(markerPath) || new FileInfo(markerPath).Attributes.HasFlag(FileAttributes.ReparsePoint)) return null;
+            return JsonNode.Parse(File.ReadAllText(markerPath).TrimStart('﻿')) is JsonObject marker ? Text(marker["product"]) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static void Write(string path, JsonObject value)
+    {
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, value.ToJsonString(Json.Options), new UTF8Encoding(false));
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}

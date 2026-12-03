@@ -498,7 +498,12 @@ public static class Program
         if (Console.ReadLine()?.Trim().ToLowerInvariant() is not ("y" or "yes")) return 0;
         var downloaded = await core.Updates.DownloadAsync(info, null, CancellationToken.None);
         Console.WriteLine("Signature and checksum verified.");
-        return core.Updates.StartInstaller(downloaded) ? Print("The installer is running; T-Rex restarts when it finishes.") : Print("The installer is missing; download the release manually.");
+        try
+        {
+            var launch = core.Updates.StartInstaller(downloaded);
+            return Print($"The installer is running. T-Rex {downloaded.Version} starts when it finishes. Log: {launch.LogPath}");
+        }
+        catch (InvalidOperationException ex) { Console.Error.WriteLine(ex.Message); return 1; }
     }
 
     private static int Repair()

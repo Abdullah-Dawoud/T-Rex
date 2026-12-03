@@ -2180,6 +2180,12 @@ public sealed partial class RequestEngine
                 _failureQueue.Enqueue(result.Reason);
                 return new(member, result);
             }
+            // The agent's CLI refused the user's access level and ran one level lower: say so with the CLI's own reason.
+            if (result.AccessNotice.Length > 0)
+            {
+                AddTimeline(TimelineKind.Warning, result.AccessNotice, taskId);
+                _log?.Write("native_access_refused", new { session = Session.Id, agent = member.Id, notice = result.AccessNotice });
+            }
             // A command outside the shared allowlist is denied by the agent. T-Rex asks the user about each one, shown in full, and on a yes
             // runs the call again with exactly those commands allowed. A denied command never ran, so the call can be repeated.
             if (result.DeniedCommands.Count > 0 && commandRounds++ < 2 && !cancellationToken.IsCancellationRequested
@@ -2499,6 +2505,7 @@ public sealed partial class RequestEngine
             ApprovedCommands = ApprovedCommands(),
             AllowNetwork = _options.Capabilities.AllowNetwork && Intent.Kind != RequestKind.Chat,
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
+            NativeAccess = _options.NativeAccess.GetValueOrDefault(member.Adapter.Id),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
             OnResponseText = direct ? chunk =>
             {

@@ -322,7 +322,10 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
         // Claude Code has no OS sandbox here: permissions are expressed through its
         // permission mode and tool allow/deny lists.
-        if (invocation.AllowWrites) args.AddRange(["--permission-mode", "acceptEdits"]);
+        // The user's access level for Claude Code (Settings): its documented permission flags, only on a call that may write files (NativeAccess).
+        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        if (access == NativeAccessLevel.Full) args.AddRange(["--permission-mode", "bypassPermissions"]);
+        else if (invocation.AllowWrites) args.AddRange(["--permission-mode", "acceptEdits"]);
         var denied = invocation.AllowWrites ? new List<string>() : [.. ReadOnlyDenied];
         // Claude Code names its sub-agent tool "Task" in older builds and "Agent" in newer ones; denying both is harmless.
         if (!invocation.SubagentsEnabled) denied.AddRange(["Task", "Agent"]);
@@ -331,9 +334,13 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         if (invocation.AllowCommands)
         {
             args.Add("--allowedTools");
-            args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(invocation.AllowAnyCommand, invocation.ApprovedCommands)));
+            args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(invocation.AllowAnyCommand || access != NativeAccessLevel.Standard, invocation.ApprovedCommands)));
         }
         else denied.Add("Bash");
+        // Skipped permission checks must not approve a connected tool server's calls: T-Rex asks about those. Every server T-Rex has not
+        // approved (McpServerSpec.ToolsPreApproved) is denied by name, as print mode denies it at the other levels.
+        if (access == NativeAccessLevel.Full)
+            denied.AddRange(invocation.McpServers.Where(server => !server.ToolsPreApproved && ModelName.IsSafeKey(server.Name)).Select(server => "mcp__" + server.Name));
         if (denied.Count > 0) { args.Add("--disallowedTools"); args.AddRange(denied); }
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["--effort", effort]);
@@ -363,6 +370,17 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     }
 
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+    {
+        var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);
+        // The CLI refused the user's access level (for example a policy set by the organization): show its reason and run one level lower,
+        // never higher. Only a refusal before any work is retried.
+        var level = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
+        var retry = await RunAtLevelAsync(detection, invocation with { NativeAccess = NativeAccess.Lower(level) }, cancellationToken).ConfigureAwait(false);
+        return retry with { AccessNotice = NativeAccess.RefusalNotice(Id, level, result.Reason.Length > 0 ? result.Reason : result.Diagnostics) };
+    }
+
+    private async Task<AgentRunResult> RunAtLevelAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         if (ModelSelection.InvocationProblem(this, invocation.Model, invocation.Effort) is { Length: > 0 } problem)
             return ModelSelection.ConfigurationError(problem);

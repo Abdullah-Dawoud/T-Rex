@@ -633,6 +633,7 @@ public sealed class TrexCore : IAgentStatistics
             AutoFailover = Settings.AutoFailover,
             QuickReplyModels = QuickReplyModelsFor(allowed, profile),
             SubagentPolicies = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => new Trex.Core.Agents.SubagentPolicy(pair.Value.SubagentsEnabled, Math.Clamp(pair.Value.MaxSubagents, 0, 32)), StringComparer.OrdinalIgnoreCase),
+            NativeAccess = NativeAccessLevels(),
             BackupAgent = OrchestrationRoles.EffectiveBackupLeader(Settings),
             BackupWorker = OrchestrationRoles.EffectiveBackupWorker(Settings),
             BackupWorkers = OrchestrationRoles.EffectiveBackupWorkers(Settings),
@@ -716,6 +717,35 @@ public sealed class TrexCore : IAgentStatistics
 
     /// <summary>Measured counters and the last quota each provider reported. Persisted next to the settings.</summary>
     public AgentLedger Ledger => _ledger ??= new AgentLedger(Path.Combine(Platform.Paths.DataRoot, "agent-ledger.json"));
+
+    private NativeAccessLedger? _accessLedger;
+    /// <summary>Append-only record of access-level grants, revocations and refusals.</summary>
+    public NativeAccessLedger AccessLedger => _accessLedger ??= new NativeAccessLedger(Path.Combine(Platform.Paths.DataRoot, "access-grants.jsonl"));
+
+    /// <summary>The access level per agent for agents whose CLI supports one; Standard levels are left out.</summary>
+    public IReadOnlyDictionary<string, NativeAccessLevel> NativeAccessLevels() =>
+        Settings.AgentOptions.Where(pair => Trex.Core.Agents.NativeAccess.Supports(pair.Key) && pair.Value.NativeAccess != NativeAccessLevel.Standard)
+            .ToDictionary(pair => pair.Key.ToLowerInvariant(), pair => pair.Value.NativeAccess, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Sets an agent's access level after the user confirmed the exact flags (the caller shows <see cref="Trex.Core.Agents.NativeAccess.ConsentText"/>),
+    /// saves it and records the grant or revocation with its time. Agents without a supported CLI stay at Standard.
+    /// </summary>
+    public void SetNativeAccess(string agentId, NativeAccessLevel level)
+    {
+        if (!Trex.Core.Agents.NativeAccess.Supports(agentId)) throw new ArgumentException("This agent has no access levels: " + agentId);
+        var options = Settings.AgentOptions.TryGetValue(agentId, out var existing) ? existing : Settings.AgentOptions[agentId] = new AgentOptions();
+        var previous = options.NativeAccess;
+        if (previous == level) return;
+        var now = DateTimeOffset.UtcNow;
+        options.NativeAccess = level;
+        options.NativeAccessGrantedAt = level == NativeAccessLevel.Standard ? null : now;
+        SaveSettings(Settings);
+        var contract = Trex.Core.Agents.NativeAccess.Contract(agentId, level);
+        AccessLedger.Record(new NativeAccessEvent(agentId.ToLowerInvariant(), level, level == NativeAccessLevel.Standard ? "revoked" : "granted", contract.Flags, now,
+            "previous level: " + Trex.Core.Agents.NativeAccess.LevelName(previous)));
+        Log.Write("native_access_changed", new { agent = agentId, level = level.ToString(), previous = previous.ToString() });
+    }
     private AgentLedger? _ledger;
 
     public double? MedianSeconds(string agentId) => _medians.TryGetValue(agentId, out var value) ? value : null;

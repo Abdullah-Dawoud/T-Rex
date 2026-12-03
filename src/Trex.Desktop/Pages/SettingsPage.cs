@@ -230,6 +230,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Kit.SectionHeader("Approvals and permissions", "How often T-Rex asks, and what agents may do. Also in Home, under the Approvals button."),
         PermissionsView.Build(Workspace),
         Kit.Divider(),
+        AgentAccess(),
+        Kit.Divider(),
         Kit.SettingRow("Ask before changes that cannot be undone", "Smart approvals: asked once per request in projects without Git snapshots, unless you trusted the project.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
         Kit.SettingRow("Save a Git snapshot before changes", "Lets you undo a request's changes from Sessions. Only for projects that use Git; your branches and staged files are not touched.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
 
@@ -260,21 +262,24 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
         var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.Version}.", "body");
         var progress = new ProgressBar { IsVisible = false, Minimum = 0, Maximum = 1, Height = 6 };
-        var install = Kit.Button("Download and install", async () =>
+        // One step: download, verify (signature over SHA256SUMS.txt, then the package and the release's installer), close, install, start the new version.
+        var install = Kit.Button("Restart to update", async () =>
         {
             if (_update is null) return;
+            if (Workspace.IsRunning && !await Window.ConfirmAsync("Restart to update?", "A request is still running. Restarting stops it; its history is kept.", "Restart to update", "Cancel")) return;
             try
             {
                 progress.IsVisible = true;
+                status.Text = $"Downloading T-Rex {_update.LatestVersion}...";
                 var downloaded = await Workspace.Core.Updates.DownloadAsync(_update, new Progress<double>(value => progress.Value = value), CancellationToken.None);
-                const string how = "Its signature and checksum were verified.";
-                if (!await Window.ConfirmAsync($"Install T-Rex {downloaded.Version}?", $"{how} T-Rex closes, updates only its own files, and starts again. Your settings and sessions are kept.", "Install now", "Later")) return;
-                if (!Workspace.Core.Updates.StartInstaller(downloaded)) { await Window.Dialogs.MessageAsync("Update not started", "The installer that came with T-Rex is missing. Download the new version from the releases page instead."); return; }
+                status.Text = $"Signature and checksum verified. T-Rex restarts as {downloaded.Version}.";
+                Workspace.Core.Updates.StartInstaller(downloaded);
                 (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
-                await Window.Dialogs.MessageAsync("Update failed", ex.Message + "\nNothing was changed.");
+                status.Text = _update.Message;
+                await Window.Dialogs.MessageAsync("Update not installed", ex.Message + "\nNothing was changed. You can download T-Rex by hand: " + (_update.ManualDownloadUrl.Length > 0 ? _update.ManualDownloadUrl : Trex.Core.Updates.ReleaseRuntimes.ManualDownloadPage("")));
             }
             finally { progress.IsVisible = false; }
         }, "primary", Icons.Download);
@@ -292,8 +297,17 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             progress,
             Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install, manual),
             Kit.SettingRow("Check for updates automatically", "Once a day, when T-Rex starts.", Toggle(S.CheckForUpdates, value => { S.CheckForUpdates = value; Save(); })),
-            Kit.Text("Releases must carry a valid signature from the T-Rex release key. Unsigned releases are not installed.", "caption"));
+            Kit.Text(SignatureCaption(_update), "caption"));
     }
+
+    /// <summary>What the last check found about the release signature, from the real check rather than the asset list.</summary>
+    public static string SignatureCaption(UpdateInfo? update) => update?.SignatureState switch
+    {
+        ReleaseSignatureState.Verified => "Signature verified: SHA256SUMS.txt is signed with the T-Rex release key. The package and the installer are checked against it before anything runs.",
+        ReleaseSignatureState.Invalid => "The signature does not match the T-Rex release key. T-Rex installs only releases signed with its key.",
+        ReleaseSignatureState.Missing => "This release has no signature. T-Rex installs only releases signed with its key.",
+        _ => "T-Rex installs only releases signed with its key. The signature is checked when you check for updates and again before installing.",
+    };
 
     /// <summary>A newer version exists but this computer cannot install it through the updater: show the release page instead.</summary>
     public static bool UpdateOffersManualDownload(UpdateInfo? update) => update is { Available: false, ManualDownloadUrl.Length: > 0 };

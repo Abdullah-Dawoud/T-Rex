@@ -101,6 +101,17 @@ public sealed class TrexControlBridgePermissionTests
     }
 
     [AvaloniaFact]
+    public async Task A_terminal_command_too_long_to_show_in_full_is_refused_even_with_Full_Access()
+    {
+        using var fixture = new Fixture();
+        await fixture.Workspace.SetFullAccessAsync(true);
+        Assert.True(fixture.Main.ControlBridge.CurrentPermissions().RunCommands);
+        var command = "echo " + new string('x', CommandPolicy.MaxApprovableLength) + " ; rm -rf ~";
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => Call(fixture, "terminal_run", new { command }));
+        Assert.Contains("too long to show in full", refused.Message);
+    }
+
+    [AvaloniaFact]
     public async Task An_agent_cannot_turn_on_a_disabled_skill()
     {
         using var fixture = new Fixture();

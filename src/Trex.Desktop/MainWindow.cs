@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using Trex.Core;
+using Trex.Core.Updates;
 using Trex.Core.Downloads;
 using Trex.Core.Orchestration;
 using Trex.Core.Sessions;
@@ -238,9 +239,33 @@ public sealed class MainWindow : Window, IWorkspaceUi
                 home.FocusComposer();
         }, DispatcherPriority.Input);
         foreach (var notice in _workspace.Core.StartupNotices) Toast(TrexInfo.DisplayName, notice, ToastKind.Info);
+        _ = ReportUpdateOutcomeAsync();
         // Staged discovery: the window is already usable; results arrive in the background.
         await _workspace.ScanAsync();
         await CheckForUpdatesQuietlyAsync();
+    }
+
+    /// <summary>
+    /// Tells a running installer that this version opened (its health check), then shows how the last update ended: "Updated to X", or
+    /// which step failed, what to do and where the log is. Leftover folders from earlier updates are removed once no installer is running.
+    /// </summary>
+    private async Task ReportUpdateOutcomeAsync()
+    {
+        var core = _workspace.Core;
+        var paths = core.Platform.Paths;
+        UpdateHandoff.WriteReady(paths, Environment.ProcessId, TrexInfo.Version, core.Log);
+        try
+        {
+            var outcome = await UpdateHandoff.WaitForOutcomeAsync(paths, TrexInfo.Version, TimeSpan.FromMinutes(4), core.Log, CancellationToken.None);
+            if (outcome is not null)
+            {
+                var (title, text) = UpdateHandoff.Describe(outcome, TrexInfo.Version, ReleaseRuntimes.ManualDownloadPage(outcome.Version.Length > 0 ? "v" + outcome.Version : ""));
+                if (outcome.Ok) Toast(title, text, ToastKind.Success);
+                else await Dialogs.MessageAsync(title, text);
+            }
+            if (!UpdateHandoff.IsRunPending(paths)) UpdateHandoff.CleanLeftovers(UpdateService.InstallFolder(core.Platform.Os, AppContext.BaseDirectory), core.Log);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("update_outcome_failed", ex); }
     }
 
     /// <summary>At most once a day, and only when the user allows it. Offline is not an error.</summary>

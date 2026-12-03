@@ -154,6 +154,13 @@ public sealed class AgentOptions
     public string BackupModel { get; set; } = "";
     /// <summary>False asks this agent to work without its own sub-agents (only for agents with a documented switch).</summary>
     public bool SubagentsEnabled { get; set; } = true;
+    /// <summary>
+    /// The access level of this agent's own CLI (Codex, Claude Code, Antigravity only). Standard by default; changed only in Settings after a
+    /// confirmation that names the flags (TrexCore.SetNativeAccess), and recorded in the access ledger.
+    /// </summary>
+    public Trex.Core.Agents.NativeAccessLevel NativeAccess { get; set; }
+    /// <summary>When the current <see cref="NativeAccess"/> level was granted; null at Standard.</summary>
+    public DateTimeOffset? NativeAccessGrantedAt { get; set; }
     /// <summary>Maximum concurrent sub-agents where the agent documents a limit; 0 keeps the agent's own limit.</summary>
     public int MaxSubagents { get; set; }
     public Dictionary<string, string> EffortByModel { get; set; } = new(StringComparer.Ordinal);

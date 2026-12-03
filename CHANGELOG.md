@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Updates: "Restart to update" in Settings downloads and verifies the update, closes T-Rex, installs and starts the new version. The installer comes from the release being installed and is checked against the signed `SHA256SUMS.txt`; the script on disk is used only when a release has none. Desktop updates are enabled again.
+- The installer writes a log (`logs/update-<version>.log`) and `update-result.json`. It keeps the previous version until the new one answers `trex version` and its window reports that it is ready; on any failure it puts the previous version back, starts it again, and T-Rex shows the failed step, the reason, the log path and the download page. A previous version that cannot be removed yet no longer fails the update; it is removed on a later start.
+- The installer closes only processes running from the install folder or the AGEX folder (by exact path), says which process would not close, and broadcasts PATH changes so new terminals find `trex`. Only exact, owned T-Rex or AGEX folders are removed from PATH.
+- Installs of the earlier product (AGEX) can update again: `agex-<version>-<rid>` on Windows and Linux is a compatibility package with the `agex` and `AgexDesktop` programs the AGEX installer requires. T-Rex then moves itself to its own folder on first start, removes the AGEX folder, its PATH entry and its Start Menu shortcut, and keeps an `agex` command that forwards to `trex`.
+- The update screen states what the signature check found ("Signature verified ...") instead of a fixed sentence; a release whose signature does not match is not offered.
+- The same changes apply to `trex-install.sh` on macOS and Linux (log, result file, rollback, relaunch, health check).
+- Agent access (Settings > Approvals and permissions): Codex, Claude Code and Antigravity each get a level, Standard (the default), Extended or Full. A higher level passes the agent's own documented permission flags (for example `--sandbox danger-full-access`, `--permission-mode bypassPermissions`, `--mode auto` without `--sandbox`) after a confirmation that names the exact flags. It applies only to calls that may change files, is recorded with its time in `access-grants.jsonl`, can be turned off at any time, and is shown in the request header while active. T-Rex's own tools keep their approvals: no flag that approves connected tool calls is used, and under Claude Code's bypass mode every connected server T-Rex has not approved is denied by name. When the agent refuses a level (for example an organization policy), T-Rex shows its reason and runs one level lower.
+- CI: the Windows sign-in terminal test no longer times out: the terminal's shell setup no longer starts the C# compiler (`Add-Type`) and no longer scans every installed module.
+
 ## 2.6.11
 
 - Catalog installs are pinned to exact content: pip uses `--require-hashes` with shipped requirements files, npm uses a shipped package-lock with `npm ci --ignore-scripts`, winget installs an exact version, and agent skills a full commit. The definition hash is a hash of what is installed, and an install fails on a mismatch.

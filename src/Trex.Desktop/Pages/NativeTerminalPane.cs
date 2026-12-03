@@ -133,6 +133,8 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
     };
 
     public TerminalControl Viewport => _terminal;
+    /// <summary>The status line ("Starting shell", "Shell ready", an error). Tests record it when the shell is slow.</summary>
+    public string StatusText => _status.Text ?? "";
     public bool IsRendererReady => _rendererReady;
     public bool IsRunning => !_disposed && _rendererReady && _terminal.IsLive;
     public string CurrentDirectory
@@ -198,12 +200,15 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
         [Console]::TreatControlCAsInput = $false
         # A host started by a test runner or another console may inherit Ctrl+C-ignore.
         # Reset only this child process, never the desktop app's console handler.
-        Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class TrexConsole { [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(System.IntPtr handler, bool add); }'
-        [void][TrexConsole]::SetConsoleCtrlHandler([IntPtr]::Zero, $false)
-        if (Get-Module -ListAvailable PSReadLine) {
-            Import-Module PSReadLine
-            Set-PSReadLineOption -HistorySaveStyle SaveNothing
-        }
+        # The P/Invoke is emitted in memory: Add-Type would start the C# compiler, which takes seconds on a cold machine
+        # and delayed the first prompt (and any command typed into it) past the sign-in terminal's wait.
+        $trexType = [AppDomain]::CurrentDomain.DefineDynamicAssembly([Reflection.AssemblyName]::new('TrexConsole'), [Reflection.Emit.AssemblyBuilderAccess]::Run).DefineDynamicModule('TrexConsole').DefineType('TrexConsole', 'Public, Sealed, Abstract')
+        $trexType.DefinePInvokeMethod('SetConsoleCtrlHandler', 'kernel32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type[]]@([IntPtr], [bool]), 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+        $global:TrexCtrlCRestored = $trexType.CreateType()::SetConsoleCtrlHandler([IntPtr]::Zero, $false)
+        Remove-Variable trexType
+        # Importing directly is much faster than listing every available module first.
+        Import-Module PSReadLine -ErrorAction SilentlyContinue
+        if (Get-Module PSReadLine) { Set-PSReadLineOption -HistorySaveStyle SaveNothing }
         $global:TrexLastHistory = 0
         function global:prompt {
             $succeeded = $?

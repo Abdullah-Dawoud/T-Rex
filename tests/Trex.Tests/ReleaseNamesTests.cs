@@ -152,7 +152,8 @@ public sealed class ReleaseNamesTests
     [InlineData("linux-arm64")]
     public void An_old_install_finds_its_package_in_a_bridged_release_and_its_checksum_line_verifies(string runtimeId)
     {
-        // What tools/release-names.sh bridge does: the same bytes under the legacy name; SHA256SUMS.txt is then made over every file.
+        // Names and checksum lines only: the legacy name is a compatibility package on Windows and Linux (InstallerScriptTests runs it)
+        // and the same bytes on macOS; SHA256SUMS.txt is made over every file either way.
         var dist = Directory.CreateTempSubdirectory("trex-bridge-").FullName;
         try
         {
