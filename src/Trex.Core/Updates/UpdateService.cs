@@ -382,11 +382,22 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { return false; }
     }
 
-    private void Start(string fileName, IReadOnlyList<string> arguments, string version, bool fromRelease)
+    /// <summary>
+    /// How the installer process is started. No redirected output: the installer outlives T-Rex, and a pipe to a closed process would end it;
+    /// it writes its own log. PSModulePath is removed: when T-Rex was started from PowerShell 7, Windows PowerShell would inherit its module
+    /// path, load PowerShell 7's modules and miss commands such as Get-FileHash. Without the variable it uses its own default.
+    /// </summary>
+    public static System.Diagnostics.ProcessStartInfo InstallerStartInfo(string fileName, IReadOnlyList<string> arguments)
     {
-        // No redirected output: the installer outlives T-Rex, and a pipe to a closed process would end it. It writes its own log.
         var psi = new System.Diagnostics.ProcessStartInfo(fileName) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
         foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+        psi.Environment.Remove("PSModulePath");
+        return psi;
+    }
+
+    private void Start(string fileName, IReadOnlyList<string> arguments, string version, bool fromRelease)
+    {
+        var psi = InstallerStartInfo(fileName, arguments);
         using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("The installer did not start.");
         log?.Write("update_installer_started", new { version, script_from_release = fromRelease, pid = process.Id });
     }

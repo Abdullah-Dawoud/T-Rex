@@ -20,7 +20,13 @@ public static class DesktopInstance
         try
         {
             await using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await client.ConnectAsync(cancel.Token).ConfigureAwait(false);
+            // The running instance serves one activation at a time and then opens its pipe again. On Linux and macOS the pipe is a socket,
+            // and a connection in that short gap is refused at once instead of waiting; try again until the timeout.
+            while (true)
+            {
+                try { await client.ConnectAsync(cancel.Token).ConfigureAwait(false); break; }
+                catch (IOException) when (!cancel.IsCancellationRequested) { await Task.Delay(50, cancel.Token).ConfigureAwait(false); }
+            }
             await client.WriteAsync(new byte[] { 1 }, cancel.Token).ConfigureAwait(false);
             await client.FlushAsync(cancel.Token).ConfigureAwait(false);
             var response = new byte[1];

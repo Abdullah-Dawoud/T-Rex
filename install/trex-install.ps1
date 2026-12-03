@@ -145,6 +145,20 @@ function Test-ReleaseSignature([byte[]]$Data, [byte[]]$Signature) {
     catch { return $false }
 }
 
+# SHA-256 and zip extraction through .NET, not Get-FileHash or Expand-Archive: Windows PowerShell started from PowerShell 7 inherits its
+# module path, loads PowerShell 7's script modules and then has neither command.
+function Get-Sha256([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try { return ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)) -replace '-', '') }
+    finally { $stream.Dispose() }
+}
+
+function Expand-Zip([string]$Zip, [string]$Destination) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    # Refuses entries that would land outside the destination folder.
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Destination)
+}
+
 function Assert-NoReparsePoint([string]$Path) {
     for ($itemPath = $Path; $itemPath; $itemPath = [IO.Path]::GetDirectoryName($itemPath)) {
         $item = Get-Item -LiteralPath $itemPath -Force -ErrorAction SilentlyContinue
@@ -367,7 +381,7 @@ try {
             $expected = @(Get-Content -LiteralPath $Checksums | Where-Object { $_ -match ('\s\*?' + [regex]::Escape($name) + '$') } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
             if (-not $expected) { Stop-Install "$name is not listed in SHA256SUMS.txt." }
         }
-        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+        $actual = Get-Sha256 $zip
         if ($actual -ne $expected.ToUpperInvariant()) { Stop-Install "Checksum mismatch for $name. The download may be damaged or altered; nothing was installed." }
         Write-Step "Checksum verified (SHA-256 $($actual.Substring(0, 16))...)"
     }
@@ -383,7 +397,7 @@ try {
     $candidate = (New-Item -ItemType Directory -Path (Join-Path $parent.FullName ".trex-new-$id")).FullName
     $previous = Join-Path $parent.FullName ".trex-old-$id"
     if ($FromFolder) { Copy-Item -Path (Join-Path $FromFolder '*') -Destination $candidate -Recurse -Force }
-    else { Expand-Archive -LiteralPath $zip -DestinationPath $candidate }
+    else { Expand-Zip $zip $candidate }
     foreach ($entry in 'trex.exe', 'T-Rex.exe', 'VERSION') {
         if (-not (Test-Path -LiteralPath (Join-Path $candidate $entry) -PathType Leaf)) { Stop-Install "The package does not contain $entry." }
     }

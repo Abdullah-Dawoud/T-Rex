@@ -107,7 +107,11 @@ public sealed class InstallerScriptTests : IDisposable
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         };
         foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass" }.Concat(arguments)) start.ArgumentList.Add(argument);
-        foreach (var (name, value) in environment ?? []) start.Environment[name] = value;
+        foreach (var (name, value) in environment ?? [])
+        {
+            if (value is null) start.Environment.Remove(name);
+            else start.Environment[name] = value;
+        }
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -122,7 +126,26 @@ public sealed class InstallerScriptTests : IDisposable
         RunPowerShell(new[] { "-File", script }.Concat(arguments), new()
         {
             ["TREX_HOME"] = _home, ["LOCALAPPDATA"] = _localAppData, ["TIREX_HOME"] = null, ["AGEX_HOME"] = Path.Combine(_root, "agex-data"),
+            // T-Rex's installer runs with the test host's module path: under PowerShell 7 (the release build and CI run the tests there),
+            // Windows PowerShell inherits PowerShell 7's module path and has no Get-FileHash. The installer must not depend on such
+            // commands. The AGEX installer cannot change, so it runs with Windows PowerShell's own default path.
+            ["PSModulePath"] = script.EndsWith("trex-install.ps1", StringComparison.OrdinalIgnoreCase) ? Environment.GetEnvironmentVariable("PSModulePath") : null,
         });
+
+    [Fact]
+    public void The_updater_starts_Windows_PowerShell_without_an_inherited_module_path()
+    {
+        var previous = Environment.GetEnvironmentVariable("PSModulePath");
+        try
+        {
+            Environment.SetEnvironmentVariable("PSModulePath", @"C:\Program Files\PowerShell\7\Modules");
+            var start = UpdateService.InstallerStartInfo("powershell.exe", ["-File", "x.ps1"]);
+            Assert.False(start.Environment.ContainsKey("PSModulePath"));
+            Assert.False(start.UseShellExecute);
+            Assert.Equal(["-File", "x.ps1"], start.ArgumentList);
+        }
+        finally { Environment.SetEnvironmentVariable("PSModulePath", previous); }
+    }
 
     /// <summary>A package folder with the fixture under the given program names, a VERSION file and an optional fixture mode.</summary>
     private string Folder(string name, string version, string? mode = null, params string[] programs)
