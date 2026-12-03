@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.12
 
 - Updates: "Restart to update" in Settings downloads and verifies the update, closes T-Rex, installs and starts the new version. The installer comes from the release being installed and is checked against the signed `SHA256SUMS.txt`; the script on disk is used only when a release has none. Desktop updates are enabled again.
 - The installer writes a log (`logs/update-<version>.log`) and `update-result.json`. It keeps the previous version until the new one answers `trex version` and its window reports that it is ready; on any failure it puts the previous version back, starts it again, and T-Rex shows the failed step, the reason, the log path and the download page. A previous version that cannot be removed yet no longer fails the update; it is removed on a later start.
