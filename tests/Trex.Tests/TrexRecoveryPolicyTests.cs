@@ -173,14 +173,6 @@ public sealed class TrexRecoveryPolicyTests
         Assert.NotEqual(TaskState.Blocked, session.Tasks.Single(task => task.Title == "Write A").State);
     }
 
-    [Fact]
-    public void Cloud_account_or_auto_model_without_identity_never_qualifies_for_automatic_recovery()
-    {
-        var destination = new RecoveryDestination("native", "", "Cloud", "Auto", PrivacyKind.Cloud);
-        var policy = new RecoveryPolicy { Mode = RecoveryMode.Preapproved, Grants = [new() { Destination = destination, Operations = [RecoveryOperation.ReadOnly], AllowUnpricedUsage = true }] };
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 0));
-    }
-
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -310,30 +302,6 @@ public sealed class TrexRecoveryPolicyTests
     public void Provider_address_rejects_hidden_routing_or_credentials(string url)
     {
         Assert.False(ProviderService.IsValidBaseUrl(url, false));
-    }
-
-    [Fact]
-    public void Automatic_fallback_requires_exact_destination_account_model_and_operation_grant()
-    {
-        var policy = new RecoveryPolicy { Mode = RecoveryMode.Preapproved };
-        var destination = new RecoveryDestination("codex", "account-a", "https://example.test/v1", "model-a", PrivacyKind.Cloud);
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 0));
-        policy.Grants.Add(new() { Destination = destination, Operations = [RecoveryOperation.ReadOnly], MaximumAdditionalRuns = 1, AllowUnpricedUsage = true });
-        Assert.True(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 0));
-        Assert.False(policy.CanAutoSwitch(destination with { Account = "account-b" }, RecoveryOperation.ReadOnly, 0));
-        Assert.False(policy.CanAutoSwitch(destination with { Model = "model-b" }, RecoveryOperation.ReadOnly, 0));
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.Write, 0));
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 1));
-        policy.Mode = RecoveryMode.StaySelected;
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 0));
-    }
-
-    [Fact]
-    public void Local_grants_do_not_authorize_unknown_cloud_cost()
-    {
-        var destination = new RecoveryDestination("provider", "configured-account", "https://example.test", "model", PrivacyKind.Cloud);
-        var policy = new RecoveryPolicy { Mode = RecoveryMode.Preapproved, Grants = [new() { Destination = destination, Operations = [RecoveryOperation.ReadOnly] }] };
-        Assert.False(policy.CanAutoSwitch(destination, RecoveryOperation.ReadOnly, 0));
     }
 
     private sealed class RecoveryAdapter(string id, IPlatformService platform, Func<AgentInvocation, AgentRunResult> reply, bool commands = false)

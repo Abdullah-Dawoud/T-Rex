@@ -57,7 +57,10 @@ public sealed class TrexControlBridge : IAsyncDisposable
     public const string ServerName = "trex_control";
     private const string PipeVariable = "TREX_CONTROL_PIPE";
     private const string PipePrefix = "tc-";
+    /// <summary>Per-bridge secret the relay sends first. Passed only in the relay's own process environment, never on a command line or in a file.</summary>
+    private const string TokenVariable = "TREX_CONTROL_TOKEN";
     private readonly string _pipeName = PipePrefix + Guid.NewGuid().ToString("N");
+    private readonly string _token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private readonly CancellationTokenSource _stop = new();
     private readonly IReadOnlyList<ControlTool> _tools;
     private readonly Func<ControlPermissions>? _permissions;
@@ -72,7 +75,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
     {
         _tools = tools.ToList();
         _permissions = permissions;
-        Spec = RelaySpec(new Dictionary<string, string> { [PipeVariable] = _pipeName });
+        Spec = RelaySpec(new Dictionary<string, string> { [PipeVariable] = _pipeName, [TokenVariable] = _token });
         _accept = AcceptAsync();
     }
 
@@ -123,7 +126,8 @@ public sealed class TrexControlBridge : IAsyncDisposable
         if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             args.Add(Assembly.GetEntryAssembly()?.Location ?? throw new InvalidOperationException("T-Rex entry assembly could not be resolved."));
         args.Add(RelayFlag);
-        return new(ServerName, executable, args, environment);
+        // Every tool checks the user's switches on each call (Demand), so the agent's own prompt adds nothing.
+        return new(ServerName, executable, args, environment) { ToolsPreApproved = true };
     }
 
     private async Task AcceptAsync()
@@ -152,10 +156,28 @@ public sealed class TrexControlBridge : IAsyncDisposable
             {
                 using var input = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
                 using var output = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
+                // The pipe is limited to the current user, but any of the user's processes could connect. Only a relay started with this
+                // bridge's token is served; anything else is disconnected before a single tool is listed.
+                if (!await AuthenticateAsync(input).ConfigureAwait(false))
+                {
+                    Audited?.Invoke("connection", "refused: missing or wrong control token", false);
+                    return;
+                }
                 await MemoryMcpServer.RunAsync(input, output, ServerName, _tools.Select(tool => tool.Definition), CallAsync, null, _stop.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException) { }
         }
+    }
+
+    private async Task<bool> AuthenticateAsync(StreamReader input)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        string? line;
+        try { line = await input.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return false; }
+        if (line is null || line.Length != _token.Length) return false;
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(line), Encoding.ASCII.GetBytes(_token));
     }
 
     /// <summary>Runs one tool the way an agent's call would. Public so tests and the app can use the same path.</summary>
@@ -199,13 +221,15 @@ public sealed class TrexControlBridge : IAsyncDisposable
     public static async Task<int> RelayAsync(string[] args)
     {
         var name = Environment.GetEnvironmentVariable(PipeVariable);
+        var token = Environment.GetEnvironmentVariable(TokenVariable);
         if (args is not [RelayFlag] || name is null || !name.StartsWith(PipePrefix, StringComparison.Ordinal)
-            || !Guid.TryParseExact(name[PipePrefix.Length..], "N", out _)) return 2;
+            || !Guid.TryParseExact(name[PipePrefix.Length..], "N", out _) || token is not { Length: 64 }) return 2;
         using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         using var stop = new CancellationTokenSource();
         try
         {
             await pipe.ConnectAsync(10000, stop.Token).ConfigureAwait(false);
+            await pipe.WriteAsync(Encoding.ASCII.GetBytes(token + "\n"), stop.Token).ConfigureAwait(false);
             using var input = Console.OpenStandardInput();
             using var output = Console.OpenStandardOutput();
             var upload = input.CopyToAsync(pipe, stop.Token);

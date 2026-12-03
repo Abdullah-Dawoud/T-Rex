@@ -13,6 +13,8 @@ public static class PermissionsView
     public static (string Label, string Help, Func<PermissionSettings, bool> Get, Action<PermissionSettings, bool> Set)[] Items { get; } =
     [
         ("Read files", "Agents may open and read files in the project.", p => p.ReadFiles, (p, v) => p.ReadFiles = v),
+        ("Read files outside the project", "Agents may read files in folders you allow below. T-Rex asks once for any other folder. Full Access also turns this on. Reads only: writing outside the project always needs its own approval.", p => p.ReadOutsideProject, (p, v) => p.ReadOutsideProject = v),
+        ("Read the whole computer", "Agents may read any folder outside the project without asking first. Keys, cloud credentials, browser profiles, password stores and T-Rex's own secret store are never read.", p => p.ReadWholeComputer, (p, v) => p.ReadWholeComputer = v),
         ("Write project files", "Agents may create and change files inside the project. T-Rex saves a snapshot first when the project uses Git.", p => p.WriteProject, (p, v) => p.WriteProject = v),
         ("Run commands", "Agents may run programs such as tests, builds and local servers.", p => p.RunCommands, (p, v) => p.RunCommands = v),
         ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
@@ -91,6 +93,19 @@ public static class PermissionsView
             };
             switches.Children.Add(Kit.SettingRow(label, help, toggle));
         }
+        var folders = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 60, Text = string.Join(Environment.NewLine, workspace.Settings.Permissions.OutsideFolders),
+            PlaceholderText = "One folder per line, for example C:\\Logs or ~/Documents/reports" };
+        AutomationProperties.SetName(folders, "Folders outside the project agents may read");
+        folders.LostFocus += (_, _) =>
+        {
+            workspace.Settings.Permissions.OutsideFolders = OutsideFolderList(folders.Text);
+            workspace.SaveSettings();
+            changed?.Invoke();
+        };
+        var enforced = Kit.Text(OutsideReadNote, "caption");
+        enforced.TextWrapping = TextWrapping.Wrap;
+        switches.Children.Add(Kit.SettingRow("Folders outside the project agents may read", "Read only. T-Rex gives agents read-only copies of these files.", folders));
+        switches.Children.Add(enforced);
         var always = Kit.Text("Always confirmed, in every mode: payments, sending messages or emails, deleting significant data, account and security changes, publishing or submitting, and changing passwords, keys or tokens.", "caption");
         always.TextWrapping = TextWrapping.Wrap;
         return Kit.Column(10, Kit.Text("Project execution profile", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite),
@@ -98,6 +113,14 @@ public static class PermissionsView
             Kit.SettingRow("Project Full Access", "Reuse covered approvals in this project window. Provider rules still apply. Reviewed scripts and destructive operations require separate approval.", fullAccess),
             always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
+
+    /// <summary>Who enforces the outside-read lists. Codex and Claude Code can read any file on disk in their own modes, so T-Rex does it.</summary>
+    public const string OutsideReadNote = "T-Rex enforces these lists, not the agents: Codex and Claude Code can read any file on this computer in their own modes. "
+        + "T-Rex copies only allowed files for them, names the allowed folders in their instructions, refuses the protected locations and records every outside read in the request history.";
+
+    /// <summary>The allowed outside folders from the editor: one per line, trimmed, without duplicates.</summary>
+    public static List<string> OutsideFolderList(string? text) =>
+        [.. (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
@@ -126,6 +149,8 @@ public static class PermissionsView
             _ => "Only this approval. No saved rule."
         };
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
+            // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
+            approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
             Kit.Selectable("Risk · " + approval.Request.Risk, "caption"),
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
             approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,

@@ -20,7 +20,10 @@ public sealed class TrexAntigravityIncidentTests
         core.Settings.Leader = "antigravity";
         var profile = core.SettingsStore.LoadProject(box.Project);
         var members = core.BuildMembers(profile, agentIds: ["antigravity"]);
-        var session = await core.CreateRequest(box.Project, "Build a workspace fixture", new ScriptedHost(), members, profile, [], []).RunAsync(default);
+        var host = new ScriptedHost { Decide = RefuseCommands };
+        var session = await core.CreateRequest(box.Project, "Build a workspace fixture", host, members, profile, [], []).RunAsync(default);
+        // The denied command becomes a question that shows the whole command; refused here, so the call is not repeated.
+        Assert.Contains(host.ApprovalList, request => request.Payload == "Get-ChildItem -Recurse");
         // A process exit code of -1 is reported as 255 on Linux and macOS.
         Assert.Equal(exitCode == -1 && !OperatingSystem.IsWindows() ? 255 : exitCode, Assert.Single(session.Runs).ExitCode);
         Assert.Contains("Antigravity blocked", session.Outcome!.Reason);
@@ -79,7 +82,7 @@ public sealed class TrexAntigravityIncidentTests
         var core = box.Core();
         core.Settings.Leader = "antigravity";
         var profile = core.SettingsStore.LoadProject(box.Project);
-        var session = await core.CreateRequest(box.Project, "Create fixture.txt", new ScriptedHost(),
+        var session = await core.CreateRequest(box.Project, "Create fixture.txt", new ScriptedHost { Decide = RefuseCommands },
             core.BuildMembers(profile, agentIds: ["antigravity"]), profile, [], []).RunAsync(default);
 
         var run = Assert.Single(session.Runs, item => item.TaskId.Length > 0);
@@ -109,15 +112,20 @@ public sealed class TrexAntigravityIncidentTests
             || item.Detail.Contains("takes over", StringComparison.Ordinal));
     }
 
+    /// <summary>Refuses only the "Allow this command?" question, so a denied command is not repeated.</summary>
+    private static ApprovalDecision? RefuseCommands(ApprovalRequest request) => request.Title == "Allow this command?" ? ApprovalDecision.Deny : null;
+
     [Fact]
     public void Full_Access_gives_every_role_the_same_session_allow_rules()
     {
-        var invocation = new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowCommands = true, AllowNativeWorkspaceAutonomy = true, ControlBridgeAvailable = true };
+        var invocation = new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowCommands = true, AllowNativeWorkspaceAutonomy = true, AllowAnyCommand = true, ControlBridgeAvailable = true };
         var settings = AntigravityAdapter.SettingsFor(invocation);
         Assert.Contains("command(*)", settings);
         Assert.Contains("mcp(trex_control/", settings);
         // Without the grant only the read-only probes are allowed.
         Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(invocation with { AllowNativeWorkspaceAutonomy = false }));
+        // The workspace grant alone (a build that runs commands) keeps the shared allowlist; only Full Access widens it.
+        Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(invocation with { AllowAnyCommand = false }));
     }
 
     [Fact]

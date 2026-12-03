@@ -131,7 +131,8 @@ public static partial class RequestClassifier
             Prefers = intent.Prefers & ~NeededCapability.ReadProject,
             Targets = intent.Targets.Where(target => target.Kind is not (TargetKind.Loopback or TargetKind.LocalFile)).ToList(),
         };
-        if (intent.RequiresUserProject || intent.Has(NeededCapability.OutsideFiles)) return null;
+        // Files outside the project do not need a project: T-Rex asks about them and gives agents read-only copies (see OutsideReadPolicy).
+        if (intent.RequiresUserProject) return null;
         return Strip();
     }
 
@@ -197,6 +198,10 @@ public static partial class RequestClassifier
 
     [GeneratedRegex(@"(?<![\w/])(?:[A-Za-z]:\\|\\\\|~/|/(?:home|Users|etc|var|opt|mnt)/)[^\s""'<>|]*")]
     private static partial Regex AbsolutePath();
+
+    /// <summary>Absolute and ~/ paths named in a request, with trailing punctuation removed.</summary>
+    public static IEnumerable<string> AbsolutePaths(string text) =>
+        AbsolutePath().Matches(text).Select(match => match.Value.TrimEnd('.', ',', ';', ')'));
 
     private static readonly (string Label, NeededCapability Capability, Regex Pattern)[] SensitivePatterns =
     [

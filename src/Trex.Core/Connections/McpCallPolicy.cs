@@ -24,8 +24,14 @@ public enum McpEffectHint { Unknown, ExternalSend, Destructive, Financial }
 /// </summary>
 public sealed record McpCallApproval(string Server, string Tool, string ArgumentsDigest, string ArgumentsPreview, string ServerFingerprint, McpEffectHint Hint)
 {
-    /// <summary>The exact action shown to the user: server, tool, redacted arguments and the short server fingerprint.</summary>
+    /// <summary>How many recognised secret tokens <see cref="ArgumentsPreview"/> masks. Every other character of the arguments is shown.</summary>
+    public int MaskedSecrets { get; init; }
+    /// <summary>False when the arguments are too long to show in full. Such a call is refused, never approved in part.</summary>
+    public bool Approvable { get; init; } = true;
+    /// <summary>The exact action shown to the user: server, tool, the complete arguments (secret tokens masked) and the short server fingerprint.</summary>
     public string ExactAction => $"{Server}/{Tool} {ArgumentsPreview} [server {ServerFingerprint[..Math.Min(12, ServerFingerprint.Length)]}]";
+    /// <summary>The action for logs and audit: also masks values after words such as "token=".</summary>
+    public string AuditText => Runtime.Redactor.Redact(ExactAction);
 }
 
 /// <summary>
@@ -116,15 +122,28 @@ public static class McpCallPolicy
 
     public static string Digest(JsonElement arguments) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalJson(arguments))));
 
-    /// <summary>Redacted, length-limited arguments for the approval dialog and audit. Secrets are masked by <see cref="Runtime.Redactor"/>.</summary>
-    public static string Preview(JsonElement arguments)
-    {
-        var text = Runtime.Redactor.Redact(CanonicalJson(arguments));
-        return text.Length > 600 ? text[..597] + "..." : text;
-    }
+    /// <summary>
+    /// The longest arguments (canonical JSON) the approval dialog shows in full. Larger calls are refused. It is above the longest command the
+    /// T-Rex terminal accepts (<see cref="Orchestration.CommandPolicy.MaxApprovableLength"/>) plus its JSON wrapping.
+    /// </summary>
+    public const int MaxApprovalArgumentsLength = 4000;
 
-    public static McpCallApproval Request(McpServerSpec spec, string tool, JsonElement arguments) =>
-        new(spec.Name, tool, Digest(arguments), Preview(arguments), Fingerprint(spec), Hint(tool));
+    /// <summary>
+    /// The complete arguments for the approval dialog: never cut. Only recognised secret tokens are masked, each with a visible marker
+    /// (see <see cref="Runtime.Redactor.MaskForApproval"/>), so no part of a command the user approves is hidden.
+    /// </summary>
+    public static string Preview(JsonElement arguments, out int masked) => Runtime.Redactor.MaskForApproval(CanonicalJson(arguments), out masked);
+
+    public static string Preview(JsonElement arguments) => Preview(arguments, out _);
+
+    public static McpCallApproval Request(McpServerSpec spec, string tool, JsonElement arguments)
+    {
+        var canonical = CanonicalJson(arguments);
+        return new(spec.Name, tool, Digest(arguments), Preview(arguments, out var masked), Fingerprint(spec), Hint(tool))
+        {
+            MaskedSecrets = masked, Approvable = canonical.Length <= MaxApprovalArgumentsLength,
+        };
+    }
 
     /// <summary>True when the approval still names exactly this server identity, tool and arguments.</summary>
     public static bool StillMatches(McpCallApproval approval, McpServerSpec spec, string tool, JsonElement arguments) =>

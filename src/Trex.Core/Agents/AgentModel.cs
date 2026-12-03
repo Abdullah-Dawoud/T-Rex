@@ -118,6 +118,13 @@ public sealed record UsageReport
 public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> SecretEnvironment, string? Url = null, string? BearerEnvironmentVariable = null, string SkillId = "")
 {
     public bool IsRemote => !string.IsNullOrEmpty(Url);
+
+    /// <summary>
+    /// T-Rex's explicit decision that this server's tools may run without the agent's own approval prompt, because T-Rex checks every call
+    /// itself (the T-Rex control server checks the user's switches on each call). False by default: an agent that cannot prompt then refuses
+    /// the server's write tools instead of running them unasked.
+    /// </summary>
+    public bool ToolsPreApproved { get; init; }
 }
 
 /// <summary>Instructions from an enabled skill, offered to the agent.</summary>
@@ -137,6 +144,13 @@ public sealed record AgentInvocation
     public bool AllowNativeWorkspaceAutonomy { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
+    /// <summary>
+    /// The agent may run any shell command. Only the user's Full Access sets this; otherwise agents that take command rules get
+    /// <see cref="Orchestration.CommandPolicy"/>'s read-only list plus <see cref="ApprovedCommands"/>, and T-Rex asks about any other command.
+    /// </summary>
+    public bool AllowAnyCommand { get; init; }
+    /// <summary>Exact command lines the user approved in this request after the agent was denied them.</summary>
+    public IReadOnlyList<string> ApprovedCommands { get; init; } = [];
     /// <summary>The run may use the network (the internet and servers on this computer). Only adapters with a network switch use it.</summary>
     public bool AllowNetwork { get; init; }
     public string? Model { get; init; }
@@ -233,6 +247,8 @@ public sealed record AgentRunResult
     internal bool DispatchBudgetBlocked { get; init; }
     public ProviderFailure? Failure { get; init; }
     public RunOutcome Outcome { get; init; }
+    /// <summary>Shell commands the agent wanted but its command rules denied. T-Rex asks the user about each and may run the call again.</summary>
+    public IReadOnlyList<string> DeniedCommands { get; init; } = [];
     public string Text { get; init; } = "";
     public string Reason { get; init; } = "";
     /// <summary>True when the failure happened before meaningful work, so another agent may retry.</summary>

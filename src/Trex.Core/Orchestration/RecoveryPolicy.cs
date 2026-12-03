@@ -41,22 +41,12 @@ public sealed class RecoveryGrant
     public bool AllowUnpricedUsage { get; set; }
 }
 
+/// <summary>
+/// How work moves when an agent becomes unavailable. RequestEngine.ApproveFallbackAsync honours StaySelected; every other mode hands off
+/// within the configured team. Grants are kept only so older settings files still load; nothing reads them.
+/// </summary>
 public sealed class RecoveryPolicy
 {
     public RecoveryMode Mode { get; set; } = RecoveryMode.AskBeforeSwitching;
     public List<RecoveryGrant> Grants { get; set; } = [];
-    public bool CanAutoSwitch(RecoveryDestination destination, RecoveryOperation operation, int used, string project = "") =>
-        Mode == RecoveryMode.Preapproved && destination.Account.Length > 0
-        && (destination.Privacy == PrivacyKind.Local || destination.Privacy == PrivacyKind.Cloud && destination.Model is not ("" or "Auto"))
-        && Grants.Any(grant => grant.Destination == destination && SameProject(grant.Project, project)
-            && grant.Operations.Contains(operation) && grant.MaximumAdditionalRuns is > 0 and <= 10
-            && used < grant.MaximumAdditionalRuns && (destination.Privacy == PrivacyKind.Local || grant.AllowUnpricedUsage));
-
-    private static bool SameProject(string saved, string current)
-    {
-        if (saved.Length == 0 || current.Length == 0) return saved == current;
-        try { return Path.IsPathFullyQualified(saved) && Path.GetFullPath(saved).TrimEnd('/', '\\').Equals(Path.GetFullPath(current).TrimEnd('/', '\\'),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-    }
 }

@@ -139,7 +139,9 @@ public sealed class TrexControlHost
             (args, _) => OnUi<object?>(() =>
             {
                 var command = Text(args, "command");
-                if (command.Length > 2000) throw new ArgumentException("The command is too long.");
+                // The approval shows the whole command, so a command longer than the approval can show is refused.
+                if (command.Length > Trex.Core.Orchestration.CommandPolicy.MaxApprovableLength)
+                    throw new ArgumentException($"The command is longer than {Trex.Core.Orchestration.CommandPolicy.MaxApprovableLength} characters, too long to show in full for approval.");
                 Demand(ControlRequirement.RunCommands);
                 _window.SetPanelOpen(true);
                 if (!Panel.RunCommandInTerminal(command)) throw new InvalidOperationException("T-Rex could not open a terminal tab.");

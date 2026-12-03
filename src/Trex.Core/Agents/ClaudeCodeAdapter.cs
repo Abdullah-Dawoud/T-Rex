@@ -113,10 +113,57 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
             : new ProcessResult();
         if (TryParseJson(result.Stdout.Trim()) is { } data && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("loggedIn", out var state) && state.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            return state.GetBoolean() ? new(AuthState.SignedIn) : new(AuthState.SignedOut, "Claude Code is not signed in.");
+        {
+            var environment = AgentEnvironment();
+            var where = $"Claude Code reads its sign-in from {CredentialSource(environment, Platform.Os, UserHome)}.";
+            var warning = ApiKeyWarning(environment);
+            return state.GetBoolean() ? new(AuthState.SignedIn, (warning + " " + where).Trim()) : new(AuthState.SignedOut, ("Claude Code is not signed in. " + where + " " + warning).Trim());
+        }
         return WithConfirmation(AuthFromMarkers(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(UserHome, ".claude"),
             UserHome, Platform.Os, name => HasEnvironment(name)), RecentlyVerified(detection.Version));
     }
+
+    /// <summary>Secure-store key of the optional long-lived token made with "claude setup-token". Never written anywhere else.</summary>
+    public const string OAuthTokenKey = "agents/claude-code/oauth-token";
+
+    /// <summary>
+    /// The user environment, plus the long-lived token from the secure store when the user saved one and has not set their own.
+    /// The token goes only to Claude Code child processes, as CLAUDE_CODE_OAUTH_TOKEN; it is never logged.
+    /// </summary>
+    public override IDictionary<string, string?> AgentEnvironment()
+    {
+        var environment = base.AgentEnvironment();
+        if (!(environment.TryGetValue("CLAUDE_CODE_OAUTH_TOKEN", out var own) && own is { Length: > 0 })
+            && Platform.SecureStore.Get(OAuthTokenKey) is { Length: > 0 } token)
+            environment["CLAUDE_CODE_OAUTH_TOKEN"] = token;
+        return environment;
+    }
+
+    /// <summary>Saves the token from "claude setup-token" in the secure store only. An empty value removes it.</summary>
+    public bool SaveOAuthToken(string? token)
+    {
+        token = token?.Trim();
+        return string.IsNullOrEmpty(token) ? Platform.SecureStore.Delete(OAuthTokenKey) : Platform.SecureStore.Set(OAuthTokenKey, token);
+    }
+
+    /// <summary>
+    /// Where Claude Code reads its sign-in from for this environment, in plain words. Per the Claude Code docs: macOS keeps it in the Keychain,
+    /// Linux and Windows in .credentials.json under the config folder; CLAUDE_CONFIG_DIR moves the folder; ANTHROPIC_API_KEY and
+    /// CLAUDE_CODE_OAUTH_TOKEN take precedence over the saved sign-in.
+    /// </summary>
+    public static string CredentialSource(IDictionary<string, string?> environment, OsKind os, string home)
+    {
+        if (environment.TryGetValue("ANTHROPIC_API_KEY", out var key) && key is { Length: > 0 }) return "the ANTHROPIC_API_KEY environment variable (it takes precedence over your saved sign-in)";
+        if (environment.TryGetValue("CLAUDE_CODE_OAUTH_TOKEN", out var token) && token is { Length: > 0 }) return "a long-lived token (CLAUDE_CODE_OAUTH_TOKEN)";
+        var folder = environment.TryGetValue("CLAUDE_CONFIG_DIR", out var dir) && dir is { Length: > 0 } ? dir : Path.Combine(home, ".claude");
+        return os == OsKind.MacOS ? $"the macOS Keychain (config folder {folder})" : Path.Combine(folder, ".credentials.json");
+    }
+
+    /// <summary>A warning when ANTHROPIC_API_KEY is set: Claude Code then bills that key instead of the signed-in account.</summary>
+    public static string ApiKeyWarning(IDictionary<string, string?> environment) =>
+        environment.TryGetValue("ANTHROPIC_API_KEY", out var key) && key is { Length: > 0 }
+            ? "ANTHROPIC_API_KEY is set, so Claude Code uses that key (and its billing) instead of your signed-in account. Remove the variable to use the account."
+            : "";
 
     internal static bool SupportsAuthCommand(string? version)
     {
@@ -279,7 +326,13 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var denied = invocation.AllowWrites ? new List<string>() : [.. ReadOnlyDenied];
         // Claude Code names its sub-agent tool "Task" in older builds and "Agent" in newer ones; denying both is harmless.
         if (!invocation.SubagentsEnabled) denied.AddRange(["Task", "Agent"]);
-        if (invocation.AllowCommands) args.AddRange(["--allowedTools", "Bash"]);
+        // One shared policy (CommandPolicy): read-only commands and the exact commands the user approved. Only Full Access allows any command.
+        // Claude Code denies any other command in print mode and reports it; T-Rex then asks the user.
+        if (invocation.AllowCommands)
+        {
+            args.Add("--allowedTools");
+            args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(invocation.AllowAnyCommand, invocation.ApprovedCommands)));
+        }
         else denied.Add("Bash");
         if (denied.Count > 0) { args.Add("--disallowedTools"); args.AddRange(denied); }
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
@@ -319,9 +372,10 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var isError = false;
         var toolUses = 0;
         var agentTasks = new Dictionary<string, string>(StringComparer.Ordinal);
+        var deniedCommands = new List<string>();
         UsageReport? usage = null;
         // Exempt from the allowlist on purpose: Claude Code signs in and reaches its provider (ANTHROPIC_*, CLAUDE_CODE_*, AWS/Google/Azure cloud credentials, proxy settings) through the user environment. The agent is the program the user chose to run with those credentials.
-        var environment = Platform.ChildEnvironment();
+        var environment = AgentEnvironment();
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
         foreach (var server in invocation.McpServers)
             foreach (var (name, value) in server.SecretEnvironment) environment[name] = value;
@@ -352,6 +406,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                         result = Str(evt, "result");
                         isError = evt.TryGetProperty("is_error", out var flag) && flag.ValueKind == JsonValueKind.True;
                         if (isError) error = result ?? Str(evt, "subtype");
+                        if (invocation.AllowCommands) deniedCommands.AddRange(DeniedCommands(evt));
                         decimal? cost = evt.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDecimal() : null;
                         var u = Obj(evt, "usage");
                         usage = new UsageReport
@@ -368,10 +423,20 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         if (!isError && result is { Length: > 0 } && run.Outcome == ProcessOutcome.Ok)
         {
             RecordVerified(detection.Version);
-            return new AgentRunResult { Outcome = RunOutcome.Ok, Text = result.Trim(), Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration };
+            return new AgentRunResult { Outcome = RunOutcome.Ok, Text = result.Trim(), Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
+                DeniedCommands = deniedCommands };
         }
         var failure = FailureFrom(run, error);
-        return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0 };
+        return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0, DeniedCommands = deniedCommands };
+    }
+
+    /// <summary>The Bash commands a print-mode run was denied, from the result event's permission_denials.</summary>
+    internal static IEnumerable<string> DeniedCommands(JsonElement resultEvent)
+    {
+        if (!resultEvent.TryGetProperty("permission_denials", out var denials) || denials.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var denial in denials.EnumerateArray())
+            if (Str(denial, "tool_name") == "Bash" && Obj(denial, "tool_input") is { } input && Str(input, "command") is { Length: > 0 } command)
+                yield return command;
     }
 
     internal static int HandleOperationalEvent(JsonElement evt, AgentInvocation invocation, Dictionary<string, string> agentTasks)

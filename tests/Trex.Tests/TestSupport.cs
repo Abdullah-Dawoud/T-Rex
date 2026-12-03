@@ -100,13 +100,15 @@ public sealed class ScriptedHost(ApprovalDecision approval = ApprovalDecision.Al
     public List<string> ApprovalTitles { get; } = [];
     public List<ApprovalRequest> ApprovalList { get; } = [];
     public List<string> Questions { get; } = [];
+    /// <summary>Optional per-request answer; null falls back to the fixed decision.</summary>
+    public Func<ApprovalRequest, ApprovalDecision?>? Decide { get; init; }
 
     public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
     {
         ApprovalRequests++;
         ApprovalTitles.Add(request.Title);
         ApprovalList.Add(request);
-        return Task.FromResult(approval);
+        return Task.FromResult(Decide?.Invoke(request) ?? approval);
     }
 
     public Task<string?> AskUserAsync(PendingQuestion question, CancellationToken cancellationToken)

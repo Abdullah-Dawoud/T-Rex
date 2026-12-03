@@ -10,7 +10,7 @@ public sealed class AuditFixesTests
     [Fact]
     public void Antigravity_gets_an_exact_allow_rule_for_each_T_Rex_control_tool_and_never_a_blanket_mcp_rule()
     {
-        var full = AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true, ControlBridgeAvailable = true });
+        var full = AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true, AllowAnyCommand = true, ControlBridgeAvailable = true });
         Assert.Contains("command(*)", full);
         Assert.Contains("mcp(trex_control/browser_open)", full);
         Assert.Contains("mcp(trex_control/browser_search)", full);
@@ -24,7 +24,7 @@ public sealed class AuditFixesTests
     {
         // Live (agy 1.5.15 on Windows): "--mode auto is not available because the terminal sandbox is not available on this host",
         // after which every shell command is auto-denied in headless mode. The allow rule is what lets Full Access run FFmpeg.
-        var full = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true }, "log");
+        var full = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true, AllowAnyCommand = true }, "log");
         Assert.Contains("command(*)", full[full.IndexOf("--settings") + 1]);
         // Live: command(*) does not cover write_file in every folder, so the file tools get their own rules when the run may write.
         Assert.Contains("write_file(*)", full[full.IndexOf("--settings") + 1]);

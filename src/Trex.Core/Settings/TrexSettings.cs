@@ -243,6 +243,15 @@ public sealed class ExecutionLimitSettings
 public sealed class PermissionSettings
 {
     public bool ReadFiles { get; set; } = true;
+    /// <summary>
+    /// Agents may read files outside the project, as read-only copies T-Rex makes. Off by default. Full Access also turns it on.
+    /// T-Rex asks once per folder unless the folder is in <see cref="OutsideFolders"/> or <see cref="ReadWholeComputer"/> is on.
+    /// </summary>
+    public bool ReadOutsideProject { get; set; }
+    /// <summary>Folders outside the project the user allowed for reading. Managed by the user in Settings.</summary>
+    public List<string> OutsideFolders { get; set; } = [];
+    /// <summary>A separate, explicit choice: any folder may be read without a question. Protected locations stay refused.</summary>
+    public bool ReadWholeComputer { get; set; }
     public bool WriteProject { get; set; } = true;
     public bool RunCommands { get; set; } = true;
     public bool Browser { get; set; } = true;

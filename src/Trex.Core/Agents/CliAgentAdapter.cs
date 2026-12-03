@@ -96,8 +96,14 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path!, Arguments = arguments, WorkingDirectory = workingDirectory ?? Platform.Paths.DataRoot.EnsureDirectory(),
-            Timeout = TimeSpan.FromSeconds(seconds), Label = $"{Name} {label}", Environment = Platform.ChildEnvironment(),
+            Timeout = TimeSpan.FromSeconds(seconds), Label = $"{Name} {label}", Environment = AgentEnvironment(),
         }, cancellationToken);
+
+    /// <summary>
+    /// The one environment this agent's sign-in, sign-in check and runs share, so a sign-in is written where the check and the run read it
+    /// (config folder variables, managed PATH, proxy settings).
+    /// </summary>
+    public virtual IDictionary<string, string?> AgentEnvironment() => Platform.ChildEnvironment();
 
     /// <summary>Folders holding the user's attachments, to be made readable for the agent.</summary>
     protected static IEnumerable<string> AttachmentFolders(AgentInvocation invocation) =>

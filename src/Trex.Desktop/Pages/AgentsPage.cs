@@ -205,6 +205,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Add(Kit.Button("Sign in", () => _ = SignInAsync(adapter), readiness == AgentReadiness.InstalledAuthRequired ? "primary" : "", Icons.Shield));
         if (installed && !adapter.PassiveAuthCheck && auth?.State != AuthState.SignedIn)
             Add(Kit.Button("Check sign-in", () => _ = TestAsync(adapter), "subtle", Icons.Refresh));
+        if (installed && adapter is ClaudeCodeAdapter claude)
+            Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Optional: sign in once with 'claude setup-token' and keep the token in T-Rex's secure store."));
         if (installed) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
@@ -556,6 +558,38 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         await Window.Dialogs.MessageAsync($"{result.Models.Count} models from {provider.Name}", string.Join("\n", lines));
     }
 
+    /// <summary>
+    /// Optional long-lived sign-in for Claude Code: 'claude setup-token' runs in a visible terminal and prints a token without saving it.
+    /// The user pastes it here; T-Rex keeps it only in the secure store and passes it to Claude Code as CLAUDE_CODE_OAUTH_TOKEN.
+    /// </summary>
+    private async Task ClaudeTokenAsync(ClaudeCodeAdapter adapter)
+    {
+        var detection = Workspace.Core.Registry.DetectionForRun(adapter.Id);
+        var saved = Workspace.Core.Platform.SecureStore.Get(ClaudeCodeAdapter.OAuthTokenKey) is { Length: > 0 };
+        var box = new TextBox { PasswordChar = '•', PlaceholderText = "Token from claude setup-token", MinWidth = 320 };
+        AutomationProperties.SetName(box, "Claude Code long-lived token");
+        var intro = Kit.Text($"Open the terminal, run 'claude setup-token' and finish the sign-in in your browser. It prints a token and does not save it anywhere. Paste the token here: T-Rex stores it in {Workspace.Core.Platform.SecureStore.Mechanism}, passes it only to Claude Code while it runs, and never shows or logs it."
+            + (saved ? " A token is already saved; saving an empty field removes it." : ""), "body");
+        intro.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var warning = ClaudeCodeAdapter.ApiKeyWarning(adapter.AgentEnvironment());
+        var note = Kit.Text(warning, "caption");
+        note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        note.IsVisible = warning.Length > 0;
+        var choice = await Window.Dialogs.ShowAsync("Claude Code long-lived token", Kit.Column(8, intro, note, box), ["Open terminal", "Save", "Cancel"]);
+        if (choice == 0)
+        {
+            if (detection.Path is null || !Workspace.Core.Platform.RunInTerminal(detection.Path, ["setup-token"], Workspace.Project?.Path ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+                Window.Toast("Could not open a terminal", "Open a terminal yourself and run: claude setup-token", ToastKind.Error);
+            return;
+        }
+        if (choice != 1) return;
+        if (string.IsNullOrWhiteSpace(box.Text) && !saved) return;
+        adapter.SaveOAuthToken(box.Text);
+        Workspace.Core.Registry.ResetHealth(adapter.Id);
+        Window.Toast(string.IsNullOrWhiteSpace(box.Text) ? "Token removed" : "Token saved", "Claude Code uses it from its next run.", ToastKind.Success);
+        Refresh();
+    }
+
     private async Task SetProviderKeyAsync(ProviderProfile provider)
     {
         var box = new TextBox { PasswordChar = '•', PlaceholderText = "API key", MinWidth = 320 };
@@ -650,7 +684,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             {
                 var learnMore = NotYetIntegrated[item.Id].LearnMore;
                 actions.Children.Add(Kit.Button("Learn more", () => OpenHttps(learnMore), "subtle", Icons.External));
-                actions.Children.Add(Kit.Button("Request integration", () => OpenHttps("https://github.com/Abdullah-Dawoud/Agex/issues/new?title=" + Uri.EscapeDataString($"Integration request: {captured.Name}")), "subtle", Icons.External, "Opens a new GitHub issue in your browser; nothing is sent until you submit it there"));
+                actions.Children.Add(Kit.Button("Request integration", () => OpenHttps($"https://github.com/{Trex.Core.TrexInfo.Repository}/issues/new?title=" + Uri.EscapeDataString($"Integration request: {captured.Name}")), "subtle", Icons.External, "Opens a new GitHub issue in your browser; nothing is sent until you submit it there"));
             }
             var detailText = Kit.Text(detail, "caption");
             detailText.TextWrapping = Avalonia.Media.TextWrapping.Wrap;

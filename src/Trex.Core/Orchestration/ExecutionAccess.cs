@@ -4,7 +4,8 @@ namespace Trex.Core.Orchestration;
 /// <param name="Writes">The provider may create and change project files.</param>
 /// <param name="Commands">The provider may run shell commands (scripts, installed programs).</param>
 /// <param name="NativeAutonomy">The user's Full Access grant is passed on to Antigravity as its sandboxed workspace mode and session allow rules.</param>
-public readonly record struct ExecutionAccess(bool Writes, bool Commands, bool NativeAutonomy)
+/// <param name="AnyCommand">Any shell command, not only <see cref="CommandPolicy"/>'s list. Only Full Access grants it.</param>
+public readonly record struct ExecutionAccess(bool Writes, bool Commands, bool NativeAutonomy, bool AnyCommand = false)
 {
     /// <summary>
     /// The one place that turns a request's permissions into the access of a single invocation, for every provider.
@@ -28,6 +29,9 @@ public readonly record struct ExecutionAccess(bool Writes, bool Commands, bool N
         var granted = (access.Allows(AccessEffect.NativeWorkspaceMode) || buildRunsCommands) && !direct;
         var commands = commandsAllowed && !direct;
         var autonomy = granted && nativeWorkspaceMode;
-        return new(writes, commands, autonomy);
+        // A build that runs commands, a task that declares commands or the Run commands setting only lets the agent use the shared allowlist.
+        // Full Access is the only way to widen it to any command.
+        var anyCommand = commands && access.Allows(AccessEffect.ShellCommands);
+        return new(writes, commands, autonomy, anyCommand);
     }
 }

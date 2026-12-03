@@ -151,7 +151,14 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 if (sensitive)
                 {
                     approval = McpCallPolicy.Request(selected.Spec, toolName, arguments);
-                    Audit("Connected tool approval requested: " + approval.ExactAction);
+                    if (!approval.Approvable)
+                    {
+                        // The dialog must show the whole call. A call too long to show in full is refused, never approved in part.
+                        Audit("Connected tool call refused: arguments too long to show in full: " + serverName + "/" + toolName);
+                        prompt.AppendLine().AppendLine($"T-Rex TOOL ERROR: The arguments are longer than {McpCallPolicy.MaxApprovalArgumentsLength} characters, too long to show the user in full, so the call was refused. Use a shorter call.");
+                        continue;
+                    }
+                    Audit("Connected tool approval requested: " + approval.AuditText);
                     var approved = invocation.ApproveSensitiveTool is not null
                         && await invocation.ApproveSensitiveTool(approval, cancellationToken).ConfigureAwait(false);
                     if (!approved)
@@ -249,7 +256,8 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
     {
         ToolTimeout = source.ToolTimeout,
         Prompt = prompt, WorkingDirectory = source.WorkingDirectory, AllowWrites = source.AllowWrites, AdapterRunLimit = source.AdapterRunLimit,
-        AllowCommands = source.AllowCommands, AllowNetwork = source.AllowNetwork, Model = source.Model,
+        AllowCommands = source.AllowCommands, AllowAnyCommand = source.AllowAnyCommand, ApprovedCommands = source.ApprovedCommands,
+        AllowNetwork = source.AllowNetwork, Model = source.Model,
         AllowNativeWorkspaceAutonomy = source.AllowNativeWorkspaceAutonomy, ControlBridgeAvailable = source.ControlBridgeAvailable,
         NativeConversationId = source.NativeConversationId,
         Effort = source.Effort, Temperature = source.Temperature, ContextWindow = source.ContextWindow,

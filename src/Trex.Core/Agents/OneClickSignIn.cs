@@ -73,7 +73,8 @@ public static partial class OneClickSignIn
     /// <param name="openPage">Opens a sign-in page in the user's browser.</param>
     /// <param name="signedIn">Asks the agent whether its account is ready (its own status check).</param>
     public static async Task<SignInResult> RunAsync(ProcessRunner runner, string executable, IReadOnlyList<string> arguments, string workingDirectory,
-        Action<Uri> openPage, Func<CancellationToken, Task<bool>> signedIn, TimeSpan timeout, CancellationToken cancellationToken)
+        Action<Uri> openPage, Func<CancellationToken, Task<bool>> signedIn, TimeSpan timeout, CancellationToken cancellationToken,
+        IDictionary<string, string?>? environment = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var gate = new object();
@@ -106,6 +107,9 @@ public static partial class OneClickSignIn
         {
             FileName = executable, Arguments = arguments, WorkingDirectory = workingDirectory,
             Timeout = timeout, Label = "One-click sign-in", OnStdoutLine = Read, OnStderrLine = Read,
+            // The agent's own environment (CliAgentAdapter.AgentEnvironment), the same one its sign-in check and runs use, so the sign-in
+            // is saved where they read it. Without one, the allowlist drops CLAUDE_CONFIG_DIR, XDG_*, proxy settings and the managed PATH.
+            Environment = environment,
         }, stop.Token);
         // Some sign-in commands keep running after the account is ready; the agent's own status check ends the wait early.
         while (!process.IsCompleted && !stop.IsCancellationRequested)

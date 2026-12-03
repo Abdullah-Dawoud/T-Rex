@@ -14,6 +14,22 @@ Console.OutputEncoding = utf8;
 var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true };
 var argsList = args.ToList();
 
+// FAKE_ENV_LOG: one line per start with the config-location variables a sign-in, a sign-in check and a run must agree on.
+// The token itself is never written, only whether one was passed.
+if (Environment.GetEnvironmentVariable("FAKE_ENV_LOG") is { Length: > 0 } envLog)
+{
+    static string Env(string name) => Environment.GetEnvironmentVariable(name) ?? "";
+    var kind = argsList.Count >= 2 && argsList[0] == "auth" ? "auth " + argsList[1] : argsList.Count >= 1 && argsList[0] == "login" ? string.Join(' ', argsList.Take(2))
+        : argsList.Contains("-p") || argsList.Contains("exec") ? "run" : "other";
+    File.AppendAllText(envLog, $"{kind}|{Env("CLAUDE_CONFIG_DIR")}|{Env("XDG_CONFIG_HOME")}|{Env("HTTPS_PROXY")}|{(Env("CLAUDE_CODE_OAUTH_TOKEN").Length > 0 ? "token" : "")}|{Env("CODEX_HOME")}|{Env("FAKE_ENV_MARK")}\n");
+}
+if (Environment.GetEnvironmentVariable("FAKE_ENV_LOG") is { Length: > 0 } && argsList.Count >= 1 && argsList[0] is "auth" or "login")
+{
+    if (argsList is ["auth", "status", ..]) stdout.WriteLine("""{"loggedIn":true}""");
+    if (argsList is ["login", "status", ..]) stdout.WriteLine("Logged in using ChatGPT");
+    return 0;
+}
+
 // "mcp-server": a small MCP server over stdio (FAKE_MCP_MODE ok | crash | no-tools).
 if (argsList.FirstOrDefault() == "mcp-server")
 {
@@ -373,6 +389,13 @@ switch (agent)
         return 0;
     }
     case "claude":
+        // deny-command: print mode denies a Bash command that has no allow rule and reports it in permission_denials (Claude Code's result event).
+        if (mode == "deny-command" && role == "executor" && !argsList.Contains("Bash(npm test)"))
+        {
+            stdout.WriteLine("""{"type":"system","subtype":"init"}""");
+            stdout.WriteLine("""{"type":"result","subtype":"success","is_error":false,"result":"I could not run npm test: permission was denied.","permission_denials":[{"tool_name":"Bash","tool_use_id":"t1","tool_input":{"command":"npm test"}}],"usage":{"input_tokens":5,"output_tokens":5}}""");
+            return 0;
+        }
         stdout.WriteLine("""{"type":"system","subtype":"init"}""");
         stdout.WriteLine("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}""");
         stdout.WriteLine("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":" + JsonSerializer.Serialize(reply) + ",\"total_cost_usd\":0.0123,\"usage\":{\"input_tokens\":40,\"output_tokens\":12}}");

@@ -51,7 +51,7 @@ public sealed class FullAccessAndAutoTests
     public void Every_provider_turns_an_executor_grant_into_file_write_and_shell_rights()
     {
         var access = ExecutionAccess.For(direct: false, executorTask: true, planWritesFiles: true, commandsAllowed: true, access: FullAccessPolicy.On, buildRunsCommands: false, nativeWorkspaceMode: false);
-        var invocation = new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = access.Writes, AllowCommands = access.Commands, AllowNetwork = true };
+        var invocation = new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = access.Writes, AllowCommands = access.Commands, AllowAnyCommand = access.AnyCommand, AllowNetwork = true };
 
         var claude = ClaudeCodeAdapter.BuildArguments(invocation);
         Assert.Equal("acceptEdits", claude[claude.IndexOf("--permission-mode") + 1]);

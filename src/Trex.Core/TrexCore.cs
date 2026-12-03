@@ -516,6 +516,8 @@ public sealed class TrexCore : IAgentStatistics
             effectivePermissions = new PermissionSettings
             {
                 ReadFiles = Settings.Permissions.ReadFiles, WriteProject = Settings.Permissions.WriteProject,
+                ReadOutsideProject = Settings.Permissions.ReadOutsideProject, OutsideFolders = [.. Settings.Permissions.OutsideFolders],
+                ReadWholeComputer = Settings.Permissions.ReadWholeComputer,
                 RunCommands = Settings.Permissions.RunCommands, McpTools = Settings.Permissions.McpTools,
                 Network = false, Browser = false, ComputerControl = false, ExternalCommunication = false,
                 DestructiveActions = Settings.Permissions.DestructiveActions,
@@ -604,7 +606,7 @@ public sealed class TrexCore : IAgentStatistics
             ProductionSafeMode = SafeMode,
             SavedBlenderScriptHash = savedBlenderScriptHash,
             ProductionRunner = productionAccess ? Runner : null,
-            Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, Capabilities = capabilities,
+            Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, Capabilities = capabilities, DataRoot = Platform.Paths.DataRoot,
             // Full Access belongs to the chat, with or without a project. A projectless chat runs in its own T-Rex workspace folder,
             // so it must reach the provider too (live: Antigravity denied `dir` there because the grant was dropped here).
             NativeWorkspaceAutonomy = SafeMode ? null : nativeWorkspaceAutonomy,

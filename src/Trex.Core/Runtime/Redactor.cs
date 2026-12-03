@@ -8,24 +8,80 @@ namespace Trex.Core.Runtime;
 /// </summary>
 public static partial class Redactor
 {
+    /// <summary>Secrets recognised by their own shape. Matching stays inside the token's characters, so it never swallows shell syntax.</summary>
     [GeneratedRegex(@"(?ix)
-        (sk-(?:proj-|ant-)?[A-Za-z0-9_\-]{16,})            # OpenAI / Anthropic keys
+        (sk-(?:proj-|ant-|or-)?[A-Za-z0-9_\-]{16,})         # OpenAI / Anthropic / OpenRouter keys
+      | (\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,})            # Stripe secret and restricted keys
       | (gh[pousr]_[A-Za-z0-9]{20,})                        # GitHub tokens
       | (github_pat_[A-Za-z0-9_]{20,})
+      | (glpat-[A-Za-z0-9_\-]{20,})                         # GitLab personal access tokens
       | (AIza[0-9A-Za-z_\-]{30,})                           # Google API keys
+      | (ya29\.[0-9A-Za-z_\-]{20,})                         # Google OAuth access tokens
       | (xox[baprs]-[A-Za-z0-9\-]{10,})                      # Slack tokens
-      | (AKIA[0-9A-Z]{16})                                   # AWS access key id
+      | (xapp-[0-9]-[A-Za-z0-9\-]{10,})                     # Slack app tokens
+      | ((?:AKIA|ASIA)[0-9A-Z]{16})                          # AWS access key ids (long-term and temporary)
+      | (\bhf_[A-Za-z0-9]{30,})                             # Hugging Face tokens
+      | (\bnpm_[A-Za-z0-9]{36})                             # npm tokens
+      | (\bpypi-[A-Za-z0-9_\-]{50,})                        # PyPI tokens
+      | (\bgsk_[A-Za-z0-9]{40,})                            # Groq keys
+      | (\bxai-[A-Za-z0-9]{40,})                            # xAI keys
+      | (\bpplx-[A-Za-z0-9]{40,})                           # Perplexity keys
+      | (\br8_[A-Za-z0-9]{30,})                             # Replicate tokens
+      | (\bdop_v1_[a-f0-9]{64})                             # DigitalOcean tokens
+      | (\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,})    # SendGrid keys
+      | (\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})   # JSON Web Tokens
       | (-----BEGIN[ A-Z]*PRIVATE\ KEY-----[\s\S]*?-----END[ A-Z]*PRIVATE\ KEY-----)
       | ((?<=\bBearer\s)[A-Za-z0-9._~+/=\-]{12,})
-      | ((?<=(?:api[_-]?key|token|secret|password|passwd|authorization)[""']?\s*[:=]\s*[""']?)[^\s""',;]{6,})
     ")]
-    private static partial Regex SecretPattern();
+    private static partial Regex TokenPattern();
+
+    /// <summary>A value after a word such as "password=" or "token:". Used for logs only, never for text the user is approving.</summary>
+    [GeneratedRegex(@"(?ix)
+        ((?<=(?:api[_-]?key|token|secret|password|passwd|authorization)[""']?\s*[:=]\s*[""']?)[^\s""',;]{6,})
+    ")]
+    private static partial Regex AssignmentPattern();
 
     public static string Redact(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
-        return SecretPattern().Replace(text, "[REDACTED]");
+        return AssignmentPattern().Replace(TokenPattern().Replace(text, "[REDACTED]"), "[REDACTED]");
     }
+
+    /// <summary>
+    /// Text the user is asked to approve (a command, a tool call's arguments). Nothing is removed and nothing is cut: every character
+    /// stays visible except a recognised secret token, which is replaced by a marker that shows its first characters and its length,
+    /// so the user sees that something is there and how long it is. The "key=value" rule is not applied, because it can hide shell
+    /// syntax that follows a word like "token=".
+    /// </summary>
+    public static string MaskForApproval(string? text, out int masked)
+    {
+        var count = 0;
+        var result = string.IsNullOrEmpty(text) ? text ?? string.Empty : TokenPattern().Replace(text, match =>
+        {
+            count++;
+            var start = match.Value.StartsWith("-----BEGIN", StringComparison.Ordinal) ? "-----BEGIN" : match.Value[..Math.Min(4, match.Value.Length)];
+            return $"[secret {start}…, {match.Value.Length} characters]";
+        });
+        masked = count;
+        return ShowInvisible(result);
+    }
+
+    /// <summary>
+    /// Makes characters that change how text looks without being seen (bidirectional overrides, zero-width and other format or control
+    /// characters) visible as \u{XXXX}, so approved text reads exactly as it runs. Line breaks and tabs stay.
+    /// </summary>
+    public static string ShowInvisible(string text)
+    {
+        if (!text.Any(IsInvisible)) return text;
+        var builder = new System.Text.StringBuilder(text.Length + 16);
+        foreach (var character in text)
+            if (IsInvisible(character)) builder.Append("\\u{").Append(((int)character).ToString("X4")).Append('}');
+            else builder.Append(character);
+        return builder.ToString();
+    }
+
+    private static bool IsInvisible(char character) => character is not ('\n' or '\t' or '\r')
+        && char.GetUnicodeCategory(character) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Control;
 
     /// <summary>Replaces the user's home folder with "~" so shared diagnostics do not reveal the account name.</summary>
     public static string RedactPaths(string text)

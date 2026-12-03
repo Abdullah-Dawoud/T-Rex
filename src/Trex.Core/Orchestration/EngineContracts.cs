@@ -195,6 +195,8 @@ public sealed class RequestOptions
     public ChatMode ChosenMode { get; init; } = ChatMode.Build;
     public ApprovalMode ApprovalMode { get; init; } = ApprovalMode.Smart;
     public PermissionSettings Permissions { get; init; } = new();
+    /// <summary>T-Rex's data folder. Its secret store is never readable by agents; copies of files outside the project are staged under it.</summary>
+    public string DataRoot { get; init; } = "";
     /// <summary>Which agents and tools can do what the request needs.</summary>
     public CapabilityPlan Capabilities { get; init; } = new();
     /// <summary>True when the user chose the skills for this request. <see cref="Skills"/> then holds exactly the user's choice.</summary>

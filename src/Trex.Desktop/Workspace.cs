@@ -923,7 +923,7 @@ public sealed partial class Workspace : IEngineHost
             var outcome = await Trex.Core.Agents.OneClickSignIn.RunAsync(Core.Runner, detection.Path, background, Core.Platform.Paths.DataRoot,
                 page => Avalonia.Threading.Dispatcher.UIThread.Post(() => Core.Platform.OpenUrl(page)),
                 async token => (await adapter.CheckAuthAsync(detection, token)).State == AuthState.SignedIn,
-                TimeSpan.FromMinutes(5), CancellationToken.None);
+                TimeSpan.FromMinutes(5), CancellationToken.None, (adapter as Trex.Core.Agents.CliAgentAdapter)?.AgentEnvironment());
             Core.Log.Write("agent_sign_in_finished", new { agent = adapter.Id, outcome = outcome.Outcome.ToString() });
             if (outcome.Outcome == Trex.Core.Agents.SignInOutcome.SignedIn)
             {

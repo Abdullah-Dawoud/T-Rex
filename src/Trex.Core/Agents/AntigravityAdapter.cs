@@ -176,16 +176,15 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// <summary>Session-only agy settings: allow shell commands. Used only under the user's Full Access.</summary>
     internal const string FullAccessSettings = "{\"permissions\":{\"allow\":[\"command(*)\"]}}";
 
+    /// <summary>The command rules of a run without Full Access, from the shared <see cref="Orchestration.CommandPolicy"/>.</summary>
+    internal static IReadOnlyList<string> ReadOnlyRules => Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(false, []));
+
     /// <summary>
     /// Verified live (agy 1.5.16): headless agy auto-denies every command that has no allow rule and then ends the turn with no answer.
     /// Allow rules match the whole command line exactly (only a lone "*" is a wildcard; "ffmpeg*" matches nothing). A run that may not change
     /// anything therefore gets the exact read-only probes agents use most, so a harmless check does not end the turn.
     /// </summary>
-    internal static readonly string[] ReadOnlyCommands =
-    [
-        "dir", "ls", "git status", "ffmpeg -version", "ffmpeg -hide_banner -version", "ffprobe -version", "python --version", "python -V", "python3 --version",
-        "node --version", "blender --version", "where ffmpeg", "where ffprobe", "where python", "where blender", "where piper", "where node",
-    ];
+    internal static readonly string[] ReadOnlyCommands = [.. Orchestration.CommandPolicy.ReadOnly.Select(rule => rule.Command)];
 
     internal static readonly string[] FileToolRules =
     [
@@ -201,8 +200,9 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     internal static string SettingsFor(AgentInvocation invocation)
     {
         var allow = new List<string>();
-        if (invocation.AllowCommands && invocation.AllowNativeWorkspaceAutonomy) allow.Add("command(*)");
-        else allow.AddRange(ReadOnlyCommands.Select(command => $"command({command})"));
+        // One shared policy (CommandPolicy). Any command only under Full Access; otherwise read-only commands plus what the user approved.
+        allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
+            invocation.AllowCommands && invocation.AllowNativeWorkspaceAutonomy && invocation.AllowAnyCommand, invocation.AllowCommands ? invocation.ApprovedCommands : [])));
         // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. Without this rule a new file is denied and the turn ends empty.
         // Full Access is per request, never per role (see ExecutionAccess): a planner or reviewer that writes a note must not end the turn
         // and block every later step, so the grant covers the file tools whether or not this role was planned to write.
@@ -288,6 +288,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         var toolMayHaveChangedState = false;
         var pendingCommands = new HashSet<long>();
         var permissionDenied = false;
+        var deniedCommands = new List<string>();
         var fileDenied = false;
         var resultSucceeded = false;
         var failureStage = "Process launch";
@@ -350,6 +351,8 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
                                     if (CommandPermissionDenied(step))
                                     {
                                         permissionDenied = true;
+                                        if (invocation.AllowCommands && Obj(step, "tool_info") is { } deniedInfo && Obj(deniedInfo, "parameters") is { } deniedParameters
+                                            && Str(deniedParameters, "CommandLine") is { Length: > 0 } deniedLine) deniedCommands.Add(deniedLine);
                                         pendingCommands.Remove(index);
                                     }
                                     else if (Str(step, "state") is "DONE" or "FAILED" or "ERROR")
@@ -445,6 +448,8 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
                 };
             // User input and text generation are safe to repeat. A tool may have changed files.
             return failure with { Usage = usage, ReportedModel = reportedModel, FailureStage = failureStage, Diagnostics = diagnostics, SideEffectsPossible = toolMayHaveChangedState,
+                // Only a run that may use commands can be given an approved one, so only then is a denial worth a question.
+                DeniedCommands = invocation.AllowCommands ? deniedCommands : [],
                 FallbackEligible = failure.FallbackEligible && !toolMayHaveChangedState };
         }
         finally

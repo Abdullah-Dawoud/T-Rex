@@ -37,6 +37,8 @@ public sealed class TrexControlBridgeTests
         await client.ConnectAsync(5000);
         using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
         using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
+        // The relay's first line: the bridge's per-session token.
+        await writer.WriteLineAsync(bridge.Spec.SecretEnvironment["TREX_CONTROL_TOKEN"]); await writer.FlushAsync();
 
         var init = await Ask(reader, writer, new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-03-26", clientInfo = new { name = "test", version = "1" } } });
         Assert.Equal("trex_control", init.GetProperty("result").GetProperty("serverInfo").GetProperty("name").GetString());
@@ -136,6 +138,49 @@ public sealed class TrexControlBridgeTests
         Assert.DoesNotContain("browser_open", TrexControlBridge.ReadOnlyTools);
         Assert.DoesNotContain("browser_search", TrexControlBridge.ReadOnlyTools);
         Assert.DoesNotContain("terminal_run", TrexControlBridge.ReadOnlyTools);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
+    public async Task A_process_without_the_session_token_is_disconnected_before_any_tool_is_listed(string? token)
+    {
+        var ran = new List<string>();
+        var audit = new List<string>();
+        await using var bridge = new TrexControlBridge([new ControlTool("panel_open", "Open.", new { }, [], (_, _) => { ran.Add("panel_open"); return Task.FromResult<object?>(new { ok = true }); })]);
+        bridge.Audited += (name, summary, ok) => audit.Add($"{name}|{summary}|{ok}");
+        Assert.Equal(64, bridge.Spec.SecretEnvironment["TREX_CONTROL_TOKEN"].Length);
+        Assert.DoesNotContain(bridge.Spec.SecretEnvironment["TREX_CONTROL_TOKEN"], string.Join(" ", bridge.Spec.Arguments));
+
+        using var client = new NamedPipeClientStream(".", bridge.Spec.SecretEnvironment["TREX_CONTROL_PIPE"], PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(5000);
+        using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
+        using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
+        // No token line: the first JSON-RPC request is read as the token and refused. Otherwise a wrong token comes first.
+        if (token is not null) await writer.WriteLineAsync(token);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/list" }));
+        await writer.FlushAsync();
+        Assert.Null(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(ran);
+        Assert.Contains(audit, entry => entry.StartsWith("connection|refused", StringComparison.Ordinal) && entry.EndsWith("|False", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_relay_refuses_to_start_without_the_session_token()
+    {
+        var saved = (Environment.GetEnvironmentVariable("TREX_CONTROL_PIPE"), Environment.GetEnvironmentVariable("TREX_CONTROL_TOKEN"));
+        try
+        {
+            Environment.SetEnvironmentVariable("TREX_CONTROL_PIPE", "tc-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("TREX_CONTROL_TOKEN", null);
+            Assert.Equal(2, TrexControlBridge.RelayAsync([TrexControlBridge.RelayFlag]).GetAwaiter().GetResult());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TREX_CONTROL_PIPE", saved.Item1);
+            Environment.SetEnvironmentVariable("TREX_CONTROL_TOKEN", saved.Item2);
+        }
     }
 
     [Fact]
