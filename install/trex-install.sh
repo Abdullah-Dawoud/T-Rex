@@ -2,7 +2,7 @@
 # T-Rex installer for macOS and Linux (per user, no sudo).
 #
 # One-command install:
-#   curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/Agex/main/install/trex-install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
 #
 # What it does:
 #   1. Detects macOS or Linux and the processor (Apple Silicon/arm64 or x64).
@@ -17,7 +17,7 @@
 # --install-dir <absolute path> uses a custom app location without shell/menu integration.
 set -eu
 
-REPO="${AGEX_REPOSITORY:-Abdullah-Dawoud/Agex}"
+REPO="${AGEX_REPOSITORY:-Abdullah-Dawoud/T-rex}"
 VERSION="latest"
 PACKAGE=""
 EXPECTED=""

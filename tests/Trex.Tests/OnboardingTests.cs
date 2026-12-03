@@ -226,9 +226,10 @@ public class OnboardingTests
     [Fact]
     public void Product_uses_the_canonical_repository_and_no_old_name()
     {
-        Assert.Equal("Abdullah-Dawoud/Agex", TrexInfo.Repository);
+        Assert.Equal("Abdullah-Dawoud/T-rex", TrexInfo.Repository);
         var root = RepositoryRoot();
-        var oldName = "Ai-" + "COGY";
+        foreach (var oldName in new[] { "Ai-" + "COGY", "Abdullah-Dawoud/" + "Agex" })
+        {
         var active = new[] { "src", "install", "tools", ".github", "docs" }.Select(dir => Path.Combine(root, dir))
             .SelectMany(dir => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             .Append(Path.Combine(root, "README.md"))
@@ -237,10 +238,12 @@ public class OnboardingTests
             .Where(file => File.ReadAllText(file).Contains(oldName, StringComparison.OrdinalIgnoreCase))
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
             .ToList();
-        // The only allowed mention is the migration list itself.
+        // The only allowed mention is the migration list itself (TrexInfo.LegacyNames).
         Assert.Equal(["src/Trex.Core/TrexInfo.cs"], active);
-        Assert.Contains("Abdullah-Dawoud/Agex", File.ReadAllText(Path.Combine(root, "install", "trex-install.ps1")));
-        Assert.Contains("Abdullah-Dawoud/Agex", File.ReadAllText(Path.Combine(root, "install", "trex-install.sh")));
+        }
+        Assert.Contains("Abdullah-Dawoud/T-rex", File.ReadAllText(Path.Combine(root, "install", "trex-install.ps1")));
+        Assert.Contains("Abdullah-Dawoud/T-rex", File.ReadAllText(Path.Combine(root, "install", "trex-install.sh")));
+        Assert.Contains("Abdullah-Dawoud/Agex", TrexInfo.LegacyNames.Repositories);
     }
 
     private static string RepositoryRoot()

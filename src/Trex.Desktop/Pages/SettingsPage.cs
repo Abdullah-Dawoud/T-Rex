@@ -279,15 +279,24 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             finally { progress.IsVisible = false; }
         }, "primary", Icons.Download);
         install.IsVisible = _update?.Available == true;
+        // When this computer cannot take the new version through the updater, offer the release page and no install button.
+        var manual = Kit.Button("Open download page", () =>
+        {
+            if (Uri.TryCreate(_update?.ManualDownloadUrl, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps) Workspace.Core.Platform.OpenUrl(page);
+        }, "", Icons.Download);
+        manual.IsVisible = UpdateOffersManualDownload(_update);
         return Kit.Column(10,
             Kit.SectionHeader("Updates", "Updates come from T-Rex's GitHub releases and are checked before anything runs."),
             status,
             _update?.Available == true && _update.Notes.Length > 0 ? new Expander { Header = "What's new", Content = Kit.Selectable(_update.Notes, "small"), HorizontalAlignment = HorizontalAlignment.Stretch } : null,
             progress,
-            Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install),
+            Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install, manual),
             Kit.SettingRow("Check for updates automatically", "Once a day, when T-Rex starts.", Toggle(S.CheckForUpdates, value => { S.CheckForUpdates = value; Save(); })),
             Kit.Text("Releases must carry a valid signature from the T-Rex release key. Unsigned releases are not installed.", "caption"));
     }
+
+    /// <summary>A newer version exists but this computer cannot install it through the updater: show the release page instead.</summary>
+    public static bool UpdateOffersManualDownload(UpdateInfo? update) => update is { Available: false, ManualDownloadUrl.Length: > 0 };
 
     private Control Backup()
     {

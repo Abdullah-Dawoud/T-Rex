@@ -17,6 +17,7 @@
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/blender-four-colored-boxes.glb" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/release-v2.6.10.json;Fixtures/release-v2.6.10-SHA256SUMS.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -225,6 +225,14 @@ jobs:
             rm -rf "$work"
           done
           ls -l dist/T-Rex-*
+      # Installs of the earlier product (AGEX) look only for agex-<version>-<rid>; publish the same bytes under that name too.
+      - name: Legacy asset names
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < VERSION)
+          sh tools/release-names.sh bridge "$version" dist
+          sh tools/release-names.sh check "$version" dist
       - name: Checksums and signature
         env:
           AGEX_RELEASE_SIGNING_KEY: ${{ secrets.AGEX_RELEASE_SIGNING_KEY }}
@@ -241,6 +249,8 @@ jobs:
           cd dist
           sha256sum * | sort -k 2 > SHA256SUMS.txt
           cd ..
+          # Fails the release when any current or legacy archive name is missing or not covered by the checksums.
+          sh tools/release-names.sh check "$(tr -d '[:space:]' < VERSION)" dist
           dotnet run tools/sign-release.cs -- sign dist/SHA256SUMS.txt
       - name: Publish
         env:

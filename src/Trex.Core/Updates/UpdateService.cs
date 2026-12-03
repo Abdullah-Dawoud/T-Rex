@@ -10,7 +10,12 @@ namespace Trex.Core.Updates;
 
 public sealed record ReleaseAsset(string Name, Uri Url, long Size);
 
-public sealed record UpdateInfo(bool Available, string CurrentVersion, string LatestVersion, string Notes, ReleaseAsset? Package, ReleaseAsset? Checksums, ReleaseAsset? Signature, string Message);
+public sealed record UpdateInfo(bool Available, string CurrentVersion, string LatestVersion, string Notes, ReleaseAsset? Package, ReleaseAsset? Checksums, ReleaseAsset? Signature, string Message)
+{
+    /// <summary>The release page to download by hand, when a newer version exists.</summary>
+    public string ManualDownloadUrl { get; init; } = "";
+    public bool Prerelease { get; init; }
+}
 
 public sealed record DownloadedUpdate(string PackagePath, string Version, bool SignatureVerified)
 {
@@ -49,7 +54,7 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
 
     /// <summary>Release asset name for this platform, for example "trex-2.0.0-osx-arm64.zip".</summary>
     public static string PackageName(string version, string runtimeId) =>
-        $"trex-{version}-{runtimeId}.{(runtimeId.StartsWith("linux", StringComparison.Ordinal) ? "tar.gz" : "zip")}";
+        $"trex-{version}-{runtimeId}.{ReleaseRuntimes.Extension(runtimeId)}";
 
     public async Task<UpdateInfo> CheckAsync(CancellationToken cancellationToken)
     {
@@ -76,23 +81,48 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
             if (release.RootElement.ValueKind != JsonValueKind.Array) return new UpdateInfo(false, current, current, "", null, null, null, "The update server sent an unexpected answer. Try again later.");
             var published = release.RootElement.EnumerateArray().Where(item => !(item.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True)).ToList();
             if (published.Count == 0) return new UpdateInfo(false, current, current, "", null, null, null, "No T-Rex release has been published yet.");
-            var root = published[0];
-            var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-            var latest = tag.TrimStart('v', 'V');
-            var notes = root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
-            var assets = root.TryGetProperty("assets", out var a) ? a.EnumerateArray().Select(asset => new ReleaseAsset(
-                asset.GetProperty("name").GetString() ?? "", new Uri(asset.GetProperty("browser_download_url").GetString() ?? "https://invalid/"), asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0)).ToList() : [];
-            var package = assets.FirstOrDefault(asset => asset.Name == PackageName(latest, platform.RuntimeId));
-            var sums = assets.FirstOrDefault(asset => asset.Name == "SHA256SUMS.txt");
-            var signature = assets.FirstOrDefault(asset => asset.Name == "SHA256SUMS.txt.sig");
-            var newer = latest.Length > 0 && TrexInfo.CompareVersions(latest, current) > 0;
-            var message = !newer ? $"T-Rex {current} is up to date."
-                : package is null ? $"T-Rex {latest} is available, but not for {platform.RuntimeId} yet."
-                : sums is null ? $"T-Rex {latest} is available, but it has no checksum file, so T-Rex will not install it."
-                : signature is null ? $"T-Rex {latest} is available, but it is not signed, so T-Rex will not install it."
-                : $"T-Rex {latest} is available.";
-            return new UpdateInfo(newer && package is not null && sums is not null && signature is not null, current, latest.Length > 0 ? latest : current, notes, package, sums, signature, message);
+            var info = Evaluate(published[0], current, platform.RuntimeId);
+            // Runtime id and asset names go to the log only; the message stays plain.
+            if (info.LatestVersion != current && info.Package is null)
+                log?.Write("update_no_package", new { runtime = platform.RuntimeId, version = info.LatestVersion,
+                    looked_for = ReleaseRuntimes.CandidateNames(info.LatestVersion, platform.RuntimeId), assets = AssetNames(published[0]) });
+            return info;
         }
+    }
+
+    private static string[] AssetNames(JsonElement release) =>
+        release.TryGetProperty("assets", out var a) && a.ValueKind == JsonValueKind.Array
+            ? [.. a.EnumerateArray().Select(asset => asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "")] : [];
+
+    /// <summary>
+    /// What one published release means for this installation: whether there is a newer version, the package for this runtime
+    /// (chosen from <see cref="ReleaseRuntimes"/>), and a plain message. When something is missing the update is not offered and the
+    /// message gives the manual download page instead.
+    /// </summary>
+    public static UpdateInfo Evaluate(JsonElement release, string current, string runtimeId)
+    {
+        var tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+        var latest = tag.TrimStart('v', 'V');
+        var notes = release.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
+        var prerelease = release.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True;
+        var assets = release.TryGetProperty("assets", out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(asset => new ReleaseAsset(
+            asset.GetProperty("name").GetString() ?? "", new Uri(asset.GetProperty("browser_download_url").GetString() ?? "https://invalid/"), asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0)).ToList() : [];
+        var package = ReleaseRuntimes.Match(assets, latest, runtimeId);
+        var sums = assets.FirstOrDefault(asset => asset.Name == "SHA256SUMS.txt");
+        var signature = assets.FirstOrDefault(asset => asset.Name == "SHA256SUMS.txt.sig");
+        var newer = latest.Length > 0 && TrexInfo.CompareVersions(latest, current) > 0;
+        var link = ReleaseRuntimes.ManualDownloadPage(tag);
+        var label = prerelease ? $"T-Rex {latest} (pre-release)" : $"T-Rex {latest}";
+        var message = !newer ? $"T-Rex {current} is up to date."
+            : package is null ? $"The new version is not available yet for {ReleaseRuntimes.FriendlyName(runtimeId)}. You can download it manually: {link}"
+            : sums is null ? $"{label} is available, but it has no checksum file, so T-Rex will not install it. You can download it manually: {link}"
+            : signature is null ? $"{label} is available, but it is not signed, so T-Rex will not install it. You can download it manually: {link}"
+            : $"{label} is available.";
+        return new UpdateInfo(newer && package is not null && sums is not null && signature is not null, current, latest.Length > 0 ? latest : current, notes, package, sums, signature, message)
+        {
+            ManualDownloadUrl = newer ? link : "",
+            Prerelease = prerelease,
+        };
     }
 
     /// <summary>Downloads the package and verifies it. Throws when any check fails; the file is deleted in that case.</summary>

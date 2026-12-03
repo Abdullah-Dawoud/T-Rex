@@ -10,7 +10,7 @@ public sealed class TirexProductTests
     {
         Assert.Equal("Trex", TrexInfo.ProductName);
         Assert.Equal("T-Rex", TrexInfo.DisplayName);
-        Assert.Equal("Abdullah-Dawoud/Agex", TrexInfo.Repository);
+        Assert.Equal("Abdullah-Dawoud/T-rex", TrexInfo.Repository);
     }
 
     [Fact]

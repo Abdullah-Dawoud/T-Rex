@@ -7,13 +7,30 @@ public static class TrexInfo
     public const string ProductName = "Trex";
     public const string DisplayName = "T-Rex"; // shown in the UI; ProductName stays "Trex" because it names data folders
     /// <summary>GitHub repository that publishes T-Rex releases and the skill catalog.</summary>
-    public const string Repository = "Abdullah-Dawoud/Agex";
+    public const string Repository = "Abdullah-Dawoud/T-rex";
 
     /// <summary>
     /// Earlier names of the same repository (migration only: install markers
-    /// written by 2.0.0 installers are rewritten to <see cref="Repository"/>).
+    /// written by earlier installers are rewritten to <see cref="Repository"/>).
     /// </summary>
-    public static readonly IReadOnlyList<string> LegacyRepositories = ["Abdullah-Dawoud/Ai-COGY"];
+    public static IReadOnlyList<string> LegacyRepositories => LegacyNames.Repositories;
+
+    /// <summary>
+    /// Every earlier name of the product, kept only for migration and for installs that still use them. Nothing new is named with these.
+    /// </summary>
+    public static class LegacyNames
+    {
+        /// <summary>Earlier repository names. GitHub redirects them to <see cref="Repository"/>.</summary>
+        public static IReadOnlyList<string> Repositories { get; } = ["Abdullah-Dawoud/Agex", "Abdullah-Dawoud/Ai-COGY"];
+        /// <summary>Package name prefixes that installs of the earlier product look for ("agex-&lt;version&gt;-&lt;rid&gt;").</summary>
+        public static IReadOnlyList<string> AssetPrefixes { get; } = ["agex"];
+        /// <summary>Product names written in install markers and shortcuts by earlier installers.</summary>
+        public static IReadOnlyList<string> Products { get; } = ["AGEX", "Agex"];
+        /// <summary>macOS bundle id of the shipped app. Kept so existing installs, permissions and login items stay attached to it.</summary>
+        public const string MacBundleId = "com.agex.desktop";
+        /// <summary>Repository secret and variable names used by the release workflow. Renaming them needs the owner to recreate the secret.</summary>
+        public static IReadOnlyList<string> WorkflowSettings { get; } = ["AGEX_RELEASE_SIGNING_KEY", "AGEX_STABLE_RELEASE", "AGEX_REPOSITORY", "AGEX_HOME"];
+    }
 
     public static string Version { get; } = ReadVersion();
 
