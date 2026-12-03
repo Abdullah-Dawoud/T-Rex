@@ -14,6 +14,7 @@
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <EmbeddedResource Include="Skills\skills-catalog.json" LogicalName="Trex.Core.Skills.skills-catalog.json" />
+    <EmbeddedResource Include="Integrations\Pins\*" LogicalName="Trex.Core.Integrations.Pins.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Skills\Reviewed\caveman-hve\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.SKILL.md" />
     <EmbeddedResource Include="Skills\Reviewed\caveman-hve\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.LICENSE" />
     <EmbeddedResource Include="Skills\Reviewed\hermes\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.hermes.LICENSE" />

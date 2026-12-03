@@ -53,16 +53,29 @@ public sealed record IntegrationEntry
     public string Executable { get; init; } = "";
     /// <summary>Python module that proves a Python library is installed. T-Rex checks it with the python on this computer; nothing is assumed.</summary>
     public string PythonModule { get; init; } = "";
-    /// <summary>PyPI package T-Rex installs into its own Python environment (runtimes\python-venv).</summary>
+    /// <summary>PyPI package T-Rex installs into its own Python environment (runtimes\python-venv). Its name is used to remove it.</summary>
     public string PipPackage { get; init; } = "";
-    /// <summary>npm packages T-Rex installs into its own tools folder (runtimes\tools\npm).</summary>
+    /// <summary>The exact version of <see cref="PipPackage"/> that <see cref="PipRequirements"/> pins.</summary>
+    public string PipVersion { get; init; } = "";
+    /// <summary>
+    /// The requirements file pip installs with --require-hashes: the package and every dependency at an exact version, each with the SHA-256 of
+    /// every file pip may download. pip refuses any file whose hash is not listed.
+    /// </summary>
+    public string PipRequirements { get; init; } = "";
+    /// <summary>npm packages T-Rex installs into its own folder for this entry (runtimes\tools\npm\&lt;id&gt;). Shown to the user.</summary>
     public IReadOnlyList<string> NpmPackages { get; init; } = [];
+    /// <summary>The package.json T-Rex writes for <see cref="NpmPackages"/>: exact versions only.</summary>
+    public string NpmManifest { get; init; } = "";
+    /// <summary>The package-lock.json npm ci installs from. Every package carries its integrity hash; npm refuses a download that does not match.</summary>
+    public string NpmLock { get; init; } = "";
     /// <summary>Folders of this repository (each holds a SKILL.md) that T-Rex downloads and registers as skills.</summary>
     public IReadOnlyList<string> SkillFolders { get; init; } = [];
-    /// <summary>Git branch the skill folders are read from.</summary>
-    public string SkillRef { get; init; } = "main";
+    /// <summary>The full commit hash the skill folders are read from. A branch name is never accepted.</summary>
+    public string SkillRef { get; init; } = "";
     /// <summary>winget package id for a program T-Rex installs with the system package manager.</summary>
     public string WingetId { get; init; } = "";
+    /// <summary>The exact winget package version. winget checks the installer against the SHA-256 in that version's manifest.</summary>
+    public string WingetVersion { get; init; } = "";
     /// <summary>
     /// Words that identify this project as an MCP server in a configuration (name, command, arguments or address). A non-empty list makes the entry
     /// an MCP server: T-Rex links it into its own MCP list after installing, and counts it as present when T-Rex or any connected agent
@@ -80,10 +93,10 @@ public sealed record IntegrationEntry
     public bool CanUninstall => UninstallFile.Length > 0 || PipPackage.Length > 0 || NpmPackages.Count > 0 || SkillFolders.Count > 0;
     /// <summary>The install step as shown to the user.</summary>
     public string InstallCommandText =>
-        PipPackage.Length > 0 ? "pip install " + PipPackage + "  (into T-Rex's Python environment)"
-        : NpmPackages.Count > 0 ? "npm install " + string.Join(' ', NpmPackages) + "  (into T-Rex's tools folder)"
-        : WingetId.Length > 0 ? "winget install --id " + WingetId
-        : SkillFolders.Count > 0 ? "download " + SkillFolders.Count + " skill folder(s) from " + Repository + " and register them"
+        PipPackage.Length > 0 ? "pip install --require-hashes -r " + Id + ".requirements.txt  (" + PipPackage + (PipVersion.Length > 0 ? " " + PipVersion : "") + " and its pinned dependencies, into T-Rex's Python environment)"
+        : NpmPackages.Count > 0 ? "npm ci --ignore-scripts  (" + string.Join(", ", NpmPackages) + " from a pinned package-lock.json, into T-Rex's tools folder)"
+        : WingetId.Length > 0 ? "winget install --id " + WingetId + (WingetVersion.Length > 0 ? " --version " + WingetVersion : "") + " --exact"
+        : SkillFolders.Count > 0 ? "download " + SkillFolders.Count + " skill folder(s) from " + Repository + " at commit " + SkillRef + " and register them"
         : InstallFile + " " + string.Join(' ', InstallArguments);
     /// <summary>Teams (by id) this project genuinely helps, each with the reason shown to the user.</summary>
     public IReadOnlyDictionary<string, string> TeamReasons { get; init; } = new Dictionary<string, string>();
@@ -140,7 +153,9 @@ public static class IntegrationCatalog
             Requirements = "Some channels need your own browser cookies or accounts. After installing, run 'agent-reach install --env=auto' yourself to choose channels.",
             Interfaces = "CLI (agent-reach) and an agent skill",
             Concerns = "Cookie-based channels use your logged-in sessions. Use throwaway accounts where possible. Platform terms may restrict automated reading.",
-            Install = IntegrationInstall.Command, PipPackage = "agent-reach", Executable = "agent-reach",
+            // The PyPI package named "agent-reach" is a different project (jgalea/agent-reach); the upstream README warns not to install it from PyPI.
+            // So T-Rex never installs it by name and opens the upstream install guide instead.
+            Install = IntegrationInstall.Guided, Executable = "agent-reach",
             InstallUrl = "https://github.com/Panniantong/Agent-Reach#readme", Stars = "114k", LastPush = "2026-11-22",
             TeamReasons = Teams(("research-lab", "Lets research agents read social and video sources that plain web fetch cannot."),
                 ("marketing-growth", "Reads competitor posts and community threads for market research.")),
@@ -268,7 +283,7 @@ public static class IntegrationCatalog
             Description = "Python library for programmatic video editing: cuts, compositing, titles, audio and export through FFmpeg.",
             License = "MIT", Dependencies = ["Python 3.9+", "FFmpeg"], Requirements = "Pure Python on top of FFmpeg. No GPU or account needed.",
             Interfaces = "Python API", Concerns = "Runs Python code agents write; keep it inside the project folder.",
-            Install = IntegrationInstall.Command, PipPackage = "moviepy", PythonModule = "moviepy",
+            Install = IntegrationInstall.Command, PipPackage = "moviepy", PipVersion = "2.2.1", PipRequirements = IntegrationPins.Text("moviepy.requirements.txt"), PythonModule = "moviepy",
             Stars = "15.2k", LastPush = "2026-08-26",
             InstallUrl = "https://github.com/Zulko/moviepy#readme",
             TeamReasons = Teams(("video-cinematography", "Scriptable cuts, overlays and titles when an editing job needs code."), ("advertising-marketing", "Quick short-form variants from existing clips.")),
@@ -279,7 +294,7 @@ public static class IntegrationCatalog
             Description = "Declarative command-line video editing: describe clips, images, titles, transitions and audio in JSON and render.",
             License = "MIT", Dependencies = ["Node.js", "FFmpeg"], Requirements = "Needs Node.js and FFmpeg on PATH. Rendering uses OpenGL, so a headless session without a GPU context can fail.",
             Interfaces = "CLI (editly) and Node API", Concerns = "The last repository push was in May 2025; check that it still builds with your Node version.",
-            Install = IntegrationInstall.Command, NpmPackages = ["editly"], Executable = "editly",
+            Install = IntegrationInstall.Command, NpmPackages = ["editly"], NpmManifest = IntegrationPins.Text("editly.package.json"), NpmLock = IntegrationPins.Text("editly.package-lock.json"), Executable = "editly",
             Stars = "5.6k", LastPush = "2025-05-12",
             InstallUrl = "https://github.com/mifi/editly#readme",
             TeamReasons = Teams(("video-cinematography", "A plain JSON edit description an agent can write, review and re-render.")),
@@ -291,7 +306,7 @@ public static class IntegrationCatalog
             License = "Remotion License (source-available)", Dependencies = ["Node.js 18+", "FFmpeg is bundled", "Chromium downloaded on first render"],
             Requirements = "Create a project with npx create-video. A first render downloads a headless browser.",
             Interfaces = "CLI (npx remotion) and React API",
-            Install = IntegrationInstall.Command, NpmPackages = ["@remotion/cli", "remotion", "react", "react-dom"], Executable = "remotion",
+            Install = IntegrationInstall.Command, NpmPackages = ["@remotion/cli", "remotion", "react", "react-dom"], NpmManifest = IntegrationPins.Text("remotion.package.json"), NpmLock = IntegrationPins.Text("remotion.package-lock.json"), Executable = "remotion",
             Concerns = "Not an OSI open-source license: free for individuals and small teams, a company license is required for larger companies. Read the license before commercial use.",
             IdentityNote = "GitHub reports the license as NOASSERTION because it is Remotion's own license text.",
             Stars = "75.2k", LastPush = "2026-11-23", InstallUrl = "https://github.com/remotion-dev/remotion#readme",
@@ -304,7 +319,7 @@ public static class IntegrationCatalog
             License = "No license file in the repository", Dependencies = ["Remotion project", "an AI coding agent"],
             Requirements = "Install the skills into the agent you use, following the repository README.",
             Interfaces = "Agent skills", Concerns = "The repository declares no license. Read its README before copying the skills into a shared project.",
-            Install = IntegrationInstall.Command, SkillRef = "main",
+            Install = IntegrationInstall.Command, SkillRef = "10b5cd071dbddba63e0cf14f651a0dea529eae53",
             SkillFolders = ["skills/remotion-best-practices", "skills/remotion-render", "skills/remotion-create"],
             Stars = "7.9k", LastPush = "2026-11-23", InstallUrl = "https://github.com/remotion-dev/skills#readme",
             TeamReasons = Teams(("video-cinematography", "Gives agents the Remotion rules instead of guesses.")),
@@ -315,7 +330,7 @@ public static class IntegrationCatalog
             Description = "A guardrailed video-editing MCP server for AI agents, built on FFmpeg.",
             License = "Apache-2.0", Dependencies = ["FFmpeg", "an MCP-capable agent"], Requirements = "Follow the repository README to register the server with your agent.",
             Interfaces = "MCP server and the kino command", Concerns = "A young project (about 280 stars). Test it on copies of your footage. It needs Python 3.11 or newer.",
-            Install = IntegrationInstall.Command, PipPackage = "kinocut", Executable = "kino",
+            Install = IntegrationInstall.Command, PipPackage = "kinocut", PipVersion = "2.2.0", PipRequirements = IntegrationPins.Text("kinocut.requirements.txt"), Executable = "kino",
             Stars = "279", LastPush = "2026-11-24", InstallUrl = "https://github.com/KyaniteLabs/kinocut#readme",
             TeamReasons = Teams(("video-cinematography", "Lets agents trim, join and convert clips through checked MCP tools.")),
         },
@@ -327,7 +342,7 @@ public static class IntegrationCatalog
             Requirements = "After installing, download a voice such as ar_JO-kareem-medium from the rhasspy/piper-voices repository on Hugging Face.",
             Interfaces = "CLI and Python (python -m piper)", Concerns = "Each voice has its own license and training-data terms; check the voice card before commercial use. Arabic text sounds best with diacritics.",
             IdentityNote = "The original rhasspy/piper repository is archived. This is the maintained continuation.",
-            Install = IntegrationInstall.Command, PipPackage = "piper-tts", PythonModule = "piper",
+            Install = IntegrationInstall.Command, PipPackage = "piper-tts", PipVersion = "1.8.0", PipRequirements = IntegrationPins.Text("piper-tts.requirements.txt"), PythonModule = "piper",
             Stars = "6.4k", LastPush = "2026-11-23",
             InstallUrl = "https://github.com/OHF-Voice/piper1-gpl#readme",
             TeamReasons = Teams(("voice-sound", "Local Arabic and English voice-over with no cloud service."), ("advertising-marketing", "Draft narration to time a script.")),
@@ -338,7 +353,7 @@ public static class IntegrationCatalog
             Description = "Compact speech synthesizer for over 100 languages including Arabic. Robotic, but instant and tiny. Also the phonemizer behind Piper.",
             License = "GPL-3.0", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (espeak-ng)",
             Concerns = "Voice quality is not suitable for a polished advertisement; use it for timing and fallback.",
-            Install = IntegrationInstall.Command, WingetId = "eSpeak-NG.eSpeak-NG", Executable = "espeak-ng",
+            Install = IntegrationInstall.Command, WingetId = "eSpeak-NG.eSpeak-NG", WingetVersion = "1.52.0", Executable = "espeak-ng",
             Stars = "7.1k", LastPush = "2026-11-19",
             InstallUrl = "https://github.com/espeak-ng/espeak-ng#readme",
             TeamReasons = Teams(("voice-sound", "Offline fallback voice and timing checks.")),
@@ -380,7 +395,7 @@ public static class IntegrationCatalog
             License = "ImageMagick License (Apache-style)", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (magick)",
             Concerns = "Run it only on files you trust; image parsers have a history of security fixes, so keep it updated.",
             IdentityNote = "GitHub reports the license as NOASSERTION because the project uses its own license text.",
-            Install = IntegrationInstall.Command, WingetId = "ImageMagick.ImageMagick", Executable = "magick",
+            Install = IntegrationInstall.Command, WingetId = "ImageMagick.ImageMagick", WingetVersion = "7.1.2.36", Executable = "magick",
             Stars = "17.9k", LastPush = "2026-11-24",
             InstallUrl = "https://github.com/ImageMagick/ImageMagick#readme",
             TeamReasons = Teams(("graphic-design-photo", "Batch resize, compose and annotate frames."), ("video-cinematography", "Prepare image sequences and title plates.")),
@@ -393,7 +408,7 @@ public static class IntegrationCatalog
             Requirements = "T-Rex installs the MCP server (the blender-mcp package) into its own Python environment and links it in its MCP list. The Blender add-on is the one manual step: install addon.py in Blender (Edit > Preferences > Add-ons) and press Connect in Blender's side panel.",
             Interfaces = "MCP server and Blender add-on", Concerns = "It can execute Python inside Blender. Use it only with scenes and agents you trust. Its optional Hyper3D and Sketchfab features use external services with their own limits.",
             IdentityNote = "Formerly ahujasid/blender-mcp.",
-            Install = IntegrationInstall.Command, PipPackage = "blender-mcp", Executable = "blender-mcp", McpMatch = ["blender-mcp", "blender_mcp", "mcp-for-blender"],
+            Install = IntegrationInstall.Command, PipPackage = "blender-mcp", PipVersion = "2.0.0", PipRequirements = IntegrationPins.Text("blender-mcp.requirements.txt"), Executable = "blender-mcp", McpMatch = ["blender-mcp", "blender_mcp", "mcp-for-blender"],
             Stars = "35.5k", LastPush = "2026-11-18", InstallUrl = "https://github.com/ahujasid/mcp-for-blender#readme",
             TeamReasons = Teams(("modeling-animation", "Live scene control; use it when the brief truly needs 3D.")),
         },
@@ -403,7 +418,7 @@ public static class IntegrationCatalog
             Description = "A Claude Code skill for scripted Blender work: modeling, materials, rendering and export.",
             License = "MIT", Dependencies = ["Blender", "an AI coding agent"], Requirements = "Copy the skill into your agent following the README.",
             Interfaces = "Agent skill", Concerns = "A small project (about 180 stars). Review the skill text before use.",
-            Install = IntegrationInstall.Command, SkillRef = "main",
+            Install = IntegrationInstall.Command, SkillRef = "a2634b588e80265e796aa53f8ab178d75105c2af",
             SkillFolders = ["plugin/skills/blender-pro-workflow", "plugin/skills/blender-modeling", "plugin/skills/blender-materials", "plugin/skills/blender-lighting", "plugin/skills/blender-cameras", "plugin/skills/blender-export"],
             Stars = "183", LastPush = "2026-10-12", InstallUrl = "https://github.com/RobLe3/cc-blender-skill#readme",
             TeamReasons = Teams(("modeling-animation", "Scripting guidance for Blender when 3D is requested.")),

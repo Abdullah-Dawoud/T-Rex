@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Trex.Core.Integrations;
 
 namespace Trex.Core.Installs;
@@ -7,29 +5,49 @@ namespace Trex.Core.Installs;
 /// <summary>Steps for installing an entry of T-Rex's own integration catalog through <see cref="InstallPipeline"/>.</summary>
 public static class CatalogIntegrationInstall
 {
-    /// <summary>The identity of a catalog entry: what it is and exactly what its installer runs. It stands in for a content hash because the catalog ships the definition, not the files.</summary>
-    public static string DefinitionHash(IntegrationEntry entry) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.Id + "\n" + entry.Name + "\n" + entry.InstallCommandText))).ToLowerInvariant();
+    /// <summary>
+    /// What the entry's installer may download: the per-file SHA-256 hashes of its pip requirements or npm lock, its exact winget version, or its
+    /// skill commit. Skill entries add the hash of the files themselves once they are downloaded (see <see cref="Actions"/>).
+    /// </summary>
+    public static string DefinitionHash(IntegrationEntry entry) => IntegrationPins.DefinitionHash(entry);
 
     public static InstallRequest RequestFor(IntegrationEntry entry, string requestedBy) =>
         new(InstallKind.Integration, entry.Id, entry.Name, entry.InstallUrl ?? "", requestedBy);
 
     public static InstallActions Actions(IntegrationManager integrations) => new()
     {
-        PrepareAsync = (request, _) =>
+        PrepareAsync = async (request, token) =>
         {
             var entry = IntegrationCatalog.Get(request.Id) ?? throw new InvalidOperationException("That tool is not in T-Rex's catalog.");
-            return Task.FromResult(new PreparedInstall("catalog", DefinitionHash(entry), [entry.InstallCommandText]));
+            if (IntegrationPins.Problem(entry) is { } unpinned) throw new InvalidOperationException(unpinned);
+            // Skills are hashed from the files at the pinned commit, so the dialog shows the hash of what will really be registered.
+            var hash = entry.SkillFolders.Count > 0
+                ? IntegrationManager.SkillsContentHash(entry, await integrations.StageSkillsAsync(entry, token).ConfigureAwait(false))
+                : DefinitionHash(entry);
+            return new PreparedInstall(IntegrationPins.Pin(entry), hash, [entry.InstallCommandText]);
         },
         InstallAsync = async (request, prepared, token) =>
         {
             var entry = IntegrationCatalog.Get(request.Id) ?? throw new InvalidOperationException("That tool is not in T-Rex's catalog.");
-            if (!string.Equals(DefinitionHash(entry), prepared.ContentHash, StringComparison.OrdinalIgnoreCase))
+            IReadOnlyDictionary<string, string>? expected = null;
+            if (entry.SkillFolders.Count > 0)
+            {
+                expected = await integrations.StageSkillsAsync(entry, token).ConfigureAwait(false);
+                if (!string.Equals(IntegrationManager.SkillsContentHash(entry, expected), prepared.ContentHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InstallVerificationException("The skill files at the pinned commit no longer match the hash that was verified.");
+            }
+            else if (!string.Equals(DefinitionHash(entry), prepared.ContentHash, StringComparison.OrdinalIgnoreCase))
                 throw new InstallVerificationException("The catalog entry changed after it was verified.");
-            var result = await integrations.InstallAsync(entry, null, token).ConfigureAwait(false);
+            var result = await integrations.InstallAsync(entry, null, token, expected).ConfigureAwait(false);
             if (!result.Succeeded) throw new InvalidOperationException(result.Message);
-            return new InstalledContent(prepared.ContentHash, entry.Id);
+            // Already present: nothing was downloaded, so there is nothing new to verify and the verified definition stands.
+            if (result.AlreadyPresent) return new InstalledContent(prepared.ContentHash, entry.Id);
+            // Otherwise the hash comes from what the installer really used and checked. An empty or different hash makes the pipeline roll back.
+            return new InstalledContent(result.ContentHash, entry.Id);
         },
-        UninstallAsync = (_, _) => Task.CompletedTask,
+        UninstallAsync = async (record, token) =>
+        {
+            if (IntegrationCatalog.Get(record.Id) is { } entry) await integrations.UninstallAsync(entry, token).ConfigureAwait(false);
+        },
     };
 }

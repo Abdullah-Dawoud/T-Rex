@@ -15,12 +15,26 @@ public sealed class ManagedRuntimes(IPlatformService platform, ProcessRunner run
     public static string Root(string dataRoot) => Path.Combine(dataRoot, "runtimes");
     public static string VenvDirectory(string dataRoot) => Path.Combine(Root(dataRoot), "python-venv");
     public static string NpmPrefix(string dataRoot) => Path.Combine(Root(dataRoot), "tools", "npm");
+    /// <summary>The folder of one catalog entry's npm packages. npm ci replaces a whole folder, so each entry has its own.</summary>
+    public static string NpmPrefix(string dataRoot, string entryId) => Path.Combine(NpmPrefix(dataRoot), entryId);
+    /// <summary>Where the pinned requirements file of a pip install is written before pip reads it.</summary>
+    public static string PinDirectory(string dataRoot) => Path.Combine(Root(dataRoot), "pins");
 
     private static string VenvBin(string dataRoot) => Path.Combine(VenvDirectory(dataRoot), OperatingSystem.IsWindows() ? "Scripts" : "bin");
-    private static string NpmBin(string dataRoot) => Path.Combine(NpmPrefix(dataRoot), "node_modules", ".bin");
+    private static string NpmBin(string prefix) => Path.Combine(prefix, "node_modules", ".bin");
 
     /// <summary>Folders that hold programs T-Rex installed. They are searched for commands and put first on the PATH of agent runs.</summary>
-    public static IReadOnlyList<string> BinDirectories(string dataRoot) => [VenvBin(dataRoot), NpmBin(dataRoot), Path.Combine(Root(dataRoot), "tools", "bin")];
+    public static IReadOnlyList<string> BinDirectories(string dataRoot)
+    {
+        var list = new List<string> { VenvBin(dataRoot) };
+        var npm = NpmPrefix(dataRoot);
+        if (Directory.Exists(npm))
+            foreach (var entry in Directory.EnumerateDirectories(npm).Order(StringComparer.Ordinal))
+                if (!Path.GetFileName(entry).Equals("node_modules", StringComparison.OrdinalIgnoreCase)) list.Add(NpmBin(entry));
+        list.Add(NpmBin(npm)); // installs made before 2.6.11 share one prefix
+        list.Add(Path.Combine(Root(dataRoot), "tools", "bin"));
+        return list;
+    }
 
     /// <summary>The python of T-Rex's environment, or null when it has not been created (or is damaged).</summary>
     public static string? VenvPython(string dataRoot)
@@ -62,31 +76,98 @@ public sealed class ManagedRuntimes(IPlatformService platform, ProcessRunner run
         return VenvPython(data) ?? throw new ManagedInstallException("The Python environment was created but has no python program inside it.");
     }
 
-    public async Task PipInstallAsync(string package, Action<string> log, CancellationToken token)
+    /// <summary>The pip arguments of a pinned install. pip refuses any requirement without an exact version and any file whose SHA-256 is not listed.</summary>
+    public static IReadOnlyList<string> PipArguments(string requirementsFile, string reportFile) =>
+        ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--ignore-installed", "--require-hashes", "--no-deps", "--report", reportFile, "-r", requirementsFile];
+
+    /// <summary>The npm arguments of a pinned install: exactly the lock file, with no install scripts.</summary>
+    public static IReadOnlyList<string> NpmArguments(string prefix) => ["ci", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+
+    /// <summary>
+    /// Installs a hashed requirements file into T-Rex's Python environment, then checks pip's own report: every file pip installed must be one whose
+    /// SHA-256 the requirements list. Returns the requirements text as read back from disk after the install.
+    /// </summary>
+    public async Task<string> PipInstallAsync(string entryId, string requirements, Action<string> log, CancellationToken token)
     {
+        var pinned = IntegrationPins.PipRequirements(requirements);
+        if (pinned.Count == 0 || pinned.Any(item => item.Hashes.Count == 0))
+            throw new ManagedInstallException("Not installed: the requirements are not pinned with SHA-256 hashes.");
         var python = await EnsureVenvAsync(log, token).ConfigureAwait(false);
-        log("Running: python -m pip install " + package + "  (T-Rex Python environment)");
-        var result = await RunAsync(python, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--ignore-installed", package], "pip install " + package, log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
+        var folder = PinDirectory(platform.Paths.DataRoot);
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, entryId + ".requirements.txt");
+        var report = Path.Combine(folder, entryId + ".pip-report.json");
+        File.WriteAllText(file, requirements);
+        File.Delete(report);
+        log("Running: python -m pip install --require-hashes -r " + file + "  (T-Rex Python environment)");
+        var result = await RunAsync(python, PipArguments(file, report), "pip install " + entryId, log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
         if (!result.Succeeded) throw new ManagedInstallException("pip failed (exit code " + (result.ExitCode?.ToString() ?? "unknown") + "). " + Tail(result));
+        var used = IntegrationPins.Normalize(File.ReadAllText(file));
+        VerifyPipReport(IntegrationPins.PipRequirements(used), File.Exists(report) ? File.ReadAllText(report) : "");
+        log("Verified: every downloaded file matches a SHA-256 in the pinned requirements.");
+        return used;
     }
 
-    public async Task NpmInstallAsync(IReadOnlyList<string> packages, Action<string> log, CancellationToken token)
+    /// <summary>Each item pip installed must be a pinned requirement, and the hash of the file it used must be one the requirements list.</summary>
+    public static void VerifyPipReport(IReadOnlyList<IntegrationPins.PipRequirement> pinned, string reportJson)
+    {
+        if (reportJson.Length == 0) throw new ManagedInstallException("pip wrote no install report, so the downloaded files cannot be checked.");
+        using var report = System.Text.Json.JsonDocument.Parse(reportJson);
+        if (!report.RootElement.TryGetProperty("install", out var items)) throw new ManagedInstallException("pip's install report lists nothing.");
+        foreach (var item in items.EnumerateArray())
+        {
+            var name = IntegrationPins.NormalizeName(item.GetProperty("metadata").GetProperty("name").GetString() ?? "");
+            var hash = item.TryGetProperty("download_info", out var info) && info.TryGetProperty("archive_info", out var archive)
+                && archive.TryGetProperty("hashes", out var hashes) && hashes.TryGetProperty("sha256", out var sha) ? sha.GetString()?.ToLowerInvariant() ?? "" : "";
+            var allowed = pinned.Where(requirement => requirement.Name == name).SelectMany(requirement => requirement.Hashes).ToHashSet();
+            if (allowed.Count == 0) throw new ManagedInstallException("pip installed " + name + ", which is not in the pinned requirements.");
+            if (hash.Length == 0 || !allowed.Contains(hash)) throw new ManagedInstallException("The file pip installed for " + name + " does not match a pinned SHA-256.");
+        }
+    }
+
+    /// <summary>
+    /// Installs one entry's pinned package.json and package-lock.json into its own folder with npm ci and no install scripts, then checks npm's
+    /// record of what it installed against the lock. Returns the package.json and lock text as read back from disk.
+    /// </summary>
+    public async Task<(string Manifest, string Lock)> NpmInstallAsync(string entryId, string manifest, string lockJson, Action<string> log, CancellationToken token)
     {
         var npm = platform.FindExecutable("npm") ?? throw new ManagedInstallException("npm was not found. Install Node.js once (nodejs.org); T-Rex then keeps its own tools folder.");
-        var prefix = NpmPrefix(platform.Paths.DataRoot);
+        var prefix = NpmPrefix(platform.Paths.DataRoot, entryId);
         Directory.CreateDirectory(prefix);
-        log("Running: npm install " + string.Join(' ', packages) + "  (" + prefix + ")");
-        var arguments = new List<string> { "install", "--prefix", prefix, "--no-audit", "--no-fund", "--loglevel=error" };
-        arguments.AddRange(packages);
-        var result = await RunAsync(npm, arguments, "npm install " + string.Join(' ', packages), log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
+        File.WriteAllText(Path.Combine(prefix, "package.json"), manifest);
+        File.WriteAllText(Path.Combine(prefix, "package-lock.json"), lockJson);
+        log("Running: npm ci --ignore-scripts  (" + prefix + ")");
+        var result = await RunAsync(npm, NpmArguments(prefix), "npm ci " + entryId, log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
         if (!result.Succeeded) throw new ManagedInstallException("npm failed (exit code " + (result.ExitCode?.ToString() ?? "unknown") + "). " + Tail(result));
+        var usedManifest = IntegrationPins.Normalize(File.ReadAllText(Path.Combine(prefix, "package.json")));
+        var usedLock = IntegrationPins.Normalize(File.ReadAllText(Path.Combine(prefix, "package-lock.json")));
+        var installed = Path.Combine(prefix, "node_modules", ".package-lock.json");
+        VerifyNpmInstall(IntegrationPins.NpmLockPackages(usedLock), File.Exists(installed) ? File.ReadAllText(installed) : "");
+        log("Verified: every installed package matches the integrity hash in the pinned lock file.");
+        return (usedManifest, usedLock);
     }
 
-    public async Task WingetInstallAsync(string id, Action<string> log, CancellationToken token)
+    /// <summary>Every package npm installed must be in the pinned lock with the same version and integrity hash.</summary>
+    public static void VerifyNpmInstall(IReadOnlyDictionary<string, IntegrationPins.NpmLockPackage> pinned, string installedLockJson)
+    {
+        if (installedLockJson.Length == 0) throw new ManagedInstallException("npm left no record of what it installed, so the packages cannot be checked.");
+        var installed = IntegrationPins.NpmLockPackages(installedLockJson);
+        if (installed.Count == 0) throw new ManagedInstallException("npm installed no packages.");
+        foreach (var (path, package) in installed)
+        {
+            if (!pinned.TryGetValue(path, out var expected)) throw new ManagedInstallException("npm installed " + path + ", which is not in the pinned lock file.");
+            if (expected.Version != package.Version || expected.Integrity.Length == 0
+                || (package.Integrity.Length > 0 && !string.Equals(expected.Integrity, package.Integrity, StringComparison.Ordinal)))
+                throw new ManagedInstallException("The package npm installed at " + path + " does not match the pinned lock file.");
+        }
+    }
+
+    public async Task WingetInstallAsync(string id, string version, Action<string> log, CancellationToken token)
     {
         var winget = platform.FindExecutable("winget") ?? throw new ManagedInstallException("winget was not found. Install \"App Installer\" from the Microsoft Store, or use the project's own download page.");
-        log("Running: winget install --id " + id);
-        var result = await RunAsync(winget, ["install", "--id", id, "-e", "--accept-source-agreements", "--accept-package-agreements"], "winget install " + id, log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
+        if (version.Length == 0) throw new ManagedInstallException("Not installed: " + id + " has no exact version.");
+        log("Running: winget install --id " + id + " --version " + version + " --exact");
+        var result = await RunAsync(winget, ["install", "--id", id, "--version", version, "-e", "--accept-source-agreements", "--accept-package-agreements"], "winget install " + id, log, token, TimeSpan.FromMinutes(15)).ConfigureAwait(false);
         // winget reports "already installed, no newer version" with a non-zero code; the verification step decides whether the program is really there.
         if (!result.Succeeded && !(result.Stdout + result.Stderr).Contains("already installed", StringComparison.OrdinalIgnoreCase))
             throw new ManagedInstallException("winget failed (exit code " + (result.ExitCode?.ToString() ?? "unknown") + "). " + Tail(result));

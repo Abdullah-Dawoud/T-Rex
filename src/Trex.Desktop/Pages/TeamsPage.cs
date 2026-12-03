@@ -392,7 +392,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 break;
             case (RequirementKind.Program, RequirementState.NotInstalled) when requirement.Id == "ffmpeg" && Workspace.Core.Platform.FindExecutable("winget") is not null:
                 buttons.Add(Named(Kit.Button(Workspace.Core.Integrations.Jobs.Get("program:ffmpeg") is { Active: true } ? "Installing FFmpeg…" : "Install FFmpeg", () => _ = InstallFfmpegAsync(), "primary", Icons.Download,
-                    "Runs: winget install --id Gyan.FFmpeg (your user account only), then checks that ffmpeg can be found."), "Install: FFmpeg"));
+                    "Runs: winget install --id Gyan.FFmpeg --version 9.1 --exact (your user account only), then checks that ffmpeg can be found."), "Install: FFmpeg"));
                 break;
             case (RequirementKind.Program, _):
                 if (status.State == RequirementState.NeedsPermission && ProductionTools.FindDefinition(requirement.Id) is not null)
@@ -442,7 +442,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private async Task InstallFfmpegAsync()
     {
         var core = Workspace.Core;
-        var task = core.Integrations.InstallProgramAsync("ffmpeg", "FFmpeg", "Gyan.FFmpeg", () => core.Platform.FindExecutable("ffmpeg"), CancellationToken.None);
+        var task = core.Integrations.InstallProgramAsync("ffmpeg", "FFmpeg", "Gyan.FFmpeg", "9.1", () => core.Platform.FindExecutable("ffmpeg"), CancellationToken.None);
         Refresh();
         var result = await task;
         Window.Toast(result.Succeeded ? "FFmpeg installed" : "FFmpeg could not be installed", result.Message, result.Succeeded ? ToastKind.Success : ToastKind.Error);

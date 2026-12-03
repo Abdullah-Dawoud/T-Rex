@@ -18,7 +18,8 @@ public sealed class IntegrationState
     public DateTimeOffset? InstalledAt { get; set; }
 }
 
-public sealed record IntegrationResult(bool Succeeded, string Message, string Log = "");
+/// <summary>The outcome of an install. <see cref="ContentHash"/> is set only when T-Rex verified what it downloaded against the entry's pins.</summary>
+public sealed record IntegrationResult(bool Succeeded, string Message, string Log = "", string ContentHash = "", bool AlreadyPresent = false);
 
 /// <summary>
 /// Install, detect and recommend library entries. Nothing runs without an explicit call from a button.
@@ -98,9 +99,12 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
     /// <summary>Cancels a running installation. The job ends as Cancelled and the process tree is stopped.</summary>
     public bool CancelInstall(string id) => Jobs.Cancel(id);
 
-    public async Task<IntegrationResult> InstallAsync(IntegrationEntry entry, Action<string>? progress, CancellationToken cancellationToken)
+    public async Task<IntegrationResult> InstallAsync(IntegrationEntry entry, Action<string>? progress, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? expectedSkillHashes = null)
     {
         if (entry.Install != IntegrationInstall.Command) return new(false, "This project is installed with its own official steps. Open its page from the library.");
+        // Nothing is installed by bare name or from a moving branch: every managed entry must carry exact, hashed pins.
+        if (IntegrationPins.Problem(entry) is { } unpinned) return new(false, "Not installed. " + unpinned);
         // The job exists before anything else happens, so every screen can show "Installing" at once.
         var command = entry.InstallCommandText;
         var job = Jobs.Start(entry.Id, entry.Name, command);
@@ -116,9 +120,10 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
         try
         {
             if (entry.SkillFolders.Count == 0 && await Task.Run(() => IntegrationProbe.Detect(platform, entry), CancellationToken.None).ConfigureAwait(false) is not null)
-            { LinkMcp(entry, Log); MarkInstalled(entry.Id); return Done(new(true, entry.Name + " is already installed."), InstallJobState.Succeeded); }
+            { LinkMcp(entry, Log); MarkInstalled(entry.Id); return Done(new(true, entry.Name + " is already installed.", AlreadyPresent: true), InstallJobState.Succeeded); }
             var log = "";
-            if (entry.Managed) await InstallManagedAsync(entry, Log, linked.Token).ConfigureAwait(false);
+            var contentHash = "";
+            if (entry.Managed) contentHash = await InstallManagedAsync(entry, Log, linked.Token, expectedSkillHashes).ConfigureAwait(false);
             else
             {
                 var file = platform.FindExecutable(entry.InstallFile);
@@ -150,7 +155,7 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
             Log("Found: " + verified);
             LinkMcp(entry, Log);
             MarkInstalled(entry.Id);
-            return Done(new(true, entry.Name + " is installed and verified (" + verified + ").", log), InstallJobState.Succeeded);
+            return Done(new(true, entry.Name + " is installed and verified (" + verified + ").", log, contentHash), InstallJobState.Succeeded);
         }
         catch (ManagedInstallException ex)
         {
@@ -177,10 +182,10 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
     /// Installs a program that is not a library project (FFmpeg) with winget, as a visible install job, and checks it with the same probe the Team view uses.
     /// The job id is "program:" + program id.
     /// </summary>
-    public async Task<IntegrationResult> InstallProgramAsync(string programId, string name, string wingetId, Func<string?> detect, CancellationToken cancellationToken)
+    public async Task<IntegrationResult> InstallProgramAsync(string programId, string name, string wingetId, string wingetVersion, Func<string?> detect, CancellationToken cancellationToken)
     {
         var jobId = "program:" + programId;
-        var job = Jobs.Start(jobId, name, "winget install --id " + wingetId);
+        var job = Jobs.Start(jobId, name, "winget install --id " + wingetId + " --version " + wingetVersion + " --exact");
         if (job is null) return new(false, name + " is already installing.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, job.Cancellation.Token);
         IntegrationResult Done(IntegrationResult result, InstallJobState state) { Jobs.Finish(job, state, result.Message); return result; }
@@ -188,7 +193,7 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
         try
         {
             if (await Task.Run(detect).ConfigureAwait(false) is { } present) return Done(new(true, name + " is already installed (" + present + ")."), InstallJobState.Succeeded);
-            await _managed.WingetInstallAsync(wingetId, Log, linked.Token).ConfigureAwait(false);
+            await _managed.WingetInstallAsync(wingetId, wingetVersion, Log, linked.Token).ConfigureAwait(false);
             if (platform is PlatformServiceBase local) local.RefreshSearchPath();
             Log("Checking that " + name + " can be found...");
             var found = await Task.Run(detect).ConfigureAwait(false);
@@ -220,33 +225,91 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
         return true;
     }
 
-    private async Task InstallManagedAsync(IntegrationEntry entry, Action<string> log, CancellationToken token)
+    /// <summary>Runs the pinned install and returns the hash of the content T-Rex verified, or "" when there is nothing to verify.</summary>
+    private async Task<string> InstallManagedAsync(IntegrationEntry entry, Action<string> log, CancellationToken token, IReadOnlyDictionary<string, string>? expectedSkillHashes)
     {
-        if (entry.PipPackage.Length > 0) await _managed.PipInstallAsync(entry.PipPackage, log, token).ConfigureAwait(false);
-        else if (entry.NpmPackages.Count > 0) await _managed.NpmInstallAsync(entry.NpmPackages, log, token).ConfigureAwait(false);
-        else if (entry.WingetId.Length > 0) await _managed.WingetInstallAsync(entry.WingetId, log, token).ConfigureAwait(false);
-        else if (entry.SkillFolders.Count > 0) await InstallSkillsAsync(entry, log, token).ConfigureAwait(false);
+        if (entry.PipPackage.Length > 0)
+        {
+            var used = await _managed.PipInstallAsync(entry.Id, entry.PipRequirements, log, token).ConfigureAwait(false);
+            return IntegrationPins.DefinitionHash(entry, used, "", "");
+        }
+        if (entry.NpmPackages.Count > 0)
+        {
+            var (manifest, npmLock) = await _managed.NpmInstallAsync(entry.Id, entry.NpmManifest, entry.NpmLock, log, token).ConfigureAwait(false);
+            return IntegrationPins.DefinitionHash(entry, "", manifest, npmLock);
+        }
+        if (entry.WingetId.Length > 0)
+        {
+            // winget checks the installer against the SHA-256 in the manifest of that exact version.
+            await _managed.WingetInstallAsync(entry.WingetId, entry.WingetVersion, log, token).ConfigureAwait(false);
+            return IntegrationPins.DefinitionHash(entry);
+        }
+        if (entry.SkillFolders.Count > 0) return await InstallSkillsAsync(entry, log, token, expectedSkillHashes).ConfigureAwait(false);
+        return "";
     }
 
-    private async Task InstallSkillsAsync(IntegrationEntry entry, Action<string> log, CancellationToken token)
+    /// <summary>
+    /// Downloads each skill folder at the pinned commit without registering it and hashes the files. Folders without SKILL.md are left out.
+    /// The returned hashes are what <see cref="InstallAsync"/> compares the real download against.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> StageSkillsAsync(IntegrationEntry entry, CancellationToken token)
+    {
+        if (IntegrationPins.Problem(entry) is { } unpinned) throw new ManagedInstallException(unpinned);
+        var manager = skills?.Invoke() ?? throw new ManagedInstallException("The skills manager is not available.");
+        var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var folder in entry.SkillFolders)
+        {
+            Trex.Core.Skills.GitHubStagedSkill? staged = null;
+            try
+            {
+                await manager.AddFromGitHubAsync($"https://github.com/{entry.Repository}/tree/{entry.SkillRef}/{folder}", null, token,
+                    gate: (found, _) => { staged = found; return Task.FromResult(false); }).ConfigureAwait(false);
+            }
+            catch (Trex.Core.Skills.SkillException) when (staged is not null) { }
+            catch (Trex.Core.Skills.SkillException ex) when (ex.Message.Contains("no SKILL.md", StringComparison.OrdinalIgnoreCase)) { continue; }
+            if (staged is null) throw new ManagedInstallException("Could not download " + folder + " at commit " + entry.SkillRef + ".");
+            if (!staged.Commit.Equals(entry.SkillRef, StringComparison.OrdinalIgnoreCase)) throw new ManagedInstallException(folder + " resolved to a different commit than the pin.");
+            hashes[folder.Trim('/')] = staged.ContentHash;
+        }
+        return hashes;
+    }
+
+    /// <summary>The content hash of a set of staged skill folders, tied to the entry's pin.</summary>
+    public static string SkillsContentHash(IntegrationEntry entry, IReadOnlyDictionary<string, string> folderHashes) =>
+        IntegrationPins.Hash(IntegrationPins.DefinitionHash(entry) + "\n" + string.Join("\n", folderHashes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + ":" + pair.Value)));
+
+    private async Task<string> InstallSkillsAsync(IntegrationEntry entry, Action<string> log, CancellationToken token, IReadOnlyDictionary<string, string>? expected)
     {
         var manager = skills?.Invoke() ?? throw new ManagedInstallException("The skills manager is not available.");
         var registered = manager.Installed().Select(skill => skill.Manifest.Source).Where(source => source is not null && source.Repository.Equals(entry.Repository, StringComparison.OrdinalIgnoreCase))
             .Select(source => source!.BasePath.Trim('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var seen = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var folder in entry.SkillFolders)
         {
             token.ThrowIfCancellationRequested();
-            if (registered.Contains(folder.Trim('/'))) { log("Already registered: " + folder); continue; }
-            log("Downloading skill: " + folder);
+            var key = folder.Trim('/');
+            if (registered.Contains(key)) { log("Already registered: " + folder); if (expected?.TryGetValue(key, out var known) == true) seen[key] = known; continue; }
+            log("Downloading skill: " + folder + " at commit " + entry.SkillRef);
+            var mismatch = "";
             try
             {
                 var installed = await manager.AddFromGitHubAsync($"https://github.com/{entry.Repository}/tree/{entry.SkillRef}/{folder}",
-                    new Progress<Trex.Core.Skills.InstallProgress>(item => log(item.Step)), token).ConfigureAwait(false);
+                    new Progress<Trex.Core.Skills.InstallProgress>(item => log(item.Step)), token, gate: (staged, _) =>
+                    {
+                        // The files registered must be the files that were verified: same commit, same content hash.
+                        if (!staged.Commit.Equals(entry.SkillRef, StringComparison.OrdinalIgnoreCase)) mismatch = "resolved to a different commit than the pin";
+                        else if (expected is not null && (!expected.TryGetValue(key, out var hash) || !hash.Equals(staged.ContentHash, StringComparison.OrdinalIgnoreCase)))
+                            mismatch = "no longer matches the hash that was verified";
+                        seen[key] = staged.ContentHash;
+                        return Task.FromResult(mismatch.Length == 0);
+                    }).ConfigureAwait(false);
                 log("Registered skill: " + installed.Manifest.Name);
             }
+            catch (Trex.Core.Skills.SkillException) when (mismatch.Length > 0) { throw new ManagedInstallException("Not installed: " + folder + " " + mismatch + "."); }
             // A folder without SKILL.md is not a skill. It is skipped, never counted as a failure or as missing.
             catch (Trex.Core.Skills.SkillException ex) when (ex.Message.Contains("no SKILL.md", StringComparison.OrdinalIgnoreCase)) { log("Skipped (not a skill): " + folder); }
         }
+        return SkillsContentHash(entry, seen);
     }
 
     public async Task<IntegrationResult> UninstallAsync(IntegrationEntry entry, CancellationToken cancellationToken)
@@ -272,6 +335,13 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
                 file = ManagedRuntimes.VenvPython(platform.Paths.DataRoot);
                 if (file is null) { Forget(entry.Id); IntegrationProbe.Invalidate(); return new(true, "T-Rex's Python environment does not exist, so there is nothing to remove."); }
                 arguments = ["-m", "pip", "uninstall", "-y", entry.PipPackage];
+            }
+            else if (entry.NpmPackages.Count > 0 && Directory.Exists(ManagedRuntimes.NpmPrefix(platform.Paths.DataRoot, entry.Id)))
+            {
+                // A pinned install owns its whole folder: removing the folder removes exactly what npm ci put there.
+                Directory.Delete(ManagedRuntimes.NpmPrefix(platform.Paths.DataRoot, entry.Id), recursive: true);
+                Forget(entry.Id); IntegrationProbe.Invalidate();
+                return new(true, entry.Name + " was removed.");
             }
             else if (entry.NpmPackages.Count > 0)
             {

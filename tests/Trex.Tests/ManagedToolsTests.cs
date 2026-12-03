@@ -11,11 +11,20 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class ManagedToolsTests
 {
-    private static IntegrationEntry Entry(string id, string module = "", string pip = "", IReadOnlyList<string>? npm = null, string executable = "") => new()
+    /// <summary>A test entry. A wheel path becomes a hashed, pinned requirements file, the only form T-Rex installs.</summary>
+    private static IntegrationEntry Entry(string id, string module = "", string pip = "", IReadOnlyList<string>? npm = null, string executable = "")
     {
-        Id = id, Name = id, Repository = "test/" + id, Category = "Test", Kind = IntegrationKind.CliTool, Description = "fixture", License = "MIT",
-        Install = IntegrationInstall.Command, PipPackage = pip, NpmPackages = npm ?? [], PythonModule = module, Executable = executable,
-    };
+        var name = pip.Length > 0 ? Path.GetFileName(pip).Split('-')[0] : "";
+        return new()
+        {
+            Id = id, Name = id, Repository = "test/" + id, Category = "Test", Kind = IntegrationKind.CliTool, Description = "fixture", License = "MIT",
+            Install = IntegrationInstall.Command, PipPackage = name, PipVersion = pip.Length > 0 ? "1.0" : "",
+            PipRequirements = pip.Length > 0 ? Requirement(pip) : "", NpmPackages = npm ?? [], PythonModule = module, Executable = executable,
+        };
+    }
+
+    internal static string Requirement(string wheel, string? hash = null) =>
+        Path.GetFileName(wheel).Split('-')[0] + " @ " + new Uri(wheel).AbsoluteUri + " \\\n    --hash=sha256:" + (hash ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(wheel))).ToLowerInvariant()) + "\n";
 
     /// <summary>A minimal pure-Python wheel: pip installs it offline.</summary>
     private static string Wheel(string directory, string module)
@@ -198,22 +207,21 @@ public sealed class ManagedToolsTests
     }
 
     [Fact]
-    public async Task An_npm_tool_installs_into_the_managed_tools_folder_and_its_command_is_found()
+    public async Task An_npm_tool_installs_from_its_pinned_lock_into_its_own_folder_and_its_command_is_found()
     {
         using var box = new Sandbox("managed-npm");
         if (box.Platform.FindExecutable("npm") is null) return;
         var core = box.Core();
-        var package = Path.Combine(box.Root, "npm-fixture");
-        Directory.CreateDirectory(package);
-        File.WriteAllText(Path.Combine(package, "package.json"), """{"name":"trexdemo-cli","version":"1.0.0","bin":{"trexdemo-cli":"cli.js"}}""");
-        File.WriteAllText(Path.Combine(package, "cli.js"), "#!/usr/bin/env node\nconsole.log('ok');\n");
-        var entry = Entry("demo-npm", npm: [package], executable: "trexdemo-cli");
+        var (manifest, lockJson) = await PinnedInstallTests.NpmFixtureAsync(box);
+        var entry = Entry("demo-npm", npm: ["trexdemo-cli"], executable: "trexdemo-cli");
 
-        var result = await core.Integrations.InstallAsync(entry, null, default);
-        Assert.True(result.Succeeded, result.Message + "\n" + string.Join("\n", core.Integrations.Jobs.Get(entry.Id)!.Lines()));
+        var runtimes = new ManagedRuntimes(box.Platform, new ProcessRunner(box.Platform));
+        await runtimes.NpmInstallAsync(entry.Id, manifest, lockJson, _ => { }, default);
+        IntegrationProbe.Invalidate();
+        if (box.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath();
         var found = core.Integrations.Recheck(entry);
         Assert.NotNull(found);
-        Assert.StartsWith(ManagedRuntimes.NpmPrefix(box.Home), found, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(ManagedRuntimes.NpmPrefix(box.Home, entry.Id), found, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(IntegrationStatus.Installed, core.Integrations.View(entry).Status);
     }
 
@@ -240,14 +248,15 @@ public sealed class ManagedToolsTests
     public void Everything_T_Rex_can_install_by_itself_offers_Install_not_a_guide()
     {
         // Tools, MCP servers and skills with a programmatic route are managed. Only heavy desktop apps and GPU engines keep a guide.
-        foreach (var id in new[] { "moviepy", "piper-tts", "editly", "remotion", "remotion-skills", "kinocut", "cc-blender-skill", "imagemagick", "espeak-ng", "agent-reach", "blender-mcp" })
+        foreach (var id in new[] { "moviepy", "piper-tts", "editly", "remotion", "remotion-skills", "kinocut", "cc-blender-skill", "imagemagick", "espeak-ng", "blender-mcp" })
         {
             var entry = IntegrationCatalog.Get(id)!;
             Assert.True(entry.Managed, id + " must be installed by T-Rex");
             Assert.Equal(IntegrationInstall.Command, entry.Install);
             Assert.True(entry.Probeable, id + " must be checkable, so Install can verify it");
         }
-        foreach (var id in new[] { "comfyui", "voicestudio", "kokoro" })
+        // agent-reach: the PyPI package of that name is a different project, so its upstream guide is the only safe route.
+        foreach (var id in new[] { "comfyui", "voicestudio", "kokoro", "agent-reach" })
             Assert.Equal(IntegrationInstall.Guided, IntegrationCatalog.Get(id)!.Install);
         // Python tools install into the managed environment, never with --user into whatever python happens to be first.
         Assert.All(IntegrationCatalog.All.Where(entry => entry.PipPackage.Length > 0), entry => Assert.Empty(entry.InstallArguments));
