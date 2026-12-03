@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Catalog installs are pinned to exact content: pip uses `--require-hashes` with shipped requirements files, npm uses a shipped package-lock with `npm ci --ignore-scripts`, winget installs an exact version, and agent skills a full commit. The definition hash is a hash of what is installed, and an install fails on a mismatch.
+- Shell commands follow one shared allowlist for Claude Code and Antigravity. Without Full Access only read-only commands and commands you approve run; a denied command is asked about, shown in full, and on a yes the call runs again. Claude Code no longer gets a bare `--allowedTools Bash`.
+- Approvals show the whole command or tool arguments. Secrets are masked visibly and nothing else is cut; arguments too long to show are refused. More key formats are masked in logs (Stripe, GitLab, Google OAuth, Slack app, AWS session, Hugging Face, npm, PyPI, Groq, xAI, Perplexity, Replicate, OpenRouter, DigitalOcean, SendGrid, JWT).
+- Reading files outside the project: a new permission (off by default), an allowed-folders list and a separate "Read the whole computer" choice. T-Rex asks once per folder, records the answer and gives agents read-only copies. Keys, credentials, browser profiles, password stores and T-Rex's secret store are always refused.
+- Updates: the repository name is `Abdullah-Dawoud/T-rex` everywhere; earlier names are kept only in `TrexInfo.LegacyNames`. The updater matches packages from one table per runtime id and says plainly when the new version is not yet available for this computer, with the download page. Releases also publish `agex-<version>-<rid>` copies for installs of the earlier product.
+- Sign-in: Claude Code's and Codex's sign-in, sign-in check and runs share one environment, so a sign-in is saved where it is read. T-Rex warns when `ANTHROPIC_API_KEY` overrides the Claude Code sign-in and offers an optional long-lived token (`claude setup-token`) kept only in the secure store.
+- Codex approves MCP tools only for servers T-Rex explicitly decided for. The MCP tools switch also covers browser and computer tool servers. The control pipe requires a per-session token. The recovery page offers only the choices T-Rex honours.
+
 ## 2.6.10
 
 - Connected tools are deny-by-default. A server's tool names and descriptions no longer decide whether a call is asked about (names such as `transferFunds`, `deleteRecord` or `t_7` used to run without a question). Only T-Rex's own resource reads and reviewed read-only tools of servers T-Rex created run without a question. Every other call asks with the exact server, tool, arguments and server fingerprint, and the approval is checked again just before the call. A repeated identical call reuses its recorded result; changed arguments ask again.
