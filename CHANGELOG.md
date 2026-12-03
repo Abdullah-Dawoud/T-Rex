@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.11
 
 - Catalog installs are pinned to exact content: pip uses `--require-hashes` with shipped requirements files, npm uses a shipped package-lock with `npm ci --ignore-scripts`, winget installs an exact version, and agent skills a full commit. The definition hash is a hash of what is installed, and an install fails on a mismatch.
 - Shell commands follow one shared allowlist for Claude Code and Antigravity. Without Full Access only read-only commands and commands you approve run; a denied command is asked about, shown in full, and on a yes the call runs again. Claude Code no longer gets a bare `--allowedTools Bash`.
