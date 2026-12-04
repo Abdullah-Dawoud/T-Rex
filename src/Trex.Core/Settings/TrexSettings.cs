@@ -269,6 +269,18 @@ public sealed class PermissionSettings
     public bool ExternalCommunication { get; set; }
     /// <summary>Deleting significant data. Even when on, each deletion asks first.</summary>
     public bool DestructiveActions { get; set; }
+
+    /// <summary>
+    /// The permissions of a request under Full Access: files, project writes, shell commands, tool servers, network and outside-project reads are on
+    /// without further switches. Browser, computer control, sending messages and deleting data keep the user's own switches (each send and
+    /// deletion still asks), and payments, credentials and publishing keep their own approval.
+    /// </summary>
+    public PermissionSettings WithFullAccess() => new()
+    {
+        ReadFiles = true, WriteProject = true, RunCommands = true, McpTools = true, Network = true,
+        ReadOutsideProject = true, OutsideFolders = [.. OutsideFolders], ReadWholeComputer = ReadWholeComputer,
+        Browser = Browser, ComputerControl = ComputerControl, ExternalCommunication = ExternalCommunication, DestructiveActions = DestructiveActions,
+    };
 }
 
 public sealed class ApprovalPolicy

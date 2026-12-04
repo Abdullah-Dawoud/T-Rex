@@ -143,9 +143,15 @@ public sealed record AgentInvocation
     public bool AllowWrites { get; init; }
     public bool AllowNativeWorkspaceAutonomy { get; init; }
     /// <summary>
-    /// The user's access level for this agent's own CLI (Settings, per agent). Applied only to calls that may write files; see <see cref="NativeAccess"/>.
+    /// The access level for this agent's own CLI: the user's level (Settings, per agent), or Full under T-Rex's Full Access. Applied to every call;
+    /// see <see cref="NativeAccess"/>.
     /// </summary>
     public NativeAccessLevel NativeAccess { get; init; }
+    /// <summary>
+    /// Crash-recovery inspection only (a read-only recovery request, or a clarification task resumed after a crash): an adapter that can enforce
+    /// read-only execution (<see cref="IAgentAdapter.CanEnforceReadOnly"/>) does so, so that recovery never replays a write. Never set for normal work.
+    /// </summary>
+    public bool RecoveryReadOnly { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
     /// <summary>

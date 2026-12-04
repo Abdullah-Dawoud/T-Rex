@@ -285,15 +285,15 @@ public static partial class RequestClassifier
             // "Can you fix the login?" is a request for work phrased as a question.
             var polite = Regex.IsMatch(text, @"^(can|could|would|will) (you|u)\b", RegexOptions.IgnoreCase);
             var fix = FixRequest().IsMatch(text) || BugReport().IsMatch(text);
-            // Auto never locks a request into read-only on a guess: a question that names a change ("should we add X?", "does it need fixing?")
-            // goes to the team, which can still just answer. Only a plainly explanatory opener ("how does X work?") stays a read-only answer.
+            // This choice only picks the route (a direct answer or the team) and with it the team and skills. It never narrows the agent: a
+            // direct answer gets the same tools as a build under Full Access, and agents are never put in a read-only mode for it.
             var explains = Regex.IsMatch(text, @"^(what|why|how|where|which|who|whom|whose|when|explain|describe|summari[sz]e|tell me|show me|list|compare|define|walk me through|help me understand|review)\b", RegexOptions.IgnoreCase);
-            return acts && (polite || fix || ArtifactRequest().IsMatch(text) || !explains) ? (RequestKind.Build, "Asks for work to be done.") : (RequestKind.Question, "A question: answered read-only.");
+            return acts && (polite || fix || ArtifactRequest().IsMatch(text) || !explains) ? (RequestKind.Build, "Asks for work to be done.") : (RequestKind.Question, "A question: answered directly.");
         }
         if (acts || Imperative().IsMatch(text)) return (RequestKind.Build, "Asks for work to be done.");
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words <= 3 && !hasAttachments) return (RequestKind.Chat, "Short message.");
-        return (RequestKind.Question, "No change requested: answered read-only.");
+        return (RequestKind.Question, "No change requested: answered directly.");
     }
 
     private static NeededCapability Capabilities(string text, string? project, out NeededCapability prefers, out List<(Uri, TargetKind)> targets)

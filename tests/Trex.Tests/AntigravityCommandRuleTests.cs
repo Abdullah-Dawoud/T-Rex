@@ -5,12 +5,17 @@ namespace Trex.Tests;
 public sealed class AntigravityCommandRuleTests
 {
     [Fact]
-    public void Runs_without_command_permission_tell_the_agent_to_use_file_tools_not_a_shell()
+    public void Standard_runs_get_guidance_about_commands_and_never_a_stated_limit()
     {
-        Assert.Contains("do not call run_command", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false }));
+        var standard = AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true });
+        Assert.Contains("read-only checks", standard);
+        Assert.Contains("file tools", standard);
+        // Never a limit the agent does not have.
+        Assert.DoesNotContain("not permitted", standard);
+        Assert.DoesNotContain("do not call run_command", standard);
+        Assert.Equal(standard, AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = false, AllowCommands = false }));
         Assert.Equal("", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true }));
-        // Commands allowed but no Full Access grant: agy only runs the read-only probes, so the agent is told to use file tools.
-        Assert.Contains("only version checks", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true }));
-        Assert.Equal("", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowCommands = false, WorkspaceMcpOnly = true }));
+        Assert.Equal("", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", NativeAccess = NativeAccessLevel.Full }));
+        Assert.Equal("", AntigravityAdapter.CommandRule(new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowAnyCommand = true }));
     }
 }

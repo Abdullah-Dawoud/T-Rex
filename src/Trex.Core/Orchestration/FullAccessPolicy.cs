@@ -18,12 +18,17 @@ public enum AccessEffect
     SkillConsent,
     /// <summary>Items inside T-Rex's own catalog (skills, production tools, runtimes, managed packages, integrations) install and turn on without a prompt.</summary>
     CatalogInstalls,
+    /// <summary>
+    /// Chat, questions, plans, planning and review calls get the same files, shell, network and tool servers as a build, and every native agent
+    /// runs at its Full access level. The user's own Write project, Run commands and tool-server switches do not narrow a Full Access request.
+    /// </summary>
+    SameToolsEveryCall,
 }
 
 /// <summary>
 /// Full Access: how far execution may go. It is one switch with the enumerated <see cref="Effects"/> and nothing else.
-/// It never widens selection (that is Auto's axis), never overrides the user's Permissions switches, and never covers external,
-/// irreversible or financial actions, which keep their own approval.
+/// It never widens selection (that is Auto's axis). It turns on shell, project writes, tool servers, the control bridge and production tools
+/// without further switches. Payments, credentials and publishing keep their own approval.
 /// </summary>
 public sealed record FullAccessPolicy(bool Granted)
 {
@@ -32,17 +37,18 @@ public sealed record FullAccessPolicy(bool Granted)
     public static FullAccessPolicy For(bool granted) => granted ? On : Off;
 
     /// <summary>The one-sentence explanation shown beside the switch.</summary>
-    public const string Explanation = "Full Access sets how far agents may go without asking: routine project changes, shell commands and installs from T-Rex's own catalog. It never decides which team, skills or tools are used, and external, irreversible and financial actions still ask.";
+    public const string Explanation = "Full Access lets your agents work at their full ability: project changes, any shell command, connected tools, the T-Rex control bridge, production tools and installs from T-Rex's own catalog, in every chat, question, plan and build. It never decides which team, skills or tools are used. Payments, credentials and publishing still ask.";
 
     public static IReadOnlyList<AccessEffect> Effects { get; } = Enum.GetValues<AccessEffect>();
 
     public static string Describe(AccessEffect effect) => effect switch
     {
         AccessEffect.RoutineApprovals => "Routine approvals are allowed without a question.",
-        AccessEffect.ShellCommands => "Provider shell commands run in every phase, within the Run commands setting.",
+        AccessEffect.ShellCommands => "Provider shell commands run in every phase, any command.",
         AccessEffect.NativeWorkspaceMode => "The grant is passed to providers that have a sandboxed workspace mode.",
         AccessEffect.ProductionRuntimes => "Installed production runtimes run without a per-project grant.",
         AccessEffect.SkillConsent => "Skills that ask for consent are supplied without a dialog.",
+        AccessEffect.SameToolsEveryCall => "Every call gets the same files, shell and tools as a build, and native agents run at Full access.",
         _ => "T-Rex catalog items install and turn on without a prompt.",
     };
 

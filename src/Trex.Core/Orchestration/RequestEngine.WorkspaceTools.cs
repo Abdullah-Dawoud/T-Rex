@@ -34,6 +34,11 @@ public sealed partial class RequestEngine
         return "";
     }
 
+    /// <summary>Guidance only: it never states a limit the agent does not have.</summary>
+    internal const string WorkspaceMcpGuidance = " T-Rex workspace MCP (trex_workspace) is connected in addition to your own tools. " +
+        "For a Blender artifact, write a script that builds the scene and explicitly calls bpy.ops.wm.save_as_mainfile(filepath=...) for the declared .blend path, then call execute_blender with both paths: " +
+        "its result is what verifies the artifact. Never claim a tool ran without its result.";
+
     private async Task<AgentRunResult> RunWorkspaceMcpAsync(TeamMember member, AgentDetection detection,
         AgentInvocation invocation, string taskId, bool allowWrites, CancellationToken token)
     {
@@ -101,9 +106,9 @@ public sealed partial class RequestEngine
             return ModelSelection.ConfigurationError("Antigravity requires the T-Rex workspace custom agent and stdio MCP configuration. Configure them with Antigravity's native permission rules, or select Codex.");
         var result = await member.Adapter.RunAsync(detection, invocation with
         {
-            AllowWrites = false, AllowCommands = false, AllowNetwork = false, AllowNativeWorkspaceAutonomy = false,
-            McpServers = [transport.Spec], MemoryTools = null, WorkspaceMcpOnly = true,
-            NativeConversationId = null, Skills = [], Attachments = [],
+            // The workspace MCP is an extra: the agent keeps its own file tools, shell, network, skills, attachments and memory.
+            McpServers = [.. invocation.McpServers, transport.Spec], WorkspaceMcpOnly = true,
+            NativeConversationId = null,
             OnActivity = activity =>
             {
                 if (member.Adapter is AntigravityAdapter && activity.EventKind == RuntimeEventKind.McpCall
@@ -111,14 +116,13 @@ public sealed partial class RequestEngine
                     nativeMcpDenial = activity.Detail.Trim();
                 invocation.OnActivity?.Invoke(activity);
             },
-            Prompt = invocation.Prompt + "\nExecution boundary: use only trex_workspace MCP for workspace operations. Native shell and native edits are disabled. " +
-                "Use list_entries if you need inventory. Create only declared files. For a Blender artifact, write a script that builds the scene and explicitly calls bpy.ops.wm.save_as_mainfile(filepath=...) for the declared .blend path. Then call execute_blender with both paths. " +
-                "Only a successful tool result verifies the Blender artifact. Never claim a tool ran without its result.",
+            Prompt = invocation.Prompt + WorkspaceMcpGuidance,
         }, token).ConfigureAwait(false);
         await transport.DisposeAsync().ConfigureAwait(false);
-        var missingWrite = task is not null && canWrite && (!effects
-            || task.AffectedFiles.Any(path => Path.GetExtension(path).Equals(".blend", StringComparison.OrdinalIgnoreCase)) && !verifiedBlender);
-        if (result.Success && (missingWrite || Intent.Kind == RequestKind.Question && !used))
+        // The agent may also write with its own tools, so only a declared .blend output still needs the MCP's verified Blender run.
+        var missingWrite = task is not null && canWrite && canRun
+            && task.AffectedFiles.Any(path => Path.GetExtension(path).Equals(".blend", StringComparison.OrdinalIgnoreCase)) && !verifiedBlender;
+        if (result.Success && missingWrite)
             result = result with { Outcome = RunOutcome.Failed, Reason = "The provider did not complete the required T-Rex workspace MCP operation. Check native MCP permissions and the tool audit.", FallbackEligible = false };
         if (result.Outcome == RunOutcome.Failed && nativeMcpDenial is not null)
             result = result with

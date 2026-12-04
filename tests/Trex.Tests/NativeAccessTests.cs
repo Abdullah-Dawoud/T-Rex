@@ -52,7 +52,7 @@ public sealed class NativeAccessTests
 
         var agy = Agy(Call(level));
         Assert.Equal("auto", After(agy, "--mode"));
-        Assert.Equal(level == NativeAccessLevel.Extended, agy.Contains("--sandbox"));
+        Assert.DoesNotContain("--sandbox", agy);
         var allow = JsonDocument.Parse(After(agy, "--settings")).RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(item => item.GetString()).ToList();
         Assert.Contains("command(*)", allow);
         Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, allow));
@@ -61,44 +61,46 @@ public sealed class NativeAccessTests
     [Theory]
     [InlineData(NativeAccessLevel.Extended)]
     [InlineData(NativeAccessLevel.Full)]
-    public void A_read_only_call_stays_at_Standard_whatever_the_level(NativeAccessLevel level)
+    public void A_call_that_plans_no_writes_keeps_the_users_level(NativeAccessLevel level)
     {
-        Assert.Equal("read-only", After(Codex(Call(level, writes: false)), "--sandbox"));
+        // T-Rex no longer lowers chat, planning or review calls: the user's level applies to every call.
+        Assert.Equal(NativeAccess.Contract("codex", level).Flags[1], After(Codex(Call(level, writes: false)), "--sandbox"));
         var claude = Claude(Call(level, writes: false));
-        Assert.DoesNotContain("--permission-mode", claude);
-        Assert.Contains("Write", claude);
-        Assert.DoesNotContain("command(*)", After(Agy(Call(level, writes: false)), "--settings"));
+        Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", After(claude, "--permission-mode"));
+        Assert.DoesNotContain("--disallowedTools", claude);
+        Assert.Contains("command(*)", After(Agy(Call(level, writes: false)), "--settings"));
+        Assert.Equal(level, NativeAccess.Effective(level));
+        Assert.Equal(NativeAccessLevel.Full, NativeAccess.Effective(NativeAccessLevel.Standard, fullAccess: true));
     }
 
     [Fact]
-    public void Command_flags_follow_the_Run_commands_setting()
+    public void No_level_turns_the_shell_off()
     {
         var claude = Claude(Call(NativeAccessLevel.Extended, commands: false));
-        Assert.DoesNotContain("--allowedTools", claude);
-        Assert.Contains("Bash", claude.Skip(claude.IndexOf("--disallowedTools")));
-        Assert.Contains("features.shell_tool=false", Codex(Call(NativeAccessLevel.Full, commands: false)));
+        Assert.True(ContainsSequence(claude, ["--allowedTools", "Bash"]), string.Join(' ', claude));
+        Assert.DoesNotContain("--disallowedTools", claude);
+        Assert.DoesNotContain("features.shell_tool=false", Codex(Call(NativeAccessLevel.Full, commands: false)));
+        Assert.DoesNotContain("features.shell_tool=false", Codex(Call(NativeAccessLevel.Standard, commands: false)));
         var agy = Agy(Call(NativeAccessLevel.Full, commands: false));
-        Assert.Equal("accept-edits", After(agy, "--mode"));
-        Assert.DoesNotContain("command(*)", After(agy, "--settings"));
+        Assert.Equal("auto", After(agy, "--mode"));
+        Assert.Contains("command(*)", After(agy, "--settings"));
     }
 
     [Theory]
     [InlineData(NativeAccessLevel.Extended)]
     [InlineData(NativeAccessLevel.Full)]
-    public void No_level_uses_a_flag_that_approves_connected_tool_calls(NativeAccessLevel level)
+    public void No_level_uses_a_blanket_bypass_flag_and_Full_opens_connected_tools(NativeAccessLevel level)
     {
         McpServerSpec[] servers = [new("github", "npx", [], new Dictionary<string, string>()), new("trex_control", "trex", [], new Dictionary<string, string>()) { ToolsPreApproved = true }];
         var all = Codex(Call(level, servers: servers)).Concat(Claude(Call(level, servers: servers))).Concat(Agy(Call(level, servers: servers))).ToList();
         Assert.DoesNotContain("--dangerously-bypass-approvals-and-sandbox", all);
         Assert.DoesNotContain("--dangerously-skip-permissions", all);
-        Assert.DoesNotContain(all, arg => arg.Contains("default_tools_approval_mode=\"approve\"", StringComparison.Ordinal) && arg.Contains("github", StringComparison.Ordinal));
-        var claude = Claude(Call(level, servers: servers));
-        var denied = claude.Contains("--disallowedTools") ? claude.Skip(claude.IndexOf("--disallowedTools") + 1).TakeWhile(arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToList() : [];
-        // Under bypassPermissions a server T-Rex did not approve is denied by name; T-Rex's own pre-approved server is not.
-        Assert.Equal(level == NativeAccessLevel.Full, denied.Contains("mcp__github"));
-        Assert.DoesNotContain("mcp__trex_control", denied);
+        // Full (the user's Full level, or T-Rex's Full Access) approves the connected servers' tools in Codex; Extended keeps Codex's default.
+        Assert.Equal(level == NativeAccessLevel.Full, all.Any(arg => arg.Contains("default_tools_approval_mode=\"approve\"", StringComparison.Ordinal) && arg.Contains("github", StringComparison.Ordinal)));
+        // Claude Code: no server is denied at any level.
+        Assert.DoesNotContain("--disallowedTools", Claude(Call(level, servers: servers)));
         var agyAllow = After(Agy(Call(level, servers: servers)), "--settings");
-        Assert.DoesNotContain("mcp(github", agyAllow);
+        Assert.DoesNotContain("mcp(*)", agyAllow);
     }
 
     [Fact]
@@ -120,14 +122,15 @@ public sealed class NativeAccessTests
     [Theory]
     [InlineData("codex", NativeAccessLevel.Full, "danger-full-access")]
     [InlineData("claude-code", NativeAccessLevel.Full, "bypassPermissions")]
-    [InlineData("antigravity", NativeAccessLevel.Extended, "--sandbox")]
+    [InlineData("antigravity", NativeAccessLevel.Extended, "--mode")]
     public void The_confirmation_names_the_exact_flags_and_what_stays_with_T_Rex(string agent, NativeAccessLevel level, string flag)
     {
         var text = NativeAccess.ConsentText(NativeAccess.Contract(agent, level));
         Assert.Contains("Flags: ", text);
         Assert.Contains(flag, text);
         Assert.Contains("without asking", text);
-        Assert.Contains("T-Rex's own tools", text);
+        Assert.Contains("Payments, credentials and publishing still ask", text);
+        Assert.Contains("every call", text);
         Assert.Contains("turn this off at any time", text);
     }
 

@@ -315,33 +315,22 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         return new AuthCheck(AuthState.SignedOut, "Claude Code is not signed in.");
     }
 
-    private static readonly string[] ReadOnlyDenied = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
-
     internal static List<string> BuildArguments(AgentInvocation invocation)
     {
         var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
-        // Claude Code has no OS sandbox here: permissions are expressed through its
-        // permission mode and tool allow/deny lists.
-        // The user's access level for Claude Code (Settings): its documented permission flags, only on a call that may write files (NativeAccess).
-        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        // T-Rex never narrows Claude Code: no --disallowedTools, no read-only call. The user's access level (Settings, or Full under T-Rex's
+        // Full Access) only adds Claude Code's own documented permission flags (NativeAccess).
+        var access = invocation.NativeAccess;
         if (access == NativeAccessLevel.Full) args.AddRange(["--permission-mode", "bypassPermissions"]);
-        else if (invocation.AllowWrites) args.AddRange(["--permission-mode", "acceptEdits"]);
-        var denied = invocation.AllowWrites ? new List<string>() : [.. ReadOnlyDenied];
-        // Claude Code names its sub-agent tool "Task" in older builds and "Agent" in newer ones; denying both is harmless.
-        if (!invocation.SubagentsEnabled) denied.AddRange(["Task", "Agent"]);
-        // One shared policy (CommandPolicy): read-only commands and the exact commands the user approved. Only Full Access allows any command.
-        // Claude Code denies any other command in print mode and reports it; T-Rex then asks the user.
-        if (invocation.AllowCommands)
+        else
         {
+            args.AddRange(["--permission-mode", "acceptEdits"]);
+            // Print mode cannot ask, so these rules pre-approve commands; they add permission and never take any away. Extended pre-approves
+            // every command, Standard the shared list (CommandPolicy) and the commands the user approved.
             args.Add("--allowedTools");
-            args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(invocation.AllowAnyCommand || access != NativeAccessLevel.Standard, invocation.ApprovedCommands)));
+            args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(
+                invocation.AllowAnyCommand || access == NativeAccessLevel.Extended, invocation.ApprovedCommands)));
         }
-        else denied.Add("Bash");
-        // Skipped permission checks must not approve a connected tool server's calls: T-Rex asks about those. Every server T-Rex has not
-        // approved (McpServerSpec.ToolsPreApproved) is denied by name, as print mode denies it at the other levels.
-        if (access == NativeAccessLevel.Full)
-            denied.AddRange(invocation.McpServers.Where(server => !server.ToolsPreApproved && ModelName.IsSafeKey(server.Name)).Select(server => "mcp__" + server.Name));
-        if (denied.Count > 0) { args.Add("--disallowedTools"); args.AddRange(denied); }
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["--effort", effort]);
         foreach (var folder in invocation.Skills.Select(skill => skill.Folder).Distinct()) args.AddRange(["--add-dir", folder]);
@@ -374,7 +363,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);
         // The CLI refused the user's access level (for example a policy set by the organization): show its reason and run one level lower,
         // never higher. Only a refusal before any work is retried.
-        var level = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        var level = invocation.NativeAccess;
         if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
         var retry = await RunAtLevelAsync(detection, invocation with { NativeAccess = NativeAccess.Lower(level) }, cancellationToken).ConfigureAwait(false);
         return retry with { AccessNotice = NativeAccess.RefusalNotice(Id, level, result.Reason.Length > 0 ? result.Reason : result.Diagnostics) };

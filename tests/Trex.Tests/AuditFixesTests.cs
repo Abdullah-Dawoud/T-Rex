@@ -15,8 +15,10 @@ public sealed class AuditFixesTests
         Assert.Contains("mcp(trex_control/browser_open)", full);
         Assert.Contains("mcp(trex_control/browser_search)", full);
         Assert.DoesNotContain("mcp(*)", full);
+        // The control rules follow the connected bridge (T-Rex connects it only under Full Access), never a blanket rule.
         Assert.DoesNotContain("trex_control", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true }));
-        Assert.DoesNotContain("mcp(", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x", ControlBridgeAvailable = true }));
+        Assert.DoesNotContain("mcp(", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x" }));
+        Assert.DoesNotContain("mcp(*)", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "x", ControlBridgeAvailable = true }));
     }
 
     [Fact]
@@ -26,14 +28,15 @@ public sealed class AuditFixesTests
         // after which every shell command is auto-denied in headless mode. The allow rule is what lets Full Access run FFmpeg.
         var full = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true, AllowAnyCommand = true }, "log");
         Assert.Contains("command(*)", full[full.IndexOf("--settings") + 1]);
-        // Live: command(*) does not cover write_file in every folder, so the file tools get their own rules when the run may write.
+        // Live: command(*) does not cover write_file in every folder, so the file tools get their own rules.
         Assert.Contains("write_file(*)", full[full.IndexOf("--settings") + 1]);
         Assert.Contains("command(*)", AntigravityAdapter.FullAccessSettings);
-        // Never without the grant, and never when commands are off.
+        // Without Full Access: the shared command list and the file tools, never command(*).
         var noAutonomy = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true }, "log");
-        Assert.Equal(AntigravityAdapter.ReadOnlySettings, noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
+        Assert.DoesNotContain("command(*)", noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
+        Assert.Contains("command(git status)", noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
+        Assert.Contains("write_file(*)", noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
         var noCommands = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false, AllowNativeWorkspaceAutonomy = true }, "log");
-        // Commands off: no shell rule at all beyond the read-only probes (file rules may still apply because the run may write).
         Assert.DoesNotContain("command(*)", noCommands[noCommands.IndexOf("--settings") + 1]);
         Assert.DoesNotContain("command(*)", AntigravityAdapter.ReadOnlySettings);
     }

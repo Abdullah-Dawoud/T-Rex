@@ -137,15 +137,15 @@ public static class Program
 
     private static int OpenDesktop(string[] args)
     {
-        var directory = AppContext.BaseDirectory;
-        var name = OperatingSystem.IsWindows() ? "T-Rex.exe" : "T-Rex";
-        var path = Path.Combine(directory, name);
-        if (!File.Exists(path))
+        // Beside this command first; otherwise the installers' own folder (identified by install.json), for a trex that was copied elsewhere.
+        var windows = OperatingSystem.IsWindows();
+        var path = Trex.Core.Updates.CommandPath.FindDesktop(AppContext.BaseDirectory, windows, Trex.Core.Updates.CommandPath.DefaultInstallFolders());
+        if (path is null)
         {
-            Console.Error.WriteLine("The T-Rex desktop app is not installed next to this command. Use 'trex --cli' for the terminal, or reinstall T-Rex.");
+            Console.Error.WriteLine(Trex.Core.Updates.CommandPath.FixHint(windows));
             return 1;
         }
-        var psi = new ProcessStartInfo(path) { UseShellExecute = false };
+        var psi = new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(path)! };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi);
         return 0;

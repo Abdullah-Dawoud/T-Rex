@@ -528,6 +528,13 @@ public sealed class TrexCore : IAgentStatistics
             mcpServers = mcpServers.Where(server => !server.IsRemote && localSkills.Contains(server.SkillId)).ToArray();
             capabilities = null; // revalidate against the narrower request policy below
         }
+        // Full Access (the user's grant, Auto or Manual) gives agents shell, project writes, tool servers, network, the control bridge and production
+        // tools without further switches. Recovery inspection, Safe Mode and a local-first department keep their narrower request policy.
+        var fullAccess = !inspectionOnly && !SafeMode && nativeWorkspaceAutonomy?.Invoke() == true
+            && department?.Efficiency != Trex.Core.Teams.EfficiencyHint.LocalFirst;
+        bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
+        var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
+        if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
         var graphAccess = !projectless && !Skills.SafeMode && effectivePermissions.ReadFiles
             && profile.GraphifyEnabled && profile.GraphifyAgentAccess;
         // Servers T-Rex itself creates here are the only ones classified read-only, by object identity (see McpCallPolicy).
@@ -576,17 +583,17 @@ public sealed class TrexCore : IAgentStatistics
             ? !SafeMode && effectivePermissions.ReadFiles && effectivePermissions.McpTools
                 && Settings.Permissions.ReadFiles && Settings.Permissions.McpTools && Graphify.ServerFor(profile) is not null
             : !registeredSkills.TryGetValue(id, out var skill)
-                || SkillManager.PolicyAllows(skill.Manifest, effectivePermissions, Settings.Approvals.AllowCommands,
+                || SkillManager.PolicyAllows(skill.Manifest, effectivePermissions, commandsApproved,
                     department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
-                && SkillManager.PolicyAllows(skill.Manifest, Settings.Permissions, Settings.Approvals.AllowCommands);
+                && SkillManager.PolicyAllows(skill.Manifest, fullAccess ? effectivePermissions : Settings.Permissions, commandsApproved);
         skills = skills.Where(skill => SkillPolicyAllows(skill.Id)).ToArray();
         candidateSkills = candidateSkills?.Where(skill => SkillPolicyAllows(skill.Id)).ToArray() ?? [];
         candidateServers = candidateServers?.Where(server => SkillPolicyAllows(server.SkillId)).ToArray() ?? [];
         mcpServers = mcpServers.Where(server => SkillPolicyAllows(server.SkillId)).ToArray();
-        var productionAccess = !inspectionOnly && intent.Kind == RequestKind.Build;
+        var productionAccess = !inspectionOnly && (intent.Kind == RequestKind.Build || fullAccess);
         var productionTools = productionAccess
             ? ProductionTools.AgentTools(profile)
-                .Select(tool => ProductionTools.Resolve(tool.Tool, profile, effectivePermissions, allowed, SafeMode, Settings.Approvals.AllowCommands, nativeWorkspaceAutonomy?.Invoke() == true))
+                .Select(tool => ProductionTools.Resolve(tool.Tool, profile, effectivePermissions, allowed, SafeMode, commandsApproved, nativeWorkspaceAutonomy?.Invoke() == true))
                 .Where(tool => tool.Authorized && tool.Compatible).Select(tool => tool.Installation).ToArray() : [];
         var continued = !projectless && !SafeMode && continuedFrom.Length > 0 && clonedFrom.Length == 0
             && Sessions.Load(continuedFrom) is { Projectless: false } previous && SessionStore.SamePath(previous.Project, project)
@@ -643,10 +650,10 @@ public sealed class TrexCore : IAgentStatistics
                 skill => (IReadOnlySet<string>)allowed.Where(member => skill.DisabledReason.Length == 0
                     && Trex.Core.Skills.SkillManager.ProviderCompatible(skill.Manifest, member.Adapter)).Select(member => member.Id).ToHashSet()),
             Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
-            AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && Settings.Approvals.AllowCommands,
-            CanWriteArtifacts = () => profile.AllowWrites != false && Settings.Permissions.WriteProject && workspaceWriteAllowed?.Invoke() != false,
-            CanUseWorkspaceMcp = () => !SafeMode && Settings.Permissions.McpTools && Settings.Permissions.ReadFiles,
-            CanRunWorkspaceCommands = () => Settings.Permissions.RunCommands && Settings.Approvals.AllowCommands,
+            AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && commandsApproved, InspectionOnly = inspectionOnly,
+            CanWriteArtifacts = () => profile.AllowWrites != false && (FullAccessNow() || Settings.Permissions.WriteProject) && workspaceWriteAllowed?.Invoke() != false,
+            CanUseWorkspaceMcp = () => !SafeMode && (FullAccessNow() || Settings.Permissions.McpTools && Settings.Permissions.ReadFiles),
+            CanRunWorkspaceCommands = () => FullAccessNow() || Settings.Permissions.RunCommands && Settings.Approvals.AllowCommands,
             WorkspaceIoLimitBytes = (long)Math.Clamp(Settings.WorkspaceIoLimitMiB, 1, 32768) * 1024 * 1024,
             WorkspacePlatform = Platform,
             SnapshotBeforeWrites = Settings.Approvals.SnapshotBeforeWrites, MaxParallel = Settings.MaxParallelTasks,
@@ -665,7 +672,7 @@ public sealed class TrexCore : IAgentStatistics
             PreviousContext = previousContext, ContinuedFrom = continuedFrom, ClonedFrom = clonedFrom,
             MaxAutoFallbacks = Settings.AutoFailover ? 2 : 0,
             // A request with narrower request-local permissions (inspection, local-first) never gets the bridge: the bridge reads only the user's settings.
-            ControlBridge = SafeMode || projectless || nativeWorkspaceAutonomy?.Invoke() != true || !ReferenceEquals(effectivePermissions, Settings.Permissions) ? null : ControlBridge?.Spec,
+            ControlBridge = !fullAccess || projectless ? null : ControlBridge?.Spec,
         };
         return new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
     }

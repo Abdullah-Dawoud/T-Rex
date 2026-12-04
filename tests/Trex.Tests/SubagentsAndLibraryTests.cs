@@ -17,12 +17,13 @@ public sealed class SubagentsAndLibraryTests
         new() { Prompt = "x", WorkingDirectory = ".", SubagentsEnabled = enabled, MaxSubagents = max };
 
     [Fact]
-    public void Claude_denies_its_sub_agent_tool_only_when_the_user_turns_sub_agents_off()
+    public void Claude_never_gets_its_sub_agent_tool_denied()
     {
-        Assert.DoesNotContain("Task", ClaudeCodeAdapter.BuildArguments(Invocation()));
+        Assert.DoesNotContain("--disallowedTools", ClaudeCodeAdapter.BuildArguments(Invocation()));
         var off = ClaudeCodeAdapter.BuildArguments(Invocation(enabled: false));
-        Assert.Contains("Task", off);
-        Assert.Contains("Agent", off);
+        Assert.DoesNotContain("--disallowedTools", off);
+        Assert.DoesNotContain("Task", off);
+        Assert.DoesNotContain("Agent", off);
         Assert.False(new ClaudeCodeAdapter(new ProcessRunner(PlatformFactory.Create(Path.GetTempPath())), PlatformFactory.Create(Path.GetTempPath())).Subagents.CanLimit);
     }
 

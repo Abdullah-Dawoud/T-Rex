@@ -1179,7 +1179,7 @@ public sealed partial class Workspace : IEngineHost
         {
             var missing = capabilities.Blocking.First();
             // Full Access (or a trusted folder): the tool the request needs is turned on or installed without a question.
-            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
+            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
             var choice = await Ui.ResolveMissingAsync(missing, capabilities.Missing);
             if (choice == MissingChoice.Cancel) return false;
             if (choice == MissingChoice.Continue) break;
@@ -1192,7 +1192,11 @@ public sealed partial class Workspace : IEngineHost
         {
             var platform = Core.Platform;
             var gaps = Trex.Core.Orchestration.CreativeProduction.Gaps(request,
-                blender: Trex.Core.Connections.ProductionTools.FindDefinition("blender") is { } bl && Core.ProductionTools.Resolve(bl, profile, Settings.Permissions, members, Core.SafeMode, Settings.Approvals.AllowCommands).Installation.Executable is not null);
+                blender: Trex.Core.Connections.ProductionTools.FindDefinition("blender") is { } bl && Core.ProductionTools.Resolve(bl, profile, Settings.Permissions, members, Core.SafeMode, Settings.Approvals.AllowCommands).Installation.Executable is not null).ToList();
+            // Full Access: a missing production tool (Blender) is installed now instead of stopping the request with "Tool missing".
+            if (Access.Allows(AccessEffect.CatalogInstalls))
+                foreach (var gap in gaps.Where(item => item.Fix == RecoveryKind.OpenProductionTools).ToList())
+                    if (await FixAsync(gap.Fix, gap.Argument)) gaps.Remove(gap);
             capabilities = capabilities with { Missing = capabilities.Missing.Concat(gaps).ToList() };
             // Team · Auto: one checklist for everything worth installing (free and open-source tools), not one dialog per tool.
             // With Full Access the install runs without asking; otherwise nothing installs until the user ticks and confirms.
@@ -1614,6 +1618,25 @@ public sealed partial class Workspace : IEngineHost
                 if (Ui is null || !await Ui.ConnectToolAsync(argument)) return false;
                 NotifyConnectionsChanged();
                 break;
+            case RecoveryKind.OpenProductionTools:
+            {
+                // Under Full Access a missing production tool is installed from T-Rex's catalog (pinned and hashed); otherwise the user reviews it in Tools.
+                if (!Access.Allows(AccessEffect.CatalogInstalls) || Trex.Core.Connections.ProductionTools.FindDefinition(argument) is not { } tool) return false;
+                if (Core.ProductionTools.Inspect(tool).Executable is not null) return true;
+                try
+                {
+                    Ui?.Toast("Installing " + tool.Name, "Full Access is on, so T-Rex installs it now.", ToastKind.Info);
+                    await Core.ProductionTools.InstallAsync(tool.Id, CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Ui?.Toast(tool.Name + " not installed", ex.Message, ToastKind.Error);
+                    return false;
+                }
+                NotifyConnectionsChanged();
+                Ui?.Toast("Installed", tool.Name + " is ready.", ToastKind.Success);
+                return true;
+            }
             default:
                 return false;
         }

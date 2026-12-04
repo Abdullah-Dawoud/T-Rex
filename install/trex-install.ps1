@@ -436,6 +436,11 @@ try {
     }
     Write-Step "The new version answers: $($answer -split "`n" | Select-Object -First 1)"
 
+    # "trex" opens the window and "T-Rex" resolves to T-Rex.exe: both must sit in the folder that goes on PATH.
+    foreach ($entry in 'trex.exe', 'T-Rex.exe') {
+        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $entry) -PathType Leaf)) { Stop-Install "$entry is not in $InstallDir after the install." }
+    }
+    # The install folder always goes on the user PATH (every install: downloaded, updated or moved). -NoPath is an explicit opt-out.
     if (-not $NoPath) {
         Set-Step "path"
         # Older T-Rex builds put a "bin" folder on PATH and a launcher in WindowsApps; retire both.

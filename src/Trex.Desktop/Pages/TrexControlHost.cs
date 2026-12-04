@@ -35,18 +35,18 @@ public sealed class TrexControlHost
     private static object Prop(string type, string description) => new { type, description };
 
     /// <summary>
-    /// The user's switches as they are at this moment. Full Access never turns one on: browser needs Browser, other computers need
-    /// Network (and not Local only routing), and the terminal needs Run commands, the command policy and Full Access's shell effect.
+    /// The user's switches as they are at this moment. Browser needs Browser; other computers need Network (and not Local only routing), which
+    /// Full Access turns on; the terminal needs Full Access's shell effect, which grants it without the Run commands switches.
     /// </summary>
     internal ControlPermissions Permissions()
     {
         var settings = Workspace.Settings;
         var safe = Workspace.Core.SafeMode;
+        var everyCall = Workspace.Access.Allows(Trex.Core.Orchestration.AccessEffect.SameToolsEveryCall);
         return new ControlPermissions(
             Browser: !safe && settings.Permissions.Browser,
-            Network: !safe && settings.Permissions.Network && settings.Routing != Trex.Core.Settings.RoutingPreset.LocalOnly,
-            RunCommands: !safe && settings.Permissions.RunCommands && settings.Approvals.AllowCommands
-                && Workspace.Access.Allows(Trex.Core.Orchestration.AccessEffect.ShellCommands));
+            Network: !safe && (settings.Permissions.Network || everyCall) && settings.Routing != Trex.Core.Settings.RoutingPreset.LocalOnly,
+            RunCommands: !safe && Workspace.Access.Allows(Trex.Core.Orchestration.AccessEffect.ShellCommands));
     }
 
     /// <summary>Operation-boundary check, on the UI thread right before the panel, browser or terminal acts.</summary>

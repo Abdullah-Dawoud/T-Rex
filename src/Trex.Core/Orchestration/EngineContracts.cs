@@ -164,6 +164,8 @@ public sealed class RequestOptions
     public IReadOnlyList<string> IgnoredFolders { get; init; } = [];
     public bool AskBeforeWrites { get; init; } = true;
     public bool ProjectWritesAllowed { get; init; } = true;
+    /// <summary>A read-only crash-recovery inspection: every call runs with <see cref="Agents.AgentInvocation.RecoveryReadOnly"/>.</summary>
+    public bool InspectionOnly { get; init; }
     /// <summary>Rechecks current project policy after asynchronous approvals and before artifact persistence.</summary>
     public Func<bool>? CanWriteArtifacts { get; init; }
     internal Func<bool>? CanUseWorkspaceMcp { get; init; }

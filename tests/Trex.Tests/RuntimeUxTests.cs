@@ -304,12 +304,12 @@ public class RuntimeUxTests
         Assert.True(session.Projectless);
         Assert.Empty(session.Changes);
         var prompt = File.ReadAllText(Directory.GetFiles(promptDir).Single());
-        Assert.Contains("general question using the message, explicitly attached files and Trex-connected read tools", prompt);
+        Assert.Contains("general question using the message, attached files and your tools", prompt);
         Assert.DoesNotContain("PROJECT FOLDER", prompt);
     }
 
     [Fact]
-    public async Task Project_question_is_answered_read_only_in_one_run()
+    public async Task Project_question_is_answered_in_one_run_without_a_read_only_sandbox()
     {
         using var sandbox = new Sandbox("ask");
         var promptDir = Path.Combine(sandbox.Root, "prompts");
@@ -319,7 +319,10 @@ public class RuntimeUxTests
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Single(session.Runs);
         var line = Assert.Single(sandbox.FakeLog());
-        Assert.Contains("--sandbox read-only", line); // Codex runs read-only
+        // A question is never downgraded to a read-only run: Codex keeps its workspace-write sandbox and its shell.
+        Assert.Contains("--sandbox workspace-write", line);
+        Assert.DoesNotContain("read-only", line);
+        Assert.DoesNotContain("shell_tool=false", line);
         var prompt = File.ReadAllText(Directory.GetFiles(promptDir).Single());
         Assert.Contains("PROJECT FOLDER (use only this folder): " + sandbox.Project, prompt);
         Assert.DoesNotContain("TEAM:", prompt);
@@ -373,7 +376,7 @@ public class RuntimeUxTests
         Assert.Contains("sandbox_workspace_write.network_access=true", task);
         var leaderPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*leader*").First());
         Assert.Contains("LOCAL WEB: T-Rex serves the project folder at http://127.0.0.1:4567/", leaderPrompt);
-        Assert.Contains("Do not carry out the work yourself while planning", leaderPrompt);
+        Assert.Contains("Plan first: tasks carry out the work", leaderPrompt);
         Assert.Contains("can open and use pages in a real browser", leaderPrompt);
         var taskPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*executor*").First());
         Assert.Contains("TOOLS T-Rex GAVE YOU FOR THIS TASK: Browser (Playwright MCP)", taskPrompt);
@@ -561,7 +564,8 @@ public class RuntimeUxTests
         var codex = string.Join(' ', CodexAdapter.BuildArguments(new AgentInvocation { Prompt = "", WorkingDirectory = project, AllowWrites = true, AllowNetwork = true }, "out.txt"));
         Assert.Contains("sandbox_workspace_write.network_access=true", codex);
         Assert.DoesNotContain("network_access", string.Join(' ', CodexAdapter.BuildArguments(new AgentInvocation { Prompt = "", WorkingDirectory = project, AllowWrites = true }, "out.txt")));
-        Assert.Contains("--sandbox", AntigravityAdapter.BuildArguments(new AgentInvocation { Prompt = "", WorkingDirectory = project }, "log"));
+        // T-Rex never forces agy's terminal sandbox on, with or without commands and network.
+        Assert.DoesNotContain("--sandbox", AntigravityAdapter.BuildArguments(new AgentInvocation { Prompt = "", WorkingDirectory = project }, "log"));
         Assert.DoesNotContain("--sandbox", AntigravityAdapter.BuildArguments(new AgentInvocation { Prompt = "", WorkingDirectory = project, AllowCommands = true, AllowNetwork = true }, "log"));
     }
 

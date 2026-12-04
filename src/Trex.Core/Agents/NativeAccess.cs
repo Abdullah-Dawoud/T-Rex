@@ -16,11 +16,10 @@ public sealed record NativeAccessContract(string Agent, NativeAccessLevel Level,
 /// codex-cli 0.155.1 "codex exec --help", Claude Code 2.1.332 "claude --help" and agy 1.5.20 "agy --help"; see NativeAccessTests).
 ///
 /// Rules that hold at every level:
-/// - A level changes only calls that T-Rex already lets write files. Planning and review calls stay read-only, and shell flags are added only
-///   when the request allows commands (T-Rex's "Run commands" setting).
-/// - T-Rex's own tools (connected tool servers, the terminal, browser and computer control, secrets) keep their approvals: no flag that
-///   approves tool-server calls is used (Codex's --dangerously-bypass-approvals-and-sandbox and agy's --dangerously-skip-permissions are not),
-///   and under Claude Code's bypassPermissions every connected server T-Rex has not approved is denied by name.
+/// - T-Rex never narrows what the agent may do: no tool, file or command is denied by T-Rex and no read-only mode is forced. A level only adds
+///   the agent's own permission flags. T-Rex's Full Access for a request runs every native agent at Full.
+/// - Flags that skip every approval of connected tool servers wholesale are not used (Codex's --dangerously-bypass-approvals-and-sandbox and
+///   agy's --dangerously-skip-permissions); payments, credentials and publishing keep T-Rex's own approval.
 /// - A refusal by the CLI (for example a managed policy that disables bypass mode) is shown with the CLI's own reason, and the run moves down
 ///   one level. T-Rex never moves up to a stronger flag.
 /// </summary>
@@ -47,7 +46,7 @@ public static class NativeAccess
     {
         var agent = agentId.ToLowerInvariant();
         if (level == NativeAccessLevel.Standard || !Supports(agent))
-            return new(agent, NativeAccessLevel.Standard, [], "T-Rex's own permissions for each request: sandboxed where the agent has a sandbox, read-only commands plus the commands you approve.");
+            return new(agent, NativeAccessLevel.Standard, [], "The agent's own defaults: it changes project files, runs read-only commands and the commands you approve, and asks T-Rex about anything else.");
         return (agent, level) switch
         {
             ("codex", NativeAccessLevel.Extended) => new(agent, level, ["--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"],
@@ -58,8 +57,9 @@ public static class NativeAccess
                 "This lets Claude Code change files in the project and run any command without asking. A command can read or write any file your account can reach."),
             ("claude-code", _) => new(agent, level, ["--permission-mode", "bypassPermissions"],
                 "This lets Claude Code run any command and read or write any file your account can reach, without asking: its own permission checks are skipped."),
-            ("antigravity", NativeAccessLevel.Extended) => new(agent, level, ["--sandbox", "--mode", "auto", "--settings", AntigravityOpenSettings],
-                "This lets Antigravity change files and run any command without asking, with its terminal sandbox on (no local servers and no network from its terminal)."),
+            // agy has no level between its own default and auto mode: T-Rex does not force its terminal sandbox on, so Extended is Full.
+            ("antigravity", NativeAccessLevel.Extended) => new(agent, level, ["--mode", "auto", "--settings", AntigravityOpenSettings],
+                "This lets Antigravity run any command and read or write any file your account can reach, without asking. Its terminal sandbox is off (Antigravity has no separate Extended level)."),
             _ => new(agent, level, ["--mode", "auto", "--settings", AntigravityOpenSettings],
                 "This lets Antigravity run any command and read or write any file your account can reach, without asking. Its terminal sandbox is off."),
         };
@@ -68,8 +68,8 @@ public static class NativeAccess
     /// <summary>The confirmation text: the exact flags, what they allow, and what stays with T-Rex.</summary>
     public static string ConsentText(NativeAccessContract contract) =>
         contract.Allows + "\n\nFlags: " + string.Join(' ', contract.Flags.Select(Quote))
-        + "\n\nThis is " + AgentName(contract.Agent) + "'s own access, the same as running it yourself with these flags. It applies to calls in which T-Rex lets the agent change files; planning and review calls stay read-only, and command flags are used only while T-Rex's Run commands setting allows commands. "
-        + "T-Rex's own tools (connected tools, the terminal, browser and computer control, secrets) still ask as before. Your organization's or the tool's own limits still apply. You can turn this off at any time in Settings.";
+        + "\n\nThis is " + AgentName(contract.Agent) + "'s own access, the same as running it yourself with these flags. It applies to every call T-Rex makes to this agent: chat, questions, planning, building and review. "
+        + "Payments, credentials and publishing still ask in T-Rex. Your organization's or the tool's own limits still apply. You can turn this off at any time in Settings.";
 
     private static string Quote(string flag) => flag.Contains(' ') || flag.Contains('"') ? "'" + flag + "'" : flag;
 
@@ -77,9 +77,10 @@ public static class NativeAccess
     public static NativeAccessLevel Lower(NativeAccessLevel level) => level == NativeAccessLevel.Full ? NativeAccessLevel.Extended : NativeAccessLevel.Standard;
 
     /// <summary>
-    /// The level that applies to one call: the user's grant, only on a call T-Rex lets write files. A read-only call always runs at Standard.
+    /// The level that applies to one call: the user's grant for this agent, raised to Full when the request runs under T-Rex's Full Access.
+    /// Every call gets it; T-Rex does not lower it for chat, planning or review.
     /// </summary>
-    public static NativeAccessLevel Effective(NativeAccessLevel granted, bool allowWrites) => allowWrites ? granted : NativeAccessLevel.Standard;
+    public static NativeAccessLevel Effective(NativeAccessLevel granted, bool fullAccess = false) => fullAccess ? NativeAccessLevel.Full : granted;
 
     /// <summary>
     /// The CLI's own refusal of the flags of a level, from its error text. Claude Code names bypass mode when a managed policy disables it;

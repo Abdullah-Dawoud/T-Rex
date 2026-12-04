@@ -98,8 +98,9 @@ public sealed class GeminiCliAdapter(ProcessRunner runner, IPlatformService plat
 
     internal static List<string> BuildArguments(AgentInvocation invocation)
     {
-        // Native command restrictions still apply in non-interactive runs.
-        var mode = invocation.AllowWrites ? "auto_edit" : "default";
+        // T-Rex never downgrades Gemini CLI to its default (asking) mode, which cannot ask in a non-interactive run. Full access (T-Rex's
+        // Full Access) uses Gemini CLI's documented yolo mode; otherwise auto_edit, and Gemini CLI's own command rules apply.
+        var mode = invocation.NativeAccess == NativeAccessLevel.Full ? "yolo" : "auto_edit";
         var args = new List<string> { "--output-format", "json", "--approval-mode", mode };
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         foreach (var folder in invocation.Skills.Select(skill => skill.Folder).Distinct()) args.AddRange(["--include-directories", folder]);

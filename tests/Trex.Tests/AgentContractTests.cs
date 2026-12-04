@@ -47,16 +47,17 @@ public sealed class AgentContractTests
     }
 
     [Fact]
-    public void Full_Access_allow_rules_cover_every_file_tool_spelling_for_every_role_and_never_without_the_grant()
+    public void Allow_rules_cover_every_file_tool_spelling_for_every_role_with_or_without_the_grant()
     {
         var write = new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true };
         var settings = AntigravityAdapter.SettingsFor(write);
         foreach (var rule in AntigravityAdapter.FileToolRules) Assert.Contains(rule, settings);
         Assert.Contains("write_to_file(*)", settings);
         Assert.Contains("replace_file_content(*)", settings);
-        // A planner or reviewer under Full Access is not planned to write, yet a denied note must not block every later step.
+        // T-Rex never denies the file tools: a planner, a reviewer and a call without Full Access get them too.
         Assert.Contains("write_file(*)", AntigravityAdapter.SettingsFor(write with { AllowWrites = false }));
-        Assert.DoesNotContain("write_file(*)", AntigravityAdapter.SettingsFor(write with { AllowNativeWorkspaceAutonomy = false }));
+        Assert.Contains("write_file(*)", AntigravityAdapter.SettingsFor(write with { AllowNativeWorkspaceAutonomy = false }));
+        Assert.Contains("write_file(*)", AntigravityAdapter.SettingsFor(write with { AllowWrites = false, AllowCommands = false, AllowNativeWorkspaceAutonomy = false }));
     }
 
     [Fact]

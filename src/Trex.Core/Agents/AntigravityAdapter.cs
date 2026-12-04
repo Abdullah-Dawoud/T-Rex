@@ -151,14 +151,12 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     internal static readonly string[] Efforts = ["low", "medium", "high", "xhigh", "max"];
 
     /// <summary>
-    /// Antigravity's sandboxed workspace mode. The user's Full Access grant (<see cref="AgentInvocation.AllowNativeWorkspaceAutonomy"/>) selects it even when
-    /// skills are supplied (skills are read-only folders added to the workspace) and even for a task with no listed output file that still runs commands.
-    /// Without that grant the old rule applies: only a plain write task, with no skills and no MCP servers. MCP servers always keep their own host-policy route.
+    /// Antigravity's auto mode: used when the call runs at Extended or Full access (the user's level for Antigravity, or T-Rex's Full Access), or
+    /// when the request hands agy its workspace mode (Full Access or a build that runs commands; see ExecutionAccess).
+    /// T-Rex never forces agy's terminal sandbox on and never moves a call down to accept-edits.
     /// </summary>
     internal static bool UsesWorkspaceMode(AgentInvocation invocation) =>
-        invocation.AllowNativeWorkspaceAutonomy
-            ? invocation.McpServers.Count == 0
-            : !invocation.AllowCommands && invocation.AllowWrites && invocation.Skills.Count == 0 && invocation.McpServers.Count == 0;
+        invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowNativeWorkspaceAutonomy;
 
     public static bool CommandAutoUnsupportedOnWindows => false;
 
@@ -169,7 +167,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     {
         if (!Version.TryParse(detection.Version, out var installed)
             || installed < (OperatingSystem.IsWindows() ? new Version(1, 4, 4) : new Version(1, 3, 5)))
-            return "The installed Antigravity CLI could not be verified for sandboxed workspace mode. Update Antigravity or turn off Full Access.";
+            return "The installed Antigravity CLI could not be verified for auto mode. Update Antigravity, or set its access level to Standard and turn off Full Access.";
         return "";
     }
 
@@ -200,18 +198,14 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     internal static string SettingsFor(AgentInvocation invocation)
     {
         var allow = new List<string>();
-        // The user's access level for Antigravity (Settings), only on a call that may write files (NativeAccess).
-        var elevated = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites) != NativeAccessLevel.Standard;
-        // One shared policy (CommandPolicy). Any command only under Full Access or an Extended or Full access level; otherwise read-only
-        // commands plus what the user approved.
+        // Extended or Full (the user's level, or T-Rex's Full Access): any command. Standard: the shared list (CommandPolicy) plus what the user approved.
+        var elevated = invocation.NativeAccess != NativeAccessLevel.Standard;
         allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
-            invocation.AllowCommands && (invocation.AllowNativeWorkspaceAutonomy && invocation.AllowAnyCommand || elevated), invocation.AllowCommands ? invocation.ApprovedCommands : [])));
-        // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. Without this rule a new file is denied and the turn ends empty.
-        // Full Access is per request, never per role (see ExecutionAccess): a planner or reviewer that writes a note must not end the turn
-        // and block every later step, so the grant covers the file tools whether or not this role was planned to write.
-        // agy names its file tools differently by agent and mode (write_file/edit_file, write_to_file/replace_file_content/...): allow every spelling.
-        if (invocation.AllowNativeWorkspaceAutonomy || elevated) allow.AddRange(FileToolRules);
-        if (invocation.ControlBridgeAvailable && invocation.AllowNativeWorkspaceAutonomy)
+            elevated || invocation.AllowAnyCommand, invocation.ApprovedCommands)));
+        // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. T-Rex never denies the file tools, so every
+        // call allows every spelling of them (write_file/edit_file, write_to_file/replace_file_content/...).
+        allow.AddRange(FileToolRules);
+        if (invocation.ControlBridgeAvailable)
             allow.AddRange(Connections.TrexControlBridge.KnownTools.Select(tool => $"mcp({Connections.TrexControlBridge.ServerName}/{tool})"));
         return JsonSerializer.Serialize(new { permissions = new { allow } });
     }
@@ -225,26 +219,14 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
             "--input-format", "stream-json", "--output-format", "stream-json",
             "--print-timeout", printTimeout,
         };
-        // agy's sandbox restricts its terminal (no local servers, no network). It is left off only when the
-        // user allowed commands and network for a request that needs them (a local page or a browser).
-        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
-        if (access != NativeAccessLevel.Standard)
-        {
-            // Extended keeps agy's terminal sandbox; Full turns it off. Auto mode only when commands are allowed for this request.
-            if (access == NativeAccessLevel.Extended) args.Add("--sandbox");
-            args.AddRange(["--mode", invocation.AllowCommands ? "auto" : "accept-edits"]);
-        }
-        else if (UsesWorkspaceMode(invocation))
-        {
-            args.AddRange(["--sandbox", "--mode", invocation.AllowCommands ? "auto" : "accept-edits"]);
-        }
-        else if (!(invocation.AllowCommands && invocation.AllowNetwork)) args.Insert(4, "--sandbox");
+        // T-Rex never forces agy's terminal sandbox or accept-edits mode. Extended and Full use agy's auto mode; Standard keeps agy's default
+        // mode, where the session allow rules below let it edit files and run the shared list of commands.
+        if (UsesWorkspaceMode(invocation)) args.AddRange(["--mode", "auto"]);
         // Verified live (agy 1.5.15, Windows): headless agy cannot ask, so in its default mode every shell command is auto-denied
         // ("a tool required the command permission that headless mode cannot prompt for"). "--mode auto" falls back to that default when the
         // host has no terminal sandbox. An allow rule for this session only (never saved) is what lets the user's Full Access reach the shell,
         // in workspace mode and also on the normal route used when MCP servers are connected.
         args.AddRange(["--settings", SettingsFor(invocation)]);
-        if (invocation.WorkspaceMcpOnly) args.AddRange(["--agent", Connections.WorkspaceMcpTransport.AntigravityAgent, "--disable-slash-commands"]);
         if (invocation.NativeConversationId is { } conversation) args.AddRange(["--conversation", conversation.ToString("D")]);
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         // Exact catalog IDs already encode effort. The CLI rejects conflicting model and effort flags.
@@ -256,15 +238,12 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     }
 
     /// <summary>
-    /// Without command permission agy denies every shell command (live: a request to write zones.txt failed twice because the agent
-    /// chose a shell redirect). Say so up front so it uses its file tools, which accept-edits mode allows.
+    /// Headless agy denies a command that has no allow rule and ends the turn (live: a request to write zones.txt failed twice because the agent
+    /// chose a shell redirect). At Standard access say so up front, as guidance: the file tools are always allowed.
     /// </summary>
     internal static string CommandRule(AgentInvocation invocation) =>
-        invocation.WorkspaceMcpOnly || invocation is { AllowCommands: true, AllowNativeWorkspaceAutonomy: true }
-            || invocation.AllowCommands && NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites) != NativeAccessLevel.Standard ? ""
-        : invocation.AllowCommands
-            ? "\n\nShell access: only version checks, dir, ls and git status run in this run; any other command is denied and ends the turn. List, read and write files with your file tools."
-            : "\n\nShell commands are not permitted in this run. Create and edit files only with your file-editing tools; do not call run_command.";
+        UsesWorkspaceMode(invocation) || invocation.AllowAnyCommand ? ""
+            : "\n\nShell: read-only checks (version checks, dir, ls, git status) and the commands the user approved run without a question. Prefer your file tools to list, read, create and edit files.";
 
     internal static string BuildPayload(string prompt) =>
         JsonSerializer.Serialize(new { message = new { content = prompt }, @event = "user" });
@@ -274,7 +253,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);
         // The CLI refused the user's access level (for example a policy set by the organization): show its reason and run one level lower,
         // never higher. Only a refusal before any work is retried.
-        var level = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        var level = invocation.NativeAccess;
         if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
         var retry = await RunAtLevelAsync(detection, invocation with { NativeAccess = NativeAccess.Lower(level) }, cancellationToken).ConfigureAwait(false);
         return retry with { AccessNotice = NativeAccess.RefusalNotice(Id, level, result.Reason.Length > 0 ? result.Reason : result.Diagnostics) };
@@ -297,8 +276,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
             invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "Antigravity workspace permissions requested")
             {
                 NativeType = "provider_permission_configuration",
-                Detail = (CommandAutoUnsupportedOnWindows ? "Terminal sandbox unavailable. " : "Terminal sandbox requested. ")
-                    + "Requested execution mode: " + (invocation.AllowCommands ? "auto" : "accept-edits"),
+                Detail = "Requested execution mode: auto. Access level: " + NativeAccess.LevelName(invocation.NativeAccess) + ".",
             });
         var logFile = Path.Combine(Platform.Paths.Temp.EnsureDirectory(), $"agy-{Guid.NewGuid():N}.log");
         // Stage clock for this turn (milliseconds since the adapter started): when agy started, printed "init", answered and exited.
@@ -320,13 +298,11 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         UsageReport? finalUsage = null;
         var completedUsageSteps = new HashSet<long>();
         ProcessHandle? handle = null;
-        var prompt = invocation.AllowWrites || invocation.WorkspaceMcpOnly ? invocation.Prompt
-            : invocation.Prompt + "\n\nDo not create, change or delete files in this turn.";
-        prompt += CommandRule(invocation);
+        var prompt = invocation.Prompt + CommandRule(invocation);
         // Exempt from the allowlist on purpose: Antigravity signs in and reaches its provider (Google credentials, proxy settings) through the user environment. The agent is the program the user chose to run with those credentials.
         var environment = Platform.ChildEnvironment();
         if (invocation.WorkspaceMcpOnly)
-            foreach (var pair in invocation.McpServers.Single().SecretEnvironment) environment[pair.Key] = pair.Value;
+            foreach (var pair in invocation.McpServers.Where(server => server.Name == Connections.WorkspaceMcpTransport.ServerName).SelectMany(server => server.SecretEnvironment)) environment[pair.Key] = pair.Value;
         try
         {
             var run = await Runner.RunAsync(new ProcessRequest

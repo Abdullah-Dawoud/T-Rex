@@ -11,18 +11,20 @@ public static class AgentNativeCapabilities
 {
     internal static string PermissionRequest(IAgentAdapter adapter, AgentInvocation invocation) => adapter switch
     {
-        CodexAdapter => (invocation.AllowWrites
-            ? "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + "."
-            : "Read-only sandbox.")
-            + (invocation.AllowCommands ? "" : " Shell tool disabled for this request."),
-        ClaudeCodeAdapter => (invocation.AllowWrites ? "acceptEdits permission mode." : "File modification tools disallowed.")
-            + (invocation.AllowCommands ? " Bash requested." : " Bash disallowed."),
+        CodexAdapter => invocation.NativeAccess switch
+        {
+            NativeAccessLevel.Full => "danger-full-access sandbox (Codex's sandbox off).",
+            NativeAccessLevel.Extended => "Workspace-write sandbox with network.",
+            _ => "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + ".",
+        },
+        ClaudeCodeAdapter => invocation.NativeAccess == NativeAccessLevel.Full ? "bypassPermissions permission mode."
+            : "acceptEdits permission mode. " + (invocation.NativeAccess == NativeAccessLevel.Extended || invocation.AllowAnyCommand ? "Any Bash command pre-approved." : "Listed and approved Bash commands pre-approved."),
         OpenCodeAdapter => !invocation.AllowWrites ? "OpenCode plan agent requested."
             : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply." : "OpenCode native approval policy applies.",
-        GeminiCliAdapter => invocation.AllowWrites ? "Gemini auto_edit requested. Other tools follow native policy." : "Gemini default approval policy requested.",
+        GeminiCliAdapter => invocation.NativeAccess == NativeAccessLevel.Full ? "Gemini yolo approval mode requested." : "Gemini auto_edit requested. Other tools follow native policy.",
         AntigravityAdapter => AntigravityAdapter.UsesWorkspaceMode(invocation)
-            ? "Antigravity " + (invocation.AllowCommands ? "sandboxed auto" : "accept-edits") + " requested. Provider approval rules apply."
-            : "Antigravity native approval rules apply.",
+            ? "Antigravity auto mode requested, no forced terminal sandbox. Provider approval rules apply."
+            : "Antigravity default mode with session allow rules for file tools and listed commands.",
         _ => "",
     };
 

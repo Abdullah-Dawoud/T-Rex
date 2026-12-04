@@ -245,23 +245,25 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         {
             "exec", "--ephemeral", "--skip-git-repo-check", "--json",
             "-C", invocation.WorkingDirectory,
-            "--sandbox", invocation.AllowWrites ? "workspace-write" : "read-only",
+            "--sandbox", invocation.RecoveryReadOnly ? "read-only" : "workspace-write",
             "-o", lastMessagePath,
         };
-        // The user's access level for Codex (Settings): its documented sandbox flags, only on a call that may write files (NativeAccess).
-        var access = NativeAccess.Effective(invocation.NativeAccess, invocation.AllowWrites);
+        // T-Rex never narrows Codex: no read-only sandbox and the shell tool stays on. Codex's own workspace-write sandbox is the default; the
+        // user's access level (Settings, or Full under T-Rex's Full Access) swaps in Codex's documented sandbox flags (NativeAccess).
+        var access = invocation.RecoveryReadOnly ? NativeAccessLevel.Standard : invocation.NativeAccess;
+        // Crash-recovery inspection (RecoveryReadOnly) is the one read-only Codex run: it must not replay a write.
+        if (invocation.RecoveryReadOnly) args.AddRange(["-c", "features.shell_tool=false"]);
         if (access != NativeAccessLevel.Standard)
         {
             var sandbox = args.IndexOf("--sandbox");
             args.RemoveRange(sandbox, 2);
             args.InsertRange(sandbox, NativeAccess.Contract("codex", access).Flags);
         }
-        if (!invocation.AllowCommands) args.AddRange(["-c", "features.shell_tool=false"]);
         // Codex's multi-agent feature is on by default. Both settings are Codex's own documented config keys.
         if (!invocation.SubagentsEnabled) args.AddRange(["-c", "features.multi_agent=false"]);
         else if (invocation.MaxSubagents > 0) args.AddRange(["-c", $"agents.max_threads={invocation.MaxSubagents.ToString(System.Globalization.CultureInfo.InvariantCulture)}"]);
         // Codex's documented switch for network inside the workspace-write sandbox (servers on this computer and the internet).
-        if (access == NativeAccessLevel.Standard && invocation.AllowWrites && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
+        if (access == NativeAccessLevel.Standard && !invocation.RecoveryReadOnly && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["-c", $"model_reasoning_effort=\"{effort}\""]);
         if (invocation.Provider is { } provider)
@@ -278,9 +280,9 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             if (!ModelName.IsSafeKey(server.Name)) continue;
             var prefix = "mcp_servers." + server.Name;
             // 'codex exec' never prompts, so a tool call that needs approval is refused ("approval policy is never").
-            // Tools are approved only by T-Rex's explicit per-server decision (McpServerSpec.ToolsPreApproved); any other server keeps
-            // Codex's default, under which its write tools are refused rather than run unasked.
-            if (server.ToolsPreApproved) args.AddRange(["-c", $"{prefix}.default_tools_approval_mode=\"approve\""]);
+            // Tools are approved by T-Rex's per-server decision (McpServerSpec.ToolsPreApproved), and for every server at Full access
+            // (T-Rex's Full Access or the user's Full level for Codex). Otherwise a server keeps Codex's default.
+            if (server.ToolsPreApproved || access == NativeAccessLevel.Full) args.AddRange(["-c", $"{prefix}.default_tools_approval_mode=\"approve\""]);
             if (server.IsRemote)
             {
                 args.AddRange(["-c", $"{prefix}.url={Toml(server.Url!)}"]);

@@ -73,7 +73,7 @@ public sealed class WorkspaceMcpScopeTests
     }
 
     [Fact]
-    public void Scoped_antigravity_uses_native_custom_agent_without_command_auto_or_permission_bypass()
+    public void Workspace_mcp_is_an_extra_for_antigravity_and_never_a_permission_bypass()
     {
         var arguments = AntigravityAdapter.BuildArguments(new()
         {
@@ -81,10 +81,11 @@ public sealed class WorkspaceMcpScopeTests
             AllowWrites = false, AllowCommands = false, AllowNetwork = false,
         }, "output.log");
 
-        Assert.Equal(WorkspaceMcpTransport.AntigravityAgent, arguments[arguments.IndexOf("--agent") + 1]);
-        Assert.Contains("--sandbox", arguments);
-        Assert.DoesNotContain("--mode", arguments);
+        // agy keeps its own agent and tools: no restricting custom agent and no forced terminal sandbox.
+        Assert.DoesNotContain("--agent", arguments);
+        Assert.DoesNotContain("--sandbox", arguments);
         Assert.DoesNotContain("--dangerously-skip-permissions", arguments);
+        Assert.Contains("write_file(*)", arguments[arguments.IndexOf("--settings") + 1]);
     }
 
     [Fact]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.13
+
+- Agents are no longer narrowed by T-Rex. Claude Code gets no `--disallowedTools` (file tools, `Task`/`Agent`, `Bash` or unapproved tool servers); Codex never runs in `read-only` or with `features.shell_tool=false`; Antigravity is never forced into `--sandbox` or `accept-edits`; Gemini CLI is never put in its asking mode. Chat, questions and plans are not read-only runs.
+- Full Access grants shell commands, project writes, connected tool servers, network, the T-Rex control bridge and production tools without further switches, in every chat, question, plan and build, and runs every agent at its Full level (Codex `danger-full-access`, Claude Code `bypassPermissions`, Antigravity `--mode auto`, Gemini CLI `yolo`). Payments, credentials and publishing still ask. A missing production tool such as Blender is installed instead of stopping the request.
+- Prompts give guidance instead of stating limits the agent does not have. The T-Rex workspace MCP is an extra next to the agent's own tools.
+- The only read-only run is a crash-recovery inspection (Codex `--sandbox read-only`), so that recovery never replays a write.
+- `trex` and `T-Rex` open the app: the installer always puts the install folder on the user PATH (`-NoPath` opts out); a release folder unpacked by hand adds itself on first start; `trex` finds the app in the install folder when it is not beside it, and otherwise prints how to reinstall. On macOS and Linux the installer links `trex` and `T-Rex` for custom locations too, replaces a stale link, and adds `~/.local/bin` to the shell profile when it is missing.
+
 ## 2.6.12
 
 - Updates: "Restart to update" in Settings downloads and verifies the update, closes T-Rex, installs and starts the new version. The installer comes from the release being installed and is checked against the signed `SHA256SUMS.txt`; the script on disk is used only when a release has none. Desktop updates are enabled again.

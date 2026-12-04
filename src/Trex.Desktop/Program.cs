@@ -58,6 +58,7 @@ public static class Program
                 return activated ? 0 : 2;
             }
             if (!StartupSmokeTest && StartLegacyMigration()) return 0;
+            if (!StartupSmokeTest) EnsureCommandsOnPath();
             StartupLog("startup_begin", "Starting desktop lifetime");
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
@@ -96,6 +97,27 @@ public static class Program
     /// First start after the AGEX updater installed the compatibility package into its own folder: hand over to the installer that came in
     /// that package, which moves T-Rex to its own folder and starts it from there. Once per version; a failed move is reported on the next start.
     /// </summary>
+    /// <summary>
+    /// A release folder unpacked by hand (not through the installer) still gets the trex and T-Rex commands: its folder goes on the user PATH.
+    /// Runs in the background and never blocks the start; a development build has no VERSION file and is left alone.
+    /// </summary>
+    private static void EnsureCommandsOnPath()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (Trex.Core.Updates.CommandPath.EnsureOnUserPath(AppContext.BaseDirectory))
+                    StartupLog("command_path_added", "Added " + AppContext.BaseDirectory + " to the user PATH for the trex and T-Rex commands.");
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException)
+            {
+                StartupLog("command_path_failed", ex.Message);
+            }
+        });
+    }
+
     private static bool StartLegacyMigration()
     {
         try

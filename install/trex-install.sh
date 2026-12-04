@@ -143,8 +143,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
   echo "T-Rex uninstall"
   owned_install || fail "No T-Rex installation found in $APP_DIR."
   require_closed
+  if [ -L "$BIN_DIR/trex" ] && [ "$(readlink "$BIN_DIR/trex")" = "$BIN_TARGET" ]; then rm -f "$BIN_DIR/trex"; say "Removed the trex command"; fi
+  if [ -L "$BIN_DIR/T-Rex" ] && [ "$(readlink "$BIN_DIR/T-Rex")" = "$(dirname "$BIN_TARGET")/T-Rex" ]; then rm -f "$BIN_DIR/T-Rex"; fi
   if [ -z "$LOCATION" ]; then
-    if [ -L "$BIN_DIR/trex" ] && [ "$(readlink "$BIN_DIR/trex")" = "$BIN_TARGET" ]; then rm -f "$BIN_DIR/trex"; say "Removed the trex command"; fi
     [ -f "$DESKTOP_FILE" ] && rm -f "$DESKTOP_FILE"
     rm -f "$HOME/Library/LaunchAgents/com.agex.desktop.plist" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/trex.desktop" 2>/dev/null || true
   fi
@@ -371,16 +372,39 @@ if [ "$probe_code" -ne 0 ] || ! grep -Fq "$VERSION_INSTALLED" "$WORK/version.out
 fi
 say "The new version answers: $(head -n 1 "$WORK/version.out")"
 
-if [ -z "$LOCATION" ]; then
-  STEP="path"
-  mkdir -p "$BIN_DIR"
-  if [ ! -e "$BIN_DIR/trex" ] || { [ -L "$BIN_DIR/trex" ] && [ "$(readlink "$BIN_DIR/trex")" = "$BIN_TARGET" ]; }; then
-    ln -sf "$BIN_TARGET" "$BIN_DIR/trex"
-    say "The trex command is in $BIN_DIR"
-  else
-    say "Keep existing launcher at $BIN_DIR/trex. Use $BIN_TARGET for this installation."
+STEP="path"
+# "trex" and "T-Rex" both open the app, for the default and for a custom location. A link that already points here, a dangling link and
+# a link to another T-Rex binary (an older install) are replaced; a file or a link to anything else is left alone.
+link_command() {
+  dest="$BIN_DIR/$1"
+  if [ -L "$dest" ]; then
+    case "$(basename "$(readlink "$dest")")" in
+      trex|T-Rex) ;;
+      *) [ -e "$dest" ] && { say "Keep existing $dest. Use $2 for this installation."; return 0; } ;;
+    esac
+  elif [ -e "$dest" ]; then
+    say "Keep existing $dest. Use $2 for this installation."; return 0
   fi
-fi
+  ln -sfn "$2" "$dest" && say "The $1 command is in $BIN_DIR"
+}
+mkdir -p "$BIN_DIR"
+link_command trex "$BIN_TARGET"
+link_command T-Rex "$(dirname "$BIN_TARGET")/T-Rex"
+# New terminals find the commands only when BIN_DIR is on PATH: add it to the shell profile once (a marked line, never a rewrite).
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *)
+    case "$(basename "${SHELL:-sh}")" in
+      zsh) PROFILE_FILE="$HOME/.zshrc" ;;
+      bash) if [ "$PLATFORM" = "osx" ]; then PROFILE_FILE="$HOME/.bash_profile"; else PROFILE_FILE="$HOME/.bashrc"; fi ;;
+      *) PROFILE_FILE="$HOME/.profile" ;;
+    esac
+    if ! grep -Fqs "$BIN_DIR" "$PROFILE_FILE"; then
+      printf '\n# Added by the T-Rex installer: the trex and T-Rex commands\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$PROFILE_FILE"
+      say "Added $BIN_DIR to PATH in $PROFILE_FILE (open a new terminal to use trex)"
+    fi
+    ;;
+esac
 if [ "$PLATFORM" = "linux" ] && [ -z "$LOCATION" ]; then
   STEP="shortcut"
   mkdir -p "$(dirname "$DESKTOP_FILE")"

@@ -83,4 +83,48 @@ public sealed class InstallerScriptUnixTests : IDisposable
         Assert.Equal(0, forwarded);
         Assert.Contains("T-Rex 2.0.0", forwardedOutput);
     }
+
+    [Fact]
+    public void A_custom_location_gets_trex_and_T_Rex_commands_a_stale_link_is_replaced_and_the_profile_finds_them()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var app = Directory.CreateDirectory(Path.Combine(_root, "stage", "trex")).FullName;
+        Executable(Path.Combine(app, "trex"), "#!/bin/sh\n[ \"$1\" = version ] && echo \"T-Rex $(cat \"$(dirname \"$0\")/VERSION\") (fixture)\"\n");
+        Executable(Path.Combine(app, "T-Rex"), "#!/bin/sh\nexit 0\n");
+        File.WriteAllText(Path.Combine(app, "VERSION"), "2.0.0\n");
+        var package = Path.Combine(_root, "trex-2.0.0-linux-x64.tar.gz");
+        Assert.Equal(0, Run("/bin/tar", "-czf", package, "-C", Path.Combine(_root, "stage"), "trex").Code);
+        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package))).ToLowerInvariant();
+        // A link left by an older install that no longer exists.
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "home", ".local", "bin")).FullName;
+        File.CreateSymbolicLink(Path.Combine(bin, "trex"), Path.Combine(_root, "gone", "trex"));
+        var custom = Path.Combine(_root, "custom", "T-Rex");
+
+        var script = Path.Combine(RepositoryRoot(), "install", "trex-install.sh");
+        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { script, "--package", package, "--sha256", hash, "--no-launch", "--install-dir", custom }) start.ArgumentList.Add(argument);
+        start.Environment["HOME"] = Path.Combine(_root, "home");
+        start.Environment["XDG_DATA_HOME"] = Path.Combine(_root, "home", ".local", "share");
+        start.Environment["TREX_HOME"] = Path.Combine(_root, "data");
+        start.Environment["SHELL"] = "/bin/bash";
+        start.Environment["PATH"] = "/usr/bin:/bin";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output);
+
+        Assert.Equal(Path.Combine(custom, "trex"), new FileInfo(Path.Combine(bin, "trex")).LinkTarget);
+        Assert.Equal(Path.Combine(custom, "T-Rex"), new FileInfo(Path.Combine(bin, "T-Rex")).LinkTarget);
+        var profile = File.ReadAllText(Path.Combine(_root, "home", ".bashrc"));
+        Assert.Contains("export PATH=\"" + bin + ":$PATH\"", profile);
+        // Running again adds no second profile line, and a file the user owns is never replaced.
+        File.Delete(Path.Combine(bin, "T-Rex"));
+        File.WriteAllText(Path.Combine(bin, "T-Rex"), "user's own file");
+        using var again = Process.Start(start)!;
+        var againOutput = again.StandardOutput.ReadToEnd() + again.StandardError.ReadToEnd();
+        again.WaitForExit();
+        Assert.True(again.ExitCode == 0, againOutput);
+        Assert.Single(File.ReadAllLines(Path.Combine(_root, "home", ".bashrc")), line => line.Contains(bin, StringComparison.Ordinal));
+        Assert.Equal("user's own file", File.ReadAllText(Path.Combine(bin, "T-Rex")));
+    }
 }

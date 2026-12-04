@@ -23,13 +23,15 @@ T-Rex can install Codex, Claude Code, Gemini CLI and OpenCode from their officia
 
 ### What each adapter restricts
 
-| Setting | Codex | Antigravity | Claude Code | Gemini CLI |
-| --- | --- | --- | --- | --- |
-| May not change files | `--sandbox read-only` | prompt instruction only (no read-only switch exists) | `--disallowedTools Edit MultiEdit Write NotebookEdit` | `--approval-mode default` |
-| May change files | `--sandbox workspace-write` | always | `--permission-mode acceptEdits` | `auto_edit` (or `yolo` with commands) |
-| No shell commands | sandboxed by Codex | `--sandbox` restricts the terminal | `--disallowedTools Bash` | tools needing approval are unavailable |
+T-Rex does not narrow the agents: it never passes a deny list, a read-only sandbox or a shell-off switch, for chat, questions, plans, builds or reviews. It passes each agent's own permission flags for the access level (Settings, per agent; Full under Full Access):
 
-Because Antigravity has no read-only mode, T-Rex never assigns it a task that must not change files when a read-only agent is available, and tasks that change files only run after your approval.
+| Level | Codex | Antigravity | Claude Code | Gemini CLI |
+| --- | --- | --- | --- | --- |
+| Standard | `--sandbox workspace-write` | agy's default mode, session allow rules for its file tools and the shared command list | `--permission-mode acceptEdits`, the shared command list pre-approved | `--approval-mode auto_edit` |
+| Extended | `--sandbox workspace-write` with network | `--mode auto`, any command | `acceptEdits`, any command pre-approved | `auto_edit` |
+| Full (and Full Access) | `--sandbox danger-full-access`, connected tools approved | `--mode auto`, any command | `--permission-mode bypassPermissions` | `--approval-mode yolo` |
+
+The only read-only run is a crash-recovery inspection, which uses an agent that can enforce it (Codex `--sandbox read-only`), so that recovery never replays a write.
 
 ### Usage and cost
 

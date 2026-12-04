@@ -122,8 +122,8 @@ public sealed class TrexAntigravityIncidentTests
         var settings = AntigravityAdapter.SettingsFor(invocation);
         Assert.Contains("command(*)", settings);
         Assert.Contains("mcp(trex_control/", settings);
-        // Without the grant only the read-only probes are allowed.
-        Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(invocation with { AllowNativeWorkspaceAutonomy = false }));
+        // Without the grant (no any-command, Standard level) only the shared list is allowed.
+        Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(invocation with { AllowNativeWorkspaceAutonomy = false, AllowAnyCommand = false }));
         // The workspace grant alone (a build that runs commands) keeps the shared allowlist; only Full Access widens it.
         Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(invocation with { AllowAnyCommand = false }));
     }
@@ -165,14 +165,15 @@ public sealed class TrexAntigravityIncidentTests
     }
 
     [Theory]
-    [InlineData(true, "auto")]
-    [InlineData(false, "accept-edits")]
-    public void Workspace_autonomy_uses_native_modes_and_keeps_the_sandbox(bool commands, string mode)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Workspace_autonomy_uses_auto_mode_without_forcing_the_sandbox(bool commands)
     {
         var args = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture",
             AllowWrites = true, AllowCommands = commands, AllowNetwork = true, AllowNativeWorkspaceAutonomy = true }, "log");
-        Assert.Contains("--sandbox", args);
-        Assert.Equal(mode, args[args.IndexOf("--mode") + 1]);
+        Assert.DoesNotContain("--sandbox", args);
+        Assert.Equal("auto", args[args.IndexOf("--mode") + 1]);
+        Assert.DoesNotContain("accept-edits", args);
         Assert.DoesNotContain("--dangerously-skip-permissions", args);
     }
 
@@ -208,13 +209,13 @@ public sealed class TrexAntigravityIncidentTests
         // Without the grant, a skill keeps the request on the normal route.
         Assert.False(AntigravityAdapter.UsesWorkspaceMode(new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false,
             Skills = [new("fixture", "Fixture", "", "outside", "Fixture")] }));
-        // MCP servers always keep their own route.
-        Assert.False(AntigravityAdapter.UsesWorkspaceMode(new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false,
+        // Connected MCP servers no longer move the run off auto mode: the grant applies with or without them.
+        Assert.True(AntigravityAdapter.UsesWorkspaceMode(new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false,
             AllowNativeWorkspaceAutonomy = true, McpServers = [new McpServerSpec("x", "x", [], new Dictionary<string, string>())] }));
     }
 
     [Fact]
-    public async Task Authorized_file_only_run_probes_missing_version_and_uses_accept_edits()
+    public async Task Authorized_file_only_run_uses_the_default_mode_with_file_tool_rules()
     {
         using var box = new Sandbox("agy-file-only-version");
         var core = box.Core();
@@ -228,7 +229,10 @@ public sealed class TrexAntigravityIncidentTests
         }, default);
 
         Assert.True(result.Success, result.Reason);
-        Assert.Contains("--mode accept-edits", result.CommandLine);
+        // Standard access keeps agy's own default mode with session allow rules: no forced accept-edits and no forced sandbox.
+        Assert.DoesNotContain("accept-edits", result.CommandLine);
+        Assert.DoesNotContain("--sandbox", result.CommandLine);
+        Assert.Contains("--settings", result.CommandLine);
         Assert.DoesNotContain("--dangerously-skip-permissions", result.CommandLine);
     }
 
@@ -313,9 +317,13 @@ public sealed class TrexAntigravityIncidentTests
             core.BuildMembers(profile, agentIds: ["codex"]), profile, [], [], inspectionOnly: true);
         Assert.Equal(Trex.Core.Orchestration.RequestKind.Question, engine.Intent.Kind);
         Assert.Equal("ask", engine.Session.Mode); Assert.Empty(engine.Session.Skills);
-        var args = CodexAdapter.BuildArguments(new() { Prompt = "Inspect only", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false }, "last.txt");
+        // Crash-recovery inspection is the one read-only Codex run (it must not replay a write); a normal call that plans no writes is not.
+        var args = CodexAdapter.BuildArguments(new() { Prompt = "Inspect only", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false, RecoveryReadOnly = true, NativeAccess = NativeAccessLevel.Full }, "last.txt");
         Assert.Equal("read-only", args[args.IndexOf("--sandbox") + 1]);
         Assert.Contains("features.shell_tool=false", args);
+        var normal = CodexAdapter.BuildArguments(new() { Prompt = "Answer", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false }, "last.txt");
+        Assert.Equal("workspace-write", normal[normal.IndexOf("--sandbox") + 1]);
+        Assert.DoesNotContain("features.shell_tool=false", normal);
         Assert.DoesNotContain("features.shell_tool=false",
             CodexAdapter.BuildArguments(new() { Prompt = "Run authorized commands", WorkingDirectory = box.Project, AllowCommands = true }, "last.txt"));
     }

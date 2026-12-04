@@ -34,9 +34,11 @@ public sealed class CommandPolicyTests
     {
         Assert.Equal(["Bash"], AllowedTools(ClaudeCodeAdapter.BuildArguments(Invocation(any: true))));
         Assert.Contains("Bash(npm test)", AllowedTools(ClaudeCodeAdapter.BuildArguments(Invocation(approved: ["npm test"]))));
-        var off = ClaudeCodeAdapter.BuildArguments(Invocation(commands: false, any: true));
-        Assert.Empty(AllowedTools(off));
-        Assert.Contains("Bash", off.Skip(off.IndexOf("--disallowedTools")));
+        // Commands off in T-Rex: the shared read-only list is still pre-approved, never any command, and nothing is denied.
+        var off = ClaudeCodeAdapter.BuildArguments(Invocation(commands: false));
+        Assert.DoesNotContain("Bash", AllowedTools(off));
+        Assert.Contains("Bash(git status:*)", AllowedTools(off));
+        Assert.DoesNotContain("--disallowedTools", off);
     }
 
     [Theory]
@@ -45,10 +47,10 @@ public sealed class CommandPolicyTests
     [InlineData(true, false, true)]
     public void Only_Full_Access_widens_commands_to_any_command(bool fullAccess, bool buildRunsCommands, bool any)
     {
-        var access = ExecutionAccess.For(direct: false, executorTask: true, planWritesFiles: true, commandsAllowed: true, FullAccessPolicy.For(fullAccess), buildRunsCommands, nativeWorkspaceMode: true);
+        var access = ExecutionAccess.For(planWritesFiles: true, projectWritable: true, commandsAllowed: true, access: FullAccessPolicy.For(fullAccess), buildRunsCommands: buildRunsCommands, nativeWorkspaceMode: true);
         Assert.True(access.Commands);
         Assert.Equal(any, access.AnyCommand);
-        Assert.False(ExecutionAccess.For(false, true, true, commandsAllowed: false, FullAccessPolicy.On, false, true).AnyCommand);
+        Assert.False(ExecutionAccess.For(true, true, commandsAllowed: false, FullAccessPolicy.On, false, true).AnyCommand);
     }
 
     [Fact]

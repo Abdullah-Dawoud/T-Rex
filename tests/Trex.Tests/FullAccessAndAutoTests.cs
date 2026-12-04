@@ -13,20 +13,17 @@ public sealed class FullAccessAndAutoTests
     // ------------------------------------------------------------------------------------------------ Full Access
 
     [Theory]
-    // direct, executor, planWrites, commands, grant, antigravity  ->  writes, commands, autonomy
-    [InlineData(false, true, true, true, true, true, true, true, true)]     // a normal write task under Full Access
-    [InlineData(false, true, false, true, true, true, false, true, true)]   // a verification task that lists no file but runs ffprobe: still gets the grant
-    [InlineData(false, true, true, true, false, true, true, true, false)]   // no grant: no autonomy, nothing is lowered
-    [InlineData(false, true, true, true, true, false, true, true, false)]   // other providers: write and shell rights from the same rule, no Antigravity flag
-    [InlineData(true, false, true, true, true, true, false, false, false)]  // a direct answer stays read-only
-    [InlineData(false, false, true, true, true, true, true, true, true)]    // planning, planner and review calls get the same grant as executors: Step 1 must not be blocked
-    [InlineData(false, false, false, true, true, true, false, true, true)]  // a planner that writes no file still gets the shell and the Antigravity allow rules
-    [InlineData(false, false, false, true, false, true, false, true, false)]// no grant: planning calls stay as limited as before
-    [InlineData(false, true, false, false, true, true, false, false, true)] // a task that may neither write nor run commands: no shell rights, but still the same Antigravity workspace mode
-    public void Execution_access_is_decided_in_one_place(bool direct, bool executor, bool writes, bool commands, bool grant, bool antigravity, bool expectWrites, bool expectCommands, bool expectAutonomy)
+    [InlineData(true, true, true, true, false, true, true, false)]   // other providers: write and shell rights from the same rule, no Antigravity flag
+    [InlineData(false, true, true, true, true, true, true, true)]    // a direct answer (chat, question, plan) gets the same rights as a build under Full Access
+    [InlineData(true, true, true, true, true, true, true, true)]     // planning, planner and review calls get the same grant as executors: Step 1 must not be blocked
+    [InlineData(false, true, true, true, true, true, true, true)]    // a planner that writes no file still gets the project, the shell and the Antigravity allow rules
+    [InlineData(false, true, false, true, true, false, true, false)]  // no grant: a call the plan gives no files writes nothing, but keeps the shell
+    [InlineData(false, false, true, true, true, true, false, true)]  // a task without commands: no shell rights, the same Antigravity workspace mode
+    [InlineData(true, true, true, false, true, false, true, true)]   // a read-only project (project grant, Write switch or workspace) is never written
+    public void Execution_access_is_decided_in_one_place(bool writes, bool commands, bool grant, bool projectWritable, bool antigravity, bool expectWrites, bool expectCommands, bool expectAutonomy)
     {
-        var access = ExecutionAccess.For(direct, executor, writes, commands, FullAccessPolicy.For(grant), buildRunsCommands: false, nativeWorkspaceMode: antigravity);
-        Assert.Equal((expectWrites && !direct, expectCommands && !direct, expectAutonomy), (access.Writes, access.Commands, access.NativeAutonomy));
+        var access = ExecutionAccess.For(writes, projectWritable, commands, FullAccessPolicy.For(grant), buildRunsCommands: false, nativeWorkspaceMode: antigravity);
+        Assert.Equal((expectWrites, expectCommands, expectAutonomy), (access.Writes, access.Commands, access.NativeAutonomy));
     }
 
     [Fact]
@@ -38,19 +35,19 @@ public sealed class FullAccessAndAutoTests
         var invocation = new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNetwork = true, AllowNativeWorkspaceAutonomy = true, Skills = [skill] };
         Assert.True(AntigravityAdapter.UsesWorkspaceMode(invocation));
         var args = AntigravityAdapter.BuildArguments(invocation, "log");
-        Assert.Contains("--sandbox", args);
+        Assert.DoesNotContain("--sandbox", args);
         Assert.Equal("auto", args[args.IndexOf("--mode") + 1]);
         Assert.Contains("outside-folder", args);
         // Without the user's grant the old, narrower rule is unchanged.
         Assert.False(AntigravityAdapter.UsesWorkspaceMode(invocation with { AllowNativeWorkspaceAutonomy = false }));
-        // MCP servers keep their own route.
-        Assert.False(AntigravityAdapter.UsesWorkspaceMode(invocation with { McpServers = [new McpServerSpec("x", "x", [], new Dictionary<string, string>(), SkillId: "x")] }));
+        // Connected MCP servers no longer move the run off auto mode.
+        Assert.True(AntigravityAdapter.UsesWorkspaceMode(invocation with { McpServers = [new McpServerSpec("x", "x", [], new Dictionary<string, string>(), SkillId: "x")] }));
     }
 
     [Fact]
     public void Every_provider_turns_an_executor_grant_into_file_write_and_shell_rights()
     {
-        var access = ExecutionAccess.For(direct: false, executorTask: true, planWritesFiles: true, commandsAllowed: true, access: FullAccessPolicy.On, buildRunsCommands: false, nativeWorkspaceMode: false);
+        var access = ExecutionAccess.For(planWritesFiles: true, projectWritable: true, commandsAllowed: true, access: FullAccessPolicy.On, buildRunsCommands: false, nativeWorkspaceMode: false);
         var invocation = new AgentInvocation { Prompt = "", WorkingDirectory = "fixture", AllowWrites = access.Writes, AllowCommands = access.Commands, AllowAnyCommand = access.AnyCommand, AllowNetwork = true };
 
         var claude = ClaudeCodeAdapter.BuildArguments(invocation);
@@ -100,7 +97,7 @@ public sealed class FullAccessAndAutoTests
         Assert.True(runs.Count > 0, $"{session.Status}: {session.Outcome?.Reason}\n{string.Join("\n", session.Events.Select(item => item.Title + " | " + item.Detail).Take(40))}");
         foreach (var run in runs)
         {
-            Assert.Contains("--sandbox", run.CommandLine);
+            Assert.DoesNotContain("--sandbox", run.CommandLine);
             Assert.Contains("--mode auto", run.CommandLine);
         }
         // Full Access is per request, not per role: the planning call carries the same workspace mode and allow rules.
@@ -233,7 +230,7 @@ public sealed class FullAccessAndAutoTests
     [Fact]
     public void Full_Access_has_one_enumerated_list_of_effects_and_nothing_about_selection()
     {
-        Assert.Equal(["RoutineApprovals", "ShellCommands", "NativeWorkspaceMode", "ProductionRuntimes", "SkillConsent", "CatalogInstalls"],
+        Assert.Equal(["RoutineApprovals", "ShellCommands", "NativeWorkspaceMode", "ProductionRuntimes", "SkillConsent", "CatalogInstalls", "SameToolsEveryCall"],
             FullAccessPolicy.Effects.Select(effect => effect.ToString()));
         Assert.All(FullAccessPolicy.Effects, effect => Assert.NotEmpty(FullAccessPolicy.Describe(effect)));
         Assert.DoesNotContain(FullAccessPolicy.Effects, effect => effect.ToString().Contains("Select", StringComparison.OrdinalIgnoreCase) || effect.ToString().Contains("Team", StringComparison.OrdinalIgnoreCase));
@@ -272,11 +269,12 @@ public sealed class FullAccessAndAutoTests
     }
 
     [Fact]
-    public void Native_workspace_mode_needs_the_grant_or_a_build_that_runs_commands_and_never_applies_to_a_direct_reply()
+    public void Native_workspace_mode_needs_the_grant_or_a_build_that_runs_commands_and_applies_to_a_direct_reply_too()
     {
-        Assert.False(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.Off, false, true).NativeAutonomy);
-        Assert.True(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.On, false, true).NativeAutonomy);
-        Assert.False(ExecutionAccess.For(false, true, true, true, FullAccessPolicy.On, false, false).NativeAutonomy);
-        Assert.False(ExecutionAccess.For(true, false, false, true, FullAccessPolicy.On, true, true).NativeAutonomy);
+        Assert.False(ExecutionAccess.For(true, true, true, FullAccessPolicy.Off, false, true).NativeAutonomy);
+        Assert.True(ExecutionAccess.For(true, true, true, FullAccessPolicy.On, false, true).NativeAutonomy);
+        Assert.False(ExecutionAccess.For(true, true, true, FullAccessPolicy.On, false, false).NativeAutonomy);
+        // A direct reply (no files planned) under Full Access gets the same workspace mode as a build.
+        Assert.True(ExecutionAccess.For(false, true, true, FullAccessPolicy.On, true, true).NativeAutonomy);
     }
 }

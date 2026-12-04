@@ -383,7 +383,9 @@ public sealed class ProductionTools(IPlatformService platform, DownloadManager d
     {
         var install = Inspect(tool);
         var compatible = members.Any(CanRun);
-        var permitted = !safeMode && commandsAllowed && permissions.RunCommands && permissions.ReadFiles && permissions.WriteProject && profile?.AllowWrites != false;
+        // Full Access grants the production tools without the Run commands, file and project-write switches. Safe Mode and a read-only workspace still apply.
+        var permitted = !safeMode && profile?.AllowWrites != false
+            && (fullAccess || commandsAllowed && permissions.RunCommands && permissions.ReadFiles && permissions.WriteProject);
         // One policy for every standard program: a trusted folder or the user's Full Access covers them all, so no per-program box is needed.
         var authorized = permitted && (FullAccessPolicy.For(fullAccess).Allows(AccessEffect.ProductionRuntimes) || profile?.Trusted == true || profile?.ProductionToolGrants.Contains(tool.Id) == true);
         var verification = LastVerification(install);
