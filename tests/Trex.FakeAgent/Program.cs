@@ -164,6 +164,39 @@ if (agent == "opencode" && mode == "quota-after-work")
     Console.WriteLine("{\"type\":\"error\",\"timestamp\":1,\"sessionID\":\"ses_fake\",\"error\":{\"type\":\"provider.quota\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go\",\"status\":429}}");
     return 1;
 }
+// Backup-model cases: the main model "fixture/main" fails in one way; any other model (the backup) works normally.
+var fakeModel = argsList.IndexOf("--model") is var modelIndex and >= 0 && modelIndex + 1 < argsList.Count ? argsList[modelIndex + 1] : "";
+if (agent == "opencode" && fakeModel == "fixture/main" && mode.StartsWith("main-", StringComparison.Ordinal))
+{
+    switch (mode)
+    {
+        case "main-edit-fail":
+            // The main model edits a file, then the provider fails.
+            File.WriteAllText("partial-from-main.txt", "written by the main model before it failed");
+            Console.WriteLine("{\"type\":\"step_start\",\"sessionID\":\"ses_main1\",\"part\":{\"type\":\"step-start\"}}");
+            Console.WriteLine("{\"type\":\"tool_use\",\"sessionID\":\"ses_main1\",\"part\":{\"id\":\"w1\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"filePath\":\"partial-from-main.txt\"}}}}");
+            Console.WriteLine("{\"type\":\"error\",\"sessionID\":\"ses_main1\",\"error\":{\"type\":\"APIError\",\"message\":\"Internal server error\",\"status\":500}}");
+            return 1;
+        case "main-timeout":
+            Console.WriteLine("{\"type\":\"step_start\",\"sessionID\":\"ses_main1\",\"part\":{\"type\":\"step-start\"}}");
+            Console.Out.Flush();
+            Thread.Sleep(TimeSpan.FromSeconds(120));
+            return 0;
+        case "main-empty":
+            return 0; // exit code 0, no reply, no output
+        case "main-reject":
+            Console.WriteLine("{\"type\":\"error\",\"sessionID\":\"\",\"error\":{\"type\":\"provider.no-route\",\"message\":\"Model fixture/main not found\"}}");
+            return 1;
+    }
+}
+// Network loss, captured from OpenCode 2.0.10 with the network unreachable: one "Transport" error, exit code 1. The next run works.
+if (agent == "opencode" && mode == "offline-once" && Environment.GetEnvironmentVariable("FAKE_OPENCODE_MARKER") is { Length: > 0 } offlineMarker && !File.Exists(offlineMarker))
+{
+    File.WriteAllText(offlineMarker, "offline");
+    Console.WriteLine("{\"type\":\"step_start\",\"sessionID\":\"ses_offline1\",\"part\":{\"type\":\"step-start\"}}");
+    Console.WriteLine("{\"type\":\"error\",\"timestamp\":1,\"sessionID\":\"ses_offline1\",\"error\":{\"type\":\"unknown\",\"message\":\"Transport\"}}");
+    return 1;
+}
 if (mode == "auth") { Console.Error.WriteLine("Error: Not logged in. Please log in."); return 1; }
 if (mode == "auth-json")
 {
@@ -410,6 +443,16 @@ switch (agent)
             else stdout.WriteLine("""{"type":"tool_use","part":{"id":"read","tool":"read","state":{"status":"completed","input":{"filePath":"README.txt"}}}}""");
             stdout.WriteLine("""{"type":"error","error":{"type":"session.interrupted","message":"Session interrupted: shutdown"}}""");
             return 1;
+        }
+        if (mode == "stop-then-hang")
+        {
+            // Upstream OpenCode issue: the final step_finish (reason "stop") is printed, then the process never exits.
+            stdout.WriteLine("""{"type":"step_start","sessionID":"ses_hang1","part":{"type":"step-start"}}""");
+            stdout.WriteLine("{\"type\":\"text\",\"sessionID\":\"ses_hang1\",\"part\":{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(reply) + "}}");
+            stdout.WriteLine("""{"type":"step_finish","sessionID":"ses_hang1","part":{"type":"step-finish","reason":"stop","tokens":{"input":5,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}}}""");
+            stdout.Flush();
+            Thread.Sleep(TimeSpan.FromSeconds(120));
+            return 0;
         }
         stdout.WriteLine("""{"type":"step_start","part":{"type":"step-start"}}""");
         stdout.WriteLine("""{"type":"tool_use","part":{"type":"tool","tool":"read","state":{"status":"completed","input":{"filePath":"README.md"}}}}""");

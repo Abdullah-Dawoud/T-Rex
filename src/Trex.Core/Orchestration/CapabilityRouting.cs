@@ -129,7 +129,10 @@ public static class CapabilityRouting
         if (intent.Has(NeededCapability.RunShell) && intent.Kind == RequestKind.Build && !permissions.RunCommands)
             missing.Add(new(NeededCapability.RunShell, "Running commands is turned off", "This request needs to run commands (for example tests or a local server), but 'Run commands' is off.", RecoveryKind.EnableCommands, Blocking: false));
 
-        if (intent.Wants(NeededCapability.Browser))
+        // Tools follow the user's permission switches, never words in the message: with Browser (or Computer control) on, the tools are offered
+        // to the agents and the planner decides whether a task uses them. A missing tool is reported only for a URL the message names.
+        var wantsBrowser = intent.Wants(NeededCapability.Browser);
+        if (wantsBrowser || permissions.Browser)
         {
             if (!permissions.Browser)
                 missing.Add(new(NeededCapability.Browser, "Browser use is turned off", "This request needs a real browser (to open and use a page), but 'Browser' is off in your permissions.", RecoveryKind.EnableBrowser, Blocking: intent.Has(NeededCapability.Browser)));
@@ -142,7 +145,7 @@ public static class CapabilityRouting
                     var takers = members.Where(AcceptsMcp).ToList();
                     if (takers.Count > 0) { chosen.AddRange(browserTools); browserAgents.AddRange(takers.Select(member => member.Id)); }
                 }
-                if (browserAgents.Count == 0)
+                if (browserAgents.Count == 0 && wantsBrowser)
                 {
                     var installed = tools.FirstOrDefault(tool => tool.Kind == ToolServerKind.Browser);
                     missing.Add(!permissions.McpTools && installed is not null
@@ -154,7 +157,8 @@ public static class CapabilityRouting
             }
         }
 
-        if (intent.Wants(NeededCapability.ComputerControl))
+        var wantsComputer = intent.Wants(NeededCapability.ComputerControl);
+        if (wantsComputer || permissions.ComputerControl && windows)
         {
             var required = intent.Has(NeededCapability.ComputerControl) && browserAgents.Count == 0;
             if (!windows)
@@ -169,7 +173,7 @@ public static class CapabilityRouting
                 chosen.AddRange(computerTools);
                 computerAgents.AddRange(members.Where(AcceptsMcp).Select(member => member.Id));
             }
-            else
+            else if (wantsComputer)
             {
                 var installed = tools.FirstOrDefault(tool => tool.Kind == ToolServerKind.Computer);
                 missing.Add(installed is { Enabled: false }
@@ -178,7 +182,7 @@ public static class CapabilityRouting
             }
         }
 
-        var network = permissions.Network && (intent.Wants(NeededCapability.ExternalNetwork) || intent.Wants(NeededCapability.LocalWeb) || intent.Wants(NeededCapability.Browser));
+        var network = permissions.Network;
         if (intent.Has(NeededCapability.ExternalNetwork) && !permissions.Network)
             missing.Add(new(NeededCapability.ExternalNetwork, "Network use is turned off", "This request needs the internet, but 'Network' is off in your permissions.", RecoveryKind.EnableNetwork, Blocking: false));
         if (intent.Has(NeededCapability.Mcp) && !permissions.McpTools)

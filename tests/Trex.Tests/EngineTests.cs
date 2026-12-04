@@ -55,7 +55,8 @@ public class EngineTests
         Assert.Contains(session.Messages, message => message.Type == MessageType.ToolEvent);
         // Hidden reasoning emitted by the agent must never reach the Agent Room.
         Assert.DoesNotContain(session.Messages, message => message.Text.Contains("SECRET REASONING"));
-        Assert.Contains(session.Usage, pair => pair.Key == "codex" && pair.Value.InputTokens == 360);
+        // Two leader calls: the extra progress review is skipped because every task finished and passed T-Rex's checks.
+        Assert.Contains(session.Usage, pair => pair.Key == "codex" && pair.Value.InputTokens == 240);
         Assert.Contains(session.Timeline, entry => entry.Text.Contains("→ Antigravity"));
         Assert.Equal(session.Id, new SessionStore(sandbox.Platform.Paths.Sessions).List().Single().Id);
     }

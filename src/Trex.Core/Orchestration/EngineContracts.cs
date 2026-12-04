@@ -92,6 +92,8 @@ public sealed class RequestOptions
     /// <summary>The built-in T-Rex control server, offered to agents only while the user's Full Access grant is on.</summary>
     public McpServerSpec? ControlBridge { get; init; }
     public RunRecord? PreviousNativeConversation { get; init; }
+    /// <summary>Waits for the network to come back after a connection loss; true when it is back. Null uses the built-in check. Tests replace it.</summary>
+    public Func<CancellationToken, Task<bool>>? WaitForConnection { get; init; }
     public string StorageRoot { get; init; } = "";
     internal Func<string, long?> StorageAvailableBytes { get; init; } = Trex.Core.Runtime.StorageCapacity.AvailableBytes;
     public DateTimeOffset? SubmittedAt { get; init; }
@@ -130,6 +132,8 @@ public sealed class RequestOptions
     public IReadOnlyDictionary<string, string> SubagentModels { get; init; } = new Dictionary<string, string>();
     /// <summary>Agent id to its backup model (same agent, other model). Tried before any other agent takes over.</summary>
     public IReadOnlyDictionary<string, string> BackupModels { get; init; } = new Dictionary<string, string>();
+    /// <summary>Per agent: which setting the backup model comes from ("project setting" or "global setting"), shown when T-Rex switches to it.</summary>
+    public IReadOnlyDictionary<string, string> BackupModelSources { get; init; } = new Dictionary<string, string>();
     /// <summary>Fast model of the same agent (agent id to model id) used only for a greeting or small talk. Empty when the setting is off.</summary>
     public IReadOnlyDictionary<string, string> QuickReplyModels { get; init; } = new Dictionary<string, string>();
     /// <summary>Per-agent sub-agent choice. Missing means the agent keeps its own behavior.</summary>
@@ -174,6 +178,15 @@ public sealed class RequestOptions
     internal long WorkspaceIoLimitBytes { get; init; } = 2048L * 1024 * 1024;
     internal Trex.Core.Platform.IPlatformService? WorkspacePlatform { get; init; }
     public bool AllowCommands { get; init; } = true;
+    /// <summary>The one-time download permission. Null in tests and hosts that never download.</summary>
+    public Trex.Core.Installs.DownloadConsent? Downloads { get; init; }
+    /// <summary>The stored answer when the request started: true Allowed, false Not allowed, null Not decided.</summary>
+    public bool? DownloadsAllowed => Downloads?.State switch
+    {
+        Trex.Core.Installs.AutoDownloadSetting.Allowed => true,
+        Trex.Core.Installs.AutoDownloadSetting.NotAllowed => false,
+        _ => null,
+    };
     public bool SnapshotBeforeWrites { get; init; } = true;
     public int MaxParallel { get; init; } = 3;
     public CollaborationBudget Budget { get; init; } = new();

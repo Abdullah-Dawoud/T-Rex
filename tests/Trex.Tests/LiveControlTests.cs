@@ -72,11 +72,11 @@ public sealed class LiveControlTests
     }
 
     [Fact]
-    public void A_stopped_call_never_blocks_the_conversation_but_an_uncertain_write_still_does()
+    public void No_checkpoint_blocks_the_conversation_not_even_an_uncertain_write()
     {
         Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = true, UserStopped = true }.BlocksWrites);
         Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = true, Reason = "Provider execution cancelled." }.BlocksWrites);
-        Assert.True(new RecoveryCheckpoint { WriteInspectionRequired = true, Reason = "Provider crashed mid-write." }.BlocksWrites);
+        Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = true, Reason = "Provider crashed mid-write." }.BlocksWrites);
         Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = false }.BlocksWrites);
     }
 

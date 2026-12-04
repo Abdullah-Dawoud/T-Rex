@@ -232,6 +232,13 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Kit.Divider(),
         AgentAccess(),
         Kit.Divider(),
+        // One permission for downloads only: what T-Rex may download on its own. Tools that are already installed are never affected.
+        Kit.SettingRow(Trex.Core.Installs.DownloadConsent.SettingName, Trex.Core.Installs.DownloadConsent.Explanation,
+            Kit.Combo([(Trex.Core.Installs.AutoDownloadSetting.NotDecided, "Not decided (ask once)"), (Trex.Core.Installs.AutoDownloadSetting.Allowed, "Allowed"),
+                    (Trex.Core.Installs.AutoDownloadSetting.NotAllowed, "Not allowed")],
+                S.AutoDownloads, value => Workspace.Core.DownloadPermission.Set(value), 240)),
+        Kit.SettingRow("Team: " + Trex.Core.Teams.AutoTeams.Name, Trex.Core.Teams.AutoTeams.Explanation, Kit.Text(Trex.Core.Teams.AutoTeams.IsAuto(S.ActiveJobTeam) ? "In use" : "Not in use", "small")),
+        Kit.Divider(),
         Kit.SettingRow("Ask before changes that cannot be undone", "Smart approvals: asked once per request in projects without Git snapshots, unless you trusted the project.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
         Kit.SettingRow("Save a Git snapshot before changes", "Lets you undo a request's changes from Sessions. Only for projects that use Git; your branches and staged files are not touched.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
 

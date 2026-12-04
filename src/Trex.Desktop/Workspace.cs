@@ -1061,6 +1061,21 @@ public sealed partial class Workspace : IEngineHost
             (Project is null ? shown.Projectless : !shown.Projectless && Trex.Core.Sessions.SessionStore.SamePath(Project.Path, shown.Project)))
             continueFrom = shown;
         var chosenMode = mode ?? Mode;
+        // "continue", "go on", "retry", "resume" (or the Continue button) picks up this conversation's unfinished saved tasks, in the same folder.
+        // Finished tasks stay finished; the resumed agent is told that files may have changed and checks them first. Nothing is ever locked.
+        if (!resumeInterrupted && cloneOf is null && IsReplayRequest(request) && ResumeTarget(continueFrom) is { } unfinished)
+        {
+            continueFrom = unfinished;
+            resumeInterrupted = true;
+        }
+        if (resumeInterrupted && continueFrom is not null && RequestEngine.CanResumeUnfinished(continueFrom) && continueFrom.Status != SessionStatus.Interrupted
+            && !RequestEngine.CanResumeToolBlocked(continueFrom))
+        {
+            RequestEngine.PrepareResume(continueFrom);
+            // The engine compares the session with disk before it resumes, so the prepared state is saved first.
+            Core.Sessions.Save(continueFrom);
+            request = continueFrom.Request;
+        }
         if (resumeInterrupted && (continueFrom is null || continueFrom.Status != SessionStatus.Interrupted && !RequestEngine.CanResumeToolBlocked(continueFrom) && !RequestEngine.CanResumePlan(continueFrom))) return false;
         var resumeSession = resumeInterrupted || continueFrom?.Question is not null ? continueFrom : null;
         if (new[] { continueFrom, cloneOf }.Where(item => item is not null).Cast<Session>()
@@ -1071,17 +1086,11 @@ public sealed partial class Workspace : IEngineHost
         }
         var recoverySources = new[] { continueFrom, cloneOf }.Where(item => item is not null).Cast<Session>()
             .Where(item => Project is null ? item.Projectless : !item.Projectless && SessionStore.SamePath(item.Project, Project.Path));
-        var unresolvedWrites = recoverySources.Where(RequestEngine.RequiresWriteInspection).SelectMany(item => item.RecoveryCheckpoints).Where(item => item.BlocksWrites)
+        // An earlier run that may have written files never locks the conversation. The next run is told, as untrusted context, that files may have changed.
+        var earlierWrites = recoverySources.SelectMany(item => item.RecoveryCheckpoints).Where(item => item.WriteInspectionRequired)
             .DistinctBy(item => item.Id).ToList();
-        // An old uncertain write blocks only an exact replay and read-only discussion. A new, distinct request runs normally.
-        var uncertainNote = "";
-        if (unresolvedWrites.Count > 0 && !resumeInterrupted && IsFreshWriteRequest(request, chosenMode, Project?.Path))
-        {
-            uncertainNote = UncertainWriteNote(unresolvedWrites);
-            unresolvedWrites = [];
-            Ui?.Toast("Starting as a new task", "Earlier changes were not verified. The agent will check current files first. Nothing is replayed.", ToastKind.Info);
-        }
-        var inspectionOnly = unresolvedWrites.Count > 0;
+        var uncertainNote = earlierWrites.Count > 0 && !resumeInterrupted ? UncertainWriteNote(earlierWrites) : "";
+        const bool inspectionOnly = false;
         var projectless = Project is null;
         // One agent task per folder: a parked chat in this same folder is still working, so a second run here would edit the same files at the same time.
         if (!projectless && BackgroundRunInFolder(Project!.Path) is { } busy)
@@ -1094,15 +1103,6 @@ public sealed partial class Workspace : IEngineHost
         if (PendingAttachments.Any(path => Trex.Core.Attachments.AttachmentService.Classify(path) == Trex.Core.Attachments.AttachmentKind.Image))
             intent = intent with { Needs = intent.Needs | NeededCapability.ImageInput, RequiresVisualInput = true };
         var classificationMs = System.Diagnostics.Stopwatch.GetElapsedTime(classificationStarted).TotalMilliseconds;
-        if (inspectionOnly)
-        {
-            if (resumeInterrupted || RecoveryWriteRequested(request, chosenMode, Project?.Path))
-                return SaveRecoveryMessage(request, continueFrom ?? cloneOf!, unresolvedWrites,
-                    "Possible changes from the earlier task need review before retry. Your message is saved. You can inspect files, discuss results, or plan in this conversation.");
-            resumeSession = null;
-            chosenMode = ChatMode.Ask;
-            intent = new RequestIntent(RequestKind.Question, Settings.Permissions.ReadFiles ? NeededCapability.ReadProject : NeededCapability.None, "Read-only recovery inspection.");
-        }
         // Projectless build work uses a T-Rex-owned folder for this conversation.
         if (projectless && RequestClassifier.WithoutProject(intent) is null)
         {
@@ -1121,26 +1121,14 @@ public sealed partial class Workspace : IEngineHost
         var memberSelectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         agentIds ??= ChatAgents is { Count: > 0 } ? ChatAgents.ToArray() : null;
         var members = Core.BuildMembers(profile, teamId, agentIds, ChatModels);
-        if (inspectionOnly)
-        {
-            members = members.Where(member => member.Adapter.CanEnforceReadOnly).ToList();
-            if (members.Count == 0)
-                return SaveRecoveryMessage(request, continueFrom ?? cloneOf!, unresolvedWrites,
-                    "Your message is saved. Select an agent with enforced read-only access for a provider answer. "
-                    + Shorten(Redactor.Redact(unresolvedWrites.Last().Reason), 450)
-                    + " Files and recorded changes remain available.");
-        }
         // Job team: its rules go into every prompt; a read-only team never lets agents write, a local team uses local agents only.
         // Auto (the default) combines the teams this request needs; any other choice is used as picked.
         var autoTeamsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-        var auto = Trex.Core.Teams.AutoTeams.Resolve(Settings, profile, request);
-        var jobTeam = auto?.Team ?? Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile);
+        // Auto never picks a team from the request: no team is chosen before the planner has read it. All skills and tools stay open and
+        // the planner chooses per task. A team the user picked by hand is used as picked.
+        var autoActive = Trex.Core.Teams.AutoTeams.IsActive(Settings, profile);
+        var jobTeam = autoActive ? null : Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile);
         var autoTeamsMs = System.Diagnostics.Stopwatch.GetElapsedTime(autoTeamsStarted).TotalMilliseconds;
-        if (auto is not null && Ui is not null)
-        {
-            var catalog = Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile);
-            Ui.Toast("Auto team", "Using: " + string.Join(", ", auto.Selection.TeamIds.Select(id => catalog.FirstOrDefault(team => team.Id == id)?.Name ?? id)), ToastKind.Info);
-        }
         if (jobTeam?.Approval == Trex.Core.Teams.ApprovalLevel.ReadOnly) members = members.Select(member => member with { CanWrite = false }).ToList();
         if (jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
         {
@@ -1179,7 +1167,8 @@ public sealed partial class Workspace : IEngineHost
         {
             var missing = capabilities.Blocking.First();
             // Full Access (or a trusted folder): the tool the request needs is turned on or installed without a question.
-            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
+            // Turning on an installed tool never asks. A download or install first passes the one-time download permission.
+            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools && await FixAsync(missing.Fix, missing.Argument, automatic: true)) { capabilities = PlanFor(); continue; }
             var choice = await Ui.ResolveMissingAsync(missing, capabilities.Missing);
             if (choice == MissingChoice.Cancel) return false;
             if (choice == MissingChoice.Continue) break;
@@ -1190,42 +1179,6 @@ public sealed partial class Workspace : IEngineHost
         // Capability bridge: a production request works with any model, because T-Rex's local tools do the media. Missing runtimes become one-click fixes.
         if (!inspectionOnly && intent.Kind == RequestKind.Build && Trex.Core.Orchestration.CreativeProduction.IsProduction(request, jobTeam))
         {
-            var platform = Core.Platform;
-            var gaps = Trex.Core.Orchestration.CreativeProduction.Gaps(request,
-                blender: Trex.Core.Connections.ProductionTools.FindDefinition("blender") is { } bl && Core.ProductionTools.Resolve(bl, profile, Settings.Permissions, members, Core.SafeMode, Settings.Approvals.AllowCommands).Installation.Executable is not null).ToList();
-            // Full Access: a missing production tool (Blender) is installed now instead of stopping the request with "Tool missing".
-            if (Access.Allows(AccessEffect.CatalogInstalls))
-                foreach (var gap in gaps.Where(item => item.Fix == RecoveryKind.OpenProductionTools).ToList())
-                    if (await FixAsync(gap.Fix, gap.Argument)) gaps.Remove(gap);
-            capabilities = capabilities with { Missing = capabilities.Missing.Concat(gaps).ToList() };
-            // Team · Auto: one checklist for everything worth installing (free and open-source tools), not one dialog per tool.
-            // With Full Access the install runs without asking; otherwise nothing installs until the user ticks and confirms.
-            if (auto is not null && Ui is not null && capabilities.Blocking.Where(item => item.Fix == RecoveryKind.InstallTool).ToList() is { Count: > 0 } wanted)
-            {
-                IReadOnlyList<string> approvedTools = wanted.Select(item => item.Argument).ToList();
-                var handled = true;
-                if (!Access.Allows(AccessEffect.CatalogInstalls))
-                {
-                    var answer = await Ui.ChecklistAsync("Install tools for better results?",
-                        "T-Rex checked this computer. These free tools would improve the result. Tick what to install; T-Rex installs and configures them and then continues.",
-                        wanted.Select(item => new ChecklistItem(item.Argument, item.Title, item.Detail)).ToList());
-                    handled = answer.Handled;
-                    if (answer.Handled && answer.Cancelled) return false;
-                    if (answer.Handled) approvedTools = answer.Selected;
-                }
-                if (handled)
-                {
-                    foreach (var gap in wanted)
-                    {
-                        if (approvedTools.Contains(gap.Argument))
-                        {
-                            if (!await FixAsync(gap.Fix, gap.Argument)) return false;
-                            capabilities = capabilities with { Missing = capabilities.Missing.Where(item => item != gap).ToList() };
-                        }
-                        else capabilities = capabilities with { Missing = capabilities.Missing.Select(item => item == gap ? item with { Blocking = false } : item).ToList() };
-                    }
-                }
-            }
             for (var attempt = 0; attempt < 3 && capabilities.Blocking.FirstOrDefault(item => item.Fix == RecoveryKind.InstallTool) is { } gap && Ui is not null; attempt++)
             {
                 var choice = await Ui.ResolveMissingAsync(gap, capabilities.Missing);
@@ -1332,7 +1285,7 @@ public sealed partial class Workspace : IEngineHost
         var instructions = active.Instructions.ToList();
         var servers = active.McpServers.ToList();
         // Team · Auto: everything registered, enabled and permitted is a candidate. Manual: the user decided, so there is nothing to choose.
-        var candidateSkills = auto is null || inspectionOnly ? [] : SkillSelection.Candidates(installedSkills, projectless ? null : profile.Skills, SkillOverrides)
+        var candidateSkills = !autoActive || inspectionOnly ? [] : SkillSelection.Candidates(installedSkills, projectless ? null : profile.Skills, SkillOverrides)
             .Where(skill => permittedSkills.Contains(skill.Id) && !chosenSkills.Contains(skill.Id) && !CapabilityRouting.KnownTools.ContainsKey(skill.Id)).ToList();
         var candidateActive = candidateSkills.Count == 0 ? null : Core.Skills.ForRequest(null, candidateSkills.Select(skill => skill.Id).ToArray());
         var candidateContexts = candidateActive?.Instructions.ToList() ?? [];
@@ -1378,8 +1331,7 @@ public sealed partial class Workspace : IEngineHost
             grantsFullAccess = fullAccess is not null;
             var teamName = teamId is not null ? Settings.Teams.FirstOrDefault(team => team.Id == teamId)?.Name ?? "" : "";
             engine = Core.CreateRequest(profile.Path, request.Trim(), this, members, profile, instructions, servers, previous, continueFrom?.Id ?? "", cloneOf?.Id ?? "", jobTeam?.Name ?? teamName,
-                attachments, jobTeam is null ? "" : Trex.Core.Teams.JobTeamCatalog.Brief(jobTeam) + (auto is null ? "" : "\n" + auto.Selection.Describe(id =>
-                    Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile).FirstOrDefault(team => team.Id == id)?.Name ?? id)), chosenMode, true, localUrl, capabilities, projectless, intent, submittedAt, submissionStamp, inspectionOnly,
+                attachments, jobTeam is null ? autoActive ? Trex.Core.Teams.AutoTeams.PlannerNote : "" : Trex.Core.Teams.JobTeamCatalog.Brief(jobTeam), chosenMode, true, localUrl, capabilities, projectless, intent, submittedAt, submissionStamp, inspectionOnly,
                 resumeSession: resumeSession, savedBlenderScriptHash: savedBlenderScriptHash,
                 nativeWorkspaceAutonomy: fullAccess,
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
@@ -1387,7 +1339,7 @@ public sealed partial class Workspace : IEngineHost
                     && fullAccess?.Invoke() != false,
                 candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members));
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
-            if (inspectionOnly) engine.Session.RecoveryCheckpoints.AddRange(unresolvedWrites);
+
         }
         catch (InvalidOperationException ex)
         {
@@ -1591,7 +1543,8 @@ public sealed partial class Workspace : IEngineHost
     }
 
     /// <summary>Applies a one-click fix for a missing capability. Returns false when the user has to act elsewhere first.</summary>
-    public async Task<bool> FixAsync(RecoveryKind fix, string argument)
+    /// <param name="automatic">T-Rex applies the fix on its own (not a click by the user): a download first passes the one-time download permission.</param>
+    public async Task<bool> FixAsync(RecoveryKind fix, string argument, bool automatic = false)
     {
         var permissions = Settings.Permissions;
         switch (fix)
@@ -1607,7 +1560,7 @@ public sealed partial class Workspace : IEngineHost
             {
                 // One install pipeline: silent for T-Rex's own catalog under Full Access, otherwise the one dialog; pinned, hashed and audited.
                 if (Trex.Core.Integrations.IntegrationCatalog.Get(argument) is not { } entry) return false;
-                var outcome = await Core.Installs.RunAsync(Trex.Core.Installs.CatalogIntegrationInstall.RequestFor(entry, "you"), Trex.Core.Installs.CatalogIntegrationInstall.Actions(Core.Integrations),
+                var outcome = await Core.Installs.RunAsync(Trex.Core.Installs.CatalogIntegrationInstall.RequestFor(entry, automatic ? "T-Rex (Auto)" : "you"), Trex.Core.Installs.CatalogIntegrationInstall.Actions(Core.Integrations),
                     Access, Project?.Path ?? "", CancellationToken.None);
                 var installed = outcome.Status == Trex.Core.Installs.InstallStatus.Installed;
                 Ui?.Toast(installed ? "Installed" : outcome.Status == Trex.Core.Installs.InstallStatus.Declined ? "Not installed" : "Install failed", outcome.Message, installed ? ToastKind.Success : ToastKind.Error);
@@ -1623,9 +1576,14 @@ public sealed partial class Workspace : IEngineHost
                 // Under Full Access a missing production tool is installed from T-Rex's catalog (pinned and hashed); otherwise the user reviews it in Tools.
                 if (!Access.Allows(AccessEffect.CatalogInstalls) || Trex.Core.Connections.ProductionTools.FindDefinition(argument) is not { } tool) return false;
                 if (Core.ProductionTools.Inspect(tool).Executable is not null) return true;
+                if (automatic && !await Core.DownloadPermission.EnsureAllowedAsync(new(tool.Name, "T-Rex's pinned catalog", null, "the T-Rex environment on this computer"), AskDownloadAsync, CancellationToken.None))
+                {
+                    Ui?.Toast(tool.Name + " not downloaded", Trex.Core.Installs.DownloadConsent.NotAllowedMessage(tool.Name), ToastKind.Info);
+                    return false;
+                }
                 try
                 {
-                    Ui?.Toast("Installing " + tool.Name, "Full Access is on, so T-Rex installs it now.", ToastKind.Info);
+                    Ui?.Toast("Installing " + tool.Name, "T-Rex installs it now from its pinned catalog.", ToastKind.Info);
                     await Core.ProductionTools.InstallAsync(tool.Id, CancellationToken.None);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1642,6 +1600,17 @@ public sealed partial class Workspace : IEngineHost
         }
         SaveSettings();
         return true;
+    }
+
+    /// <summary>
+    /// The one-time download question. While a request runs it is a normal question in the chat (the run waits); otherwise a two-button prompt.
+    /// True = Allow, false = Continue without, null = no answer.
+    /// </summary>
+    internal async Task<bool?> AskDownloadAsync(Trex.Core.Installs.DownloadItem item, CancellationToken cancellationToken)
+    {
+        if (Engine is { } engine && IsRunning) return await engine.AskDownloadAsync(item, cancellationToken);
+        if (Ui is null) return null;
+        return await Ui.ConfirmAsync("Download programs and skills?", Trex.Core.Installs.DownloadConsent.Describe(item), "Allow", "Continue without");
     }
 
     /// <summary>Shows a stored session in Home and Agent Room (read-only).</summary>

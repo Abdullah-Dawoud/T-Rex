@@ -96,7 +96,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 Kit.Button("Select or Combine Teams", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
             Kit.Card(Kit.Row(10, Kit.Icon(Icons.Team, 20, "AccentBrush"),
                 Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "No team selected: General work" : $"In use: {active.Name}", "subtitle"),
-                    Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the Teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to fix one team instead." : active is null ? "Requests use your agents without a team brief. Pick a team below for its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
+                    Kit.Text(choice.IsAuto ? AutoTeams.Explanation + " No team is chosen before the planner has read your request. Pick a team below to fix one team instead." : active is null ? "Requests use your agents without a team brief. Pick a team below for its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
                 choice.IsGeneral ? null : Kit.Button("Stop using", () => UseTeam(null), "subtle"))),
             unavailable ? Kit.Card(Kit.Text("The selected department is unavailable. Choose another team below or repair its saved definition. Other settings are retained.", "small")) : null,
             BuildRecommendations(), categories);

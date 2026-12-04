@@ -14,8 +14,8 @@ public class AutoFreedomTests
     [InlineData("How does the login page work?")]
     [InlineData("Explain what the fix did")]
     [InlineData("What makes a good video ad?")]
-    public void Auto_keeps_a_plainly_explanatory_question_as_an_answer(string request) =>
-        Assert.Equal(RequestKind.Question, RequestClassifier.Classify(request, ChatMode.Auto).Kind);
+    public void Auto_sends_an_explanatory_question_to_the_planner_which_may_answer_directly(string request) =>
+        Assert.Equal(RequestKind.Build, RequestClassifier.Classify(request, ChatMode.Auto).Kind);
 
     [Fact]
     public void Ask_and_Plan_stay_read_only_even_when_the_text_asks_for_changes()

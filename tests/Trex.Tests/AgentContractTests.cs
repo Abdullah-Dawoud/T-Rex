@@ -85,11 +85,13 @@ public sealed class AgentContractTests
     }
 
     [Theory]
-    [InlineData("Create a 35-second ad. Use 2D motion graphics, or include 3D architectural elements if justified for visual appeal.", false)]
-    [InlineData("Make the ad. You may add 3D if it helps.", false)]
-    [InlineData("Make a 3D product ad with a voiceover.", true)]
-    [InlineData("Create a video ad. Render the logo in 3D with Blender.", true)]
-    [InlineData("Create a video ad, no 3D.", false)]
-    public void A_conditional_mention_of_3D_is_not_a_request_for_3D(string request, bool expected) =>
-        Assert.Equal(expected, CreativeProduction.Requests3D(request));
+    [InlineData("Create a 35-second ad. Use 2D motion graphics, or include 3D architectural elements if justified for visual appeal.")]
+    [InlineData("Make a 3D product ad with a voiceover.")]
+    [InlineData("Create a video ad. Render the logo in 3D with Blender.")]
+    public void No_mention_of_3D_selects_a_team_or_a_program(string request)
+    {
+        // Whether to use 3D is the planner's decision; the request words never pick a team or make Blender required.
+        Assert.False(CreativeProduction.IsProduction(request, null));
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, request));
+    }
 }

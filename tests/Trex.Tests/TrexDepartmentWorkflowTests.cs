@@ -241,7 +241,13 @@ public sealed class TrexDepartmentWorkflowTests
     {
         using var box = new Sandbox("coding-department");
         File.WriteAllText(Path.Combine(box.Project, "note.txt"), "Helo world");
+        var plans = 0;
         var adapter = new WorkflowAdapter(box.Platform, async invocation => {
+            // The planner reads the request (no word rule routes it straight to an executor) and plans one task.
+            if (invocation.Prompt.Contains("You are the leader", StringComparison.Ordinal))
+                return new AgentRunResult { Outcome = RunOutcome.Ok, Text = plans++ == 0
+                    ? """{"goal_status":"CONTINUE","reason":"Fix the typo.","tasks":[{"id":"a","title":"Fix typo","objective":"Fix the spelling in note.txt","executor":"Auto","dependencies":[],"affected_files":["note.txt"]}]}"""
+                    : """{"goal_status":"COMPLETE","reason":"Fixed.","verification":"Checked note.txt.","tasks":[]}""" };
             Assert.True(invocation.AllowWrites); Assert.True(invocation.AllowCommands);
             File.WriteAllText(Path.Combine(invocation.WorkingDirectory, "note.txt"), "Hello world");
             var shell = box.Platform.FindExecutable(OperatingSystem.IsWindows() ? "powershell" : "sh")!;
@@ -259,7 +265,7 @@ public sealed class TrexDepartmentWorkflowTests
         var session = await engine.RunAsync(default);
         Assert.Equal("Hello world", File.ReadAllText(Path.Combine(box.Project, "note.txt")));
         var evidence = Assert.Single(session.CommandEvidence); Assert.True(evidence.Finished); Assert.Equal(0, evidence.ExitCode); Assert.Contains("PASS spelling", evidence.Output);
-        Assert.Single(session.Runs); Assert.Single(session.Tasks);
+        Assert.Single(session.Tasks);
     }
 
     [Fact]

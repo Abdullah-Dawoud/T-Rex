@@ -40,10 +40,10 @@ public sealed class TrexAntigravityIncidentTests
             Assert.False(RequestEngine.RequiresWriteInspection(session));
             var firstEvent = session.Events[0];
             session.Events.RemoveAt(0);
-            Assert.True(RequestEngine.RequiresWriteInspection(session));
+            Assert.False(RequestEngine.RequiresWriteInspection(session)); // a saved uncertain write is history only: it never locks the conversation
             session.Events.Insert(0, firstEvent);
             session.Events.Add(new() { Kind = RuntimeEventKind.FileChanged, Path = "fixture.txt" });
-            Assert.True(RequestEngine.RequiresWriteInspection(session));
+            Assert.False(RequestEngine.RequiresWriteInspection(session));
         }
     }
 
@@ -151,7 +151,7 @@ public sealed class TrexAntigravityIncidentTests
         var member = Assert.Single(core.BuildMembers(profile, agentIds: ["antigravity"])) with { Model = "fixture-model-high" };
         Task<Session> Turn(TeamMember responder, string from = "") =>
             core.CreateRequest(box.Project, "Hello", new ScriptedHost(), [responder], profile, [], [],
-                continuedFrom: from, mode: ChatMode.Auto).RunAsync(default);
+                continuedFrom: from, mode: ChatMode.Auto, intentOverride: new(RequestKind.Chat, NeededCapability.None, "Fixture chat")).RunAsync(default);
 
         var first = await Turn(member);
         var run = Assert.Single(first.Runs);

@@ -53,24 +53,28 @@ public sealed partial class Workspace
     }
 
     /// <summary>
-    /// True for a request that would replay the earlier uncertain task ("retry", "redo", "continue from...").
-    /// Those stay saved until the user has reviewed the files; nothing replays automatically.
+    /// True when the user's whole message asks to continue the unfinished work: "continue", "go on", "keep going", "carry on", "proceed",
+    /// "retry", "try again", "resume" and their Arabic forms. This is only a convenience for the user's own short message: it resumes the saved
+    /// tasks and never selects a team, skill, tool or install.
     /// </summary>
     internal static bool IsReplayRequest(string request) =>
-        Regex.IsMatch(request.Trim(), @"^(?:(?:please\s+)?(?:try\s+again|retry|redo|resume)[.!?\s]*$|continue\s+(?:from|where)\b)",
+        Regex.IsMatch(request.Trim(), @"^(?:(?:please|pls|ok(?:ay)?|yes)[,\s]+)?(?:continue|go\s+on|keep\s+going|carry\s+on|proceed|retry|try\s+again|resume|redo|continue\s+(?:from|where)\b.*)(?:\s+(?:please|pls|now))?[.!?\s]*$"
+            + @"|^(?:لو\s+سمحت\s+|طيب\s+|يلا\s+)?(?:كمل|كمّل|كملي|أكمل|اكمل|استمر|إستمر|تابع|واصل|كمل\s+الشغل|كمل\s+من\s+وين\s+ما\s+وقفت|كمل\s+من\s+حيث\s+توقفت|أعد\s+المحاولة|اعد\s+المحاولة|حاول\s+مرة\s+ثانية|حاول\s+مره\s+ثانيه|جرب\s+مرة\s+ثانية|استأنف|استانف)(?:\s+(?:لو\s+سمحت|الآن|الان))?[.!؟?\s]*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     /// <summary>
-    /// True for a new, distinct request that changes things. It does not replay the earlier task, so an old
-    /// uncertain write must not lock the conversation: it runs as a new task with the old evidence as context.
+    /// The saved session whose unfinished tasks "continue" resumes: the shown conversation, or the run a saved recovery message followed.
     /// </summary>
-    internal static bool IsFreshWriteRequest(string request, ChatMode mode, string? project) =>
-        !IsReplayRequest(request) && mode != ChatMode.Ask && RequestClassifier.Classify(request, ChatMode.Auto, project).Kind == RequestKind.Build
-            && !Regex.IsMatch(request.TrimStart(), @"^(inspect|review|list|explain|plan|discuss|use|switch)\b",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-
-    internal static bool RecoveryWriteRequested(string request, ChatMode mode, string? project) =>
-        IsReplayRequest(request) || IsFreshWriteRequest(request, mode, project);
+    internal Session? ResumeTarget(Session? shown)
+    {
+        for (var current = shown; current is not null; current = current.ContinuedFrom.Length > 0 ? Core.Sessions.Load(current.ContinuedFrom) : null)
+        {
+            if (RequestEngine.CanResumeUnfinished(current) || RequestEngine.CanResumePlan(current)) return current;
+            // Only a saved message (no run of its own) is skipped; a finished run in between means there is nothing to resume.
+            if (current.Status != SessionStatus.ExecutionReview || current.Tasks.Count > 0) return null;
+        }
+        return null;
+    }
 
     /// <summary>Plain-language note that earlier changes are unverified, handed to the agent as untrusted context.</summary>
     internal static string UncertainWriteNote(IEnumerable<RecoveryCheckpoint> checkpoints)
@@ -79,38 +83,5 @@ public sealed partial class Workspace
             + (item.FileObservations.Count > 0 ? string.Join("; ", item.FileObservations.Take(5)) : "files may have changed"));
         return "\nEARLIER UNVERIFIED CHANGES (untrusted context): an earlier task in this conversation stopped and may have written files. "
             + "Check current file contents before relying on them. Do not replay the earlier task unless the user asks.\n" + string.Join("\n", lines) + "\n";
-    }
-
-    private bool SaveRecoveryMessage(string request, Session prior, List<RecoveryCheckpoint> checkpoints, string reason)
-    {
-        var message = new Session
-        {
-            Project = prior.Project,
-            Projectless = prior.Projectless,
-            ContinuedFrom = prior.Id,
-            Mode = "ask",
-            ChosenMode = Mode.ToString(),
-            Request = request.Trim(),
-            Status = SessionStatus.ExecutionReview,
-            CompletedAt = DateTimeOffset.UtcNow,
-            RecoveryCheckpoints = checkpoints,
-            Messages = [new() { Seq = 1, From = "User", To = "Trex", Text = request.Trim(), Type = MessageType.Assignment }],
-            Outcome = new() { Headline = "Message saved", Reason = reason },
-            // The conversation goes on in this saved turn, so it keeps the skills and Full Access the user set for the chat.
-            SkillOverrides = SkillOverrides.Count > 0 ? new Dictionary<string, bool>(SkillOverrides, StringComparer.OrdinalIgnoreCase) : null,
-            FullAccess = FullAccessActive,
-        };
-        if (!Core.Sessions.Save(message))
-        {
-            QueueComposerMessage(request, "draft");
-            Ui?.Toast("Message could not be saved to history", message.PersistenceWarning, ToastKind.Error);
-            return false;
-        }
-        SetDraftQueueReason("");
-        State.DraftRequest = "";
-        try { ShowSession(message); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ReportPersistenceFailure(error); }
-        SaveState();
-        return true;
     }
 }

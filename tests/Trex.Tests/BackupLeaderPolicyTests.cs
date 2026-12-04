@@ -143,8 +143,8 @@ public class BackupLeaderPolicyTests
         }, ["codex", "antigravity", "opencode"]);
         var text = Trace(session);
         // The backup model is tried first (the fake provider refuses every model), and only then does another agent take over.
-        Assert.Contains(session.Timeline, entry => entry.Text.Contains("backup model fixture/backup"));
-        var backup = session.Timeline.ToList().FindIndex(entry => entry.Text.Contains("backup model fixture/backup"));
+        Assert.Contains(session.Timeline, entry => entry.Text.StartsWith("Switched to backup model:", StringComparison.Ordinal) && entry.Text.Contains("fixture/backup"));
+        var backup = session.Timeline.ToList().FindIndex(entry => entry.Text.StartsWith("Switched to backup model:", StringComparison.Ordinal) && entry.Text.Contains("fixture/backup"));
         var handover = session.Timeline.ToList().FindIndex(entry => entry.Text.Contains("Authorized continuation"));
         Assert.True(backup >= 0 && (handover < 0 || backup < handover), text);
     }

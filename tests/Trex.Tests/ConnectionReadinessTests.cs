@@ -407,7 +407,7 @@ public class ConnectionReadinessTests
     [InlineData("open example.com in the browser and tell me the page title", true)]
     [InlineData("hi", true)]
     [InlineData("open google.com in the browser and read the headline. Do not change any files.", true)]
-    [InlineData("fix the bug in the login form", false)]
+    [InlineData("fix the bug in the login form", true)]
     [InlineData("plan how to add authentication", true)]
     [InlineData("compare these two websites and make a report", true)]
     [InlineData("analyze this then save the result", true)]
@@ -426,21 +426,23 @@ public class ConnectionReadinessTests
     [Fact]
     public void Do_not_change_files_is_not_a_request_to_change_files()
     {
+        // No request requires file changes up front; the planner decides. Editing is offered to both.
         Assert.False(RequestClassifier.Classify("Open the counter page in a real browser, click Add one twice and tell me the number. Do not change any files.").Has(NeededCapability.EditProject));
-        Assert.True(RequestClassifier.Classify("change the button color to blue").Has(NeededCapability.EditProject));
+        Assert.False(RequestClassifier.Classify("change the button color to blue").Has(NeededCapability.EditProject));
+        Assert.True(RequestClassifier.Classify("change the button color to blue").Wants(NeededCapability.EditProject));
     }
 
     [Theory]
-    [InlineData("hi", RequestKind.Chat, false)]
-    [InlineData("compare these two websites", RequestKind.Question, false)]
-    [InlineData("compare these two websites and make a report", RequestKind.Build, true)]
-    [InlineData("build a website", RequestKind.Build, true)]
-    [InlineData("analyze this then save the result", RequestKind.Build, true)]
-    public void Auto_routes_entire_request_and_preserves_output_permissions(string request, RequestKind kind, bool writes)
+    [InlineData("hi")]
+    [InlineData("compare these two websites")]
+    [InlineData("compare these two websites and make a report")]
+    [InlineData("build a website")]
+    [InlineData("analyze this then save the result")]
+    public void Auto_routes_entire_request_and_preserves_output_permissions(string request)
     {
         var intent = RequestClassifier.Classify(request);
-        Assert.Equal(kind, intent.Kind);
-        Assert.Equal(writes, intent.Has(NeededCapability.EditProject));
+        Assert.Equal(RequestKind.Build, intent.Kind);
+        Assert.True(intent.Wants(NeededCapability.EditProject));
         Assert.NotNull(RequestClassifier.WithoutProject(intent));
     }
 
@@ -453,7 +455,7 @@ public class ConnectionReadinessTests
         Assert.Equal(ResearchCapability.Endpoint, defaults[0].Url);
         Assert.Same(defaults, ResearchCapability.AddDefault(intent, new PermissionSettings(), defaults));
         Assert.Empty(ResearchCapability.AddDefault(intent, new PermissionSettings { Network = false }, []));
-        Assert.Empty(ResearchCapability.AddDefault(RequestClassifier.Classify("hi"), new PermissionSettings(), []));
+        Assert.Empty(ResearchCapability.AddDefault(RequestClassifier.Classify(""), new PermissionSettings(), []));
     }
 
     [Fact]
@@ -482,7 +484,7 @@ public class ConnectionReadinessTests
         core.Skills.SetPermission(skill.Id, SkillPermission.RunCommands, PermissionChoice.AlwaysAllow);
         var profile = new ProjectProfile { Path = sandbox.Project, Name = "Chat", AllowWrites = false };
         var active = core.Skills.ForRequest(null, [skill.Id]);
-        var intent = RequestClassifier.WithoutProject(RequestClassifier.Classify("list the items in Fake Items"))!;
+        var intent = RequestClassifier.WithoutProject(RequestClassifier.Classify("list the items in Fake Items", ChatMode.Ask))!;
         var engine = core.CreateRequest(sandbox.Project, "list the items in Fake Items", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]), profile,
             active.Instructions, active.McpServers.Concat(active.NeedApproval.Select(pair => core.Skills.SpecFor(pair.Item1)!)).ToList(), mode: ChatMode.Ask, projectless: true, intentOverride: intent, skillsChosen: true);
         await engine.RunAsync(CancellationToken.None);

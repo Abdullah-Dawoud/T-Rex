@@ -73,11 +73,12 @@ public sealed class FullAccessAndAutoTests
         {
             var intent = RequestClassifier.Classify(request);
             Assert.Equal(RequestKind.Build, intent.Kind);
-            Assert.True(intent.Has(NeededCapability.EditProject), request);
-            Assert.True(intent.Has(NeededCapability.RunShell), request);
+            // Editing and commands are offered to the planner, not required by the words.
+            Assert.True(intent.Wants(NeededCapability.EditProject), request);
+            Assert.True(intent.Wants(NeededCapability.RunShell), request);
         }
-        // Questions and plans stay read-only.
-        Assert.Equal(RequestKind.Question, RequestClassifier.Classify("What makes a good video ad?").Kind);
+        // Ask mode stays read-only.
+        Assert.Equal(RequestKind.Question, RequestClassifier.Classify("What makes a good video ad?", ChatMode.Ask).Kind);
     }
 
     [Fact]
@@ -122,82 +123,29 @@ public sealed class FullAccessAndAutoTests
 
     // ------------------------------------------------------------------------------------------------ Auto
 
-    private static IReadOnlyList<string> Ids(string request) => AutoTeams.Select(request).TeamIds;
-
     [Fact]
-    public void Auto_combines_the_teams_a_cross_domain_request_needs()
-    {
-        var selection = AutoTeams.Select("Make a 3D product ad with an Arabic voiceover and the final video edit");
-        Assert.Contains("modeling-animation", selection.TeamIds);
-        Assert.Contains("voice-sound", selection.TeamIds);
-        Assert.Contains("video-cinematography", selection.TeamIds);
-        Assert.Contains("production-qa", selection.TeamIds);
-        Assert.Equal("creative-director", selection.TeamIds[0]);
-        Assert.All(selection.TeamIds, id => Assert.False(string.IsNullOrWhiteSpace(selection.Reasons[id])));
-        // The pipeline order is kept: 3D before video, quality assurance last.
-        Assert.True(selection.TeamIds.ToList().IndexOf("modeling-animation") < selection.TeamIds.ToList().IndexOf("video-cinematography"));
-        Assert.Equal("production-qa", selection.TeamIds[^1]);
-    }
-
-    [Theory]
-    [InlineData("Make a 30 second video ad for a coffee brand")]
-    [InlineData("Create an ad with an Arabic voiceover and background music")]
-    [InlineData("Produce a video commercial with a voice-over, no 3D")]
-    [InlineData("Make a 3D-free 2D animated ad and edit the final video")]
-    public void Auto_never_adds_3D_unless_the_request_asks_for_it(string request)
-    {
-        var selection = AutoTeams.Select(request);
-        Assert.DoesNotContain("modeling-animation", selection.TeamIds);
-        Assert.Contains(selection.Skipped, item => item.Contains("3D", StringComparison.Ordinal));
-        Assert.Contains("video-cinematography", selection.TeamIds);
-    }
-
-    [Fact]
-    public void Auto_adds_voice_only_when_audio_is_part_of_the_request()
-    {
-        Assert.DoesNotContain("voice-sound", Ids("Make a silent 15 second video ad for a bakery"));
-        Assert.Contains("voice-sound", Ids("Make a 15 second video ad for a bakery with a voiceover"));
-    }
-
-    [Fact]
-    public void Auto_routes_other_work_to_its_own_team_and_leaves_chat_alone()
-    {
-        Assert.Equal(["software-builder"], Ids("Fix the null reference bug in the repository and add a unit test"));
-        Assert.Empty(Ids("hello there"));
-        Assert.DoesNotContain(Ids("Fix the null reference bug in the repository"), id => id is "creative-director" or "video-cinematography");
-    }
-
-    [Fact]
-    public void Auto_resolves_to_one_combined_team_for_the_request_and_is_the_default()
+    public void Auto_is_the_default_and_never_picks_a_team()
     {
         var settings = new TrexSettings();
         Assert.Equal(AutoTeams.Id, settings.ActiveJobTeam);
-        var request = "Make a 3D product ad with an Arabic voiceover and the final video edit";
-        var resolution = AutoTeams.Resolve(settings, null, request)!;
-        Assert.NotNull(resolution);
-        Assert.True(resolution.Team.ComponentTeamIds.Count >= 4);
-        Assert.Equal(resolution.Selection.TeamIds, resolution.Team.ComponentTeamIds);
-        // The engine's creative rules see the combined team as a production team.
-        Assert.True(Trex.Core.Orchestration.CreativeProduction.IsProduction(request, resolution.Team));
-        Assert.Contains("AUTO TEAM SELECTION", resolution.Selection.Describe(id => id));
-        // The combined team carries the skills and tools of every team in it.
-        Assert.Contains(resolution.Team.Requirements, item => item.Id == "ad-video-workflow" || item.Kind == RequirementKind.Skill);
-
-        // A team picked by hand always wins: Auto steps aside.
-        Assert.Null(AutoTeams.Resolve(new TrexSettings { ActiveJobTeam = "video-cinematography" }, null, request));
-        // A project that chose General work is not overridden.
-        Assert.Null(AutoTeams.Resolve(settings, new ProjectProfile { Path = "x", UseGeneralWork = true }, request));
-        // A project's own team choice beats the app default.
-        Assert.Null(AutoTeams.Resolve(settings, new ProjectProfile { Path = "x", Department = "software-builder" }, request));
+        Assert.True(AutoTeams.IsActive(settings, null));
+        // Auto has no selection code that reads the request: it only tells the planner that every skill and tool is open.
+        Assert.Equal("Auto keeps all skills available and lets the AI choose per task.", AutoTeams.Explanation);
+        Assert.Contains("All available skills and tools are open", AutoTeams.PlannerNote);
+        Assert.Null(typeof(AutoTeams).GetMethod("Select"));
+        Assert.Null(typeof(AutoTeams).GetMethod("Resolve"));
+        // A team picked by hand is used as picked.
+        Assert.False(AutoTeams.IsActive(new TrexSettings { ActiveJobTeam = "video-cinematography" }, null));
+        Assert.False(AutoTeams.IsActive(settings, new ProjectProfile { Path = "x", Department = "software-builder" }));
     }
 
     [Fact]
-    public void Auto_without_3D_leaves_Blender_out_of_the_combined_team()
+    public void Submitting_under_Auto_shows_no_team_toast_and_composes_no_team()
     {
-        var resolution = AutoTeams.Resolve(new TrexSettings(), null, "Make a 20 second video ad with a voiceover")!;
-        Assert.DoesNotContain("modeling-animation", resolution.Team.ComponentTeamIds);
-        // Blender may stay in the optional list, but it is never required without a 3D request.
-        Assert.DoesNotContain(Trex.Core.Connections.ProductionTools.RequiredFor(resolution.Team, "Make a 20 second video ad with a voiceover"), tool => tool.Id == "blender");
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Desktop", "Workspace.cs"));
+        Assert.DoesNotContain("Auto team: Using", source);
+        Assert.DoesNotContain("AutoTeams.Resolve", source);
+        Assert.Contains("AutoTeams.PlannerNote", source);
     }
 
     [Fact]

@@ -41,22 +41,13 @@ public sealed class AuditFixesTests
         Assert.DoesNotContain("command(*)", AntigravityAdapter.ReadOnlySettings);
     }
 
-    [Theory]
-    [InlineData("Build 2D frames and export a 4s video with FFmpeg", false)]
-    [InlineData("Draw the frames in 2D (no Blender, no 3D) and assemble them with FFmpeg", false)]
-    [InlineData("Motion graphics only: 2D frames, not 3D rendering. Export MP4.", false)]
-    [InlineData("Use instead of 3D a 2D parallax made of layered PNG images", false)]
-    [InlineData("Create a 3D scene in Blender and render it", true)]
-    [InlineData("Model the product in 3D, then export the GLB", true)]
-    public void The_3D_check_flags_real_3D_work_and_never_a_2D_task_that_mentions_3D_only_to_rule_it_out(string task, bool expected) =>
-        Assert.Equal(expected, CreativeProduction.PlansThreeDWork(task));
-
     [Fact]
-    public void The_exact_plan_from_the_failed_run_is_accepted()
+    public void Plans_are_never_rejected_for_mentioning_3D()
     {
-        var plan = new LeaderPlan { Status = GoalStatus.Continue, Tasks = [new PlannedTask { Id = "task-0001", Title = "Build 2D frames and export 4s video",
-            Objective = "Generate the 2D frames with code, no 3D and no Blender, then export a 4 second MP4 with FFmpeg." }] };
-        Assert.Null(CreativeProduction.Unrequested3D(plan, "Make a 4 second video ad for a bakery"));
+        // The plan check that sent plans back for unrequested 3D work was a word rule; it is removed. The planner chooses 2D or 3D.
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Core", "Orchestration", "RequestEngine.cs"));
+        Assert.DoesNotContain("Unrequested3D", source);
+        Assert.Contains("Choose 2D or 3D from the brief", CreativeProduction.Guidance());
     }
 
     [Fact]
@@ -100,13 +91,11 @@ public sealed class AuditFixesTests
     {
         Assert.Contains("never answer that you cannot", CreativeProduction.Bridge);
         Assert.Contains("use them: that is the best route", CreativeProduction.Bridge);
-        Assert.DoesNotContain("FFmpeg", CreativeProduction.Guidance(false));
+        Assert.DoesNotContain("FFmpeg", CreativeProduction.Guidance());
 
-        // A video, voice or image request never makes a particular program a requirement. Only an explicit 3D request names Blender.
-        Assert.Empty(CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", blender: true));
-        Assert.Empty(CreativeProduction.Gaps("Make a video ad", blender: false));
-        Assert.Contains(CreativeProduction.Gaps("Make a 3D video ad", blender: false), item => item.Argument == "blender");
-        Assert.DoesNotContain(CreativeProduction.Gaps("Make a video ad", blender: false), item => item.Argument == "blender");
+        // No request wording makes a particular program a requirement, 3D included.
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, "Make a video ad with an Arabic voice-over"));
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, "Make a 3D video ad in Blender"));
     }
 
     [Fact]

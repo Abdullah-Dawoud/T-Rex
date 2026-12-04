@@ -137,8 +137,8 @@ public sealed class SessionStore
                     session.RecoveryCheckpoints.Add(new RecoveryCheckpoint
                     {
                         TaskId = task.Id, FailedAgent = task.Agent, WriteInspectionRequired = true,
-                        State = "Blocked: interrupted write", Reason = "T-Rex stopped before the task reported completion.",
-                        NextAction = "Inspect the files and recorded tool activity before attempting any write again.",
+                        State = "Files may have changed; the next run checks them first", Reason = "T-Rex stopped before the task reported completion.",
+                        NextAction = Orchestration.RequestEngine.FilesMayHaveChanged,
                     });
                 task.State = TaskState.Cancelled;
                 task.Error = "Interrupted: T-Rex stopped.";

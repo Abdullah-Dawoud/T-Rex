@@ -153,11 +153,10 @@ public class CapabilityTreeTests
     [Fact]
     public void A_video_request_is_not_given_ffmpeg_by_the_gap_check()
     {
-        // Only an explicit 3D request can name a program, and then only as a non-blocking note.
-        Assert.Empty(CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", blender: true));
-        Assert.Empty(CreativeProduction.Gaps("Make a video ad", blender: false));
-        Assert.All(CreativeProduction.Gaps("Make a 3D video ad", blender: false), gap => Assert.False(gap.Blocking));
-        Assert.DoesNotContain("FFmpeg", CreativeProduction.Bridge + CreativeProduction.Guidance(false));
+        // No request wording names a program, not even an explicit 3D request: the planner chooses per task.
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, "Make a video ad with an Arabic voice-over"));
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, "Make a 3D video ad"));
+        Assert.DoesNotContain("FFmpeg", CreativeProduction.Bridge + CreativeProduction.Guidance());
     }
 
     [Fact]

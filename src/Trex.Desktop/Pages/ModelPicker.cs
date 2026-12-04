@@ -278,7 +278,7 @@ internal sealed class ModelPicker
             _selection.Text = $"Selected: {selected?.DisplayName ?? (string.IsNullOrEmpty(configuration.Model) ? "Auto" : configuration.Model)} · {label}";
             var selectedEffort = effortIsSupported ? effort : selected?.DefaultEffort;
             if (selectedEffort is { Length: > 0 }) _selection.Text += $" · {EffortText(selectedEffort)}";
-            if (options.BackupModel.Length > 0) _selection.Text += $" · Backup: {(all.FirstOrDefault(model => model.Id == options.BackupModel)?.DisplayName ?? options.BackupModel)}";
+            if (options.BackupModel.Length > 0) _selection.Text += $" · Backup: {(all.FirstOrDefault(model => model.Id == options.BackupModel)?.DisplayName ?? options.BackupModel)} ({(_project is null ? "global setting" : "project setting")})";
             if (options.Model.Length > 0 && current is null && !options.CustomModel && discovery is { Status: ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty, IsLastKnown: false, IsCached: false })
                 _selection.Text += " · unavailable";
             RenderEffort(current, effort, configuration, all);

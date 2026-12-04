@@ -153,6 +153,11 @@ public sealed record AgentInvocation
     /// </summary>
     public bool RecoveryReadOnly { get; init; }
     public Guid? NativeConversationId { get; init; }
+    /// <summary>
+    /// The provider's own session to continue (OpenCode "ses_..."), recorded by an earlier call that was cut off by a lost connection.
+    /// The adapter resumes it so finished steps are not repeated; an adapter without session resume ignores it.
+    /// </summary>
+    public string ResumeSessionId { get; init; } = "";
     public bool AllowCommands { get; init; } = true;
     /// <summary>
     /// The agent may run any shell command. Only the user's Full Access sets this; otherwise agents that take command rules get
@@ -247,6 +252,10 @@ public sealed record AgentRunResult
     public string? HostTermination { get; init; }
     public bool StreamsIncomplete { get; init; }
     public Guid? NativeConversationId { get; init; }
+    /// <summary>The provider's own session id for this call (OpenCode "ses_..."), so an interrupted call can be resumed.</summary>
+    public string ProviderSessionId { get; init; } = "";
+    /// <summary>Why the provider process ended: clean exit, grace stop after the final event, silence limit, deadline, cancel.</summary>
+    public string EndReason { get; init; } = "";
     public IReadOnlyList<AgentOutputArtifact> OutputArtifacts { get; init; } = [];
     public string FailureStage { get; init; } = "";
     /// <summary>Bounded, sanitized public diagnostics; never private reasoning.</summary>

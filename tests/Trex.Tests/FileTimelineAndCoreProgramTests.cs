@@ -83,20 +83,14 @@ public sealed class FileTimelineAndCoreProgramTests
 
     [Theory]
     [InlineData("write a script")]
-    [InlineData("edit this")]
-    [InlineData("copy the file")]
-    [InlineData("make a sound when it fails")]
-    public void One_ambiguous_word_forms_no_team(string request) => Assert.Empty(AutoTeams.Select(request).TeamIds);
-
-    [Fact]
-    public void Specific_cues_pass_the_threshold()
+    [InlineData("fix the bug in the python script")]
+    [InlineData("make a trailer")]
+    [InlineData("a 30 second video commercial with voice-over")]
+    public void No_request_forms_a_team(string request)
     {
-        Assert.Contains("software-builder", AutoTeams.Select("fix the bug in the python script").TeamIds);
-        Assert.Contains("video-cinematography", AutoTeams.Select("make a trailer").TeamIds);
-        var ad = AutoTeams.Select("a 30 second video commercial with voice-over");
-        Assert.Contains("video-cinematography", ad.TeamIds);
-        Assert.Contains("voice-sound", ad.TeamIds);
-        Assert.DoesNotContain("software-builder", ad.TeamIds);
+        // Under Auto the classifier reads structure only: the same words give the same kind as any other text.
+        Assert.Equal(RequestKind.Build, RequestClassifier.Classify(request).Kind);
+        Assert.Equal(RequestClassifier.Classify("x y z").Needs, RequestClassifier.Classify(request).Needs);
     }
 
     [Fact]

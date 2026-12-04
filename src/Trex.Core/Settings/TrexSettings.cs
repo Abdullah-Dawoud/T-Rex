@@ -72,6 +72,11 @@ public sealed class TrexSettings
     public List<Trex.Core.Agents.ProviderProfile> Providers { get; set; } = [];
     /// <summary>Job team in use: "auto" (T-Rex picks and combines the teams a request needs), the id of a team template, or empty for general work.</summary>
     public string ActiveJobTeam { get; set; } = Trex.Core.Teams.AutoTeams.Id;
+    /// <summary>
+    /// "Auto team may download programs and skills on its own": Not decided (asks once at the first download), Allowed or Not allowed.
+    /// Downloads and installs only; using installed tools is never affected. See <see cref="Trex.Core.Installs.DownloadConsent"/>.
+    /// </summary>
+    public Trex.Core.Installs.AutoDownloadSetting AutoDownloads { get; set; } = Trex.Core.Installs.AutoDownloadSetting.NotDecided;
     public List<Trex.Core.Teams.JobTeam> CustomJobTeams { get; set; } = [];
     public List<System.Text.Json.JsonElement> InvalidJobTeamRecords { get; set; } = [];
     public Dictionary<string, Trex.Core.Teams.DepartmentOverride> DepartmentOverrides { get; set; } = new();

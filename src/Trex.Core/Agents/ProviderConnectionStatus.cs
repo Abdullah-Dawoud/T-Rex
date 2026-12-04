@@ -56,8 +56,12 @@ public static class ProviderConnectionStatus
 
     internal static bool RequiresExplicitContinuation(ProviderFailure? failure) => IsTransportInterruption(failure?.Code);
 
+    /// <summary>A lost network connection (not a provider session that was shut down): T-Rex waits for the network and resumes.</summary>
+    public static bool IsNetworkLoss(string? code) => code is
+        "dns_failure" or "network_unreachable" or "endpoint_unreachable" or "connection_timeout" or "stream_interrupted" or "connection_lost";
+
     public static bool IsTransportInterruption(string? code) => code is
-        "dns_failure" or "network_unreachable" or "endpoint_unreachable" or "connection_timeout" or "stream_interrupted" or "session.interrupted";
+        "dns_failure" or "network_unreachable" or "endpoint_unreachable" or "connection_timeout" or "stream_interrupted" or "session.interrupted" or "connection_lost";
 
     public static string Describe(RunRecord run) => run.Outcome is nameof(RunOutcome.Ok) or nameof(RunOutcome.Cancelled)
         ? "" : run.ProviderFailureCode switch
@@ -66,7 +70,7 @@ public static class ProviderConnectionStatus
         "network_unreachable" => "Network unreachable · Your work is saved.",
         "endpoint_unreachable" => "Provider endpoint unreachable · Your work is saved.",
         "connection_timeout" => "Provider connection timed out · Your work is saved.",
-        "stream_interrupted" or "session.interrupted" => "Provider connection interrupted · Your work is saved.",
+        "stream_interrupted" or "session.interrupted" or "connection_lost" => "Provider connection interrupted · Your work is saved.",
         _ when run.Outcome == nameof(RunOutcome.AuthRequired) => "Provider sign-in required.",
         _ when run.Outcome == nameof(RunOutcome.TimedOut) => "Provider timed out · Your work is saved.",
         _ when run.ProviderAvailability == AgentAvailabilityState.RateLimited => "Provider rate limited · Your work is saved.",

@@ -100,6 +100,11 @@ public sealed class TrexCore : IAgentStatistics
     private Trex.Core.Connections.CliConnectionVerifier? _cliVerifier;
     public Trex.Core.Connections.CliConnectionVerifier CliConnections => _cliVerifier ??= new(Platform, Runner, Skills, ConnectionChecks);
     public SettingsStore SettingsStore { get; }
+    /// <summary>The one-time permission for automatic downloads and installs ("Auto team may download programs and skills on its own").</summary>
+    public Trex.Core.Installs.DownloadConsent DownloadPermission => _downloadPermission ??= new(() => Settings, SaveSettings);
+    /// <summary>Waits for the network after a connection loss during a run. Null uses the engine's built-in check; tests replace it.</summary>
+    public Func<CancellationToken, Task<bool>>? WaitForConnection { get; set; }
+    private Trex.Core.Installs.DownloadConsent? _downloadPermission;
     public TrexSettings Settings { get; private set; }
     public AgentRegistry Registry { get; }
     public SessionStore Sessions { get; }
@@ -343,6 +348,23 @@ public sealed class TrexCore : IAgentStatistics
                 result[member.Id] = fast;
         }
         return result;
+    }
+
+    /// <summary>
+    /// Where an agent's backup model comes from: the project's own agent settings win over the global ones. The text says which one is in
+    /// effect, and names the other when the two disagree, so the user can see why a backup model was (or was not) used.
+    /// </summary>
+    public static string BackupModelSource(TrexSettings settings, ProjectProfile? profile, string agentId)
+    {
+        var project = profile?.AgentOptions.GetValueOrDefault(agentId);
+        var global = settings.AgentOptions.GetValueOrDefault(agentId);
+        if (project is not null)
+        {
+            var other = global?.BackupModel ?? "";
+            return other.Length > 0 && !string.Equals(other, project.BackupModel, StringComparison.Ordinal)
+                ? $"project setting (the global backup {other} is not used in this project)" : "project setting";
+        }
+        return global is { BackupModel.Length: > 0 } ? "global setting" : "";
     }
 
     internal Dictionary<string, string> BackupModelsFor(ProjectProfile? profile)
@@ -637,6 +659,9 @@ public sealed class TrexCore : IAgentStatistics
             Ledger = Ledger, SpareMembers = spareMembers ?? [],
             SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
             BackupModels = BackupModelsFor(profile),
+            BackupModelSources = BackupModelsFor(profile).Keys.ToDictionary(id => id, id => BackupModelSource(Settings, profile, id), StringComparer.OrdinalIgnoreCase),
+            Downloads = DownloadPermission,
+            WaitForConnection = WaitForConnection,
             AutoFailover = Settings.AutoFailover,
             QuickReplyModels = QuickReplyModelsFor(allowed, profile),
             SubagentPolicies = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => new Trex.Core.Agents.SubagentPolicy(pair.Value.SubagentsEnabled, Math.Clamp(pair.Value.MaxSubagents, 0, 32)), StringComparer.OrdinalIgnoreCase),

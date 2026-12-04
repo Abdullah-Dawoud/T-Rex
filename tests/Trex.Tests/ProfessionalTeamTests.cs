@@ -186,17 +186,16 @@ public sealed class ProfessionalTeamTests
     }
 
     [Fact]
-    public async Task Proven_single_file_text_fix_uses_one_executor_with_self_review()
+    public async Task A_small_text_fix_is_planned_by_the_planner_not_routed_by_its_words()
     {
+        // The word-based "isolated text task" shortcut is removed: the planner reads every request.
         using var sandbox = new Sandbox("department-small-fix");
         File.WriteAllText(Path.Combine(sandbox.Project, "a.txt"), "A small spelling typo.");
         var core = sandbox.Core(); core.Settings.ActiveJobTeam = "software-builder";
         var profile = core.SettingsStore.LoadProject(sandbox.Project);
         var engine = core.CreateRequest(sandbox.Project, "Fix the typo in a.txt", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex", "antigravity"]), profile, [], []);
         var result = await engine.RunAsync(CancellationToken.None);
-        Assert.Single(result.Runs);
-        Assert.Single(result.Tasks);
-        Assert.Contains(result.Timeline, entry => entry.Text.Contains("Direct isolated task"));
-        Assert.Contains("Self-review", result.Outcome!.Verification);
+        Assert.DoesNotContain(result.Timeline, entry => entry.Text.Contains("Direct isolated task"));
+        Assert.Contains(sandbox.FakeLog(), line => line.Contains("|leader|"));
     }
 }

@@ -187,7 +187,8 @@ public sealed class TrexRecoveryConcurrencyTests
         var session = await engine.RunAsync(default);
         Assert.Equal(0, next.Calls);
         Assert.True(Assert.Single(session.RecoveryCheckpoints).WriteInspectionRequired);
-        Assert.Contains(session.Events, item => item.Title == "Recovery blocked: inspect uncertain writes");
+        Assert.False(session.RecoveryCheckpoints[0].BlocksWrites);
+        Assert.Contains(session.Events, item => item.Title == "Earlier run stopped: files may have changed");
     }
 
     [Fact]

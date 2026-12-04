@@ -83,30 +83,11 @@ public static class DepartmentExecution
     }
 
     /// <summary>Positive bounded scope evidence plus narrow intent; general fixes remain planned.</summary>
-    public static IReadOnlyList<string> ProveIsolatedTextTask(string project, string request, RequestIntent intent, IReadOnlyList<string>? ignoredFolders = null)
-    {
-        if (intent.Kind != RequestKind.Build || intent.Sensitive.Count > 0 || request.Length > 400
-            || !Regex.IsMatch(request, @"\b(typo|spelling|punctuation|display text|label text)\b", RegexOptions.IgnoreCase)
-            || Regex.IsMatch(request, @"\b(and|then|also|across|all|every|auth|migration|production|secret|payment|test)\b", RegexOptions.IgnoreCase)) return [];
-        var files = Regex.Matches(request, @"[A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,10}").Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (files.Length != 1 || IsSensitivePath(files[0]) || !Trex.Core.Projects.ProjectScanner.IsInside(project, files[0])) return [];
-        var relative = files[0].Replace('\\', '/');
-        if ((ignoredFolders ?? []).Any(ignored => relative.Equals(ignored, StringComparison.OrdinalIgnoreCase) || relative.StartsWith(ignored.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase))) return [];
-        try
-        {
-            var full = Path.GetFullPath(Path.Combine(project, files[0]));
-            if (!File.Exists(full) || new FileInfo(full).Length > 64 * 1024 || Path.GetExtension(full).ToLowerInvariant() is not (".txt" or ".md" or ".cs" or ".tsx" or ".jsx" or ".html" or ".xaml" or ".axaml")) return [];
-            for (var item = new FileInfo(full) as FileSystemInfo; item is not null; item = item is FileInfo file ? file.Directory : ((DirectoryInfo)item).Parent)
-            {
-                if ((item.Attributes & FileAttributes.ReparsePoint) != 0) return [];
-                if (item.FullName.Equals(Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase)) break;
-            }
-            var content = File.ReadAllText(full);
-            if (content.Contains('\0') || Regex.IsMatch(content, @"\b(auth(entication|orization)?|migrat(e|ion)|payment|financial|production|password|credentials?|secrets?|access.?token)\b", RegexOptions.IgnoreCase)) return [];
-            return files;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return []; }
-    }
+    /// <summary>
+    /// Always empty: a word in the message ("typo", "spelling") never routes a request around the planner. The planner decides the shape of the work.
+    /// </summary>
+    public static IReadOnlyList<string> ProveIsolatedTextTask(string project, string request, RequestIntent intent, IReadOnlyList<string>? ignoredFolders = null) => [];
+
 
     private static bool IsSensitivePath(string path) => path.Replace('\\', '/').Split('/').Any(part =>
         part.Equals("auth", StringComparison.OrdinalIgnoreCase) || part.Equals("migrations", StringComparison.OrdinalIgnoreCase)

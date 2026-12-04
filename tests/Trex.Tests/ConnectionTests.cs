@@ -347,17 +347,13 @@ public class ConnectionTests
         Assert.Equal("skill:pdf", pdf.Single().Id);
         Assert.Equal("Add PDF skill", pdf.Single().ButtonLabel);
 
-        var research = Recommendations.For(new TipContext { Request = "Research our top 5 competitors' pricing" });
-        Assert.Contains(research, tip => tip.Id == "skill:research");
-
-        var code = Recommendations.For(new TipContext { Request = "Fix the login bug and add a unit test" });
-        Assert.Contains(code, tip => tip.Id == "skill:code" && tip.Argument.Contains("test-driven-development"));
-
+        // Request words never produce a tip: only attachments and connections do.
+        Assert.Empty(Recommendations.For(new TipContext { Request = "Research our top 5 competitors' pricing" }));
+        Assert.Empty(Recommendations.For(new TipContext { Request = "Fix the login bug and add a unit test" }));
         Assert.Empty(Recommendations.For(new TipContext()));
-        Assert.Empty(Recommendations.For(new TipContext { Request = "Research markets", Dismissed = ["skill:research"] }));
-        Assert.Empty(Recommendations.For(new TipContext { Request = "Research markets", ActiveSkills = new HashSet<string> { "exa-search" } }));
+        Assert.Empty(Recommendations.For(new TipContext { Attachments = [AttachmentKind.Pdf], InstalledSkills = new HashSet<string> { "pdf-documents" }, Dismissed = ["skill:pdf"] }));
 
-        var many = Recommendations.For(new TipContext { Request = "research and fix the bug", Attachments = [AttachmentKind.Pdf] });
-        Assert.Equal(2, many.Count);
+        var many = Recommendations.For(new TipContext { Request = "research and fix the bug", Attachments = [AttachmentKind.Pdf], InstalledSkills = new HashSet<string> { "pdf-documents" } });
+        Assert.Equal("skill:pdf", Assert.Single(many).Id);
     }
 }

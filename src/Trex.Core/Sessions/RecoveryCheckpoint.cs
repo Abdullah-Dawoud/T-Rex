@@ -24,8 +24,11 @@ public sealed class RecoveryCheckpoint
     /// </summary>
     public bool UserStopped { get; set; }
 
-    /// <summary>True when this checkpoint should hold the conversation read-only until files are inspected.</summary>
-    public bool BlocksWrites => WriteInspectionRequired && !UserStopped
-        && !Reason.Contains("cancelled", StringComparison.OrdinalIgnoreCase) && !Reason.StartsWith("Stopped", StringComparison.Ordinal);
+    /// <summary>
+    /// Always false. A run that may have written files never locks the conversation: the next run (a resume, another model or agent, or a
+    /// new message) is told that files may have changed and checks them first, as Codex and Claude Code do.
+    /// <see cref="WriteInspectionRequired"/> is kept as history only.
+    /// </summary>
+    public bool BlocksWrites => false;
     public string NextAction { get; set; } = "";
 }

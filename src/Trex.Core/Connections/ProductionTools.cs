@@ -468,13 +468,15 @@ public sealed class ProductionTools(IPlatformService platform, DownloadManager d
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return path; }
     }
 
+    /// <summary>
+    /// Programs the team the user picked requires. Words in the request never make a program required: the planner names programs in its tasks
+    /// (by objective and declared output files), and T-Rex checks those when the task runs.
+    /// </summary>
     public static IReadOnlyList<ProductionTool> RequiredFor(JobTeam? team, string request)
     {
         var programs = team?.Requirements.Where(item => item.Kind == RequirementKind.Program).ToArray() ?? [];
         var required = programs.Where(item => item.Level == RequirementLevel.Required).Select(item => FindDefinition(item.Id))
-            .Concat(NativeOutputs(request).Select(ForOutput)).OfType<ProductionTool>().ToList();
-        required.AddRange(Catalog.Where(tool => ExplicitlyRequests(request, tool)));
-        if (RequestsBlender(request)) required.Add(FindDefinition("blender")!);
+            .OfType<ProductionTool>().ToList();
         // Production teams nominate their primary runtime for a build. Secondary tools
         // remain optional unless the request explicitly names their output format.
         if ((team is { OriginId.Length: > 0 } ? team.OriginId : team?.Id) is "modeling-animation" or "architecture-visualization" or "engineering-cad" or "ai-video-production" or "graphic-design-photo"
@@ -489,13 +491,6 @@ public sealed class ProductionTools(IPlatformService platform, DownloadManager d
             + System.Text.RegularExpressions.Regex.Escape(tool.Name) + @"\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
-    internal static bool RequestsBlender(string request) => ExplicitlyRequests(request, FindDefinition("blender")!)
-        || NativeOutputs(request).Any(path => path.Equals(".blend", StringComparison.OrdinalIgnoreCase))
-        || RequestsNewScene(request);
-
-    internal static bool RequestsNewScene(string request) => System.Text.RegularExpressions.Regex.IsMatch(request,
-            @"\b(?:make|create|build|generate|design|model|animate|render)\b[^.!?\r\n]{0,140}\b(?:Blender\s+(?:scene|model|animation)|3D\s+(?:scene|model|animation|render))\b",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     internal IReadOnlyList<ProductionToolStatus> AgentTools(ProjectProfile project)
     {

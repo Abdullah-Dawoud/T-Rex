@@ -706,7 +706,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "busy" => "Message saved for later · Send to submit.",
             "connection" => "Message saved for later · Send when the provider is available.",
             "draft" => "Message remains in the composer.",
-            _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Previous task needs file inspection before retry.",
+            _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "The earlier run stopped. Files may have changed. The agent will check them first.",
             _ when !Workspace.IsRunning && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
             _ => "",
         });
@@ -801,9 +801,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _resultKey = key;
         if (session.Status == SessionStatus.ExecutionReview)
         {
-            _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"),
-                Kit.Wrap(Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle"),
-                    Kit.Button("Select read-only agent", () => Window.Navigate("agents"), "subtle")),
+            // Information, never a lock: Continue, Retry, Try another agent and Show changed files are always offered.
+            _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"), Recovery(session, outcome),
                 Disclosure("Recorded file evidence", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n',
                     session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
             return;
@@ -1161,28 +1160,33 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         var why = outcome.PrimaryFailure.Length > 0 ? outcome.PrimaryFailure : "";
         var buttons = Kit.Wrap();
-        var inspectionRequired = RequestEngine.RequiresWriteInspection(session);
-        var providerBlocked = session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.PermissionBlocked))
-            || !inspectionRequired && session.RecoveryCheckpoints.Any(checkpoint => checkpoint.WriteInspectionRequired);
         var planningFailed = session.Mode == "build" && session.Tasks.Count == 0
             && session.Dispatches.Any(dispatch => dispatch.Purpose.StartsWith("planning", StringComparison.Ordinal));
-        if (!inspectionRequired && (RequestEngine.CanResumeToolBlocked(session)
-            || session.Status == SessionStatus.Interrupted && session.Mode == "build"
-            && (session.Tasks.Any(task => task.QueuedAtInterruption) || session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Done))))
-            buttons.Children.Add(Kit.Button("Continue unfinished work", () => _ = Workspace.StartAsync(session.Request,
-                continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true), "primary"));
-        foreach (var option in outcome.Recovery.Take(4))
+        // Always available after a failure, as in Codex and Claude Code: nothing is locked. Continue resumes the saved tasks (finished tasks
+        // stay finished), Try another agent picks different agents, and the changed files are one click away.
+        var resumable = Workspace.ResumeTarget(session) is not null || RequestEngine.CanResumeToolBlocked(session)
+            || session.Status == SessionStatus.Interrupted && session.Mode == "build" && session.Tasks.Count > 0;
+        void Add(Button button) { button.Margin = new Thickness(0, 0, 6, 6); buttons.Children.Add(button); }
+        if (resumable)
+            Add(Kit.Button("Continue", () => _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true), "primary"));
+        Add(Kit.Button(planningFailed ? "Retry planning" : "Retry", () => _ = resumable
+            ? Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true)
+            : Workspace.StartAsync(session.Request, continueFrom: session), resumable ? "" : "primary"));
+        Add(Kit.Button("Try another agent", () => _ = RetryWithAsync(session), ""));
+        if (resumable)
         {
-            if (inspectionRequired && option.Kind is nameof(Trex.Core.Orchestration.RecoveryKind.Retry) or nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent)) continue;
-            if (providerBlocked && option.Kind is not (nameof(RecoveryKind.Retry) or nameof(RecoveryKind.TryAnotherAgent))) continue;
-            var captured = option;
-            var label = planningFailed && option.Kind == nameof(RecoveryKind.Retry) ? "Retry planning" : option.Label;
-            var button = Kit.Button(label, () => _ = RecoverAsync(session, captured), buttons.Children.Count == 0 ? "primary" : "");
-            ToolTip.SetTip(button, option.Detail);
-            button.Margin = new Thickness(0, 0, 6, 6);
-            buttons.Children.Add(button);
+            var restart = Kit.Button("Start over", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "subtle");
+            ToolTip.SetTip(restart, "Plans the request again from the beginning. Continue keeps finished tasks instead.");
+            Add(restart);
         }
-        if (planningFailed && !inspectionRequired && !providerBlocked)
+        foreach (var option in outcome.Recovery.Take(4).Where(option => option.Kind is not (nameof(RecoveryKind.Retry) or nameof(RecoveryKind.TryAnotherAgent))))
+        {
+            var captured = option;
+            var button = Kit.Button(option.Label, () => _ = RecoverAsync(session, captured), "subtle");
+            ToolTip.SetTip(button, option.Detail);
+            Add(button);
+        }
+        if (planningFailed)
             buttons.Children.Add(Kit.Button("Choose another model", () => _ = ModelPicker.ShowAsync(Window, Workspace,
                 Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "subtle"));
         var checkpointEvidence = Kit.Column(6);
@@ -1191,24 +1195,15 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             checkpointEvidence.Children.Add(Kit.Text(checkpoint.FailedAgent + " · " + checkpoint.State, "small"));
             if (checkpoint.CompletedTasks.Count > 0) checkpointEvidence.Children.Add(Kit.Text("Completed work retained: " + string.Join(", ", checkpoint.CompletedTasks), "small"));
             if (checkpoint.FileObservations.Count > 0) checkpointEvidence.Children.Add(Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n', checkpoint.FileObservations)), "mono"));
-            else if (checkpoint.WriteInspectionRequired) checkpointEvidence.Children.Add(Kit.Text("Affected files are not fully known. Inspect the project and available diffs; missing observations are not proof of no changes.", "small"));
             if (checkpoint.NextAction.Length > 0) checkpointEvidence.Children.Add(Kit.Text(Trex.Core.Runtime.Redactor.Redact(checkpoint.NextAction), "small"));
         }
         checkpointEvidence.IsVisible = false;
-        if (inspectionRequired || session.Changes.Count > 0) buttons.Children.Add(Kit.Button("Inspect changes", () =>
+        Add(Kit.Button("Show changed files", () =>
         {
             checkpointEvidence.IsVisible = true;
             Window.ShowSurface(WorkspaceSurface.Changes);
         }, "subtle", Icons.File));
-        if (inspectionRequired) buttons.Children.Add(Kit.Button("Continue read-only", () =>
-        {
-            var draft = _composer.Text;
-            Workspace.SetMode(Trex.Core.Orchestration.ChatMode.Ask);
-            ContinueFrom(session);
-            _composer.Text = !string.IsNullOrWhiteSpace(draft) ? draft : "Explain the retained failure evidence and current files. Identify completed work, uncertain changes and the next safe action. Do not change files or run commands.";
-        }, "subtle", Icons.Send));
-        if (providerBlocked && !inspectionRequired && !buttons.Children.OfType<Button>().Any())
-            buttons.Children.Add(Kit.Button("Retry planning", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "primary"));
+        var mayHaveChanged = session.RecoveryCheckpoints.Any(checkpoint => checkpoint.WriteInspectionRequired);
         var reasonText = ActivityProjection.IsProtocol(outcome.Reason) || outcome.Reason.Contains("\"jsonrpc\"", StringComparison.Ordinal)
                 ? "The provider stopped. Technical details contain the recorded diagnostics." : Trex.Core.Runtime.Redactor.Redact(outcome.Reason);
         var reason = reasonText.Length > 0 ? Markdown.View(reasonText) : null;
@@ -1227,7 +1222,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }, "link"));
         diagnostics.Children.Add(Kit.Button("Open Problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
         return Kit.Column(8, reason,
-            inspectionRequired ? Kit.Text("Possible file changes need review before another agent can continue. Automatic replay is blocked; inspection does not grant permission to retry.", "small", "WarningBrush") : null,
+            mayHaveChanged ? Kit.Text("The earlier run stopped. Files may have changed. The agent will check them first.", "small") : null,
             buttons, Disclosure("Technical details", diagnostics), checkpointEvidence);
     }
 
@@ -1237,7 +1232,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         switch (kind)
         {
             case Trex.Core.Orchestration.RecoveryKind.Retry:
-                await Workspace.StartAsync(session.Request, continueFrom: session);
+                // Retry on an unfinished session means resume: finished tasks stay finished. "Start over" is the separate full restart.
+                await Workspace.StartAsync(session.Request, continueFrom: session, resumeInterrupted: Workspace.ResumeTarget(session) is not null);
                 break;
             case Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent:
                 await RetryWithAsync(session);
@@ -1294,8 +1290,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var boxes = members.Select(member => new CheckBox { Content = member.Name, Tag = member.Id, IsChecked = !session.Agents.Contains(member.Name) }).ToList();
         var result = await Window.Dialogs.ShowAsync("Retry with different agents", Kit.Column(8, [Kit.Text("Choose the agents for this retry.", "small"), .. boxes]), ["Retry", "Cancel"]);
         var chosen = boxes.Where(box => box.IsChecked == true).Select(box => (string)box.Tag!).ToList();
-        if (result == 0 && chosen.Count > 0 && !RequestEngine.RequiresWriteInspection(session))
-            await Workspace.StartAsync(session.Request, agentIds: chosen, continueFrom: session);
+        if (result == 0 && chosen.Count > 0)
+            await Workspace.StartAsync(session.Request, agentIds: chosen, continueFrom: session, resumeInterrupted: Workspace.ResumeTarget(session) is not null);
     }
 
     private async Task ShowDiffAsync(Session session, string path)

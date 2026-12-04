@@ -259,7 +259,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         AllowCommands = source.AllowCommands, AllowAnyCommand = source.AllowAnyCommand, ApprovedCommands = source.ApprovedCommands,
         AllowNetwork = source.AllowNetwork, Model = source.Model,
         AllowNativeWorkspaceAutonomy = source.AllowNativeWorkspaceAutonomy, ControlBridgeAvailable = source.ControlBridgeAvailable, NativeAccess = source.NativeAccess, RecoveryReadOnly = source.RecoveryReadOnly,
-        NativeConversationId = source.NativeConversationId,
+        NativeConversationId = source.NativeConversationId, ResumeSessionId = source.ResumeSessionId,
         Effort = source.Effort, Temperature = source.Temperature, ContextWindow = source.ContextWindow,
         Provider = source.Provider, Timeout = source.Timeout, Skills = source.Skills, McpServers = servers,
         Attachments = source.Attachments, Label = source.Label, OnActivity = source.OnActivity,

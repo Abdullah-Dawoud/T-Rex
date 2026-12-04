@@ -125,6 +125,10 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _workspace = workspace;
         workspace.Ui = this;
         workspace.Core.InstallPromptHandler = (model, _) => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => InstallApprovalAsync(model));
+        // Installs an agent, the control bridge or Auto start pass the one-time download permission first (asked in the chat while a request runs).
+        workspace.Core.Installs.Consent = (request, token) => workspace.Core.DownloadPermission.EnsureAllowedAsync(
+            new(request.Name, request.SourceUrl, null, "the T-Rex environment on this computer"),
+            (item, cancel) => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => workspace.AskDownloadAsync(item, cancel)), token);
         Title = TrexInfo.DisplayName;
         Width = 1280; Height = 820; MinWidth = 720; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;

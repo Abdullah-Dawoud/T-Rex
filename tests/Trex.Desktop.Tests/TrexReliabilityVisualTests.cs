@@ -19,27 +19,28 @@ namespace Trex.Desktop.Tests;
 public sealed class TrexReliabilityVisualTests
 {
     [AvaloniaFact]
-    public void Continue_read_only_preserves_unsent_draft_and_uncertain_checkpoint_without_dispatch()
+    public void An_old_uncertain_write_is_information_only_and_every_recovery_action_stays_visible()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-recovery-draft-" + Guid.NewGuid().ToString("N"));
         var core = new TrexCore(PlatformFactory.Create(root));
         core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false; core.Settings.EnabledAgents = ["must-not-run"];
         var workspace = new Workspace(core, null); var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
-        var checkpoint = new RecoveryCheckpoint { WriteInspectionRequired = true, State = "Blocked: write inspection required" };
+        var checkpoint = new RecoveryCheckpoint { WriteInspectionRequired = true, State = "Files may have changed; the next run checks them first" };
         var session = new Session { Projectless = true, Mode = "build", Request = "Original game optimization request", Status = SessionStatus.Failed,
-            RecoveryCheckpoints = [checkpoint], Outcome = new() { Headline = "Provider stopped", Reason = "Inspect possible file changes." } };
+            RecoveryCheckpoints = [checkpoint], Outcome = new() { Headline = "Provider stopped", Reason = "The run stopped." } };
         const string draft = "My unsent follow-up: explain frame timing. مراجعة";
         try
         {
             main.Show(); main.Navigate("home"); workspace.ShowSession(session); main.UpdateLayout();
             main.Page<HomePage>("home").SetRequest(draft); main.UpdateLayout();
-            var action = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Continue read-only");
-            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.UpdateLayout();
+            var buttons = main.GetVisualDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToArray();
+            Assert.Contains("Retry", buttons); Assert.Contains("Try another agent", buttons); Assert.Contains("Show changed files", buttons);
+            Assert.DoesNotContain("Continue read-only", buttons); Assert.DoesNotContain("Select read-only agent", buttons);
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("Files may have changed. The agent will check them first."));
+            Assert.False(checkpoint.BlocksWrites);
             var composer = main.GetVisualDescendants().OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Request");
-            Assert.Equal(draft, composer.Text); Assert.Equal(ChatMode.Ask, workspace.Mode);
-            Assert.Null(workspace.Engine); Assert.False(workspace.IsRunning); Assert.Same(session, workspace.Session);
-            Assert.Same(checkpoint, Assert.Single(session.RecoveryCheckpoints)); Assert.True(checkpoint.WriteInspectionRequired);
-            Assert.Empty(session.Runs); Assert.Empty(core.Skills.Installed());
+            Assert.Equal(draft, composer.Text);
+            Assert.Null(workspace.Engine); Assert.False(workspace.IsRunning); Assert.Empty(session.Runs);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
@@ -89,7 +90,7 @@ public sealed class TrexReliabilityVisualTests
     [InlineData("direct")]
     [InlineData("implicit")]
     [InlineData("clone")]
-    public async Task Replay_of_uncertain_write_is_saved_without_provider_or_skill_work(string continuation)
+    public async Task Try_again_after_an_uncertain_write_is_never_saved_as_a_locked_message(string continuation)
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-recovery-boundary-" + Guid.NewGuid().ToString("N"));
         var core = new TrexCore(PlatformFactory.Create(root));
@@ -97,28 +98,21 @@ public sealed class TrexReliabilityVisualTests
         core.Settings.EnabledAgents = ["must-not-run"];
         var workspace = new Workspace(core, null); var ui = new GateUi(); workspace.Ui = ui;
         var earlier = new Session { Projectless = true, Request = "Original request", Status = SessionStatus.Failed,
-            RecoveryCheckpoints = [new() { Id = "uncertain", WriteInspectionRequired = true, State = "Blocked: write inspection required" }] };
+            RecoveryCheckpoints = [new() { Id = "uncertain", WriteInspectionRequired = true, State = "Files may have changed; the next run checks them first" }] };
         Assert.True(core.Sessions.Save(earlier));
-        var current = continuation == "inherited" ? new Session { Projectless = true, ContinuedFrom = earlier.Id, Request = "Later inspection turn" } : earlier;
-        workspace.ShowSession(current);
-        var attachment = Path.Combine(root, "preserved.txt"); File.WriteAllText(attachment, "Preserve pending attachment.");
-        workspace.PendingAttachments.Add(attachment);
-        workspace.ReplaceSkillOverrides(new Dictionary<string, bool> { ["must-not-load"] = true });
-        var beforeFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order().ToArray();
+        workspace.ShowSession(earlier);
         try
         {
-            // An exact replay of the uncertain task is saved, never run. A different request is covered by the next test.
+            // The request goes on to agent selection like any other message. No agent is ready in this fixture, so it stops there:
+            // never at a recovery lock, and never as a saved "select an agent with enforced read-only access" message.
             var started = await workspace.StartAsync("Try again.", agentIds: ["must-not-run"],
-                continueFrom: continuation is "direct" or "inherited" ? current : null,
+                continueFrom: continuation == "direct" ? earlier : null,
                 cloneOf: continuation == "clone" ? earlier : null, mode: ChatMode.Build);
-            Assert.True(started); Assert.False(workspace.IsRunning); Assert.Null(workspace.Engine);
-            Assert.Equal("Message saved", workspace.Session!.Outcome!.Headline);
-            Assert.Empty(ui.Notices);
-            Assert.Equal(0, ui.OtherCalls);
-            Assert.Equal(new[] { attachment }, workspace.PendingAttachments);
-            Assert.True(workspace.SkillOverrides["must-not-load"]);
-            Assert.Empty(core.Skills.Installed());
-            Assert.True(Assert.Single(earlier.RecoveryCheckpoints).WriteInspectionRequired);
+            Assert.False(started);
+            Assert.Contains(ui.Notices, notice => notice.Title == "No agent is ready");
+            Assert.DoesNotContain(ui.Notices, notice => notice.Message.Contains("read-only", StringComparison.OrdinalIgnoreCase));
+            Assert.NotEqual("Message saved", workspace.Session?.Outcome?.Headline);
+            Assert.False(Assert.Single(earlier.RecoveryCheckpoints).BlocksWrites);
         }
         finally { workspace.Shutdown(); }
     }
@@ -132,7 +126,7 @@ public sealed class TrexReliabilityVisualTests
         core.Settings.EnabledAgents = ["must-not-run"];
         var workspace = new Workspace(core, null); var ui = new GateUi(); workspace.Ui = ui;
         var earlier = new Session { Projectless = true, Request = "Original request", Status = SessionStatus.Failed,
-            RecoveryCheckpoints = [new() { Id = "uncertain", WriteInspectionRequired = true, State = "Blocked: write inspection required" }] };
+            RecoveryCheckpoints = [new() { Id = "uncertain", WriteInspectionRequired = true, State = "Files may have changed; the next run checks them first" }] };
         Assert.True(core.Sessions.Save(earlier));
         workspace.ShowSession(earlier);
         try
@@ -140,10 +134,9 @@ public sealed class TrexReliabilityVisualTests
             // No agent is available in this fixture, so the request stops at agent selection, not at the old recovery lock.
             var started = await workspace.StartAsync("Improve this game's frame rate.", agentIds: ["must-not-run"], continueFrom: earlier, mode: ChatMode.Build);
             Assert.False(started);
-            Assert.Contains(ui.Notices, notice => notice.Title == "Starting as a new task");
             Assert.Contains(ui.Notices, notice => notice.Title == "No agent is ready");
             Assert.DoesNotContain(ui.Notices, notice => notice.Title == "Inspect possible changes first");
-            Assert.True(Assert.Single(earlier.RecoveryCheckpoints).WriteInspectionRequired);
+            Assert.False(Assert.Single(earlier.RecoveryCheckpoints).BlocksWrites);
         }
         finally { workspace.Shutdown(); }
     }

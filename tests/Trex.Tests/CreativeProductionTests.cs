@@ -13,20 +13,16 @@ namespace Trex.Tests;
 public class CreativeProductionTests
 {
     [Theory]
-    [InlineData("Create a 30-second ad for a real estate company", true, false)]
-    [InlineData("Make a promo video for our bakery with a voice-over", true, false)]
-    [InlineData("Create a 3D walkthrough video of the new tower", true, true)]
-    [InlineData("Produce an advertisement using Blender", true, true)]
-    [InlineData("Make a video ad, no 3D please", true, false)]
-    [InlineData("Create a commercial, 2D only", true, false)]
-    [InlineData("اعمل إعلان فيديو لشركة عقارية", true, false)]
-    [InlineData("اعمل فيديو ثلاثي الأبعاد لمشروع سكني", true, true)]
-    [InlineData("Fix the video player bug in the app", false, false)]
-    [InlineData("Model a 3D house", false, true)]
-    public void Requests_are_classified_as_production_and_as_explicit_3D_only_when_asked(string request, bool production, bool wants3D)
+    [InlineData("Create a 30-second ad for a real estate company")]
+    [InlineData("Create a 3D walkthrough video of the new tower")]
+    [InlineData("Produce an advertisement using Blender")]
+    [InlineData("اعمل فيديو ثلاثي الأبعاد لمشروع سكني")]
+    [InlineData("Fix the video player bug in the app")]
+    public void Request_words_never_make_a_request_a_production(string request)
     {
-        Assert.Equal(production, CreativeProduction.IsProduction(request, null));
-        Assert.Equal(wants3D, CreativeProduction.Requests3D(request));
+        // Only the team the user picked makes a request a production; the words in it never do.
+        Assert.False(CreativeProduction.IsProduction(request, null));
+        Assert.True(CreativeProduction.IsProduction(request, JobTeamCatalog.Get("video-cinematography")));
     }
 
     [Fact]
@@ -37,40 +33,13 @@ public class CreativeProductionTests
         Assert.False(CreativeProduction.IsProduction("Prepare the launch material", JobTeamCatalog.Get("software-builder")));
     }
 
-    private static LeaderPlan Plan(params (string Title, string Objective)[] tasks) => new()
-    {
-        Status = GoalStatus.Continue,
-        Tasks = tasks.Select((task, index) => new PlannedTask { Id = $"task-{index + 1:d4}", Title = task.Title, Objective = task.Objective }).ToList(),
-    };
-
     [Fact]
-    public void A_plan_with_unrequested_3D_work_is_sent_back_unless_it_gives_a_specific_reason()
+    public void The_leader_guidance_leaves_2D_or_3D_to_the_planner_and_asks_before_downloads()
     {
-        const string request = "Create a 30-second ad for a real estate company";
-        var twoD = Plan(("Script", "Write the script and narration"), ("Frames", "Design storyboard frames as PNG images"), ("Edit", "Assemble clips with FFmpeg"));
-        Assert.Null(CreativeProduction.Unrequested3D(twoD, request));
-
-        var threeD = Plan(("Script", "Write the script"), ("Building", "Model the building in Blender and render the shots"));
-        Assert.Contains("did not ask for 3D", CreativeProduction.Unrequested3D(threeD, request));
-
-        var thin = Plan(("Building", "3D-REQUIRED: too short"));
-        Assert.NotNull(CreativeProduction.Unrequested3D(thin, request));
-        var justified = Plan(("Building", "3D-REQUIRED: the brief needs a rotating product turntable that 2D images cannot give. Model it in Blender."));
-        Assert.Null(CreativeProduction.Unrequested3D(justified, request));
-
-        // The user asked for 3D: nothing is blocked.
-        Assert.Null(CreativeProduction.Unrequested3D(threeD, "Create a 3D walkthrough ad"));
-    }
-
-    [Fact]
-    public void The_leader_guidance_says_whether_3D_is_allowed()
-    {
-        var without = CreativeProduction.Guidance(false);
-        Assert.Contains("Do not plan Blender", without);
-        Assert.Contains(CreativeProduction.ThreeDMarker, without);
-        var with = CreativeProduction.Guidance(true);
-        Assert.Contains("include the 3D team", with);
-        Assert.DoesNotContain("Do not plan Blender", with);
+        var guidance = CreativeProduction.Guidance();
+        Assert.Contains("Choose 2D or 3D from the brief", guidance);
+        Assert.Contains("only after the user allows downloads", guidance);
+        Assert.DoesNotContain("Do not plan Blender", guidance);
     }
 
     [Fact]

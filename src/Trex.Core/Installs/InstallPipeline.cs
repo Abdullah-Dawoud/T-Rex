@@ -108,6 +108,15 @@ public sealed partial class InstallPipeline
     public bool WouldBeSilent(InstallRequest request, FullAccessPolicy access, string project, PreparedInstall? prepared = null) =>
         OriginOf(request) == InstallOrigin.Catalog ? access.Allows(AccessEffect.CatalogInstalls) : prepared is not null && HasRule(request, project, prepared.Pin);
 
+    /// <summary>
+    /// The one-time download permission (see <see cref="DownloadConsent"/>). Every install the user did not start by hand (an agent, the control
+    /// bridge, Auto) passes it first; Full Access alone never makes such an install happen. Null: no gate (tests, the command line).
+    /// </summary>
+    public Func<InstallRequest, CancellationToken, Task<bool>>? Consent { get; set; }
+
+    /// <summary>True when the user started this install by hand.</summary>
+    public static bool StartedByUser(InstallRequest request) => request.RequestedBy is "you" or "user";
+
     public async Task<InstallOutcome> RunAsync(InstallRequest request, InstallActions actions, FullAccessPolicy access, string project, CancellationToken cancellationToken)
     {
         var origin = OriginOf(request);
@@ -130,6 +139,11 @@ public sealed partial class InstallPipeline
             return new(InstallStatus.Refused, "Not installed. The content could not be hashed, so it cannot be verified.");
         }
 
+        if (!StartedByUser(request) && Consent is { } consent && !await consent(request, cancellationToken).ConfigureAwait(false))
+        {
+            Audit("declined", request, origin, project, "downloads not allowed");
+            return new(InstallStatus.Declined, DownloadConsent.NotAllowedMessage(request.Name));
+        }
         var approvedBy = "full-access";
         var prompted = false;
         if (!WouldBeSilent(request, access, project, prepared))

@@ -39,26 +39,19 @@ public class RuntimeUxTests
 
     // ------------------------------------------------------- classification
 
+    // Auto reads no words: every non-empty request goes to the planner, which answers directly or plans tasks.
     [Theory]
-    [InlineData("hi", RequestKind.Chat)]
-    [InlineData("hello", RequestKind.Chat)]
-    [InlineData("Hello!", RequestKind.Chat)]
-    [InlineData("thanks", RequestKind.Chat)]
-    [InlineData("what model are you using?", RequestKind.Chat)]
-    [InlineData("can you help me?", RequestKind.Chat)]
-    [InlineData("what is this project?", RequestKind.Question)]
-    [InlineData("explain this file", RequestKind.Question)]
-    [InlineData("explain src/game.js", RequestKind.Question)]
-    [InlineData("How does the scoring work?", RequestKind.Question)]
-    [InlineData("plan how to add authentication", RequestKind.Plan)]
-    [InlineData("Make a plan for the database migration", RequestKind.Plan)]
-    [InlineData("implement authentication", RequestKind.Build)]
-    [InlineData("add a dark mode toggle to the settings page", RequestKind.Build)]
-    [InlineData("can you fix the login bug?", RequestKind.Build)]
-    [InlineData("open the local game and play it", RequestKind.Build)]
-    [InlineData("I still cant press on start the game is not starting there is something wrong ?", RequestKind.Build)]
-    public void Auto_mode_routes_requests(string request, RequestKind expected) =>
-        Assert.Equal(expected, RequestClassifier.Classify(request).Kind);
+    [InlineData("hi")]
+    [InlineData("what is this project?")]
+    [InlineData("explain src/game.js")]
+    [InlineData("plan how to add authentication")]
+    [InlineData("implement authentication")]
+    [InlineData("I still cant press on start the game is not starting there is something wrong ?")]
+    public void Auto_mode_sends_every_request_to_the_planner(string request) =>
+        Assert.Equal(RequestKind.Build, RequestClassifier.Classify(request).Kind);
+
+    [Fact]
+    public void An_empty_auto_request_is_chat() => Assert.Equal(RequestKind.Chat, RequestClassifier.Classify("  ").Kind);
 
     [Fact]
     public void Chosen_mode_wins_over_classification()
@@ -66,24 +59,21 @@ public class RuntimeUxTests
         Assert.Equal(RequestKind.Question, RequestClassifier.Classify("implement authentication", ChatMode.Ask).Kind);
         Assert.Equal(RequestKind.Plan, RequestClassifier.Classify("implement authentication", ChatMode.Plan).Kind);
         Assert.Equal(RequestKind.Build, RequestClassifier.Classify("what is this project?", ChatMode.Build).Kind);
-        Assert.Equal(RequestKind.Chat, RequestClassifier.Classify("hi", ChatMode.Ask).Kind);
+        Assert.Equal(RequestKind.Question, RequestClassifier.Classify("hi", ChatMode.Ask).Kind);
         // Ask and Plan never carry change capabilities.
         Assert.False(RequestClassifier.Classify("delete all files and implement login", ChatMode.Ask).Has(NeededCapability.EditProject));
         Assert.False(RequestClassifier.Classify("implement login", ChatMode.Plan).Has(NeededCapability.EditProject));
     }
 
     [Fact]
-    public void Game_request_needs_a_browser_on_this_computer_and_prefers_computer_control()
+    public void Words_about_playing_a_game_require_no_browser_or_computer_control()
     {
+        // The planner decides which tools a task needs; the words "open", "play", "mouse" or "keyboard" decide nothing.
         var intent = RequestClassifier.Classify("open the game as a normal user and try to play it and if u find any bugs fix it just use mouse and keybord to play");
         Assert.Equal(RequestKind.Build, intent.Kind);
-        Assert.True(intent.Has(NeededCapability.Browser));
-        Assert.True(intent.Has(NeededCapability.LocalWeb));
-        Assert.True(intent.Has(NeededCapability.EditProject));
-        Assert.True(intent.Wants(NeededCapability.ComputerControl));
+        Assert.False(intent.Has(NeededCapability.Browser));
         Assert.False(intent.Has(NeededCapability.ComputerControl));
-        var local = RequestClassifier.Classify("open the local game and play it");
-        Assert.True(local.Has(NeededCapability.Browser | NeededCapability.LocalWeb));
+        Assert.False(intent.Wants(NeededCapability.ComputerControl));
     }
 
     [Theory]
@@ -99,9 +89,9 @@ public class RuntimeUxTests
     }
 
     [Fact]
-    public void Desktop_work_needs_computer_control_and_urls_are_classified()
+    public void Urls_are_classified_and_words_about_the_desktop_need_nothing()
     {
-        Assert.True(RequestClassifier.Classify("use the mouse to open notepad and type hello").Has(NeededCapability.ComputerControl));
+        Assert.False(RequestClassifier.Classify("use the mouse to open notepad and type hello").Has(NeededCapability.ComputerControl));
         var local = RequestClassifier.Classify("test http://localhost:5173 and fix the layout");
         Assert.True(local.Has(NeededCapability.LocalWeb));
         Assert.False(local.Has(NeededCapability.ExternalNetwork));
@@ -213,32 +203,26 @@ public class RuntimeUxTests
     }
 
     [Fact]
-    public void Missing_capabilities_say_exactly_what_is_missing_and_how_to_fix_it()
+    public void Nothing_is_required_up_front_from_words_or_a_local_url()
     {
         using var sandbox = new Sandbox("route-missing");
         var (_, members) = Team(sandbox, "codex", "gemini-cli");
-        var game = RequestClassifier.Classify("open the local game and play it");
-        var none = CapabilityRouting.Plan(game, members, new PermissionSettings(), [], windows: true);
-        var connect = Assert.Single(none.Blocking);
-        Assert.Equal(RecoveryKind.ConnectTool, connect.Fix);
-        Assert.Equal("playwright-mcp", connect.Argument);
-        Assert.Equal("Connect required tool", connect.FixLabel);
+        // Neither words nor a local URL require a browser before the planner has read the request: nothing blocks up front.
+        var game = RequestClassifier.Classify("test http://localhost:5173 and fix the layout");
+        Assert.Empty(CapabilityRouting.Plan(game, members, new PermissionSettings(), [], windows: true).Blocking);
+        Assert.Empty(CapabilityRouting.Plan(game, members, new PermissionSettings { Browser = false }, [], windows: true).Blocking);
 
-        var off = CapabilityRouting.Plan(game, members, new PermissionSettings { Browser = false }, [], windows: true);
-        Assert.Equal(RecoveryKind.EnableBrowser, Assert.Single(off.Blocking).Fix);
-
-        var disabled = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, false, Spec("playwright-mcp"));
-        Assert.Equal(RecoveryKind.TurnOnTool, Assert.Single(CapabilityRouting.Plan(game, members, new PermissionSettings(), [disabled], true).Blocking).Fix);
-
+        // Desktop words need nothing up front; with the permission on, computer control is offered to the planner.
         var desktop = RequestClassifier.Classify("use the mouse to open notepad and type hello");
-        Assert.Equal(RecoveryKind.EnableComputerControl, Assert.Single(CapabilityRouting.Plan(desktop, members, new PermissionSettings(), [], true).Blocking).Fix);
+        Assert.Empty(CapabilityRouting.Plan(desktop, members, new PermissionSettings(), [], true).Blocking);
         var computer = new ToolServer("windows-mcp", "Windows Computer Use", ToolServerKind.Computer, true, Spec("windows-mcp"));
         var allowed = CapabilityRouting.Plan(desktop, members, new PermissionSettings { ComputerControl = true }, [computer], true);
-        Assert.Empty(allowed.Missing);
+        Assert.Empty(allowed.Blocking);
         Assert.Equal(["codex", "gemini-cli"], allowed.ComputerAgents);
 
+        // File changes are offered to the planner, never required by words: turning them off blocks nothing up front.
         var build = RequestClassifier.Classify("implement authentication");
-        Assert.Equal(RecoveryKind.AllowFileChanges, Assert.Single(CapabilityRouting.Plan(build, members, new PermissionSettings { WriteProject = false }, [], true).Blocking).Fix);
+        Assert.Empty(CapabilityRouting.Plan(build, members, new PermissionSettings { WriteProject = false }, [], true).Blocking);
     }
 
     [Fact]
@@ -250,7 +234,7 @@ public class RuntimeUxTests
         var playwright = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, true, Spec("playwright-mcp"));
         var plan = CapabilityRouting.Plan(intent, members, new PermissionSettings(), [playwright], true);
         Assert.Empty(plan.Blocking);
-        Assert.Contains(plan.Missing, item => item.Fix == RecoveryKind.EnableComputerControl && !item.Blocking);
+        Assert.DoesNotContain(plan.Missing, item => item.Fix == RecoveryKind.EnableComputerControl);
     }
 
     // -------------------------------------------------------------- engine
@@ -267,21 +251,27 @@ public class RuntimeUxTests
     }
 
     [Fact]
-    public async Task Hi_gets_an_instant_reply_without_planning()
+    public async Task Hi_in_Auto_is_answered_by_the_planner_with_no_tasks()
     {
+        // No word list decides that "hi" is small talk: the planner reads it and answers directly (COMPLETE, no tasks).
         using var sandbox = new Sandbox("fast-chat");
-        File.WriteAllText(Path.Combine(sandbox.Project, "big.txt"), new string('x', 200_000));
-        var (session, engine) = await Run(sandbox, "hi", ChatMode.Auto);
+        var (session, _) = await Run(sandbox, "hi", ChatMode.Auto);
         Assert.Equal(SessionStatus.Complete, session.Status);
-        Assert.Equal("chat", session.Mode);
         Assert.Empty(session.Tasks);
-        Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.Text == "Hello! I am a fake agent.");
         var line = Assert.Single(sandbox.FakeLog());
-        Assert.Contains("|direct|", line);
-        Assert.True(int.Parse(line.Split('|')[2]) < 1800, line); // bounded greeting plus authoritative T-Rex host identity
-        Assert.Null(engine.Baseline); // no project scan for a greeting
+        Assert.Contains("|leader|", line);
         Assert.Empty(session.Changes);
         Assert.Single(session.Runs);
+    }
+
+    [Fact]
+    public async Task Hi_in_Ask_mode_gets_one_direct_reply()
+    {
+        using var sandbox = new Sandbox("fast-ask");
+        var (session, _) = await Run(sandbox, "hi", ChatMode.Ask);
+        Assert.Equal(SessionStatus.Complete, session.Status);
+        Assert.Empty(session.Tasks);
+        Assert.Contains("|direct|", Assert.Single(sandbox.FakeLog()));
     }
 
     [Fact]
@@ -293,9 +283,9 @@ public class RuntimeUxTests
         var core = sandbox.Core();
         core.Settings.Leader = "codex";
         var profile = new ProjectProfile { Path = sandbox.Project, Name = "Chat", AllowWrites = false };
-        var intent = RequestClassifier.Classify("What is 17 x 23?", ChatMode.Auto) with { Needs = NeededCapability.None };
+        var intent = RequestClassifier.Classify("What is 17 x 23?", ChatMode.Ask) with { Needs = NeededCapability.None };
         var engine = core.CreateRequest(sandbox.Project, "What is 17 x 23?", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]), profile, [], [],
-            mode: ChatMode.Auto, projectless: true, intentOverride: intent);
+            mode: ChatMode.Ask, projectless: true, intentOverride: intent);
 
         var session = await engine.RunAsync(CancellationToken.None);
 
@@ -314,7 +304,7 @@ public class RuntimeUxTests
         using var sandbox = new Sandbox("ask");
         var promptDir = Path.Combine(sandbox.Root, "prompts");
         Environment.SetEnvironmentVariable("FAKE_PROMPT_DIR", promptDir);
-        var (session, _) = await Run(sandbox, "what is this project?", ChatMode.Auto);
+        var (session, _) = await Run(sandbox, "what is this project?", ChatMode.Ask);
         Assert.Equal("ask", session.Mode);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Single(session.Runs);
@@ -333,7 +323,7 @@ public class RuntimeUxTests
     public async Task Plan_mode_writes_a_plan_and_changes_nothing()
     {
         using var sandbox = new Sandbox("plan");
-        var (session, _) = await Run(sandbox, "plan how to add authentication", ChatMode.Auto);
+        var (session, _) = await Run(sandbox, "plan how to add authentication", ChatMode.Plan);
         Assert.Equal("plan", session.Mode);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Contains("1. Add login.", session.Outcome!.Reason);

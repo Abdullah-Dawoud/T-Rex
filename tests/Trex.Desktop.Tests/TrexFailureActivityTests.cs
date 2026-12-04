@@ -123,16 +123,16 @@ public sealed class TrexFailureActivityTests
     }
 
     [AvaloniaFact]
-    public void Failed_request_without_authorized_recovery_never_invents_retry()
+    public void Failed_request_with_possible_writes_still_offers_retry_and_another_agent()
     {
         WithWindow((main, workspace) =>
         {
             workspace.ShowSession(new Session { Mode = "build", Status = SessionStatus.StartFailed, Request = "Preserved original request", Outcome = new() { Headline = "Antigravity could not start", Reason = "Initialization stopped", PrimaryFailure = "{\"jsonrpc\":\"2.0\"}" }, RecoveryCheckpoints = [new() { WriteInspectionRequired = true, FileObservations = ["src/game.js: state unknown"] }] });
             main.UpdateLayout();
             var buttons = main.GetVisualDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToArray();
-            Assert.DoesNotContain("Retry", buttons); Assert.DoesNotContain("Retry safely", buttons);
-            Assert.Contains("Inspect changes", buttons);
-            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("review before"));
+            // A possible write is information, not a lock: Retry, Try another agent and Show changed files stay available.
+            Assert.Contains("Retry", buttons); Assert.Contains("Try another agent", buttons); Assert.Contains("Show changed files", buttons);
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("Files may have changed"));
         });
     }
 

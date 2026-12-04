@@ -49,11 +49,14 @@ public sealed class TrexRecoveryPolicyTests
     }
 
     [Fact]
-    public async Task Missing_required_native_tool_stops_before_planning()
+    public async Task A_program_named_in_the_request_does_not_stop_T_Rex_before_the_planner_reads_it()
     {
+        // ".blend" in the request is a word: it no longer makes Blender required before planning. The planner decides, and a program
+        // that is not installed is downloaded only after the user allows downloads.
         using var box = new Sandbox("missing-native-tool");
         File.WriteAllText(Path.Combine(box.Project, "existing.txt"), "Already here before the request.");
-        var adapter = new RecoveryAdapter("writer", box.Platform, _ => throw new InvalidOperationException("Must not dispatch"), commands: true);
+        var adapter = new RecoveryAdapter("writer", box.Platform, _ => new() { Outcome = RunOutcome.Ok,
+            Text = """{"goal_status":"COMPLETE","reason":"Blender is not installed; the house can be modelled after downloads are allowed.","verification":"Checked installed programs.","tasks":[]}""" }, commands: true);
         var writer = new TeamMember(adapter, null, null, true, PrivacyKind.Local);
         var blender = Trex.Core.Connections.ProductionTools.FindDefinition("blender")!;
         var engine = new RequestEngine(new()
@@ -63,9 +66,9 @@ public sealed class TrexRecoveryPolicyTests
             ProductionTools = [new(blender, null, false)],
         }, new AgentRegistry(box.Platform, [adapter]), new ScriptedHost());
         var session = await engine.RunAsync(default);
-        Assert.Empty(adapter.Calls);
+        Assert.NotEmpty(adapter.Calls);
         Assert.Empty(session.Artifacts);
-        Assert.Contains("Tool missing. Blender", session.Outcome!.Reason);
+        Assert.DoesNotContain("Tool missing. Blender", session.Outcome?.Reason ?? "");
     }
 
     [Theory]

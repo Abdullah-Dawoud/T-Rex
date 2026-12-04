@@ -28,13 +28,11 @@ public sealed class ProductionToolTests
         Assert.True(Trex.Core.Teams.DepartmentExecution.Resolve(team, Trex.Core.Orchestration.RequestClassifier.Classify(purchase), taskDescription: purchase).RequiresFreshReview);
     }
     [Theory]
-    [InlineData("Render the scene in Blender and export a video", true)]
-    [InlineData("Create scene.blend", true)]
-    [InlineData("Trim a video using FFmpeg", false)]
-    public void Blender_selection_is_distinct_from_generic_media_routing(string request, bool requiresBlender)
-    {
-        Assert.Equal(requiresBlender, Trex.Core.Connections.ProductionTools.RequestsBlender(request));
-    }
+    [InlineData("Render the scene in Blender and export a video")]
+    [InlineData("Create scene.blend")]
+    [InlineData("Trim a video using FFmpeg")]
+    public void Request_words_never_make_a_program_required(string request) =>
+        Assert.Empty(Trex.Core.Connections.ProductionTools.RequiredFor(null, request));
 
     [Fact]
     public void Windows_managed_runtimes_resolve_without_PATH_and_conversation_tools_follow_the_team()

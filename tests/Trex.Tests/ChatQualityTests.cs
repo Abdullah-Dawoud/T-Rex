@@ -17,7 +17,8 @@ public class ChatQualityTests
         configure?.Invoke(core);
         var profile = projectless ? new ProjectProfile { Path = sandbox.Project, Name = "Chat", AllowWrites = false } : core.SettingsStore.LoadProject(sandbox.Project);
         var members = core.BuildMembers(profile, agentIds: agents);
-        var engine = core.CreateRequest(sandbox.Project, request, new ScriptedHost(), members, profile, [], [], mode: ChatMode.Auto, projectless: projectless);
+        // Direct replies are tested in Ask mode: in Auto every request goes to the planner (no word list decides it is small talk).
+        var engine = core.CreateRequest(sandbox.Project, request, new ScriptedHost(), members, profile, [], [], mode: ChatMode.Ask, projectless: projectless);
         return await engine.RunAsync(CancellationToken.None);
     }
 
@@ -31,7 +32,7 @@ public class ChatQualityTests
         // Greetings go to the agent measured fastest; here that is Antigravity, so its failure is what triggers the fallback.
         var session = await Chat(sandbox, "hi", "antigravity", ["antigravity", "codex"], core => core.Registry.RecordReplySeconds("antigravity", 1));
         Assert.Equal(SessionStatus.CompleteWithFallback, session.Status);
-        Assert.Equal("chat", session.Mode);
+        Assert.Equal("ask", session.Mode);
         Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.From == "Codex");
         Assert.Equal("Codex", session.Leader);
         Assert.Contains(session.Timeline, entry => entry.Kind == TimelineKind.Fallback);
@@ -97,7 +98,7 @@ public class ChatQualityTests
         var profile = core.SettingsStore.LoadProject(sandbox.Project);
         var broken = new McpServerSpec("Optional research", "missing-trex-mcp-server", [], new Dictionary<string, string>());
         var session = await core.CreateRequest(sandbox.Project, "hi", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]),
-            profile, [], [broken], mode: ChatMode.Auto).RunAsync(CancellationToken.None);
+            profile, [], [broken], mode: ChatMode.Ask).RunAsync(CancellationToken.None);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Contains(Directory.GetFiles(prompts).Select(File.ReadAllText), prompt => prompt.Contains("T-Rex CONNECTIONS UNAVAILABLE THIS TURN"));
     }
@@ -137,7 +138,7 @@ public class ChatQualityTests
         var active = core.Skills.ForRequest(null, [skill.Id]);
         var engine = core.CreateRequest(sandbox.Project, "hi", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["antigravity"]), profile,
             active.Instructions, active.McpServers.Concat(active.NeedApproval.Select(pair => core.Skills.SpecFor(pair.Item1)!)).ToList(),
-            mode: ChatMode.Auto, skillsChosen: true);
+            mode: ChatMode.Ask, skillsChosen: true);
         var session = await engine.RunAsync(CancellationToken.None);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Contains("Connected document contents", session.Outcome!.Reason);

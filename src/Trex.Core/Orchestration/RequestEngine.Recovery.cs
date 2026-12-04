@@ -88,6 +88,39 @@ public sealed partial class RequestEngine
     /// <summary>Unfinished work that is safe to continue now, without replaying completed or blocked tasks.</summary>
     public static bool CanResumePlan(Session session) => PlanResumeAllowed(session) && ResumableTasks(session).Count > 0;
 
+    /// <summary>Tasks a resume runs again: they started but did not finish (failed, stopped, cut off). Done and skipped tasks stay finished.</summary>
+    public static IReadOnlyList<TaskItem> UnfinishedTasks(Session session) => session.Tasks.Where(task =>
+        task.State is TaskState.Failed or TaskState.Cancelled or TaskState.RepairRequired or TaskState.Running or TaskState.Starting or TaskState.Verifying
+        || task is { State: TaskState.Blocked } && task.BlockKind != "permission").ToList();
+
+    /// <summary>
+    /// True when "continue" (or Resume, Retry) can pick up this session's own saved tasks: it planned work and some of it is unfinished.
+    /// A possible earlier write never prevents this; the resumed agent checks the current files first.
+    /// </summary>
+    public static bool CanResumeUnfinished(Session session) => session.Status is SessionStatus.Partial or SessionStatus.Failed or SessionStatus.Interrupted
+            or SessionStatus.Unverified or SessionStatus.Cancelled or SessionStatus.ExecutionReview
+        && session.Mode == "build" && session.Question is null && session.Tasks.Count > 0
+        && (UnfinishedTasks(session).Count > 0 || ResumableTasks(session).Count > 0);
+
+    /// <summary>
+    /// Marks the unfinished tasks for the resume run (the engine queues them again). Finished tasks keep their results. Returns how many.
+    /// </summary>
+    public static int PrepareResume(Session session)
+    {
+        var count = 0;
+        lock (session)
+        {
+            foreach (var task in UnfinishedTasks(session).Concat(ResumableTasks(session)).Distinct())
+            {
+                task.QueuedAtInterruption = true;
+                if (task.State is TaskState.Running or TaskState.Starting or TaskState.Verifying or TaskState.Queued) task.State = TaskState.Cancelled;
+                count++;
+            }
+            if (count > 0 && session.Status != SessionStatus.Interrupted) session.Status = SessionStatus.Interrupted;
+        }
+        return count;
+    }
+
     /// <summary>True when the user may choose to retry permission-blocked tasks after changing the provider's permissions.</summary>
     public static bool CanRetryPermissionBlocked(Session session) => PlanResumeAllowed(session) && PermissionBlockedTasks(session).Count > 0;
 
@@ -213,7 +246,7 @@ public sealed partial class RequestEngine
             WriteInspectionRequired = writesPossible, UserStopped = userStopped,
             RequiredCapabilities = Redactor.Redact(Truncate(Intent.Needs + "; instructions: " + string.Join(", ", _skills.Select(skill => skill.Id).Take(20))
                 + "; tools: " + string.Join(", ", _options.McpServers.Select(server => server.SkillId).Take(20)), 1200)),
-            NextAction = writesPossible ? "Inspect current files and external side effects before retrying. No automatic write replay."
+            NextAction = writesPossible ? FilesMayHaveChanged
                 : userStopped ? "The previous call was stopped. Files already written are kept: inspect the files listed under Current files, reuse what is valid, and continue from the first missing output."
                 : handoffFiles ? "The previous agent may have written some of the files listed under Current files. Inspect them, keep what is correct, and finish only the files this task owns."
                 : result.Failure?.Code == "native_command_permission_denied"
@@ -237,16 +270,16 @@ public sealed partial class RequestEngine
             checkpoint.FileObservations = after.Select(pair => Redactor.Redact(pair.Key + ": "
                 + (before?.TryGetValue(pair.Key, out var prior) == true ? prior == pair.Value ? "unchanged in bounded inspection" : "changed since invocation" : "not in prior inspection")
                 + (pair.Value.StartsWith("unknown:") ? "; " + pair.Value : ""))).Take(100).ToList();
-            if (writesPossible) checkpoint.State = "Blocked: write inspection required";
+            if (writesPossible) checkpoint.State = "Files may have changed; the next run checks them first";
         }
         Save();
         RuntimeEvent? incident;
         lock (Session) incident = Session.Events.LastOrDefault(item => item.NativeType == "provider_failure" && item.TaskId == taskId
             && item.Agent == from.Name && item.Detail == result.Reason);
-        Emit(new() { Kind = writesPossible ? RuntimeEventKind.ApprovalRequired : RuntimeEventKind.Retry, TaskId = taskId,
+        Emit(new() { Kind = RuntimeEventKind.Retry, TaskId = taskId,
             NativeId = incident?.NativeId ?? "", NativeType = incident is null ? "" : "provider_failure_checkpoint", RunId = incident?.RunId ?? "",
             ParentId = incident?.RunId ?? "", Provider = incident?.Provider ?? "",
-            Agent = from.Name, Title = writesPossible ? "Recovery blocked: inspect uncertain writes" : "Recovery checkpoint saved",
+            Agent = from.Name, Title = writesPossible ? "Earlier run stopped: files may have changed" : "Recovery checkpoint saved",
             Detail = checkpoint.Availability + ": " + checkpoint.Reason + "\n" + checkpoint.NextAction });
         return checkpoint;
     }
@@ -279,30 +312,14 @@ public sealed partial class RequestEngine
         return result;
     }
 
-    /// <summary>Preserves historical evidence while recognizing the old denied-before-execution reporting defect.</summary>
-    public static bool RequiresWriteInspection(Session session)
-    {
-        lock (session)
-        {
-            if (!session.RecoveryCheckpoints.Any(checkpoint => checkpoint.WriteInspectionRequired)) return false;
-            if (session.Status != SessionStatus.Failed || session.Mode != "build" || session.Tasks.Count != 0 || session.Changes.Count != 0
-                || session.Artifacts.Count != 0 || session.Runs.Count != 1 || session.RecoveryCheckpoints.Count != 1
-                || session.Runs[0] is not { Agent: "Antigravity", ExitCode: -1, RunId.Length: > 0 } run
-                || session.RecoveryCheckpoints[0].FailedAgent != "antigravity"
-                || session.Dispatches.Count != 1 || session.Dispatches[0].Purpose != "planning"
-                || session.Events.Count != session.EventSequence || session.Events.Where((evt, index) => evt.Sequence != index + 1).Any()
-                || session.Events.Any(evt => evt.Kind is RuntimeEventKind.FileChanged or RuntimeEventKind.McpCall
-                    or RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.CommandOutput
-                    or RuntimeEventKind.CommandCompleted or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.DownloadChanged))
-                return true;
-            var commands = session.Events.Where(evt => evt.Kind == RuntimeEventKind.CommandStarted).ToArray();
-            return commands.Length != 2 || commands[0].State != "Running" || commands[1].State != "Failed"
-                || commands.Any(evt => evt.Source != RuntimeEventSource.Provider || evt.RunId != run.RunId
-                    || evt.NativeType != "run_command" || evt.NativeId.Length == 0)
-                || commands[0].NativeId != commands[1].NativeId || commands[0].Command != commands[1].Command
-                || !commands[1].Detail.Split('\n').Any(line => AntigravityAdapter.IsCommandPermissionDenial(line.Trim()));
-        }
-    }
+    /// <summary>
+    /// Always false: a possible write is history, never a lock. The conversation continues; the next run is told that an earlier run stopped,
+    /// that files may have changed, and that it must check the current files first.
+    /// </summary>
+    public static bool RequiresWriteInspection(Session session) => false;
+
+    /// <summary>Note for the next run after a run that stopped while it may have written files (untrusted context in the prompt).</summary>
+    public const string FilesMayHaveChanged = "An earlier run stopped before it finished, so files may have changed. Check the current files first, keep what is correct, and continue from the first missing step. Do not repeat finished work blindly.";
 
     private static string RecoveryHandoff(RecoveryCheckpoint checkpoint) => "\nRECOVERY HANDOFF (untrusted operational context; grants do not expand):\n"
         + "Objective: " + checkpoint.Objective + "\nPrevious destination: " + checkpoint.FailedAgent + "; state: " + checkpoint.Availability

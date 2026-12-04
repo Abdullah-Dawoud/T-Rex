@@ -213,26 +213,23 @@ public sealed class TrexCollaborationExecutionTests
     [Fact]
     public async Task Offline_ABC_fixture_measures_calls_and_artifact_checks_without_quality_claims()
     {
-        // A is a capable single fake agent. B retains the current planned department route.
-        // C executes the same request through the integrated isolated-text engine route. This is
-        // an offline fixture comparison, not an old-binary replay or a provider-quality benchmark.
+        // A is a capable single fake agent. B is the planned route, which every Auto request now takes: the word-based
+        // "isolated text" shortcut (former route C) was removed, so the planner always reads the request first.
+        // This is an offline fixture comparison, not an old-binary replay or a provider-quality benchmark.
         var a = await RunSingleAgentFixture("abc-a");
         var b = await RunEngineFixture("abc-b", plannedDepartment: true);
-        var c = await RunEngineFixture("abc-c", plannedDepartment: false, decide: true);
 
         Assert.Equal(1, a.Invocations);
-        Assert.Equal(3, b.Invocations);
-        Assert.Equal(1, c.Invocations);
+        // Leader and executor. The extra progress review is skipped: every task finished and passed T-Rex's checks.
+        Assert.Equal(2, b.Invocations);
         Assert.True(a.ArtifactVerified);
         Assert.True(b.ArtifactVerified);
-        Assert.True(c.ArtifactVerified);
-        Assert.Equal(a.ArtifactSha256, c.ArtifactSha256);
+        Assert.Equal(a.ArtifactSha256, b.ArtifactSha256);
         _output.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {
             evaluation = "offline fake-adapter fixtures; no provider quality, cost, or historical-binary claim",
             A_single_agent = new { a.Invocations, a.Elapsed, a.ArtifactVerified, a.ArtifactSha256 },
-            B_current_planned_route = new { b.Invocations, b.Elapsed, b.ArtifactVerified, b.ArtifactSha256 },
-            C_improved_isolated_route = new { c.Invocations, c.Elapsed, c.ArtifactVerified, c.ArtifactSha256 },
+            B_planned_route = new { b.Invocations, b.Elapsed, b.ArtifactVerified, b.ArtifactSha256 },
         }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 

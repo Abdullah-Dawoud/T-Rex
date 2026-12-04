@@ -10,6 +10,42 @@ public sealed partial class RequestEngine
     private string _questionResumeTaskId = "";
     private const string QuestionProtocol = "\nIf genuinely blocked on user clarification, return ONLY JSON {\"trex_question\":true,\"questions\":[{\"id\":\"q1\",\"prompt\":\"Concise question\",\"optional\":false,\"multi_select\":false,\"options\":[{\"id\":\"a\",\"label\":\"Meaningful choice\"}]}]}. T-Rex provides Other/custom input. Prefer reasonable defaults. This is clarification only; never use it to grant permissions, approve sensitive actions, or bypass tool approvals. If structured questions are unavailable, a plain question string in the same trex_question envelope is supported. Do not invent options for facts only the user knows. Whenever you need the user to choose, confirm or clarify, use this JSON card; never write the question or a list of options as plain text in your reply. Return your normal final output after answers.\n";
 
+    private const int MaxNetworkResumes = 3;
+    /// <summary>Provider sessions to resume on the next call of an agent for a task (set after a network loss).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Agent, string Task), string> _resumeSessions = new();
+
+    /// <summary>
+    /// Waits until the network answers again: the operating system reports a connection and a name lookup works. Gives up after a bounded wait
+    /// (or when the request is stopped), and then the saved work stays available for Resume.
+    /// </summary>
+    private async Task<bool> WaitForConnectionAsync(CancellationToken token)
+    {
+        if (_options.WaitForConnection is { } wait) return await wait(token).ConfigureAwait(false);
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(30);
+        var delay = TimeSpan.FromSeconds(2);
+        while (!token.IsCancellationRequested && DateTimeOffset.UtcNow < deadline)
+        {
+            if (await NetworkAnswersAsync(token).ConfigureAwait(false)) return true;
+            try { await Task.Delay(delay, token).ConfigureAwait(false); } catch (OperationCanceledException) { return false; }
+            if (delay < TimeSpan.FromSeconds(15)) delay += delay;
+        }
+        return false;
+    }
+
+    private static async Task<bool> NetworkAnswersAsync(CancellationToken token)
+    {
+        try
+        {
+            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) return false;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            // The same host Windows uses for its own connectivity check. Nothing about the user or the request is sent.
+            var addresses = await System.Net.Dns.GetHostAddressesAsync("www.msftconnecttest.com", timeout.Token).ConfigureAwait(false);
+            return addresses.Length > 0;
+        }
+        catch (Exception error) when (error is System.Net.Sockets.SocketException or OperationCanceledException or System.Net.NetworkInformation.NetworkInformationException) { return false; }
+    }
+
     private async Task<AgentRunResult> RunOnceAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowWrites, CancellationToken token, bool direct = false)
     {
         string savedAnswers;
@@ -123,6 +159,32 @@ public sealed partial class RequestEngine
         _questionResumeTaskId = task.Id;
         UpdateTask(task, TaskState.Queued, error: "");
         AddTimeline(TimelineKind.Info, "Resuming the original clarification task with enforced read-only access.", task.Id);
+    }
+
+    /// <summary>
+    /// The one-time download question, asked as a normal question in the chat with two answers. True = Allow, false = Continue without,
+    /// null = no answer (the request was stopped). The run waits for the answer. See <see cref="Trex.Core.Installs.DownloadConsent"/>.
+    /// </summary>
+    public async Task<bool?> AskDownloadAsync(Trex.Core.Installs.DownloadItem item, CancellationToken token)
+    {
+        var question = new InteractiveQuestion
+        {
+            Id = "downloads", Prompt = Trex.Core.Installs.DownloadConsent.Describe(item),
+            Options =
+            [
+                new() { Id = "allow", Label = "Allow", Description = "Download and install what the work needs, now and later, without asking again. You can turn this off in Settings." },
+                new() { Id = "without", Label = "Continue without", Description = "Download nothing. Agents use what is already installed." },
+            ],
+        };
+        var pending = new PendingQuestion { From = "T-Rex", Question = Trex.Core.Installs.DownloadConsent.Question, Questions = [question] };
+        try
+        {
+            if (await AskInteractiveAsync(pending, token).ConfigureAwait(false) is null) return null;
+        }
+        catch (InvalidOperationException) { return null; }
+        var answered = pending.Questions[0];
+        return answered.Selected.Contains("allow") ? true : answered.Selected.Contains("without") ? false
+            : answered.CustomAnswer.Trim().StartsWith("allow", StringComparison.OrdinalIgnoreCase) ? true : false;
     }
 
     private async Task<string?> AskInteractiveAsync(PendingQuestion pending, CancellationToken token)

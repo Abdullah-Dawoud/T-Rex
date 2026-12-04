@@ -340,6 +340,29 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         _ => null,
     };
 
+    /// <summary>
+    /// A lost connection, as OpenCode (Bun) reports it. Captured from OpenCode 2.0.10 with the network unreachable:
+    /// {"type":"error","sessionID":"","error":{"type":"unknown","message":"Transport"}}. Bun's own fetch errors are included.
+    /// </summary>
+    internal static bool IsConnectionLoss(string? type, string? message) =>
+        type is "provider.network" or "network"
+        || message is { Length: > 0 } && System.Text.RegularExpressions.Regex.IsMatch(message,
+            @"^\s*Transport\s*$|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ConnectionRefused|ConnectionClosed|FailedToOpenSocket)\b"
+            + @"|Unable to connect|socket connection was closed unexpectedly|fetch failed|network (?:error|is unreachable)|getaddrinfo",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+
+    /// <summary>The longest OpenCode may print nothing. Every JSON line counts as activity, so a quiet stretch this long means it is stuck.</summary>
+    internal static TimeSpan SilenceLimit { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// OpenCode can print its last step_finish (reason "stop") and then never exit (upstream issue anomalyco/opencode #44901).
+    /// After the final event it gets this long to exit on its own; then T-Rex ends it and keeps the finished answer.
+    /// </summary>
+    internal static TimeSpan ExitGrace { get; set; } = TimeSpan.FromSeconds(5);
+
+    private static bool IsSessionId(string? id) => id is { Length: > 4 and <= 128 }
+        && System.Text.RegularExpressions.Regex.IsMatch(id, "^ses_[A-Za-z0-9]+$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(50));
+
     internal static List<string> BuildArguments(AgentInvocation invocation, bool v2 = false)
     {
         var args = new List<string> { "run", "--format", "json" };
@@ -353,6 +376,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         // Read-only turns use OpenCode's built-in read-only "plan" agent.
         if (!invocation.AllowWrites) args.AddRange(["--agent", "plan"]);
         else if (invocation.AllowCommands) args.Add("--auto");
+        // A call cut off by a lost connection continues its own OpenCode session, so finished steps are not repeated.
+        if (IsSessionId(invocation.ResumeSessionId)) args.AddRange(["--session", invocation.ResumeSessionId]);
         foreach (var file in invocation.Attachments.SelectMany(Trex.Core.Attachments.AttachmentService.ReadableFiles)) args.AddRange(["--file", file]);
         return args;
     }
@@ -379,6 +404,21 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         var commands = new HashSet<string>(StringComparer.Ordinal);
         UsageReport? usage = null;
         string? sessionId = null;
+        ProcessHandle? handle = null;
+        var finalEvent = "";
+        var finalEventAt = System.Diagnostics.Stopwatch.StartNew();
+        void FinishAfter(string reason)
+        {
+            // The turn is over: give OpenCode a short grace period to exit, then end it. The answer already received is kept.
+            if (finalEvent.Length > 0 || handle is not { } running) return;
+            finalEvent = reason;
+            finalEventAt.Restart();
+            _ = Task.Delay(ExitGrace).ContinueWith(_ =>
+            {
+                try { running.KillAfterProtocolTermination(); }
+                catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException) { }
+            }, TaskScheduler.Default);
+        }
         var run = await Runner.RunAsync(new ProcessRequest
         {
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
@@ -388,8 +428,9 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             WorkingDirectory = invocation.WorkingDirectory,
             StdinText = WithSkills(invocation.Prompt, invocation.Skills),
             Timeout = invocation.Timeout,
+            SilenceLimit = SilenceLimit,
             Label = $"OpenCode {invocation.Label}",
-            OnStarted = handle => invocation.OnProcessStarted?.Invoke(handle.Pid),
+            OnStarted = started => { handle = started; invocation.OnProcessStarted?.Invoke(started.Pid); },
             OnStdoutLine = line =>
             {
                 if (TryParseJson(line) is not { } evt) return;
@@ -435,13 +476,16 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                             });
                         }
                         break;
-                    case "step_finish" when part is { } p && Obj(p, "tokens") is { } tokens:
+                    case "step_finish" when part is { } finished:
+                        // "stop" ends the turn; "tool-calls" means another step follows.
+                        if (Str(finished, "reason") is "stop" or "end_turn" or "length") FinishAfter("final step_finish (" + Str(finished, "reason") + ")");
+                        if (Obj(finished, "tokens") is not { } tokens) break;
                         var cache = Obj(tokens, "cache");
                         usage = UsageReport.Combine(usage, new UsageReport
                         {
                             InputTokens = Num(tokens, "input"), OutputTokens = Num(tokens, "output"),
                             CachedInputTokens = cache is { } c ? Num(c, "read") : null, ReasoningTokens = Num(tokens, "reasoning"),
-                            CostUsd = p.TryGetProperty("cost", out var cost) && cost.ValueKind == JsonValueKind.Number && cost.GetDecimal() >= 0 ? cost.GetDecimal() : null, Source = "OpenCode", RawMetadata = ProviderUsage.NumericMetadata(tokens),
+                            CostUsd = finished.TryGetProperty("cost", out var cost) && cost.ValueKind == JsonValueKind.Number && cost.GetDecimal() >= 0 ? cost.GetDecimal() : null, Source = "OpenCode", RawMetadata = ProviderUsage.NumericMetadata(tokens),
                         });
                         break;
                     case "error":
@@ -452,6 +496,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                             error = Str(e, "message") ?? (Obj(e, "data") is { } d ? Str(d, "message") : null) ?? "OpenCode reported a structured error.";
                         }
                         else error = Str(evt, "message") ?? "OpenCode reported an error.";
+                        FinishAfter("error event");
                         break;
                 }
             },
@@ -466,15 +511,28 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             if (export.Succeeded) usage = ParseSessionExportUsage(export.Stdout);
         }
         var answer = text.ToString().Trim();
-        if (error is null && answer.Length > 0 && run.Outcome == ProcessOutcome.Ok)
+        var graceStop = run.HostTermination == "protocol_shutdown_grace";
+        var endReason = EndReasonFor(run, finalEvent);
+        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "OpenCode ended: " + endReason)
+        {
+            NativeType = "provider_end_reason",
+            Detail = $"End reason: {endReason}. Process outcome: {run.Outcome}; exit code: {run.ExitCode?.ToString() ?? "none"}; elapsed: {run.Duration.TotalSeconds:F1}s"
+                + (finalEvent.Length > 0 ? $"; after the final event: {finalEventAt.Elapsed.TotalSeconds:F1}s" : "") + (sessionId is { Length: > 0 } ? "; OpenCode session: " + sessionId : "") + ".",
+        });
+        // The finished answer is kept when OpenCode printed its final step and then had to be stopped because it did not exit.
+        if (error is null && answer.Length > 0 && (run.Outcome == ProcessOutcome.Ok || graceStop && run.Outcome == ProcessOutcome.ExitNonZero))
         {
             RecordVerified(detection.Version);
             return new AgentRunResult { Outcome = RunOutcome.Ok, Text = answer, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
-                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = uncertainTool };
+                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = uncertainTool,
+                ProviderSessionId = sessionId ?? "", EndReason = endReason };
         }
+        var connectionLost = error is not null && IsConnectionLoss(errorType, error);
         var failure = FailureFrom(run with { Stdout = "", Stderr = "" }, error ?? FirstMeaningfulLine(run.Stderr));
-        var signal = run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero ? StructuredFailure(errorType, errorStatus) : null;
-        return failure with { Usage = usage, Failure = signal ?? failure.Failure,
+        var signal = connectionLost ? new ProviderFailure(AgentAvailabilityState.Disconnected, "connection_lost")
+            : run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero ? StructuredFailure(errorType, errorStatus) : null;
+        if (connectionLost) failure = failure with { Reason = "The connection was lost while OpenCode was working (" + error + "). The work so far is kept." };
+        return failure with { Usage = usage, Failure = signal ?? failure.Failure, ProviderSessionId = sessionId ?? "", EndReason = endReason,
             Reason = errorType == "provider.no-route" && signal is not null
                 ? failure.Reason + " Refresh models in T-Rex and select a route supported by your OpenCode catalog." : failure.Reason,
             SideEffectsPossible = uncertainTool || run.StreamsIncomplete,
@@ -483,4 +541,15 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                 && !uncertainTool && !run.StreamsIncomplete,
             FailureStage = error is not null ? "Provider session" : run.Pid > 0 ? "Process exit" : "Process launch" };
     }
+
+    internal static string EndReasonFor(ProcessResult run, string finalEvent) => run.HostTermination switch
+    {
+        "protocol_shutdown_grace" => $"stopped by T-Rex {ExitGrace.TotalSeconds:0} s after the {finalEvent} because OpenCode did not exit",
+        "silence_deadline" => $"silence limit ({SilenceLimit.TotalMinutes:0} minutes without output)",
+        "process_deadline" => "time limit",
+        "request_cancellation" or "runner_shutdown" => "cancelled",
+        _ when run.Outcome == ProcessOutcome.Ok => "clean exit",
+        _ when run.Outcome == ProcessOutcome.ExitNonZero => $"exit code {run.ExitCode?.ToString() ?? "unknown"}",
+        _ => run.Outcome.ToString(),
+    };
 }

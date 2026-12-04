@@ -303,6 +303,7 @@ public sealed class TrexFileWorkspaceTests
     {
         public TaskCompletionSource Executing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _plans;
         public override string Id => "preview-fixture";
         public override string Name => "Local output writer";
         public override string Provider => "Local";
@@ -317,8 +318,11 @@ public sealed class TrexFileWorkspaceTests
 
         public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
         {
+            // The planner reads the request (no word rule decides it is a one-file fix): first it plans the edit, then it confirms completion.
             if (!invocation.AllowWrites)
-                return new() { Outcome = RunOutcome.Ok, Text = """{"goal_status":"COMPLETE","reason":"File saved.","verification":"Validated final output saved.","tasks":[]}""" };
+                return new() { Outcome = RunOutcome.Ok, Text = Interlocked.Increment(ref _plans) == 1
+                    ? """{"goal_status":"CONTINUE","reason":"One edit.","tasks":[{"id":"fix","title":"Fix the typo","objective":"Fix the typo in note.txt","executor":"Local output writer","dependencies":[],"affected_files":["note.txt"]}]}"""
+                    : """{"goal_status":"COMPLETE","reason":"File saved.","verification":"Validated final output saved.","tasks":[]}""" };
             Executing.TrySetResult();
             await Finish.Task.WaitAsync(cancellationToken);
             return new() { Outcome = RunOutcome.Ok, Text = """{"result":"Saved note.txt and confirmed its contents."}""" };

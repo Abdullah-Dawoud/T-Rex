@@ -9,7 +9,7 @@ namespace Trex.Desktop.Tests;
 public sealed class TrexChatRecoveryTests
 {
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task Uncertain_writes_keep_the_conversation_open_in_build_mode()
+    public async Task Uncertain_writes_never_lock_the_next_message_in_build_mode()
     {
         var root = Directory.CreateTempSubdirectory("trex-chat-recovery-");
         var project = root.CreateSubdirectory("Project");
@@ -28,18 +28,15 @@ public sealed class TrexChatRecoveryTests
             workspace.ShowSession(failed);
             workspace.SetMode(ChatMode.Build);
 
+            // An uncertain write never turns the next message into a saved "inspect first" message: each message goes on to the agents.
             foreach (var text in new[] { "What happened?", "Inspect the workspace.", "Try again.", "Use another agent." })
             {
-                var previousId = workspace.Session!.Id;
-                Assert.True(await workspace.StartAsync(text, agentIds: ["antigravity"], mode: ChatMode.Build));
-                var saved = core.Sessions.Load(workspace.Session!.Id)!;
-                Assert.Equal(previousId, saved.ContinuedFrom);
-                Assert.Equal(text, saved.Request);
-                Assert.Equal(SessionStatus.ExecutionReview, saved.Status);
-                Assert.Equal(checkpoint.Id, Assert.Single(saved.RecoveryCheckpoints).Id);
-                Assert.Empty(saved.Dispatches);
+                await workspace.StartAsync(text, agentIds: ["antigravity"], mode: ChatMode.Build);
+                Assert.NotEqual(SessionStatus.ExecutionReview, workspace.Session!.Status);
+                Assert.NotEqual("Message saved", workspace.Session.Outcome?.Headline);
+                Assert.False(checkpoint.BlocksWrites);
             }
-            Assert.Empty(project.EnumerateFileSystemInfos());
+            Assert.Empty(project.EnumerateFileSystemInfos().Where(item => !item.Name.StartsWith('.')).Select(item => item.Name));
             Assert.Equal(ChatMode.Build, workspace.Mode);
         }
         finally { workspace.Shutdown(); }

@@ -102,7 +102,7 @@ public sealed partial class HomePage
             if (session.Tasks.Count > 0)
             {
                 var safe = !RequestEngine.RequiresWriteInspection(session) && !Workspace.IsRunning;
-                Action? resume = safe && RequestEngine.CanResumePlan(session)
+                Action? resume = safe && (RequestEngine.CanResumePlan(session) || RequestEngine.CanResumeUnfinished(session))
                     ? () => _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true) : null;
                 Action? retry = safe && RequestEngine.CanRetryPermissionBlocked(session)
                     ? () => { RequestEngine.ReleasePermissionBlocked(session, Workspace.Core.Sessions); _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true); } : null;
