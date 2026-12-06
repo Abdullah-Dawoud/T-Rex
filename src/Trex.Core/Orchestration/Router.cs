@@ -24,7 +24,12 @@ public sealed record TeamMember(IAgentAdapter Adapter, string? Model, string? Ef
     public bool? VisionModel { get; init; }
     public string Id => Adapter.Id;
     public string Name => Adapter.Name;
-    public bool CanReadFiles => Adapter.Capabilities.Contains(Capability.ReadFiles);
+    /// <summary>
+    /// False when the user's "Read files" switch is off for this request (and Full Access does not turn it on): the agent is then started
+    /// outside the project and is not given project-reading work. Set per request; true by default.
+    /// </summary>
+    public bool ProjectReadsAllowed { get; init; } = true;
+    public bool CanReadFiles => Adapter.Capabilities.Contains(Capability.ReadFiles) && ProjectReadsAllowed;
 }
 
 /// <summary>Historic run durations per agent, used by the "Fast" preset. Empty until T-Rex has run requests.</summary>
