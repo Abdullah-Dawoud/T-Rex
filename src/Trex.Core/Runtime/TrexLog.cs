@@ -35,8 +35,11 @@ public sealed class TrexLog
             line = Redactor.Redact(line);
             lock (_lock)
             {
-                System.IO.Directory.CreateDirectory(_directory);
-                File.AppendAllText(CurrentFile, line + "\n");
+                Platform.SecureFile.CreatePrivateDirectory(_directory);
+                var file = CurrentFile;
+                var created = !File.Exists(file);
+                File.AppendAllText(file, line + "\n");
+                if (created) Platform.SecureFile.RestrictExistingFiles(file);
                 if (!_pruned) { _pruned = true; Prune(); }
             }
         }

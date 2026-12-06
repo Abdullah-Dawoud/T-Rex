@@ -146,4 +146,23 @@ internal static class SecureFile
     {
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
+
+    /// <summary>
+    /// Creates <paramref name="path"/> (and any missing parent) readable only by the user on Unix (0700), and restricts it when it already
+    /// exists. On Windows the folder inherits the user profile's ACL, which already keeps other accounts out.
+    /// </summary>
+    public static void CreatePrivateDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(path); return; }
+        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RestrictDirectory(path);
+    }
+
+    /// <summary>Restricts each existing file in <paramref name="paths"/> to the user on Unix (0600).</summary>
+    public static void RestrictExistingFiles(params string[] paths)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        foreach (var path in paths)
+            if (File.Exists(path)) RestrictFile(path);
+    }
 }

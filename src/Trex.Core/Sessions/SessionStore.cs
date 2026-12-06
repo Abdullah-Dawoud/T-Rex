@@ -43,7 +43,7 @@ public sealed class SessionStore
             try
             {
                 session.PersistenceWarning = "";
-                Json.WriteFile(FileFor(session.Id), session);
+                Json.WriteFile(FileFor(session.Id), session, ownerOnly: true);
                 using (LockIndex())
                 {
                     var index = ReadIndex();
@@ -307,7 +307,7 @@ public sealed class SessionStore
 
     private void WriteIndex(List<SessionSummary> index)
     {
-        try { Json.WriteFile(IndexPath, index.OrderByDescending(item => item.CreatedAt).ToList()); }
+        try { Json.WriteFile(IndexPath, index.OrderByDescending(item => item.CreatedAt).ToList(), ownerOnly: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("session_index_save_failed", ex); }
     }
 

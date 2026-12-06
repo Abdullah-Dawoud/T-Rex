@@ -22,6 +22,8 @@ public sealed partial class MemoryStore(string databasePath)
         try
         {
             connection.Open();
+            // The database holds imported history: owner-only on Unix (0600), with its journal files.
+            Platform.SecureFile.RestrictExistingFiles(DatabasePath, DatabasePath + "-wal", DatabasePath + "-shm");
             connection.Disposed += (_, _) => lease?.Dispose();
             var version = Convert.ToInt32(Scalar(connection, "PRAGMA user_version"));
             if (version > SchemaVersion) throw new InvalidOperationException("Memory database requires a newer T-Rex. It was not changed.");
