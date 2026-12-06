@@ -4,7 +4,7 @@ using Trex.Core.Settings;
 
 namespace Trex.Core.Orchestration;
 
-/// <summary>AllowForSession also switches the approval mode to Trust this session.</summary>
+/// <summary>AllowForSession also switches the request that asked to Trust this session (RequestEngine.TrustThisSession).</summary>
 public enum ApprovalDecision { Allow, AllowAndTrust, Deny, AllowForSession }
 
 public enum ApprovalRisk { Unknown, ReadOnly, WorkspaceWrite, LocalExecution, Network, ExternalWrite, Sensitive, Destructive, Financial }
