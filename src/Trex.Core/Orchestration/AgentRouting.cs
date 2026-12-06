@@ -169,19 +169,32 @@ public sealed class AgentLedger
     /// <summary>The provider-reported share of the quota already used, or null when the provider reports none.</summary>
     public double? QuotaUsedPercent(string agentId) => _quotaUsed.TryGetValue(agentId, out var used) ? used : null;
 
+    /// <summary>One save at a time, so the newest counters are always the ones on disk.</summary>
+    private readonly object _saveGate = new();
+
+    /// <summary>
+    /// Writes the counters. Saves are serialized, and the snapshot is taken inside the save, so a slower save can never overwrite a newer one.
+    /// Each save uses its own temporary file, so two processes sharing the ledger never collide on it either.
+    /// </summary>
     private void Save()
     {
         if (_path is null) return;
-        try
+        lock (_saveGate)
         {
-            string json;
-            lock (_gate) json = JsonSerializer.Serialize(_counters);
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var temporary = _path + ".tmp";
-            File.WriteAllText(temporary, json);
-            File.Move(temporary, _path, overwrite: true);
+            var temporary = _path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            try
+            {
+                string json;
+                lock (_gate) json = JsonSerializer.Serialize(_counters);
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, _path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                try { File.Delete(temporary); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
 
