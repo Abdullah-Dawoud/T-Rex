@@ -28,7 +28,8 @@ public enum AccessEffect
 /// <summary>
 /// Full Access: how far execution may go. It is one switch with the enumerated <see cref="Effects"/> and nothing else.
 /// It never widens selection (that is Auto's axis). It turns on shell, project writes, tool servers, the control bridge and production tools
-/// without further switches. Payments, credentials and publishing keep their own approval.
+/// without further switches. Payments, credentials and publishing keep their own approval for calls through T-Rex's own tools; a native agent's
+/// own shell is outside it (see NativeAccess.ManagedToolsOnly).
 /// </summary>
 public sealed record FullAccessPolicy(bool Granted)
 {
@@ -37,7 +38,7 @@ public sealed record FullAccessPolicy(bool Granted)
     public static FullAccessPolicy For(bool granted) => granted ? On : Off;
 
     /// <summary>The one-sentence explanation shown beside the switch.</summary>
-    public const string Explanation = "Full Access lets your agents work at their full ability: project changes, any shell command, connected tools, the T-Rex control bridge, production tools and installs from T-Rex's own catalog, in every chat, question, plan and build. It never decides which team, skills or tools are used. Payments, credentials and publishing still ask.";
+    public const string Explanation = "Full Access lets your agents work at their full ability: project changes, any shell command, connected tools, the T-Rex control bridge, production tools and installs from T-Rex's own catalog, in every chat, question, plan and build. It never decides which team, skills or tools are used. Payments, credentials and publishing still ask when they go through T-Rex's own tools; a command an agent runs in its own shell does not.";
 
     public static IReadOnlyList<AccessEffect> Effects { get; } = Enum.GetValues<AccessEffect>();
 

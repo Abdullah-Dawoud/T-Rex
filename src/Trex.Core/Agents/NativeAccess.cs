@@ -21,7 +21,8 @@ public sealed record NativeAccessContract(string Agent, NativeAccessLevel Level,
 ///   Only a switch the user turned off (AgentInvocation.WritesSwitchedOff, CommandsSwitchedOff) moves a call to the CLI's own read-only or
 ///   no-shell setting.
 /// - Flags that skip every approval of connected tool servers wholesale are not used (Codex's --dangerously-bypass-approvals-and-sandbox and
-///   agy's --dangerously-skip-permissions); payments, credentials and publishing keep T-Rex's own approval.
+///   agy's --dangerously-skip-permissions); payments, credentials and publishing keep T-Rex's own approval when they go through T-Rex's own
+///   tools. A command the agent runs in its own shell does not pass through that approval, and the confirmation says so.
 /// - A refusal by the CLI (for example a managed policy that disables bypass mode) is shown with the CLI's own reason, and the run moves down
 ///   one level. T-Rex never moves up to a stronger flag.
 /// </summary>
@@ -71,7 +72,13 @@ public static class NativeAccess
     public static string ConsentText(NativeAccessContract contract) =>
         contract.Allows + "\n\nFlags: " + string.Join(' ', contract.Flags.Select(Quote))
         + "\n\nThis is " + AgentName(contract.Agent) + "'s own access, the same as running it yourself with these flags. It applies to every call T-Rex makes to this agent: chat, questions, planning, building and review. "
-        + "Payments, credentials and publishing still ask in T-Rex. Your organization's or the tool's own limits still apply. You can turn this off at any time in Settings.";
+        + ManagedToolsOnly + " Your organization's or the tool's own limits still apply. You can turn this off at any time in Settings.";
+
+    /// <summary>
+    /// What T-Rex's separate confirmations cover, in the words every consent shows: only calls through T-Rex's own tools. T-Rex does not
+    /// intercept an agent's own shell, so a command the agent runs itself is outside them.
+    /// </summary>
+    public const string ManagedToolsOnly = "T-Rex's separate confirmations for payments, credentials and publishing cover only what goes through T-Rex's own tools (connected tool servers, browser, computer control). A command the agent runs in its own shell does not pass through them.";
 
     private static string Quote(string flag) => flag.Contains(' ') || flag.Contains('"') ? "'" + flag + "'" : flag;
 
