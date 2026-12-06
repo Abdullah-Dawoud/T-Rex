@@ -196,16 +196,18 @@ public sealed class TrexCollaborationExecutionTests
     {
         using var sandbox = new Sandbox("budget-tasks");
         var core = sandbox.Core();
-        sandbox.LeaderPlans(
-            """{"goal_status":"CONTINUE","reason":"One task.","tasks":[{"id":"edit","title":"Edit README","objective":"Edit README.md.","executor":"Codex","dependencies":[],"affected_files":["README.md"]}]}""");
+        // The repair reply is over budget too (item 52 gives the leader one repair), so nothing may run.
+        const string oversized = """{"goal_status":"CONTINUE","reason":"One task.","tasks":[{"id":"edit","title":"Edit README","objective":"Edit README.md.","executor":"Codex","dependencies":[],"affected_files":["README.md"]}]}""";
+        sandbox.LeaderPlans(oversized, oversized);
         var member = Assert.Single(core.BuildMembers(core.SettingsStore.LoadProject(sandbox.Project), agentIds: ["codex"]));
         var options = EngineOptions(sandbox, core, member, Intent(), new() { MaximumTasks = 0 });
         options = CopyWithDepartment(options, JobTeamCatalog.Get("software-builder")!, new(ExecutionShape.Planned, [], [], false));
         var session = await new RequestEngine(options, core.Registry, new ScriptedHost(), new SessionStore(core.Platform.Paths.Sessions)).RunAsync(CancellationToken.None);
 
         Assert.Empty(session.Tasks);
-        Assert.Single(session.Dispatches);
-        Assert.Single(sandbox.FakeLog());
+        // Item 52: an over-budget plan is an invalid plan, so the leader gets one repair call; nothing runs when it is still over budget.
+        Assert.Equal(2, session.Dispatches.Count);
+        Assert.Equal(2, sandbox.FakeLog().Count());
         Assert.NotEqual(SessionStatus.Complete, session.Status);
         Assert.Contains("task budget", session.Outcome!.Reason, StringComparison.OrdinalIgnoreCase);
     }
