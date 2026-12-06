@@ -156,14 +156,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, artifact: packages-Windows, package: win-x64.zip, experimental: false }
-          - { os: windows-11-arm, artifact: packages-Windows, package: win-arm64.zip, experimental: true }
-          - { os: macos-15, artifact: packages-macOS, package: osx-arm64.zip, experimental: false }
-          - { os: macos-15-intel, artifact: packages-macOS, package: osx-x64.zip, experimental: false }
-          - { os: ubuntu-24.04, artifact: packages-Linux, package: linux-x64.tar.gz, experimental: false }
-          - { os: ubuntu-24.04-arm, artifact: packages-Linux, package: linux-arm64.tar.gz, experimental: true }
+          - { os: windows-2025, artifact: packages-Windows, package: win-x64.zip }
+          - { os: windows-11-arm, artifact: packages-Windows, package: win-arm64.zip }
+          - { os: macos-15, artifact: packages-macOS, package: osx-arm64.zip }
+          - { os: macos-15-intel, artifact: packages-macOS, package: osx-x64.zip }
+          - { os: ubuntu-24.04, artifact: packages-Linux, package: linux-x64.tar.gz }
+          - { os: ubuntu-24.04-arm, artifact: packages-Linux, package: linux-arm64.tar.gz }
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -229,7 +228,7 @@ jobs:
           fi
 
   publish:
-    # Experimental smoke jobs (continue-on-error) never block publishing.
+    # Every smoke job, ARM64 included, must pass: it is the only startup test each package gets, so a failure stops the release.
     needs: [build, smoke]
     # A pushed version tag publishes automatically; a manual dispatch on a tag publishes only when asked.
     # An unsigned dispatch never publishes, and neither does any build whose signing failed (needs: build).
