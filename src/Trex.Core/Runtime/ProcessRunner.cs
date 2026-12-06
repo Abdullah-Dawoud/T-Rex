@@ -190,6 +190,9 @@ public sealed class ProcessRunner
         {
             using var timeout = new CancellationTokenSource(ProcessLimits.Clamp(request.Timeout, ProcessLimits.HardLifetime));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+            // The output readers stop on their own token, never on the deadline itself: after a stop or a kill they still read what the
+            // program printed up to its end, so a last line (a command it started) is not lost. They are stopped only after the drain waits.
+            using var readers = new CancellationTokenSource();
             // A process that prints nothing for the silence limit is stuck: it is killed the same way as one that runs out of time.
             var silenceLimit = ProcessLimits.Clamp(request.SilenceLimit, ProcessLimits.MaximumSilence);
             var silent = false;
@@ -210,8 +213,8 @@ public sealed class ProcessRunner
                 catch (OperationCanceledException) { }
             });
             request.OnStarted?.Invoke(handle);
-            var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), linked.Token);
-            var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), linked.Token);
+            var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), readers.Token);
+            var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), readers.Token);
             var stdinTask = WriteStdinAsync(process, request.StdinText, request.KeepStdinOpen, linked.Token);
             try
             {
@@ -231,9 +234,15 @@ public sealed class ProcessRunner
                 if (silent && outcome == ProcessOutcome.TimedOut) error = $"The program printed nothing for {silenceLimit.TotalMinutes:0.#} minutes and was stopped.";
                 containment?.Dispose();
                 KillTree(process);
+                // Read what the stopped program printed up to its end before deciding what it did.
+                try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException) { }
             }
             linked.Cancel();
+            readers.Cancel();
             try { await Task.WhenAll(stdinTask, stdoutPump, stderrPump, watchdog).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch (Exception) { }
+            // Output a reader could not read to its end is treated as possible activity, never as silence.
+            streamsIncomplete |= !stdoutPump.IsCompletedSuccessfully || !stderrPump.IsCompletedSuccessfully;
         }
         catch (Exception ex)
         {
