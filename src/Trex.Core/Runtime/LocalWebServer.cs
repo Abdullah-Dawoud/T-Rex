@@ -25,6 +25,13 @@ public sealed class LocalWebServer : IAsyncDisposable
     private readonly Dictionary<TcpClient, Task> _clients = [];
     private Task? _dispose;
     internal int ActiveClients { get { lock (_clientsGate) return _clients.Count; } }
+    /// <summary>The largest project file served. Larger files get 413 with a short explanation; nothing is read.</summary>
+    internal long MaxFileBytes { get; set; } = 512L * 1024 * 1024;
+    /// <summary>
+    /// The most connections handled at once. While that many are open no further connection is accepted: it waits in the system's listen
+    /// queue (which the system bounds) until a handler finishes; an idle handler ends after its 15-second request timeout.
+    /// </summary>
+    internal int MaxClients { get; set; } = 32;
 
     private LocalWebServer(string root, string? media = null, Func<Uri, string>? document = null)
     {
@@ -70,6 +77,8 @@ public sealed class LocalWebServer : IAsyncDisposable
     {
         while (!_stop.IsCancellationRequested)
         {
+            try { while (ActiveClients >= MaxClients) await Task.Delay(20, _stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
             TcpClient client;
             try { client = await _listener.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false); }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
@@ -115,11 +124,33 @@ public sealed class LocalWebServer : IAsyncDisposable
                 }
                 var file = Resolve(parts[1]);
                 if (file is null) { await WriteAsync(stream, 404, "Not Found", "text/plain", "Not found"u8.ToArray(), method == "GET", timeout.Token).ConfigureAwait(false); return; }
-                var body = await File.ReadAllBytesAsync(file, timeout.Token).ConfigureAwait(false);
-                await WriteAsync(stream, 200, "OK", ContentType(file), body, method == "GET", timeout.Token).ConfigureAwait(false);
+                await WriteFileAsync(stream, file, method == "GET", timeout.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or UnauthorizedAccessException or ObjectDisposedException) { }
         }
+    }
+
+    /// <summary>
+    /// A project file: HEAD answers from the file's length without reading it, GET streams it in 64 KB pieces, and a file above
+    /// <see cref="MaxFileBytes"/> gets 413 without being read.
+    /// </summary>
+    private async Task WriteFileAsync(NetworkStream stream, string path, bool sendBody, CancellationToken token)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous);
+        var length = file.Length;
+        if (length > MaxFileBytes)
+        {
+            var text = Encoding.UTF8.GetBytes($"This file is {length / (1024 * 1024)} MB. The preview serves files up to {MaxFileBytes / (1024 * 1024)} MB.");
+            await WriteAsync(stream, 413, "Content Too Large", "text/plain; charset=utf-8", text, sendBody, token).ConfigureAwait(false);
+            return;
+        }
+        var head = $"HTTP/1.1 200 OK\r\nContent-Type: {ContentType(path)}\r\nContent-Length: {length}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), token).ConfigureAwait(false);
+        if (!sendBody) return;
+        var buffer = new byte[65536];
+        int read;
+        while ((read = await file.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+            await stream.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
     }
 
     private async Task WriteMediaAsync(NetworkStream stream, string request, bool sendBody, CancellationToken token)
