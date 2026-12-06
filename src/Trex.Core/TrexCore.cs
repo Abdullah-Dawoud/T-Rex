@@ -510,18 +510,20 @@ public sealed class TrexCore : IAgentStatistics
                 ExternalCommunication = false, DestructiveActions = false };
             skills = []; mcpServers = []; capabilities = null;
         }
-        if (!inspectionOnly && department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
+        var localFirst = !inspectionOnly && department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst;
+        // Request-local restriction only: do not rewrite the user's global permission settings.
+        static PermissionSettings LocalOnly(PermissionSettings user) => new()
         {
-            // Request-local restriction only: do not rewrite the user's global permission settings.
-            effectivePermissions = new PermissionSettings
-            {
-                ReadFiles = Settings.Permissions.ReadFiles, WriteProject = Settings.Permissions.WriteProject,
-                ReadOutsideProject = Settings.Permissions.ReadOutsideProject, OutsideFolders = [.. Settings.Permissions.OutsideFolders],
-                ReadWholeComputer = Settings.Permissions.ReadWholeComputer,
-                RunCommands = Settings.Permissions.RunCommands, McpTools = Settings.Permissions.McpTools,
-                Network = false, Browser = false, ComputerControl = false, ExternalCommunication = false,
-                DestructiveActions = Settings.Permissions.DestructiveActions,
-            };
+            ReadFiles = user.ReadFiles, WriteProject = user.WriteProject,
+            ReadOutsideProject = user.ReadOutsideProject, OutsideFolders = [.. user.OutsideFolders],
+            ReadWholeComputer = user.ReadWholeComputer,
+            RunCommands = user.RunCommands, McpTools = user.McpTools,
+            Network = false, Browser = false, ComputerControl = false, ExternalCommunication = false,
+            DestructiveActions = user.DestructiveActions,
+        };
+        if (localFirst)
+        {
+            effectivePermissions = LocalOnly(Settings.Permissions);
             var localSkills = Skills.Installed().Where(skill => !skill.Manifest.Permissions.Contains(SkillPermission.Network)
                 && !skill.Manifest.Permissions.Contains(SkillPermission.Github) && !skill.Manifest.Permissions.Contains(SkillPermission.Browser)).Select(skill => skill.Id).ToHashSet();
             skills = skills.Where(skill => localSkills.Contains(skill.Id)).ToArray();
@@ -538,6 +540,12 @@ public sealed class TrexCore : IAgentStatistics
         bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
         var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
         if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
+        // The same rule read again at each connected-tool call: a switch turned off, or Full Access revoked, during the request reaches its next call.
+        var inspectionPermissions = effectivePermissions;
+        PermissionSettings LivePermissions() =>
+            inspectionOnly ? inspectionPermissions
+            : localFirst ? LocalOnly(Settings.Permissions)
+            : FullAccessNow() ? Settings.Permissions.WithFullAccess() : Settings.Permissions;
         if (!projectless && !effectivePermissions.ReadFiles)
         {
             // "Read files" off reaches the agents: none of them reads the project in this request (RequestEngine starts them outside it).
@@ -625,7 +633,7 @@ public sealed class TrexCore : IAgentStatistics
             ProductionSafeMode = SafeMode,
             SavedBlenderScriptHash = savedBlenderScriptHash,
             ProductionRunner = productionAccess ? Runner : null,
-            Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, Capabilities = capabilities, DataRoot = Platform.Paths.DataRoot,
+            Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, LivePermissions = LivePermissions, Capabilities = capabilities, DataRoot = Platform.Paths.DataRoot,
             // Full Access belongs to the chat, with or without a project. A projectless chat runs in its own T-Rex workspace folder,
             // so it must reach the provider too (live: Antigravity denied `dir` there because the grant was dropped here).
             NativeWorkspaceAutonomy = requestAutonomy,
