@@ -2736,10 +2736,23 @@ public sealed partial class RequestEngine
             result = new AgentRunResult { Outcome = RunOutcome.Failed, Reason = $"{member.Name} adapter error: {ex.Message}", FallbackEligible = true };
         }
         finally { lock (invocationCallbackGate) invocationFinished = true; }
+        // The side-effect guard, read once no more activity can arrive. A tool may have changed an external system even when local file
+        // writes were disabled. Missing completion or failed provider output must never authorize replay of that side effect.
+        result = result with { SideEffectsPossible = result.SideEffectsPossible || observedPotentialSideEffect || pendingCommands.Count > 0
+            || result.StreamsIncomplete };
+        // A real result wins over the stall guard: a call that finished as the guard fired keeps its answer.
         if (!cancellationToken.IsCancellationRequested && stalledFor is { } silent)
-            result = result with { Outcome = RunOutcome.Failed, FallbackEligible = true, HostTermination = "stalled",
-                Reason = $"{member.Name} went silent for {silent.TotalMinutes:0} minutes (a command or render that never finished) and was stopped. "
-                    + "Files already written are kept; the next attempt resumes from them with a faster approach." };
+        {
+            // Only a call that did nothing may move to another agent. One that had started work keeps it, and nothing replays it.
+            if (!result.Success) result = result with { Outcome = RunOutcome.Failed, FallbackEligible = !result.SideEffectsPossible, HostTermination = "stalled",
+                Reason = result.SideEffectsPossible
+                    ? $"{member.Name} went silent for {silent.TotalMinutes:0} minutes and was stopped after it had started work (a command, tool call or file change). "
+                        + "That work may have run. Files already written are kept, and the work is not repeated automatically."
+                    : $"{member.Name} went silent for {silent.TotalMinutes:0} minutes (a command or render that never finished) and was stopped. "
+                        + "Files already written are kept; the next attempt resumes from them with a faster approach." };
+            if (!result.Success && result.SideEffectsPossible)
+                AddTimeline(TimelineKind.Warning, $"{member.Name} went silent after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically.", taskId);
+        }
         else if (!cancellationToken.IsCancellationRequested && invocationDeadline.IsCancellationRequested)
             result = result with { Outcome = stageStop is not null || ExecutionRemaining <= TimeSpan.Zero ? RunOutcome.TimedOut : RunOutcome.Failed, Reason = stageStop
                 ?? (Session.BudgetExceededReason.Length > 0 ? Session.BudgetExceededReason : "Request elapsed-time budget exhausted."), FallbackEligible = false };
@@ -2752,11 +2765,7 @@ public sealed partial class RequestEngine
             dispatch.ActiveSeconds = Math.Max(0, ExecutionElapsedSeconds - activeStarted);
             dispatch.ReportedInputTokens = result.Usage?.InputTokens;
         }
-        // A tool may have changed an external system even when local file writes were disabled.
         if (result.Duration == TimeSpan.Zero) result = result with { Duration = runClock.Elapsed };
-        // Missing completion or failed provider output must never authorize replay of that side effect.
-        result = result with { SideEffectsPossible = result.SideEffectsPossible || observedPotentialSideEffect || pendingCommands.Count > 0
-            || result.StreamsIncomplete };
         _registry.RegisterRunResult(member.Id, result);
         Emit(new() { Kind = RuntimeEventKind.Status, Agent = member.Name, TaskId = taskId, RunId = runId,
             Title = "Agent availability: " + _registry.Availability(member.Id).State,
