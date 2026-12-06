@@ -92,6 +92,10 @@ Unsigned Windows builds can show "Windows protected your PC" the first time. Cho
 
 Updates come from the GitHub release. The package must match `SHA256SUMS.txt`, and the checksum file's signature must match the key built into T-Rex; an unsigned release is never installed. T-Rex then closes, replaces only its own files and starts again. Settings, sessions and skills are kept.
 
+### Updating from AGEX
+
+On Windows and Linux an AGEX install updates itself to T-Rex: each release publishes an `agex-<version>-<rid>` compatibility package that the AGEX updater can install, and T-Rex then moves itself to its own folder on first start. On macOS no such package exists, because the AGEX installer expects an `AGEX.app` bundle and the signed `T-Rex.app` cannot be renamed. No `agex-<version>-osx-*` asset is published, so the AGEX updater on a Mac finds no update. Install T-Rex on a Mac with the one-command install or the `.dmg` above instead.
+
 ## Uninstalling
 
 ```sh

@@ -146,14 +146,12 @@ public sealed class ReleaseNamesTests
     [Theory]
     [InlineData("win-x64")]
     [InlineData("win-arm64")]
-    [InlineData("osx-arm64")]
-    [InlineData("osx-x64")]
     [InlineData("linux-x64")]
     [InlineData("linux-arm64")]
     public void An_old_install_finds_its_package_in_a_bridged_release_and_its_checksum_line_verifies(string runtimeId)
     {
-        // Names and checksum lines only: the legacy name is a compatibility package on Windows and Linux (InstallerScriptTests runs it)
-        // and the same bytes on macOS; SHA256SUMS.txt is made over every file either way.
+        // Names and checksum lines only: the legacy name is a compatibility package on Windows and Linux (InstallerScriptTests runs it).
+        // macOS has no legacy name (MacLegacyAssetTests); SHA256SUMS.txt is made over every file.
         var dist = Directory.CreateTempSubdirectory("trex-bridge-").FullName;
         try
         {
