@@ -77,7 +77,9 @@ public sealed class TrexControlBridge : IAsyncDisposable
     private const string PipeVariable = "TREX_CONTROL_PIPE";
     private const string PipePrefix = "tc-";
     /// <summary>Per-bridge secret the relay sends first. Passed only in the relay's own process environment, never on a command line or in a file.</summary>
-    private const string TokenVariable = "TREX_CONTROL_TOKEN";
+    internal const string TokenVariable = "TREX_CONTROL_TOKEN";
+    /// <summary>A file outside the project that holds the token, for agents that read their servers from a project file (ControlBridgeConfig).</summary>
+    internal const string TokenFileVariable = "TREX_CONTROL_TOKEN_FILE";
     private readonly string _pipeName = PipePrefix + Guid.NewGuid().ToString("N");
     private readonly string _token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private readonly CancellationTokenSource _stop = new();
@@ -279,11 +281,22 @@ public sealed class TrexControlBridge : IAsyncDisposable
         _stop.Dispose();
     }
 
+    /// <summary>The token kept in the file <paramref name="path"/> names: an absolute path to a small file, else null.</summary>
+    internal static string? TokenFromFile(string? path)
+    {
+        try
+        {
+            if (path is not { Length: > 0 } || !Path.IsPathFullyQualified(path) || !File.Exists(path) || new FileInfo(path).Length > 256) return null;
+            return File.ReadAllText(path).Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
     /// <summary>The process started by an agent: forwards standard input and output to the app's pipe.</summary>
     public static async Task<int> RelayAsync(string[] args)
     {
         var name = Environment.GetEnvironmentVariable(PipeVariable);
-        var token = Environment.GetEnvironmentVariable(TokenVariable);
+        var token = Environment.GetEnvironmentVariable(TokenVariable) ?? TokenFromFile(Environment.GetEnvironmentVariable(TokenFileVariable));
         if (args is not [RelayFlag] || name is null || !name.StartsWith(PipePrefix, StringComparison.Ordinal)
             || !Guid.TryParseExact(name[PipePrefix.Length..], "N", out _) || token is not { Length: 64 }) return 2;
         using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);

@@ -7,6 +7,8 @@ namespace Trex.Core.Connections;
 /// <summary>
 /// Gives agents that read their MCP servers from a project file (OpenCode: opencode.json, Antigravity: .agents/mcp_config.json) the T-Rex control server.
 /// Only the "trex_control" entry is written. Every other entry and setting is preserved, and a file T-Rex cannot read safely is left alone.
+/// The bridge token never goes into the project file: it is written to a file under T-Rex's data folder (readable only by the user), and
+/// the project entry names that file in TREX_CONTROL_TOKEN_FILE, which the relay reads when the token variable is not set.
 /// </summary>
 public static class ControlBridgeConfig
 {
@@ -14,37 +16,60 @@ public static class ControlBridgeConfig
     public const string Hint = "\n\nMCP server \"trex_control\" operates T-Rex for the user: panel_open/panel_close, browser_open/browser_search/browser_read/browser_close (embedded browser), "
         + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install/install_request (you can only request an install; T-Rex decides and may ask the user). Use it instead of asking the user to do these by hand.";
 
-    public static bool EnsureOpenCode(string project, McpServerSpec spec)
+    public static bool EnsureOpenCode(string project, McpServerSpec spec, string tokenFolder)
     {
         var path = Path.Combine(project, "opencode.json");
+        if (Environment(spec, project, "opencode", tokenFolder) is not { } environment) return false;
         var entry = new JsonObject
         {
             ["type"] = "local",
             ["command"] = new JsonArray(new[] { spec.Command }.Concat(spec.Arguments).Select(value => (JsonNode)JsonValue.Create(value)!).ToArray()),
-            ["environment"] = Environment(spec),
+            ["environment"] = environment,
             ["enabled"] = true,
         };
         return Merge(path, "mcp", entry);
     }
 
-    public static bool EnsureAntigravity(string project, McpServerSpec spec)
+    public static bool EnsureAntigravity(string project, McpServerSpec spec, string tokenFolder)
     {
         var path = Path.Combine(project, ".agents", "mcp_config.json");
+        if (Environment(spec, project, "antigravity", tokenFolder) is not { } environment) return false;
         var entry = new JsonObject
         {
             ["command"] = spec.Command,
             ["args"] = new JsonArray(spec.Arguments.Select(value => (JsonNode)JsonValue.Create(value)!).ToArray()),
-            ["env"] = Environment(spec),
+            ["env"] = environment,
             ["timeoutSeconds"] = 180,
         };
         return Merge(path, "mcpServers", entry);
     }
 
-    private static JsonObject Environment(McpServerSpec spec)
+    /// <summary>
+    /// The entry's environment: every value except the token, plus the path of the token file. The token file is per project and agent, outside
+    /// the project, so the project file stays the same from request to request and never holds the secret. Null when the file cannot be written.
+    /// </summary>
+    private static JsonObject? Environment(McpServerSpec spec, string project, string agent, string tokenFolder)
     {
         var environment = new JsonObject();
-        foreach (var (name, value) in spec.SecretEnvironment) environment[name] = value;
-        return environment;
+        foreach (var (name, value) in spec.SecretEnvironment.Where(pair => pair.Key != TrexControlBridge.TokenVariable)) environment[name] = value;
+        if (spec.SecretEnvironment.GetValueOrDefault(TrexControlBridge.TokenVariable) is not { Length: > 0 } token) return environment;
+        try
+        {
+            // A token folder inside the project would put the secret back into project content.
+            var root = Path.GetFullPath(project).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if ((Path.GetFullPath(tokenFolder) + Path.DirectorySeparatorChar).StartsWith(root, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return null;
+            Directory.CreateDirectory(tokenFolder);
+            Platform.SecureFile.RestrictDirectory(tokenFolder);
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(project).ToLowerInvariant() + "|" + agent)))[..16];
+            var file = Path.Combine(Path.GetFullPath(tokenFolder), $"control-{key}.token");
+            var temp = file + "." + Guid.NewGuid().ToString("N")[..8];
+            File.WriteAllText(temp, token);
+            Platform.SecureFile.RestrictFile(temp);
+            File.Move(temp, file, true);
+            environment[TrexControlBridge.TokenFileVariable] = file;
+            return environment;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 
     private static bool Merge(string path, string section, JsonObject entry)
