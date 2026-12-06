@@ -2261,6 +2261,9 @@ public sealed partial class RequestEngine
                 && writeScope is { Count: > 0 } && writeScope.Values.All(value => !value.StartsWith("unknown:", StringComparison.Ordinal)) && !writeScope.ContainsKey("scope");
             if (!result.Success)
             {
+                // T-Rex's own project comparison, stamped with this task: a write the agent did not report as a tool event still counts as
+                // activity below, so the run is never taken for one that changed nothing.
+                if (taskId.Length > 0) UpdateChanges(changedBy: taskId);
                 var deniedBeforeExecution = result.Failure?.Code == "native_command_permission_denied"
                     && Tasks().FirstOrDefault(item => item.Id == taskId) is { AffectedFiles.Count: > 0 and <= 100 } deniedTask
                     && writeScope is { Count: > 0 } && writeScope.Values.All(value => !value.StartsWith("unknown:", StringComparison.Ordinal))
@@ -2971,7 +2974,8 @@ public sealed partial class RequestEngine
         return options;
     }
 
-    private void UpdateChanges(TaskItem? finished = null)
+    /// <param name="changedBy">The task whose run the comparison follows; its id is stamped on the file-change events (default: <paramref name="finished"/>).</param>
+    private void UpdateChanges(TaskItem? finished = null, string? changedBy = null)
     {
         // A blocked preflight has no baseline. Existing files are not new request artifacts.
         if (_before is null || !_options.Permissions.ReadFiles) return;
@@ -2981,7 +2985,8 @@ public sealed partial class RequestEngine
         lock (Session)
         {
             foreach (var change in changes.Where(change => !Session.Changes.Any(old => old.Path == change.Path && old.Kind == change.Kind && old.Added == change.Added && old.Removed == change.Removed)).Take(200))
-                Emit(new() { Kind = RuntimeEventKind.FileChanged, Source = RuntimeEventSource.FileWatcher, Title = change.Kind + " " + change.Path, Path = change.Path, Detail = $"Observed comparison against request baseline. Added: {change.Added?.ToString() ?? "unknown"}; removed: {change.Removed?.ToString() ?? "unknown"}" });
+                Emit(new() { Kind = RuntimeEventKind.FileChanged, Source = RuntimeEventSource.FileWatcher, TaskId = changedBy ?? finished?.Id ?? "",
+                    Title = change.Kind + " " + change.Path, Path = change.Path, Detail = $"Observed comparison against request baseline. Added: {change.Added?.ToString() ?? "unknown"}; removed: {change.Removed?.ToString() ?? "unknown"}" });
             if (_resumeInterrupted)
                 changes = Session.Changes.Concat(changes).GroupBy(change => change.Path, StringComparer.OrdinalIgnoreCase)
                     .Select(group => group.Last()).ToList();
