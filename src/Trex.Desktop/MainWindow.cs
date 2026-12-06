@@ -825,7 +825,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         var body = Kit.Column(10,
             detail,
             request.Agents.Count > 0 ? Kit.Text((files ? "Agents that may change files: " : "Agents: ") + string.Join(", ", request.Agents), "small") : null,
-            Kit.Text("Trust this session: T-Rex stops asking until it restarts, except for payments, sending messages, deleting data, publishing and changing passwords or keys.", "caption"));
+            Kit.Text("Trust this session: T-Rex stops asking for task and file-change approvals in this request, except for payments, sending messages, deleting data, publishing and changing passwords or keys.", "caption"));
         foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         string[] buttons = files ? ["Allow", "Trust this session", "Allow and trust this project", "Don't allow"] : ["Allow", "Trust this session", "Don't allow"];
         var choice = await Dialogs.ShowAsync(request.Title, body, buttons, defaultIndex: 0, cancelIndex: buttons.Length - 1);

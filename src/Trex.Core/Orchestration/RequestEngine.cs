@@ -40,6 +40,27 @@ public sealed partial class RequestEngine
     private TaskCompletionSource _resume = CompletedSource();
     private TeamMember _leader;
     private bool? _writesAllowed;
+    /// <summary>The approval mode of this request. Starts as <see cref="RequestOptions.ApprovalMode"/>; "Trust this session" switches it.</summary>
+    private int _approvalMode;
+    private ApprovalMode ApprovalModeNow => (ApprovalMode)Volatile.Read(ref _approvalMode);
+
+    /// <summary>Passes every approval to the host and switches this request to Trust this session when the user chooses it.</summary>
+    private sealed class SessionTrustHost(IEngineHost inner, Action trusted) : IEngineHost
+    {
+        public async Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
+        {
+            var decision = await inner.RequestApprovalAsync(request, cancellationToken).ConfigureAwait(false);
+            if (decision == ApprovalDecision.AllowForSession) trusted();
+            return decision;
+        }
+        public Task<string?> AskUserAsync(PendingQuestion question, CancellationToken cancellationToken) => inner.AskUserAsync(question, cancellationToken);
+    }
+
+    private void TrustThisSession()
+    {
+        if (Interlocked.Exchange(ref _approvalMode, (int)ApprovalMode.TrustSession) == (int)ApprovalMode.TrustSession) return;
+        AddTimeline(TimelineKind.Approval, "Trust this session: T-Rex stops asking for task and file-change approvals in this request. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask.");
+    }
     private bool _departmentSensitiveApproved;
     private bool _snapshotTaken;
     private int _mailboxTurns;
@@ -62,7 +83,8 @@ public sealed partial class RequestEngine
         _options = options;
         _registry = registry;
         _host = host;
-        _approvals = new ApprovalCoordinator(host, () => { lock (Session) RefreshTimingPhase(); });
+        _approvalMode = (int)options.ApprovalMode;
+        _approvals = new ApprovalCoordinator(new SessionTrustHost(host, TrustThisSession), () => { lock (Session) RefreshTimingPhase(); });
         _store = store;
         _git = git;
         _log = log;
@@ -1573,9 +1595,10 @@ public sealed partial class RequestEngine
         if (commands) abilities.Add("run commands");
         foreach (var tool in tools) abilities.Add(tool.Kind == ToolServerKind.Browser ? "use a browser (" + tool.Name + ")" : "control the mouse and keyboard (" + tool.Name + ")");
         string? title = null;
-        if (_options.ApprovalMode == ApprovalMode.AskEveryTime && abilities.Count > 0) title = $"Allow {member.Name} to run {Number(task.Id)}?";
-        else if (_options.ApprovalMode != ApprovalMode.TrustSession
-            && tools.Any(tool => tool.AskFirst || tool.Kind == ToolServerKind.Computer && ApprovalRules.MustAsk(_options.ApprovalMode, ActionKind.ComputerControl, false, false)))
+        var mode = ApprovalModeNow;
+        if (mode == ApprovalMode.AskEveryTime && abilities.Count > 0) title = $"Allow {member.Name} to run {Number(task.Id)}?";
+        else if (mode != ApprovalMode.TrustSession
+            && tools.Any(tool => tool.AskFirst || tool.Kind == ToolServerKind.Computer && ApprovalRules.MustAsk(mode, ActionKind.ComputerControl, false, false)))
             title = $"Allow {member.Name} to use {string.Join(" and ", tools.Select(tool => tool.Name))}?";
         if (title is null) return true;
         var detail = $"{task.Label}\n\nIt will be able to: {string.Join("; ", abilities)}."
@@ -1599,8 +1622,8 @@ public sealed partial class RequestEngine
 
     private async Task<bool> EnsureWritesAllowedAsync(CancellationToken cancellationToken, TaskItem? task = null, Action<string, string>? wait = null)
     {
-        if (_writesAllowed is { } decided && _options.ApprovalMode != ApprovalMode.AskEveryTime) return decided;
-        if (_writesAllowed == true) return true;
+        // Ask every time asks for every writing task, whatever was answered before; any other mode reuses the answer for the request.
+        if (_writesAllowed is { } decided && ApprovalModeNow != ApprovalMode.AskEveryTime) return decided;
         if (_options.AskBeforeWrites)
         {
             if (task is null) SetStatus(SessionStatus.WaitingForApproval);
