@@ -13,6 +13,11 @@ public enum OutsideReadDecision
     Off,
     /// <summary>A fixed protected location (keys, credentials, browser profiles, password stores, T-Rex's secret store). Never read.</summary>
     Protected,
+    /// <summary>
+    /// The path, or a folder on the way to it, is a link (symbolic link or junction) below the allowed folder, so it may lead anywhere.
+    /// Never followed.
+    /// </summary>
+    Linked,
 }
 
 /// <summary>
@@ -85,21 +90,77 @@ public static class OutsideReadPolicy
     /// <summary>Password database files are protected wherever they are.</summary>
     private static readonly string[] ProtectedExtensions = [".kdbx", ".kdb", ".1pux", ".opvault", ".keychain", ".keychain-db"];
 
-    public static bool IsProtected(string fullPath, string dataRoot) =>
+    /// <summary>
+    /// A protected location or password database, by the path as written and by the path it really leads to: a link (symbolic link or
+    /// junction) anywhere on the way is resolved first, so a link into a protected location is protected too.
+    /// </summary>
+    public static bool IsProtected(string fullPath, string dataRoot) => IsProtectedAsWritten(fullPath, dataRoot) || IsProtectedAsWritten(RealPath(fullPath), dataRoot);
+
+    private static bool IsProtectedAsWritten(string fullPath, string dataRoot) =>
         ProtectedLocations(dataRoot).Any(location => IsInside(location, fullPath))
         || ProtectedExtensions.Contains(Path.GetExtension(fullPath), StringComparer.OrdinalIgnoreCase);
 
+    private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
+    /// <summary>
+    /// The path with every link (symbolic link or junction) on the way resolved, component by component. Other reparse points (cloud
+    /// placeholders) are not links. A path that cannot be resolved is returned as written; the protected check still applies to it.
+    /// </summary>
+    public static string RealPath(string fullPath) => RealPath(fullPath, 0);
+
+    private static string RealPath(string fullPath, int depth)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root) || depth > 32) return fullPath;
+            var current = root;
+            foreach (var part in fullPath[root.Length..].Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var next = Path.Combine(current, part);
+                current = LinkInfo(next)?.ResolveLinkTarget(returnFinalTarget: true) is { } target ? RealPath(target.FullName, depth + 1) : next;
+            }
+            return current.TrimEnd(Separators) is { Length: > 0 } real ? real : fullPath;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return fullPath; }
+    }
+
+    /// <summary>The entry at <paramref name="path"/> when it is a symbolic link or junction (its target may be missing); otherwise null.</summary>
+    private static FileSystemInfo? LinkInfo(string path)
+    {
+        FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+        return info.LinkTarget is not null ? info : null;
+    }
+
+    /// <summary>
+    /// The first entry strictly below <paramref name="folder"/> on the way to <paramref name="fullPath"/> (the path itself included) that is a
+    /// link, or null when there is none. An entry that cannot be inspected counts as a link.
+    /// </summary>
+    public static string? LinkBelow(string folder, string fullPath)
+    {
+        var top = folder.TrimEnd(Separators);
+        for (var current = fullPath.TrimEnd(Separators); current.Length > top.Length && IsInside(top, current); current = Path.GetDirectoryName(current) ?? "")
+        {
+            try { if (LinkInfo(current) is not null) return current; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return current; }
+        }
+        return null;
+    }
+
     /// <summary>
     /// The decision for one path. Full Access turns reading outside the project on (still asking per folder); only the separate
-    /// whole-computer choice skips the question, and the protected list applies in every mode.
+    /// whole-computer choice skips the question, and the protected list applies in every mode, to the path as written and to where it leads.
+    /// Inside an allowed folder no link below that folder is followed, so the folder boundary holds; whole-computer reading has no folder
+    /// boundary, so there only the resolved path's protection decides.
     /// </summary>
     public static OutsideReadDecision Decide(string fullPath, PermissionSettings permissions, bool fullAccess, IEnumerable<string> approvedFolders, string dataRoot)
     {
         if (IsProtected(fullPath, dataRoot)) return OutsideReadDecision.Protected;
         if (!permissions.ReadFiles || !(permissions.ReadOutsideProject || fullAccess)) return OutsideReadDecision.Off;
         if (permissions.ReadWholeComputer) return OutsideReadDecision.Allowed;
-        if (permissions.OutsideFolders.Concat(approvedFolders).Select(Expand).OfType<string>().Any(folder => IsInside(folder, fullPath)))
-            return OutsideReadDecision.Allowed;
+        var folders = permissions.OutsideFolders.Concat(approvedFolders).Select(Expand).OfType<string>().Where(folder => IsInside(folder, fullPath)).ToList();
+        if (folders.Count > 0)
+            return folders.Any(folder => LinkBelow(folder, fullPath) is null) ? OutsideReadDecision.Allowed : OutsideReadDecision.Linked;
         return OutsideReadDecision.Ask;
     }
 
@@ -108,7 +169,8 @@ public static class OutsideReadPolicy
 
     /// <summary>
     /// Copies an allowed path (a file, or the files of a folder up to the limits) into <paramref name="staging"/> and returns the copies.
-    /// Protected locations inside the folder are skipped. The originals are never given to agents, so they cannot be changed through this path.
+    /// Protected locations inside the folder are skipped, also when a link leads there. Links inside a folder are not followed. The originals
+    /// are never given to agents, so they cannot be changed through this path.
     /// </summary>
     public static IReadOnlyList<(string Original, string Copy)> CopyReadOnly(string fullPath, string staging, string dataRoot, ref long totalBytes)
     {
@@ -117,10 +179,14 @@ public static class OutsideReadPolicy
             : Directory.Exists(fullPath) ? Directory.EnumerateFiles(fullPath, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
             : [];
         var root = File.Exists(fullPath) ? Path.GetDirectoryName(fullPath)! : fullPath;
+        // The enumeration skips links, so below the root every file's real path is the root's real path plus the same relative path.
+        var realRoot = RealPath(root);
         var target = Path.Combine(staging, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fullPath.ToLowerInvariant())))[..8] + "-" + Path.GetFileName(fullPath));
         foreach (var file in files)
         {
-            if (copies.Count >= MaxFiles || IsProtected(file, dataRoot)) continue;
+            if (copies.Count >= MaxFiles) break;
+            var real = File.Exists(fullPath) ? RealPath(file) : Path.Combine(realRoot, Path.GetRelativePath(root, file));
+            if (IsProtectedAsWritten(file, dataRoot) || IsProtectedAsWritten(real, dataRoot)) continue;
             var info = new FileInfo(file);
             if (info.Length > MaxFileBytes || totalBytes + info.Length > MaxTotalBytes) continue;
             var destination = File.Exists(fullPath) ? Path.Combine(target, Path.GetFileName(file)) : Path.Combine(target, Path.GetRelativePath(root, file));

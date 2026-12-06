@@ -43,11 +43,12 @@ public sealed partial class RequestEngine
                     Risk = ApprovalRisk.Sensitive, Summary = "Read " + folder, Payload = folder, Target = folder, SessionOnly = true,
                 }, cancellationToken).ConfigureAwait(false);
                 SetStatus(SessionStatus.Running);
-                if (ApprovalCoordinator.Allows(answer)) { approved.Add(folder); decision = OutsideReadDecision.Allowed; }
+                // Decide again against the folder just allowed: a link below it is still refused.
+                if (ApprovalCoordinator.Allows(answer)) { approved.Add(folder); decision = OutsideReadPolicy.Decide(path, _options.Permissions, FullAccessGranted, approved, dataRoot); }
                 AddTimeline(TimelineKind.Approval, ApprovalCoordinator.Allows(answer)
                     ? $"You allowed reading {folder} for this request (read-only copies)."
                     : $"You did not allow reading {folder}. Agents were told it is not available.");
-                if (decision != OutsideReadDecision.Allowed) { Note($"{path}: the user did not allow reading this folder."); continue; }
+                if (!ApprovalCoordinator.Allows(answer)) { Note($"{path}: the user did not allow reading this folder."); continue; }
             }
             switch (decision)
             {
@@ -55,11 +56,16 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Warning, $"{path} is a protected location (keys, credentials, browser profile, password store or T-Rex's secret store). It is never read, also with Full Access.");
                     Note($"{path}: protected location; T-Rex never reads it, in any mode.");
                     continue;
+                case OutsideReadDecision.Linked:
+                    AddTimeline(TimelineKind.Warning, $"{path} is reached through a link (symbolic link or junction) inside the allowed folder, so it may lead outside it. T-Rex does not follow it.");
+                    Note($"{path}: reached through a link that may lead outside the allowed folder; T-Rex does not follow links.");
+                    continue;
                 case OutsideReadDecision.Off:
                     AddTimeline(TimelineKind.Info, $"Reading files outside the project is off, so {path} was not read. Turn it on in {OutsideReadPolicy.SettingLocation}.");
                     Note($"{path}: reading files outside the project is off. Tell the user it is off and that it can be turned on in {OutsideReadPolicy.SettingLocation}. Do not refuse without saying this.");
                     continue;
             }
+            if (decision != OutsideReadDecision.Allowed) continue;
             if (!File.Exists(path) && !Directory.Exists(path)) { Note($"{path}: does not exist on this computer."); continue; }
             try
             {
