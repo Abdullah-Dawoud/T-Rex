@@ -532,6 +532,9 @@ public sealed class TrexCore : IAgentStatistics
         // tools without further switches. Recovery inspection, Safe Mode and a local-first department keep their narrower request policy.
         var fullAccess = !inspectionOnly && !SafeMode && nativeWorkspaceAutonomy?.Invoke() == true
             && department?.Efficiency != Trex.Core.Teams.EfficiencyHint.LocalFirst;
+        // The grant the rest of this request reads. A restricted request (recovery inspection, local-first department) never sees Full Access,
+        // so the engine, the outside-read decision and production tools apply the same narrower policy computed above.
+        var requestAutonomy = inspectionOnly || SafeMode || department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? null : nativeWorkspaceAutonomy;
         bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
         var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
         if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
@@ -602,7 +605,7 @@ public sealed class TrexCore : IAgentStatistics
         var productionAccess = !inspectionOnly && (intent.Kind == RequestKind.Build || fullAccess);
         var productionTools = productionAccess
             ? ProductionTools.AgentTools(profile)
-                .Select(tool => ProductionTools.Resolve(tool.Tool, profile, effectivePermissions, allowed, SafeMode, commandsApproved, nativeWorkspaceAutonomy?.Invoke() == true))
+                .Select(tool => ProductionTools.Resolve(tool.Tool, profile, effectivePermissions, allowed, SafeMode, commandsApproved, requestAutonomy?.Invoke() == true))
                 .Where(tool => tool.Authorized && tool.Compatible).Select(tool => tool.Installation).ToArray() : [];
         var continued = !projectless && !SafeMode && continuedFrom.Length > 0 && clonedFrom.Length == 0
             && Sessions.Load(continuedFrom) is { Projectless: false } previous && SessionStore.SamePath(previous.Project, project)
@@ -625,7 +628,7 @@ public sealed class TrexCore : IAgentStatistics
             Intent = intent, ChosenMode = mode, ApprovalMode = approval, Permissions = effectivePermissions, Capabilities = capabilities, DataRoot = Platform.Paths.DataRoot,
             // Full Access belongs to the chat, with or without a project. A projectless chat runs in its own T-Rex workspace folder,
             // so it must reach the provider too (live: Antigravity denied `dir` there because the grant was dropped here).
-            NativeWorkspaceAutonomy = SafeMode ? null : nativeWorkspaceAutonomy,
+            NativeWorkspaceAutonomy = requestAutonomy,
             ContinueWorkspaceMcp = !inspectionOnly && (resumeSession ?? continued) is { } prior
                 && (prior.UsesWorkspaceMcp || RequestEngine.ExplicitWorkspaceMcp(prior.Request)),
             PreviousNativeConversation = previousNativeConversation,
