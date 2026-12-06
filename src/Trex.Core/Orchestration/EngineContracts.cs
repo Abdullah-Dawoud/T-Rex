@@ -199,6 +199,11 @@ public sealed class RequestOptions
     public ChatMode ChosenMode { get; init; } = ChatMode.Build;
     public ApprovalMode ApprovalMode { get; init; } = ApprovalMode.Smart;
     public PermissionSettings Permissions { get; init; } = new();
+    /// <summary>
+    /// The user's switches as they are now, with this request's own narrowing and live Full Access applied. Read at every connected-tool call;
+    /// null means <see cref="Permissions"/> (tests and the CLI).
+    /// </summary>
+    public Func<PermissionSettings>? LivePermissions { get; init; }
     /// <summary>T-Rex's data folder. Its secret store is never readable by agents; copies of files outside the project are staged under it.</summary>
     public string DataRoot { get; init; } = "";
     /// <summary>Which agents and tools can do what the request needs.</summary>

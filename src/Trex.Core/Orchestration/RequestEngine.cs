@@ -2419,7 +2419,27 @@ public sealed partial class RequestEngine
     /// is on. T-Rex's own servers (memory, workspace, control) are not in <paramref name="connected"/> and have their own checks.
     /// </summary>
     internal static bool ConnectedToolCallAllowed(string server, IEnumerable<McpServerSpec> connected, PermissionSettings permissions) =>
-        !connected.Any(spec => spec.Name == server) || permissions.McpTools;
+        ConnectedToolCallRefusal(server, connected, [], [], permissions, permissions) is null;
+
+    /// <summary>
+    /// Why a call to a connected server is refused right now, or null when it may go ahead. Every switch the call can use is read from
+    /// <paramref name="now"/>: MCP tools for any connected server, Browser for a browser tool server, Computer control for a computer tool
+    /// server, and Network for a remote server when Network was on when the request started (<paramref name="atStart"/>) and is off now.
+    /// T-Rex's own servers (memory, workspace, control) are not in <paramref name="connected"/> and have their own checks.
+    /// </summary>
+    internal static string? ConnectedToolCallRefusal(string server, IEnumerable<McpServerSpec> connected, IEnumerable<string> browserServers,
+        IEnumerable<string> computerServers, PermissionSettings atStart, PermissionSettings now)
+    {
+        if (connected.FirstOrDefault(spec => spec.Name == server) is not { } spec) return null;
+        if (!now.McpTools) return "MCP tools is turned off";
+        if (browserServers.Contains(server) && !now.Browser) return "Browser is turned off";
+        if (computerServers.Contains(server) && !now.ComputerControl) return "Computer control is turned off";
+        if (spec.IsRemote && atStart.Network && !now.Network) return "Network is turned off";
+        return null;
+    }
+
+    /// <summary>The user's switches as they are now (see <see cref="RequestOptions.LivePermissions"/>).</summary>
+    private PermissionSettings LivePermissions() => _options.LivePermissions?.Invoke() ?? _options.Permissions;
 
     private IReadOnlyList<ToolServer> UsesTools(TeamMember member)
     {
@@ -2616,16 +2636,27 @@ public sealed partial class RequestEngine
             // Connected tools: deny by default. Only T-Rex's own trusted classification skips the per-call question (see McpCallPolicy).
             TrustedReadOnlyMcpTool = (spec, tool) => control is not null && ReferenceEquals(spec, control) && Trex.Core.Connections.TrexControlBridge.ReadOnlyTools.Contains(tool)
                 || _options.TrustedReadOnlyServers.Any(trusted => trusted.Covers(spec, tool)),
-            // The user's Connected tools switch is read again before every call; turning it off stops further calls in a running request.
-            ValidateMcpCall = (server, _) => ConnectedToolCallAllowed(server, suppliedServersForRun.Concat(tools), _options.Permissions),
+            // The user's switches are read again before every call; turning one off (or revoking Full Access) stops further calls of that kind
+            // in a running request, and the timeline says which switch refused it.
+            ValidateMcpCall = (server, _) =>
+            {
+                var refusal = ConnectedToolCallRefusal(server, suppliedServersForRun.Concat(tools),
+                    _options.Capabilities.Tools.Where(tool => tool.Kind == ToolServerKind.Browser && tool.Spec is not null).Select(tool => tool.Spec!.Name),
+                    _options.Capabilities.Tools.Where(tool => tool.Kind == ToolServerKind.Computer && tool.Spec is not null).Select(tool => tool.Spec!.Name),
+                    _options.Permissions, LivePermissions());
+                if (refusal is null) return true;
+                AddTimeline(TimelineKind.Warning, $"A call to the connected tool {server} was refused: {refusal} in Permissions.", taskId);
+                return false;
+            },
             ApproveSensitiveTool = async (call, token) =>
             {
                 var server = call.Server; var tool = call.Tool;
                 // The name only picks the wording and the switch that must be on. An unknown name is asked about, never assumed harmless.
                 var destructive = call.Hint == Trex.Core.Connections.McpEffectHint.Destructive;
                 var payment = call.Hint == Trex.Core.Connections.McpEffectHint.Financial;
-                if (destructive && !_options.Permissions.DestructiveActions) return false;
-                if ((payment || call.Hint == Trex.Core.Connections.McpEffectHint.ExternalSend) && !_options.Permissions.ExternalCommunication) return false;
+                var permissions = LivePermissions();
+                if (destructive && !permissions.DestructiveActions) return false;
+                if ((payment || call.Hint == Trex.Core.Connections.McpEffectHint.ExternalSend) && !permissions.ExternalCommunication) return false;
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 Emit(new() { Kind = RuntimeEventKind.Status, NativeType = "provider_tool_approval", Agent = member.Name,
                     TaskId = taskId, RunId = runId, State = "Waiting", Title = "Waiting for connected tool approval", Detail = $"{server}/{tool}" });
