@@ -56,7 +56,7 @@ public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService
         await _operation.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var install = Installed ?? throw new InvalidOperationException("Install Graphify from Tools first.");
+            var install = Verified();
             var graph = GraphFile(project);
             var rebuild = IndexState(project) == GraphifyIndexState.Invalid;
             if (rebuild)
@@ -114,7 +114,8 @@ public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService
 
     public McpServerSpec? ServerFor(ProjectProfile project)
     {
-        if (!project.GraphifyEnabled || !project.GraphifyAgentAccess || Installed is not { } install) return null;
+        // The MCP launcher is one of the files the package RECORD lists, so it is checked with the rest before an agent gets it.
+        if (!project.GraphifyEnabled || !project.GraphifyAgentAccess || packages.VerifiedInstall(Id, out _) is not { } install) return null;
         var graph = GraphFile(project.Path);
         var command = Path.Combine(Path.GetDirectoryName(install.Command)!,
             OperatingSystem.IsWindows() ? "graphify-mcp.exe" : "graphify-mcp");
@@ -122,12 +123,16 @@ public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService
             new Dictionary<string, string>(), SkillId: Id) : null;
     }
 
+    /// <summary>The install, refused when its program or package files changed after T-Rex installed it.</summary>
+    private ManagedInstall Verified() => packages.VerifiedInstall(Id, out var problem)
+        ?? throw new InvalidOperationException(problem is null ? "Install Graphify from Tools first." : $"Graphify was not run: {problem}. Reinstall it from Tools.");
+
     private async Task<string> RunAsync(string project, IReadOnlyList<string> args, CancellationToken token)
     {
         await _operation.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var install = Installed ?? throw new InvalidOperationException("Install Graphify from Tools first.");
+            var install = Verified();
             return await RunCoreAsync(install, project, args, token).ConfigureAwait(false);
         }
         finally { _operation.Release(); }

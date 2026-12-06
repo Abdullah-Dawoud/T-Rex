@@ -52,7 +52,9 @@ public sealed class CiscoSkillScanner(ManagedPackages packages, ProcessRunner ru
         await _operation.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var install = Installed ?? throw new InvalidOperationException("Install Cisco Skill Scanner from Tools first.");
+            var install = packages.VerifiedInstall(Id, out var problem)
+                ?? throw new InvalidOperationException(problem is null ? "Install Cisco Skill Scanner from Tools first."
+                    : $"Cisco Skill Scanner was not run: {problem}. Reinstall it from Tools.");
             var result = await runner.RunAsync(new()
             {
                 FileName = install.Command,
