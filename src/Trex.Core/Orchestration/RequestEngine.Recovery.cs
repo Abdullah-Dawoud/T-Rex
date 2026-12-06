@@ -199,8 +199,16 @@ public sealed partial class RequestEngine
     }
 
     private bool IsPinnedDestination(TeamMember member) =>
-        _options.Department?.Roles.Any(role => role.Enabled && (role.AgentId == member.Id
-            || role.ModelId.Length > 0 && (role.ModelId == member.Model || role.ModelId == member.SelectedModel))) == true;
+        PinnedBy(_options.Department?.Roles ?? [], member.Id, member.Model, member.SelectedModel);
+
+    /// <summary>
+    /// Whether an enabled role pins this agent. A role that names an agent pins that agent only: another agent that merely runs the same model
+    /// is not pinned and keeps automatic failover. A role that names only a model (no agent) pins whichever agent runs that model.
+    /// </summary>
+    internal static bool PinnedBy(IEnumerable<Trex.Core.Teams.DepartmentRole> roles, string agentId, string? model, string? selectedModel) =>
+        roles.Any(role => role.Enabled && (role.AgentId.Length > 0
+            ? role.AgentId == agentId
+            : role.ModelId.Length > 0 && (role.ModelId == model || role.ModelId == selectedModel)));
 
     private RecoveryCheckpoint Checkpoint(TeamMember from, string taskId, string purpose, AgentRunResult result,
         bool writesPossible, IReadOnlyDictionary<string, string>? before = null, bool handoffFiles = false, bool userStopped = false)
