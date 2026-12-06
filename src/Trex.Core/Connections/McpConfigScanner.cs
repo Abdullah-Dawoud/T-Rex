@@ -22,6 +22,11 @@ public sealed record ExternalMcpServer
     public string Url { get; init; } = "";
     public IReadOnlyList<string> EnvNames { get; init; } = [];
     public IReadOnlyList<string> HeaderNames { get; init; } = [];
+    /// <summary>
+    /// For a JSON file, the property path of the object this server was read from (for example ["mcpServers"], or ["projects", folder,
+    /// "mcpServers"] for a Claude Code project server). Its settings are read from that object only. Empty when unknown.
+    /// </summary>
+    public IReadOnlyList<string> Section { get; init; } = [];
     public string Key => Source + "|" + Name;
     public bool HasSettings => EnvNames.Count + HeaderNames.Count > 0;
     public string Summary => Transport == "http" ? Url : (Command + " " + string.Join(' ', Args)).Trim();
@@ -95,24 +100,28 @@ public sealed partial class McpConfigScanner(IPlatformService platform)
         if (format == "opencode")
         {
             if (root.TryGetProperty("mcp", out var mcp) && mcp.ValueKind == JsonValueKind.Object)
-                foreach (var server in mcp.EnumerateObject()) if (FromOpenCode(server, source, path) is { } item) result.Add(item);
+                foreach (var server in mcp.EnumerateObject()) if (FromOpenCode(server, source, path) is { } item) result.Add(item with { Section = ["mcp"] });
             return result;
         }
-        JsonElement servers = default;
-        var ok = format switch
-        {
-            "servers" => root.TryGetProperty("servers", out servers),
-            "mcp.servers" => root.TryGetProperty("mcp", out var mcp) && mcp.ValueKind == JsonValueKind.Object && mcp.TryGetProperty("servers", out servers),
-            _ => root.TryGetProperty("mcpServers", out servers),
-        };
-        if (ok && servers.ValueKind == JsonValueKind.Object)
-            foreach (var server in servers.EnumerateObject()) if (FromJson(server, source, path) is { } item) result.Add(item);
+        string[] section = format switch { "servers" => ["servers"], "mcp.servers" => ["mcp", "servers"], _ => ["mcpServers"] };
+        if (At(root, section) is { } servers)
+            foreach (var server in servers.EnumerateObject()) if (FromJson(server, source, path) is { } item) result.Add(item with { Section = section });
         // Claude Code keeps per-project servers under "projects".
         if (project is { Length: > 0 } && format == "mcpServers" && root.TryGetProperty("projects", out var projects) && projects.ValueKind == JsonValueKind.Object)
             foreach (var entry in projects.EnumerateObject())
                 if (SamePath(entry.Name, project) && entry.Value.TryGetProperty("mcpServers", out var own) && own.ValueKind == JsonValueKind.Object)
-                    foreach (var server in own.EnumerateObject()) if (FromJson(server, source + " (this project)", path) is { } item) result.Add(item);
+                    foreach (var server in own.EnumerateObject())
+                        if (FromJson(server, source + " (this project)", path) is { } item) result.Add(item with { Section = ["projects", entry.Name, "mcpServers"] });
         return result;
+    }
+
+    /// <summary>The object at <paramref name="section"/> under <paramref name="root"/>, or null.</summary>
+    private static JsonElement? At(JsonElement root, IReadOnlyList<string> section)
+    {
+        var current = root;
+        foreach (var part in section)
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(part, out current)) return null;
+        return current.ValueKind == JsonValueKind.Object ? current : null;
     }
 
     private static bool SamePath(string a, string b)
@@ -155,7 +164,17 @@ public sealed partial class McpConfigScanner(IPlatformService platform)
     private static IReadOnlyList<string> Names(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object ? value.EnumerateObject().Select(item => item.Name).ToList() : [];
 
-    /// <summary>Reads the values of an external server's environment variables and headers (only when the user imports it).</summary>
+    /// <summary>
+    /// Whether T-Rex knows exactly where in its file a server's settings are: always for Codex's TOML (one table per server), and for JSON
+    /// only when the server carries the section it was read from.
+    /// </summary>
+    public static bool SettingsSourceKnown(ExternalMcpServer server) =>
+        server.ConfigPath.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) || server.Section.Count > 0;
+
+    /// <summary>
+    /// Reads the values of an external server's environment variables and headers (only when the user imports it), from the section the server
+    /// was read from and no other, so a server never gets the settings of another server with the same name. Empty when that section is unknown.
+    /// </summary>
     public static IReadOnlyDictionary<string, string> ReadSettings(ExternalMcpServer server)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -168,25 +187,16 @@ public sealed partial class McpConfigScanner(IPlatformService platform)
                     foreach (var (key, raw) in table.Values) if (TomlString(raw) is { } value) values[key] = value;
                 return values;
             }
+            if (server.Section.Count == 0) return values;
             using var document = JsonDocument.Parse(text, Lenient);
-            foreach (var element in Candidates(document.RootElement, server.Name))
-                foreach (var group in new[] { "env", "headers", "environment" })
-                    if (element.TryGetProperty(group, out var items) && items.ValueKind == JsonValueKind.Object)
-                        foreach (var item in items.EnumerateObject()) if (item.Value.ValueKind == JsonValueKind.String) values[item.Name] = item.Value.GetString()!;
+            if (At(document.RootElement, server.Section) is not { } section || !section.TryGetProperty(server.Name, out var element) || element.ValueKind != JsonValueKind.Object)
+                return values;
+            foreach (var group in new[] { "env", "headers", "environment" })
+                if (element.TryGetProperty(group, out var items) && items.ValueKind == JsonValueKind.Object)
+                    foreach (var item in items.EnumerateObject()) if (item.Value.ValueKind == JsonValueKind.String) values[item.Name] = item.Value.GetString()!;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         return values;
-    }
-
-    private static IEnumerable<JsonElement> Candidates(JsonElement root, string name)
-    {
-        foreach (var path in new[] { new[] { "mcpServers" }, ["servers"], ["mcp", "servers"], ["mcp"] })
-        {
-            var current = root;
-            var ok = true;
-            foreach (var part in path) { if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(part, out current)) { ok = false; break; } }
-            if (ok && current.ValueKind == JsonValueKind.Object && current.TryGetProperty(name, out var server) && server.ValueKind == JsonValueKind.Object) yield return server;
-        }
     }
 
     // ------------------------------------------------------------------ TOML
