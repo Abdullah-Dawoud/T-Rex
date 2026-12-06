@@ -113,7 +113,7 @@ public sealed class ProcessRunner
     public async Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken = default)
     {
         var started = Stopwatch.StartNew();
-        var display = request.HideCommandArguments ? Path.GetFileName(request.FileName) + " [user command]" : DescribeCommand(request.FileName, request.Arguments);
+        var display = request.HideCommandArguments ? Path.GetFileName(request.FileName) + " [user command]" : DescribeCommand(request.FileName, request.Arguments, SecretValues(request));
         LaunchTarget target;
         try
         {
@@ -379,15 +379,32 @@ public sealed class ProcessRunner
         catch (Exception) { return ""; }
     }
 
-    private static readonly Regex SecretFlag = new(@"^(--?(?:password|passwd|token|api[-_]?key|secret)(?:=))(.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private const string SecretFlagNames = @"--?(?:password|passwd|(?:access[-_]?|auth[-_]?|api[-_]?)?token|api[-_]?key|(?:client[-_]?)?secret)";
+    private static readonly Regex SecretFlag = new(@"^(" + SecretFlagNames + @"(?:=))(.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>A secret flag on its own: the next argument is its value (the two-argument form, "--token VALUE").</summary>
+    private static readonly Regex SecretFlagAlone = new("^" + SecretFlagNames + "$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>Human-readable command with secrets removed and long values shortened.</summary>
-    public static string DescribeCommand(string fileName, IEnumerable<string> arguments)
+    /// <summary>The values of the request's secret environment variables (<see cref="ProcessRequest.SecretEnvironmentNames"/>), so they can be masked.</summary>
+    private static IReadOnlyList<string> SecretValues(ProcessRequest request) =>
+        request.Environment is null ? [] : request.SecretEnvironmentNames
+            .Select(name => request.Environment.TryGetValue(name, out var value) ? value : null)
+            .OfType<string>().Where(value => value.Length >= 4).Distinct(StringComparer.Ordinal).OrderByDescending(value => value.Length).ToList();
+
+    /// <summary>
+    /// Human-readable command with secrets removed and long values shortened. A secret flag's value is masked in both forms ("--token=VALUE"
+    /// and "--token VALUE"), whatever the value looks like, and so is any argument text equal to one of <paramref name="secretValues"/>.
+    /// </summary>
+    public static string DescribeCommand(string fileName, IEnumerable<string> arguments, IReadOnlyCollection<string>? secretValues = null)
     {
         var parts = new List<string> { Path.GetFileName(fileName) };
+        var maskNext = false;
         foreach (var argument in arguments)
         {
-            var safe = SecretFlag.Replace(Redactor.Redact(argument), "$1<redacted>");
+            if (maskNext) { maskNext = false; parts.Add("<redacted>"); continue; }
+            maskNext = SecretFlagAlone.IsMatch(argument);
+            var text = argument;
+            foreach (var secret in secretValues ?? []) text = text.Replace(secret, "<redacted>", StringComparison.Ordinal);
+            var safe = SecretFlag.Replace(Redactor.Redact(text), "$1<redacted>");
             safe = Redactor.RedactPaths(safe);
             if (safe.Length > 160) safe = safe[..157] + "...";
             parts.Add(safe.Length == 0 || safe.IndexOfAny([' ', '"']) >= 0 ? "\"" + safe.Replace("\"", "\\\"") + "\"" : safe);
