@@ -29,7 +29,7 @@ Run `pwsh tools/Test-TrexPackageInstall.ps1 -Package <archive>` on the target OS
 
 ### Releases
 
-Pushing a tag matching `VERSION` builds, signs and publishes the release; a manual Release workflow run on that tag publishes only with `publish` selected. Pushes to `main`, and a manual run with `unsigned` selected, build unsigned review packages that are never published. Required gates cover Windows x64, Ubuntu x64, and both macOS architectures. Windows and Linux ARM64 remain experimental. CI also audits transitive NuGet dependencies for high and critical advisories. The desktop's in-app update path remains disabled in this build.
+Pushing a tag matching `VERSION` builds, signs and publishes the release; a manual Release workflow run on that tag publishes only with `publish` selected. Pushes to `main`, and a manual run with `unsigned` selected, build unsigned review packages that are never published. Required gates cover every published package: Windows x64 and ARM64, Linux x64 and ARM64 (native ARM64 runners), and both macOS architectures. A failed smoke job on any of them stops the release. CI also audits transitive NuGet dependencies for high and critical advisories. The desktop's in-app update path remains disabled in this build.
 
 Windows hosted CI uses Windows Server. Verify Windows 10 and 11 x64 separately for customer release. A Linux Xvfb startup tests the X11 path. WebView2, WebKit, Wayland, freedesktop notifications, terminal discovery, and OS keyrings still depend on native packages and desktop session configuration. Desktop startup does not exercise those integrations.
 
