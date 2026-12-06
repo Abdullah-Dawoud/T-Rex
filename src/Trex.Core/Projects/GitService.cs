@@ -109,22 +109,27 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     public async Task<string?> SnapshotAsync(string project, string name, CancellationToken cancellationToken = default)
     {
         if (!IsRepository(project)) return null;
+        // Taken automatically before agent work, so it runs no configured program: no clean or process filter, no hook (post-index-change,
+        // reference-transaction), no signing program. Files are recorded as they are on disk.
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return null;
         var tempIndex = Path.Combine(platform.Paths.Temp.EnsureTempDirectory(), $"trex-index-{Guid.NewGuid():N}");
         try
         {
             var env = new Dictionary<string, string?> { ["GIT_INDEX_FILE"] = tempIndex };
-            var head = await GitAsync(project, ["rev-parse", "--verify", "-q", "HEAD"], cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (head.Succeeded) await GitAsync(project, ["read-tree", "HEAD"], env, cancellationToken).ConfigureAwait(false);
-            var add = await GitAsync(project, ["add", "-A", "--", "."], env, cancellationToken).ConfigureAwait(false);
+            Task<ProcessResult> Git(IEnumerable<string> arguments, IDictionary<string, string?>? environment = null) =>
+                GitAsync(project, arguments, environment, cancellationToken, neutral);
+            var head = await Git(["rev-parse", "--verify", "-q", "HEAD"]).ConfigureAwait(false);
+            if (head.Succeeded) await Git(["read-tree", "HEAD"], env).ConfigureAwait(false);
+            var add = await Git(["add", "-A", "--", "."], env).ConfigureAwait(false);
             if (!add.Succeeded) return null;
-            var tree = await GitAsync(project, ["write-tree"], env, cancellationToken).ConfigureAwait(false);
+            var tree = await Git(["write-tree"], env).ConfigureAwait(false);
             if (!tree.Succeeded) return null;
             var commitArgs = new List<string> { "-c", "user.name=Trex", "-c", "user.email=trex@localhost", "commit-tree", tree.Stdout.Trim(), "-m", $"T-Rex snapshot before {name}" };
             if (head.Succeeded) commitArgs.AddRange(["-p", head.Stdout.Trim()]);
-            var commit = await GitAsync(project, commitArgs, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var commit = await Git(commitArgs).ConfigureAwait(false);
             if (!commit.Succeeded) return null;
             var reference = "refs/agex/snapshots/" + name;
-            var update = await GitAsync(project, ["update-ref", reference, commit.Stdout.Trim()], cancellationToken: cancellationToken).ConfigureAwait(false);
+            var update = await Git(["update-ref", reference, commit.Stdout.Trim()]).ConfigureAwait(false);
             return update.Succeeded ? reference : null;
         }
         finally
@@ -134,15 +139,20 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     }
 
     /// <summary>Files that differ between a snapshot and the working tree.</summary>
-    public async Task<IReadOnlyList<string>> ChangedSinceAsync(string project, string snapshotRef, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> ChangedSinceAsync(string project, string snapshotRef, CancellationToken cancellationToken = default) =>
+        await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is { } neutral
+            ? await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false) : [];
+
+    /// <summary>The comparison runs no configured program, like the snapshot it compares with.</summary>
+    private async Task<IReadOnlyList<string>> ChangedSinceAsync(string project, string snapshotRef, IReadOnlyList<string> neutral, CancellationToken cancellationToken)
     {
         var tempIndex = Path.Combine(platform.Paths.Temp.EnsureTempDirectory(), $"trex-index-{Guid.NewGuid():N}");
         try
         {
             var env = new Dictionary<string, string?> { ["GIT_INDEX_FILE"] = tempIndex };
-            await GitAsync(project, ["read-tree", snapshotRef], env, cancellationToken).ConfigureAwait(false);
-            await GitAsync(project, ["add", "-A", "--", "."], env, cancellationToken).ConfigureAwait(false);
-            var diff = await GitAsync(project, ["diff", "--cached", "--name-status", snapshotRef], env, cancellationToken).ConfigureAwait(false);
+            await GitAsync(project, ["read-tree", snapshotRef], env, cancellationToken, neutral).ConfigureAwait(false);
+            await GitAsync(project, ["add", "-A", "--", "."], env, cancellationToken, neutral).ConfigureAwait(false);
+            var diff = await GitAsync(project, ["diff", "--cached", "--name-status", "--no-ext-diff", "--no-textconv", snapshotRef], env, cancellationToken, neutral).ConfigureAwait(false);
             return diff.Succeeded ? diff.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : [];
         }
         finally
@@ -158,7 +168,10 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     public async Task<bool> RestoreAsync(string project, string snapshotRef, CancellationToken cancellationToken = default)
     {
         if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal)) return false;
-        var changed = await ChangedSinceAsync(project, snapshotRef, cancellationToken).ConfigureAwait(false);
+        // Finding what changed runs no configured program. Writing the files back is the user's confirmed undo and keeps the repository's
+        // smudge filters, so a snapshot taken by an earlier version (stored through its clean filters) still restores correctly.
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return false;
+        var changed = await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false);
         var ok = true;
         foreach (var line in changed)
         {

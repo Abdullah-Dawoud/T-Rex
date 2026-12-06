@@ -81,4 +81,32 @@ public sealed class GitConfigurationNeutralTests
         Assert.False(File.Exists(repo.Marker), "The text conversion helper ran.");
         Assert.Contains("+after", diff);
     }
+
+    [GitFact]
+    public async Task The_safety_snapshot_runs_no_filter_and_no_hook()
+    {
+        using var repo = new Repository("git-filter");
+        await repo.InitAsync((".gitattributes", "*.dat filter=fixture\n"), ("a.txt", "a"));
+        await repo.RunAsync("config", "filter.fixture.clean", "echo hit > " + repo.ShellMarker + "; cat");
+        await repo.RunAsync("config", "filter.fixture.smudge", "echo hit > " + repo.ShellMarker + "; cat");
+        await repo.RunAsync("config", "filter.fixture.required", "true");
+        foreach (var hook in new[] { "reference-transaction", "post-index-change" })
+        {
+            var path = Path.Combine(repo.Project, ".git", "hooks", hook);
+            File.WriteAllText(path, "#!/bin/sh\necho hit > " + repo.ShellMarker + "\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        File.WriteAllText(Path.Combine(repo.Project, "b.dat"), "data");
+        var snapshot = await repo.Git.SnapshotAsync(repo.Project, "fixture");
+        Assert.NotNull(snapshot);
+        Assert.False(File.Exists(repo.Marker), "A filter or hook ran during the snapshot.");
+
+        File.WriteAllText(Path.Combine(repo.Project, "b.dat"), "changed");
+        Assert.Contains(await repo.Git.ChangedSinceAsync(repo.Project, snapshot!), line => line.EndsWith("b.dat", StringComparison.Ordinal));
+        Assert.False(File.Exists(repo.Marker), "A filter or hook ran while comparing with the snapshot.");
+
+        // Undo is the user's confirmed action and keeps the repository's smudge filters; the content comes back as it was.
+        Assert.True(await repo.Git.RestoreAsync(repo.Project, snapshot!));
+        Assert.Equal("data", File.ReadAllText(Path.Combine(repo.Project, "b.dat")));
+    }
 }
