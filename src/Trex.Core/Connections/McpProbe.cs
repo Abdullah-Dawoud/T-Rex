@@ -139,6 +139,7 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2025-06-18");
             if (token is { Length: > 0 }) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            foreach (var (name, value) in spec.HeaderValues()) request.Headers.TryAddWithoutValidation(name, value);
             if (session is not null) request.Headers.Add("Mcp-Session-Id", session);
             using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.Headers.TryGetValues("Mcp-Session-Id", out var values)) session = values.FirstOrDefault() ?? session;

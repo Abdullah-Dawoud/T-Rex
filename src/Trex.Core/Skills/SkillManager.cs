@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Trex.Core.Agents;
+using Trex.Core.Connections;
 using Trex.Core.Platform;
 using Trex.Core.Runtime;
 using Trex.Core.Downloads;
@@ -200,6 +201,8 @@ public sealed partial class SkillManager
             }
             else problems.Add("Unknown MCP transport.");
             if (mcp is not null && mcp.SecretEnv.Any(name => !Regex.IsMatch(name, "^[A-Z][A-Z0-9_]{1,63}$"))) problems.Add("A secret name is not valid.");
+            if (mcp is not null && mcp.SecretHeaders.Any(header => !RemoteMcpCredentials.IsHeaderName(header.Key) || !mcp.SecretEnv.Contains(header.Value)))
+                problems.Add("A named header is not valid or its secret is not declared.");
         }
         return problems;
     }
@@ -1157,21 +1160,35 @@ public sealed partial class SkillManager
         return installed;
     }
 
-    /// <summary>Registers a hosted MCP server (https). An access token, when given, is stored in the OS secure store and sent as a bearer token.</summary>
-    public InstalledSkill AddRemoteMcpServer(string name, string url, string? token, string? description = null)
+    /// <summary>
+    /// Registers a hosted MCP server (https). An access token, when given, is stored in the OS secure store and sent as a bearer token.
+    /// Each named header in <paramref name="headers"/> (for example X-API-Key) is stored there too and sent under its own name.
+    /// </summary>
+    public InstalledSkill AddRemoteMcpServer(string name, string url, string? token, string? description = null, IReadOnlyDictionary<string, string>? headers = null)
     {
         const string tokenName = "MCP_ACCESS_TOKEN";
+        var named = (headers ?? new Dictionary<string, string>()).Where(header => header.Value.Length > 0)
+            .ToDictionary(header => header.Key, header => "MCP_HEADER_" + Regex.Replace(header.Key.ToUpperInvariant(), "[^A-Z0-9]", "_"), StringComparer.OrdinalIgnoreCase);
+        if (named.Keys.FirstOrDefault(header => !RemoteMcpCredentials.IsHeaderName(header) || header.Equals("Authorization", StringComparison.OrdinalIgnoreCase)) is { } bad)
+            throw new SkillException($"\"{bad}\" cannot be sent as a named header.");
+        if (named.Values.Distinct(StringComparer.Ordinal).Count() != named.Count) throw new SkillException("Two headers map to the same stored name.");
         var manifest = new SkillManifest
         {
             Id = MakeId(name), Name = name, Kind = SkillKind.Mcp, Description = description ?? $"Hosted MCP server: {url}",
             Author = "You", Version = "custom", Trust = SkillTrust.Local, Categories = ["Custom"],
             Permissions = [SkillPermission.Network, SkillPermission.Mcp], SupportedAgents = [],
-            Mcp = new McpSpec { Transport = "http", Url = url, BearerSecret = string.IsNullOrEmpty(token) ? "" : tokenName, SecretEnv = string.IsNullOrEmpty(token) ? [] : [tokenName] },
+            Mcp = new McpSpec
+            {
+                Transport = "http", Url = url, BearerSecret = string.IsNullOrEmpty(token) ? "" : tokenName,
+                SecretEnv = [.. string.IsNullOrEmpty(token) ? Array.Empty<string>() : [tokenName], .. named.Values],
+                SecretHeaders = new Dictionary<string, string>(named, StringComparer.OrdinalIgnoreCase),
+            },
             CompatibilityNote = "T-Rex has not reviewed this server. Requests from agents go to its address.",
         };
         var problems = ValidateManifest(manifest);
         if (problems.Count > 0) throw new SkillException(string.Join(" ", problems));
         if (!string.IsNullOrEmpty(token)) _platform.SecureStore.Set(SecretKey(manifest.Id, tokenName), token);
+        foreach (var (header, key) in named) _platform.SecureStore.Set(SecretKey(manifest.Id, key), headers![header]);
         var installed = new InstalledSkill
         {
             Id = manifest.Id, Manifest = manifest, Enabled = true,
@@ -1311,7 +1328,8 @@ public sealed partial class SkillManager
         if (mcp.Transport == "http")
         {
             if (mcp.BearerSecret.Length > 0 && !secrets.ContainsKey(mcp.BearerSecret)) return; // token not set yet
-            servers.Add(new McpServerSpec(key, "", [], secrets, mcp.Url, mcp.BearerSecret.Length > 0 ? mcp.BearerSecret : null, skill.Id));
+            servers.Add(new McpServerSpec(key, "", [], secrets, mcp.Url, mcp.BearerSecret.Length > 0 ? mcp.BearerSecret : null, skill.Id,
+                mcp.SecretHeaders.Count > 0 ? new Dictionary<string, string>(mcp.SecretHeaders, StringComparer.OrdinalIgnoreCase) : null));
             return;
         }
         // A reviewed package T-Rex installed (pinned version) starts directly; otherwise npx/uvx fetch it on first use.

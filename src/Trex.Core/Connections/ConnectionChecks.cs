@@ -193,6 +193,9 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
             spec?.BearerEnvironmentVariable,
             Environment = spec?.SecretEnvironment.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray(),
         });
+        // Named headers join the identity only when present, so evidence for servers without them stays valid.
+        if (spec?.SecretHeaders is { Count: > 0 } headers)
+            identity += JsonSerializer.Serialize(headers.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToArray());
         return "mcp-v2|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)));
     }
 

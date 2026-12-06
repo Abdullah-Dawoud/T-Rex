@@ -103,8 +103,8 @@ public sealed partial class McpRegistry(TrexLog? log = null)
                 var url = Str(remote, "url") ?? "";
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || url.Contains('{')) continue;
                 var headers = Settings(remote, "headers");
-                if (headers.Any(header => !header.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase)))
-                    return item with { Unsupported = "It needs a custom header, which T-Rex cannot send yet." };
+                if (headers.Any(header => !RemoteMcpCredentials.IsHeaderName(header.Name)))
+                    return item with { Unsupported = "It needs a header T-Rex cannot send." };
                 return item with { Transport = "http", Url = url, Settings = headers };
             }
         }

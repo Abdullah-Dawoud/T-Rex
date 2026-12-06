@@ -87,6 +87,12 @@ public static class McpCallPolicy
         text.Append('\n').Append(spec.Url ?? "").Append('\n').Append(spec.BearerEnvironmentVariable ?? "").Append('\n').Append(spec.SkillId).Append('\n');
         foreach (var (key, value) in spec.SecretEnvironment.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             text.Append(key).Append('=').Append(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))).Append('\u0001');
+        // Named headers are part of the identity only when present, so the fingerprint of a server without them is unchanged.
+        if (spec.SecretHeaders is { Count: > 0 } headers)
+        {
+            text.Append("\nheaders\n");
+            foreach (var (name, secret) in headers.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)) text.Append(name).Append('=').Append(secret).Append('\u0001');
+        }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 

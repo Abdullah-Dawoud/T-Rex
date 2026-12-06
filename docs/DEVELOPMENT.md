@@ -87,7 +87,7 @@ Share it as a GitHub folder link or a `.zip`. To propose it for the curated cata
 }
 ```
 
-MCP skills use `"kind": "mcp"` and an `"mcp"` object: `transport` (`stdio` or `http`), `command` + `args` with a pinned version, or `url` (https) + `bearer_secret`, and `secret_env` (names only).
+MCP skills use `"kind": "mcp"` and an `"mcp"` object: `transport` (`stdio` or `http`), `command` + `args` with a pinned version, or `url` (https) + `bearer_secret` and `secret_headers` (header name to secret name, for example `{"X-API-Key": "MCP_HEADER_X_API_KEY"}`), and `secret_env` (names only).
 
 Compatibility fields are enforced: an entry whose `min_agex_version` is newer than the running T-Rex, or whose `supported_platforms` excludes this OS, cannot be installed and says why; `tested_agex_version` produces a warning.
 
