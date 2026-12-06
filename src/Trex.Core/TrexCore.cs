@@ -681,7 +681,10 @@ public sealed class TrexCore : IAgentStatistics
             PreviousContext = previousContext, ContinuedFrom = continuedFrom, ClonedFrom = clonedFrom,
             MaxAutoFallbacks = Settings.AutoFailover ? 2 : 0,
             // A request with narrower request-local permissions (inspection, local-first) never gets the bridge: the bridge reads only the user's settings.
-            ControlBridge = !fullAccess || projectless ? null : ControlBridge?.Spec,
+            // The bridge's definition is this request's own: its calls resolve against this project and this request's Full Access, read live,
+            // never against whatever project is on screen when the call arrives.
+            ControlBridge = !fullAccess || projectless ? null : ControlBridge?.Lease(new ControlContext(project,
+                () => ControlPermissions.For(Settings, SafeMode, FullAccessPolicy.For(FullAccessNow())), FullAccessNow)),
         };
         return new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
     }

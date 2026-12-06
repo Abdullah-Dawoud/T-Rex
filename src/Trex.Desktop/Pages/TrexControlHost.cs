@@ -35,23 +35,28 @@ public sealed class TrexControlHost
     private static object Prop(string type, string description) => new { type, description };
 
     /// <summary>
-    /// The user's switches as they are at this moment. Browser needs Browser; other computers need Network (and not Local only routing), which
-    /// Full Access turns on; the terminal needs Full Access's shell effect, which grants it without the Run commands switches.
+    /// The user's switches as they are at this moment, for a call through the window's own definition (the project on screen). Browser needs Browser;
+    /// other computers need Network (and not Local only routing), which Full Access turns on; the terminal needs Full Access's shell effect, which grants
+    /// it without the Run commands switches. A request's calls use the same rule with that request's own grant (<see cref="ControlContext"/>).
     /// </summary>
-    internal ControlPermissions Permissions()
-    {
-        var settings = Workspace.Settings;
-        var safe = Workspace.Core.SafeMode;
-        var everyCall = Workspace.Access.Allows(Trex.Core.Orchestration.AccessEffect.SameToolsEveryCall);
-        return new ControlPermissions(
-            Browser: !safe && settings.Permissions.Browser,
-            Network: !safe && (settings.Permissions.Network || everyCall) && settings.Routing != Trex.Core.Settings.RoutingPreset.LocalOnly,
-            RunCommands: !safe && Workspace.Access.Allows(Trex.Core.Orchestration.AccessEffect.ShellCommands));
-    }
+    internal ControlPermissions Permissions() => ControlPermissions.For(Workspace.Settings, Workspace.Core.SafeMode, Workspace.Access);
 
-    /// <summary>Operation-boundary check, on the UI thread right before the panel, browser or terminal acts.</summary>
-    private void Demand(ControlRequirement required) =>
-        (_bridge ?? throw new UnauthorizedAccessException("The T-Rex control bridge is not ready.")).Demand(required);
+    /// <summary>
+    /// Operation-boundary check, on the UI thread right before the panel, browser or terminal acts. <paramref name="context"/> is the request the
+    /// call belongs to (null: the window).
+    /// </summary>
+    private void Demand(ControlContext? context, ControlRequirement required) =>
+        (_bridge ?? throw new UnauthorizedAccessException("The T-Rex control bridge is not ready.")).Demand(required, context);
+
+    /// <summary>The project the call resolves against: the request's own, or the one on screen for the window's own calls.</summary>
+    private string? ProjectFor(ControlContext? context) => context?.Project ?? Workspace.Session?.Project ?? Workspace.Project?.Path;
+
+    /// <summary>The grant an install request is decided under: the request's own Full Access, or the one on screen for the window's own calls.</summary>
+    private Trex.Core.Orchestration.FullAccessPolicy AccessFor(ControlContext? context) =>
+        context is null ? Workspace.Access : Trex.Core.Orchestration.FullAccessPolicy.For(context.FullAccess());
+
+    internal const string OtherProjectTerminal =
+        "This request belongs to a different project than the one on screen, and T-Rex's terminal opens in the project on screen. Open the request's project in T-Rex and ask again.";
 
     private static string Text(JsonElement args, string name, bool required = true)
     {
@@ -62,6 +67,12 @@ public sealed class TrexControlHost
 
     private static Task<T> OnUi<T>(Func<T> work) => Dispatcher.UIThread.InvokeAsync(work).GetTask();
     private static Task<T> OnUi<T>(Func<Task<T>> work) => Dispatcher.UIThread.InvokeAsync(work);
+
+    /// <summary>Reads the request the call belongs to on the calling thread, then runs the work on the UI thread with it.</summary>
+    private static Func<JsonElement, CancellationToken, Task<object?>> OnUiFor(Func<JsonElement, ControlContext?, object?> work) =>
+        (args, _) => { var context = TrexControlBridge.CallContext; return OnUi<object?>(() => work(args, context)); };
+    private static Func<JsonElement, CancellationToken, Task<object?>> OnUiForAsync(Func<JsonElement, ControlContext?, Task<object?>> work) =>
+        (args, _) => { var context = TrexControlBridge.CallContext; Func<Task<object?>> run = () => work(args, context); return OnUi(run); };
 
     internal IReadOnlyList<ControlTool> Tools() =>
     [
@@ -82,16 +93,16 @@ public sealed class TrexControlHost
         new("panel_close", "Close T-Rex's side panel.", new { }, [], (_, _) => OnUi<object?>(() => { _window.SetPanelOpen(false); return new { open = false }; })),
         new("browser_open", "Open a web address (https, or http on this computer) in T-Rex's embedded browser, in the side panel. The person watches it load.",
             new { url = Prop("string", "https://… address") }, ["url"],
-            (args, _) => OnUi<object?>(() =>
+            OnUiFor((args, context) =>
             {
                 var uri = ParseWeb(Text(args, "url"));
-                Demand(TrexControlBridge.ForAddress(uri));
+                Demand(context, TrexControlBridge.ForAddress(uri));
                 var page = Navigate(uri);
                 return new { opened = page.Current?.AbsoluteUri ?? uri.AbsoluteUri };
             })) { Requires = ControlRequirement.Browser },
         new("browser_search", "Search in T-Rex's embedded browser. site: youtube, google or web (DuckDuckGo). Opens the results page for the person to see.",
             new { query = Prop("string", "What to search for"), site = Prop("string", "youtube | google | web (default web)") }, ["query"],
-            (args, _) => OnUi<object?>(() =>
+            OnUiFor((args, context) =>
             {
                 var query = Text(args, "query");
                 if (query.Length > 300) throw new ArgumentException("The search is too long.");
@@ -104,17 +115,17 @@ public sealed class TrexControlHost
                     "" or "web" => new Uri("https://duckduckgo.com/?q=" + encoded),
                     _ => throw new ArgumentException("site must be youtube, google or web."),
                 };
-                Demand(TrexControlBridge.ForAddress(uri));
+                Demand(context, TrexControlBridge.ForAddress(uri));
                 Navigate(uri);
                 return new { searched = query, site = site.Length == 0 ? "web" : site, url = uri.AbsoluteUri };
             })) { Requires = ControlRequirement.Browser | ControlRequirement.Network },
         new("browser_read", "Read the title and visible text of the page in T-Rex's browser (at most 20,000 characters). Wait a few seconds after browser_open or browser_search for the page to load.",
             new { }, [],
-            async (_, _) => await OnUi<object?>(async () =>
+            OnUiForAsync(async (_, context) =>
             {
                 var page = Panel.ActiveBrowser() ?? throw new InvalidOperationException("No browser tab is open. Call browser_open first.");
                 // The page shown now may differ from the one opened (redirects, the user's own browsing): check its address at read time.
-                Demand(TrexControlBridge.ForAddress(page.Current));
+                Demand(context, TrexControlBridge.ForAddress(page.Current));
                 var title = await page.ReadTitleAsync();
                 var text = await page.ReadTextAsync() ?? "";
                 // Page text is untrusted data for the agent; it grants nothing and is labelled as such.
@@ -123,9 +134,10 @@ public sealed class TrexControlHost
         new("browser_close", "Close the browser tab you opened.", new { }, [], (_, _) => OnUi<object?>(() => new { closed = Panel.CloseActiveBrowser() })),
         new("file_open", "Show a file in T-Rex's side panel viewer (video, 3D model, PDF, Word, web page, image or text). The path must be inside the open project.",
             new { path = Prop("string", "Path inside the project") }, ["path"],
-            (args, _) => OnUi<object?>(() =>
+            OnUiFor((args, context) =>
             {
-                var root = Workspace.Session?.Project ?? Workspace.Project?.Path ?? throw new InvalidOperationException("No project is open.");
+                // A request's relative path resolves against that request's project, never the one on screen.
+                var root = ProjectFor(context) ?? throw new InvalidOperationException("No project is open.");
                 var requested = Text(args, "path");
                 var full = Path.IsPathFullyQualified(requested) ? Path.GetFullPath(requested) : Path.GetFullPath(Path.Combine(root, requested));
                 if (!ProjectScanner.IsInside(root, full)) throw new UnauthorizedAccessException("Only files inside the open project can be shown.");
@@ -136,13 +148,16 @@ public sealed class TrexControlHost
             })),
         new("terminal_run", "Run one command in a visible terminal tab of T-Rex (the person can watch and stop it). Use it for commands the person should see.",
             new { command = Prop("string", "The command line") }, ["command"],
-            (args, _) => OnUi<object?>(() =>
+            OnUiFor((args, context) =>
             {
                 var command = Text(args, "command");
                 // The approval shows the whole command, so a command longer than the approval can show is refused.
                 if (command.Length > Trex.Core.Orchestration.CommandPolicy.MaxApprovableLength)
                     throw new ArgumentException($"The command is longer than {Trex.Core.Orchestration.CommandPolicy.MaxApprovableLength} characters, too long to show in full for approval.");
-                Demand(ControlRequirement.RunCommands);
+                Demand(context, ControlRequirement.RunCommands);
+                // The window has one terminal, in the project on screen. A request from another project is refused rather than run there.
+                if (context is not null && (Workspace.Project?.Path is not { } shown || !SessionStore.SamePath(shown, context.Project)))
+                    throw new InvalidOperationException(OtherProjectTerminal);
                 _window.SetPanelOpen(true);
                 if (!Panel.RunCommandInTerminal(command)) throw new InvalidOperationException("T-Rex could not open a terminal tab.");
                 _window.ShowSurface(WorkspaceSurface.Terminal);
@@ -161,17 +176,18 @@ public sealed class TrexControlHost
             }),
         new("tool_install", "Ask T-Rex to install a missing tool from its own catalog. You can only request: T-Rex installs it without a question when the person turned on Full Access, and otherwise shows one dialog. Poll tool_status afterwards.",
             new { id = Prop("string", "Tool id from tools_list") }, ["id"],
-            (args, _) => OnUi<object?>(async () =>
+            OnUiForAsync(async (args, context) =>
             {
                 var entry = IntegrationCatalog.Get(Text(args, "id")) ?? throw new KeyNotFoundException("Unknown tool id.");
                 if (entry.Install != IntegrationInstall.Command) throw new InvalidOperationException(entry.Name + " cannot be installed by T-Rex. It has its own install steps: " + entry.InstallUrl);
-                Demand(ControlRequirement.Network);
+                Demand(context, ControlRequirement.Network);
                 var view = Workspace.Core.Integrations.View(entry);
                 if (view.Status == IntegrationStatus.Installed) return new { id = entry.Id, status = "Installed" };
                 if (view.Status == IntegrationStatus.Installing) return new { id = entry.Id, status = "Installing" };
-                // Request only: the agent never performs the install. The pipeline decides (silent for the catalog under Full Access, otherwise the one dialog).
-                var project = Workspace.Project?.Path ?? "";
-                var access = Workspace.Access;
+                // Request only: the agent never performs the install. The pipeline decides (silent for the catalog under Full Access, otherwise the one dialog),
+                // under the request's own project and grant.
+                var project = ProjectFor(context) ?? "";
+                var access = AccessFor(context);
                 var started = Task.Run(async () =>
                 {
                     var outcome = await Workspace.Core.Installs.RunAsync(CatalogIntegrationInstall.RequestFor(entry, "an agent"), CatalogIntegrationInstall.Actions(Workspace.Core.Integrations), access, project, CancellationToken.None);
@@ -182,14 +198,14 @@ public sealed class TrexControlHost
             })) { Requires = ControlRequirement.Network },
         new("install_request", "Ask T-Rex to install a skill from a GitHub folder (https://github.com/owner/repo/tree/ref/folder). You can only request: T-Rex shows the person one dialog with the repository link, the exact commit, the content hash and what it may run, and installs only if they allow it. Poll skills_list afterwards.",
             new { url = Prop("string", "GitHub folder link of the skill") }, ["url"],
-            (args, _) => OnUi<object?>(() =>
+            OnUiForAsync((args, context) =>
             {
                 var link = Text(args, "url");
-                Demand(ControlRequirement.Network);
+                Demand(context, ControlRequirement.Network);
                 var name = link.TrimEnd('/').Split('/').LastOrDefault() ?? "skill";
                 var request = new Trex.Core.Installs.InstallRequest(Trex.Core.Installs.InstallKind.GitHubSkill, "github:" + link, name, link, "an agent");
-                var project = Workspace.Project?.Path ?? "";
-                var access = Workspace.Access;
+                var project = ProjectFor(context) ?? "";
+                var access = AccessFor(context);
                 var started = Task.Run(async () =>
                 {
                     var outcome = await Workspace.Core.Installs.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(Workspace.Core.Skills), access, project, CancellationToken.None);

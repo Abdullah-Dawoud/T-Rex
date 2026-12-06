@@ -30,6 +30,19 @@ public sealed record ControlPermissions(bool Browser, bool Network, bool RunComm
         && (!required.HasFlag(ControlRequirement.Network) || Network)
         && (!required.HasFlag(ControlRequirement.RunCommands) || RunCommands);
 
+    /// <summary>
+    /// The switches for one grant. Browser needs Browser; other computers need Network (or the grant's every-call tools) and never pass under Local only
+    /// routing; the terminal needs the grant's shell-command effect. The window and each request use this with their own grant.
+    /// </summary>
+    public static ControlPermissions For(Trex.Core.Settings.TrexSettings settings, bool safeMode, Trex.Core.Orchestration.FullAccessPolicy access)
+    {
+        var everyCall = access.Allows(Trex.Core.Orchestration.AccessEffect.SameToolsEveryCall);
+        return new ControlPermissions(
+            Browser: !safeMode && settings.Permissions.Browser,
+            Network: !safeMode && (settings.Permissions.Network || everyCall) && settings.Routing != Trex.Core.Settings.RoutingPreset.LocalOnly,
+            RunCommands: !safeMode && access.Allows(Trex.Core.Orchestration.AccessEffect.ShellCommands));
+    }
+
     public static string Describe(ControlRequirement missing) => string.Join(", ", new[]
     {
         missing.HasFlag(ControlRequirement.Browser) ? "Browser" : null,
@@ -37,6 +50,12 @@ public sealed record ControlPermissions(bool Browser, bool Network, bool RunComm
         missing.HasFlag(ControlRequirement.RunCommands) ? "Run commands" : null,
     }.OfType<string>());
 }
+
+/// <summary>
+/// What one request's control calls are checked and resolved against, captured when the request starts: its own project, and its own switches and
+/// Full Access read live. A request parked in one project never borrows the project or the grant of whatever is on screen when it calls.
+/// </summary>
+public sealed record ControlContext(string Project, Func<ControlPermissions> Permissions, Func<bool> FullAccess);
 
 /// <summary>One tool an agent can call to control T-Rex itself (the side panel, its browser, terminal, file viewer and installers).</summary>
 public sealed record ControlTool(string Name, string Description, object Properties, string[] Required, Func<JsonElement, CancellationToken, Task<object?>> Handler)
@@ -64,6 +83,11 @@ public sealed class TrexControlBridge : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly IReadOnlyList<ControlTool> _tools;
     private readonly Func<ControlPermissions>? _permissions;
+    /// <summary>Per-request tokens (<see cref="Lease"/>) and the context each one stands for. The oldest expire first.</summary>
+    private readonly Dictionary<string, ControlContext> _leases = new(StringComparer.Ordinal);
+    private readonly Queue<string> _leaseOrder = new();
+    private const int MaxLeases = 256;
+    private static readonly AsyncLocal<ControlContext?> Current = new();
     private readonly Task _accept;
     private int _disposed;
 
@@ -79,8 +103,27 @@ public sealed class TrexControlBridge : IAsyncDisposable
         _accept = AcceptAsync();
     }
 
-    /// <summary>The server definition every provider receives.</summary>
+    /// <summary>The window's own server definition: calls through it are checked against the project and grant on screen.</summary>
     public McpServerSpec Spec { get; }
+
+    /// <summary>
+    /// The server definition for one request: the same pipe, with a token of its own that the bridge maps to that request's context. A relay that
+    /// presents it is served with the request's project and switches, whatever is on screen. A request whose token expired has its calls refused.
+    /// </summary>
+    public McpServerSpec Lease(ControlContext context)
+    {
+        var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        lock (_leases)
+        {
+            _leases[token] = context;
+            _leaseOrder.Enqueue(token);
+            while (_leaseOrder.Count > MaxLeases) _leases.Remove(_leaseOrder.Dequeue());
+        }
+        return RelaySpec(new Dictionary<string, string> { [PipeVariable] = _pipeName, [TokenVariable] = token });
+    }
+
+    /// <summary>The request a running tool call belongs to, or null for a call through the window's own definition. Read it before leaving the calling thread.</summary>
+    public static ControlContext? CallContext => Current.Value;
 
     /// <summary>Every tool the app offers. Providers that need an explicit allow rule per tool (Antigravity: "mcp(server/tool)") are given exactly these and nothing broader.</summary>
     public static readonly string[] KnownTools =
@@ -94,16 +137,22 @@ public sealed class TrexControlBridge : IAsyncDisposable
         ControlRequirement.Browser | (address is { IsLoopback: true } ? ControlRequirement.None : ControlRequirement.Network);
 
     /// <summary>The switches as they are now. A failure to read them counts as every switch off.</summary>
-    public ControlPermissions CurrentPermissions()
+    public ControlPermissions CurrentPermissions() => CurrentPermissions(null);
+
+    /// <summary>The switches of the request the call belongs to, or of the window when <paramref name="context"/> is null.</summary>
+    public ControlPermissions CurrentPermissions(ControlContext? context)
     {
-        try { return _permissions?.Invoke() ?? ControlPermissions.None; }
+        try { return (context is not null ? context.Permissions() : _permissions?.Invoke()) ?? ControlPermissions.None; }
         catch (Exception ex) when (ex is InvalidOperationException or NullReferenceException) { return ControlPermissions.None; }
     }
 
     /// <summary>Throws when a switch the operation needs is off. Handlers call it at the operation boundary, after any wait.</summary>
-    public void Demand(ControlRequirement required)
+    public void Demand(ControlRequirement required) => Demand(required, CallContext);
+
+    /// <summary>As <see cref="Demand(ControlRequirement)"/>, for the request the handler captured before it moved to the UI thread.</summary>
+    public void Demand(ControlRequirement required, ControlContext? context)
     {
-        var current = CurrentPermissions();
+        var current = CurrentPermissions(context);
         if (current.Allows(required)) return;
         var missing = required & ~((current.Browser ? ControlRequirement.Browser : 0) | (current.Network ? ControlRequirement.Network : 0)
             | (current.RunCommands ? ControlRequirement.RunCommands : 0));
@@ -158,37 +207,50 @@ public sealed class TrexControlBridge : IAsyncDisposable
                 using var output = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
                 // The pipe is limited to the current user, but any of the user's processes could connect. Only a relay started with this
                 // bridge's token is served; anything else is disconnected before a single tool is listed.
-                if (!await AuthenticateAsync(input).ConfigureAwait(false))
+                var (authenticated, context) = await AuthenticateAsync(input).ConfigureAwait(false);
+                if (!authenticated)
                 {
                     Audited?.Invoke("connection", "refused: missing or wrong control token", false);
                     return;
                 }
-                await MemoryMcpServer.RunAsync(input, output, ServerName, _tools.Select(tool => tool.Definition), CallAsync, null, _stop.Token).ConfigureAwait(false);
+                await MemoryMcpServer.RunAsync(input, output, ServerName, _tools.Select(tool => tool.Definition),
+                    (name, arguments, token) => CallAsync(name, arguments, context, token), null, _stop.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException) { }
         }
     }
 
-    private async Task<bool> AuthenticateAsync(StreamReader input)
+    /// <summary>The window's token serves the window (no context); a request's token serves that request's context. Anything else is refused.</summary>
+    private async Task<(bool Ok, ControlContext? Context)> AuthenticateAsync(StreamReader input)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         string? line;
         try { line = await input.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { return false; }
-        if (line is null || line.Length != _token.Length) return false;
-        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(line), Encoding.ASCII.GetBytes(_token));
+        catch (OperationCanceledException) { return (false, null); }
+        if (line is null || line.Length != _token.Length) return (false, null);
+        var presented = Encoding.ASCII.GetBytes(line);
+        static bool Same(byte[] presented, string token) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(presented, Encoding.ASCII.GetBytes(token));
+        if (Same(presented, _token)) return (true, null);
+        lock (_leases)
+            foreach (var (token, context) in _leases)
+                if (Same(presented, token)) return (true, context);
+        return (false, null);
     }
 
     /// <summary>Runs one tool the way an agent's call would. Public so tests and the app can use the same path.</summary>
-    public async Task<object?> CallAsync(string name, JsonElement arguments, CancellationToken token)
+    public Task<object?> CallAsync(string name, JsonElement arguments, CancellationToken token) => CallAsync(name, arguments, null, token);
+
+    /// <summary>Runs one tool for the request <paramref name="context"/> stands for (null: the window). Handlers read it as <see cref="CallContext"/>.</summary>
+    public async Task<object?> CallAsync(string name, JsonElement arguments, ControlContext? context, CancellationToken token)
     {
         var tool = _tools.FirstOrDefault(item => item.Name == name) ?? throw new ArgumentException("Unknown T-Rex control tool: " + name);
         var summary = Summarize(arguments);
+        Current.Value = context;
         try
         {
             // Dispatch boundary: the user's switches are read now, not when the tool was listed or the request started.
-            Demand(tool.Requires);
+            Demand(tool.Requires, context);
             var result = await tool.Handler(arguments, token).ConfigureAwait(false);
             Audited?.Invoke(name, summary, true);
             return result;
