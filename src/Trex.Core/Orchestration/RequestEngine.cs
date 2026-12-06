@@ -59,7 +59,7 @@ public sealed partial class RequestEngine
     private void TrustThisSession()
     {
         if (Interlocked.Exchange(ref _approvalMode, (int)ApprovalMode.TrustSession) == (int)ApprovalMode.TrustSession) return;
-        AddTimeline(TimelineKind.Approval, "Trust this session: T-Rex stops asking for task and file-change approvals in this request. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask.");
+        AddTimeline(TimelineKind.Approval, "Trust this session: T-Rex stops asking for task and file-change approvals in this request. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask when they go through T-Rex's own tools.");
     }
     private bool _departmentSensitiveApproved;
     private bool _snapshotTaken;
