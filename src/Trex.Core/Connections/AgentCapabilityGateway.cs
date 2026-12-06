@@ -262,6 +262,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         WritesSwitchedOff = source.WritesSwitchedOff, CommandsSwitchedOff = source.CommandsSwitchedOff,
         NativeConversationId = source.NativeConversationId,
         Effort = source.Effort, Temperature = source.Temperature, ContextWindow = source.ContextWindow,
+        SubagentsEnabled = source.SubagentsEnabled, MaxSubagents = source.MaxSubagents, SubagentModel = source.SubagentModel,
         Provider = source.Provider, Timeout = source.Timeout, Skills = source.Skills, McpServers = servers,
         Attachments = source.Attachments, Label = source.Label, OnActivity = source.OnActivity,
         OnProcessStarted = source.OnProcessStarted, ApproveSensitiveTool = source.ApproveSensitiveTool, ForceGateway = source.ForceGateway,
