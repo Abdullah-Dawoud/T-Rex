@@ -29,7 +29,14 @@ public static class Json
     /// Writes JSON atomically (temp file then replace), so a crash never leaves a half-written file. With <paramref name="ownerOnly"/> the file
     /// is created readable only by the user on Unix (0600), for content such as transcripts.
     /// </summary>
-    public static void WriteFile<T>(string path, T value, bool ownerOnly = false)
+    public static void WriteFile<T>(string path, T value, bool ownerOnly = false) =>
+        WriteAtomic(path, stream => JsonSerializer.Serialize(stream, value, Options), ownerOnly);
+
+    /// <summary>Writes JSON that was already serialized, with the same atomic replace as <see cref="WriteFile{T}"/>.</summary>
+    public static void WriteFileBytes(string path, byte[] json, bool ownerOnly = false) =>
+        WriteAtomic(path, stream => stream.Write(json), ownerOnly);
+
+    private static void WriteAtomic(string path, Action<Stream> write, bool ownerOnly)
     {
         path = Path.GetFullPath(path);
         lock (WriteLocks[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % WriteLocks.Length])
@@ -42,7 +49,7 @@ public static class Json
                 if (ownerOnly && !OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 using (var stream = new FileStream(temp, options))
                 {
-                    JsonSerializer.Serialize(stream, value, Options);
+                    write(stream);
                     stream.Flush(flushToDisk: true);
                 }
                 ReplaceWithRetry(temp, path);
