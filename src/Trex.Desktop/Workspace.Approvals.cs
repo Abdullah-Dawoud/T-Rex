@@ -55,6 +55,16 @@ public sealed partial class Workspace
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>
+    /// What turning Full Access on does, in the words of its confirmation. It must match FullAccessPolicy and NativeAccess.Effective: native
+    /// agents run at their Full level, and T-Rex's separate confirmations cover only its own tools (NativeAccess.ManagedToolsOnly).
+    /// </summary>
+    internal const string FullAccessConfirmation =
+        "Agents in this project may change files, run any command or script and use the network without asking, in every chat, question, plan and build. "
+        + "Codex, Claude Code, Gemini CLI and Antigravity run at their Full level, with their own sandbox or permission checks off. "
+        + "T-Rex's separate confirmations for payments, credentials and publishing cover only what goes through T-Rex's own tools; a command an agent runs in its own shell does not pass through them. "
+        + "Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their permissions until they stop.";
+
     /// <summary>Why the Full Access switch cannot turn on, in plain words. Empty when it can.</summary>
     public string FullAccessBlockedReason =>
         Core.SafeMode ? "Safe mode is on. Restart T-Rex normally to use Full Access."
@@ -89,7 +99,7 @@ public sealed partial class Workspace
         try
         {
             const string title = "Enable Full Access for this project?";
-            var detail = $"T-Rex will automatically allow routine approvals in this project: reading, changing project files and declared task access. Where supported, Antigravity can also use its sandboxed workspace mode. Provider rules still apply. Commands, scripts, network, sensitive and unclassified actions still ask in T-Rex. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their provider permissions until they stop.\n\n{Project?.Path ?? "This chat (no project)"}";
+            var detail = FullAccessConfirmation + "\n\n" + (Project?.Path ?? "This chat (no project)");
             var accepted = ui is MainWindow window
                 ? await window.Dialogs.ShowAsync(title, Trex.Desktop.Ui.Kit.Selectable(detail, "body"),
                     ["Enable Full Access", "Cancel"], defaultIndex: 1) == 0
