@@ -2475,7 +2475,7 @@ public sealed partial class RequestEngine
         // Planning and progress summaries use supplied project evidence. Defer MCP
         // process startup and interactive tool rounds to a task that needs them.
         var evidenceOnly = taskId.Length == 0 && purpose is "planning" or "plan repair" or "the progress review" or "video evidence review";
-        // Direct replies stay read-only, but connected resources must remain available in chat.
+        // Connected resources stay available in chat. A direct reply is narrowed only by the user's own switches (see WritesSwitchedOff).
         var lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
         var firstPublicActivity = false;
         using var inactivityTimer = _options.MonitorInactivity ? new PeriodicTimer(TimeSpan.FromSeconds(15)) : null;
@@ -2526,6 +2526,9 @@ public sealed partial class RequestEngine
             AllowNetwork = _options.Capabilities.AllowNetwork || Access.Allows(AccessEffect.SameToolsEveryCall),
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
+            // The user's own write switches reach the launched CLI. AllowWrites is also false for ordinary calls that have nothing to change;
+            // only a switch the user turned off narrows the agent.
+            WritesSwitchedOff = !MayWriteProject() || member.Adapter.CanWriteFiles && !member.CanWrite,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
             OnResponseText = direct ? chunk =>

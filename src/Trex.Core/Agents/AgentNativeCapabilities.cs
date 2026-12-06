@@ -11,20 +11,26 @@ public static class AgentNativeCapabilities
 {
     internal static string PermissionRequest(IAgentAdapter adapter, AgentInvocation invocation) => adapter switch
     {
-        CodexAdapter => invocation.NativeAccess switch
-        {
-            NativeAccessLevel.Full => "danger-full-access sandbox (Codex's sandbox off).",
-            NativeAccessLevel.Extended => "Workspace-write sandbox with network.",
-            _ => "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + ".",
-        },
-        ClaudeCodeAdapter => invocation.NativeAccess == NativeAccessLevel.Full ? "bypassPermissions permission mode."
-            : "acceptEdits permission mode. " + (invocation.NativeAccess == NativeAccessLevel.Extended || invocation.AllowAnyCommand ? "Any Bash command pre-approved." : "Listed and approved Bash commands pre-approved."),
+        CodexAdapter => (invocation.RecoveryReadOnly ? "Read-only sandbox, shell tool off (recovery inspection)."
+            : invocation.WritesSwitchedOff ? "Read-only sandbox (project writes switched off)."
+            : invocation.NativeAccess switch
+            {
+                NativeAccessLevel.Full => "danger-full-access sandbox (Codex's sandbox off).",
+                NativeAccessLevel.Extended => "Workspace-write sandbox with network.",
+                _ => "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + ".",
+            }),
+        ClaudeCodeAdapter => invocation.NativeAccess == NativeAccessLevel.Full && !invocation.WritesSwitchedOff ? "bypassPermissions permission mode."
+            : (invocation.WritesSwitchedOff ? "default permission mode: edits are refused (project writes switched off). " : "acceptEdits permission mode. ")
+              + (!invocation.WritesSwitchedOff && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowAnyCommand) ? "Any Bash command pre-approved."
+                  : "Listed and approved Bash commands pre-approved."),
         OpenCodeAdapter => !invocation.AllowWrites ? "OpenCode plan agent requested."
             : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply." : "OpenCode native approval policy applies.",
-        GeminiCliAdapter => invocation.NativeAccess == NativeAccessLevel.Full ? "Gemini yolo approval mode requested." : "Gemini auto_edit requested. Other tools follow native policy.",
+        GeminiCliAdapter => invocation.WritesSwitchedOff ? "Gemini default approval mode requested: edits and commands are refused (project writes switched off)."
+            : invocation.NativeAccess == NativeAccessLevel.Full ? "Gemini yolo approval mode requested."
+            : "Gemini auto_edit requested. Other tools follow native policy.",
         AntigravityAdapter => AntigravityAdapter.UsesWorkspaceMode(invocation)
             ? "Antigravity auto mode requested, no forced terminal sandbox. Provider approval rules apply."
-            : "Antigravity default mode with session allow rules for file tools and listed commands.",
+            : "Antigravity default mode with session allow rules for " + (invocation.WritesSwitchedOff ? "listed commands only (project writes switched off)." : "file tools and listed commands."),
         _ => "",
     };
 

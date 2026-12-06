@@ -241,17 +241,19 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
 
     internal static List<string> BuildArguments(AgentInvocation invocation, string lastMessagePath)
     {
+        // Crash-recovery inspection, or a user switch that turned project writes off: Codex's own read-only sandbox, at every access level.
+        var readOnly = invocation.RecoveryReadOnly || invocation.WritesSwitchedOff;
         var args = new List<string>
         {
             "exec", "--ephemeral", "--skip-git-repo-check", "--json",
             "-C", invocation.WorkingDirectory,
-            "--sandbox", invocation.RecoveryReadOnly ? "read-only" : "workspace-write",
+            "--sandbox", readOnly ? "read-only" : "workspace-write",
             "-o", lastMessagePath,
         };
-        // T-Rex never narrows Codex: no read-only sandbox and the shell tool stays on. Codex's own workspace-write sandbox is the default; the
-        // user's access level (Settings, or Full under T-Rex's Full Access) swaps in Codex's documented sandbox flags (NativeAccess).
-        var access = invocation.RecoveryReadOnly ? NativeAccessLevel.Standard : invocation.NativeAccess;
-        // Crash-recovery inspection (RecoveryReadOnly) is the one read-only Codex run: it must not replay a write.
+        // T-Rex narrows Codex only where the user switched something off. Codex's own workspace-write sandbox is the default; the user's access
+        // level (Settings, or Full under T-Rex's Full Access) swaps in Codex's documented sandbox flags (NativeAccess).
+        var access = readOnly ? NativeAccessLevel.Standard : invocation.NativeAccess;
+        // Crash-recovery inspection (RecoveryReadOnly) must not replay a write: no shell either.
         if (invocation.RecoveryReadOnly) args.AddRange(["-c", "features.shell_tool=false"]);
         if (access != NativeAccessLevel.Standard)
         {
@@ -263,7 +265,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         if (!invocation.SubagentsEnabled) args.AddRange(["-c", "features.multi_agent=false"]);
         else if (invocation.MaxSubagents > 0) args.AddRange(["-c", $"agents.max_threads={invocation.MaxSubagents.ToString(System.Globalization.CultureInfo.InvariantCulture)}"]);
         // Codex's documented switch for network inside the workspace-write sandbox (servers on this computer and the internet).
-        if (access == NativeAccessLevel.Standard && !invocation.RecoveryReadOnly && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
+        if (access == NativeAccessLevel.Standard && !readOnly && invocation.AllowNetwork) args.AddRange(["-c", "sandbox_workspace_write.network_access=true"]);
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["-c", $"model_reasoning_effort=\"{effort}\""]);
         if (invocation.Provider is { } provider)

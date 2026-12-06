@@ -1,0 +1,133 @@
+using System.Text.Json;
+using Trex.Core.Agents;
+using Trex.Core.Orchestration;
+using Trex.Core.Sessions;
+
+namespace Trex.Tests;
+
+/// <summary>
+/// Work order items 11-13 (tests T6, T7, T64): a switch the user turned off (project writes, Run commands, an agent set to read-only) reaches the
+/// launched CLI as that CLI's own read-only or no-shell setting, at every access level. With no switch off, every argument list is exactly
+/// the one T-Rex built before (the normal path is unchanged, including ordinary calls that have no files to change).
+/// </summary>
+public sealed class UserSwitchReachesAgentTests
+{
+    public static TheoryData<NativeAccessLevel> Levels => new() { NativeAccessLevel.Standard, NativeAccessLevel.Extended, NativeAccessLevel.Full };
+
+    private static AgentInvocation Call(NativeAccessLevel level, bool writesOff = false, bool allowWrites = true) => new()
+    {
+        Prompt = "x", WorkingDirectory = Path.GetTempPath(), AllowWrites = allowWrites, AllowNetwork = true,
+        NativeAccess = level, WritesSwitchedOff = writesOff,
+    };
+
+    private static string After(List<string> args, string flag) => args[args.IndexOf(flag) + 1];
+
+    private static List<string> AgyAllow(AgentInvocation invocation) =>
+        JsonDocument.Parse(After(AntigravityAdapter.BuildArguments(invocation, "agy.log"), "--settings")).RootElement
+            .GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(item => item.GetString()!).ToList();
+
+    // ---------------------------------------------------------------- writes switched off
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Codex_runs_in_its_read_only_sandbox_when_project_writes_are_switched_off(NativeAccessLevel level)
+    {
+        var args = CodexAdapter.BuildArguments(Call(level, writesOff: true), "last.txt");
+        Assert.Equal("read-only", After(args, "--sandbox"));
+        Assert.Single(args, arg => arg == "--sandbox");
+        Assert.DoesNotContain("danger-full-access", args);
+        // Only writes were switched off: the shell stays on, inside the read-only sandbox.
+        Assert.DoesNotContain("features.shell_tool=false", args);
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Claude_uses_a_mode_that_does_not_approve_edits_when_project_writes_are_switched_off(NativeAccessLevel level)
+    {
+        var args = ClaudeCodeAdapter.BuildArguments(Call(level, writesOff: true));
+        Assert.Equal("default", After(args, "--permission-mode"));
+        Assert.DoesNotContain("bypassPermissions", args);
+        Assert.DoesNotContain("acceptEdits", args);
+        // Commands stay on, but only the shared read-only list is pre-approved, never "any command".
+        Assert.NotEqual("Bash", After(args, "--allowedTools"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Antigravity_gets_no_file_tools_and_no_auto_mode_when_project_writes_are_switched_off(NativeAccessLevel level)
+    {
+        var invocation = Call(level, writesOff: true) with { AllowNativeWorkspaceAutonomy = true };
+        Assert.DoesNotContain("--mode", AntigravityAdapter.BuildArguments(invocation, "agy.log"));
+        var allow = AgyAllow(invocation);
+        Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.DoesNotContain(rule, allow));
+        Assert.DoesNotContain("command(*)", allow);
+        Assert.Contains("project writes off", AntigravityAdapter.CommandRule(invocation));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Gemini_uses_its_default_mode_when_project_writes_are_switched_off(NativeAccessLevel level)
+    {
+        var args = GeminiCliAdapter.BuildArguments(Call(level, writesOff: true));
+        Assert.Equal("default", After(args, "--approval-mode"));
+    }
+
+    // ---------------------------------------------------------------- the normal path is unchanged
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Without_a_switch_off_every_argument_list_is_unchanged_even_for_a_call_with_no_files_to_change(NativeAccessLevel level)
+    {
+        foreach (var allowWrites in new[] { true, false })
+        {
+            var call = Call(level, allowWrites: allowWrites);
+            Assert.Equal(level == NativeAccessLevel.Full ? "danger-full-access" : "workspace-write", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
+            Assert.DoesNotContain("features.shell_tool=false", CodexAdapter.BuildArguments(call, "last.txt"));
+            Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
+            Assert.Equal(level == NativeAccessLevel.Full ? "yolo" : "auto_edit", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
+            Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, AgyAllow(call)));
+            Assert.Equal(level != NativeAccessLevel.Standard, AntigravityAdapter.BuildArguments(call, "agy.log").Contains("--mode"));
+        }
+    }
+
+    [Fact]
+    public void The_capability_gateway_keeps_the_switch_when_it_copies_an_invocation()
+    {
+        var copy = typeof(Trex.Core.Connections.AgentCapabilityGateway).GetMethod("Copy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var copied = (AgentInvocation)copy.Invoke(null, [Call(NativeAccessLevel.Full, writesOff: true), "y", Array.Empty<McpServerSpec>()])!;
+        Assert.True(copied.WritesSwitchedOff);
+    }
+
+    // ---------------------------------------------------------------- the engine sets the switch only from the user's settings
+
+    private const string Done = """{"goal_status":"COMPLETE","reason":"Done.","verification":"checked","tasks":[]}""";
+
+    private static async Task<AgentInvocation> FirstCallAsync(Sandbox box, TeamMember leader, bool projectWrites = true, bool allowCommands = true)
+    {
+        var engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Look at the project.", Leader = leader, Members = [leader],
+            Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AskBeforeWrites = false,
+            ProjectWritesAllowed = projectWrites, AllowCommands = allowCommands,
+        }, new AgentRegistry(box.Platform, [leader.Adapter]), new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions));
+        await engine.RunAsync(default);
+        return ((FixtureAdapter)leader.Adapter).Invocations[0];
+    }
+
+    [Fact]
+    public async Task A_read_only_project_reaches_the_agent_as_writes_switched_off()
+    {
+        using var box = new Sandbox("switch-project-read-only");
+        var call = await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "lead", canWrite: true, run: _ => new() { Outcome = RunOutcome.Ok, Text = Done }), projectWrites: false);
+        Assert.True(call.WritesSwitchedOff);
+    }
+
+    [Fact]
+    public async Task A_planning_call_with_nothing_to_change_is_not_narrowed()
+    {
+        using var box = new Sandbox("switch-normal-path");
+        var call = await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "lead", canWrite: true, run: _ => new() { Outcome = RunOutcome.Ok, Text = Done }));
+        Assert.False(call.AllowWrites);
+        Assert.False(call.WritesSwitchedOff);
+    }
+}
