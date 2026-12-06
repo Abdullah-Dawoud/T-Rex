@@ -32,32 +32,115 @@ public sealed class SessionStore
         return id;
     }
 
-    public bool Save(Session session)
+    private const string SaveFailedWarning = "History could not be saved. Keep this window open, check free storage and history-folder access, then retry saving.";
+
+    /// <summary>A serialized copy of a session taken under its lock; written to disk without holding the session.</summary>
+    private sealed record Snapshot(Session Session, long Sequence, byte[] Json, SessionSummary Summary, string IndexKey);
+
+    private long _sequence;
+    private readonly Dictionary<string, long> _written = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _indexed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Snapshot> _pending = new(StringComparer.Ordinal);
+    private Task _writer = Task.CompletedTask;
+
+    /// <summary>Saves the session and returns once it is on disk.</summary>
+    public bool Save(Session session) => Write(Take(session));
+
+    /// <summary>
+    /// Saves the session from a background writer. Only the serialization runs on the caller's thread; the disk writes do not
+    /// hold the session lock, and when several saves of one session queue up only the newest is written.
+    /// </summary>
+    public void SaveInBackground(Session session)
     {
-        // Match the engine's session-then-store order while projecting and serializing a live session.
+        var snapshot = Take(session);
+        lock (_pending)
+        {
+            _pending[snapshot.Session.Id] = snapshot;
+            if (!_writer.IsCompleted) return;
+            _writer = Task.Run(DrainPending);
+        }
+    }
+
+    /// <summary>Waits until every background save queued so far has been written.</summary>
+    public Task FlushAsync()
+    {
+        lock (_pending) return _writer;
+    }
+
+    private void DrainPending()
+    {
+        while (true)
+        {
+            Snapshot[] batch;
+            lock (_pending)
+            {
+                if (_pending.Count == 0) return;
+                batch = _pending.Values.ToArray();
+                _pending.Clear();
+            }
+            foreach (var snapshot in batch)
+            {
+                try { Write(snapshot); }
+                catch (Exception ex) { _log?.Error("session_save_failed", ex, new { session = snapshot.Session.Id }); }
+            }
+        }
+    }
+
+    private Snapshot Take(Session session)
+    {
+        _ = FileFor(session.Id); // an invalid id fails on the caller's thread, as before
         lock (session)
-        lock (_lock)
         {
             session.UpdatedAt = DateTimeOffset.UtcNow;
             if (string.IsNullOrWhiteSpace(session.Title)) session.Title = MakeTitle(session.Request);
+            session.PersistenceWarning = "";
+            var json = JsonSerializer.SerializeToUtf8Bytes(session, Json.Options);
+            var summary = ToSummary(session);
+            // The index entry changes with status, counts and usage; the save time alone does not justify rewriting the index.
+            var saved = summary.UpdatedAt;
+            summary.UpdatedAt = default;
+            var key = JsonSerializer.Serialize(summary, Json.Options);
+            summary.UpdatedAt = saved;
+            return new(session, Interlocked.Increment(ref _sequence), json, summary, key);
+        }
+    }
+
+    private bool Write(Snapshot snapshot)
+    {
+        var saved = WriteLocked(snapshot);
+        // Set the warning after the store lock is released: a caller may hold the session lock while it waits for the store lock.
+        if (!saved) lock (snapshot.Session) snapshot.Session.PersistenceWarning = SaveFailedWarning;
+        return saved;
+    }
+
+    private bool WriteLocked(Snapshot snapshot)
+    {
+        var id = snapshot.Session.Id;
+        lock (_lock)
+        {
+            // A newer copy of this session is already on disk: an older queued copy must never replace it.
+            if (_written.TryGetValue(id, out var newest) && newest >= snapshot.Sequence) return true;
             try
             {
-                session.PersistenceWarning = "";
-                Json.WriteFile(FileFor(session.Id), session, ownerOnly: true);
-                using (LockIndex())
+                Json.WriteFileBytes(FileFor(id), snapshot.Json, ownerOnly: true);
+                _written[id] = snapshot.Sequence;
+                if (!_indexed.TryGetValue(id, out var indexed) || indexed != snapshot.IndexKey)
                 {
-                    var index = ReadIndex();
-                    index.RemoveAll(item => item.Id == session.Id);
-                    index.Add(ToSummary(session));
-                    WriteIndex(index);
+                    using (LockIndex())
+                    {
+                        var index = ReadIndex();
+                        index.RemoveAll(item => item.Id == id);
+                        index.Add(snapshot.Summary);
+                        WriteIndex(index);
+                    }
+                    _indexed[id] = snapshot.IndexKey;
                 }
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // History must never break a running request (full disk, locked file).
-                _log?.Error("session_save_failed", ex, new { session = session.Id });
-                session.PersistenceWarning = "History could not be saved. Keep this window open, check free storage and history-folder access, then retry saving.";
+                _log?.Error("session_save_failed", ex, new { session = id });
                 return false;
             }
         }
@@ -84,8 +167,10 @@ public sealed class SessionStore
 
     public bool Delete(string id)
     {
+        lock (_pending) _pending.Remove(id);
         lock (_lock)
         {
+            _indexed.Remove(id);
             var file = FileFor(id);
             var existed = File.Exists(file);
             if (existed) File.Delete(file);
@@ -109,6 +194,7 @@ public sealed class SessionStore
             var remove = index.Where((item, position) => !SessionStatusText.IsActive(item.Status) && (item.CreatedAt < cutoff || position >= maxSessions)).ToList();
             foreach (var item in remove)
             {
+                _indexed.Remove(item.Id);
                 try { File.Delete(FileFor(item.Id)); } catch (Exception ex) when (ex is IOException or ArgumentException) { }
             }
             if (remove.Count > 0) WriteIndex(index.Except(remove).ToList());

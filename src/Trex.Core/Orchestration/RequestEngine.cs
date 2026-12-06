@@ -268,6 +268,11 @@ public sealed partial class RequestEngine
             await CompleteAsync("Cancelled by you.", "BLOCKED", false, "", true, started);
             return Session;
         }
+        finally
+        {
+            // Every progress save of this request is on disk before the caller sees the result.
+            if (_store is not null) await _store.FlushAsync().ConfigureAwait(false);
+        }
     }
 
     private async Task<Session> RunOwnedRequestAsync(DateTimeOffset started, CancellationToken cancellationToken)
@@ -3028,7 +3033,7 @@ public sealed partial class RequestEngine
         SaveMemoryCompletion();
         AddTimeline(SessionStatusText.IsSuccessful(status) ? TimelineKind.Done : status == SessionStatus.Cancelled ? TimelineKind.Warning : TimelineKind.Failed,
             SessionStatusText.Label(status, productionReady));
-        Save();
+        Save(now: true);
         _log?.Write("request_end", new { session = Session.Id, status = SessionStatusText.Code(status), tasks = tasks.Count, done, failed, fallbacks = _fallbacks.Count, seconds = outcome.Seconds });
     }
 
@@ -3147,7 +3152,7 @@ public sealed partial class RequestEngine
         Session.Outcome = new Outcome { Headline = headline, Reason = reason,
             Seconds = Math.Round(System.Diagnostics.Stopwatch.GetElapsedTime(_submissionStamp).TotalSeconds, 3), ElapsedSource = "Monotonic request" };
         Emit(new() { Kind = RuntimeEventKind.Error, NativeType = eventType, Title = headline, Detail = reason, State = "StartFailed" });
-        Save();
+        Save(now: true);
         SessionChanged?.Invoke(Session);
         return Session;
     }
@@ -3211,10 +3216,16 @@ public sealed partial class RequestEngine
         SessionChanged?.Invoke(Session);
     }
 
-    private void Save()
+    /// <summary>
+    /// Saves the session. Progress saves (task and status changes) are written by the store's background writer, so a task
+    /// transition never waits for disk; the final save of a request is written before the request returns.
+    /// </summary>
+    private void Save(bool now = false)
     {
         if (_store is null) return;
-        lock (Session) { TaskTiming.Build(Session); _store.Save(Session); }
+        lock (Session) TaskTiming.Build(Session);
+        if (now) _store.Save(Session);
+        else _store.SaveInBackground(Session);
     }
 
     private static string TaskStateCode(TaskState state) => state switch
