@@ -296,7 +296,8 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         var uv = platform.FindExecutable("uv") ?? throw new InstallFailedException("uv is needed first.");
         var venv = Path.Combine(staging, "venv");
         var graphify = package.Name == "graphifyy";
-        var environment = platform.ChildEnvironment();
+        // uv and any build code it runs get the allowlisted environment and the network settings only, never the user's tokens.
+        var environment = ManagedPythonLock.InstallEnvironment(platform);
         var create = new List<string> { "venv", venv, "--quiet" };
         if (graphify)
         {
@@ -312,10 +313,22 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         progress?.Report("Creating a private Python environment (uv venv)");
         await RunAsync(uv, create, staging, "uv venv", cancellationToken, environment: environment).ConfigureAwait(false);
         var python = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", "python.exe") : Path.Combine(venv, "bin", "python");
-        progress?.Report($"uv pip install {package.Spec}");
         // Copies instead of hard links: a file held open by a virus scanner cannot break the install.
         var spec = graphify ? $"graphifyy[mcp]=={package.Version}" : package.Spec;
-        await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
+        if (ManagedPythonLock.For(package.Name, package.Version) is { } locked)
+        {
+            // T-Rex's own packages install from their reviewed lock: every version and hash fixed, no source builds beyond the listed ones.
+            var requirements = Path.Combine(staging, "requirements.lock.txt");
+            await File.WriteAllTextAsync(requirements, locked.Text, cancellationToken).ConfigureAwait(false);
+            progress?.Report($"uv pip install {spec} (locked: {locked.Packages.Count} packages, hashes required)");
+            await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", .. locked.InstallArguments(requirements)], staging, $"Install {spec} (locked)",
+                cancellationToken, environment: environment).ConfigureAwait(false);
+        }
+        else
+        {
+            progress?.Report($"uv pip install {package.Spec}");
+            await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
+        }
         var executable = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", package.Executable + ".exe") : Path.Combine(venv, "bin", package.Executable);
         if (!File.Exists(executable)) throw new InstallFailedException($"{package.Name} installed but its program '{package.Executable}' was not found.");
         return new ManagedLaunch(executable, package.RestArguments);
