@@ -1377,7 +1377,9 @@ public sealed partial class Workspace : IEngineHost
             var fullAccess = CaptureNativeWorkspaceGrant(profile, grantOwner);
             grantsFullAccess = fullAccess is not null;
             var teamName = teamId is not null ? Settings.Teams.FirstOrDefault(team => team.Id == teamId)?.Name ?? "" : "";
-            engine = Core.CreateRequest(profile.Path, request.Trim(), this, members, profile, instructions, servers, previous, continueFrom?.Id ?? "", cloneOf?.Id ?? "", jobTeam?.Name ?? teamName,
+            // Approvals this run raises are attributed to its own chat and project and decided under its own grant, also in the background.
+            var host = new RequestHost(this, new ApprovalOrigin(projectless ? null : profile, projectless ? "" : profile.Path, grantOwner));
+            engine = Core.CreateRequest(profile.Path, request.Trim(), host, members, profile, instructions, servers, previous, continueFrom?.Id ?? "", cloneOf?.Id ?? "", jobTeam?.Name ?? teamName,
                 attachments, jobTeam is null ? "" : Trex.Core.Teams.JobTeamCatalog.Brief(jobTeam) + (auto is null ? "" : "\n" + auto.Selection.Describe(id =>
                     Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile).FirstOrDefault(team => team.Id == id)?.Name ?? id)), chosenMode, true, localUrl, capabilities, projectless, intent, submittedAt, submissionStamp, inspectionOnly,
                 resumeSession: resumeSession, savedBlenderScriptHash: savedBlenderScriptHash,
