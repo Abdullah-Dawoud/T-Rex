@@ -123,6 +123,9 @@ public sealed class AgentRegistry
         if (detection.Status == AgentStatus.Supported && Availability(adapter.Id).State is not (AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted)
             && (!_health.TryGetValue(adapter.Id, out var prior) || !prior.Health.RequiresSignIn))
             _health.TryRemove(adapter.Id, out _);
+        else if (detection.Status is AgentStatus.AuthRequired or AgentStatus.Broken)
+            // The check found a problem: record it, so routing and "recently failed" agree with the detection.
+            RegisterResult(adapter.Id, false, UnhealthyReason(adapter, detection), immediate: true, authRequired: detection.Status == AgentStatus.AuthRequired);
         return detection;
     }
 
@@ -178,6 +181,9 @@ public sealed class AgentRegistry
         var detection = LastDetection(key);
         if (detection is { Status: AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported })
             return new AgentHealth(false, detection.Reason, null);
+        // The agent's own check said it is signed out or not working: no work goes to it until a later check or detection says otherwise.
+        if (detection is { Status: AgentStatus.AuthRequired or AgentStatus.Broken } && Get(key) is { } checkedAdapter)
+            return new AgentHealth(false, UnhealthyReason(checkedAdapter, detection), null, detection.Status == AgentStatus.AuthRequired);
         if (_health.TryGetValue(key, out var entry) && !entry.Health.Healthy)
         {
             if (entry.Health.RetryAfter is { } retry && retry <= DateTimeOffset.UtcNow)
@@ -231,7 +237,13 @@ public sealed class AgentRegistry
     {
         if (id is null) { _health.Clear(); _availability.Clear(); }
         else if (Get(id) is { } adapter) { _health.TryRemove(adapter.Id, out _); _availability.TryRemove(adapter.Id, out _); }
+        // A signed-out or broken detection is detected again on next use instead of blocking the agent after the user fixed it.
+        foreach (var known in _detections.Where(item => (id is null || Get(id)?.Id == item.Key) && item.Value.Status is AgentStatus.AuthRequired or AgentStatus.Broken).ToList())
+            _detections.TryRemove(known.Key, out _);
     }
+
+    private static string UnhealthyReason(IAgentAdapter adapter, AgentDetection detection) => detection.Reason.Length > 0 ? detection.Reason
+        : detection.Status == AgentStatus.AuthRequired ? $"{adapter.Name} needs you to sign in." : $"{adapter.Name} is not working.";
 
     private static AgentHealth Unhealthy(string reason, bool authRequired) => new(false, reason, authRequired ? null : DateTimeOffset.UtcNow + Cooldown, authRequired);
 }
