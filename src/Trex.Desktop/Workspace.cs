@@ -629,14 +629,26 @@ public sealed partial class Workspace : IEngineHost
     {
         var status = Scan?.Items.FirstOrDefault(item => item.Id == id)?.Status ?? Core.Registry.LastDetection(id)?.Status ?? AgentStatus.Unknown;
         var auth = Auth.GetValueOrDefault(id);
+        return DecideReadiness(status, auth, Core.Registry.Availability(id).State, Core.Registry.HasSuccessfulRun(id),
+            () => Core.Models.Cached(id, "", Project?.Path)?.Status == ModelDiscoveryStatus.AuthenticationRequired);
+    }
+
+    /// <summary>
+    /// Readiness from the last detection, the last sign-in check and the last run signal. A run that failed because the
+    /// adapter is misconfigured shows the agent as not working until a later run or check succeeds.
+    /// </summary>
+    internal static AgentReadiness DecideReadiness(AgentStatus status, AuthCheck? auth, AgentAvailabilityState availability,
+        bool hasSuccessfulRun, Func<bool> catalogNeedsSignIn)
+    {
         if (status is AgentStatus.Available or AgentStatus.Supported
             && auth?.State != AuthState.SignedIn
-            && (Core.Models.Cached(id, "", Project?.Path)?.Status == ModelDiscoveryStatus.AuthenticationRequired
-                || Core.Registry.Availability(id).State == AgentAvailabilityState.AuthenticationRequired))
+            && (availability == AgentAvailabilityState.AuthenticationRequired || catalogNeedsSignIn()))
             return AgentReadiness.InstalledAuthRequired;
+        if (status is AgentStatus.Available or AgentStatus.Supported && availability == AgentAvailabilityState.AdapterConfigurationError)
+            return AgentReadiness.InstalledBroken;
         if (status is not (AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported or AgentStatus.AuthRequired or AgentStatus.Broken)
             && auth?.State is not (AuthState.SignedOut or AuthState.Unusable)
-            && Core.Registry.HasSuccessfulRun(id)) return AgentReadiness.InstalledReady;
+            && hasSuccessfulRun) return AgentReadiness.InstalledReady;
         return AgentReadinessText.From(status, auth);
     }
 

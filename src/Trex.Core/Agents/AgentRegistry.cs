@@ -65,8 +65,11 @@ public sealed class AgentRegistry
     {
         _activeRuns.AddOrUpdate(id, 0, (_, current) => Math.Max(0, current - 1));
         var signal = AgentAvailability.FromResult(result);
-        if (result.Outcome == RunOutcome.Cancelled || signal.State is AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.PermissionBlocked) return;
+        if (result.Outcome == RunOutcome.Cancelled) return;
         _availability[id] = signal;
+        // A configuration or permission failure says nothing about the provider's health, so it does not start a cooldown,
+        // but it replaces an earlier Healthy signal: readiness and the passive sign-in check must not keep trusting that run.
+        if (signal.State is AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.PermissionBlocked) return;
         RegisterResult(id, result.Success, result.Reason,
             immediate: signal.State is AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted
                 or AgentAvailabilityState.AuthenticationRequired or AgentAvailabilityState.Disconnected or AgentAvailabilityState.TemporarilyUnavailable,
