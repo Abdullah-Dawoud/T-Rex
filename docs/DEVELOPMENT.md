@@ -37,6 +37,8 @@ Windows hosted CI uses Windows Server. Verify Windows 10 and 11 x64 separately f
 
 Every version-tag build requires platform signing, macOS notarization credentials, and a checksum-signing key: a missing secret fails the build and nothing is published. `tools/sign-windows.ps1` and `tools/sign-macos.sh` fail and name the missing variable; only `tools/build-release.ps1 -Unsigned` builds without them, and its output says UNSIGNED (unsigned on Windows, ad-hoc signed on macOS). Never publish those packages.
 
+After a signed build, `tools/Test-PackageSignature.ps1` checks the packages themselves: on Windows `T-Rex.exe` and `trex.exe` must have a Valid Authenticode signature with a named signer; on macOS `T-Rex.app` must carry a Developer ID Application signature with the `APPLE_TEAM_ID` Team ID, and the DMG must be accepted by `spctl -t install` with a stapled notarization ticket. A package that fails stops the build. The signer, certificate thumbprint or Team ID, and notarization state go into the release notes under "Signatures".
+
 | Secret | Purpose | How to get it |
 | --- | --- | --- |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | Authenticode signing of `T-Rex.exe` and `trex.exe` (`tools/sign-windows.ps1`) | A code-signing certificate from a CA (OV/EV), exported as PFX, base64-encoded. |
