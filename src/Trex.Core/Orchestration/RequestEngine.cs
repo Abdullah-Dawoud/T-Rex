@@ -2181,6 +2181,7 @@ public sealed partial class RequestEngine
         var fallbacksUsed = 0;
         var capacityRetries = 0;
         var commandRounds = 0;
+        var continuations = 0;
         var antigravityRetried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var backupModelUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { member.Id };
@@ -2220,8 +2221,8 @@ public sealed partial class RequestEngine
             if (taskId.Length > 0 && Tasks().FirstOrDefault(task => task.Id == taskId) is { State: TaskState.Starting } starting) UpdateTask(starting, TaskState.Running);
             var writeScope = allowWrites && !direct ? InspectWriteScope(Tasks().FirstOrDefault(item => item.Id == taskId)) : null;
             var dispatchPurpose = capacityRetries == 0 ? purpose : $"{purpose} (capacity retry {capacityRetries})";
-            // A call repeated after the user approved a denied command gets its own dispatch key; the denied command never ran.
-            if (commandRounds > 0) dispatchPurpose += $" (approved command round {commandRounds})";
+            // A call that continues after the user allowed a denied command gets its own dispatch key and is recorded as a continuation.
+            if (continuations > 0) dispatchPurpose += $" (continuation after an allowed command, round {continuations})";
             var dispatchPrompt = fallbacksUsed > 0 && fallbackPrompt is not null ? fallbackPrompt(member) : prompt;
             var dispatchedAt = DateTimeOffset.UtcNow;
             var result = await RunOnceAsync(member, dispatchPrompt + handoff, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct).ConfigureAwait(false);
@@ -2236,13 +2237,23 @@ public sealed partial class RequestEngine
                 AddTimeline(TimelineKind.Warning, result.AccessNotice, taskId);
                 _log?.Write("native_access_refused", new { session = Session.Id, agent = member.Id, notice = result.AccessNotice });
             }
-            // A command outside the shared allowlist is denied by the agent. T-Rex asks the user about each one, shown in full, and on a yes
-            // runs the call again with exactly those commands allowed. A denied command never ran, so the call can be repeated.
-            if (result.DeniedCommands.Count > 0 && commandRounds++ < 2 && !cancellationToken.IsCancellationRequested
-                && await ApproveDeniedCommandsAsync(member, taskId, result.DeniedCommands, cancellationToken).ConfigureAwait(false))
+            // A command outside the shared allowlist is denied by the agent. T-Rex asks the user about each one, shown in full. The denied
+            // command never ran, but the call may have done other work around it (Claude reports denials on finished runs too). On a yes the
+            // call continues with exactly those commands allowed: the next attempt is told what this one already did and not to repeat it, and
+            // is recorded as a continuation. A call whose work T-Rex cannot fully describe is not run again: unknown side effects are never replayed.
+            if (result.DeniedCommands.Count > 0 && commandRounds++ < 2 && !cancellationToken.IsCancellationRequested)
             {
-                AddTimeline(TimelineKind.Approval, $"{member.Name} runs again with the command you allowed.", taskId);
-                continue;
+                // T-Rex's own project comparison first, so a write the agent did not report is described too.
+                if (taskId.Length > 0) UpdateChanges(changedBy: taskId);
+                if (WorkBeforeDenial(taskId, dispatchedAt, result) is not { } work)
+                    AddTimeline(TimelineKind.Warning, $"{member.Name} was denied a command, and T-Rex cannot tell everything the call did before it stopped, so the call is not run again. Check its changes, then ask again to continue.", taskId);
+                else if (await ApproveDeniedCommandsAsync(member, taskId, result.DeniedCommands, cancellationToken, work).ConfigureAwait(false))
+                {
+                    continuations++;
+                    handoff += ContinuationAfterApproval(work, ApprovedCommands().Intersect(result.DeniedCommands, StringComparer.Ordinal), result.Text);
+                    AddTimeline(TimelineKind.Approval, $"{member.Name} continues with the command you allowed. It is told what it already did and not to repeat it.", taskId);
+                    continue;
+                }
             }
             var invalidConfiguration = result.Failure?.State == AgentAvailabilityState.AdapterConfigurationError && !result.SideEffectsPossible;
             if (invalidConfiguration) _invalidDestinations.TryAdd(RecoveryDestination.ForMember(member), result);
