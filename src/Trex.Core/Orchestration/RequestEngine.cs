@@ -2912,6 +2912,27 @@ public sealed partial class RequestEngine
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>A delivered file passed the final check (ffprobe for media) and is bound as the deliverable.</summary>
+    internal static bool HasVerifiedDeliverable(Session session)
+    {
+        lock (session) return session.Artifacts.Any(item => item.Kind == ArtifactKind.File && !item.Intermediate && item.Operation != "deleted"
+            && item.Verification.StartsWith(MediaQa.VerifiedPrefix, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The request's final status. With a verified deliverable (<paramref name="productionEvidence"/>), a completed request whose review failed
+    /// or was skipped is OutputReadyReviewIncomplete, and a request whose tasks did not all finish is Partial rather than Failed.
+    /// </summary>
+    internal static SessionStatus DecideStatus(bool cancelled, string leaderStatus, bool leaderSucceeded, string reviewStatus, bool recovered,
+        bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted) =>
+        cancelled ? SessionStatus.Cancelled
+        : leaderStatus == "COMPLETE" && productionEvidence && reviewStatus is "Review Failed" or "Review Skipped" ? SessionStatus.OutputReadyReviewIncomplete
+        : leaderStatus == "COMPLETE" ? (recovered ? SessionStatus.CompleteWithFallback : SessionStatus.Complete)
+        : !leaderSucceeded && taskCount == 0 && !providerStarted ? SessionStatus.StartFailed
+        : (done > 0 || productionEvidence) && unfinished > 0 ? SessionStatus.Partial
+        : done == 0 ? SessionStatus.Failed
+        : SessionStatus.Unverified;
+
     private async Task CompleteAsync(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
     {
         UpdateChanges();
@@ -2961,14 +2982,11 @@ public sealed partial class RequestEngine
         var blocked = tasks.Count(task => task.State == TaskState.Blocked);
         var cancelledCount = tasks.Count(task => task.State is TaskState.Cancelled or TaskState.Skipped);
         var recovered = _fallbacks.Any(item => item.Recovered);
-        const bool retainedVerifiedRaster = false, productionEvidence = false;
-        var status = cancelled ? SessionStatus.Cancelled
-            : leaderStatus == "COMPLETE" && productionEvidence && _reviewStatus is "Review Failed" or "Review Skipped" ? SessionStatus.OutputReadyReviewIncomplete
-            : leaderStatus == "COMPLETE" ? (recovered ? SessionStatus.CompleteWithFallback : SessionStatus.Complete)
-            : !leaderSucceeded && tasks.Count == 0 && !Session.Events.Any(item => item.NativeType == "provider_initialization") ? SessionStatus.StartFailed
-            : (done > 0 || retainedVerifiedRaster) && failed + cancelledCount + blocked > 0 ? SessionStatus.Partial
-            : done == 0 ? SessionStatus.Failed
-            : SessionStatus.Unverified;
+        // The final media check runs first, so the status reflects it: a deliverable that passed it is production evidence.
+        var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
+        var productionEvidence = HasVerifiedDeliverable(Session);
+        var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
+            Session.Events.Any(item => item.NativeType == "provider_initialization"));
         var productionReady = SessionStatusText.IsSuccessful(status) && productionEvidence;
         var headline = status switch
         {
@@ -2982,7 +3000,6 @@ public sealed partial class RequestEngine
             SessionStatus.Cancelled => "Request cancelled.",
             _ => "Tasks finished, but the leader did not confirm the goal.",
         };
-        var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
         TaskTiming.Complete(Session);
         var timing = TaskTiming.Build(Session);
         var outcome = new Outcome
