@@ -178,6 +178,9 @@ public sealed class LocalWebServer : IAsyncDisposable
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (!(full + Path.DirectorySeparatorChar).StartsWith(_root, comparison)) return null;
         if (Directory.Exists(full)) full = Path.Combine(full, "index.html");
+        // A link (symbolic link or junction) inside the folder may lead anywhere: the same rule as outside reads, no link below the folder is
+        // followed. The folder itself may be a link; the user chose it.
+        if (Orchestration.OutsideReadPolicy.LinkBelow(_root, full) is not null) return null;
         return File.Exists(full) ? full : null;
     }
 
