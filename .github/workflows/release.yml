@@ -116,6 +116,25 @@ jobs:
             Write-Output "::error title=build-release failed::$tail"
             exit 1
           }
+      # A signed build must carry a real publisher signature, not just a signed checksum file: Authenticode status Valid with a
+      # named signer on Windows, a Developer ID signature with the expected Team ID and a notarized, stapled DMG on macOS.
+      # The verified identity goes into the release notes. Linux packages have no code signature; their checksums are signed.
+      - name: Verify publisher signatures
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux'
+        shell: pwsh
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          $packages = @(Get-ChildItem dist -Filter 'trex-*.zip')
+          if ($packages.Count -eq 0) { throw 'No trex-*.zip package to verify.' }
+          foreach ($package in $packages) {
+            ./tools/Test-PackageSignature.ps1 -Package $package.FullName -TeamId "$env:APPLE_TEAM_ID" -Report "signatures/${{ runner.os }}.md"
+          }
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux'
+        with:
+          name: signatures-${{ runner.os }}
+          path: signatures/
       # The prebuilt Autodesk AI Bridge (host, Revit and AutoCAD plug-ins) that T-Rex installs
       # for users. It is published with every release and listed in SHA256SUMS.txt.
       - name: Autodesk AI Bridge package
@@ -164,6 +183,9 @@ jobs:
         env:
           TREX_HOME: ${{ runner.temp }}/trex-home
           PACKAGE_SUFFIX: ${{ matrix.package }}
+          # A version-tag build is signed, so its app must carry a Developer ID signature; codesign --verify alone also passes an
+          # ad-hoc one. Other builds are unsigned development packages with an ad-hoc signature.
+          SIGNED_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned }}
         run: |
           # Each check repeats its output as an annotation on failure (logs need sign-in to read).
           # GitHub runs bash with -e; turn it off so check() can report before exiting.
@@ -181,7 +203,11 @@ jobs:
           case "$package" in
             *.tar.gz) check tar -xzf "$package" -C pkg; bin=pkg/trex/trex; desktop=pkg/trex/T-Rex ;;
             *osx-*) check ditto -x -k "$package" pkg; bin=pkg/T-Rex.app/Contents/MacOS/trex; desktop=pkg/T-Rex.app/Contents/MacOS/T-Rex
-                    check codesign --verify --verbose=2 pkg/T-Rex.app ;;
+                    check codesign --verify --deep --strict --verbose=2 pkg/T-Rex.app
+                    if [ "$SIGNED_BUILD" = "true" ]; then
+                      codesign -dv --verbose=4 pkg/T-Rex.app > out.txt 2>&1
+                      grep -q '^Authority=Developer ID Application' out.txt || { echo "::error title=codesign::T-Rex.app has no Developer ID signature"; exit 1; }
+                    fi ;;
             *) check unzip -q "$package" -d pkg; bin=pkg/trex.exe; desktop=pkg/T-Rex.exe ;;
           esac
           check test -f "$desktop"
@@ -218,7 +244,13 @@ jobs:
           global-json-file: global.json
       - uses: actions/download-artifact@v4
         with:
+          pattern: packages-*
           path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signatures-*
+          path: signatures
           merge-multiple: true
       # The download names on the release page: T-Rex-win-x64.zip, T-Rex-macos-arm64.tar.gz, T-Rex-macos-x64.tar.gz, T-Rex-linux-x64.tar.gz.
       - name: Name the release archives
@@ -258,6 +290,15 @@ jobs:
           cp install/trex-install.ps1 install/trex-install.sh src/Trex.Core/Skills/skills-catalog.json dist/
           notes="docs/release-notes/$RELEASE_TAG.md"
           if [ -f "$notes" ]; then cp "$notes" dist/release-notes.md; else cp CHANGELOG.md dist/release-notes.md; fi
+          # The publisher signatures the build jobs verified. Both reports must exist: a signed release without them is not published.
+          for os in Windows macOS; do
+            [ -s "signatures/$os.md" ] || { echo "No verified $os signature report; the release is not published." >&2; exit 1; }
+          done
+          {
+            printf '\n## Signatures\n\n'
+            cat signatures/Windows.md signatures/macOS.md
+            printf -- '- Linux packages are not code-signed. Every package is listed in `SHA256SUMS.txt`, which is signed (`SHA256SUMS.txt.sig`).\n'
+          } >> dist/release-notes.md
           cd dist
           sha256sum * | sort -k 2 > SHA256SUMS.txt
           cd ..
@@ -275,6 +316,7 @@ jobs:
           # A release that was already created for this tag (for example with the Windows package) gets the remaining files added.
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" dist/* --clobber
+            gh release edit "$RELEASE_TAG" --notes-file dist/release-notes.md
           else
             gh release create "$RELEASE_TAG" dist/* --verify-tag --title "T-Rex $RELEASE_TAG" --notes-file dist/release-notes.md $flag
           fi
