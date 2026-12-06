@@ -318,18 +318,21 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     internal static List<string> BuildArguments(AgentInvocation invocation)
     {
         var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
-        // T-Rex never narrows Claude Code: no --disallowedTools, no read-only call. The user's access level (Settings, or Full under T-Rex's
-        // Full Access) only adds Claude Code's own documented permission flags (NativeAccess).
+        // T-Rex never adds --disallowedTools. The user's access level (Settings, or Full under T-Rex's Full Access) adds Claude Code's own
+        // documented permission flags (NativeAccess); only a switch the user turned off (project writes) moves a call to a permission mode
+        // that does not pre-approve edits. Print mode cannot ask, so Claude Code then refuses them.
         var access = invocation.NativeAccess;
-        if (access == NativeAccessLevel.Full) args.AddRange(["--permission-mode", "bypassPermissions"]);
+        if (access == NativeAccessLevel.Full && !invocation.WritesSwitchedOff)
+            args.AddRange(["--permission-mode", "bypassPermissions"]);
         else
         {
-            args.AddRange(["--permission-mode", "acceptEdits"]);
-            // Print mode cannot ask, so these rules pre-approve commands; they add permission and never take any away. Extended pre-approves
-            // every command, Standard the shared list (CommandPolicy) and the commands the user approved.
+            args.AddRange(["--permission-mode", invocation.WritesSwitchedOff ? "default" : "acceptEdits"]);
+            // These rules pre-approve commands; they add permission and never take any away. Extended pre-approves every command, Standard
+            // the shared list (CommandPolicy) and the commands the user approved. With project writes switched off only the shared list and
+            // the approved commands are pre-approved.
             args.Add("--allowedTools");
             args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(
-                invocation.AllowAnyCommand || access == NativeAccessLevel.Extended, invocation.ApprovedCommands)));
+                !invocation.WritesSwitchedOff && (invocation.AllowAnyCommand || access != NativeAccessLevel.Standard), invocation.ApprovedCommands)));
         }
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["--effort", effort]);

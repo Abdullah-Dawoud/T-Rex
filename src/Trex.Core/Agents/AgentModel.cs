@@ -152,6 +152,13 @@ public sealed record AgentInvocation
     /// read-only execution (<see cref="IAgentAdapter.CanEnforceReadOnly"/>) does so, so that recovery never replays a write. Never set for normal work.
     /// </summary>
     public bool RecoveryReadOnly { get; init; }
+    /// <summary>
+    /// A user switch forbids project writes for this call: Write project files off, the project or this agent set to read-only, or a read-only
+    /// department. Every native adapter turns it into its CLI's own read-only mode. Unlike <see cref="AllowWrites"/>, which is also false for every
+    /// ordinary chat, question and plan call that has no files to change, this is set only by a switch the user turned off, so the normal path
+    /// keeps the agent's own defaults.
+    /// </summary>
+    public bool WritesSwitchedOff { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
     /// <summary>
