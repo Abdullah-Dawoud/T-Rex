@@ -631,6 +631,10 @@ public sealed partial class RequestEngine
             _options.CandidateCapabilities.Any ? _options.CandidateCapabilities : null);
         if (CreativeProduction.IsProduction(_options.Request, _options.Department) && CreativeProduction.Unrequested3D(plan, _options.Request) is { } problem)
             throw new PlanException(problem);
+        // An over-budget plan is an invalid plan: the leader gets the repair prompt, as for any other planning mistake.
+        var room = _options.Budget.MaximumTasks - Tasks().Count;
+        if (plan.Tasks.Count > room)
+            throw new PlanException($"The plan has {plan.Tasks.Count} tasks, but only {Math.Max(0, room)} more fit this request's task budget of {_options.Budget.MaximumTasks}. Merge or drop tasks.");
         return plan;
     }
 
