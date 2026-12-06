@@ -100,6 +100,30 @@ public sealed partial class RequestEngine
         }
     }
 
+    /// <summary>
+    /// The approval for one memory write. It shows the text that would be stored (secret tokens masked with a visible marker), the record it
+    /// replaces or checks, the source, and the real destination: global memory when the write asks for it (the grant allowed that), else this
+    /// project's memory.
+    /// </summary>
+    internal static ApprovalRequest MemoryWriteApproval(MemoryWriteProposal proposal, string memberName)
+    {
+        var lines = new List<string> { memberName + " requests " + proposal.Operation + "." };
+        if (proposal.Content.Length > 0) lines.Add("Text to store: " + Runtime.Redactor.MaskForApproval(proposal.Content, out _));
+        if (proposal.Kind.Length > 0) lines.Add("Kind: " + proposal.Kind);
+        if (proposal.Activity.Length > 0) lines.Add("Activity to record: " + Runtime.Redactor.MaskForApproval(proposal.Activity, out _));
+        if (proposal.RecordId.Length > 0)
+            lines.Add((proposal.Operation == "memory.supersede" ? "Replaces record: " : proposal.Operation == "memory.verify" ? "Checks record: " : "Record: ") + proposal.RecordId);
+        if (proposal.SourceType.Length > 0 || proposal.SourceReference.Length > 0)
+            lines.Add("Source: " + string.Join(" · ", new[] { proposal.SourceType, proposal.SourceReference }.Where(part => part.Length > 0)));
+        lines.Add(proposal.Global ? "The change goes to global memory, outside this project." : "The change stays in this project's memory.");
+        return new ApprovalRequest("Allow memory change?", string.Join("\n", lines), [memberName])
+        {
+            Summary = memberName + " " + proposal.Operation + (proposal.Global ? " (global memory)" : " (project memory)"),
+            Payload = Runtime.Redactor.MaskForApproval(proposal.Content.Length > 0 ? proposal.Content : proposal.Activity, out _),
+            Target = proposal.Global ? "global memory" : "project memory",
+        };
+    }
+
     private MemoryTools? MemoryAccessTools(MemoryStore store, MemoryGrant grant, TeamMember member, string destination)
         => !_options.Permissions.McpTools ? null : new MemoryTools(store, grant, _options.Project)
             {
@@ -113,9 +137,9 @@ public sealed partial class RequestEngine
                     }
                     Save();
                 },
-                ApproveWrite = async (operation, token) =>
+                ApproveWrite = async (proposal, token) =>
                 {
-                    var decision = await _approvals.RequestAsync(new("Allow memory change?", member.Name + " requests " + operation + ". The change stays in this project's memory.", [member.Name]), token, ApprovalStage.Request).ConfigureAwait(false);
+                    var decision = await _approvals.RequestAsync(MemoryWriteApproval(proposal, member.Name), token, ApprovalStage.Request).ConfigureAwait(false);
                     return ApprovalCoordinator.Allows(decision);
                 },
             };
