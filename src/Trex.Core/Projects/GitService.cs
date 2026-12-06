@@ -15,26 +15,69 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     public bool IsRepository(string project) =>
         GitPath is not null && (Directory.Exists(Path.Combine(project, ".git")) || File.Exists(Path.Combine(project, ".git")));
 
-    private async Task<ProcessResult> GitAsync(string project, IEnumerable<string> arguments, IDictionary<string, string?>? extraEnvironment = null, CancellationToken cancellationToken = default)
+    private async Task<ProcessResult> GitAsync(string project, IEnumerable<string> arguments, IDictionary<string, string?>? extraEnvironment = null,
+        CancellationToken cancellationToken = default, IReadOnlyList<string>? configuration = null)
     {
-        // Exempt from the allowlist on purpose: Git finds the user's credential helper, SSH agent (SSH_AUTH_SOCK), proxy and GIT_* settings
-        // only through the user environment, and pushes would fail without them. Git runs only the fixed commands built in this class.
-        var environment = platform.ChildEnvironment();
+        // Every command here is local (no fetch or push), so Git needs no credential helper, SSH agent, proxy or the user's GIT_* variables:
+        // it gets the allowlisted environment (system and profile locations, no tokens). The profile folders keep the user's global settings
+        // such as core.autocrlf and safe.directory.
+        var environment = ChildEnvironments.Default(platform);
         environment["GIT_TERMINAL_PROMPT"] = "0";
         environment["GIT_OPTIONAL_LOCKS"] = "0";
         if (extraEnvironment is not null) foreach (var (key, value) in extraEnvironment) environment[key] = value;
         return await runner.RunAsync(new ProcessRequest
         {
             FileName = GitPath ?? throw new InvalidOperationException("Git is not installed."),
-            Arguments = ["-C", project, .. arguments],
+            Arguments = ["-C", project, .. configuration ?? [], .. arguments],
             WorkingDirectory = project, Environment = environment, Timeout = TimeSpan.FromSeconds(60), Label = "git",
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A hooks folder that is never created, so Git finds no hook (reference-transaction, post-index-change and the rest).</summary>
+    private static readonly string NoHooks = Path.Combine(Path.GetTempPath(), "trex-no-git-hooks-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>
+    /// Command-line settings that stop repository, user and system Git configuration from running code during T-Rex's own Git calls: no fsmonitor
+    /// hook, no hooks at all, no signing program, no automatic maintenance, and every filter driver the configuration names reduced to no command.
+    /// Command-line settings outrank every configuration file and reach Git's own child processes. Attributes still apply (line endings, text and
+    /// binary), so only the configured programs are skipped. Null when a configured filter cannot be switched off this way; the caller then skips
+    /// the Git call rather than run it.
+    /// </summary>
+    internal async Task<IReadOnlyList<string>?> NeutralConfigurationAsync(string project, CancellationToken cancellationToken)
+    {
+        var settings = new List<string>
+        {
+            "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + NoHooks, "-c", "commit.gpgSign=false",
+            "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+        };
+        // Reading the configuration runs nothing. Each driver's clean, smudge and process commands become empty, and a required driver is no
+        // longer required, so Git stores and writes the file content as it is.
+        var drivers = await GitAsync(project, ["config", "--null", "--name-only", "--get-regexp", @"^filter\..+\.(clean|smudge|process)$"],
+            cancellationToken: cancellationToken, configuration: settings).ConfigureAwait(false);
+        if (!drivers.Succeeded) return drivers.ExitCode == 1 ? settings : null; // 1: no such setting
+        // Names are separated by NUL; the output reader ends the last one with a line break.
+        var keys = drivers.Stdout.TrimEnd('\r', '\n').Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in keys)
+        {
+            var dot = key.LastIndexOf('.');
+            // A name that cannot be written back as one -c setting (a line break or '=' in it) would stay active: refuse instead.
+            if (!key.StartsWith("filter.", StringComparison.Ordinal) || dot <= "filter.".Length || key.IndexOfAny(['\r', '\n', '=']) >= 0) return null;
+            names.Add(key["filter.".Length..dot]);
+        }
+        foreach (var name in names)
+            settings.AddRange(["-c", $"filter.{name}.clean=", "-c", $"filter.{name}.smudge=", "-c", $"filter.{name}.process=", "-c", $"filter.{name}.required=false"]);
+        return settings;
     }
 
     public async Task<IReadOnlyList<string>> StatusAsync(string project, CancellationToken cancellationToken = default)
     {
         if (!IsRepository(project)) return [];
-        var result = await GitAsync(project, ["status", "--porcelain=v1", "--untracked-files=all"], cancellationToken: cancellationToken).ConfigureAwait(false);
+        // Runs when a request is prepared with Read files on, whatever Run commands says, so it runs no configured program. Submodules are compared
+        // by commit only: their own status would read their own configuration.
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return [];
+        var result = await GitAsync(project, ["status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=dirty"], cancellationToken: cancellationToken,
+            configuration: neutral).ConfigureAwait(false);
         return result.Succeeded ? result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(500).ToList() : [];
     }
 
