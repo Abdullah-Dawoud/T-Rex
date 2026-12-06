@@ -29,13 +29,13 @@ Run `pwsh tools/Test-TrexPackageInstall.ps1 -Package <archive>` on the target OS
 
 ### Releases
 
-Pushing a tag matching `VERSION` builds review artifacts. Publication requires a manual Release workflow run on that tag with `publish` selected. Required gates cover Windows x64, Ubuntu x64, and both macOS architectures. Windows and Linux ARM64 remain experimental. CI also audits transitive NuGet dependencies for high and critical advisories. The desktop's in-app update path remains disabled in this build.
+Pushing a tag matching `VERSION` builds, signs and publishes the release; a manual Release workflow run on that tag publishes only with `publish` selected. Pushes to `main`, and a manual run with `unsigned` selected, build unsigned review packages that are never published. Required gates cover Windows x64, Ubuntu x64, and both macOS architectures. Windows and Linux ARM64 remain experimental. CI also audits transitive NuGet dependencies for high and critical advisories. The desktop's in-app update path remains disabled in this build.
 
 Windows hosted CI uses Windows Server. Verify Windows 10 and 11 x64 separately for customer release. A Linux Xvfb startup tests the X11 path. WebView2, WebKit, Wayland, freedesktop notifications, terminal discovery, and OS keyrings still depend on native packages and desktop session configuration. Desktop startup does not exercise those integrations.
 
 ### Signing
 
-Review packages are unsigned on Windows and ad-hoc signed on macOS. Stable publication requires platform signing, macOS notarization credentials, and a checksum-signing key.
+Every version-tag build requires platform signing, macOS notarization credentials, and a checksum-signing key: a missing secret fails the build and nothing is published. `tools/sign-windows.ps1` and `tools/sign-macos.sh` fail and name the missing variable; only `tools/build-release.ps1 -Unsigned` builds without them, and its output says UNSIGNED (unsigned on Windows, ad-hoc signed on macOS). Never publish those packages.
 
 | Secret | Purpose | How to get it |
 | --- | --- | --- |

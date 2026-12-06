@@ -152,6 +152,52 @@ public sealed class ReleaseSigningTests
         Assert.Contains("UNSIGNED", output);
     }
 
+    private static string[] WorkflowLines() => File.ReadAllLines(Path.Combine(RepositoryRoot(), ".github", "workflows", "release.yml"));
+
+    [Theory]
+    [InlineData("WINDOWS_CERT_PFX_BASE64")]
+    [InlineData("WINDOWS_CERT_PASSWORD")]
+    [InlineData("MACOS_CERT_P12_BASE64")]
+    [InlineData("MACOS_SIGN_IDENTITY")]
+    [InlineData("APPLE_ID")]
+    [InlineData("APPLE_TEAM_ID")]
+    [InlineData("APPLE_APP_PASSWORD")]
+    public void No_signing_secret_is_gated_on_a_dispatch_only_input(string secret)
+    {
+        var uses = WorkflowLines().Where(line => line.Contains("secrets." + secret, StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(uses);
+        foreach (var line in uses)
+        {
+            Assert.DoesNotContain("inputs.publish", line);
+            Assert.True(line.Contains("startsWith(github.ref, 'refs/tags/v')", StringComparison.Ordinal) || line.TrimStart().StartsWith(secret + ":", StringComparison.Ordinal),
+                $"A tag push must resolve {secret}: {line.Trim()}");
+        }
+    }
+
+    [Fact]
+    public void A_version_tag_always_requires_signing_and_only_an_unsigned_dispatch_skips_it()
+    {
+        var lines = WorkflowLines();
+        var require = Assert.Single(lines, line => line.TrimStart().StartsWith("REQUIRE_SIGNING:", StringComparison.Ordinal));
+        Assert.Contains("startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned", require);
+        Assert.DoesNotContain("inputs.publish", require);
+        Assert.DoesNotContain("AGEX_STABLE_RELEASE", require);
+        Assert.Contains(lines, line => line.Contains("-Unsigned:$unsigned", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("throw 'A version-tag release requires Authenticode", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("throw 'A version-tag release requires Developer ID", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_unsigned_dispatch_can_never_reach_the_publish_job()
+    {
+        var lines = WorkflowLines();
+        var publish = Array.FindIndex(lines, line => line == "  publish:");
+        Assert.True(publish > 0);
+        var condition = lines.Skip(publish).First(line => line.TrimStart().StartsWith("if:", StringComparison.Ordinal));
+        Assert.Contains("!inputs.unsigned", condition);
+        Assert.Contains(lines.Skip(publish), line => line.Contains("needs: [build, smoke]", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_release_build_turns_a_failed_signing_script_into_a_failed_build()
     {
