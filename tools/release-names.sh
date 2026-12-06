@@ -1,13 +1,16 @@
 #!/usr/bin/env sh
 # Release asset names, in one place.
 #
-#   tools/release-names.sh bridge <version> <dist>   give every runtime its legacy archive agex-<version>-<rid>
+#   tools/release-names.sh bridge <version> <dist>   check that every Windows and Linux runtime has its legacy archive agex-<version>-<rid>
 #   tools/release-names.sh check  <version> <dist>   fail when any expected archive is missing, is not what installs of the earlier
-#                                                    product need, or (when SHA256SUMS.txt exists) is not listed in it
+#                                                    product need, is a legacy name with no compatibility package (macOS), or
+#                                                    (when SHA256SUMS.txt exists) is not listed in it
 #
 # Installs of the earlier product (AGEX) look for exactly "agex-<version>-<rid>.zip" (tar.gz on Linux) and run their own installer,
 # which never changes. On Windows and Linux that installer needs agex/AgexDesktop programs, so the build makes a real compatibility
-# package there (tools/New-CompatPackage.ps1). macOS has none yet; its legacy name carries the same bytes as the T-Rex archive.
+# package there (tools/New-CompatPackage.ps1). macOS has none: the AGEX installer expects AGEX.app, and the signed T-Rex.app cannot
+# be renamed without a new signature. A copy of the T-Rex archive under the legacy name would download and verify but never install,
+# so no macOS legacy name is published.
 # Every name is listed in SHA256SUMS.txt and covered by its signature.
 set -eu
 
@@ -49,6 +52,7 @@ expected() {
   for rid in $RUNTIMES; do
     ext=$(extension "$rid")
     echo "trex-$version-$rid.$ext"
+    is_compat "$rid" || continue
     for prefix in $LEGACY_PREFIXES; do echo "$prefix-$version-$rid.$ext"; done
   done
 }
@@ -59,13 +63,10 @@ case "$mode" in
       ext=$(extension "$rid")
       source="$dist/trex-$version-$rid.$ext"
       [ -f "$source" ] || { echo "Missing $source; cannot publish its legacy names." >&2; exit 1; }
+      is_compat "$rid" || continue
       for prefix in $LEGACY_PREFIXES; do
         target="$dist/$prefix-$version-$rid.$ext"
-        if is_compat "$rid"; then
-          [ -f "$target" ] || { echo "Missing compatibility package $target (tools/New-CompatPackage.ps1 builds it)." >&2; exit 1; }
-        else
-          cp "$source" "$target"
-        fi
+        [ -f "$target" ] || { echo "Missing compatibility package $target (tools/New-CompatPackage.ps1 builds it)." >&2; exit 1; }
       done
     done
     ;;
@@ -82,15 +83,15 @@ case "$mode" in
       for prefix in $LEGACY_PREFIXES; do
         legacy="$dist/$prefix-$version-$rid.$ext"
         [ -f "$legacy" ] || continue
-        if is_compat "$rid"; then
+        if ! is_compat "$rid"; then
+          # No compatibility package exists for this runtime, so the legacy installer cannot install anything under this name.
+          echo "Legacy asset $prefix-$version-$rid.$ext must not be published: no compatibility package exists for $rid." >&2; missing=1
+        else
           # A compatibility package must carry what the AGEX installer checks and starts, and the T-Rex installer that moves it.
           listing="$(list_archive "$legacy")"
           for entry in $(compat_entries "$rid"); do
             printf '%s\n' "$listing" | grep -Fqx "$entry" || { echo "Compatibility package $prefix-$version-$rid.$ext lacks $entry" >&2; missing=1; }
           done
-        elif [ -f "$dist/trex-$version-$rid.$ext" ] && ! cmp -s "$dist/trex-$version-$rid.$ext" "$legacy"; then
-          # A plain legacy copy must be byte-identical to the archive it bridges.
-          echo "Legacy asset differs from its source: $prefix-$version-$rid.$ext" >&2; missing=1
         fi
       done
     done

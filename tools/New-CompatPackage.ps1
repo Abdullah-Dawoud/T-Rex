@@ -12,7 +12,7 @@
 # AgexDesktop(.exe) runs T-Rex. Copies of signed launchers stay signed. On its first start from the AGEX folder, T-Rex
 # moves itself to its own folder with the installer in this package (UpdateService.StartLegacyMigration).
 # macOS is not covered: the AGEX installer expects AGEX.app, and renaming or adding files to the signed T-Rex.app bundle
-# would need a new signature and notarization in the macOS build job.
+# would need a new signature and notarization in the macOS build job. tools/release-names.sh therefore publishes no macOS legacy name.
 #
 #   pwsh tools/New-CompatPackage.ps1 -AppFolder <published app folder> -Runtime win-x64 -Version 2.6.12 -Output dist
 [CmdletBinding()]
