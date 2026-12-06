@@ -15,9 +15,58 @@ public sealed partial class Workspace
     private int _fullAccessRevision;
     private bool _confirmingFullAccess;
     private const string ChatKey = "*conversation*";
+    private readonly object _grantLock = new();
+    /// <summary>
+    /// The Full Access grants given in this app run: chat session id to its project path ("" for a chat without a project). This is the only
+    /// place a chat's grant is read from: a saved chat's FullAccess flag records history and never grants anything when the chat is reopened.
+    /// </summary>
+    private readonly Dictionary<string, string> _chatGrants = new(StringComparer.Ordinal);
+    /// <summary>Trust answers given in this app run, by folder. A run that started earlier reads these, not its own copy of the folder's profile.</summary>
+    private readonly Dictionary<string, bool> _trustAnswers = new(StringComparer.Ordinal);
     /// <summary>Full Access is on for the open project (switch or trusted folder), or for a chat without a project (switch only).</summary>
     public FullAccessPolicy Access => FullAccessPolicy.For(FullAccessActive);
-    public bool FullAccessActive => FullAccessBase(Project) && (Project is { Trusted: true } || (Session is { } session ? session.FullAccess : DraftFullAccess));
+    public bool FullAccessActive => Session is { } session ? FullAccessFor(Project, session.Id)
+        : FullAccessBase(Project) && (Trusted(Project) || DraftFullAccess);
+
+    /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
+    private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId));
+
+    private static string PathKey(string path)
+    {
+        var full = Path.GetFullPath(path).TrimEnd('/', '\\');
+        return OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full;
+    }
+
+    private bool Trusted(ProjectProfile? project)
+    {
+        if (project is null || string.IsNullOrWhiteSpace(project.Path)) return false;
+        lock (_grantLock) return _trustAnswers.TryGetValue(PathKey(project.Path), out var answer) ? answer : project.Trusted;
+    }
+
+    private bool ChatGranted(string sessionId)
+    {
+        if (sessionId.Length == 0) return false;
+        lock (_grantLock) return _chatGrants.ContainsKey(sessionId);
+    }
+
+    private void GrantChat(string sessionId, string project)
+    {
+        if (sessionId.Length == 0) return;
+        lock (_grantLock) _chatGrants[sessionId] = project;
+    }
+
+    /// <summary>
+    /// Ends Full Access for every chat of <paramref name="project"/>, open, saved or running in the background, or for every chat when it is null.
+    /// A chat without a project is ended only by a revocation for every chat or for that chat itself (<paramref name="chat"/>).
+    /// </summary>
+    private void RevokeFullAccess(string? project, string? chat = null)
+    {
+        _fullAccessRevision++;
+        _fullAccessProject = null;
+        lock (_grantLock)
+            foreach (var (id, path) in _chatGrants.ToArray())
+                if (project is null || id == chat || SessionStore.SamePath(path, project)) _chatGrants.Remove(id);
+    }
 
     /// <summary>
     /// Asks the user about one exact connection-test call that T-Rex cannot verify as read-only (the tool's name comes from the server).
@@ -49,8 +98,9 @@ public sealed partial class Workspace
         if (Project is not { } project) return;
         project.Trusted = trusted;
         project.TrustDecided = true;
+        lock (_grantLock) _trustAnswers[PathKey(project.Path)] = trusted;
         SaveProject(project);
-        if (!trusted) ResetFullAccess();
+        if (!trusted) RevokeFullAccess(project.Path);
         RuntimeChanged?.Invoke();
         SettingsChanged?.Invoke();
     }
@@ -76,7 +126,7 @@ public sealed partial class Workspace
     public void SetProjectWriteAccess(bool allow)
     {
         if (Project is not { } project || Core.SafeMode || project.AllowWrites == allow) return;
-        if (!allow) ResetFullAccess();
+        if (!allow) RevokeFullAccess(project.Path);
         project.AllowWrites = allow;
         SaveProject(project);
         RuntimeChanged?.Invoke();
@@ -86,7 +136,14 @@ public sealed partial class Workspace
     {
         if (!enabled)
         {
-            ResetFullAccess();
+            // The switch is named for the project: turning it off ends it for every chat in the project, including requests running in the
+            // background, and a trusted folder stops being trusted (otherwise the folder would keep Full Access on).
+            if (Project is { } project)
+            {
+                if (Trusted(project)) SetFolderTrust(false);
+                RevokeFullAccess(project.Path);
+            }
+            else RevokeFullAccess("", Session?.Id);
             if (Session is { } current) { current.FullAccess = false; if (!IsLiveSession(current.Id)) Core.Sessions.Save(current); }
             RuntimeChanged?.Invoke();
             return;
@@ -106,18 +163,24 @@ public sealed partial class Workspace
                 : await ui.ConfirmAsync(title, detail, "Enable Full Access", "Cancel");
             if (!accepted || _fullAccessRevision != revision || FullAccessBlockedReason.Length > 0) return;
             _fullAccessProject = Project?.Path ?? ChatKey;
-            if (Session is { } owner) owner.FullAccess = true;
+            if (Session is { } owner) { owner.FullAccess = true; GrantChat(owner.Id, Project?.Path ?? ""); }
             RuntimeChanged?.Invoke();
         }
         finally { _confirmingFullAccess = false; }
     }
 
-    /// <summary>Clears the switch. <paramref name="revoke"/> also ends the open chat's own grant (the user or a policy revoked it); a plain project switch leaves every chat's grant alone.</summary>
-    private void ResetFullAccess(bool revoke = true)
+    /// <summary>Clears the switch of a chat that has not started yet. A plain project switch leaves every chat's grant alone.</summary>
+    private void ClearDraftFullAccess()
     {
         _fullAccessRevision++;
         _fullAccessProject = null;
-        if (revoke && Session is { } open) open.FullAccess = false;
+    }
+
+    /// <summary>Turning off "Write project files" for every project ends every Full Access grant, not only the open chat's.</summary>
+    public void RevokeFullAccessEverywhere()
+    {
+        RevokeFullAccess(null);
+        RuntimeChanged?.Invoke();
     }
 
     /// <summary>Lets the grant read the session that the engine creates after the grant is captured.</summary>
@@ -125,7 +188,8 @@ public sealed partial class Workspace
 
     /// <summary>
     /// The Full Access grant of one run. It follows that run's own chat, not the chat on screen, so a run keeps its access
-    /// while the user looks at another chat. Turning the switch off in that chat, or untrusting the folder, ends it.
+    /// while the user looks at another chat. It reads the live grant: turning the switch off for the project, untrusting the folder,
+    /// or any other revocation ends it for a run in the background too.
     /// </summary>
     private Func<bool>? CaptureNativeWorkspaceGrant(ProjectProfile profile, GrantOwner owner)
     {
@@ -134,7 +198,7 @@ public sealed partial class Workspace
         // A chat without a project runs in its own T-Rex workspace folder; the grant belongs to that chat.
         if (project is null ? !DraftFullAccess : !SessionStore.SamePath(profile.Path, project.Path)) return null;
         var grantedProject = profile;
-        return () => FullAccessBase(grantedProject) && (grantedProject.Trusted || owner.Session?.FullAccess == true);
+        return () => owner.Session is { } session ? FullAccessFor(grantedProject, session.Id) : FullAccessBase(grantedProject);
     }
 
     private void RecordPreflightApproval(string id, string origin, string state, string operation,

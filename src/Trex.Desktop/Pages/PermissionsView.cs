@@ -86,7 +86,7 @@ public static class PermissionsView
             {
                 var enabled = toggle.IsChecked == true;
                 set(workspace.Settings.Permissions, enabled);
-                if (label == "Write project files" && !enabled) await workspace.SetFullAccessAsync(false);
+                if (label == "Write project files" && !enabled) workspace.RevokeFullAccessEverywhere();
                 workspace.SaveSettings();
                 RefreshProfiles();
                 changed?.Invoke();

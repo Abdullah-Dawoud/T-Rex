@@ -88,7 +88,7 @@ public sealed partial class Workspace : IEngineHost
 
     public void SetApprovalMode(ApprovalMode mode)
     {
-        if (mode == ApprovalMode.AskEveryTime) ResetFullAccess();
+        if (mode == ApprovalMode.AskEveryTime) RevokeFullAccess(null);
         Settings.Approvals.Mode = mode;
         SaveSettings();
     }
@@ -401,7 +401,7 @@ public sealed partial class Workspace : IEngineHost
         Core.SettingsStore.SaveProject(profile);
         Core.SettingsStore.AddRecentProject(Core.Settings, profile.Path);
         Core.SaveSettings(Core.Settings);
-        if (Project is null || !SessionStore.SamePath(Project.Path, profile.Path)) ResetFullAccess(revoke: false);
+        if (Project is null || !SessionStore.SamePath(Project.Path, profile.Path)) ClearDraftFullAccess();
         Project = profile;
         State.DraftRequest = profile.DraftRequest;
         State.ChatMode = profile.ChatMode;
@@ -420,7 +420,7 @@ public sealed partial class Workspace : IEngineHost
         // A running request is parked, never refused: it keeps working in the background. Only a pending question keeps it in front.
         if (IsRunning && !ParkRunning()) { Ui?.Toast("Answer the question first", "This chat is waiting for your answer. Answer it, then switch chats.", ToastKind.Info); return; }
         SaveState(); // Preserve this project's draft before returning to the projectless draft.
-        ResetFullAccess(revoke: false);
+        ClearDraftFullAccess();
         Project = null;
         State.DraftRequest = State.ProjectlessDraftRequest ?? "";
         RestoreDraftAttachments(State.DraftAttachments);
@@ -1413,7 +1413,7 @@ public sealed partial class Workspace : IEngineHost
         LastAttachments = attachments;
         Engine = engine;
         grantOwner.Session = engine.Session;
-        if (grantsFullAccess) engine.Session.FullAccess = true;
+        if (grantsFullAccess) { engine.Session.FullAccess = true; GrantChat(engine.Session.Id, projectless ? "" : profile.Path); }
         Session = engine.Session;
         if (SkillOverrides.Count > 0) engine.Session.SkillOverrides = new Dictionary<string, bool>(SkillOverrides, StringComparer.OrdinalIgnoreCase);
         // This chat keeps its own agents and models; nothing chosen here reaches another chat.
