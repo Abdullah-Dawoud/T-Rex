@@ -13,6 +13,11 @@ public sealed record ManagedInstall(string SkillId, string Kind, string Package,
 {
     /// <summary>SHA-256 of <see cref="Command"/> recorded when T-Rex installed it. Empty for records written by older versions.</summary>
     public string CommandSha256 { get; init; } = "";
+    /// <summary>
+    /// SHA-256 of the installed Python distribution's RECORD file (its list of files with their hashes), recorded at install. Empty for npm
+    /// installs and for records written by older versions.
+    /// </summary>
+    public string PackageRecordSha256 { get; init; } = "";
 }
 
 /// <summary>The pinned package behind an npx or uvx command line from the reviewed catalog.</summary>
@@ -85,6 +90,77 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>
+    /// The install, checked before T-Rex runs it: the launcher must still match <see cref="ManagedInstall.CommandSha256"/>, and for a Python
+    /// package its RECORD must match <see cref="ManagedInstall.PackageRecordSha256"/> and every file the RECORD lists (the package's modules and
+    /// its launchers) must still match the hash in it, so a changed imported module is caught, not only a changed launcher. A changed install
+    /// is refused with <paramref name="problem"/> and is never reinstalled silently. A record from an older version without these hashes gets
+    /// them recorded now from the files as they are.
+    /// </summary>
+    public ManagedInstall? VerifiedInstall(string skillId, out string? problem)
+    {
+        problem = null;
+        if (Installed(skillId) is not { } install) return null;
+        // npm packages start through the shared Node executable, which updates on its own; their check stays as it was.
+        if (install.Kind != "pypi") return install;
+        var command = Trex.Core.Connections.CorePrograms.HashFile(install.Command);
+        if (install.CommandSha256.Length > 0 && !string.Equals(command, install.CommandSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            problem = $"its program {Path.GetFileName(install.Command)} changed after T-Rex installed it";
+            return null;
+        }
+        if (DistributionRecord(install) is not { } record) { problem = "its package file list (RECORD) is missing"; return null; }
+        var recordHash = Trex.Core.Connections.CorePrograms.HashFile(record);
+        if (install.PackageRecordSha256.Length > 0 && !string.Equals(recordHash, install.PackageRecordSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            problem = "its package file list (RECORD) changed after T-Rex installed it";
+            return null;
+        }
+        if (ChangedPackageFile(record, Path.Combine(Location(skillId), install.Version)) is { } changed)
+        {
+            problem = $"its file {changed} changed after T-Rex installed it";
+            return null;
+        }
+        if (install.CommandSha256.Length > 0 && install.PackageRecordSha256.Length > 0) return install;
+        var baseline = install with { CommandSha256 = command, PackageRecordSha256 = recordHash };
+        try { Json.WriteFile(RecordPath(skillId), baseline); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("mcp_package_baseline_failed", ex); }
+        return baseline;
+    }
+
+    /// <summary>The RECORD of the installed distribution (name-version.dist-info), or null.</summary>
+    internal static string? DistributionRecord(ManagedInstall install)
+    {
+        var venv = Path.GetDirectoryName(Path.GetDirectoryName(install.Command));
+        if (venv is null || !Directory.Exists(venv)) return null;
+        var wanted = System.Text.RegularExpressions.Regex.Replace(install.Package, "[-_.]+", "_") + "-" + install.Version + ".dist-info";
+        // Windows: venv/Lib/site-packages; macOS and Linux: venv/lib/pythonX.Y/site-packages.
+        var sites = new List<string> { Path.Combine(venv, "Lib", "site-packages") };
+        var lib = Path.Combine(venv, "lib");
+        if (Directory.Exists(lib)) sites.AddRange(Directory.EnumerateDirectories(lib, "python*").Select(folder => Path.Combine(folder, "site-packages")));
+        return sites.Select(site => Path.Combine(site, wanted, "RECORD")).FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>The first file listed in <paramref name="record"/> whose content no longer matches its hash, or that is missing; null when all match.</summary>
+    internal static string? ChangedPackageFile(string record, string installFolder)
+    {
+        var sitePackages = Path.GetDirectoryName(Path.GetDirectoryName(record)!)!;
+        var root = Path.GetFullPath(installFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var line in File.ReadLines(record))
+        {
+            var parts = line.Split(',');
+            if (parts.Length < 2 || !parts[1].StartsWith("sha256=", StringComparison.Ordinal)) continue;
+            var file = Path.GetFullPath(Path.Combine(sitePackages, parts[0].Replace('/', Path.DirectorySeparatorChar)));
+            var name = parts[0].Replace("../", "");
+            if (!file.StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return name;
+            if (!File.Exists(file)) return name;
+            using var stream = File.OpenRead(file);
+            var actual = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(stream)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            if (!string.Equals(actual, parts[1]["sha256=".Length..], StringComparison.Ordinal)) return name;
+        }
+        return null;
+    }
+
     /// <summary>Where the package would go, for the confirmation dialog.</summary>
     public string Location(string skillId) => System.Text.RegularExpressions.Regex.IsMatch(skillId, "^[a-z0-9][a-z0-9-]{1,62}$")
         ? Path.Combine(Root, skillId) : throw new ArgumentException("Invalid managed package skill id.", nameof(skillId));
@@ -123,8 +199,9 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         if (FindPackageLaunch(package, target) is { } existing)
         {
             var recorded = Installed(skillId);
+            var unchanged = recorded is not null && VerifiedInstall(skillId, out _) is not null;
             if (recorded is not null && recorded.Kind == package.Kind && recorded.Package == package.Name && recorded.Version == package.Version
-                && recorded.Command == existing.Command && recorded.Arguments.SequenceEqual(existing.Arguments))
+                && recorded.Command == existing.Command && recorded.Arguments.SequenceEqual(existing.Arguments) && unchanged)
             {
                 progress?.Report("Using existing " + package.Spec);
                 return recorded;
@@ -164,6 +241,7 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             cancellationToken.ThrowIfCancellationRequested();
             var record = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, launch.Command, launch.Arguments, DateTimeOffset.UtcNow)
                 { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(launch.Command) };
+            if (package.Kind == "pypi" && DistributionRecord(record) is { } distribution) record = record with { PackageRecordSha256 = Trex.Core.Connections.CorePrograms.HashFile(distribution) };
             Json.WriteFile(RecordPath(skillId), record);
             foreach (var old in Directory.GetDirectories(folder).Where(path => !path.Equals(target, StringComparison.OrdinalIgnoreCase)))
                 try { Directory.Delete(old, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
