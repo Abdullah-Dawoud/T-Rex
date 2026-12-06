@@ -165,21 +165,26 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         // Settings are copied only from the exact section the server was read from; when that is unknown, it is imported without them.
         var sourceKnown = McpConfigScanner.SettingsSourceKnown(server);
         var copy = new CheckBox { Content = $"Copy its settings ({string.Join(", ", server.EnvNames.Concat(server.HeaderNames))}) into {Workspace.Core.Platform.SecureStore.Mechanism}", IsChecked = sourceKnown, IsVisible = server.HasSettings && sourceKnown };
+        // A hosted server's settings are sent only as the headers they are named as: show which value goes where (masked) before importing.
+        var settings = server.HasSettings && sourceKnown ? McpConfigScanner.ReadSettings(server) : new Dictionary<string, string>();
+        var mapping = server.Transport == "http" && settings.Count > 0 ? RemoteMcpCredentials.Map(settings, server.HeaderNames) : null;
         var body = Kit.Column(10,
             Kit.Text($"T-Rex will add \"{server.Name}\" from {server.Source} to your connections. T-Rex asks before each use. {server.Source} keeps its own copy; nothing is changed there.", "body"),
             Kit.Text((server.Transport == "http" ? "Address: " : "Runs: ") + Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "small"),
             copy,
+            mapping is null ? null : Kit.Text("Sent with each request when copied:\n" + string.Join("\n", mapping.Describe()), "small"),
             server.HasSettings && !sourceKnown ? Kit.Text(UnknownSettingsSource, "small") : null);
         foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = TextWrapping.Wrap;
         if (await Window.Dialogs.ShowAsync($"Import {server.Name}?", body, ["Import", "Cancel"]) != 0) return;
         try
         {
-            var values = server.HasSettings && sourceKnown && copy.IsChecked == true ? McpConfigScanner.ReadSettings(server) : new Dictionary<string, string>();
+            var values = copy.IsChecked == true ? settings : new Dictionary<string, string>();
             var description = $"Imported from {server.Source} ({Trex.Core.Runtime.Redactor.RedactPaths(server.ConfigPath)}).";
             if (server.Transport == "http")
             {
-                var token = values.TryGetValue("Authorization", out var header) ? header.Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase).Trim() : values.Values.FirstOrDefault();
-                Workspace.Core.Skills.AddRemoteMcpServer(server.Name, server.Url, token, description);
+                // Only settings named as headers are sent, each under its own name; nothing is promoted to a bearer token.
+                var credentials = RemoteMcpCredentials.Map(values, server.HeaderNames);
+                Workspace.Core.Skills.AddRemoteMcpServer(server.Name, server.Url, credentials.BearerToken, description, credentials.Headers);
             }
             else
             {

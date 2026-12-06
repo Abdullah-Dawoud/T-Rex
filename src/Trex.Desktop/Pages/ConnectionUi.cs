@@ -324,7 +324,11 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
             var values = fields.Where(field => !string.IsNullOrWhiteSpace(field.Box.Text)).ToDictionary(field => field.Setting.Name, field => field.Box.Text!.Trim());
             var description = $"From the public MCP Registry ({server.Name} {server.Version}). Not reviewed by T-Rex.";
             if (server.Transport == "http")
-                Workspace.Core.Skills.AddRemoteMcpServer(server.DisplayName, server.Url, values.Values.FirstOrDefault(), description);
+            {
+                // A hosted server's settings are its headers: Authorization is the bearer token, every other header is sent under its own name.
+                var credentials = Trex.Core.Connections.RemoteMcpCredentials.Map(values, server.Settings.Select(setting => setting.Name));
+                Workspace.Core.Skills.AddRemoteMcpServer(server.DisplayName, server.Url, credentials.BearerToken, description, credentials.Headers);
+            }
             else
                 Workspace.Core.Skills.AddMcpServer(server.DisplayName, server.Command, server.Args, values, description: description);
             window.Toast($"{server.DisplayName} added", "It appears under Connections > Your MCP servers. T-Rex asks before each use.", ToastKind.Success);

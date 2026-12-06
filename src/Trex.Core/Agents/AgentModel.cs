@@ -115,9 +115,18 @@ public sealed record UsageReport
 /// command (stdio) or a hosted endpoint (<see cref="Url"/>). Secret values are
 /// passed only through environment variables named here.
 /// </summary>
-public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> SecretEnvironment, string? Url = null, string? BearerEnvironmentVariable = null, string SkillId = "")
+public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> SecretEnvironment, string? Url = null, string? BearerEnvironmentVariable = null, string SkillId = "",
+    IReadOnlyDictionary<string, string>? SecretHeaders = null)
 {
     public bool IsRemote => !string.IsNullOrEmpty(Url);
+
+    /// <summary>
+    /// The named headers a hosted server receives (for example X-API-Key), each mapped to the secret it carries: header name to the key
+    /// in <see cref="SecretEnvironment"/>. Only headers whose secret is set are returned.
+    /// </summary>
+    public IEnumerable<KeyValuePair<string, string>> HeaderValues() =>
+        (SecretHeaders ?? new Dictionary<string, string>()).Where(header => SecretEnvironment.GetValueOrDefault(header.Value) is { Length: > 0 })
+            .Select(header => KeyValuePair.Create(header.Key, SecretEnvironment[header.Value]));
 
     /// <summary>
     /// T-Rex's explicit decision that this server's tools may run without the agent's own approval prompt, because T-Rex checks every call

@@ -43,6 +43,8 @@ public sealed class McpSpec
     public string Url { get; set; } = "";
     /// <summary>Secure-store key whose value is sent as a bearer token (http transport).</summary>
     public string BearerSecret { get; set; } = "";
+    /// <summary>Named headers (http transport): header name to the secure-store key whose value is sent in it, for example X-API-Key.</summary>
+    public Dictionary<string, string> SecretHeaders { get; set; } = [];
     /// <summary>Secrets passed to the server as environment variables (names only here).</summary>
     public List<string> SecretEnv { get; set; } = [];
 }

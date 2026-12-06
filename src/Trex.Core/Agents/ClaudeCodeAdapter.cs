@@ -352,8 +352,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     {
                         type = "http",
                         url = server.Url,
-                        headers = server.BearerEnvironmentVariable is { Length: > 0 } bearer
-                            ? new Dictionary<string, string> { ["Authorization"] = "Bearer ${" + McpServerEnvironment.Scoped(server, bearer) + "}" } : new Dictionary<string, string>(),
+                        headers = RemoteHeaders(server),
                     }
                     : new
                     {
@@ -363,6 +362,17 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     });
             args.AddRange(["--mcp-config", JsonSerializer.Serialize(new { mcpServers = servers })]);
         }
+
+        // The bearer token goes in Authorization; each named header (for example X-API-Key) carries its own secret under its own name.
+        static Dictionary<string, string> RemoteHeaders(McpServerSpec server)
+        {
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (server.BearerEnvironmentVariable is { Length: > 0 } bearer) headers["Authorization"] = "Bearer ${" + McpServerEnvironment.Scoped(server, bearer) + "}";
+            foreach (var (name, secret) in server.SecretHeaders ?? new Dictionary<string, string>())
+                if (server.SecretEnvironment.ContainsKey(secret)) headers[name] = "${" + McpServerEnvironment.Scoped(server, secret) + "}";
+            return headers;
+        }
+
         // MCP tools switched off reaches Claude Code: only the servers T-Rex supplies (none, unless T-Rex supplied its own) are started, not the
         // ones set up in Claude Code's own user or project configuration. With the switch on, those stay available as before.
         if (invocation.McpSwitchedOff)

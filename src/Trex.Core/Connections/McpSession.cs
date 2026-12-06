@@ -200,6 +200,7 @@ public sealed class McpSession : IAsyncDisposable
         message.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2025-06-18");
         if (_spec.BearerEnvironmentVariable is { Length: > 0 } bearer && _spec.SecretEnvironment.GetValueOrDefault(bearer) is { Length: > 0 } token)
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        foreach (var (name, value) in _spec.HeaderValues()) message.Headers.TryAddWithoutValidation(name, value);
         if (_remoteSession is not null) message.Headers.TryAddWithoutValidation("Mcp-Session-Id", _remoteSession);
         using var response = await Http.SendAsync(message, cancellationToken);
         if (response.Headers.TryGetValues("Mcp-Session-Id", out var values)) _remoteSession = values.FirstOrDefault() ?? _remoteSession;

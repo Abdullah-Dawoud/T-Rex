@@ -292,6 +292,10 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
                 // (McpServerEnvironment), so two hosted servers never read each other's token.
                 if (server.BearerEnvironmentVariable is { Length: > 0 } bearer)
                     args.AddRange(["-c", $"{prefix}.bearer_token_env_var={Toml(McpServerEnvironment.Scoped(server, bearer))}"]);
+                // Named headers (for example X-API-Key) are read by Codex from environment variables too: name to variable, never the value.
+                var named = (server.SecretHeaders ?? new Dictionary<string, string>()).Where(header => server.SecretEnvironment.ContainsKey(header.Value)).ToList();
+                if (named.Count > 0)
+                    args.AddRange(["-c", $"{prefix}.env_http_headers={{{string.Join(", ", named.Select(header => $"{Toml(header.Key)} = {Toml(McpServerEnvironment.Scoped(server, header.Value))}"))}}}"]);
                 continue;
             }
             args.AddRange(["-c", $"{prefix}.command={Toml(server.Command)}"]);
