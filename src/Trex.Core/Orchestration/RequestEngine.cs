@@ -1254,8 +1254,9 @@ public sealed partial class RequestEngine
         if (!Access.Allows(AccessEffect.SameToolsEveryCall) && (taskId.Length == 0 || Intent.Kind != RequestKind.Build)) return null;
         // The token goes to a file under T-Rex's data folder, never into the project file.
         var tokens = Path.Combine(_options.DataRoot.Length > 0 ? _options.DataRoot : Path.Combine(Path.GetTempPath(), "trex"), "control");
-        if (member.Adapter is OpenCodeAdapter && !ControlBridgeConfig.EnsureOpenCode(_options.Project, spec, tokens)) return null;
-        if (member.Adapter is AntigravityAdapter && !ControlBridgeConfig.EnsureAntigravity(_options.Project, spec, tokens)) return null;
+        void Refused(string reason) => AddTimeline(TimelineKind.Warning, reason, taskId);
+        if (member.Adapter is OpenCodeAdapter && !ControlBridgeConfig.EnsureOpenCode(_options.Project, spec, tokens, Refused)) return null;
+        if (member.Adapter is AntigravityAdapter && !ControlBridgeConfig.EnsureAntigravity(_options.Project, spec, tokens, Refused)) return null;
         return member.Adapter is ClaudeCodeAdapter or CodexAdapter or OpenCodeAdapter or AntigravityAdapter ? spec : null;
     }
 
