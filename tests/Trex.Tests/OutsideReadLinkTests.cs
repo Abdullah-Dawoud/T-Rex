@@ -138,4 +138,32 @@ public sealed class OutsideReadLinkTests : IDisposable
         var copy = Assert.Single(OutsideReadPolicy.CopyReadOnly(file, Path.Combine(_root, "staging"), Data, ref total));
         Assert.Equal("normal file", File.ReadAllText(copy.Copy));
     }
+
+    // ---------------------------------------------------------------- item 31: the agents' own sign-in files
+
+    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    public static TheoryData<string[]> SignInFiles => new()
+    {
+        new[] { ".claude", ".credentials.json" }, new[] { ".gemini", "oauth_creds.json" }, new[] { ".codex", "auth.json" },
+        new[] { ".codex" }, new[] { ".config", "opencode", "opencode.json" }, new[] { ".local", "share", "opencode", "auth.json" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SignInFiles))]
+    public void The_sign_in_files_of_the_agent_clis_are_protected_with_Read_whole_computer_on(string[] parts)
+    {
+        // Decided by path only: nothing is read or copied.
+        Assert.Equal(OutsideReadDecision.Protected, Decide(Path.Combine([Home, .. parts]), WholeComputer));
+    }
+
+    [Theory]
+    [InlineData(".claude", "settings.json")]
+    [InlineData(".gemini", "settings.json")]
+    [InlineData(".codex-notes", "readme.txt")]
+    [InlineData(".config", "opencode-notes.txt")]
+    public void A_neighbouring_file_is_still_allowed(string folder, string file)
+    {
+        Assert.Equal(OutsideReadDecision.Allowed, Decide(Path.Combine(Home, folder, file), WholeComputer));
+    }
 }
