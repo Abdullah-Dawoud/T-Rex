@@ -157,18 +157,24 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     /// system key store only after the user sees their names and agrees; otherwise
     /// the server is imported without them and asks for them later.
     /// </summary>
+    internal const string UnknownSettingsSource =
+        "T-Rex cannot tell which part of that file this server's settings come from, so it imports the server without them. Add its token or settings under Your MCP servers.";
+
     private async Task ImportAsync(ExternalMcpServer server)
     {
-        var copy = new CheckBox { Content = $"Copy its settings ({string.Join(", ", server.EnvNames.Concat(server.HeaderNames))}) into {Workspace.Core.Platform.SecureStore.Mechanism}", IsChecked = true, IsVisible = server.HasSettings };
+        // Settings are copied only from the exact section the server was read from; when that is unknown, it is imported without them.
+        var sourceKnown = McpConfigScanner.SettingsSourceKnown(server);
+        var copy = new CheckBox { Content = $"Copy its settings ({string.Join(", ", server.EnvNames.Concat(server.HeaderNames))}) into {Workspace.Core.Platform.SecureStore.Mechanism}", IsChecked = sourceKnown, IsVisible = server.HasSettings && sourceKnown };
         var body = Kit.Column(10,
             Kit.Text($"T-Rex will add \"{server.Name}\" from {server.Source} to your connections. T-Rex asks before each use. {server.Source} keeps its own copy; nothing is changed there.", "body"),
             Kit.Text((server.Transport == "http" ? "Address: " : "Runs: ") + Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "small"),
-            copy);
+            copy,
+            server.HasSettings && !sourceKnown ? Kit.Text(UnknownSettingsSource, "small") : null);
         foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = TextWrapping.Wrap;
         if (await Window.Dialogs.ShowAsync($"Import {server.Name}?", body, ["Import", "Cancel"]) != 0) return;
         try
         {
-            var values = server.HasSettings && copy.IsChecked == true ? McpConfigScanner.ReadSettings(server) : new Dictionary<string, string>();
+            var values = server.HasSettings && sourceKnown && copy.IsChecked == true ? McpConfigScanner.ReadSettings(server) : new Dictionary<string, string>();
             var description = $"Imported from {server.Source} ({Trex.Core.Runtime.Redactor.RedactPaths(server.ConfigPath)}).";
             if (server.Transport == "http")
             {
