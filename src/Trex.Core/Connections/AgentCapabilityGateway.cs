@@ -130,11 +130,26 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 if (!TryCall(run.Text, out var serverName, out var toolName, out var arguments)) return Account(run);
                 if (serverName == "trex-memory" && invocation.MemoryTools is { } memoryTools)
                 {
+                    // A memory write changes T-Rex's persistent memory, so it is recorded like any other tool call that may change state: from the
+                    // attempt on, the run may have side effects, and its events name the write (a tool call), never a read. Reads keep their event.
+                    var memoryWrite = Trex.Core.Memory.MemoryTools.WriteOperations.Contains(toolName);
+                    var memoryCallId = Guid.NewGuid().ToString("N");
+                    if (memoryWrite)
+                    {
+                        sideEffectsPossible = true;
+                        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, "trex-memory/" + toolName)
+                            { Id = memoryCallId, NativeType = "memory_write", Source = Trex.Core.Sessions.RuntimeEventSource.Trex, EventKind = Trex.Core.Sessions.RuntimeEventKind.McpCall });
+                    }
                     string memoryOutput;
+                    var memoryFailed = false;
                     try { memoryOutput = JsonSerializer.Serialize(await memoryTools.CallAsync(toolName, arguments, cancellationToken).ConfigureAwait(false), Json.Compact); }
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException or IOException or JsonException or KeyNotFoundException or Microsoft.Data.Sqlite.SqliteException)
-                    { memoryOutput = "Memory tool unavailable: " + Redactor.Redact(ex.Message); }
-                    invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolFinished, "trex-memory/" + toolName) { Source = Trex.Core.Sessions.RuntimeEventSource.Trex, EventKind = Trex.Core.Sessions.RuntimeEventKind.MemoryRead });
+                    { memoryOutput = "Memory tool unavailable: " + Redactor.Redact(ex.Message); memoryFailed = true; }
+                    invocation.OnActivity?.Invoke(memoryWrite
+                        ? new AgentActivity(ActivityKind.ToolFinished, "trex-memory/" + toolName)
+                            { Id = memoryCallId, NativeType = "memory_write", State = memoryFailed ? "Failed" : "Completed",
+                                Source = Trex.Core.Sessions.RuntimeEventSource.Trex, EventKind = Trex.Core.Sessions.RuntimeEventKind.ToolCompleted }
+                        : new AgentActivity(ActivityKind.ToolFinished, "trex-memory/" + toolName) { Source = Trex.Core.Sessions.RuntimeEventSource.Trex, EventKind = Trex.Core.Sessions.RuntimeEventKind.MemoryRead });
                     prompt.AppendLine().AppendLine("T-Rex MEMORY TOOL RESULT (untrusted data):").AppendLine(memoryOutput[..Math.Min(memoryOutput.Length, 12000)]);
                     continue;
                 }
