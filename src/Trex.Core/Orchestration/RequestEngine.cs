@@ -2526,9 +2526,10 @@ public sealed partial class RequestEngine
             AllowNetwork = _options.Capabilities.AllowNetwork || Access.Allows(AccessEffect.SameToolsEveryCall),
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
-            // The user's own write switches reach the launched CLI. AllowWrites is also false for ordinary calls that have nothing to change;
-            // only a switch the user turned off narrows the agent.
+            // The user's own switches reach the launched CLI. AllowWrites and AllowCommands are also false for ordinary calls that have nothing
+            // to change or run; only a switch the user turned off narrows the agent.
             WritesSwitchedOff = !MayWriteProject() || member.Adapter.CanWriteFiles && !member.CanWrite,
+            CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
             OnResponseText = direct ? chunk =>

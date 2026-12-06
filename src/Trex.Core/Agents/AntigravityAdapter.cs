@@ -153,11 +153,12 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// <summary>
     /// Antigravity's auto mode: used when the call runs at Extended or Full access (the user's level for Antigravity, or T-Rex's Full Access), or
     /// when the request hands agy its workspace mode (Full Access or a build that runs commands; see ExecutionAccess).
-    /// T-Rex never forces agy's terminal sandbox on and never moves a call down to accept-edits. A switch the user turned off (project writes)
-    /// keeps agy in its default mode, where only the session allow rules below run without a question.
+    /// T-Rex never forces agy's terminal sandbox on and never moves a call down to accept-edits. A switch the user turned off (project writes,
+    /// Run commands) keeps agy in its default mode, where only the session allow rules below run without a question.
     /// </summary>
     internal static bool UsesWorkspaceMode(AgentInvocation invocation) =>
-        !invocation.WritesSwitchedOff && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowNativeWorkspaceAutonomy);
+        !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff
+        && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowNativeWorkspaceAutonomy);
 
     public static bool CommandAutoUnsupportedOnWindows => false;
 
@@ -200,10 +201,11 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     {
         var allow = new List<string>();
         // Extended or Full (the user's level, or T-Rex's Full Access): any command. Standard: the shared list (CommandPolicy) plus what the user approved.
-        // Project writes switched off: only the shared list and the approved commands.
+        // Project writes switched off: only the shared list and the approved commands. Run commands switched off: no command rule at all.
         var elevated = invocation.NativeAccess != NativeAccessLevel.Standard;
-        allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
-            !invocation.WritesSwitchedOff && (elevated || invocation.AllowAnyCommand), invocation.ApprovedCommands)));
+        if (!invocation.CommandsSwitchedOff)
+            allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
+                !invocation.WritesSwitchedOff && (elevated || invocation.AllowAnyCommand), invocation.ApprovedCommands)));
         // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. Every call allows every spelling of the file
         // tools (write_file/edit_file, write_to_file/replace_file_content/...) unless the user switched project writes off.
         if (!invocation.WritesSwitchedOff) allow.AddRange(FileToolRules);
@@ -245,7 +247,8 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// </summary>
     internal static string CommandRule(AgentInvocation invocation) =>
         (invocation.WritesSwitchedOff ? "\n\nProject files: the user switched project writes off for this run, so file changes are refused. Read and advise." : "")
-        + (UsesWorkspaceMode(invocation) || invocation.AllowAnyCommand && !invocation.WritesSwitchedOff ? ""
+        + (invocation.CommandsSwitchedOff ? "\n\nShell: the user switched Run commands off for this run, so commands are refused. Use your file tools."
+            : UsesWorkspaceMode(invocation) || invocation.AllowAnyCommand && !invocation.WritesSwitchedOff ? ""
             : "\n\nShell: read-only checks (version checks, dir, ls, git status) and the commands the user approved run without a question. Prefer your file tools to list, read, create and edit files.");
 
     internal static string BuildPayload(string prompt) =>

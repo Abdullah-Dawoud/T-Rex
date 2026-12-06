@@ -159,6 +159,11 @@ public sealed record AgentInvocation
     /// keeps the agent's own defaults.
     /// </summary>
     public bool WritesSwitchedOff { get; init; }
+    /// <summary>
+    /// A user switch forbids shell commands for this call (Run commands off, without Full Access). Every native adapter turns it into its CLI's
+    /// own setting that does not run or pre-approve commands. Unlike <see cref="AllowCommands"/>, it is never set by a plan or a request kind.
+    /// </summary>
+    public bool CommandsSwitchedOff { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
     /// <summary>

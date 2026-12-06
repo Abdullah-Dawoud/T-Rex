@@ -16,7 +16,7 @@ public static class PermissionsView
         ("Read files outside the project", "Agents may read files in folders you allow below. T-Rex asks once for any other folder. Full Access also turns this on. Reads only: writing outside the project always needs its own approval.", p => p.ReadOutsideProject, (p, v) => p.ReadOutsideProject = v),
         ("Read the whole computer", "Agents may read any folder outside the project without asking first. Keys, cloud credentials, browser profiles, password stores and T-Rex's own secret store are never read.", p => p.ReadWholeComputer, (p, v) => p.ReadWholeComputer = v),
         ("Write project files", "Agents may create and change files inside the project. T-Rex saves a snapshot first when the project uses Git.", p => p.WriteProject, (p, v) => p.WriteProject = v),
-        ("Run commands", "Agents may run programs such as tests, builds and local servers.", p => p.RunCommands, (p, v) => p.RunCommands = v),
+        ("Run commands", "Agents may run programs such as tests, builds and local servers. Off: Codex, Claude Code, Gemini CLI and Antigravity are started so that they refuse commands. For OpenCode this switch is advisory: OpenCode's own permission.bash setting decides.", p => p.RunCommands, (p, v) => p.RunCommands = v),
         ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
         ("Computer control", "An agent may see the screen and use the mouse and keyboard. You can take over or stop at any time.", p => p.ComputerControl, (p, v) => p.ComputerControl = v),
         ("Network", "Agents may use the internet and servers on this computer.", p => p.Network, (p, v) => p.Network = v),

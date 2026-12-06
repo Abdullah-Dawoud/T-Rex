@@ -14,10 +14,10 @@ public sealed class UserSwitchReachesAgentTests
 {
     public static TheoryData<NativeAccessLevel> Levels => new() { NativeAccessLevel.Standard, NativeAccessLevel.Extended, NativeAccessLevel.Full };
 
-    private static AgentInvocation Call(NativeAccessLevel level, bool writesOff = false, bool allowWrites = true) => new()
+    private static AgentInvocation Call(NativeAccessLevel level, bool writesOff = false, bool commandsOff = false, bool allowWrites = true) => new()
     {
-        Prompt = "x", WorkingDirectory = Path.GetTempPath(), AllowWrites = allowWrites, AllowNetwork = true,
-        NativeAccess = level, WritesSwitchedOff = writesOff,
+        Prompt = "x", WorkingDirectory = Path.GetTempPath(), AllowWrites = allowWrites, AllowCommands = !commandsOff, AllowNetwork = true,
+        NativeAccess = level, WritesSwitchedOff = writesOff, CommandsSwitchedOff = commandsOff,
     };
 
     private static string After(List<string> args, string flag) => args[args.IndexOf(flag) + 1];
@@ -72,6 +72,73 @@ public sealed class UserSwitchReachesAgentTests
         Assert.Equal("default", After(args, "--approval-mode"));
     }
 
+    // ---------------------------------------------------------------- commands switched off
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Codex_turns_its_shell_tool_off_when_run_commands_is_switched_off(NativeAccessLevel level)
+    {
+        var args = CodexAdapter.BuildArguments(Call(level, commandsOff: true), "last.txt");
+        Assert.Contains("features.shell_tool=false", args);
+        // Only commands were switched off: the sandbox the user's level asks for is unchanged.
+        Assert.Equal(CodexAdapter.BuildArguments(Call(level), "last.txt").Where(arg => arg != "-c" && arg != "features.shell_tool=false"),
+            args.Where(arg => arg != "-c" && arg != "features.shell_tool=false"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Claude_pre_approves_no_command_when_run_commands_is_switched_off(NativeAccessLevel level)
+    {
+        var args = ClaudeCodeAdapter.BuildArguments(Call(level, commandsOff: true));
+        Assert.DoesNotContain("--allowedTools", args);
+        Assert.DoesNotContain("bypassPermissions", args);
+        Assert.Equal("acceptEdits", After(args, "--permission-mode"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Antigravity_gets_no_command_rule_when_run_commands_is_switched_off(NativeAccessLevel level)
+    {
+        var invocation = Call(level, commandsOff: true) with { AllowNativeWorkspaceAutonomy = true };
+        Assert.DoesNotContain("--mode", AntigravityAdapter.BuildArguments(invocation, "agy.log"));
+        var allow = AgyAllow(invocation);
+        Assert.DoesNotContain(allow, rule => rule.StartsWith("command(", StringComparison.Ordinal));
+        Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, allow));
+        Assert.Contains("Run commands off", AntigravityAdapter.CommandRule(invocation));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Gemini_never_runs_yolo_when_run_commands_is_switched_off(NativeAccessLevel level)
+    {
+        Assert.Equal("auto_edit", After(GeminiCliAdapter.BuildArguments(Call(level, commandsOff: true)), "--approval-mode"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Both_switches_off_combine(NativeAccessLevel level)
+    {
+        var call = Call(level, writesOff: true, commandsOff: true);
+        var codex = CodexAdapter.BuildArguments(call, "last.txt");
+        Assert.Equal("read-only", After(codex, "--sandbox"));
+        Assert.Contains("features.shell_tool=false", codex);
+        var claude = ClaudeCodeAdapter.BuildArguments(call);
+        Assert.Equal("default", After(claude, "--permission-mode"));
+        Assert.DoesNotContain("--allowedTools", claude);
+        Assert.Equal("default", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
+        Assert.DoesNotContain(AgyAllow(call), rule => rule.StartsWith("command(", StringComparison.Ordinal) || AntigravityAdapter.FileToolRules.Contains(rule));
+    }
+
+    [Fact]
+    public void Opencode_states_that_its_own_setting_decides_when_run_commands_is_switched_off()
+    {
+        var invocation = Call(NativeAccessLevel.Standard, commandsOff: true);
+        Assert.DoesNotContain("--auto", OpenCodeAdapter.BuildArguments(invocation));
+        var platform = Trex.Core.Platform.PlatformFactory.Create(Path.GetTempPath());
+        var adapter = new OpenCodeAdapter(new Trex.Core.Runtime.ProcessRunner(platform), platform);
+        Assert.Contains("permission.bash", AgentNativeCapabilities.PermissionRequest(adapter, invocation));
+    }
+
     // ---------------------------------------------------------------- the normal path is unchanged
 
     [Theory]
@@ -91,11 +158,12 @@ public sealed class UserSwitchReachesAgentTests
     }
 
     [Fact]
-    public void The_capability_gateway_keeps_the_switch_when_it_copies_an_invocation()
+    public void The_capability_gateway_keeps_both_switches_when_it_copies_an_invocation()
     {
         var copy = typeof(Trex.Core.Connections.AgentCapabilityGateway).GetMethod("Copy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        var copied = (AgentInvocation)copy.Invoke(null, [Call(NativeAccessLevel.Full, writesOff: true), "y", Array.Empty<McpServerSpec>()])!;
+        var copied = (AgentInvocation)copy.Invoke(null, [Call(NativeAccessLevel.Full, writesOff: true, commandsOff: true), "y", Array.Empty<McpServerSpec>()])!;
         Assert.True(copied.WritesSwitchedOff);
+        Assert.True(copied.CommandsSwitchedOff);
     }
 
     // ---------------------------------------------------------------- the engine sets the switch only from the user's settings
@@ -128,6 +196,16 @@ public sealed class UserSwitchReachesAgentTests
         using var box = new Sandbox("switch-normal-path");
         var call = await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "lead", canWrite: true, run: _ => new() { Outcome = RunOutcome.Ok, Text = Done }));
         Assert.False(call.AllowWrites);
+        Assert.False(call.WritesSwitchedOff);
+        Assert.False(call.CommandsSwitchedOff);
+    }
+
+    [Fact]
+    public async Task Run_commands_off_reaches_the_agent_as_commands_switched_off()
+    {
+        using var box = new Sandbox("switch-commands-off");
+        var call = await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "lead", canWrite: true, run: _ => new() { Outcome = RunOutcome.Ok, Text = Done }), allowCommands: false);
+        Assert.True(call.CommandsSwitchedOff);
         Assert.False(call.WritesSwitchedOff);
     }
 }
