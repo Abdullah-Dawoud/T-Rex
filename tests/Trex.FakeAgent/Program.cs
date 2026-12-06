@@ -389,6 +389,16 @@ switch (agent)
         return 0;
     }
     case "claude":
+        // refusal / tool-then-refusal: the organization's policy refuses bypassPermissions (the CLI's own wording). In tool-then-refusal a tool
+        // use comes first. Only the bypassPermissions launch is refused; a lower level answers normally.
+        if (mode is "refusal" or "tool-then-refusal" && argsList.Contains("bypassPermissions"))
+        {
+            stdout.WriteLine("""{"type":"system","subtype":"init"}""");
+            if (mode == "tool-then-refusal")
+                stdout.WriteLine("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"write-1","name":"Write","input":{"file_path":"a.txt"}}]}}""");
+            stdout.WriteLine("""{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Error: bypassPermissions mode is disabled by your organization's policy (disableBypassPermissionsMode)."}""");
+            return 1;
+        }
         // deny-command: print mode denies a Bash command that has no allow rule and reports it in permission_denials (Claude Code's result event).
         if (mode == "deny-command" && role == "executor" && !argsList.Contains("Bash(npm test)"))
         {

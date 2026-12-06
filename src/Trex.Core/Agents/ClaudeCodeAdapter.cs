@@ -377,9 +377,11 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     {
         var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);
         // The CLI refused the user's access level (for example a policy set by the organization): show its reason and run one level lower,
-        // never higher. Only a refusal before any work is retried.
+        // never higher. Only a refusal before any work is retried: a run that used a tool (its side effects are possible, or it is no longer
+        // eligible for a fallback) is never launched a second time.
         var level = invocation.NativeAccess;
-        if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
+        if (result.Outcome == RunOutcome.Ok || result.SideEffectsPossible || !result.FallbackEligible
+            || !NativeAccess.IsRefusal(Id, level, result.Reason + "\n" + result.Diagnostics)) return result;
         var retry = await RunAtLevelAsync(detection, invocation with { NativeAccess = NativeAccess.Lower(level) }, cancellationToken).ConfigureAwait(false);
         return retry with { AccessNotice = NativeAccess.RefusalNotice(Id, level, result.Reason.Length > 0 ? result.Reason : result.Diagnostics) };
     }
@@ -393,6 +395,16 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         string? error = null;
         var isError = false;
         var toolUses = 0;
+        // Tool uses other than file reads may have changed something, the same rule the engine applies to the activity it observes.
+        var changingToolUses = 0;
+        var observing = invocation with
+        {
+            OnActivity = activity =>
+            {
+                if (activity.Kind == ActivityKind.ToolStarted && activity.EventKind != RuntimeEventKind.FileRead) Interlocked.Increment(ref changingToolUses);
+                invocation.OnActivity?.Invoke(activity);
+            },
+        };
         var agentTasks = new Dictionary<string, string>(StringComparer.Ordinal);
         var deniedCommands = new List<string>();
         UsageReport? usage = null;
@@ -414,7 +426,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
             OnStdoutLine = line =>
             {
                 if (TryParseJson(line) is not { } evt) return;
-                toolUses += HandleOperationalEvent(evt, invocation, agentTasks);
+                toolUses += HandleOperationalEvent(evt, observing, agentTasks);
                 switch (Str(evt, "type"))
                 {
                     case "assistant" when Obj(evt, "message") is { } assistant
@@ -448,7 +460,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 DeniedCommands = deniedCommands };
         }
         var failure = FailureFrom(run, error);
-        return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0, DeniedCommands = deniedCommands };
+        return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0, DeniedCommands = deniedCommands,
+            SideEffectsPossible = failure.SideEffectsPossible || Volatile.Read(ref changingToolUses) > 0 };
     }
 
     /// <summary>The Bash commands a print-mode run was denied, from the result event's permission_denials.</summary>
