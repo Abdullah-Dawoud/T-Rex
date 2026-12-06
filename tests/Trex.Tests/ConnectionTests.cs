@@ -160,7 +160,10 @@ public class ConnectionTests
         Assert.Equal(("uvx", "py-mcp==0.3.0"), (list[1].Command, list[1].Args[0]));
         Assert.Equal(("http", "https://mcp.z.com/mcp"), (list[2].Transport, list[2].Url));
         Assert.True(list[2].NeedsToken);
-        Assert.NotEqual("", list[3].Unsupported);
+        // A named header is sent under its own name (work order item 35), so the server is supported.
+        Assert.Equal("", list[3].Unsupported);
+        Assert.Equal(("http", "https://w.com/mcp"), (list[3].Transport, list[3].Url));
+        Assert.Equal("X-Api-Key", Assert.Single(list[3].Settings).Name);
         Assert.NotEqual("", list[4].Unsupported);
         Assert.NotEqual("", list[5].Unsupported);
     }
