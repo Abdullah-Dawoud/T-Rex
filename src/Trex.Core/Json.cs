@@ -25,8 +25,11 @@ public static class Json
         MaxDepth = 64,
     };
 
-    /// <summary>Writes JSON atomically (temp file then replace), so a crash never leaves a half-written file.</summary>
-    public static void WriteFile<T>(string path, T value)
+    /// <summary>
+    /// Writes JSON atomically (temp file then replace), so a crash never leaves a half-written file. With <paramref name="ownerOnly"/> the file
+    /// is created readable only by the user on Unix (0600), for content such as transcripts.
+    /// </summary>
+    public static void WriteFile<T>(string path, T value, bool ownerOnly = false)
     {
         path = Path.GetFullPath(path);
         lock (WriteLocks[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % WriteLocks.Length])
@@ -35,7 +38,9 @@ public static class Json
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+                if (ownerOnly && !OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                using (var stream = new FileStream(temp, options))
                 {
                     JsonSerializer.Serialize(stream, value, Options);
                     stream.Flush(flushToDisk: true);

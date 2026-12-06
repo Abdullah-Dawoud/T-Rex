@@ -162,7 +162,8 @@ public sealed class TrexCore : IAgentStatistics
     {
         foreach (var folder in new[] { Platform.Paths.DataRoot, Platform.Paths.LogsRoot, Platform.Paths.CacheRoot, Platform.Paths.Sessions, Platform.Paths.Projects })
         {
-            try { Directory.CreateDirectory(folder); }
+            // Owner-only on Unix (0700): sessions, memory, settings backups, skill and install records and logs live under these folders.
+            try { SecureFile.CreatePrivateDirectory(folder); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StartupNotices.Add($"T-Rex cannot write to {Redactor.RedactPaths(folder)}: {ex.Message}"); }
         }
         StartupNotices.AddRange(SettingsStore.LoadIssues);
