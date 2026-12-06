@@ -220,7 +220,10 @@ public enum ApprovalMode
     AskEveryTime,
     /// <summary>Ask only for sensitive actions, and before changes that cannot be undone.</summary>
     Smart,
-    /// <summary>Allow everything turned on below for this T-Rex session. Sensitive actions still ask. Resets to Smart when T-Rex restarts.</summary>
+    /// <summary>
+    /// Allow everything turned on below for this T-Rex session. Sensitive actions still ask when they go through T-Rex's own tools (not a
+    /// command an agent runs in its own shell). Resets to Smart when T-Rex restarts.
+    /// </summary>
     TrustSession,
     AlwaysApproveSafeWorkspace,
 }
@@ -273,7 +276,8 @@ public sealed class PermissionSettings
     /// <summary>
     /// The permissions of a request under Full Access: files, project writes, shell commands, tool servers, network and outside-project reads are on
     /// without further switches. Browser, computer control, sending messages and deleting data keep the user's own switches (each send and
-    /// deletion still asks), and payments, credentials and publishing keep their own approval.
+    /// deletion still asks), and payments, credentials and publishing keep their own approval for calls through T-Rex's own tools. A native
+    /// agent's own shell is outside those approvals.
     /// </summary>
     public PermissionSettings WithFullAccess() => new()
     {

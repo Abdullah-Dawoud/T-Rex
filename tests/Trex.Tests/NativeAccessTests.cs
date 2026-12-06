@@ -129,7 +129,10 @@ public sealed class NativeAccessTests
         Assert.Contains("Flags: ", text);
         Assert.Contains(flag, text);
         Assert.Contains("without asking", text);
-        Assert.Contains("Payments, credentials and publishing still ask", text);
+        // T-Rex does not intercept the agent's own shell: the confirmation must not promise that payments, credentials and publishing ask.
+        Assert.Contains(NativeAccess.ManagedToolsOnly, text);
+        Assert.Contains("does not pass through them", text);
+        Assert.DoesNotContain("still ask in T-Rex", text);
         Assert.Contains("every call", text);
         Assert.Contains("turn this off at any time", text);
     }

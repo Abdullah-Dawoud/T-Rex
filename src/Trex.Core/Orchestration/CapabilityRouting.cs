@@ -36,7 +36,7 @@ public static class ApprovalRules
     public static string ModeDescription(ApprovalMode mode) => mode switch
     {
         ApprovalMode.AskEveryTime => "T-Rex asks before every task that changes files, runs commands, uses the browser or controls the computer.",
-        ApprovalMode.TrustSession => "Agents may use everything you turned on, without asking, until T-Rex restarts. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask.",
+        ApprovalMode.TrustSession => "Agents may use everything you turned on, without asking, until T-Rex restarts. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask when they go through T-Rex's own tools; a command an agent runs in its own shell does not.",
         ApprovalMode.AlwaysApproveSafeWorkspace => "Automatically approves classified workspace writes in projects you explicitly authorize. Other operations use your scoped rules.",
         _ => "T-Rex uses approved capabilities. Sensitive actions, untrusted writes without an undo snapshot, and tools marked to ask still need approval.",
     };
