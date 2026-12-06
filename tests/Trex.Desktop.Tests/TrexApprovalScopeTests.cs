@@ -223,11 +223,14 @@ public sealed class TrexApprovalScopeTests
     }
 
     [AvaloniaFact]
-    public void Full_Access_belongs_to_its_own_chat_and_survives_switching_chats()
+    public async Task Full_Access_belongs_to_its_own_chat_and_survives_switching_chats()
     {
         using var fixture = new Fixture();
-        var first = new Session { Id = "chat-one", Project = fixture.Project, FullAccess = true };
+        fixture.Workspace.Ui = new ConfirmUi { Consent = true };
+        // The grant is the switch turned on in this app run (work order item 18: a saved chat's flag no longer grants it).
+        var first = new Session { Id = "chat-one", Project = fixture.Project };
         fixture.Workspace.ShowSession(first);
+        await fixture.Workspace.SetFullAccessAsync(true);
         Assert.True(fixture.Workspace.FullAccessActive);
         // Another chat never inherits it, and looking at it does not change the first chat.
         fixture.Workspace.ShowSession(new Session { Id = "chat-two", Project = fixture.Project });
