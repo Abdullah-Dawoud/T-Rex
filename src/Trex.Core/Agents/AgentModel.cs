@@ -164,6 +164,12 @@ public sealed record AgentInvocation
     /// own setting that does not run or pre-approve commands. Unlike <see cref="AllowCommands"/>, it is never set by a plan or a request kind.
     /// </summary>
     public bool CommandsSwitchedOff { get; init; }
+    /// <summary>
+    /// The user's MCP tools switch is off for this call (without Full Access), so T-Rex supplies no connected servers. Claude Code is then started
+    /// with only the servers T-Rex supplies (--strict-mcp-config), so the servers set up in Claude Code itself are not started either. With the
+    /// switch on, an agent keeps the servers set up in its own configuration.
+    /// </summary>
+    public bool McpSwitchedOff { get; init; }
     public Guid? NativeConversationId { get; init; }
     public bool AllowCommands { get; init; } = true;
     /// <summary>

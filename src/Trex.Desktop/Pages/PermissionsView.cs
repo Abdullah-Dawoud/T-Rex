@@ -20,7 +20,7 @@ public static class PermissionsView
         ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
         ("Computer control", "An agent may see the screen and use the mouse and keyboard. You can take over or stop at any time.", p => p.ComputerControl, (p, v) => p.ComputerControl = v),
         ("Network", "Agents may use the internet and servers on this computer.", p => p.Network, (p, v) => p.Network = v),
-        ("MCP tools", "Agents may use connected tools (browser, GitHub, documentation and others you connected).", p => p.McpTools, (p, v) => p.McpTools = v),
+        ("MCP tools", "Agents may use connected tools (browser, GitHub, documentation and others you connected). T-Rex asks about each call to a tool you connected in T-Rex. Servers set up in an agent's own settings follow that agent's own permissions. Off: Claude Code is started without the servers set up in its own settings too.", p => p.McpTools, (p, v) => p.McpTools = v),
         ("External communication", "Agents may send emails or messages. Even when on, T-Rex asks before each one.", p => p.ExternalCommunication, (p, v) => p.ExternalCommunication = v),
         ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each one.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
     ];
