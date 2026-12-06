@@ -2180,6 +2180,9 @@ public sealed partial class RequestEngine
         }
         var fallbacksUsed = 0;
         var capacityRetries = 0;
+        // Why the same agent runs this call again (backup model, early-stop retry): part of the dispatch key, so a deliberate retry is told
+        // apart from an accidental replay, which the replay guard still refuses.
+        var sameAgentRetry = "";
         var commandRounds = 0;
         var continuations = 0;
         var antigravityRetried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2220,7 +2223,7 @@ public sealed partial class RequestEngine
             SetAgent(member, taskId.Length > 0 ? AgentWorkState.Working : direct ? AgentWorkState.Answering : member.Id == _leader.Id ? AgentWorkState.Planning : AgentWorkState.Working, taskId, $"Working on {purpose}");
             if (taskId.Length > 0 && Tasks().FirstOrDefault(task => task.Id == taskId) is { State: TaskState.Starting } starting) UpdateTask(starting, TaskState.Running);
             var writeScope = allowWrites && !direct ? InspectWriteScope(Tasks().FirstOrDefault(item => item.Id == taskId)) : null;
-            var dispatchPurpose = capacityRetries == 0 ? purpose : $"{purpose} (capacity retry {capacityRetries})";
+            var dispatchPurpose = (capacityRetries == 0 ? purpose : $"{purpose} (capacity retry {capacityRetries})") + sameAgentRetry;
             // A call that continues after the user allowed a denied command gets its own dispatch key and is recorded as a continuation.
             if (continuations > 0) dispatchPurpose += $" (continuation after an allowed command, round {continuations})";
             var dispatchPrompt = fallbacksUsed > 0 && fallbackPrompt is not null ? fallbackPrompt(member) : prompt;
@@ -2334,7 +2337,7 @@ public sealed partial class RequestEngine
             {
                 AddTimeline(TimelineKind.Warning, $"{member.Name} stopped before tool work. Checking its process and retrying once.", taskId);
                 var recovered = await _registry.CheckHealthAsync(member.Id, cancellationToken).ConfigureAwait(false);
-                if (recovered.Status == AgentStatus.Supported) continue;
+                if (recovered.Status == AgentStatus.Supported) { sameAgentRetry += " (early-stop retry)"; continue; }
             }
             if (result.Success)
             {
@@ -2361,6 +2364,7 @@ public sealed partial class RequestEngine
                 _workingModels[member.Id] = replacementModel;
                 member = replacementMember;
                 capacityRetries = 0;
+                sameAgentRetry += $" (backup model {replacementModel})";
                 continue;
             }
             if (invalidConfiguration && purpose == "planning" && Intent.Has(NeededCapability.EditProject)
@@ -2381,6 +2385,7 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Fallback, $"{member.Name} could not run {purpose} on {member.Model ?? "its main model"}. Retrying on the backup model {backupModel}.", taskId);
                     member = backupMember;
                     capacityRetries = 0;
+                    sameAgentRetry += $" (backup model {backupModel})";
                     continue;
                 }
             }
@@ -2402,6 +2407,7 @@ public sealed partial class RequestEngine
             if (IsBackupWorker(next) && !member.Id.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase)) BackupWorkerActivated = true;
             member = next;
             capacityRetries = 0;
+            sameAgentRetry = "";
             tried.Add(member.Id);
             fallbacksUsed++;
         }
