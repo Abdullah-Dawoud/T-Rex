@@ -1152,7 +1152,7 @@ public sealed partial class RequestEngine
                 Dependencies = planned.Dependencies, AffectedFiles = planned.AffectedFiles, RepairFor = planned.RepairFor,
                 Phase = planned.Phase, ExpectedOutput = planned.ExpectedOutput.Length > 0 ? planned.ExpectedOutput : string.Join(", ", planned.AffectedFiles),
                 Capabilities = planned.Capabilities.ToList(), CapabilityReason = planned.CapabilityReason,
-                State = TaskState.Queued, CountsTowardTaskShare = execution,
+                State = TaskState.Queued, CountsTowardTaskShare = execution, OptionalReview = planned.OptionalReview,
                 Note = handedOver ? $"{Member(selected).Name} takes the worker share of {_leader.Name}, which was promoted to Leader"
                     : distribute ? "Assigned by T-Rex using even spreading and agent capabilities"
                     : automatic ? "Assigned by T-Rex using agent capabilities" : "Assigned by " + _leader.Name,
@@ -1160,8 +1160,8 @@ public sealed partial class RequestEngine
             lock (Session) Session.Tasks.Add(task);
             RaiseTask(task);
         }
-        foreach (var optional in Tasks().Where(task => task.OptionalReview && task.State == TaskState.Queued))
-            UpdateTask(optional, TaskState.Skipped, error: "Optional review not requested.");
+        // A review the leader planned (optional_review) is queued like any other task and runs; it is skipped only when the request runs out
+        // of rounds or time before it (FinishVerifiedOutputsAsync then reports "Review Skipped").
         if (plan.Reason.Length > 0) AddMessage(_leader.Name, "Trex", MessageType.Status, plan.Reason);
         foreach (var planned in plan.Tasks)
         {
