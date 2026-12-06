@@ -75,9 +75,20 @@ public static class OutsideReadPolicy
             H(".mozilla"), H(".config", "google-chrome"), H(".config", "chromium"), H(".config", "BraveSoftware"), H(".config", "microsoft-edge"),
             H("Library", "Application Support", "Google", "Chrome"), H("Library", "Application Support", "Firefox"),
             H("Library", "Application Support", "Microsoft Edge"), H("Library", "Application Support", "BraveSoftware"), H("Library", "Safari"),
+            // Sign-in tokens of the agent CLIs T-Rex drives: Claude Code's .credentials.json (Linux and Windows; macOS keeps it in the Keychain),
+            // Gemini CLI's Google sign-in, Codex's home folder (auth.json) and OpenCode's configuration and saved provider keys.
+            H(".claude", ".credentials.json"), H(".gemini", "oauth_creds.json"), H(".codex"), H(".config", "opencode"),
+            H(".local", "share", "opencode", "auth.json"),
             // T-Rex's own secret store
             Path.Combine(dataRoot, "secure"),
         };
+        // The same files where the user moved the CLI's folder (CLAUDE_CONFIG_DIR, CODEX_HOME), as Claude Code and Codex read them.
+        foreach (var (variable, file) in new[] { ("CLAUDE_CONFIG_DIR", ".credentials.json"), ("CODEX_HOME", "") })
+            if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } moved)
+            {
+                try { list.Add(Path.GetFullPath(file.Length > 0 ? Path.Combine(moved, file) : moved)); }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+            }
         if (local.Length > 0)
             list.AddRange([Path.Combine(local, "Google", "Chrome", "User Data"), Path.Combine(local, "Microsoft", "Edge", "User Data"),
                 Path.Combine(local, "BraveSoftware"), Path.Combine(local, "Chromium"), Path.Combine(local, "1Password"), Path.Combine(local, "Microsoft", "Credentials")]);
