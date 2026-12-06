@@ -363,6 +363,13 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     });
             args.AddRange(["--mcp-config", JsonSerializer.Serialize(new { mcpServers = servers })]);
         }
+        // MCP tools switched off reaches Claude Code: only the servers T-Rex supplies (none, unless T-Rex supplied its own) are started, not the
+        // ones set up in Claude Code's own user or project configuration. With the switch on, those stay available as before.
+        if (invocation.McpSwitchedOff)
+        {
+            args.Add("--strict-mcp-config");
+            if (!args.Contains("--mcp-config")) args.AddRange(["--mcp-config", "{\"mcpServers\":{}}"]);
+        }
         return args;
     }
 

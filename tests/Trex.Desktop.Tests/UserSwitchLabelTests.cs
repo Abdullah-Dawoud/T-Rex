@@ -17,6 +17,16 @@ public sealed class UserSwitchLabelTests
     }
 
     [Fact]
+    public void The_mcp_tools_row_says_which_servers_the_approval_covers_and_what_off_does_to_claude_code()
+    {
+        // Work order item 119.
+        var help = Assert.Single(PermissionsView.Items, item => item.Label == "MCP tools").Help;
+        Assert.Contains("asks about each call to a tool you connected in T-Rex", help);
+        Assert.Contains("follow that agent's own permissions", help);
+        Assert.Contains("Off: Claude Code is started without the servers set up in its own settings", help);
+    }
+
+    [Fact]
     public void The_can_change_files_row_says_the_agent_is_started_read_only()
     {
         Assert.Contains("read-only mode", AgentsPage.CanChangeFilesHelp);

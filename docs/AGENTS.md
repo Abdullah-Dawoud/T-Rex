@@ -37,6 +37,7 @@ A switch the user turned off reaches the agent as that agent's own setting, at e
 | --- | --- | --- | --- | --- | --- |
 | Write project files, a read-only project or department, or the agent's **Can change files** | `--sandbox read-only` | default mode, no file-tool allow rules | `--permission-mode default` (edits are refused in print mode) | `--approval-mode default` | `--agent plan` |
 | Run commands (without Full Access) | `-c features.shell_tool=false` | default mode, no command allow rules | no command pre-approved, never `bypassPermissions` | never `yolo` | advisory: OpenCode's own `permission.bash` setting decides |
+| MCP tools (without Full Access) | no T-Rex servers; servers in Codex's own configuration unchanged | no T-Rex servers; its own configuration unchanged | `--strict-mcp-config`: no servers from Claude Code's own settings either | no T-Rex servers; its own configuration unchanged | no T-Rex servers; its own configuration unchanged |
 
 A crash-recovery inspection is also read-only. It uses an agent that can enforce it (Codex `--sandbox read-only` with the shell off), so that recovery never replays a write.
 

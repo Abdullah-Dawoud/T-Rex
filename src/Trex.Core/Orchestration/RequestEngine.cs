@@ -2562,6 +2562,7 @@ public sealed partial class RequestEngine
             // to change or run; only a switch the user turned off narrows the agent.
             WritesSwitchedOff = !MayWriteProject() || NoProjectReads || member.Adapter.CanWriteFiles && !member.CanWrite,
             CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
+            McpSwitchedOff = !_options.Permissions.McpTools,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
             OnResponseText = direct ? chunk =>
