@@ -240,10 +240,7 @@ public sealed partial class RequestEngine
             var sha = Convert.ToHexString(await SHA256.HashDataAsync(reviewed, ct).ConfigureAwait(false));
             if (!sha.Equals(args.GetProperty("expected_sha256").GetString(), StringComparison.OrdinalIgnoreCase))
                 throw new IOException("version_conflict: inspect the current script before requesting approval.");
-            var request = new ApprovalRequest("Run this project script?",
-                $"Runtime: {executable}\nScript: {script}\nSHA-256: {sha}\nWorking directory: {cwd}\nArguments: {Runtime.Redactor.Redact(JsonSerializer.Serialize(literalArgs))}\n"
-                + "Review the script before approval. The process uses your OS permissions and may access files and services outside this workspace.",
-                [member.Name]) { Risk = ApprovalRisk.Sensitive, Target = script, ToolId = "run_script", Provider = member.Id, TaskId = taskId };
+            var request = ScriptApproval(executable, script, sha, cwd, literalArgs, arguments, member.Name, member.Id, taskId);
             var approvalClock = System.Diagnostics.Stopwatch.StartNew();
             Emit(new() { Kind = RuntimeEventKind.ApprovalRequired, NativeId = request.DecisionId, NativeType = "workspace_mcp_script_approval",
                 TaskId = taskId, Agent = member.Name, Title = request.Title, Path = script, State = "Waiting", Detail = request.Detail });
@@ -506,6 +503,31 @@ public sealed partial class RequestEngine
         // A dangling link has no existing target, but still has a link entry.
         if (new FileInfo(full).LinkTarget is not null) throw new UnauthorizedAccessException("Linked workspace paths are unavailable.");
         return full;
+    }
+
+    private static readonly JsonSerializerOptions LiteralJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>
+    /// The approval for one run_script call. The arguments are shown in full: only recognised secret tokens are masked, each with a visible
+    /// marker (<see cref="Runtime.Redactor.MaskForApproval"/>), so text such as KEY=value stays readable. The exact command line is the
+    /// payload, and the SHA-256 of the literal arguments binds the approval to exactly the arguments that run.
+    /// </summary>
+    internal static ApprovalRequest ScriptApproval(string executable, string script, string scriptSha, string cwd, IReadOnlyList<string> literalArgs,
+        IReadOnlyList<string> commandLine, string memberName, string memberId, string taskId)
+    {
+        var literal = JsonSerializer.Serialize(literalArgs, LiteralJson);
+        var shown = Runtime.Redactor.MaskForApproval(literal, out var masked);
+        var argumentsSha = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(literal)));
+        return new ApprovalRequest("Run this project script?",
+            $"Runtime: {executable}\nScript: {script}\nSHA-256: {scriptSha}\nWorking directory: {cwd}\n"
+            + $"Arguments, shown in full{(masked > 0 ? $" ({masked} secret value(s) masked, marked [secret …])" : "")}: {shown}\nArguments SHA-256: {argumentsSha}\n"
+            + "Review the script before approval. The process uses your OS permissions and may access files and services outside this workspace.",
+            [memberName])
+        {
+            Risk = ApprovalRisk.Sensitive, Target = script, ToolId = "run_script", Provider = memberId, TaskId = taskId,
+            Summary = $"{memberName} runs {Path.GetFileName(script)}",
+            Payload = Runtime.Redactor.MaskForApproval(JsonSerializer.Serialize(commandLine.Prepend(executable), LiteralJson), out _),
+        };
     }
 
     private static bool Visible(string path)
