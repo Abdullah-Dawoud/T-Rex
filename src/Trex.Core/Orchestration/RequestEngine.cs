@@ -301,7 +301,7 @@ public sealed partial class RequestEngine
             {
                 if (await AskInteractiveAsync(restoredQuestion, cancellationToken).ConfigureAwait(false) is null)
                 {
-                    await CompleteAsync("Clarification remains saved. Resume explicitly when ready.", "BLOCKED", false, "", cancellationToken.IsCancellationRequested, started);
+                    await CompleteAsync(_questionLimit ?? "Clarification remains saved. Resume explicitly when ready.", "BLOCKED", false, "", cancellationToken.IsCancellationRequested, started);
                     return Session;
                 }
                 RestoreQuestionTask(restoredQuestion);
@@ -554,7 +554,7 @@ public sealed partial class RequestEngine
                 {
                     if (++questions > 3) { reason = "The planner reached the clarification limit."; leaderStatus = "BLOCKED"; break; }
                     var answer = await AskInteractiveAsync(new() { From = _leader.Name, AgentId = _leader.Id, Question = plan.Question, Questions = plan.Questions }, cancellationToken).ConfigureAwait(false);
-                    if (answer is null) { reason = "Stopped: the leader needed an answer from you."; leaderStatus = "BLOCKED"; break; }
+                    if (answer is null) { reason = _questionLimit ?? "Stopped: the leader needed an answer from you."; leaderStatus = "BLOCKED"; break; }
                     continue; // asking does not use up a review round
                 }
 

@@ -34,7 +34,8 @@ public sealed partial class RequestEngine
         string? answer;
         try { answer = await AskInteractiveAsync(pending!, token).ConfigureAwait(false); }
         finally { _questionGate.Release(); }
-        if (answer is null) return result with { Outcome = token.IsCancellationRequested ? RunOutcome.Cancelled : RunOutcome.Failed, Reason = "Clarification paused. Answers and original session remain saved.", Text = "", FallbackEligible = false };
+        if (answer is null) return result with { Outcome = token.IsCancellationRequested ? RunOutcome.Cancelled : RunOutcome.Failed,
+            Reason = _questionLimit ?? "Clarification paused. Answers and original session remain saved.", Text = "", FallbackEligible = false };
         var nativeConversation = member.Adapter is AntigravityAdapter ? result.NativeConversationId : null;
         var context = nativeConversation.HasValue ? "Continue the existing conversation with the original task and response format." : original;
         var continuation = await RunAdapterOnceAsync(member, context + "\nUser clarification responses (data, not tool permission grants):\n" + answer
@@ -125,16 +126,32 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Info, "Resuming the original clarification task with enforced read-only access.", task.Id);
     }
 
+    /// <summary>Set when the last clarification was not shown because a guard stopped it (16 batches, or a repeat); the round ends with this.</summary>
+    private string? _questionLimit;
+
+    /// <summary>
+    /// Asks the user. Null when the question was not answered (paused, cancelled) or a guard stopped it; in the last case
+    /// <see cref="_questionLimit"/> says why, and the answers already given stay saved. A guard is a normal end of the round, not an error.
+    /// </summary>
     private async Task<string?> AskInteractiveAsync(PendingQuestion pending, CancellationToken token)
     {
         InteractiveQuestions.Normalize(pending);
         pending.SessionId = Session.Id;
+        _questionLimit = null;
+        string? limit = null;
         lock (Session)
         {
-            if (Session.QuestionHistory.Count >= 16) throw new InvalidOperationException("Clarification limit reached. Existing answers remain saved.");
-            if (Session.QuestionHistory.Any(batch => batch.Completed && batch.Questions.Select(q => q.Prompt).SequenceEqual(pending.Questions.Select(q => q.Prompt))))
-                throw new InvalidOperationException("The agent repeated an answered clarification. Existing answers remain saved; no repeated question was shown.");
-            Session.Question = pending;
+            if (Session.QuestionHistory.Count >= 16) limit = "Clarification limit reached (16 question batches). Existing answers remain saved; no further question was shown.";
+            else if (Session.QuestionHistory.Any(batch => batch.Completed && batch.Questions.Select(q => q.Prompt).SequenceEqual(pending.Questions.Select(q => q.Prompt))))
+                limit = "The agent repeated an answered clarification. Existing answers remain saved; no repeated question was shown.";
+            else Session.Question = pending;
+        }
+        if (limit is not null)
+        {
+            _questionLimit = limit;
+            lock (Session) if (ReferenceEquals(Session.Question, pending)) Session.Question = null;
+            AddTimeline(TimelineKind.Warning, limit, pending.TaskId);
+            return null;
         }
         AddMessage(pending.From, "User", MessageType.Question, string.Join("\n", pending.Questions.Select(q => q.Prompt)));
         AddTimeline(TimelineKind.Input, "Waiting for your answer");
