@@ -23,7 +23,7 @@ T-Rex can install Codex, Claude Code, Gemini CLI and OpenCode from their officia
 
 ### What each adapter restricts
 
-T-Rex does not narrow the agents: it never passes a deny list, a read-only sandbox or a shell-off switch, for chat, questions, plans, builds or reviews. It passes each agent's own permission flags for the access level (Settings, per agent; Full under Full Access):
+T-Rex does not narrow the agents on its own: it never passes a deny list, and the kind of request (chat, question, plan, build or review) never moves an agent to a read-only or no-shell mode. It passes each agent's own permission flags for the access level (Settings, per agent; Full under Full Access):
 
 | Level | Codex | Antigravity | Claude Code | Gemini CLI |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,14 @@ T-Rex does not narrow the agents: it never passes a deny list, a read-only sandb
 | Extended | `--sandbox workspace-write` with network | `--mode auto`, any command | `acceptEdits`, any command pre-approved | `auto_edit` |
 | Full (and Full Access) | `--sandbox danger-full-access`, connected tools approved | `--mode auto`, any command | `--permission-mode bypassPermissions` | `--approval-mode yolo` |
 
-The only read-only run is a crash-recovery inspection, which uses an agent that can enforce it (Codex `--sandbox read-only`), so that recovery never replays a write.
+A switch the user turned off reaches the agent as that agent's own setting, at every level:
+
+| Switch off | Codex | Antigravity | Claude Code | Gemini CLI | OpenCode |
+| --- | --- | --- | --- | --- | --- |
+| Write project files, a read-only project or department, or the agent's **Can change files** | `--sandbox read-only` | default mode, no file-tool allow rules | `--permission-mode default` (edits are refused in print mode) | `--approval-mode default` | `--agent plan` |
+| Run commands (without Full Access) | `-c features.shell_tool=false` | default mode, no command allow rules | no command pre-approved, never `bypassPermissions` | never `yolo` | advisory: OpenCode's own `permission.bash` setting decides |
+
+A crash-recovery inspection is also read-only. It uses an agent that can enforce it (Codex `--sandbox read-only` with the shell off), so that recovery never replays a write.
 
 ### Usage and cost
 

@@ -16,8 +16,10 @@ public sealed record NativeAccessContract(string Agent, NativeAccessLevel Level,
 /// codex-cli 0.155.1 "codex exec --help", Claude Code 2.1.332 "claude --help" and agy 1.5.20 "agy --help"; see NativeAccessTests).
 ///
 /// Rules that hold at every level:
-/// - T-Rex never narrows what the agent may do: no tool, file or command is denied by T-Rex and no read-only mode is forced. A level only adds
-///   the agent's own permission flags. T-Rex's Full Access for a request runs every native agent at Full.
+/// - T-Rex never narrows what the agent may do on its own: no tool, file or command is denied by T-Rex, and the kind of request never forces a
+///   read-only mode. A level only adds the agent's own permission flags. T-Rex's Full Access for a request runs every native agent at Full.
+///   Only a switch the user turned off (AgentInvocation.WritesSwitchedOff, CommandsSwitchedOff) moves a call to the CLI's own read-only or
+///   no-shell setting.
 /// - Flags that skip every approval of connected tool servers wholesale are not used (Codex's --dangerously-bypass-approvals-and-sandbox and
 ///   agy's --dangerously-skip-permissions); payments, credentials and publishing keep T-Rex's own approval.
 /// - A refusal by the CLI (for example a managed policy that disables bypass mode) is shown with the CLI's own reason, and the run moves down
