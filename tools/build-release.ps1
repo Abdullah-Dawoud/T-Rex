@@ -14,14 +14,17 @@
 #   SHA256SUMS.txt                                  checksums of everything above
 #
 # Build on each target OS. macOS packaging needs native signing and disk image
-# tools. An unsigned Windows build or ad-hoc signed Mac build is for validation.
+# tools. Signing is required: without the signing credentials the build fails
+# and names what is missing. -Unsigned builds unsigned development packages
+# (an ad-hoc signature on macOS) and says "UNSIGNED"; never publish those.
 [CmdletBinding()]
 param(
     [string[]]$Runtime,
     [string]$Configuration = "Release",
     [string]$Output,
     [string[]]$Sources,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$Unsigned
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -91,6 +94,9 @@ function New-MacIcon([string]$Target) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not write the T-Rex macOS icon.' }
 }
 
+$macSignArguments = @(if ($Unsigned) { '--unsigned' })
+if ($Unsigned) { Write-Host "Building UNSIGNED development packages. Do not publish them." }
+
 $artifacts = [System.Collections.Generic.List[string]]::new()
 foreach ($rid in $Runtime) {
     Write-Host "Building $rid..."
@@ -124,7 +130,7 @@ foreach ($rid in $Runtime) {
 "@
         [IO.File]::WriteAllText((Join-Path $bundle "Contents/Info.plist"), $plist, [Text.UTF8Encoding]::new($false))
         $archive = Join-Path $Output "$name.zip"
-        & sh (Join-Path $root "tools/sign-macos.sh") app $bundle
+        & sh (Join-Path $root "tools/sign-macos.sh") app $bundle @macSignArguments
         if ($LASTEXITCODE -ne 0) { throw "Signing failed for $rid." }
         $archiveCandidate = Join-Path $staging "$name.zip"
         & ditto -c -k --sequesterRsrc --keepParent $bundle $archiveCandidate
@@ -132,7 +138,7 @@ foreach ($rid in $Runtime) {
         $dmgCandidate = Join-Path $staging "$name.dmg"
         & hdiutil create -volname "T-Rex" -srcfolder (Split-Path $bundle) -format UDZO $dmgCandidate | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Disk image creation failed for $rid." }
-        & sh (Join-Path $root "tools/sign-macos.sh") dmg $dmgCandidate
+        & sh (Join-Path $root "tools/sign-macos.sh") dmg $dmgCandidate @macSignArguments
         if ($LASTEXITCODE -ne 0) { throw "Disk image signing or notarization failed for $rid." }
         $dmg = Join-Path $Output "$name.dmg"
         Move-Item -LiteralPath $dmgCandidate -Destination $dmg -Force
@@ -150,7 +156,7 @@ foreach ($rid in $Runtime) {
             if ($LASTEXITCODE -ne 0) { throw "tar failed for $rid." }
         }
         else {
-            & (Join-Path $root "tools/sign-windows.ps1") -Folder $app
+            & (Join-Path $root "tools/sign-windows.ps1") -Folder $app -Unsigned:$Unsigned
             if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $rid." }
             $archive = Join-Path $Output "$name.zip"
             $archiveCandidate = Join-Path $staging "$name.zip"

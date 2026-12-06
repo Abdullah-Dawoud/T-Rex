@@ -1,21 +1,43 @@
 #!/bin/sh
 # Signs T-Rex on macOS.
 #
-#   tools/sign-macos.sh app <path/to/T-Rex.app>
-#   tools/sign-macos.sh dmg <path/to/trex.dmg>
+#   tools/sign-macos.sh app <path/to/T-Rex.app> [--unsigned]
+#   tools/sign-macos.sh dmg <path/to/trex.dmg> [--unsigned]
 #
-# With MACOS_SIGN_IDENTITY set (a "Developer ID Application: ..." identity in
-# the keychain) the app is signed with the hardened runtime. Without it the app
-# gets an ad-hoc signature: required for Apple Silicon to run it at all, but
-# Gatekeeper will still ask users to confirm the first launch.
-# With APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD set, the DMG is notarized
-# and the ticket is stapled.
+# A signed build needs MACOS_SIGN_IDENTITY (a "Developer ID Application: ..."
+# identity in the keychain); the app is signed with the hardened runtime. The
+# DMG is notarized and the ticket stapled, which needs APPLE_ID, APPLE_TEAM_ID
+# and APPLE_APP_PASSWORD. When any of them is missing the script fails and names
+# it: a build that was meant to be signed never passes with an ad-hoc signature.
+#
+# --unsigned is the only way to build without them. It is for development
+# builds: the app gets an ad-hoc signature (Apple Silicon needs one to run it at
+# all), nothing is notarized, and the output says "UNSIGNED".
 set -eu
-MODE="$1"
-TARGET="$2"
+MODE="${1:-}"
+TARGET="${2:-}"
+UNSIGNED=""
+if [ "${3:-}" = "--unsigned" ]; then UNSIGNED=1; fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENTITLEMENTS="$HERE/macos-entitlements.plist"
-IDENTITY="${MACOS_SIGN_IDENTITY:--}"
+
+if [ "$MODE" != "app" ] && [ "$MODE" != "dmg" ] || [ -z "$TARGET" ]; then
+  echo "usage: sign-macos.sh app|dmg <path> [--unsigned]" >&2
+  exit 2
+fi
+
+fail() {
+  echo "Signing failed: $1 Set the signing credentials, or pass --unsigned for an unsigned development build." >&2
+  exit 1
+}
+
+if [ -n "$UNSIGNED" ]; then
+  IDENTITY="-"
+else
+  IDENTITY="${MACOS_SIGN_IDENTITY:-}"
+  if [ -z "$IDENTITY" ]; then fail "MACOS_SIGN_IDENTITY is not set."; fi
+  if [ "$IDENTITY" = "-" ]; then fail "MACOS_SIGN_IDENTITY is '-', which is an ad-hoc signature, not a Developer ID identity."; fi
+fi
 
 sign() {
   if [ "$IDENTITY" = "-" ]; then codesign --force --sign - "$1"
@@ -30,17 +52,21 @@ if [ "$MODE" = "app" ]; then
   find "$TARGET/Contents/MacOS" -type f ! -path "$TARGET/Contents/MacOS/$MAIN" | while read -r file; do sign "$file"; done
   sign "$TARGET"
   codesign --verify --deep --strict "$TARGET"
-  echo "Signed $TARGET with ${IDENTITY}"
-elif [ "$MODE" = "dmg" ]; then
-  if [ "$IDENTITY" != "-" ]; then codesign --force --timestamp --sign "$IDENTITY" "$TARGET"; fi
-  if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ "$IDENTITY" != "-" ]; then
-    xcrun notarytool submit "$TARGET" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-    xcrun stapler staple "$TARGET"
-    echo "Notarized $TARGET"
-  else
-    echo "Notarization skipped (no Developer ID credentials)."
-  fi
+  if [ -n "$UNSIGNED" ]; then echo "UNSIGNED development build: $TARGET has an ad-hoc signature only. Do not publish it."
+  else echo "Signed $TARGET with the Developer ID identity."; fi
 else
-  echo "usage: sign-macos.sh app|dmg <path>" >&2
-  exit 2
+  if [ -n "$UNSIGNED" ]; then
+    echo "UNSIGNED development build: $TARGET is not signed or notarized. Do not publish it."
+    exit 0
+  fi
+  missing=""
+  for name in APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then missing="$missing $name"; fi
+  done
+  if [ -n "$missing" ]; then fail "notarization credentials not set:$missing."; fi
+  codesign --force --timestamp --sign "$IDENTITY" "$TARGET"
+  xcrun notarytool submit "$TARGET" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+  xcrun stapler staple "$TARGET"
+  echo "Signed, notarized and stapled $TARGET."
 fi
