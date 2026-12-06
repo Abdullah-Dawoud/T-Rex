@@ -15,4 +15,12 @@ public sealed class UserSwitchLabelTests
         Assert.Contains("advisory", help);
         Assert.Contains("permission.bash", help);
     }
+
+    [Fact]
+    public void The_can_change_files_row_says_the_agent_is_started_read_only()
+    {
+        Assert.Contains("read-only mode", AgentsPage.CanChangeFilesHelp);
+        Assert.Contains("edits are refused", AgentsPage.CanChangeFilesHelp);
+        Assert.DoesNotContain("Off limits this agent to read-only work", AgentsPage.CanChangeFilesHelp);
+    }
 }

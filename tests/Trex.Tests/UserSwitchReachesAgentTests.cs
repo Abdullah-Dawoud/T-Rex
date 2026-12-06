@@ -201,6 +201,34 @@ public sealed class UserSwitchReachesAgentTests
     }
 
     [Fact]
+    public async Task An_agent_set_to_read_only_is_launched_read_only_and_the_other_agents_are_not()
+    {
+        using var box = new Sandbox("switch-agent-read-only");
+        AgentRunResult Reply(AgentInvocation _) => new() { Outcome = RunOutcome.Ok, Text = Done };
+        // "Can change files" off for an agent that can edit: the call carries the switch, so every editing adapter builds its read-only
+        // argument list (see the adapter tests above).
+        Assert.True((await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "reader", canWrite: false, run: Reply))).WritesSwitchedOff);
+        // Every other agent is unaffected.
+        Assert.False((await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "writer", canWrite: true, run: Reply))).WritesSwitchedOff);
+        // An agent that cannot edit files at all has no switch to turn off and is never narrowed.
+        Assert.False((await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "advisor", canWrite: false,
+            capabilities: [Capability.ReadFiles, Capability.Planning], run: Reply))).WritesSwitchedOff);
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Every_editing_adapter_refuses_edits_for_an_agent_set_to_read_only(NativeAccessLevel level)
+    {
+        // RequestEngine gives a read-only agent AllowWrites=false and WritesSwitchedOff=true.
+        var call = Call(level, writesOff: true, allowWrites: false);
+        Assert.Equal("read-only", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
+        Assert.Equal("default", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
+        Assert.Equal("default", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
+        Assert.DoesNotContain(AgyAllow(call), rule => AntigravityAdapter.FileToolRules.Contains(rule));
+        Assert.Equal("plan", After(OpenCodeAdapter.BuildArguments(call), "--agent"));
+    }
+
+    [Fact]
     public async Task Run_commands_off_reaches_the_agent_as_commands_switched_off()
     {
         using var box = new Sandbox("switch-commands-off");

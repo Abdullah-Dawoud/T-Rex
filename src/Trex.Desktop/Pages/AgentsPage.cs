@@ -297,10 +297,14 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 Workspace.Settings.AgentOptions[id] = current;
                 Workspace.SaveSettings();
             };
-            column.Children.Add(Kit.SettingRow("Can change files", "Off limits this agent to read-only work.", toggle));
+            column.Children.Add(Kit.SettingRow("Can change files", CanChangeFilesHelp, toggle));
         }
         return column;
     }
+
+    /// <summary>What the per-agent "Can change files" switch does when it is off (see AgentInvocation.WritesSwitchedOff).</summary>
+    internal const string CanChangeFilesHelp =
+        "Off: T-Rex gives this agent no tasks that change files and starts it in its own read-only mode, so its edits are refused.";
 
     /// <summary>The unified usage and quota panel: the same component for every provider.</summary>
     private Control UsageRow(IAgentAdapter adapter)
