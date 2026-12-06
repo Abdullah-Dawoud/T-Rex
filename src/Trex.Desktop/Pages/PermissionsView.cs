@@ -156,7 +156,7 @@ public static class PermissionsView
             approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,
             Kit.Text("Project · " + (approval.Project.Length > 0 ? approval.Project : "No project; one-time approval only"), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
-            Kit.Text(approval.Request.CanRemember ? "This covers only: " + (approval.Request.CapabilityLabel.Length > 0 ? approval.Request.CapabilityLabel : "the task capabilities listed above") + ". Enabled capabilities still apply. Sensitive actions still ask." : "Auto cannot authorize this sensitive or unclassified action. Approve this specific operation to continue.", "caption"),
+            Kit.Text(approval.Request.CanRemember ? "This covers only: " + (approval.Request.CapabilityLabel.Length > 0 ? approval.Request.CapabilityLabel : "the task capabilities listed above") + ". Enabled capabilities still apply. Sensitive actions through T-Rex's own tools still ask." : "Auto cannot authorize this sensitive or unclassified action. Approve this specific operation to continue.", "caption"),
             picker, scopeHelp, Kit.Wrap(Kit.Button("Continue", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary"),
                 Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "subtle")));
         content.Classes.Add("inline-detail");

@@ -217,7 +217,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         menu.Items.Add(new Separator());
         // Quick Full Access switch next to the approval options. Turning it on still shows the confirmation so the grant is explicit.
         var fullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
-        ToolTip.SetTip(fullAccess, "Allow routine approvals in this project without asking each time. Sensitive actions still ask.");
+        ToolTip.SetTip(fullAccess, "Let agents in this project change files, run any command and use the network without asking. T-Rex's confirmations cover only its own tools, not an agent's own shell.");
         fullAccess.Click += async (_, _) =>
         {
             await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive);
@@ -450,10 +450,19 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// Asked once per folder: trust it for full agent access, or stay in Restricted mode. Trust is saved with the folder, so agents inside it
     /// stop asking before every file write and command.
     /// </summary>
+    /// <summary>
+    /// The folder-trust question. A trusted folder turns Full Access on for it (Workspace.FullAccessActive), so the text says what Full Access
+    /// does, not less.
+    /// </summary>
+    internal const string TrustBannerText =
+        "Trusting it turns on Full Access here: agents change files, run any command or script and use the network without asking. "
+        + "T-Rex's confirmations for payments, credentials and publishing cover only its own tools, not a command an agent runs in its own shell. "
+        + "Restricted mode keeps T-Rex's approvals.";
+
     private Control BuildTrustBanner()
     {
         var title = Kit.Text("Do you trust this folder?", "subtitle");
-        var detail = Kit.Text("Trusting it lets agents read and change files here without asking each time. Commands, scripts, network and sensitive actions still ask. Restricted mode keeps every approval.", "small");
+        var detail = Kit.Text(TrustBannerText, "small");
         detail.TextWrapping = TextWrapping.Wrap;
         var trust = Kit.Button("Trust folder", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "primary", Icons.Check);
         var restricted = Kit.Button("Restricted mode", () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle");
