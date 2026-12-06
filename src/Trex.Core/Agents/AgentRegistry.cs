@@ -20,6 +20,8 @@ public sealed class AgentRegistry
     private readonly ConcurrentDictionary<string, ProviderFailure> _availability = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, int> _activeRuns = new(StringComparer.OrdinalIgnoreCase);
     public static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(5);
+    /// <summary>When a provider reports a rate or usage limit without a reset time, T-Rex checks the agent again after this interval.</summary>
+    public static readonly TimeSpan LimitRecheck = TimeSpan.FromMinutes(15);
 
     public AgentRegistry(IPlatformService platform, IEnumerable<IAgentAdapter> adapters)
     {
@@ -66,6 +68,8 @@ public sealed class AgentRegistry
         _activeRuns.AddOrUpdate(id, 0, (_, current) => Math.Max(0, current - 1));
         var signal = AgentAvailability.FromResult(result);
         if (result.Outcome == RunOutcome.Cancelled) return;
+        if (signal is { State: AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted, RetryAfter: null })
+            signal = signal with { RetryAfter = DateTimeOffset.UtcNow + LimitRecheck };
         _availability[id] = signal;
         // A configuration or permission failure says nothing about the provider's health, so it does not start a cooldown,
         // but it replaces an earlier Healthy signal: readiness and the passive sign-in check must not keep trusting that run.
@@ -133,8 +137,8 @@ public sealed class AgentRegistry
     public async Task<AgentHealth> EnsureHealthyAsync(string id, CancellationToken cancellationToken)
     {
         var health = Health(id);
-        if (Availability(id) is { State: AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted } limited
-            && (limited.RetryAfter is null || limited.RetryAfter > DateTimeOffset.UtcNow)) return health;
+        if (Availability(id) is { State: AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted, RetryAfter: { } retryAt }
+            && retryAt > DateTimeOffset.UtcNow) return health;
         if (health.Healthy || health.RequiresSignIn) return health;
         var gate = _recovery.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -176,8 +180,8 @@ public sealed class AgentRegistry
         var key = Get(id)?.Id ?? id;
         if (_availability.TryGetValue(key, out var signal)
             && signal.State is AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted
-            && (signal.RetryAfter is null || signal.RetryAfter > DateTimeOffset.UtcNow))
-            return new(false, signal.State + (signal.Code.Length > 0 ? ": " + signal.Code : ""), signal.RetryAfter);
+            && signal.RetryAfter is { } retryAt && retryAt > DateTimeOffset.UtcNow)
+            return new(false, signal.State + (signal.Code.Length > 0 ? ": " + signal.Code : "") + $". T-Rex tries again at {retryAt.ToLocalTime():HH:mm}.", retryAt);
         var detection = LastDetection(key);
         if (detection is { Status: AgentStatus.NotInstalled or AgentStatus.PlatformUnsupported })
             return new AgentHealth(false, detection.Reason, null);
