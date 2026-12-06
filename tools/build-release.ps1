@@ -56,11 +56,14 @@ $staging = (New-Item -ItemType Directory -Path (Join-Path $Output ('.staging-' +
 if ([IO.Directory]::GetParent($staging).FullName -cne $Output) { throw 'Unexpected release staging path.' }
 
 if (-not $SkipTests) {
-    Write-Host "Running tests..."
-    & $dotnet restore (Join-Path $root "tests/Trex.Tests") @restoreArguments --nologo
-    if ($LASTEXITCODE -ne 0) { throw "Test restore failed; no package was built." }
-    & $dotnet test (Join-Path $root "tests/Trex.Tests") -c $Configuration --no-restore --nologo
-    if ($LASTEXITCODE -ne 0) { throw "Tests failed; no package was built." }
+    # Both suites gate the release, as in CI: the core tests and the desktop tests (UI projections, the home live view, the visual suites).
+    foreach ($suite in "tests/Trex.Tests", "tests/Trex.Desktop.Tests") {
+        Write-Host "Running tests: $suite..."
+        & $dotnet restore (Join-Path $root $suite) @restoreArguments --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Test restore failed for $suite; no package was built." }
+        & $dotnet test (Join-Path $root $suite) -c $Configuration --no-restore --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Tests failed in $suite; no package was built." }
+    }
 }
 
 function Copy-Common([string]$Target) {
