@@ -253,8 +253,8 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         // T-Rex narrows Codex only where the user switched something off. Codex's own workspace-write sandbox is the default; the user's access
         // level (Settings, or Full under T-Rex's Full Access) swaps in Codex's documented sandbox flags (NativeAccess).
         var access = readOnly ? NativeAccessLevel.Standard : invocation.NativeAccess;
-        // Crash-recovery inspection (RecoveryReadOnly) must not replay a write: no shell either.
-        if (invocation.RecoveryReadOnly) args.AddRange(["-c", "features.shell_tool=false"]);
+        // Crash-recovery inspection must not replay a write, and Run commands off means no shell: Codex's documented shell_tool switch.
+        if (invocation.RecoveryReadOnly || invocation.CommandsSwitchedOff) args.AddRange(["-c", "features.shell_tool=false"]);
         if (access != NativeAccessLevel.Standard)
         {
             var sandbox = args.IndexOf("--sandbox");

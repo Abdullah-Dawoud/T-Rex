@@ -18,19 +18,24 @@ public static class AgentNativeCapabilities
                 NativeAccessLevel.Full => "danger-full-access sandbox (Codex's sandbox off).",
                 NativeAccessLevel.Extended => "Workspace-write sandbox with network.",
                 _ => "Workspace-write sandbox. Shell network " + (invocation.AllowNetwork ? "requested" : "subject to provider settings") + ".",
-            }),
-        ClaudeCodeAdapter => invocation.NativeAccess == NativeAccessLevel.Full && !invocation.WritesSwitchedOff ? "bypassPermissions permission mode."
+            }) + (invocation.CommandsSwitchedOff && !invocation.RecoveryReadOnly ? " Shell tool off (Run commands switched off)." : ""),
+        ClaudeCodeAdapter => invocation.NativeAccess == NativeAccessLevel.Full && !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff ? "bypassPermissions permission mode."
             : (invocation.WritesSwitchedOff ? "default permission mode: edits are refused (project writes switched off). " : "acceptEdits permission mode. ")
-              + (!invocation.WritesSwitchedOff && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowAnyCommand) ? "Any Bash command pre-approved."
+              + (invocation.CommandsSwitchedOff ? "No command pre-approved (Run commands switched off)."
+                  : !invocation.WritesSwitchedOff && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowAnyCommand) ? "Any Bash command pre-approved."
                   : "Listed and approved Bash commands pre-approved."),
         OpenCodeAdapter => !invocation.AllowWrites ? "OpenCode plan agent requested."
-            : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply." : "OpenCode native approval policy applies.",
+            : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply."
+            : invocation.CommandsSwitchedOff ? "Run commands is off, but T-Rex cannot switch OpenCode's shell off: OpenCode's own permission.bash setting decides."
+            : "OpenCode native approval policy applies.",
         GeminiCliAdapter => invocation.WritesSwitchedOff ? "Gemini default approval mode requested: edits and commands are refused (project writes switched off)."
-            : invocation.NativeAccess == NativeAccessLevel.Full ? "Gemini yolo approval mode requested."
+            : invocation.NativeAccess == NativeAccessLevel.Full && !invocation.CommandsSwitchedOff ? "Gemini yolo approval mode requested."
             : "Gemini auto_edit requested. Other tools follow native policy.",
         AntigravityAdapter => AntigravityAdapter.UsesWorkspaceMode(invocation)
             ? "Antigravity auto mode requested, no forced terminal sandbox. Provider approval rules apply."
-            : "Antigravity default mode with session allow rules for " + (invocation.WritesSwitchedOff ? "listed commands only (project writes switched off)." : "file tools and listed commands."),
+            : "Antigravity default mode with session allow rules for "
+              + (invocation.CommandsSwitchedOff ? (invocation.WritesSwitchedOff ? "nothing" : "file tools only") + " (Run commands switched off)."
+                  : invocation.WritesSwitchedOff ? "listed commands only (project writes switched off)." : "file tools and listed commands."),
         _ => "",
     };
 
