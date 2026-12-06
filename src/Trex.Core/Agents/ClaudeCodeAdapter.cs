@@ -343,7 +343,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         foreach (var folder in AttachmentFolders(invocation)) args.AddRange(["--add-dir", folder]);
         if (invocation.McpServers.Count > 0)
         {
-            // "${NAME}" is expanded by Claude Code from its own environment, so secret values stay off the command line.
+            // "${NAME}" is expanded by Claude Code from its own environment, so secret values stay off the command line. Each server's variables
+            // carry its own scoped names (McpServerEnvironment), so two servers that use the same name never read each other's secret.
             var servers = invocation.McpServers.Where(server => ModelName.IsSafeKey(server.Name)).ToDictionary(
                 server => server.Name,
                 server => server.IsRemote
@@ -351,13 +352,14 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     {
                         type = "http",
                         url = server.Url,
-                        headers = server.BearerEnvironmentVariable is { Length: > 0 } bearer ? new Dictionary<string, string> { ["Authorization"] = "Bearer ${" + bearer + "}" } : new Dictionary<string, string>(),
+                        headers = server.BearerEnvironmentVariable is { Length: > 0 } bearer
+                            ? new Dictionary<string, string> { ["Authorization"] = "Bearer ${" + McpServerEnvironment.Scoped(server, bearer) + "}" } : new Dictionary<string, string>(),
                     }
                     : new
                     {
                         command = server.Command,
                         args = server.Arguments,
-                        env = server.SecretEnvironment.Keys.ToDictionary(name => name, name => "${" + name + "}"),
+                        env = server.SecretEnvironment.Keys.ToDictionary(name => name, name => "${" + McpServerEnvironment.Scoped(server, name) + "}"),
                     });
             args.AddRange(["--mcp-config", JsonSerializer.Serialize(new { mcpServers = servers })]);
         }
@@ -390,8 +392,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         // Exempt from the allowlist on purpose: Claude Code signs in and reaches its provider (ANTHROPIC_*, CLAUDE_CODE_*, AWS/Google/Azure cloud credentials, proxy settings) through the user environment. The agent is the program the user chose to run with those credentials.
         var environment = AgentEnvironment();
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
-        foreach (var server in invocation.McpServers)
-            foreach (var (name, value) in server.SecretEnvironment) environment[name] = value;
+        McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: false));
 
         var run = await Runner.RunAsync(new ProcessRequest
         {
