@@ -199,16 +199,16 @@ public sealed class TrexControlBridgeTests
         {
             var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"], new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "tc-" + Guid.NewGuid().ToString("N") });
             File.WriteAllText(Path.Combine(project, "opencode.json"), "{\"theme\":\"dark\",\"mcp\":{\"mine\":{\"type\":\"local\",\"command\":[\"x\"]}}}");
-            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec));
+            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec, project + "-tokens"));
             var opencode = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;
             Assert.Equal("dark", opencode.GetProperty("theme").GetString());
             Assert.True(opencode.GetProperty("mcp").TryGetProperty("mine", out _));
             Assert.Equal("--trex-control-relay", opencode.GetProperty("mcp").GetProperty("trex_control").GetProperty("command")[1].GetString());
-            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec));
+            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec, project + "-tokens"));
             Assert.True(JsonDocument.Parse(File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json"))).RootElement.GetProperty("mcpServers").TryGetProperty("trex_control", out _));
 
             File.WriteAllText(Path.Combine(project, "opencode.json"), "{ // my notes\n \"theme\": \"dark\" }");
-            Assert.False(ControlBridgeConfig.EnsureOpenCode(project, spec));
+            Assert.False(ControlBridgeConfig.EnsureOpenCode(project, spec, project + "-tokens"));
             Assert.Contains("my notes", File.ReadAllText(Path.Combine(project, "opencode.json")));
         }
         finally { Directory.Delete(project, true); }

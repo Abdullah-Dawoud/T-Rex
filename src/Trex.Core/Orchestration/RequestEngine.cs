@@ -1252,8 +1252,10 @@ public sealed partial class RequestEngine
         if (_options.ControlBridge is not { } spec || evidenceOnly || _options.Projectless) return null;
         // Under Full Access every call (chat, question, plan, review) gets the bridge, as a build task does.
         if (!Access.Allows(AccessEffect.SameToolsEveryCall) && (taskId.Length == 0 || Intent.Kind != RequestKind.Build)) return null;
-        if (member.Adapter is OpenCodeAdapter && !ControlBridgeConfig.EnsureOpenCode(_options.Project, spec)) return null;
-        if (member.Adapter is AntigravityAdapter && !ControlBridgeConfig.EnsureAntigravity(_options.Project, spec)) return null;
+        // The token goes to a file under T-Rex's data folder, never into the project file.
+        var tokens = Path.Combine(_options.DataRoot.Length > 0 ? _options.DataRoot : Path.Combine(Path.GetTempPath(), "trex"), "control");
+        if (member.Adapter is OpenCodeAdapter && !ControlBridgeConfig.EnsureOpenCode(_options.Project, spec, tokens)) return null;
+        if (member.Adapter is AntigravityAdapter && !ControlBridgeConfig.EnsureAntigravity(_options.Project, spec, tokens)) return null;
         return member.Adapter is ClaudeCodeAdapter or CodexAdapter or OpenCodeAdapter or AntigravityAdapter ? spec : null;
     }
 
