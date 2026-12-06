@@ -535,6 +535,15 @@ public sealed class TrexCore : IAgentStatistics
         bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
         var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
         if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
+        if (!projectless && !effectivePermissions.ReadFiles)
+        {
+            // "Read files" off reaches the agents: none of them reads the project in this request (RequestEngine starts them outside it).
+            static TeamMember NoProjectReads(TeamMember member) => member with { ProjectReadsAllowed = false };
+            allowed = allowed.Select(NoProjectReads).ToList();
+            leader = NoProjectReads(leader);
+            foreach (var role in roleMembers.Keys.ToList()) roleMembers[role] = NoProjectReads(roleMembers[role]);
+            spareMembers = spareMembers?.Select(NoProjectReads).ToList();
+        }
         var graphAccess = !projectless && !Skills.SafeMode && effectivePermissions.ReadFiles
             && profile.GraphifyEnabled && profile.GraphifyAgentAccess;
         // Servers T-Rex itself creates here are the only ones classified read-only, by object identity (see McpCallPolicy).

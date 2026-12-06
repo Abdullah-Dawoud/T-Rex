@@ -817,7 +817,12 @@ public sealed partial class RequestEngine
                 builder.AppendLine("Agents available to carry out the plan: " + string.Join(", ", _options.Members.Select(item => item.Name)) + ".");
                 break;
         }
-        if (kind != RequestKind.Chat && !_options.Projectless)
+        if (kind != RequestKind.Chat && NoProjectReads)
+        {
+            builder.AppendLine(NoProjectFilesNotice);
+            builder.Append(OutsideReadSection());
+        }
+        else if (kind != RequestKind.Chat && !_options.Projectless)
         {
             builder.AppendLine($"PROJECT FOLDER (use only this folder): {_options.Project}");
             builder.Append(OutsideReadSection());
@@ -922,9 +927,13 @@ public sealed partial class RequestEngine
             builder.AppendLine(CreativeProduction.Guidance(CreativeProduction.Requests3D(_options.Request)));
         builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
         builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} total tasks. Use only agents that add value; the selected team is an available pool, not a requirement to invoke everyone.");
-        builder.AppendLine($"PROJECT FOLDER: {_options.Project}");
-        if (_options.Projectless) builder.AppendLine("This is an Trex-owned conversation workspace, not a user project. Create requested reports, documents, code and other artifacts here; the user can save or export them later.");
-        builder.AppendLine("Work only in this folder. Every relative path below is inside it. Do not search other folders or use a scratch or default workspace.");
+        if (NoProjectReads) builder.AppendLine(NoProjectFilesNotice);
+        else
+        {
+            builder.AppendLine($"PROJECT FOLDER: {_options.Project}");
+            if (_options.Projectless) builder.AppendLine("This is an Trex-owned conversation workspace, not a user project. Create requested reports, documents, code and other artifacts here; the user can save or export them later.");
+            builder.AppendLine("Work only in this folder. Every relative path below is inside it. Do not search other folders or use a scratch or default workspace.");
+        }
         builder.Append(OutsideReadSection());
         builder.AppendLine("TEAM:").AppendLine(agents);
         if (_options.ProductionTools is { Count: > 0 } productionTools)
@@ -1014,7 +1023,7 @@ public sealed partial class RequestEngine
                     artifacts = Session.Artifacts.Where(artifact => artifact.TaskId == item.Id).Select(artifact => new { artifact.Path, artifact.Sha256 }),
                     dependency_files = _options.Permissions.ReadFiles ? item.Contract?.OutputFingerprints : null }), Json.Compact);
         var builder = new StringBuilder();
-        builder.AppendLine($"PROJECT FOLDER (use only this folder): {_options.Project}");
+        builder.AppendLine(NoProjectReads ? NoProjectFilesNotice : $"PROJECT FOLDER (use only this folder): {_options.Project}");
         builder.Append(OutsideReadSection());
         builder.AppendLine("ORIGINAL USER GOAL:").AppendLine(_options.Request);
         builder.Append(SteeringSection());
@@ -2105,6 +2114,29 @@ public sealed partial class RequestEngine
     /// Empty scratch folder for a plain greeting or small-talk reply, or null when the reply may need the project
     /// (attachments, skills, connected tools, a continued native conversation, a department team).
     /// </summary>
+    /// <summary>The user's "Read files" switch is off for this project request (Full Access was not granted): agents may not read the project.</summary>
+    private bool NoProjectReads => !_options.Projectless && !_options.Permissions.ReadFiles;
+
+    private int _noProjectReadsNoted;
+
+    private const string NoProjectFilesNotice =
+        "PROJECT FILES: not available. The user turned Read files off for this request, so do not open, list or change any project file; work only from this message.";
+
+    /// <summary>
+    /// With "Read files" off, a native agent starts in an empty folder of its own outside the project instead of the project, so the switch
+    /// reaches the agent: it cannot read the project's files there and cannot change them (WritesSwitchedOff). Null when reads are allowed.
+    /// </summary>
+    private string? NoProjectReadsFolder()
+    {
+        if (!NoProjectReads) return null;
+        var folder = Path.Combine(_options.StorageRoot.Length > 0 ? _options.StorageRoot : Path.GetTempPath(), "no-project-access", Session.Id);
+        try { Directory.CreateDirectory(folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { folder = Path.GetTempPath(); }
+        if (Interlocked.Exchange(ref _noProjectReadsNoted, 1) == 0)
+            AddTimeline(TimelineKind.Info, "Read files is off, so agents start outside the project and cannot read its files. Turn it on in Settings > Permissions.");
+        return folder;
+    }
+
     private string? QuickChatFolder(bool direct, string purpose, bool continuing)
     {
         if (!direct || purpose != "the reply" || Intent.Kind != RequestKind.Chat || continuing || _options.StorageRoot.Length == 0) return null;
@@ -2518,7 +2550,7 @@ public sealed partial class RequestEngine
             ControlBridgeAvailable = control is not null,
             // A greeting or small talk needs no project: running the provider CLI in a tiny scratch folder skips its workspace indexing,
             // project instruction files and repository scan, which is most of a cold start on a large folder.
-            WorkingDirectory = QuickChatFolder(direct, purpose, nativeConversationId.HasValue || clarificationConversation.HasValue) ?? _options.Project,
+            WorkingDirectory = QuickChatFolder(direct, purpose, nativeConversationId.HasValue || clarificationConversation.HasValue) ?? NoProjectReadsFolder() ?? _options.Project,
             AllowWrites = execution.Writes,
             AllowCommands = execution.Commands,
             AllowAnyCommand = execution.AnyCommand,
@@ -2528,7 +2560,7 @@ public sealed partial class RequestEngine
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
             // The user's own switches reach the launched CLI. AllowWrites and AllowCommands are also false for ordinary calls that have nothing
             // to change or run; only a switch the user turned off narrows the agent.
-            WritesSwitchedOff = !MayWriteProject() || member.Adapter.CanWriteFiles && !member.CanWrite,
+            WritesSwitchedOff = !MayWriteProject() || NoProjectReads || member.Adapter.CanWriteFiles && !member.CanWrite,
             CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
