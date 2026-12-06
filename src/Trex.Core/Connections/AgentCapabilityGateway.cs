@@ -13,7 +13,13 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
 {
     private const string CallPrefix = "TREX_TOOL_CALL ";
 
-    public async Task<AgentRunResult> RunAsync(IAgentAdapter adapter, AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+    /// <param name="hostedServer">
+    /// T-Rex's own workspace server for this call (RequestEngine.RunWorkspaceMcpAsync), identified by object identity. T-Rex answers and checks
+    /// every call on it itself, so it is always handed to the agent natively; every other server in <see cref="AgentInvocation.McpServers"/>
+    /// follows the same rule as on any other route, including the exact-call approval path.
+    /// </param>
+    public async Task<AgentRunResult> RunAsync(IAgentAdapter adapter, AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken,
+        McpServerSpec? hostedServer = null)
     {
         var prompt = new StringBuilder(invocation.Prompt);
         if (!adapter.Capabilities.Contains(Capability.Skills))
@@ -31,10 +37,15 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         var native = adapter.Capabilities.Contains(Capability.Mcp) && !invocation.ForceGateway
             && invocation.AllowedMcpTools is null && invocation.FixedMcpArguments is null
             && invocation.ApproveSensitiveTool is null && invocation.ValidateMcpCall is null && invocation.TrustedReadOnlyMcpTool is null;
-        IReadOnlyList<McpServerSpec> nativeServers = native ? invocation.McpServers : [];
-        IReadOnlyList<McpServerSpec> gatewayServers = native ? [] : invocation.McpServers;
+        var connected = hostedServer is null ? invocation.McpServers : invocation.McpServers.Where(server => !ReferenceEquals(server, hostedServer)).ToList();
+        IReadOnlyList<McpServerSpec> nativeServers = native ? connected : [];
+        IReadOnlyList<McpServerSpec> gatewayServers = native ? [] : connected;
+        if (hostedServer is not null) nativeServers = [.. nativeServers, hostedServer];
+        // The workspace route streamed its reply when it called the adapter directly; a call passed straight through keeps that.
+        // In the tool loop no route streams, because the agent's text may be a tool call.
+        AgentInvocation Streaming(AgentInvocation copy) => hostedServer is null ? copy : copy with { OnResponseText = invocation.OnResponseText };
         if (gatewayServers.Count == 0 && invocation.MemoryTools is null)
-            return await adapter.RunAsync(detection, Copy(invocation, prompt.ToString(), nativeServers), cancellationToken).ConfigureAwait(false);
+            return await adapter.RunAsync(detection, Streaming(Copy(invocation, prompt.ToString(), nativeServers)), cancellationToken).ConfigureAwait(false);
 
         var sessions = new List<McpSession>();
         try
@@ -80,7 +91,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
             {
                 if (invocation.Label.StartsWith("connection test ", StringComparison.Ordinal))
                     return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = unavailable.Count > 0 ? string.Join("; ", unavailable) : "Connection listed no usable tools or resources.", FallbackEligible = true };
-                return await adapter.RunAsync(detection, Copy(invocation, prompt.ToString(), nativeServers), cancellationToken).ConfigureAwait(false);
+                return await adapter.RunAsync(detection, Streaming(Copy(invocation, prompt.ToString(), nativeServers)), cancellationToken).ConfigureAwait(false);
             }
             prompt.AppendLine().AppendLine("T-Rex TOOLS: To use a connected tool, reply with one line only: TREX_TOOL_CALL {\"server\":\"server name\",\"tool\":\"tool name\",\"arguments\":{}}. T-Rex runs the tool and sends back its result. Do not invent results. Reply normally only when finished. T-Rex asks the user before every call it cannot verify as read-only.");
             foreach (var entry in tools.Take(80))
@@ -259,7 +270,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
         AllowCommands = source.AllowCommands, AllowAnyCommand = source.AllowAnyCommand, ApprovedCommands = source.ApprovedCommands,
         AllowNetwork = source.AllowNetwork, Model = source.Model,
         AllowNativeWorkspaceAutonomy = source.AllowNativeWorkspaceAutonomy, ControlBridgeAvailable = source.ControlBridgeAvailable, NativeAccess = source.NativeAccess, RecoveryReadOnly = source.RecoveryReadOnly,
-        WritesSwitchedOff = source.WritesSwitchedOff, CommandsSwitchedOff = source.CommandsSwitchedOff,
+        WritesSwitchedOff = source.WritesSwitchedOff, CommandsSwitchedOff = source.CommandsSwitchedOff, WorkspaceMcpOnly = source.WorkspaceMcpOnly,
         NativeConversationId = source.NativeConversationId,
         Effort = source.Effort, Temperature = source.Temperature, ContextWindow = source.ContextWindow,
         SubagentsEnabled = source.SubagentsEnabled, MaxSubagents = source.MaxSubagents, SubagentModel = source.SubagentModel,
