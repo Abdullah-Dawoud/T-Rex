@@ -208,10 +208,33 @@ public sealed partial class Workspace
     public IReadOnlyList<ScopedApproval> ScopedApprovals => Settings.Approvals.Saved.Concat(_temporaryApprovals).ToArray();
     public IReadOnlyList<PendingRuntimeApproval> PendingApprovals => _approvals.Values.Select(value => value.Item).ToArray();
 
-    private async Task<ApprovalDecision> InlineApprovalAsync(ApprovalRequest request, CancellationToken token)
+    /// <summary>The request an approval comes from: its project ("" for a chat without one), that project's profile, and the chat that owns the run.</summary>
+    private sealed record ApprovalOrigin(ProjectProfile? Profile, string Project, GrantOwner Owner);
+
+    /// <summary>
+    /// The engine host of one request. Approvals it raises are attributed to that request's own chat and project and decided under
+    /// that chat's grant, also while the request runs in the background and another project is on screen.
+    /// </summary>
+    private sealed class RequestHost(Workspace workspace, ApprovalOrigin origin) : IEngineHost
+    {
+        public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken) =>
+            workspace.InlineApprovalAsync(request, cancellationToken, origin);
+        public Task<string?> AskUserAsync(PendingQuestion question, CancellationToken cancellationToken) =>
+            workspace.AskUserAsync(question, cancellationToken);
+    }
+
+    /// <summary>The live session of a chat on screen or running in the background; null for any other chat.</summary>
+    private Session? LiveSession(string sessionId) =>
+        sessionId.Length == 0 ? null
+        : Session is { } shown && shown.Id == sessionId ? shown
+        : _parked.TryGetValue(sessionId, out var run) ? run.Engine.Session : null;
+
+    private async Task<ApprovalDecision> InlineApprovalAsync(ApprovalRequest request, CancellationToken token, ApprovalOrigin? origin = null)
     {
         var completion = new TaskCompletionSource<ApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var item = new PendingRuntimeApproval(request.DecisionId, request, Project?.Path ?? "", Session?.Id ?? "");
+        // Without an origin (the window's own calls) the approval belongs to what is on screen.
+        var item = new PendingRuntimeApproval(request.DecisionId, request, origin?.Project ?? Project?.Path ?? "",
+            origin?.Owner.Session?.Id ?? Session?.Id ?? "");
         using var registration = token.Register(() =>
         {
             completion.TrySetResult(ApprovalDecision.Deny);
@@ -233,12 +256,14 @@ public sealed partial class Workspace
                 || (item.Project.Length == 0 ? Project is not null : Project is null || !SessionStore.SamePath(item.Project, Project.Path))))
             { completion.TrySetResult(ApprovalDecision.Deny); return; }
             var grants = ScopedApprovals.Where(grant => grant.Matches(request, item.Project, item.SessionId)).ToArray();
+            var profile = origin is null ? Project : origin.Profile;
             var safeWorkspace = !Core.SafeMode && Settings.Approvals.Mode == ApprovalMode.AlwaysApproveSafeWorkspace
-                && Project is { AlwaysApproveSafeWorkspace: true, AllowWrites: not false }
+                && profile is { AlwaysApproveSafeWorkspace: true, AllowWrites: not false }
                 && Settings.Permissions.WriteProject && request.Risk == ApprovalRisk.WorkspaceWrite
                 && request.Capability == "write-project" && SessionStore.SamePath(request.Target, item.Project);
             var askEveryTime = grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime);
-            var outcome = HostApprovalPolicy.Decide(request, askEveryTime, FullAccessActive, safeWorkspace,
+            var fullAccess = origin is null ? FullAccessActive : FullAccessFor(origin.Profile, item.SessionId);
+            var outcome = HostApprovalPolicy.Decide(request, askEveryTime, fullAccess, safeWorkspace,
                 savedGrant: Settings.Approvals.Mode != ApprovalMode.AskEveryTime && grants.Length > 0, Core.Packages.CorePrograms());
             if (!token.IsCancellationRequested && outcome != HostApprovalPolicy.Outcome.Ask)
             {
@@ -253,7 +278,7 @@ public sealed partial class Workspace
                 var detail = outcome == HostApprovalPolicy.Outcome.SavedGrant
                     ? $"{request.Title} · {grants[0].Scope} · {(grants[0].Label.Length > 0 ? grants[0].Label : "Approved task capabilities")} · {grants[0].Project}"
                     : $"{request.Title} · {request.CapabilityLabel} · {item.Project}";
-                if (completion.TrySetResult(ApprovalDecision.Allow) && Session is { } session)
+                if (completion.TrySetResult(ApprovalDecision.Allow) && LiveSession(item.SessionId) is { } session)
                     RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, Title = title, Detail = detail, TaskId = request.TaskId, State = "Allowed" });
                 RuntimeChanged?.Invoke();
                 return;
@@ -334,8 +359,10 @@ public sealed partial class Workspace
         if (!_approvals.Remove(id, out var pending)) return;
         if (pending.Waiters.All(waiter => waiter.Task.IsCompleted)) { RuntimeChanged?.Invoke(); return; }
         var item = pending.Item;
-        var sameProject = item.Project.Length == 0 ? Project is null : Project is not null && SessionStore.SamePath(item.Project, Project.Path);
-        var sameSession = item.SessionId == (Session?.Id ?? "") || _parked.ContainsKey(item.SessionId);
+        // A request running in the background is answered in its own chat and project, whatever is on screen; a saved choice goes to its project.
+        var background = _parked.ContainsKey(item.SessionId);
+        var sameProject = background || (item.Project.Length == 0 ? Project is null : Project is not null && SessionStore.SamePath(item.Project, Project.Path));
+        var sameSession = background || item.SessionId == (Session?.Id ?? "");
         var allow = Enum.IsDefined(scope) && scope != ApprovalScope.Deny && sameProject && sameSession;
         if (allow && scope is not ApprovalScope.Once)
         {
@@ -379,7 +406,7 @@ public sealed partial class Workspace
 
     private void RecordPendingApproval(PendingRuntimeApproval pending, string state, string reason, string? existingGrant = null)
     {
-        if (Session is not { } session || session.Id != pending.SessionId) return;
+        if (LiveSession(pending.SessionId) is not { } session) return;
         var request = pending.Request;
         RuntimeEvents.Append(session, new() { Kind = state == "Waiting" ? RuntimeEventKind.ApprovalRequired : RuntimeEventKind.ApprovalUsed,
             NativeType = "host_approval", NativeId = pending.Id, TaskId = request.TaskId, Provider = request.Provider,
