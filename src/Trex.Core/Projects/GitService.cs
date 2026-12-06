@@ -84,10 +84,12 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     public async Task<string> DiffAsync(string project, string relativePath, string? baseRef = null, CancellationToken cancellationToken = default)
     {
         if (!IsRepository(project) || !ProjectScanner.IsInside(project, relativePath)) return "";
-        var args = new List<string> { "diff", "--no-color", "--no-ext-diff" };
+        // Viewing a diff runs no configured program: no external diff driver, no text conversion helper, no filter, no hook.
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return "";
+        var args = new List<string> { "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty" };
         if (baseRef is not null) args.Add(baseRef);
         args.AddRange(["--", relativePath]);
-        var result = await GitAsync(project, args, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await GitAsync(project, args, cancellationToken: cancellationToken, configuration: neutral).ConfigureAwait(false);
         var text = result.Stdout;
         if (text.Length == 0 && baseRef is null)
         {

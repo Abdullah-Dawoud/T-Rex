@@ -69,4 +69,16 @@ public sealed class GitConfigurationNeutralTests
         Assert.False(File.Exists(repo.Marker), "The fsmonitor hook ran.");
         Assert.Contains(status, line => line.EndsWith("b.txt", StringComparison.Ordinal));
     }
+
+    [GitFact]
+    public async Task Viewing_a_diff_runs_no_text_conversion_helper()
+    {
+        using var repo = new Repository("git-textconv");
+        await repo.InitAsync((".gitattributes", "*.txt diff=fixture\n"), ("a.txt", "before\n"));
+        File.WriteAllText(Path.Combine(repo.Project, "a.txt"), "after\n");
+        await repo.RunAsync("config", "diff.fixture.textconv", "echo hit > " + repo.ShellMarker + " && cat");
+        var diff = await repo.Git.DiffAsync(repo.Project, "a.txt");
+        Assert.False(File.Exists(repo.Marker), "The text conversion helper ran.");
+        Assert.Contains("+after", diff);
+    }
 }
