@@ -2657,13 +2657,22 @@ public sealed partial class RequestEngine
                 var permissions = LivePermissions();
                 if (destructive && !permissions.DestructiveActions) return false;
                 if ((payment || call.Hint == Trex.Core.Connections.McpEffectHint.ExternalSend) && !permissions.ExternalCommunication) return false;
+                // An unknown name could still send messages or delete data. Refusing every unknown tool would block nearly all connected tools
+                // (both switches are off by default), so the call is asked about with that said plainly, including which effect switches are off.
+                var unclassified = call.Hint == Trex.Core.Connections.McpEffectHint.Unknown;
+                var switchesOff = new[] { permissions.ExternalCommunication ? null : "External communication", permissions.DestructiveActions ? null : "Destructive actions" }
+                    .OfType<string>().ToArray();
+                var unclassifiedNote = !unclassified ? ""
+                    : " T-Rex could not classify the effect of this tool from its name, so its effect switches cannot decide this call."
+                        + (switchesOff.Length == 0 ? ""
+                            : $" {string.Join(" and ", switchesOff)} {(switchesOff.Length > 1 ? "are" : "is")} turned off in Permissions: approve only if you know this call does not send messages or delete data.");
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 Emit(new() { Kind = RuntimeEventKind.Status, NativeType = "provider_tool_approval", Agent = member.Name,
                     TaskId = taskId, RunId = runId, State = "Waiting", Title = "Waiting for connected tool approval", Detail = $"{server}/{tool}" });
                 try
                 {
-                    var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest("Allow connected tool action?",
-                        $"{member.Name} wants to call {server}/{tool} with the arguments below, shown in full{(call.MaskedSecrets > 0 ? $" ({call.MaskedSecrets} secret value(s) masked, marked [secret …])" : "")}. T-Rex cannot verify what this tool does; it may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}. The tool's name and description come from the connected server. Approve this exact call?", [member.Name])
+                    var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest(unclassified ? "Allow unclassified connected tool action?" : "Allow connected tool action?",
+                        $"{member.Name} wants to call {server}/{tool} with the arguments below, shown in full{(call.MaskedSecrets > 0 ? $" ({call.MaskedSecrets} secret value(s) masked, marked [secret …])" : "")}. T-Rex cannot verify what this tool does; it may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}.{unclassifiedNote} The tool's name and description come from the connected server. Approve this exact call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
                             Summary = $"{member.Name} calls {server}/{tool}", Payload = call.ExactAction,
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
