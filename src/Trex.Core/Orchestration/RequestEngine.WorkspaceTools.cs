@@ -104,7 +104,7 @@ public sealed partial class RequestEngine
         await using var transport = new WorkspaceMcpTransport(tools, CallAsync, token);
         if (member.Adapter is AntigravityAdapter && !transport.HasAntigravityBinding(root))
             return ModelSelection.ConfigurationError("Antigravity requires the T-Rex workspace custom agent and stdio MCP configuration. Configure them with Antigravity's native permission rules, or select Codex.");
-        var result = await member.Adapter.RunAsync(detection, invocation with
+        var workspaceInvocation = invocation with
         {
             // The workspace MCP is an extra: the agent keeps its own file tools, shell, network, skills, attachments and memory.
             McpServers = [.. invocation.McpServers, transport.Spec], WorkspaceMcpOnly = true,
@@ -117,7 +117,12 @@ public sealed partial class RequestEngine
                 invocation.OnActivity?.Invoke(activity);
             },
             Prompt = invocation.Prompt + WorkspaceMcpGuidance,
-        }, token).ConfigureAwait(false);
+        };
+        // Through the capability gateway like every other route: connected servers get the same exact-call approval and ValidateMcpCall
+        // checks, and only T-Rex's own workspace server is always handed to the agent natively.
+        var result = _options.McpProbe is { } probe
+            ? await new AgentCapabilityGateway(probe).RunAsync(member.Adapter, detection, workspaceInvocation, token, hostedServer: transport.Spec).ConfigureAwait(false)
+            : await member.Adapter.RunAsync(detection, workspaceInvocation, token).ConfigureAwait(false);
         await transport.DisposeAsync().ConfigureAwait(false);
         // The agent may also write with its own tools, so only a declared .blend output still needs the MCP's verified Blender run.
         var missingWrite = task is not null && canWrite && canRun
