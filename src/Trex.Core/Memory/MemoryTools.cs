@@ -9,7 +9,8 @@ public sealed class MemoryTools(MemoryStore store, MemoryGrant grant, string pro
     public string ClientIdentity { get; private set; } = "unknown";
     public void ReportClient(string name, string version) => ClientIdentity = Runtime.Redactor.Redact((name + " " + version)[..Math.Min(name.Length + version.Length + 1, 200)]);
     public static readonly string[] WriteOperations = ["memory.record", "memory.record_decision", "memory.record_agent_activity", "memory.supersede", "memory.verify"];
-    public Func<string, CancellationToken, Task<bool>>? ApproveWrite { get; init; }
+    /// <summary>Asked before every write, with what the write would store and where (see <see cref="MemoryWriteProposal"/>).</summary>
+    public Func<MemoryWriteProposal, CancellationToken, Task<bool>>? ApproveWrite { get; init; }
     public Action<string, string>? OnResult { get; init; }
     public bool CloudAllowed => grant.ShareWithCloud;
     public IReadOnlyList<string> Names => grant.WriteProject || grant.PromoteGlobal ? [.. ReadOperations, .. WriteOperations] : ReadOperations;
@@ -57,8 +58,12 @@ public sealed class MemoryTools(MemoryStore store, MemoryGrant grant, string pro
         if (!ReadOperations.Contains(name) && !WriteOperations.Contains(name)) throw new ArgumentException("Unknown memory operation.");
         if (WriteOperations.Contains(name))
         {
-            grant.DemandWrite(Bool(arguments, "global") ? MemoryScope.Global : MemoryScope.Project);
-            if (ApproveWrite is not null && !await ApproveWrite(name, token).ConfigureAwait(false)) throw new UnauthorizedAccessException("Memory write was not approved.");
+            var global = Bool(arguments, "global");
+            grant.DemandWrite(global ? MemoryScope.Global : MemoryScope.Project);
+            var proposal = new MemoryWriteProposal(name, Text(arguments, "content"), Text(arguments, "kind"), Text(arguments, "id"),
+                Text(arguments, "source_type"), Text(arguments, "source_reference"), global,
+                arguments.TryGetProperty("activity", out var activity) ? activity.GetRawText() : "");
+            if (ApproveWrite is not null && !await ApproveWrite(proposal, token).ConfigureAwait(false)) throw new UnauthorizedAccessException("Memory write was not approved.");
         }
         var query = Text(arguments, "query");
         var id = Text(arguments, "id");
@@ -141,3 +146,10 @@ public sealed class MemoryTools(MemoryStore store, MemoryGrant grant, string pro
     private static string Text(JsonElement args, string key) => args.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
     private static bool Bool(JsonElement args, string key) => args.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
 }
+
+/// <summary>
+/// One memory write waiting for the user's answer: the operation, the text it would store, the record it names (the record a supersede
+/// replaces, or the record a verify checks), its source, and whether it goes to global memory instead of this project's.
+/// </summary>
+public sealed record MemoryWriteProposal(string Operation, string Content, string Kind, string RecordId, string SourceType, string SourceReference,
+    bool Global, string Activity);
