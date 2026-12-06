@@ -16,9 +16,11 @@ public static class ControlBridgeConfig
     public const string Hint = "\n\nMCP server \"trex_control\" operates T-Rex for the user: panel_open/panel_close, browser_open/browser_search/browser_read/browser_close (embedded browser), "
         + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install/install_request (you can only request an install; T-Rex decides and may ask the user). Use it instead of asking the user to do these by hand.";
 
-    public static bool EnsureOpenCode(string project, McpServerSpec spec, string tokenFolder)
+    /// <param name="refused">Told why, when the file would land outside the project (a linked folder on the way to it).</param>
+    public static bool EnsureOpenCode(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null)
     {
         var path = Path.Combine(project, "opencode.json");
+        if (OutsideProject(project, path) is { } reason) { refused?.Invoke(reason); return false; }
         if (Environment(spec, project, "opencode", tokenFolder) is not { } environment) return false;
         var entry = new JsonObject
         {
@@ -30,9 +32,11 @@ public static class ControlBridgeConfig
         return Merge(path, "mcp", entry);
     }
 
-    public static bool EnsureAntigravity(string project, McpServerSpec spec, string tokenFolder)
+    /// <param name="refused">Told why, when the file would land outside the project (a linked .agents folder).</param>
+    public static bool EnsureAntigravity(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null)
     {
         var path = Path.Combine(project, ".agents", "mcp_config.json");
+        if (OutsideProject(project, path) is { } reason) { refused?.Invoke(reason); return false; }
         if (Environment(spec, project, "antigravity", tokenFolder) is not { } environment) return false;
         var entry = new JsonObject
         {
@@ -70,6 +74,28 @@ public static class ControlBridgeConfig
             return environment;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
+    /// Why <paramref name="path"/> would not be written inside <paramref name="project"/>, or null. Every folder between the project and the
+    /// file must be a real folder, not a link or junction: a linked folder would move the write (and the entry) somewhere else.
+    /// </summary>
+    internal static string? OutsideProject(string project, string path)
+    {
+        var root = Path.GetFullPath(project).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(root, full);
+        if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            return $"The T-Rex control entry was not written: {relative} is outside the project.";
+        var folder = root;
+        foreach (var part in relative.Split(Path.DirectorySeparatorChar)[..^1])
+        {
+            folder = Path.Combine(folder, part);
+            if (Directory.Exists(folder) && new DirectoryInfo(folder).LinkTarget is not null)
+                return $"The T-Rex control entry was not written: the project's {Path.GetRelativePath(root, folder)} folder is a link, so the file would be written outside the project.";
+            if (File.Exists(folder)) return $"The T-Rex control entry was not written: {Path.GetRelativePath(root, folder)} is a file, not a folder.";
+        }
+        return null;
     }
 
     private static bool Merge(string path, string section, JsonObject entry)
