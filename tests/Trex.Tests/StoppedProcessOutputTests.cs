@@ -1,0 +1,95 @@
+using System.Text;
+using Trex.Core.Agents;
+using Trex.Core.Orchestration;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+using Trex.Core.Sessions;
+
+namespace Trex.Tests;
+
+/// <summary>
+/// Work order item 47: when T-Rex stops a program (deadline, silence or the user's stop), the output it printed up to its end is still read
+/// before the result is decided, so a last line (for example a command the agent started) is not lost. Output that could not be read to its
+/// end is reported as incomplete, which the engine treats as possible activity.
+/// </summary>
+public sealed class StoppedProcessOutputTests
+{
+    private static string PowerShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    private static string Encoded(string script) => Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+
+    /// <summary>Prints a last line without a line break, then hangs until it is stopped.</summary>
+    private static ProcessRequest PrintsThenHangs(string folder, Action<string> onLine) => OperatingSystem.IsWindows()
+        ? new() { FileName = PowerShell, WorkingDirectory = folder, Timeout = TimeSpan.FromSeconds(4), OnStdoutLine = onLine,
+            Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded("[Console]::Out.Write('command-started-marker'); [Console]::Out.Flush(); Start-Sleep -Seconds 60")] }
+        : new() { FileName = "/bin/sh", WorkingDirectory = folder, Timeout = TimeSpan.FromSeconds(4), OnStdoutLine = onLine,
+            Arguments = ["-c", "printf command-started-marker; sleep 60"] };
+
+    [Fact]
+    public async Task A_stopped_program_last_output_is_read_and_reported()
+    {
+        using var box = new Sandbox("stopped-output");
+        var lines = new List<string>();
+        var request = PrintsThenHangs(box.Project, line => { lock (lines) lines.Add(line); });
+        var result = await new ProcessRunner(box.Platform).RunAsync(request).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(ProcessOutcome.TimedOut, result.Outcome);
+        Assert.Contains("command-started-marker", result.Stdout);
+        lock (lines) Assert.Contains("command-started-marker", lines);
+        // Everything was read to the end, so nothing is reported as unread.
+        Assert.False(result.StreamsIncomplete);
+    }
+
+    private const string Plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"build","title":"Build A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]}]}""";
+
+    [Fact]
+    public async Task A_command_line_still_in_the_pipe_when_the_run_stops_counts_as_activity_and_is_not_replaced()
+    {
+        using var box = new Sandbox("stopped-command");
+        var calls = 0;
+        var first = new FixtureAdapter("first", box.Platform, async (adapter, invocation, token) =>
+        {
+            if (++calls == 1) return new() { Outcome = RunOutcome.Ok, Text = Plan };
+            // The agent's last line (a command it started) is still in the pipe when the run is stopped.
+            var run = await adapter.RunChildAsync(PrintsThenHangs(invocation.WorkingDirectory, line =>
+            {
+                if (line.Contains("command-started-marker", StringComparison.Ordinal))
+                    invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, "npm install")
+                        { EventKind = RuntimeEventKind.CommandStarted, Id = "command-1", Surface = AgentSurface.Terminal, Command = "npm install" });
+            }), token);
+            // A provider error reported at the stop: the kind of failure that otherwise moves the task to another agent.
+            return new() { Outcome = RunOutcome.Failed, Reason = "Provider error", FallbackEligible = true, ProcessOutcome = run.Outcome, StreamsIncomplete = run.StreamsIncomplete };
+        });
+        var next = new FixtureAdapter("next", box.Platform, (_, _, _) => Task.FromResult(new AgentRunResult { Outcome = RunOutcome.Ok, Text = "must not take over" }));
+        var leader = new TeamMember(first, null, null, true, PrivacyKind.Local);
+        var engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Write a.txt", Members = [leader, new TeamMember(next, null, null, true, PrivacyKind.Local)], Leader = leader,
+            AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1, AutomaticRecovery = false,
+        }, new AgentRegistry(box.Platform, [first, next]), new ScriptedHost());
+        var session = await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(90));
+
+        var task = Assert.Single(session.Tasks, item => item.Title == "Build A");
+        Assert.Contains(session.Runs, run => run.TaskId == task.Id && run.SideEffectsPossible);
+        Assert.DoesNotContain(next.Calls, call => call.Prompt.Contains("Write a.txt", StringComparison.Ordinal));
+        Assert.Contains(session.RecoveryCheckpoints, checkpoint => checkpoint.WriteInspectionRequired);
+    }
+
+    private sealed class FixtureAdapter(string id, IPlatformService platform, Func<FixtureAdapter, AgentInvocation, CancellationToken, Task<AgentRunResult>> reply)
+        : CliAgentAdapter(new ProcessRunner(platform), platform)
+    {
+        public List<AgentInvocation> Calls { get; } = [];
+        public override string Id => id;
+        public override string Name => id;
+        public override string Provider => "Fixture local";
+        public override string Description => "No model or network";
+        public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
+            { Capability.Planning, Capability.ReadFiles, Capability.WriteFiles, Capability.CodeReview };
+        protected override string[] CommandNames => [];
+        public override AgentSetupInfo Setup { get; } = new() { OfficialUrl = "https://example.invalid" };
+        public override string DataDestination(string? model) => "Local fixture";
+        public override AgentDetection Detect(IPlatformService platform) => new() { Id = id, Name = id, Status = AgentStatus.Supported };
+        public override PrivacyKind PrivacyFor(string? model) => PrivacyKind.Local;
+        public Task<ProcessResult> RunChildAsync(ProcessRequest request, CancellationToken token) => Runner.RunAsync(request, token);
+        public override Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+        { Calls.Add(invocation); return reply(this, invocation, cancellationToken); }
+    }
+}
