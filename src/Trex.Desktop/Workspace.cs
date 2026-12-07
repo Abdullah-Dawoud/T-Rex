@@ -1393,7 +1393,7 @@ public sealed partial class Workspace : IEngineHost
             var host = new RequestHost(this, new ApprovalOrigin(projectless ? null : profile, projectless ? "" : profile.Path, grantOwner));
             engine = Core.CreateRequest(profile.Path, request.Trim(), host, members, profile, instructions, servers, previous, continueFrom?.Id ?? "", cloneOf?.Id ?? "", jobTeam?.Name ?? teamName,
                 attachments, jobTeam is null ? "" : Trex.Core.Teams.JobTeamCatalog.Brief(jobTeam) + (auto is null ? "" : "\n" + auto.Selection.Describe(id =>
-                    Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile).FirstOrDefault(team => team.Id == id)?.Name ?? id)), chosenMode, true, localUrl, capabilities, projectless, intent, submittedAt, submissionStamp, inspectionOnly,
+                    Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile).FirstOrDefault(team => team.Id == id)?.Name ?? id)), chosenMode, localUrl, capabilities, projectless, intent, submittedAt, submissionStamp, inspectionOnly,
                 resumeSession: resumeSession, savedBlenderScriptHash: savedBlenderScriptHash,
                 nativeWorkspaceAutonomy: fullAccess,
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.

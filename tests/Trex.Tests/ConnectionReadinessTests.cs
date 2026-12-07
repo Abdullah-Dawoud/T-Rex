@@ -482,7 +482,7 @@ public class ConnectionReadinessTests
         var active = core.Skills.ForRequest(null, [skill.Id]);
         var intent = RequestClassifier.WithoutProject(RequestClassifier.Classify("list the items in Fake Items"))!;
         var engine = core.CreateRequest(sandbox.Project, "list the items in Fake Items", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]), profile,
-            active.Instructions, active.McpServers.Concat(active.NeedApproval.Select(pair => core.Skills.SpecFor(pair.Item1)!)).ToList(), mode: ChatMode.Ask, projectless: true, intentOverride: intent, skillsChosen: true);
+            active.Instructions, active.McpServers.Concat(active.NeedApproval.Select(pair => core.Skills.SpecFor(pair.Item1)!)).ToList(), mode: ChatMode.Ask, projectless: true, intentOverride: intent);
         await engine.RunAsync(CancellationToken.None);
         Assert.Contains(Directory.GetFiles(prompts).Select(File.ReadAllText), prompt => prompt.Contains("T-Rex TOOLS:") && prompt.Contains("list_items"));
     }

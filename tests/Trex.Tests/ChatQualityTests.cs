@@ -137,7 +137,7 @@ public class ChatQualityTests
         var active = core.Skills.ForRequest(null, [skill.Id]);
         var engine = core.CreateRequest(sandbox.Project, "hi", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["antigravity"]), profile,
             active.Instructions, active.McpServers.Concat(active.NeedApproval.Select(pair => core.Skills.SpecFor(pair.Item1)!)).ToList(),
-            mode: ChatMode.Auto, skillsChosen: true);
+            mode: ChatMode.Auto);
         var session = await engine.RunAsync(CancellationToken.None);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Contains("Connected document contents", session.Outcome!.Reason);

@@ -443,7 +443,7 @@ public sealed class TrexCore : IAgentStatistics
     /// <summary>Builds the engine for one request. The caller runs it and subscribes to its events.</summary>
     public RequestEngine CreateRequest(string project, string request, IEngineHost host, IReadOnlyList<TeamMember> members, ProjectProfile profile,
         IReadOnlyList<SkillContext> skills, IReadOnlyList<McpServerSpec> mcpServers, string previousContext = "", string continuedFrom = "", string clonedFrom = "", string teamName = "",
-        IReadOnlyList<Trex.Core.Attachments.Attachment>? attachments = null, string teamBrief = "", ChatMode mode = ChatMode.Build, bool skillsChosen = false,
+        IReadOnlyList<Trex.Core.Attachments.Attachment>? attachments = null, string teamBrief = "", ChatMode mode = ChatMode.Build,
         string localUrl = "", CapabilityPlan? capabilities = null, bool projectless = false, RequestIntent? intentOverride = null,
         DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
@@ -657,7 +657,7 @@ public sealed class TrexCore : IAgentStatistics
             ContinueWorkspaceMcp = !inspectionOnly && (resumeSession ?? continued) is { } prior
                 && (prior.UsesWorkspaceMcp || RequestEngine.ExplicitWorkspaceMcp(prior.Request)),
             PreviousNativeConversation = previousNativeConversation,
-            SkillsChosen = skillsChosen, LocalUrl = localUrl, Recovery = Settings.Recovery,
+            LocalUrl = localUrl, Recovery = Settings.Recovery,
             CandidateCapabilities = candidates ?? CapabilityCandidateSet.Empty, CandidateSkills = candidateSkills, CandidateMcpServers = candidateServers,
             ValidateSkillsForDispatch = adapter =>
             {

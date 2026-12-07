@@ -12,4 +12,11 @@ public sealed class RequestOptionsContractTests
         Assert.Null(typeof(RequestOptions).GetProperty("AutoFailover"));
         Assert.NotNull(typeof(RequestOptions).GetProperty(nameof(RequestOptions.MaxAutoFallbacks)));
     }
+
+    [Fact]
+    public void The_unread_SkillsChosen_switch_is_gone()
+    {
+        // Work order item 63: RequestOptions.SkillsChosen was assigned and never read.
+        Assert.Null(typeof(RequestOptions).GetProperty("SkillsChosen"));
+    }
 }
