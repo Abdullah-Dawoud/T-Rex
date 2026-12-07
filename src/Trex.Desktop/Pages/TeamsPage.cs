@@ -441,7 +441,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 buttons.Add(Kit.Button("Install & Connect", () => _ = new ConnectWizard(Window).BridgeAsync(), "primary", Icons.Tool));
                 break;
             case (RequirementKind.LocalModel, _):
-                buttons.Add(status.Detail.Contains("turn it on", StringComparison.OrdinalIgnoreCase)
+                buttons.Add(status.TurnOnInAgents
                     ? Kit.Button("Open Agents", () => Window.Navigate("agents"), "primary", Icons.Agent)
                     : Kit.Button("Get Ollama", () => OpenUrl(status.ActionUrl ?? "https://ollama.com/download"), "", Icons.External));
                 break;
@@ -532,8 +532,12 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var text = requirement.FreeAlternative;
         if (text.Contains("LibreOffice", StringComparison.OrdinalIgnoreCase)) OpenUrl(ProgramDetector.Describe("libreoffice").Url);
         else if (text.Contains("OpenCode", StringComparison.OrdinalIgnoreCase)) Window.Navigate("agents");
-        else if (Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => text.Contains(skill.Name, StringComparison.OrdinalIgnoreCase)) is { } skill)
-            await Window.Page<SkillsPage>("skills").InstallByIdAsync(skill.Id);
+        else if (requirement.FreeSkillId.Length > 0)
+        {
+            await Window.Page<SkillsPage>("skills").InstallByIdAsync(requirement.FreeSkillId);
+            // A cancelled or failed install leaves the requirement open.
+            if (!Workspace.Core.Skills.Installed().Any(skill => skill.Id == requirement.FreeSkillId)) return;
+        }
         else { await Window.Dialogs.MessageAsync("Free alternative", text); }
         Mark(Workspace.Settings.DeferredRequirements, Key(team, requirement), true);
     }
