@@ -68,9 +68,13 @@ public static class MediaQa
         catch (JsonException) { return new(false, 0, false, false, "ffprobe output was not readable"); }
     }
 
+    /// <summary>Most media files one request's final check probes (newest first); any beyond this are named as unchecked in the note.</summary>
+    internal const int MaxChecked = 32;
+
     /// <summary>
-    /// Verifies the newest production media files of a session, binds the first one that passes as the deliverable and
-    /// demotes the ones that fail. Returns a one-line note for the outcome, or null when there was nothing to check.
+    /// Verifies every production media file of a session (newest first, up to <see cref="MaxChecked"/>), binds the newest passing file
+    /// of each kind as the deliverable and demotes the ones that fail. Every checked file records its result. Returns a one-line note for
+    /// the outcome that counts what passed and failed and says when files were left unchecked, or null when there was nothing to check.
     /// </summary>
     public static async Task<string?> VerifyAsync(Session session, string request, ProcessRunner runner, IPlatformService platform, CancellationToken token)
     {
@@ -78,8 +82,11 @@ public static class MediaQa
         lock (session)
             candidates = session.Artifacts.Where(item => item.Kind == ArtifactKind.File && item.Operation != "deleted" && File.Exists(item.Path)
                     && ArtifactFormats.For(item.Path).Viewer == ArtifactViewer.Media && !ArtifactDelivery.IsScratch(item.Path, session.Project))
-                .OrderByDescending(item => File.GetLastWriteTimeUtc(item.Path)).Take(4).ToArray();
+                .OrderByDescending(item => File.GetLastWriteTimeUtc(item.Path)).ToArray();
         if (candidates.Length == 0) return null;
+        var notChecked = candidates.Length - Math.Min(candidates.Length, MaxChecked);
+        candidates = candidates.Take(MaxChecked).ToArray();
+        int passed = 0, failed = 0;
         var want = RequestedSeconds(request);
         // The newest passing file of each kind (video, audio) is the verified deliverable. A file that fails is demoted to intermediate.
         // An older file that also passes is left as it is: it stays listed, behind the verified one.
@@ -91,9 +98,13 @@ public static class MediaQa
             var probe = await ProbeAsync(runner, platform, item.Path, token).ConfigureAwait(false);
             if (probe.Problem == "ffprobe is not installed") return null;
             var (pass, detail) = Judge(probe, kind == "Video", want);
+            if (pass) passed++; else failed++;
             lock (session)
             {
-                if (pass && !verifiedByKind.ContainsKey(kind))
+                if (pass && verifiedByKind.ContainsKey(kind))
+                    // An older file that also passes stays listed behind the verified one, with its own result recorded.
+                    item.Verification = "Passed the final check: " + detail;
+                else if (pass)
                 {
                     verifiedByKind[kind] = item;
                     item.Intermediate = false;
@@ -109,8 +120,11 @@ public static class MediaQa
                 }
             }
         }
-        return verifiedByKind.Count == 0
+        var counts = $" Checked {candidates.Length} media file{(candidates.Length == 1 ? "" : "s")}: {passed} passed, {failed} failed."
+            + (notChecked > 0 ? $" {notChecked} older media file{(notChecked == 1 ? " was" : "s were")} not checked." : "");
+        return (verifiedByKind.Count == 0
             ? "No media file passed the final ffprobe check, so none is delivered as final."
-            : "Verified deliverable: " + string.Join("; ", verifiedByKind.Values.Select(item => $"{Path.GetFileName(item.Path)} ({item.Verification[(VerifiedPrefix.Length + 2)..].Split(';')[0]})")) + ".";
+            : "Verified deliverable: " + string.Join("; ", verifiedByKind.Values.Select(item => $"{Path.GetFileName(item.Path)} ({item.Verification[(VerifiedPrefix.Length + 2)..].Split(';')[0]})")) + ".")
+            + counts;
     }
 }
