@@ -249,9 +249,13 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); })),
         Kit.SettingRow("Delete all sessions", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
         {
-            if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Project files are not touched.", "Delete all", "Cancel")) return;
-            foreach (var session in Workspace.Core.Sessions.List()) Workspace.Core.Sessions.Delete(session.Id);
-            Window.Toast("Sessions deleted", "History is empty.", ToastKind.Success);
+            if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Running sessions are kept. Project files are not touched.", "Delete all", "Cancel")) return;
+            // Running sessions are never deleted, as the retention setting above promises.
+            var running = Workspace.RunningSessionIds.ToHashSet(StringComparer.Ordinal);
+            if (Workspace.IsRunning && Workspace.Session is { } current) running.Add(current.Id);
+            var (deleted, skipped) = Workspace.Core.Sessions.DeleteAllExceptRunning(running);
+            Window.Toast("Sessions deleted", skipped == 0 ? "History is empty."
+                : $"Deleted {deleted}. Kept {skipped} running session{(skipped == 1 ? "" : "s")}; delete {(skipped == 1 ? "it" : "them")} after {(skipped == 1 ? "it stops" : "they stop")}.", ToastKind.Success);
         }, "danger", Icons.Trash)));
 
     private Control Updates()
