@@ -334,17 +334,37 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var body = Kit.Column(10, Kit.Text($"{todo.Count} skills will be installed in this T-Rex profile. All requested permissions start as Ask each time. Review each skill under Installed before granting broader access. Team attachment and provider tests remain separate.", "body"), list);
         if (await Window.Dialogs.ShowAsync($"Install {pack.Name}?", body, ["Install", "Cancel"]) != 0) return;
         var failures = new List<string>();
-        foreach (var skill in todo)
+        var succeeded = 0;
+        var notAttempted = new List<string>();
+        for (var index = 0; index < todo.Count; index++)
         {
+            var skill = todo[index];
             _busy.Add(skill.Id);
-            try { await Workspace.Core.Skills.InstallAsync(skill, null, null, CancellationToken.None, ReviewSkillSecurityAsync); }
-            catch (OperationCanceledException) { break; }
+            try { await Workspace.Core.Skills.InstallAsync(skill, null, null, CancellationToken.None, ReviewSkillSecurityAsync); succeeded++; }
+            catch (OperationCanceledException)
+            {
+                // The download can be cancelled from the Downloads panel; the rest of the pack is not attempted.
+                notAttempted.AddRange(todo.Skip(index).Select(item => item.Name));
+                break;
+            }
             catch (Exception ex) when (ex is SkillException or IOException or UnauthorizedAccessException or HttpRequestException) { failures.Add($"{skill.Name}: {ex.Message}"); }
             finally { _busy.Remove(skill.Id); }
         }
-        if (failures.Count > 0) await Window.Dialogs.MessageAsync("Some skills were not installed", string.Join("\n", failures));
-        else Window.Toast("Pack installed", $"{todo.Count} skills from {pack.Name} are installed. Review permissions, prerequisites and team attachment before use.", ToastKind.Info);
+        var (title, message, complete) = PackSummary(pack.Name, succeeded, failures, notAttempted);
+        if (complete) Window.Toast(title, message, ToastKind.Info);
+        else await Window.Dialogs.MessageAsync(title, message);
         Refresh();
+    }
+
+    /// <summary>What a pack install reports: the number installed, then what failed and what was not attempted.</summary>
+    internal static (string Title, string Message, bool Complete) PackSummary(string pack, int succeeded, IReadOnlyList<string> failures, IReadOnlyList<string> notAttempted)
+    {
+        if (failures.Count == 0 && notAttempted.Count == 0)
+            return ("Pack installed", $"{succeeded} skills from {pack} are installed. Review permissions, prerequisites and team attachment before use.", true);
+        var lines = new List<string> { $"{succeeded} skill{(succeeded == 1 ? "" : "s")} from {pack} installed." };
+        lines.AddRange(failures);
+        if (notAttempted.Count > 0) lines.Add("Cancelled, not installed: " + string.Join(", ", notAttempted) + ".");
+        return (notAttempted.Count > 0 ? "Pack installation cancelled" : "Some skills were not installed", string.Join("\n", lines), false);
     }
 
     /// <summary>Install flow for one catalog skill (used by the Teams setup).</summary>
