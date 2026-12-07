@@ -25,6 +25,7 @@ public sealed class LivePlanBar : Border
     private readonly Control _chevron = Kit.Icon(Icons.ChevronDown, 14, "Text3Brush");
     private readonly Popup _curtain;
     private bool _expanded;
+    private string? _listKey;
 
     public LivePlanBar(Func<string, string> agentName)
     {
@@ -124,6 +125,9 @@ public sealed class LivePlanBar : Border
         _active.Text = active is null ? (running ? "Planning the next step…" : "Paused")
             : $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}";
         if (!_expanded && _list.Children.Count > 0 && !running) return;
+        var listKey = string.Join("\n", plan.Phases.SelectMany(phase => phase.Tasks).Select(view => $"{view.Task.Label}|{view.Task.Agent}|{view.Status}"));
+        if (listKey == _listKey && _list.Children.Count > 0) return;
+        _listKey = listKey;
         _list.Children.Clear();
         var number = 0;
         foreach (var view in plan.Phases.SelectMany(phase => phase.Tasks))
