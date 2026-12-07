@@ -40,11 +40,13 @@ public sealed class SessionSearchOffUiTests
             // The UI thread got the "Searching" line back without scanning 1000 files.
             Assert.Contains(list.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Searching sessions...");
 
-            var completion = page.SearchCompletion;
+            // The deferred TextChanged handler may start a newer search while this one runs; wait for whichever search is the latest.
             var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (!completion.IsCompleted && DateTime.UtcNow < deadline) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
+            while (!page.SearchCompletion.IsCompleted && DateTime.UtcNow < deadline) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
             Dispatcher.UIThread.RunJobs();
-            Assert.True(completion.IsCompleted);
+            while (!page.SearchCompletion.IsCompleted && DateTime.UtcNow < deadline) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(page.SearchCompletion.IsCompleted);
             Assert.Single(list.Children.OfType<Button>());
             Assert.Contains(list.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text?.Contains("needle", StringComparison.Ordinal) == true);
         }
