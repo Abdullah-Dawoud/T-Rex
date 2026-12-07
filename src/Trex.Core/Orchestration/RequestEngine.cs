@@ -2191,8 +2191,15 @@ public sealed partial class RequestEngine
                 finally { _questionGate.Release(); }
                 continue;
             }
-            var target = _options.Members.FirstOrDefault(member => member.Name == item.Message.To);
-            if (target is null) continue;
+            TeamMember[] spares;
+            lock (_enabledSpares) spares = [.. _enabledSpares];
+            var target = MessageTarget(_options.Members, spares, item.Message.To);
+            if (target is null)
+            {
+                lock (Session) item.State = "NOT_DELIVERED";
+                AddTimeline(TimelineKind.Warning, $"A message from {item.Message.From} to {item.Message.To} was not delivered: {item.Message.To} is not on this request's team.", item.Message.TaskId);
+                continue;
+            }
             var prompt = $"T-Rex message delivery. Original goal: {_options.Request}\nFrom {item.Message.From} about task {item.Message.TaskId} ({item.Message.Type}):\n{item.Message.Text}\n" +
                          "Inspect the project if needed and reply concisely with a direct answer or a blocker. Do not edit files in this turn. Do not send further messages." + (OperatingSystem.IsWindows() ? " " + WindowsEncodingHint : "");
             SetAgent(target, AgentWorkState.Answering, item.Message.TaskId, "Answering " + item.Message.From);
@@ -2204,6 +2211,13 @@ public sealed partial class RequestEngine
             lock (Session) _chat.Add(new ChatItem { Message = answer, State = "INFO" });
         }
     }
+
+    /// <summary>
+    /// The team member a message is addressed to, looked up like <see cref="Member"/>: the request's members and the spare agents enabled
+    /// during the request. Null when nobody on the team has that name.
+    /// </summary>
+    internal static TeamMember? MessageTarget(IEnumerable<TeamMember> members, IEnumerable<TeamMember> enabledSpares, string name) =>
+        members.Concat(enabledSpares).FirstOrDefault(member => member.Name == name);
 
     // ===================================================== agent calls
 
