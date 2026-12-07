@@ -191,6 +191,22 @@ public sealed class SessionStore
         }
     }
 
+    /// <summary>
+    /// Deletes every session except running ones: a session whose recorded status is active, or one the caller knows is
+    /// running (in this window or parked in the background). Returns how many were deleted and how many were kept because they run.
+    /// </summary>
+    public (int Deleted, int Skipped) DeleteAllExceptRunning(IReadOnlyCollection<string> running)
+    {
+        int deleted = 0, skipped = 0;
+        foreach (var item in List())
+        {
+            if (SessionStatusText.IsActive(item.Status) || running.Contains(item.Id)) { skipped++; continue; }
+            Delete(item.Id);
+            deleted++;
+        }
+        return (deleted, skipped);
+    }
+
     /// <summary>Deletes sessions older than the retention period or beyond the maximum count. Running sessions are kept.</summary>
     public int ApplyRetention(int retentionDays, int maxSessions)
     {
