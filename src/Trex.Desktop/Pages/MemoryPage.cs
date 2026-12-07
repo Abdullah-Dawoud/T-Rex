@@ -36,6 +36,17 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private bool _loadingSourceDetail;
     private Control? _inspector;
     private readonly TextBlock _status = Kit.Text("", "caption");
+    // Kept apart from the status line, which every reload overwrites: this is the only copy of where the undo backup is.
+    private readonly ContentControl _restoreNotice = new() { IsVisible = false };
+
+    internal Control RestoreNotice => _restoreNotice;
+
+    internal void ShowRestoreNotice(string safetyBackup)
+    {
+        var text = Kit.Selectable("Memory restored. The previous memory is saved in this safety backup: " + safetyBackup, "small");
+        _restoreNotice.Content = Kit.Card(Kit.Column(6, text, Kit.Row(8, Kit.Button("Dismiss", () => { _restoreNotice.IsVisible = false; _restoreNotice.Content = null; }, "subtle"))), 12);
+        _restoreNotice.IsVisible = true;
+    }
     private readonly TextBlock _diagnostics = Kit.Text("", "caption");
     private IReadOnlyList<MemoryProject> _projects = [];
     private int _refresh;
@@ -115,7 +126,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 Kit.Button("Import AI History", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
             Kit.Wrap(Section("Project knowledge", "Projects"), Section("Sources", "Sources"), Section("Recent work", "Timeline"), Section("Needs attention", "Attention"), Section("Archived knowledge", "Archived"), Section("Past state", "Past state")),
-            _timelineFilters, _asOf, _status, grid, advanced);
+            _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();
         var host = new ContentControl { Content = factsView };
@@ -597,7 +608,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose memory backup" });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
         if (!await ConfirmAsync("Restore all memory?", "This replaces every project's memory, ledger and imports. A safety backup is created first. Sessions, settings and source code are unchanged.", "Restore")) return;
-        var safety = await Task.Run(() => Store.Restore(path)); LoadProjects(); _status.Text = "Restored. Safety backup: " + safety;
+        var safety = await Task.Run(() => Store.Restore(path)); ShowRestoreNotice(safety); LoadProjects();
     }
     private async Task DeleteProjectAsync()
     {
