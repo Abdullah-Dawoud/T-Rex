@@ -238,7 +238,7 @@ public sealed class ConversationList : UserControl
         if (turns.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("A chat is working here", "Stop it before removing this folder.", ToastKind.Info); return; }
         var detail = $"\"{name}\" and its {turns.Count} recorded turn{(turns.Count == 1 ? "" : "s")} are removed from T-Rex on this computer. The folder and its files on disk are not touched. This cannot be undone.";
         if (!await _window.ConfirmAsync("Remove folder from T-Rex?", detail, "Remove", "Cancel")) return;
-        DeleteChain(turns);
+        if (!await DeleteChainAsync(turns)) return;
         var settings = Workspace.Settings;
         settings.RecentProjects.RemoveAll(item => SessionStore.SamePath(item, path));
         if (settings.AdditionalData is { } extra)
@@ -305,16 +305,30 @@ public sealed class ConversationList : UserControl
     {
         if (chain.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("This chat is working", "Stop it before deleting this conversation.", ToastKind.Info); return; }
         if (!await _window.ConfirmAsync("Delete conversation?", $"\"{title}\" and its recorded work are removed from this computer ({chain.Count} turn{(chain.Count == 1 ? "" : "s")}). Files the agents wrote stay where they are. This cannot be undone.", "Delete", "Cancel")) return;
-        DeleteChain(chain);
+        await DeleteChainAsync(chain);
     }
 
     /// <summary>Removes every turn of the conversations from storage, clears the chat on screen when it is one of them, and redraws the list at once.</summary>
-    private void DeleteChain(IEnumerable<SessionSummary> turns)
+    private async Task<bool> DeleteChainAsync(IEnumerable<SessionSummary> turns)
     {
         var ids = turns.Select(turn => turn.Id).ToList();
-        foreach (var id in ids) Workspace.Core.Sessions.Delete(id);
-        Workspace.ForgetDeletedConversations(ids);
-        Refresh(true);
+        var deleted = new List<string>();
+        try
+        {
+            // History deletes wait for another T-Rex process that is updating the index: off the UI thread.
+            foreach (var id in ids) { await Workspace.Core.Sessions.DeleteAsync(id); deleted.Add(id); }
+            return true;
+        }
+        catch (IOException ex)
+        {
+            _window.Toast("Not deleted", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error);
+            return false;
+        }
+        finally
+        {
+            Workspace.ForgetDeletedConversations(deleted);
+            Refresh(true);
+        }
     }
 
     private Control Row(SessionSummary head, IReadOnlyList<SessionSummary> all)
