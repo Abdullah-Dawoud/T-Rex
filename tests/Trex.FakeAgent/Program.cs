@@ -295,6 +295,7 @@ else
         }
     }
     var result = created.Count > 0 ? "Created " + string.Join(", created ", created) + "." : "Checked the project; no changes needed.";
+    if (mode == "refuse") result = "I could not do this task: the fixture refuses.";
     if (mode == "echo") result = "ECHO:" + Regex.Match(prompt, @"ORIGINAL USER GOAL:\r?\n(?<goal>.*?)\r?\n", RegexOptions.Singleline).Groups["goal"].Value;
     var messages = mode == "ask-agent"
         ? ""","messages":[{"to":"Codex","type":"QUESTION","content":"Which database should I use?"}]"""

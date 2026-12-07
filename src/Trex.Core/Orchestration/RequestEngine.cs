@@ -1145,7 +1145,7 @@ public sealed partial class RequestEngine
         builder.AppendLine("OUTPUT FILES: write every test, probe or scratch render under _tmp/ (never name a final file test, tmp or scratch). T-Rex never delivers files from _tmp/ or _test/. "
             + "Render media to _tmp/ first, wait for the command to exit, check the file with a media inspection tool you have, then move it to its final path in one step: never write the final media file directly, a half-written file will not play. "
             + "Give the final file a clear name and check it (duration, video and audio streams) before you report it done. If the final render exists and passes, report success: never report failure because an earlier test file was bad.");
-        builder.AppendLine("Always finish with a reply, even after writing files. Reply with ONLY JSON: {\"result\":\"what you actually did, what you checked, and any blocker\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]}. The messages array is optional; T-Rex delivers messages.");
+        builder.AppendLine("Always finish with a reply, even after writing files. If you could not do the task, start the result with BLOCKED: and the reason. Reply with ONLY JSON: {\"result\":\"what you actually did, what you checked, and any blocker\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]}. The messages array is optional; T-Rex delivers messages.");
         return builder.ToString();
     }
 
@@ -1863,6 +1863,17 @@ public sealed partial class RequestEngine
             AddTimeline(TimelineKind.Failed, $"{member.Name} failed {Number(task.Id)}: {task.Error}", task.Id);
             SetAgent(member, AgentWorkState.Failed, task.Id, task.Error);
         }
+        else if (verification.Refused && !(!_options.Capabilities.BrowserAgents.Contains(member.Id) && await TryBrowserRecoveryAsync(task, member, ExecutorReply.ResultText(task.Result), cancellationToken).ConfigureAwait(false)))
+        {
+            // The agent answered but said it did not do the work: a failed task, not a finished one.
+            UpdateTask(task, TaskState.Failed, error: verification.Reason);
+            _failureQueue.Enqueue($"{member.Name}: {verification.Reason}");
+            AddMessage(member.Name, _leader.Name, MessageType.Result, ExecutorReply.ResultText(task.Result), task.Id);
+            AddMessage("Trex", _leader.Name, MessageType.System, $"{Number(task.Id)} failed: {verification.Reason}", task.Id);
+            AddTimeline(TimelineKind.Failed, $"{member.Name} did not do {Number(task.Id)}: {verification.Reason}", task.Id);
+            SetAgent(member, AgentWorkState.Failed, task.Id, verification.Reason);
+        }
+        else if (verification.Refused) return;
         // A reply from an agent without a browser that says it could not open one: hand the task to an agent that has one.
         else if (verification.Pass && !_options.Capabilities.BrowserAgents.Contains(member.Id) && await TryBrowserRecoveryAsync(task, member, ExecutorReply.ResultText(task.Result), cancellationToken).ConfigureAwait(false))
         {
@@ -1956,7 +1967,17 @@ public sealed partial class RequestEngine
         return true;
     }
 
-    private sealed record VerificationResult(bool Pass, string Reason);
+    private sealed record VerificationResult(bool Pass, string Reason, bool Refused = false);
+
+    /// <summary>
+    /// A reply that says the agent did not do the task: a result that starts with BLOCKED, or a
+    /// first-person statement that the task, work or request could not be done.
+    /// </summary>
+    [GeneratedRegex(@"(?is)^\W*(?:blocked\b|(?:i|we)\s+(?:could\s*n[o']t|can(?:\s*no|')t|cannot|was\s+unable\s+to|am\s+unable\s+to|were\s+unable\s+to|did\s*n[o']t|won'?t|will\s+not)\s+(?:do|complete|finish|perform|carry\s+out|start|help\s+with|fulfil+)\s+(?:this|the|your)\s+(?:task|work|request|assignment))|^\W*(?:i|we)\s+(?:can(?:\s*no|')t|cannot|won'?t)\s+help\b")]
+    private static partial Regex RefusedReply();
+
+    /// <summary>True when the executor's reply says it did not do the task.</summary>
+    internal static bool IsRefusal(string resultText) => RefusedReply().IsMatch(resultText.Trim());
 
     [GeneratedRegex(@"(?im)\b(?:deleted|removed)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})")]
     private static partial Regex DeletedClaim();
@@ -1984,7 +2005,13 @@ public sealed partial class RequestEngine
         var verifiedClaims = claims.Select(path => ProjectScanner.IsInside(_options.Project, path)
                 ? Path.GetFullPath(Path.Combine(_options.Project, path)) : path)
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
-        if (verifiedClaims.Count == 0) return new(true, "No file output claimed; provider result recorded. Objective correctness was not independently assessed.");
+        if (verifiedClaims.Count == 0)
+        {
+            // With no file to check, the reply is the output. An empty reply or one that says the work was not done is not a result.
+            if (IsRefusal(text)) return new(false, "The agent said it did not do the task: " + Truncate(text, 300), Refused: true);
+            if (string.IsNullOrWhiteSpace(text)) return new(false, "The agent named no output and returned no result.", Refused: true);
+            return new(true, "No file output claimed; the task's result is the agent's reply. Objective correctness was not independently assessed.");
+        }
         var problems = new List<string>();
         var checks = new List<string>();
         foreach (var claim in verifiedClaims)
