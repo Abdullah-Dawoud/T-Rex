@@ -70,21 +70,33 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
     public void FocusSearch() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _search.Focus());
     public void Select(string id) { _selected = id; RefreshList(); }
 
+    private int _searchGeneration;
+    private CancellationTokenSource? _searchCancel;
+
+    /// <summary>The running search, for tests: completes once its results (or a newer search) have replaced the "Searching" line.</summary>
+    internal Task SearchCompletion { get; private set; } = Task.CompletedTask;
+
     private void RefreshList()
     {
         _list.Children.Clear();
         var query = _search.Text?.Trim() ?? "";
+        // A search reads every session file, so it runs off the UI thread; a newer query or the plain list cancels it and drops its results.
+        var generation = ++_searchGeneration;
+        _searchCancel?.Cancel();
+        _searchCancel = null;
         if (query.Length > 0)
         {
-            var hits = Workspace.Core.Sessions.Search(query);
-            if (hits.Count == 0) _list.Children.Add(Kit.Text("No matches.", "small"));
-            foreach (var group in hits.GroupBy(hit => hit.SessionId))
-            {
-                var first = group.First();
-                var button = ListButton(first.SessionId, first.SessionTitle, $"{group.Count()} match{(group.Count() == 1 ? "" : "es")} · {Path.GetFileName(first.Project.TrimEnd('/', '\\'))}", null);
-                ((StackPanel)button.Content!).Children.Add(Kit.Text($"{first.Where}: {first.Snippet}", "caption"));
-                _list.Children.Add(button);
-            }
+            _list.Children.Add(Kit.Text("Searching sessions...", "small"));
+            var cancel = _searchCancel = new CancellationTokenSource();
+            var store = Workspace.Core.Sessions;
+            var done = new TaskCompletionSource();
+            SearchCompletion = done.Task;
+            _ = Task.Run(() => store.Search(query, cancellationToken: cancel.Token), cancel.Token).ContinueWith(task =>
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (generation == _searchGeneration && task.Status == TaskStatus.RanToCompletion) ShowHits(task.Result);
+                    done.TrySetResult();
+                }), TaskScheduler.Default);
         }
         else
         {
@@ -95,6 +107,19 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             _selected ??= sessions[0].Id;
         }
         _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected) : null;
+    }
+
+    private void ShowHits(IReadOnlyList<SearchHit> hits)
+    {
+        _list.Children.Clear();
+        if (hits.Count == 0) _list.Children.Add(Kit.Text("No matches.", "small"));
+        foreach (var group in hits.GroupBy(hit => hit.SessionId))
+        {
+            var first = group.First();
+            var button = ListButton(first.SessionId, first.SessionTitle, $"{group.Count()} match{(group.Count() == 1 ? "" : "es")} · {Path.GetFileName(first.Project.TrimEnd('/', '\\'))}", null);
+            ((StackPanel)button.Content!).Children.Add(Kit.Text($"{first.Where}: {first.Snippet}", "caption"));
+            _list.Children.Add(button);
+        }
     }
 
     private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false)
