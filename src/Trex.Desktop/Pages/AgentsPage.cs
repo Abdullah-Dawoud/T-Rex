@@ -220,11 +220,13 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         }
         if (installed && setup.CanSignIn && (auth?.State == AuthState.SignedOut || readiness == AgentReadiness.InstalledAuthRequired))
             Add(Kit.Button("Sign in", () => _ = SignInAsync(adapter), readiness == AgentReadiness.InstalledAuthRequired ? "primary" : "", Icons.Shield));
-        if (installed && !adapter.PassiveAuthCheck && auth?.State != AuthState.SignedIn)
+        // Check sign-in and Test connection run the same test, so a card shows one of them, never both.
+        var checkSignIn = installed && ShowsCheckSignIn(adapter.PassiveAuthCheck, auth?.State);
+        if (checkSignIn)
             Add(Kit.Button("Check sign-in", () => _ = TestAsync(adapter), "subtle", Icons.Refresh));
         if (installed && adapter is ClaudeCodeAdapter claude)
             Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Optional: sign in once with 'claude setup-token' and keep the token in T-Rex's secure store."));
-        if (installed) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
+        if (installed && !checkSignIn) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
         if (readiness is AgentReadiness.NotInstalled or AgentReadiness.InstalledBroken)
@@ -500,6 +502,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         }
         if (Workspace.Settings.Teams.Count == 0) _teams.Children.Add(Kit.Text("No teams yet.", "small"));
     }
+
+    /// <summary>Whether the card offers "Check sign-in" (not signed in, no passive check) instead of "Test connection".</summary>
+    internal static bool ShowsCheckSignIn(bool passiveAuthCheck, AuthState? state) => !passiveAuthCheck && state != AuthState.SignedIn;
 
     internal const string TeamNameRequiredText = "Give the team a name. Leave agents empty to inherit your enabled agents.";
 
