@@ -20,14 +20,14 @@ public sealed class AutomaticFallbackTests
 
     private static async Task<(Session Session, ScriptedHost Host, RequestEngine Engine)> RunAsync(Sandbox box, IReadOnlyList<TeamMember> members, TeamMember leader, string request = "Do the thing.",
         string backupLeader = "", string backupWorker = "", AgentLedger? ledger = null, IReadOnlyList<TeamMember>? spares = null, ApprovalDecision approval = ApprovalDecision.Allow,
-        IReadOnlyDictionary<string, int>? consumption = null, RecoveryMode mode = RecoveryMode.Preapproved)
+        IReadOnlyDictionary<string, int>? consumption = null, RecoveryMode mode = RecoveryMode.Preapproved, int maxAutoFallbacks = 2)
     {
         var host = new ScriptedHost(approval);
         var engine = new RequestEngine(new()
         {
             Project = box.Project, Request = request, Leader = leader, Members = members, BackupAgent = backupLeader, BackupWorker = backupWorker,
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
-            MaxAutoFallbacks = 2, Ledger = ledger, SpareMembers = spares ?? [], Consumption = consumption ?? new Dictionary<string, int>(),
+            MaxAutoFallbacks = maxAutoFallbacks, Ledger = ledger, SpareMembers = spares ?? [], Consumption = consumption ?? new Dictionary<string, int>(),
             Recovery = new() { Mode = mode },
         }, new AgentRegistry(box.Platform, members.Concat(spares ?? []).Select(member => member.Adapter).ToList()), host, new SessionStore(box.Platform.Paths.Sessions));
         return (await engine.RunAsync(default), host, engine);
@@ -62,6 +62,34 @@ public sealed class AutomaticFallbackTests
         Assert.Equal("reserve", Assert.Single(session.Tasks).Agent);
         Assert.True(engine.BackupWorkerActivated);
         Assert.Contains(session.Timeline, entry => entry.Text.Contains("Handoff worker to reserve") && entry.Text.Contains("Reason:"));
+    }
+
+    /// <summary>
+    /// Work order item 100: turning automatic failover off only gated the in-call failover; a task reassigned before it started moved
+    /// with no prompt. With failover off, the reassignment now asks, and a refusal leaves the task stopped.
+    /// </summary>
+    [Theory]
+    [InlineData(ApprovalDecision.Deny)]
+    [InlineData(ApprovalDecision.Allow)]
+    public async Task With_automatic_failover_off_a_task_that_must_move_asks_first(ApprovalDecision answer)
+    {
+        using var box = new Sandbox("fallback-failover-off-" + answer);
+        var lead = FixtureAdapter.Member(box.Platform, "lead", true, run: Planner(PlanFor("tired")));
+        var tired = FixtureAdapter.Member(box.Platform, "tired", true, run: _ => Ok("""{"result":"should not run"}"""));
+        var fresh = FixtureAdapter.Member(box.Platform, "fresh", true, run: _ => Ok("""{"result":"done by fresh"}"""));
+        var ledger = new AgentLedger();
+        ledger.SetQuota("tired", new AccountUsage { Reported = true, Origin = UsageOrigin.ProviderQuota, Windows = [new("5-hour", 60, null)] });
+        var (session, host, _) = await RunAsync(box, [lead, tired, fresh], lead, ledger: ledger, consumption: new Dictionary<string, int> { ["tired"] = 50 },
+            approval: answer, maxAutoFallbacks: 0);
+        Assert.Contains("Switch to another agent?", host.ApprovalTitles);
+        Assert.Equal(0, ((FixtureAdapter)tired.Adapter).Calls);
+        var task = Assert.Single(session.Tasks);
+        if (answer == ApprovalDecision.Deny)
+        {
+            Assert.Equal("tired", task.Agent);
+            Assert.NotEqual(TaskState.Done, task.State);
+        }
+        else Assert.Contains(task.Agent, new[] { "lead", "fresh" });
     }
 
     [Fact]

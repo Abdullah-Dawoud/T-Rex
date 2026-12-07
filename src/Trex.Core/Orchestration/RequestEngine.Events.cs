@@ -57,9 +57,13 @@ public sealed partial class RequestEngine
     /// <summary>
     /// Moves work to another agent of the configured team, as the user's recovery mode says: StaySelected never switches,
     /// Preapproved switches without asking, and AskBeforeSwitching asks once per destination in the request before the first switch
-    /// to it. Every switch is logged with the reason and both agent ids, and the bounded number of handoffs per destination applies in every mode.
+    /// to it. With automatic failover turned off, no switch is automatic: every path that would move work asks, whatever the mode
+    /// (StaySelected still never switches). Every switch is logged with the reason and both agent ids, and the bounded number of
+    /// handoffs per destination applies in every mode.
     /// </summary>
-    private async Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly, string reason = "")
+    /// <param name="userChose">The user already picked this agent for the work (they enabled it when T-Rex proposed it), so nothing more is asked.</param>
+    private async Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly, string reason = "",
+        bool userChose = false)
     {
         if (_options.Recovery.Mode == RecoveryMode.StaySelected) return false;
         var destination = RecoveryDestination.ForMember(to);
@@ -74,7 +78,8 @@ public sealed partial class RequestEngine
             }
         }
         if (LimitUsed()) return false;
-        if (_options.Recovery.Mode == RecoveryMode.AskBeforeSwitching && !await AskToSwitchAsync(from, to, purpose, destination, reason, token).ConfigureAwait(false))
+        var ask = _options.Recovery.Mode == RecoveryMode.AskBeforeSwitching || _options.MaxAutoFallbacks <= 0;
+        if (ask && !userChose && !await AskToSwitchAsync(from, to, purpose, destination, reason, token).ConfigureAwait(false))
             return false;
         lock (_recoveryUses)
         {

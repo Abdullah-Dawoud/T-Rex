@@ -1694,9 +1694,11 @@ public sealed partial class RequestEngine
         var why = exhausted ? $"{member.Name} used up the consumption you allowed" : configuration?.Reason ?? (!health.Healthy ? $"{member.Name} is unavailable: {health.Reason}"
             : !member.CanWrite ? $"{member.Name} does not have permission to edit project files" : $"{member.Name} cannot run the required local command");
         var alternative = FallbackFor(member, task.NeedsWrite, requirePlanning: false, requireCommands: requiresRuntime);
+        var proposed = alternative is null;
         // Nobody on the configured team can take the work: the one thing worth asking is the smallest fix, enabling one more agent.
         alternative ??= await ProposeSpareAgentAsync(member, task.Label, task.NeedsWrite, requiresRuntime, why, cancellationToken).ConfigureAwait(false);
-        if (alternative is not null && await ApproveFallbackAsync(member, alternative, task.Label, cancellationToken, task.NeedsWrite ? RecoveryOperation.Write : RecoveryOperation.ReadOnly, why).ConfigureAwait(false))
+        if (alternative is not null && await ApproveFallbackAsync(member, alternative, task.Label, cancellationToken, task.NeedsWrite ? RecoveryOperation.Write : RecoveryOperation.ReadOnly, why,
+                userChose: proposed).ConfigureAwait(false))
         {
             lock (Session) { task.Note = $"Reassigned from {member.Name}: {why}"; task.Agent = alternative.Id; }
             lock (_fallbacks) _fallbacks.Add((member.Name, alternative.Name, Number(task.Id), false));
