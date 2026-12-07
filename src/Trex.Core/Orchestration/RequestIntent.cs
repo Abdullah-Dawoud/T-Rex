@@ -99,6 +99,8 @@ public static class LocalTargets
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return TargetKind.Loopback;
         if (System.Net.IPAddress.TryParse(host, out var address))
         {
+            // ::ffff:192.168.1.10 is the IPv4 address written as IPv6: classify the IPv4 address it carries.
+            if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
             if (System.Net.IPAddress.IsLoopback(address)) return TargetKind.Loopback;
             if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
                 return address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6UniqueLocal ? TargetKind.PrivateNetwork : TargetKind.Public;
@@ -110,6 +112,17 @@ public static class LocalTargets
         // Single-label names (for example "nas" or "router") resolve inside the local network.
         return host.Contains('.') && !host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) && !host.EndsWith(".lan", StringComparison.OrdinalIgnoreCase) && !host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase)
             ? TargetKind.Public : TargetKind.PrivateNetwork;
+    }
+
+    /// <summary>
+    /// Guidance for addresses on the user's local network (not this computer, not the internet): agents open them directly, because web
+    /// search and public fetch services cannot reach them. Empty when the request names none.
+    /// </summary>
+    public static string LocalNetworkNote(IEnumerable<(Uri Uri, TargetKind Kind)> targets)
+    {
+        var local = targets.Where(target => target.Kind == TargetKind.PrivateNetwork).Select(target => target.Uri.GetLeftPart(UriPartial.Authority)).Distinct().ToList();
+        return local.Count == 0 ? ""
+            : $"LOCAL NETWORK: {string.Join(", ", local)}{(local.Count == 1 ? " is" : " are")} on the user's local network, not the internet. Open it directly with your browser or HTTP tools from this computer; web search cannot reach it. Do not guess its contents.\n";
     }
 }
 
