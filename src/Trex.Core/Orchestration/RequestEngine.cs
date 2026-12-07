@@ -62,6 +62,9 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Approval, "Trust this session: T-Rex stops asking for task and file-change approvals in this request. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask when they go through T-Rex's own tools.");
     }
     private bool _departmentSensitiveApproved;
+    // The department's sensitive treatment for this request: decided once at the start and only raised (never lowered) when planned
+    // tasks name sensitive files or work. The plan shown, the dispatch approval and the completion review all read this one value.
+    private bool _departmentSensitive;
     private bool _snapshotTaken;
     private int _mailboxTurns;
     private List<ProjectFile>? _before;
@@ -285,8 +288,11 @@ public sealed partial class RequestEngine
         Emit(new() { Kind = RuntimeEventKind.RequestStarted, Title = "Request started", Detail = _options.Request });
         if (_options.Department is { } selectedTeam) Emit(new() { Kind = RuntimeEventKind.TeamSelected, Title = selectedTeam.Name, Detail = _options.DepartmentRun?.Brief ?? _options.TeamBrief });
         Emit(new() { Kind = RuntimeEventKind.PlanCreated, Title = _options.DepartmentRun is { } derivedPlan ? $"{derivedPlan.Classification} · {derivedPlan.Shape} · {derivedPlan.RiskClassification}" : Intent.Kind + " execution route", Detail = (_options.DepartmentRun?.Brief ?? _options.RoutingGuidance) + "\nRequired: " + Intent.Needs + "\nIndependent reads may run in parallel; conflicting writes serialize." });
+        _departmentSensitive = _options.Department is { } treatedTeam && (_options.DepartmentRun?.RequiresFreshReview
+            ?? Trex.Core.Teams.DepartmentExecution.Resolve(treatedTeam, Intent, taskDescription: _options.Request).RequiresFreshReview);
+        RaiseDepartmentTreatment(Tasks());
         if (_options.DepartmentRun is { } departmentRun)
-            AddTimeline(TimelineKind.Info, $"Department: {_options.Department!.Name}. {departmentRun.Shape}. Responsibilities: {string.Join(", ", departmentRun.Roles.Select(role => role.Name))}. Destinations: {string.Join(", ", _options.Members.Select(member => member.Name + (!string.IsNullOrEmpty(member.Model) ? " / " + member.Model : " / Auto")))}. Permission enforcement: existing request capability plan and approval policy.");
+            AddTimeline(TimelineKind.Info, $"Department: {_options.Department!.Name}. {(_departmentSensitive ? Trex.Core.Teams.ExecutionShape.Sensitive : departmentRun.Shape)}. Responsibilities: {string.Join(", ", departmentRun.Roles.Select(role => role.Name))}. Destinations: {string.Join(", ", _options.Members.Select(member => member.Name + (!string.IsNullOrEmpty(member.Model) ? " / " + member.Model : " / Auto")))}. Permission enforcement: existing request capability plan and approval policy.");
         AddTimeline(TimelineKind.Info, Intent.Kind switch
         {
             RequestKind.Chat => "Quick reply: no planning needed",
@@ -428,6 +434,7 @@ public sealed partial class RequestEngine
                     var task = new TaskItem { Id = "direct-1", Title = "Isolated text fix", Objective = _options.Request + "\nPerform applicable self-checks. Report self-review, observed validation and remaining limitations. Do not expand scope.", Agent = executor.Id, DepartmentRole = "executor", AffectedFiles = directFiles.ToList(), State = TaskState.Queued };
                     lock (Session) Session.Tasks.Add(task);
                     RaiseTask(task);
+                    RaiseDepartmentTreatment([task]);
                     RecordExecutionDecision(isolatedText: true);
                     AddTimeline(TimelineKind.Info, "Direct isolated task: one executor, bounded file ownership and self-review; independent review was not run.", task.Id);
                     await RunTaskGraphAsync(cancellationToken).ConfigureAwait(false);
@@ -643,10 +650,21 @@ public sealed partial class RequestEngine
         return plan;
     }
 
-    private Trex.Core.Teams.JobTeam? DepartmentRequiringFreshReview() =>
-        _options.Department is { } department && Trex.Core.Teams.DepartmentExecution.Resolve(department, Intent,
-            Tasks().SelectMany(task => task.AffectedFiles).ToArray(),
-            taskDescription: _options.Request + " " + string.Join(" ", Tasks().Select(task => task.Objective))).RequiresFreshReview ? department : null;
+    private Trex.Core.Teams.JobTeam? DepartmentRequiringFreshReview() => _departmentSensitive ? _options.Department : null;
+
+    /// <summary>
+    /// Raises the request's department treatment to Sensitive when newly added tasks name sensitive files or describe sensitive work,
+    /// and says so in the timeline. The treatment is never lowered, so the plan shown and the completion gate cannot disagree.
+    /// </summary>
+    private void RaiseDepartmentTreatment(IReadOnlyCollection<TaskItem> added)
+    {
+        if (_departmentSensitive || _options.Department is not { } department || added.Count == 0) return;
+        var run = Trex.Core.Teams.DepartmentExecution.Resolve(department, Intent, added.SelectMany(task => task.AffectedFiles).ToArray(),
+            taskDescription: _options.Request + " " + string.Join(" ", added.Select(task => task.Objective)));
+        if (!run.RequiresFreshReview) return;
+        _departmentSensitive = true;
+        AddTimeline(TimelineKind.Warning, $"Department treatment: {Trex.Core.Teams.ExecutionShape.Sensitive}. The planned work is sensitive, so file changes wait for your approval and completion needs a fresh review.");
+    }
 
     private async Task<string?> FinishVerifiedOutputsAsync(CancellationToken cancellationToken, bool skipOptionalReview)
     {
@@ -1175,6 +1193,7 @@ public sealed partial class RequestEngine
             AddMessage(_leader.Name, Member(Tasks().First(task => task.Id == planned.Id).Agent).Name, type, text, planned.Id);
         }
         AddTimeline(TimelineKind.Done, $"Plan ready: {plan.Tasks.Count} {(plan.Tasks.Count == 1 ? "task" : "tasks")}");
+        RaiseDepartmentTreatment(Tasks().Where(task => plan.Tasks.Any(planned => planned.Id == task.Id)).ToList());
         foreach (var planned in plan.Tasks)
         {
             var label = planned.RepairFor.Count > 0 ? "Revision requested" : "Task";
@@ -1474,13 +1493,11 @@ public sealed partial class RequestEngine
         if (SettledByHistory(task)) return false;
         if (!await EnsureTaskAgentAsync(task, cancellationToken).ConfigureAwait(false)) return false;
         var member = TaskMember(task);
-        if (_options.Department is { } department && task.NeedsWrite
-            && Trex.Core.Teams.DepartmentExecution.Resolve(department, Intent, task.AffectedFiles, taskDescription: _options.Request + " " + task.Objective).RequiresFreshReview
-            && !_departmentSensitiveApproved)
+        if (_options.Department is { } department && task.NeedsWrite && _departmentSensitive && !_departmentSensitiveApproved)
         {
             wait("You", "Waiting for sensitive department approval");
             AddTimeline(TimelineKind.Approval, "Waiting for your approval: sensitive department work", task.Id);
-            var decision = await AwaitInvocationApprovalAsync(new("Sensitive department work", $"{department.Name}: inspect authorization and recovery before changing {string.Join(", ", task.AffectedFiles)}. A fresh review is required before completion.", [member.Name]), cancellationToken, beforeDispatch: true).ConfigureAwait(false);
+            var decision = await AwaitInvocationApprovalAsync(new("Sensitive department work", $"{department.Name}: inspect authorization and recovery before changing {(task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "project files")}. A fresh review is required before completion.", [member.Name]), cancellationToken, beforeDispatch: true).ConfigureAwait(false);
             if (decision == ApprovalDecision.Deny) { UpdateTask(task, TaskState.Skipped, error: "Sensitive department approval denied"); return false; }
             _departmentSensitiveApproved = true;
         }
