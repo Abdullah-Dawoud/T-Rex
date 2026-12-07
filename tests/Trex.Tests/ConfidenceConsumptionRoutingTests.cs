@@ -63,9 +63,10 @@ public sealed class ConfidenceConsumptionRoutingTests
     {
         var strong = Agent("strong", 90);
         var weak = Agent("weak", 20);
-        Assert.Equal("strong", TaskRouter.Rank([weak, strong], DifficultyTier.Hard)[0].Id);
-        Assert.Equal("weak", TaskRouter.Rank([strong, weak], DifficultyTier.Filler)[0].Id);
-        Assert.Equal("weak", TaskRouter.Rank([strong, weak], DifficultyTier.Routine)[0].Id);
+        // Work order item 102: the engine orders by TierDistance (the unused TaskRouter.Rank was removed).
+        Assert.True(TaskRouter.TierDistance(strong, DifficultyTier.Hard) < TaskRouter.TierDistance(weak, DifficultyTier.Hard));
+        Assert.True(TaskRouter.TierDistance(weak, DifficultyTier.Filler) < TaskRouter.TierDistance(strong, DifficultyTier.Filler));
+        Assert.True(TaskRouter.TierDistance(weak, DifficultyTier.Routine) < TaskRouter.TierDistance(strong, DifficultyTier.Routine));
     }
 
     [Fact]
@@ -73,7 +74,8 @@ public sealed class ConfidenceConsumptionRoutingTests
     {
         var tired = Agent("tired", 20, used: 80);
         var fresh = Agent("fresh", 20, used: 10);
-        Assert.Equal(["fresh", "tired"], TaskRouter.Rank([tired, fresh], DifficultyTier.Filler).Select(item => item.Id));
+        Assert.Equal(TaskRouter.TierDistance(fresh, DifficultyTier.Filler), TaskRouter.TierDistance(tired, DifficultyTier.Filler));
+        Assert.True(fresh.RemainingPercent > tired.RemainingPercent);
     }
 
     [Fact]
@@ -83,8 +85,7 @@ public sealed class ConfidenceConsumptionRoutingTests
         var strong = Agent("strong", 90);
         Assert.True(weak.Exhausted);
         Assert.Equal(0, weak.RemainingPercent);
-        Assert.Equal(["strong"], TaskRouter.Rank([weak, strong], DifficultyTier.Filler).Select(item => item.Id));
-        Assert.Empty(TaskRouter.Rank([weak], DifficultyTier.Filler));
+        Assert.False(strong.Exhausted);
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public sealed class ConfidenceConsumptionRoutingTests
         var unknown = Agent("local", 20, limit: 30, used: null);
         Assert.Null(unknown.RemainingPercent);
         Assert.False(unknown.Exhausted);
-        Assert.Contains(unknown, TaskRouter.Rank([unknown], DifficultyTier.Filler));
+        Assert.Equal(30, unknown.RemainingPercent ?? unknown.ConsumptionLimit);
     }
 
     // ------------------------------------------------------------ project override

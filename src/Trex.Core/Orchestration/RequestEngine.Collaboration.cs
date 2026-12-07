@@ -111,7 +111,13 @@ public sealed partial class RequestEngine
 
     /// <summary>
     /// The agent for a task the leader left to T-Rex, or null with <paramref name="unassignable"/> saying why every agent was ruled out.
-    /// A task no agent can take is reported, never handed to an agent the filters rejected.
+    /// A task no agent can take is reported, never handed to an agent the filters rejected. This is the only implementation of task
+    /// routing. Agents with a configuration problem, no spendable consumption left, a reserved backup role or no access to the session's
+    /// context are left out first. The rest are ordered: healthy agents first; the agent whose role fits the task; for a review or test,
+    /// an agent that did not do the work it checks; the nearest confidence tier (hard work to high confidence, filler to low confidence,
+    /// which keeps strong agents free, see <see cref="TaskRouter.TierDistance"/>); the most remaining consumption in steps of ten percent
+    /// (an unknown quota counts as its full limit); then an agent that can read the project. When work is distributed across healthy
+    /// agents, role fit, tier and remaining consumption come first and the agent with the fewest tasks so far breaks ties.
     /// </summary>
     private TeamMember? SelectTaskMember(PlannedTask task, string role, LeaderPlan plan, out string? unassignable, bool distribute = false)
     {
