@@ -79,16 +79,16 @@ public sealed partial class WorkspacePanel
                 var observations = PreviewObservations(session);
                 try
                 {
-                    foreach (var artifact in observations)
+                    await CaptureEach(observations, async artifact =>
                     {
-                        token.ThrowIfCancellationRequested();
-                        if (!CanReadArtifacts || !ReferenceEquals(session, _workspace.Session)) break;
-                        if (_artifactCaptures.TryGetValue(artifact.Path, out var existing) && existing.Artifact == artifact) continue;
+                        if (!CanReadArtifacts || !ReferenceEquals(session, _workspace.Session)) return false;
+                        if (_artifactCaptures.TryGetValue(artifact.Path, out var existing) && existing.Artifact == artifact) return true;
                         var capture = await _artifactPreviewCache.CaptureAsync(session.Project, artifact, token);
-                        if (token.IsCancellationRequested || !CanReadArtifacts || !ReferenceEquals(session, _workspace.Session)) break;
+                        if (token.IsCancellationRequested || !CanReadArtifacts || !ReferenceEquals(session, _workspace.Session)) return false;
                         _artifactCaptures[artifact.Path] = capture;
                         PresentLiveCapture(capture);
-                    }
+                        return true;
+                    }, ArtifactCaptureFailed, token);
                     if (!token.IsCancellationRequested && CanReadArtifacts && ReferenceEquals(session, _workspace.Session)
                         && ReferenceEquals(session, _completedArtifactSession) && !_captureAgain)
                     {
@@ -98,10 +98,38 @@ public sealed partial class WorkspacePanel
                     }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Showing the finished outputs failed; later requests still capture.
+                    ArtifactCaptureFailed(ex);
+                }
             }
         }
         finally { _captureRunning = false; }
     }
+
+    /// <summary>
+    /// Runs <paramref name="step"/> for each item until it returns false. A failure on one item,
+    /// other than this capture being cancelled, is reported and the next item still runs, so a
+    /// bad file does not stop the live preview for the rest of the session.
+    /// </summary>
+    internal static async Task CaptureEach<T>(IEnumerable<T> items, Func<T, Task<bool>> step, Action<Exception> failed, CancellationToken token)
+    {
+        foreach (var item in items)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (!await step(item)) return;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex) { failed(ex); }
+        }
+    }
+
+    private void ArtifactCaptureFailed(Exception error) =>
+        // Only the type: the message can carry file paths or contents from the project.
+        _workspace.Core.Log.Write("artifact_capture_failed", new { error = error.GetType().Name });
 
     private static ArtifactPreviewObservation[] PreviewObservations(Session session)
     {
