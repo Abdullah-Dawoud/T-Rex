@@ -26,6 +26,11 @@ public sealed class LivePlanBar : Border
     private readonly Popup _curtain;
     private bool _expanded;
     private string? _listKey;
+    /// <summary>The plan the list was last asked to show; the list is built from it only while the curtain is open.</summary>
+    private PlanSnapshot? _pendingPlan;
+
+    /// <summary>How many times the task list was built. Used by tests.</summary>
+    internal int ListBuilds { get; private set; }
 
     public LivePlanBar(Func<string, string> agentName)
     {
@@ -79,6 +84,7 @@ public sealed class LivePlanBar : Border
         if (_expanded)
         {
             sheetWidth();
+            if (_pendingPlan is { } plan) BuildList(plan);
             _curtain.IsOpen = true;
         }
         else _curtain.IsOpen = false;
@@ -124,10 +130,17 @@ public sealed class LivePlanBar : Border
         var active = ActiveTask(plan);
         _active.Text = active is null ? (running ? "Planning the next step…" : "Paused")
             : $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}";
-        if (!_expanded && _list.Children.Count > 0 && !running) return;
+        // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.
+        _pendingPlan = plan;
+        if (_expanded) BuildList(plan);
+    }
+
+    private void BuildList(PlanSnapshot plan)
+    {
         var listKey = string.Join("\n", plan.Phases.SelectMany(phase => phase.Tasks).Select(view => $"{view.Task.Label}|{view.Task.Agent}|{view.Status}"));
         if (listKey == _listKey && _list.Children.Count > 0) return;
         _listKey = listKey;
+        ListBuilds++;
         _list.Children.Clear();
         var number = 0;
         foreach (var view in plan.Phases.SelectMany(phase => phase.Tasks))

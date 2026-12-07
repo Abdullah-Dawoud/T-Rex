@@ -1,0 +1,37 @@
+using Avalonia.Headless.XUnit;
+using Xunit;
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+
+namespace Trex.Desktop.Tests;
+
+// Work order item 156: while a request ran, every live event rebuilt the task list of a closed plan curtain.
+public sealed class PlanBarListBuildTests
+{
+    private static Session Running(TaskState second) => new()
+    {
+        Request = "goal", Status = SessionStatus.Running,
+        Tasks =
+        [
+            new() { Id = "t1", Title = "One", State = TaskState.Done },
+            new() { Id = "t2", Title = "Two", State = second, Started = DateTimeOffset.UtcNow },
+            new() { Id = "t3", Title = "Three", State = TaskState.Queued },
+        ],
+    };
+
+    [AvaloniaFact]
+    public void A_closed_plan_does_not_rebuild_its_list_per_event_and_opening_it_shows_the_latest_plan()
+    {
+        var bar = new LivePlanBar(id => id);
+        for (var i = 0; i < 10; i++) bar.Refresh(Running(i % 2 == 0 ? TaskState.Running : TaskState.Verifying), running: true);
+        Assert.True(bar.IsVisible);
+        Assert.Equal(0, bar.ListBuilds);
+
+        bar.Toggle();               // open: built once from the latest plan
+        Assert.Equal(1, bar.ListBuilds);
+        bar.Refresh(Running(TaskState.Done), running: true);
+        Assert.Equal(2, bar.ListBuilds); // open and changed: rebuilt
+        bar.Refresh(Running(TaskState.Done), running: true);
+        Assert.Equal(2, bar.ListBuilds); // open and unchanged: kept
+    }
+}
