@@ -256,6 +256,21 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (await Workspace.InstallAgentAsync(adapter.Id) && setup.CanSignIn) await SignInAsync(adapter);
     }
 
+    /// <summary>Deletes a team after the user confirms, as every other destructive control asks first.</summary>
+    private async Task DeleteTeamAsync(AgentTeam team)
+    {
+        var (title, message) = DeleteTeamText(team.Name, Workspace.Settings.ActiveTeam == team.Id);
+        if (!await Window.ConfirmAsync(title, message, "Delete", "Cancel")) return;
+        Workspace.Settings.Teams.Remove(team);
+        if (Workspace.Settings.ActiveTeam == team.Id) Workspace.Settings.ActiveTeam = "";
+        Workspace.SaveSettings();
+        RefreshTeams();
+    }
+
+    internal static (string Title, string Message) DeleteTeamText(string name, bool active) =>
+        ($"Delete team {name}?", "Its agents, leader and settings are deleted and cannot be restored."
+            + (active ? " It is the team in use, so the next request runs without a team." : ""));
+
     private async Task ManualInstallAsync(IAgentAdapter adapter)
     {
         var setup = adapter.Setup;
@@ -478,7 +493,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var actions = Kit.Row(4,
                 Kit.Button("Use", () => { Workspace.Settings.ActiveTeam = captured.Id; Workspace.SaveSettings(); RefreshTeams(); }, "subtle"),
                 Kit.Button("Edit", () => _ = EditTeamAsync(captured), "subtle"),
-                Kit.IconButton(Icons.Trash, $"Delete team {team.Name}", () => { Workspace.Settings.Teams.Remove(captured); if (Workspace.Settings.ActiveTeam == captured.Id) Workspace.Settings.ActiveTeam = ""; Workspace.SaveSettings(); RefreshTeams(); }));
+                Kit.IconButton(Icons.Trash, $"Delete team {team.Name}", () => _ = DeleteTeamAsync(captured)));
             Grid.SetColumn(actions, 1);
             row.Children.Add(actions);
             _teams.Children.Add(Kit.Card(row, 12));
