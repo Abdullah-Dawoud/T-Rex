@@ -223,15 +223,28 @@ public sealed class SessionStore
             var room = Math.Max(0, maxSessions - active);
             var remove = index.Where(item => !SessionStatusText.IsActive(item.Status))
                 .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
+            // One file that cannot be deleted (read-only, locked, access denied) is logged and kept in the index for the next pass;
+            // it never stops the other expired sessions from being removed.
+            var deleted = new List<SessionSummary>();
             foreach (var item in remove)
             {
+                try { File.Delete(FileFor(item.Id)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    _log?.Error("session_retention_delete_failed", ex, new { session = item.Id });
+                    continue;
+                }
                 _indexed.Remove(item.Id);
-                try { File.Delete(FileFor(item.Id)); } catch (Exception ex) when (ex is IOException or ArgumentException) { }
+                deleted.Add(item);
             }
-            if (remove.Count > 0) WriteIndex(index.Except(remove).ToList());
-            return remove.Count;
+            LastRetentionFailures = remove.Count - deleted.Count;
+            if (deleted.Count > 0) WriteIndex(index.Except(deleted).ToList());
+            return deleted.Count;
         }
     }
+
+    /// <summary>How many expired sessions the last <see cref="ApplyRetention"/> could not delete; they are retried on the next pass.</summary>
+    public int LastRetentionFailures { get; private set; }
 
     private static DateTimeOffset LastUsed(SessionSummary item) => item.UpdatedAt > item.CreatedAt ? item.UpdatedAt : item.CreatedAt;
 

@@ -40,6 +40,31 @@ public sealed class SessionRetentionTests
         Assert.Contains(kept, item => item.Id == running.Id);
     }
 
+    [WindowsFact]
+    public void A_read_only_session_file_does_not_stop_other_expired_sessions_from_being_removed()
+    {
+        // Work order item 74: an UnauthorizedAccessException from one delete escaped and aborted the whole pass.
+        using var sandbox = new Sandbox("retention-read-only");
+        var root = sandbox.Platform.Paths.Sessions;
+        var store = new SessionStore(root);
+        var stuck = new Session { Request = "read-only", Status = SessionStatus.Complete };
+        var expired = new Session { Request = "expired", Status = SessionStatus.Complete };
+        store.Save(stuck);
+        store.Save(expired);
+        SetIndexTimes(root, stuck.Id, DateTimeOffset.UtcNow.AddDays(-200));
+        SetIndexTimes(root, expired.Id, DateTimeOffset.UtcNow.AddDays(-199));
+        var stuckFile = Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories).Single(file => Path.GetFileNameWithoutExtension(file) == stuck.Id);
+        File.SetAttributes(stuckFile, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.Equal(1, store.ApplyRetention(90, 500));
+            Assert.Equal(1, store.LastRetentionFailures);
+            Assert.Equal([stuck.Id], store.List().Select(item => item.Id));
+            Assert.True(File.Exists(stuckFile));
+        }
+        finally { File.SetAttributes(stuckFile, FileAttributes.Normal); }
+    }
+
     /// <summary>Makes a saved session look last used at <paramref name="when"/> (Save always stamps the current time).</summary>
     internal static void SetIndexTimes(string sessionsRoot, string id, DateTimeOffset when)
     {
