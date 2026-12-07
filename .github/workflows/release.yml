@@ -299,7 +299,13 @@ jobs:
             printf -- '- Linux packages are not code-signed. Every package is listed in `SHA256SUMS.txt`, which is signed (`SHA256SUMS.txt.sig`).\n'
           } >> dist/release-notes.md
           cd dist
-          sha256sum * | sort -k 2 > SHA256SUMS.txt
+          # The manifest never lists itself or its signature (as tools/build-release.ps1); the file list is fixed
+          # before the redirection creates SHA256SUMS.txt, so a rerun does not hash a stale or empty manifest.
+          files=()
+          for file in *; do
+            case "$file" in SHA256SUMS.txt|SHA256SUMS.txt.sig) ;; *) [ -f "$file" ] && files+=("$file") ;; esac
+          done
+          sha256sum -- "${files[@]}" | sort -k 2 > SHA256SUMS.txt
           cd ..
           # Fails the release when any current or legacy archive name is missing or not covered by the checksums.
           sh tools/release-names.sh check "$(tr -d '[:space:]' < VERSION)" dist
