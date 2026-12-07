@@ -17,7 +17,8 @@ public static class ControlBridgeConfig
         + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install/install_request (you can only request an install; T-Rex decides and may ask the user). Use it instead of asking the user to do these by hand.";
 
     /// <param name="refused">Told why, when the file would land outside the project (a linked folder on the way to it).</param>
-    public static bool EnsureOpenCode(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null)
+    /// <param name="write">False for a call that only reads: the project file is used only when it already holds the current entry, and nothing is written.</param>
+    public static bool EnsureOpenCode(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null, bool write = true)
     {
         var path = Path.Combine(project, "opencode.json");
         if (OutsideProject(project, path) is { } reason) { refused?.Invoke(reason); return false; }
@@ -29,11 +30,12 @@ public static class ControlBridgeConfig
             ["environment"] = environment,
             ["enabled"] = true,
         };
-        return Merge(path, "mcp", entry);
+        return Merge(path, "mcp", entry, write);
     }
 
     /// <param name="refused">Told why, when the file would land outside the project (a linked .agents folder).</param>
-    public static bool EnsureAntigravity(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null)
+    /// <param name="write">False for a call that only reads: the project file is used only when it already holds the current entry, and nothing is written.</param>
+    public static bool EnsureAntigravity(string project, McpServerSpec spec, string tokenFolder, Action<string>? refused = null, bool write = true)
     {
         var path = Path.Combine(project, ".agents", "mcp_config.json");
         if (OutsideProject(project, path) is { } reason) { refused?.Invoke(reason); return false; }
@@ -45,7 +47,7 @@ public static class ControlBridgeConfig
             ["env"] = environment,
             ["timeoutSeconds"] = 180,
         };
-        return Merge(path, "mcpServers", entry);
+        return Merge(path, "mcpServers", entry, write);
     }
 
     /// <summary>
@@ -98,7 +100,7 @@ public static class ControlBridgeConfig
         return null;
     }
 
-    private static bool Merge(string path, string section, JsonObject entry)
+    private static bool Merge(string path, string section, JsonObject entry, bool write = true)
     {
         try
         {
@@ -113,6 +115,7 @@ public static class ControlBridgeConfig
             if (root[section] is not null && root[section] is not JsonObject) return false;
             var servers = root[section] as JsonObject ?? new JsonObject();
             if (servers[TrexControlBridge.ServerName] is JsonNode existing && existing.ToJsonString() == entry.ToJsonString()) return true;
+            if (!write) return false;
             servers[TrexControlBridge.ServerName] = entry;
             root[section] = servers;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
