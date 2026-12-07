@@ -47,6 +47,15 @@ public sealed class AgentContractTests
     }
 
     [Fact]
+    public void A_new_invocation_grants_neither_writes_nor_commands_until_set()
+    {
+        // Work order item 29: AllowCommands defaulted to true while AllowWrites defaulted to false.
+        var invocation = new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture" };
+        Assert.False(invocation.AllowWrites);
+        Assert.False(invocation.AllowCommands);
+    }
+
+    [Fact]
     public void Allow_rules_cover_every_file_tool_spelling_for_every_role_with_or_without_the_grant()
     {
         var write = new AgentInvocation { Prompt = "x", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true, AllowNativeWorkspaceAutonomy = true };
