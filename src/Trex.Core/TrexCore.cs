@@ -674,7 +674,6 @@ public sealed class TrexCore : IAgentStatistics
             Ledger = Ledger, SpareMembers = spareMembers ?? [],
             SubagentModels = Settings.AgentOptions.Where(pair => pair.Value.SubagentModel.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Value.SubagentModel, StringComparer.OrdinalIgnoreCase),
             BackupModels = BackupModelsFor(profile),
-            AutoFailover = Settings.AutoFailover,
             QuickReplyModels = QuickReplyModelsFor(allowed, profile),
             SubagentPolicies = Settings.AgentOptions.ToDictionary(pair => pair.Key, pair => new Trex.Core.Agents.SubagentPolicy(pair.Value.SubagentsEnabled, Math.Clamp(pair.Value.MaxSubagents, 0, 32)), StringComparer.OrdinalIgnoreCase),
             NativeAccess = NativeAccessLevels(),
