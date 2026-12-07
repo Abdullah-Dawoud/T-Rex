@@ -102,6 +102,14 @@ public static partial class AutoTeams
         ["architecture-visualization"] = Architecture.Score(request),
     };
 
+    /// <summary>
+    /// True when the request says it does not want a script or copy: "no script", "without a script", "skip the copy", "don't write any
+    /// copy", "do not need a script". Other phrasings are left to the model's confirmation of the selection.
+    /// </summary>
+    internal static bool DeclinesCopy(string request) => Regex.IsMatch(request ?? "",
+        @"\b(?:no|without|skip(?:ping)?|omit(?:ting)?|leave out|(?:do(?:es)?\s*n['’]?o?t|never)\s+(?:write|need|want|include|add|use|have))\s+(?:(?:a|an|any|the|me)\s+)*(?:voice-?over\s+)?(?:script|copy|copywriting)\b",
+        RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
     /// <summary>Chooses the teams for a request. An empty list means general work: no team passes the threshold.</summary>
     public static AutoSelection Select(string request, Func<string, bool>? exists = null)
     {
@@ -121,7 +129,7 @@ public static partial class AutoTeams
         if (production || wants3D && (video || advertising))
         {
             Add("creative-director", "turns the brief into a plan, a technique per shot and a style guide");
-            if (advertising && !Regex.IsMatch(request, @"\bno (?:script|copy)\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200)))
+            if (advertising && !DeclinesCopy(request))
                 Add("advertising-marketing", "writes the script, narration lines and on-screen copy");
             if (graphics) Add("graphic-design-photo", "makes the storyboard frames, stills and graphics");
             if (wants3D) Add("modeling-animation", "the request asks for 3D, so it builds the scene and renders");
@@ -134,7 +142,7 @@ public static partial class AutoTeams
         else
         {
             if (graphics) Add("graphic-design-photo", "makes the images and graphics");
-            if (advertising) Add("advertising-marketing", "writes the copy and campaign material");
+            if (advertising && !DeclinesCopy(request)) Add("advertising-marketing", "writes the copy and campaign material");
             if (voice) Add("voice-sound", "works on voice and audio");
             if (video) Add("video-cinematography", "works on video");
             if (wants3D) Add("modeling-animation", "the request asks for 3D");
