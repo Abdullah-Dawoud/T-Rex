@@ -1864,7 +1864,7 @@ public sealed partial class RequestEngine
         // The deliverable is the proof. When every declared file was written during this invocation and passes its own check, a nonzero exit
         // or an error message from the agent does not fail the task; the provider failure stays in the diagnostics.
         if (!call.Result.Success && call.Result.Outcome != RunOutcome.Cancelled && DeclaredOutputsDelivered(declared)) call = call with { RecoveredOutput = true };
-        if (call.Result.Success) lock (Session) foreach (var item in inbox) item.State = "DELIVERED";
+        lock (Session) SettleInbox(inbox, consumed: call.Result.Success || call.RecoveredOutput);
         if (ChangedHandoffInput(inputs) is { } changed)
             lock (Session) task.Contract!.InputIntegrityIssue = changed;
         return (call, allowWrites);
@@ -2154,6 +2154,17 @@ public sealed partial class RequestEngine
             && (item.State == "QUEUED" || item.State == "CLAIMED" && item.ClaimedBy == taskId)).ToList();
         foreach (var item in inbox) { item.State = "CLAIMED"; item.ClaimedBy = taskId; }
         return inbox;
+    }
+
+    /// <summary>
+    /// Marks a task's claimed messages delivered once the agent consumed them: the call succeeded, or it failed after writing every
+    /// declared output (a recovered output), which means the agent acted on the messages. Otherwise they stay claimed for a retry of the
+    /// same task. Callers hold the session lock.
+    /// </summary>
+    internal static void SettleInbox(IEnumerable<ChatItem> inbox, bool consumed)
+    {
+        if (!consumed) return;
+        foreach (var item in inbox) item.State = "DELIVERED";
     }
 
     /// <summary>Delivers queued agent-to-agent questions in short read-only communication turns (at most 8 per request).</summary>

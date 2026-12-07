@@ -34,4 +34,24 @@ public sealed class InboxClaimTests
         Assert.Empty(RequestEngine.ClaimInbox(chat, "Codex", "task-2"));
         Assert.Single(RequestEngine.ClaimInbox(chat, "Codex", "task-1"));
     }
+
+    [Fact]
+    public void A_recovered_output_consumes_the_messages_so_they_are_not_delivered_again()
+    {
+        // Work order item 59: only a successful call marked the inbox delivered, so after a recovered output the same task saw it again.
+        var chat = new List<RequestEngine.ChatItem> { Message("Codex", "Use the shared config.") };
+        var inbox = RequestEngine.ClaimInbox(chat, "Codex", "task-1");
+        RequestEngine.SettleInbox(inbox, consumed: true);
+        Assert.Equal("DELIVERED", chat[0].State);
+        Assert.Empty(RequestEngine.ClaimInbox(chat, "Codex", "task-1"));
+    }
+
+    [Fact]
+    public void A_call_that_consumed_nothing_keeps_the_claim_for_its_retry()
+    {
+        var chat = new List<RequestEngine.ChatItem> { Message("Codex", "Use the shared config.") };
+        RequestEngine.SettleInbox(RequestEngine.ClaimInbox(chat, "Codex", "task-1"), consumed: false);
+        Assert.Equal("CLAIMED", chat[0].State);
+        Assert.Single(RequestEngine.ClaimInbox(chat, "Codex", "task-1"));
+    }
 }
