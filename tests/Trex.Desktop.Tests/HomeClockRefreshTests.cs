@@ -20,6 +20,8 @@ public sealed class HomeClockRefreshTests
         session.Tasks.Add(new TaskItem { Id = "t1", Title = "One", State = TaskState.Done });
         session.Tasks.Add(new TaskItem { Id = "t2", Title = "Two", State = TaskState.Running, Started = DateTimeOffset.UtcNow.AddSeconds(-5) });
         var bar = new LivePlanBar(id => id);
+        // Work order item 156: the list is built only while the curtain is open, so open it first.
+        bar.Toggle();
 
         bar.Refresh(session, running: true);
         var rows = List(bar).Children.ToList();
