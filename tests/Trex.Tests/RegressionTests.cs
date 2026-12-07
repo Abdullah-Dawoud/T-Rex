@@ -20,6 +20,10 @@ public class RegressionTests
     [InlineData("some-cloud:cloud", "local-model:latest", false)]
     [InlineData("qwen2.5:7b", "deepseek-coder:6.7b", false)]
     [InlineData("vendor/model", "vendor/model:latest", true)]
+    // Work order item 129: a namespaced request from the default library matches the short name Ollama reports.
+    [InlineData("library/qwen2.5:7b", "qwen2.5:7b", true)]
+    [InlineData("registry.ollama.ai/library/qwen2.5", "qwen2.5:latest", true)]
+    [InlineData("vendor/qwen2.5:7b", "qwen2.5:7b", false)]
     public void Ollama_model_identity_accepts_default_tag_but_rejects_substitution(string requested, string reported, bool matches)
     {
         Assert.Equal(matches, Trex.Core.Agents.OllamaAdapter.SameModelTag(requested, reported));

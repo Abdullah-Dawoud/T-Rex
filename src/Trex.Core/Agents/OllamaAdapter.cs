@@ -353,7 +353,14 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
 
     internal static bool SameModelTag(string requested, string reported)
     {
-        static string Normalize(string name) => name[(name.LastIndexOf('/') + 1)..].Contains(':') ? name : name + ":latest";
+        // Ollama reports a model from its default library by its short name, so "library/qwen2.5:7b" (or the full registry path) is
+        // compared as "qwen2.5:7b". Other namespaces stay: "vendor/model" is a different model from "model".
+        static string Normalize(string name)
+        {
+            foreach (var prefix in new[] { "registry.ollama.ai/library/", "library/" })
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { name = name[prefix.Length..]; break; }
+            return name[(name.LastIndexOf('/') + 1)..].Contains(':') ? name : name + ":latest";
+        }
         return Normalize(requested).Equals(Normalize(reported), StringComparison.OrdinalIgnoreCase);
     }
 
