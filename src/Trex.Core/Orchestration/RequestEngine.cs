@@ -99,7 +99,7 @@ public sealed partial class RequestEngine
         _registry = registry;
         _host = host;
         _approvalMode = (int)options.ApprovalMode;
-        _approvals = new ApprovalCoordinator(new SessionTrustHost(host, TrustThisSession), () => { lock (Session) RefreshTimingPhase(); });
+        _approvals = new ApprovalCoordinator(new SessionTrustHost(host, TrustThisSession), () => { lock (Session!) RefreshTimingPhase(); });
         _store = store;
         _git = git;
         _log = log;
