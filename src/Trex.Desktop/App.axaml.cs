@@ -63,6 +63,8 @@ public partial class App : Application
         {
             // Updates install only releases signed with the T-Rex release key (see UpdateService); Settings > Updates offers them.
             _core = new TrexCore(safeMode: Program.SafeMode);
+            // Dictation finds FFmpeg and whisper.cpp where a terminal would, even when the app is started from the Dock or a desktop entry.
+            Trex.Desktop.Ui.FfmpegWhisperDictation.Locator = _core.Platform.FindExecutable;
             _core.Start();
             ApplyBackground(_core.Settings.BackgroundStyle);
             ApplyTheme(_core.Settings.Theme);
