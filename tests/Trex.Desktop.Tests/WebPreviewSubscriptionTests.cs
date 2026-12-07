@@ -47,3 +47,15 @@ public sealed class WebPreviewSubscriptionTests
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }
 }
+
+// Work order item 148: a navigation wrote the full local file path into the address bar.
+public sealed class WebPreviewAddressTests
+{
+    [Fact]
+    public void A_local_file_leaves_the_address_bar_empty_and_a_server_address_is_shown()
+    {
+        var file = new Uri(Path.Combine(Path.GetTempPath(), "trex-address", "page.html"));
+        Assert.Equal("", WebPreview.AddressText(file));
+        Assert.Equal("http://localhost:5173/", WebPreview.AddressText(new Uri("http://localhost:5173/")));
+    }
+}
