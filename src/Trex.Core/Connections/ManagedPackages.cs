@@ -109,7 +109,16 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             problem = $"its program {Path.GetFileName(install.Command)} changed after T-Rex installed it";
             return null;
         }
-        if (DistributionRecord(install) is not { } record) { problem = "its package file list (RECORD) is missing"; return null; }
+        if (DistributionRecord(install) is not { } record)
+        {
+            // A RECORD that T-Rex saw at install and is now gone is a change. A layout that never had one can only be checked by its launcher.
+            if (install.PackageRecordSha256.Length > 0) { problem = "its package file list (RECORD) is missing"; return null; }
+            if (install.CommandSha256.Length > 0) return install;
+            var launcherOnly = install with { CommandSha256 = command };
+            try { Json.WriteFile(RecordPath(skillId), launcherOnly); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("mcp_package_baseline_failed", ex); }
+            return launcherOnly;
+        }
         var recordHash = Trex.Core.Connections.CorePrograms.HashFile(record);
         if (install.PackageRecordSha256.Length > 0 && !string.Equals(recordHash, install.PackageRecordSha256, StringComparison.OrdinalIgnoreCase))
         {
@@ -199,21 +208,27 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         if (FindPackageLaunch(package, target) is { } existing)
         {
             var recorded = Installed(skillId);
-            var unchanged = recorded is not null && VerifiedInstall(skillId, out _) is not null;
-            if (recorded is not null && recorded.Kind == package.Kind && recorded.Package == package.Name && recorded.Version == package.Version
-                && recorded.Command == existing.Command && recorded.Arguments.SequenceEqual(existing.Arguments) && unchanged)
+            var verified = recorded is null ? null : VerifiedInstall(skillId, out _);
+            var sameInstall = recorded is not null && recorded.Kind == package.Kind && recorded.Package == package.Name && recorded.Version == package.Version
+                && recorded.Command == existing.Command && recorded.Arguments.SequenceEqual(existing.Arguments);
+            if (sameInstall && verified is not null)
             {
                 progress?.Report("Using existing " + package.Spec);
-                return recorded;
+                return verified;
             }
-            cancellationToken.ThrowIfCancellationRequested();
-            var location = RecordPath(skillId);
-            if (File.Exists(location)) Memory.MemorySelectedFiles.DemandRegular(location);
-            var repaired = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, existing.Command, existing.Arguments, DateTimeOffset.UtcNow)
-                { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(existing.Command) };
-            Json.WriteFile(location, repaired);
-            progress?.Report("Restored the install record for " + package.Spec);
-            return repaired;
+            // A copy that changed after T-Rex installed it is replaced below, never registered again as it is.
+            if (!sameInstall || verified is not null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var location = RecordPath(skillId);
+                if (File.Exists(location)) Memory.MemorySelectedFiles.DemandRegular(location);
+                var repaired = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, existing.Command, existing.Arguments, DateTimeOffset.UtcNow)
+                    { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(existing.Command) };
+                if (package.Kind == "pypi" && DistributionRecord(repaired) is { } listed) repaired = repaired with { PackageRecordSha256 = Trex.Core.Connections.CorePrograms.HashFile(listed) };
+                Json.WriteFile(location, repaired);
+                progress?.Report("Restored the install record for " + package.Spec);
+                return repaired;
+            }
         }
         var packageId = "package-" + skillId + "-" + package.Kind + "-" + package.Version;
         var title = productName ?? package.Name;

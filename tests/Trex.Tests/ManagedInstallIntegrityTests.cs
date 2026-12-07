@@ -88,4 +88,25 @@ public sealed class ManagedInstallIntegrityTests
         Assert.Null(packages.VerifiedInstall(CiscoSkillScanner.Id, out var problem));
         Assert.Contains("changed after T-Rex installed it", problem, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_removed_RECORD_is_a_change_but_a_layout_that_never_had_one_is_checked_by_its_launcher()
+    {
+        using var box = new Sandbox();
+        var packages = new ManagedPackages(box.Platform, new ProcessRunner(box.Platform));
+        var (launcher, _) = FakeScanner(box, packages);
+        var record = Directory.GetFiles(packages.Location(CiscoSkillScanner.Id), "RECORD", SearchOption.AllDirectories).Single();
+        File.Delete(record);
+        Assert.Null(packages.VerifiedInstall(CiscoSkillScanner.Id, out var problem));
+        Assert.Contains("RECORD", problem, StringComparison.Ordinal);
+
+        // A record from an older version, for an install without a RECORD: the launcher gets a baseline and is checked from then on.
+        var path = Path.Combine(packages.Location(CiscoSkillScanner.Id), "installed.json");
+        Json.WriteFile(path, Json.ReadFile<ManagedInstall>(path)! with { CommandSha256 = "", PackageRecordSha256 = "" });
+        var verified = Assert.IsType<ManagedInstall>(packages.VerifiedInstall(CiscoSkillScanner.Id, out _));
+        Assert.Equal(64, verified.CommandSha256.Length);
+        Assert.NotNull(packages.VerifiedInstall(CiscoSkillScanner.Id, out _));
+        File.AppendAllText(launcher, "\n");
+        Assert.Null(packages.VerifiedInstall(CiscoSkillScanner.Id, out _));
+    }
 }
