@@ -35,10 +35,21 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         Workspace.SettingsChanged += Refresh;
         Workspace.ScanChanged += Refresh;
         Workspace.ConnectionsChanged += Refresh;
-        Workspace.Core.Integrations.Jobs.Changed += OnJobsChanged;
-        Trex.Core.Integrations.IntegrationProbe.Changed += OnProbeChanged;
         Refresh();
-        return Kit.Page(_body, 1200);
+        var view = Kit.Page(_body, 1200);
+        // The jobs and probe events outlive this window (the probe's is static), so they are held only while the
+        // page is on screen; OnShown refreshes whatever changed meanwhile.
+        view.AttachedToVisualTree += (_, _) =>
+        {
+            Workspace.Core.Integrations.Jobs.Changed += OnJobsChanged;
+            Trex.Core.Integrations.IntegrationProbe.Changed += OnProbeChanged;
+        };
+        view.DetachedFromVisualTree += (_, _) =>
+        {
+            Workspace.Core.Integrations.Jobs.Changed -= OnJobsChanged;
+            Trex.Core.Integrations.IntegrationProbe.Changed -= OnProbeChanged;
+        };
+        return view;
     }
 
     public override void OnShown() => Refresh();
