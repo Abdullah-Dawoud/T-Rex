@@ -76,4 +76,4 @@ T-Rex's build scripts and CI set `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `AVALONIA_T
 
 ## Security review (T-Rex 2.0)
 
-The findings of the review done for this release are in [reports/trex-product-maturity.md](../reports/trex-product-maturity.md#security-review). Report vulnerabilities as described in [../SECURITY.md](../SECURITY.md).
+The findings of the review done for this release are in `reports/trex-product-maturity.md` (a local report, not in the repository). Report vulnerabilities as described in [../SECURITY.md](../SECURITY.md).
