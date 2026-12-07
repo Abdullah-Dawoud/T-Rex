@@ -225,6 +225,20 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
 
     private static Tone TrustTone(SkillTrust trust) => trust switch { SkillTrust.Verified or SkillTrust.Curated => Tone.Success, SkillTrust.Community => Tone.Warning, _ => Tone.Neutral };
 
+    /// <summary>
+    /// The one state badge used on both the Available and Installed tabs. A disabled, account,
+    /// dependency or broken state wins; for a ready skill a denied permission is a warning and
+    /// "ask each time", the state every new install starts in, is a neutral note.
+    /// </summary>
+    internal static (string Text, Tone Tone) StateLook(SkillState state, InstalledSkill? installed)
+    {
+        var look = ReadinessLook(state);
+        if (state.Readiness != SkillReadiness.Ready || installed is null) return look;
+        if (installed.PermissionChoices.Values.Any(choice => choice == PermissionChoice.Deny)) return ("Needs permission", Tone.Warning);
+        if (installed.PermissionChoices.Values.Any(choice => choice == PermissionChoice.AskEachTime)) return ("Approval required", Tone.Neutral);
+        return look;
+    }
+
     private static (string, Tone) ReadinessLook(SkillState state) => state.Readiness switch
     {
         SkillReadiness.Ready => ("Configured", Tone.Info),
@@ -240,9 +254,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     private Control Card(SkillManifest skill, InstalledSkill? installed)
     {
         var state = Workspace.Core.Skills.State(skill, installed, Workspace.Settings.EnabledAgents);
-        var (stateText, stateTone) = ReadinessLook(state);
-        if (installed?.PermissionChoices.Values.Any(choice => choice == PermissionChoice.Deny) == true) (stateText, stateTone) = ("Needs permission", Tone.Warning);
-        else if (installed?.PermissionChoices.Values.Any(choice => choice == PermissionChoice.AskEachTime) == true) (stateText, stateTone) = ("Approval required", Tone.Warning);
+        var (stateText, stateTone) = StateLook(state, installed);
         var risk = SkillText.Risk(skill);
         var busy = _busy.Contains(skill.Id);
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
@@ -579,8 +591,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         var id = skill.Id;
         var state = Workspace.Core.Skills.State(skill.Manifest, skill, Workspace.Settings.EnabledAgents);
-        var (stateText, stateTone) = ReadinessLook(state);
-        if (skill.PermissionChoices.Values.Any(choice => choice != PermissionChoice.AlwaysAllow)) (stateText, stateTone) = ("Needs permission", Tone.Warning);
+        var (stateText, stateTone) = StateLook(state, skill);
         var toggle = new ToggleSwitch { IsChecked = skill.Enabled, OnContent = "On", OffContent = "Off" };
         AutomationProperties.SetName(toggle, $"Enable {skill.Manifest.Name}");
         toggle.IsCheckedChanged += (_, _) => { Workspace.Core.Skills.SetEnabled(id, toggle.IsChecked == true); Refresh(); };
