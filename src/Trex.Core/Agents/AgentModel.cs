@@ -180,7 +180,11 @@ public sealed record AgentInvocation
     /// </summary>
     public bool McpSwitchedOff { get; init; }
     public Guid? NativeConversationId { get; init; }
-    public bool AllowCommands { get; init; } = true;
+    /// <summary>
+    /// Whether the agent may run shell commands. Closed when not set, like <see cref="AllowWrites"/>, so an invocation that forgets the
+    /// flag grants no shell access; every construction site sets it explicitly from the run's permissions.
+    /// </summary>
+    public bool AllowCommands { get; init; }
     /// <summary>
     /// The agent may run any shell command. Only the user's Full Access sets this; otherwise agents that take command rules get
     /// <see cref="Orchestration.CommandPolicy"/>'s read-only list plus <see cref="ApprovedCommands"/>, and T-Rex asks about any other command.

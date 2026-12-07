@@ -45,7 +45,7 @@ public class WorkspaceTests
         var attachment = new Attachment { Path = Path.Combine(Path.GetTempPath(), "a.png"), Name = "a.png", Kind = AttachmentKind.Image };
         var readOnly = OpenCodeAdapter.BuildArguments(new AgentInvocation { Prompt = "x", WorkingDirectory = ".", Model = "opencode/big-pickle", AllowWrites = false, Attachments = [attachment] });
         Assert.Equal(["run", "--format", "json", "--model", "opencode/big-pickle", "--agent", "plan", "--file", attachment.Path], readOnly);
-        var write = OpenCodeAdapter.BuildArguments(new AgentInvocation { Prompt = "x", WorkingDirectory = ".", AllowWrites = true });
+        var write = OpenCodeAdapter.BuildArguments(new AgentInvocation { Prompt = "x", WorkingDirectory = ".", AllowWrites = true, AllowCommands = true });
         Assert.Contains("--auto", write);
         Assert.DoesNotContain("--model", write);
     }
