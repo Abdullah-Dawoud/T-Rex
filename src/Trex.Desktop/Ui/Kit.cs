@@ -104,7 +104,7 @@ public static class Kit
         var button = new Button { Content = content, VerticalAlignment = VerticalAlignment.Center };
         foreach (var name in classes.Split(' ', StringSplitOptions.RemoveEmptyEntries)) button.Classes.Add(name);
         button.Click += (_, _) => onClick();
-        var tip = tooltip ?? (label.Length == 0 ? null : null);
+        var tip = tooltip;
         if (shortcut is not null) tip = (tip ?? label) + $"  ({shortcut})";
         if (tip is not null) ToolTip.SetTip(button, tip);
         AutomationProperties.SetName(button, label.Length > 0 ? label : tooltip ?? "Button");
