@@ -467,8 +467,18 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
 
         var advanced = Kit.Column(6);
         var order = new TextBox { Text = string.Join(", ", Workspace.Settings.QualityOrder), MinWidth = 320 };
-        order.LostFocus += (_, _) => { Workspace.Settings.QualityOrder = (order.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); Workspace.SaveSettings(); };
-        advanced.Children.Add(Kit.SettingRow("Best-quality order", "Agent ids, best first. This is your preference; T-Rex does not rank agents itself.", order));
+        var unknownIds = Kit.Text("", "small", "WarningBrush");
+        unknownIds.IsVisible = false;
+        order.LostFocus += (_, _) =>
+        {
+            var (known, unknown) = SplitQualityOrder(order.Text ?? "", Workspace.Core.Registry.Adapters.Select(adapter => adapter.Id));
+            // Only ids of agents T-Rex knows are saved; anything else is named so the user can fix it.
+            Workspace.Settings.QualityOrder = known;
+            Workspace.SaveSettings();
+            unknownIds.Text = unknown.Count == 0 ? "" : "Not saved, no agent has this id: " + string.Join(", ", unknown);
+            unknownIds.IsVisible = unknown.Count > 0;
+        };
+        advanced.Children.Add(Kit.SettingRow("Best-quality order", "Agent ids, best first. This is your preference; T-Rex does not rank agents itself.", Kit.Column(4, order, unknownIds)));
         var parallel = new NumericUpDown { Minimum = 1, Maximum = 8, Value = Workspace.Settings.MaxParallelTasks, Width = 140, FormatString = "0" };
         parallel.ValueChanged += (_, _) => { Workspace.Settings.MaxParallelTasks = (int)(parallel.Value ?? 3); Workspace.SaveSettings(); };
         advanced.Children.Add(Kit.SettingRow("Tasks at the same time", "Limit for independent tasks. Shared workspace writes run in order.", parallel));
@@ -505,6 +515,21 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
 
     /// <summary>Whether the card offers "Check sign-in" (not signed in, no passive check) instead of "Test connection".</summary>
     internal static bool ShowsCheckSignIn(bool passiveAuthCheck, AuthState? state) => !passiveAuthCheck && state != AuthState.SignedIn;
+
+    /// <summary>Splits the typed quality order into known agent ids (in order, once each) and unknown entries.</summary>
+    internal static (List<string> Known, List<string> Unknown) SplitQualityOrder(string text, IEnumerable<string> agentIds)
+    {
+        var ids = agentIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = new List<string>();
+        var unknown = new List<string>();
+        foreach (var entry in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var id = ids.FirstOrDefault(candidate => candidate.Equals(entry, StringComparison.OrdinalIgnoreCase));
+            if (id is null) unknown.Add(entry);
+            else if (!known.Contains(id)) known.Add(id);
+        }
+        return (known, unknown);
+    }
 
     internal const string TeamNameRequiredText = "Give the team a name. Leave agents empty to inherit your enabled agents.";
 
