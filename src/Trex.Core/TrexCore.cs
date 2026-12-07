@@ -428,6 +428,18 @@ public sealed class TrexCore : IAgentStatistics
         members.Where(member => member.Privacy is PrivacyKind.Cloud or PrivacyKind.Mixed)
             .Select(member => member.Provider?.Name ?? member.Adapter.DataDestination(member.Model)).Distinct().ToList();
 
+    /// <summary>
+    /// Auto team mode: the keyword suggestion for the request and every team the planner may choose instead. The suggestion is the same one
+    /// the desktop shows; the planner confirms or changes it after reading the request.
+    /// </summary>
+    private AutoTeamChoice? AutoTeamChoiceFor(ProjectProfile profile, string request)
+    {
+        if (!Trex.Core.Teams.AutoTeams.IsActive(Settings, profile)) return null;
+        var catalog = Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile).DistinctBy(team => team.Id, StringComparer.Ordinal).ToList();
+        var selection = Trex.Core.Teams.AutoTeams.Select(request, id => catalog.Any(team => team.Id == id));
+        return new(selection.TeamIds, catalog.ToDictionary(team => team.Id, team => new AutoTeamOption(team.Name, Trex.Core.Teams.JobTeamCatalog.Brief(team)), StringComparer.Ordinal));
+    }
+
     /// <summary>Builds the engine for one request. The caller runs it and subscribes to its events.</summary>
     public RequestEngine CreateRequest(string project, string request, IEngineHost host, IReadOnlyList<TeamMember> members, ProjectProfile profile,
         IReadOnlyList<SkillContext> skills, IReadOnlyList<McpServerSpec> mcpServers, string previousContext = "", string continuedFrom = "", string clonedFrom = "", string teamName = "",
@@ -625,6 +637,7 @@ public sealed class TrexCore : IAgentStatistics
         {
             SubmittedAt = submittedAt, SubmissionStamp = submissionStamp,
             Department = department, DepartmentRun = departmentRun, DepartmentDirectFiles = directDepartmentFiles, DepartmentRoleMembers = roleMembers,
+            AutoTeams = AutoTeamChoiceFor(profile, request),
             MemoryStore = memoryStore, MemoryGrant = memoryGrant,
             ProjectGraph = graphAccess ? Graphify : null,
             ProductionToolContext = Trex.Core.Connections.ProductionTools.DescribeAgentTools(productionTools),

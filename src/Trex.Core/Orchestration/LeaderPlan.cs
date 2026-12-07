@@ -37,6 +37,8 @@ public sealed class LeaderPlan
     public string Question { get; set; } = "";
     public List<InteractiveQuestion> Questions { get; set; } = [];
     public List<PlannedTask> Tasks { get; set; } = [];
+    /// <summary>Auto team mode: the team ids the planner chose after reading the request; null when the plan did not say.</summary>
+    public List<string>? Teams { get; set; }
 }
 
 public class PlanException(string message) : Exception(message);
@@ -113,6 +115,9 @@ public static partial class LeaderPlanParser
             Verification = Str(root, "verification") ?? "",
             Question = Str(root, "question") ?? "",
         };
+        if (root.TryGetProperty("teams", out var teams) && teams.ValueKind == JsonValueKind.Array)
+            plan.Teams = teams.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!.Trim())
+                .Where(id => id.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try { plan.Questions = InteractiveQuestions.Parse(root); }
         catch (ArgumentException error) { throw new PlanException(error.Message); }
 

@@ -179,7 +179,8 @@ public sealed class FullAccessAndAutoTests
         Assert.Equal(resolution.Selection.TeamIds, resolution.Team.ComponentTeamIds);
         // The engine's creative rules see the combined team as a production team.
         Assert.True(Trex.Core.Orchestration.CreativeProduction.IsProduction(request, resolution.Team));
-        Assert.Contains("AUTO TEAM SELECTION", resolution.Selection.Describe(id => id));
+        // The keyword match is a suggestion the planner confirms or changes (work order item 76), not a fixed selection.
+        Assert.Contains("AUTO TEAM SUGGESTION", resolution.Selection.Describe(id => id));
         // The combined team carries the skills and tools of every team in it.
         Assert.Contains(resolution.Team.Requirements, item => item.Id == "ad-video-workflow" || item.Kind == RequirementKind.Skill);
 
