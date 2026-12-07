@@ -1564,11 +1564,26 @@ public sealed partial class Workspace : IEngineHost
         if (reply.Kind == Trex.Core.Orchestration.SteerKind.Correction)
         {
             var turn = SteerTurns[^1];
-            var token = _cancel?.Token ?? CancellationToken.None;
+            // The run's token source is disposed when the run ends; a disposed source means there is no run left to answer for.
+            CancellationToken token;
+            try { token = _cancel?.Token ?? CancellationToken.None; }
+            catch (ObjectDisposedException) { token = new CancellationToken(canceled: true); }
             _ = Task.Run(async () =>
             {
-                var answer = await engine.AnswerSteerAsync(text, token).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(answer)) return;
+                var outcome = await SteerAnswer(() => engine.AnswerSteerAsync(text, token)).ConfigureAwait(false);
+                if (outcome.Failure is { } failure)
+                {
+                    // Only the exception type is logged: the message could quote the user's correction.
+                    Core.Log.Write("steer_answer_failed", new { error = failure.GetType().Name });
+                    App.Post(() =>
+                    {
+                        LiveEvents.Add(new LiveWorkEvent(DateTimeOffset.UtcNow, "T-Rex", new AgentActivity(ActivityKind.Status, SteerAnswerFailedText) { NativeType = "steer_answer_failed" }));
+                        RuntimeChanged?.Invoke();
+                    });
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(outcome.Answer)) return;
+                var answer = outcome.Answer;
                 App.Post(() =>
                 {
                     var index = SteerTurns.IndexOf(turn);
@@ -1579,6 +1594,16 @@ public sealed partial class Workspace : IEngineHost
             });
         }
         return reply;
+    }
+
+    internal const string SteerAnswerFailedText = "The leader could not answer your message. Your update was still recorded, and the steps that start from now on follow it.";
+
+    /// <summary>Runs the leader's answer to a steering message and returns a failure instead of letting it vanish in a background task.</summary>
+    internal static async Task<(string? Answer, Exception? Failure)> SteerAnswer(Func<Task<string?>> answer)
+    {
+        try { return (await answer().ConfigureAwait(false), null); }
+        catch (OperationCanceledException) { return (null, null); }
+        catch (Exception ex) { return (null, ex); }
     }
 
     public void Cancel()
