@@ -24,8 +24,14 @@ public sealed class RecoveryCheckpoint
     /// </summary>
     public bool UserStopped { get; set; }
 
+    /// <summary>
+    /// <see cref="UserStopped"/> was decided from the run's outcome when this checkpoint was made. Checkpoints saved by earlier
+    /// versions do not carry it, and only for those is the reason text still read.
+    /// </summary>
+    public bool StateRecorded { get; set; }
+
     /// <summary>True when this checkpoint should hold the conversation read-only until files are inspected.</summary>
     public bool BlocksWrites => WriteInspectionRequired && !UserStopped
-        && !Reason.Contains("cancelled", StringComparison.OrdinalIgnoreCase) && !Reason.StartsWith("Stopped", StringComparison.Ordinal);
+        && (StateRecorded || !Reason.Contains("cancelled", StringComparison.OrdinalIgnoreCase) && !Reason.StartsWith("Stopped", StringComparison.Ordinal));
     public string NextAction { get; set; } = "";
 }

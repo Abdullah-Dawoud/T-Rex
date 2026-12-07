@@ -257,7 +257,7 @@ public sealed partial class RequestEngine
         {
             TaskId = taskId, FailedAgent = from.Id, Objective = Redactor.Redact(Truncate(task?.Objective ?? _options.Request, 4000)),
             Availability = AgentAvailability.FromResult(result).State.ToString(), Reason = Redactor.Redact(Truncate(result.Reason, 1000)),
-            WriteInspectionRequired = writesPossible, UserStopped = userStopped,
+            WriteInspectionRequired = writesPossible, UserStopped = userStopped || result.Outcome == RunOutcome.Cancelled, StateRecorded = true,
             RequiredCapabilities = Redactor.Redact(Truncate(Intent.Needs + "; instructions: " + string.Join(", ", _skills.Select(skill => skill.Id).Take(20))
                 + "; tools: " + string.Join(", ", _options.McpServers.Select(server => server.SkillId).Take(20)), 1200)),
             NextAction = writesPossible ? "Inspect current files and external side effects before retrying. No automatic write replay."

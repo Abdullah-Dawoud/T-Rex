@@ -78,6 +78,9 @@ public sealed class LiveControlTests
         Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = true, Reason = "Provider execution cancelled." }.BlocksWrites);
         Assert.True(new RecoveryCheckpoint { WriteInspectionRequired = true, Reason = "Provider crashed mid-write." }.BlocksWrites);
         Assert.False(new RecoveryCheckpoint { WriteInspectionRequired = false }.BlocksWrites);
+        // A failed run stays read-only even when the provider's own error text says "cancelled" or begins with "Stopped".
+        Assert.True(new RecoveryCheckpoint { WriteInspectionRequired = true, StateRecorded = true, Reason = "The server cancelled the stream." }.BlocksWrites);
+        Assert.True(new RecoveryCheckpoint { WriteInspectionRequired = true, StateRecorded = true, Reason = "Stopped responding mid-write." }.BlocksWrites);
     }
 
     [Fact]
