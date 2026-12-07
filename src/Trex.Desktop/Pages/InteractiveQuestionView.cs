@@ -13,6 +13,9 @@ namespace Trex.Desktop.Pages;
 /// <summary>One durable clarification step within the existing chat. Never resolves security approvals.</summary>
 public sealed class InteractiveQuestionView : Border
 {
+    /// <summary>How long typing must pause before the custom answer is saved. Matches the composer's draft save.</summary>
+    private static readonly TimeSpan DraftSaveDelay = TimeSpan.FromMilliseconds(800);
+
     public InteractiveQuestionView(Workspace workspace, PendingQuestion pending)
     {
         Name = "InteractiveQuestionCard";
@@ -42,11 +45,17 @@ public sealed class InteractiveQuestionView : Border
             PlaceholderText = Label("Write your answer…", "اكتب إجابتك…")
         };
         AutomationProperties.SetName(custom, Label("Your custom answer", "إجابتك الخاصة"));
+        // Saving writes the whole session, so typed text is saved at most once per pause, as the composer's draft is.
+        var draftTimer = new Avalonia.Threading.DispatcherTimer { Interval = DraftSaveDelay };
         void Save()
         {
+            draftTimer.Stop();
             if (!Current()) return;
             workspace.SaveQuestionDraft(); error.Text = workspace.QuestionError; error.IsVisible = error.Text.Length > 0;
         }
+        draftTimer.Tick += (_, _) => Save();
+        // A pending typed answer is never lost when the card goes away before the pause ends.
+        DetachedFromVisualTree += (_, _) => { if (draftTimer.IsEnabled) Save(); };
         void Select(ToggleButton source, string? id)
         {
             if (!Current() || pending.Completed) return;
@@ -86,7 +95,8 @@ public sealed class InteractiveQuestionView : Border
             if (!Current() || pending.Completed) return;
             question.CustomAnswer = custom.Text ?? "";
             question.Answered = false;
-            Save();
+            draftTimer.Stop();
+            draftTimer.Start();
         };
         body.Children.Add(error);
         var back = Kit.Button(Label("Back", "السابق"), () => { if (Current()) workspace.BackQuestion(); }, "subtle");
@@ -94,6 +104,7 @@ public sealed class InteractiveQuestionView : Border
         void Next()
         {
             if (!Current() || pending.Completed) return;
+            draftTimer.Stop(); // NextQuestion saves the session itself.
             // TextChanged may still be queued when keyboard submission or an immediate click occurs.
             question.CustomAnswer = custom.Text ?? "";
             if (!workspace.NextQuestion()) { error.Text = workspace.QuestionError; error.IsVisible = true; }
