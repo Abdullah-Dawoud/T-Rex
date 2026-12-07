@@ -70,12 +70,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         _project.SelectionChanged += (_, _) => { if (!_loadingProjects) Refresh(); };
         _query.TextChanged += (_, _) => Refresh();
         Workspace.ProjectChanged += () => { _requestedProject = null; LoadProjects(); };
-        Workspace.SessionChanged += () =>
-        {
-            // Remove captured session actions immediately; Refresh invalidates older async snapshots.
-            // Keep the user's selected memory project instead of reloading the active workspace project.
-            _list.Children.Clear(); _detail.Content = null; Refresh();
-        };
+        // SessionChanged fires constantly while an agent works. The list is replaced in place by a throttled refresh, and the open
+        // record stays open; the user's selected memory project is kept instead of reloading the active workspace project.
+        Workspace.SessionChanged += RefreshSoon;
         var grid = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 16 };
         _columns = grid;
         _inspector = Kit.Column(6,
@@ -181,12 +178,25 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         catch (Exception ex) { _loadingProjects = false; _status.Text = "Memory unavailable: " + Trex.Core.Runtime.Redactor.Redact(ex.Message); }
     }
 
-    private async void Refresh()
+    private bool _refreshPending;
+
+    /// <summary>At most one in-place refresh a second for session events; the list is never blanked while it waits.</summary>
+    private void RefreshSoon()
+    {
+        if (_refreshPending) return;
+        _refreshPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _refreshPending = false; RefreshList(keepDetail: true); }, TimeSpan.FromMilliseconds(900));
+    }
+
+    private void Refresh() => RefreshList(keepDetail: false);
+
+    /// <param name="keepDetail">True for a background refresh: the open record stays open and the list is replaced when the new one is ready.</param>
+    private async void RefreshList(bool keepDetail)
     {
         _facts?.Reload();
         LayoutColumns();
         var revision = ++_refresh;
-        _detailRequestRevision++; _detailButton = null; _detailAnchor = null;
+        if (!keepDetail) { _detailRequestRevision++; _detailButton = null; _detailAnchor = null; }
         var section = _section.SelectedItem as string ?? "Overview";
         _asOf.IsVisible = section == "Past state";
         if (_timelineFilters is not null) _timelineFilters.IsVisible = section == "Timeline";
@@ -199,7 +209,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         DateTimeOffset? until = DateTime.TryParseExact(_until.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var end) ? new DateTimeOffset(end.AddDays(1)) : null;
         var eventKind = _eventKind.SelectedIndex > 0 ? _eventKind.SelectedItem as string : null;
         var grant = Grant;
-        _detail.Content = null;
+        if (!keepDetail) _detail.Content = null;
         if (grant.ProjectId.Length == 0 && section != "Global") { _list.Children.Clear(); _list.Children.Add(Kit.Text("Open a project to start its isolated memory namespace.", "body")); return; }
         try
         {
@@ -327,6 +337,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 foreach (var hit in snapshot.graphHits)
                     _list.Children.Add(Kit.SettingRow(hit.Label, hit.File + " " + hit.Location, Kit.Text("Source lead", "caption")));
             }
+            if (keepDetail) LayoutColumns(); // The rebuilt list drops an inline detail panel; put it back.
         }
         catch (Exception ex) { if (revision == _refresh) _status.Text = "Memory unavailable: " + Trex.Core.Runtime.Redactor.Redact(ex.Message); }
     }
