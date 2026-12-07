@@ -32,6 +32,16 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
     private readonly TextBlock _count = Kit.Text("", "caption");
     private TabControl? _tabs;
     private bool _allExpanded;
+    private Avalonia.Threading.DispatcherTimer? _searchTimer;
+
+    /// <summary>How long the search box waits for typing to pause before it filters the feed.</summary>
+    internal static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The messages the feed shows, for tests.</summary>
+    internal IReadOnlyList<AgentMessage> VisibleMessages => _visible;
+
+    /// <summary>How many times the feed was filtered, for tests.</summary>
+    internal int FilterPasses { get; private set; }
 
     public override string Id => "room";
     public override string Title => "Live work";
@@ -54,7 +64,8 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         AutomationProperties.SetName(_tools, "Show tool events");
         _typeFilter.ItemsSource = Types.Select(type => type.Label).ToList();
         _typeFilter.SelectedIndex = 0;
-        _search.TextChanged += (_, _) => ApplyFilter();
+        // Typing waits for a short pause, so a long session is not filtered once per character.
+        _search.TextChanged += (_, _) => ScheduleSearch();
         _agentFilter.SelectionChanged += (_, _) => ApplyFilter();
         _taskFilter.SelectionChanged += (_, _) => ApplyFilter();
         _typeFilter.SelectionChanged += (_, _) => ApplyFilter();
@@ -173,12 +184,54 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         return query.Length == 0 || message.Text.Contains(query, StringComparison.OrdinalIgnoreCase) || message.From.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void ApplyFilter()
+    private void ScheduleSearch()
     {
-        _visible.Clear();
-        foreach (var message in ConversationMessages()) if (Matches(message)) _visible.Add(message);
+        if (_searchTimer is null)
+        {
+            _searchTimer = new Avalonia.Threading.DispatcherTimer { Interval = SearchDelay };
+            _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); ApplyFilter(); };
+        }
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
+
+    /// <summary>Applies any search still waiting for typing to pause.</summary>
+    internal void FlushSearch()
+    {
+        if (_searchTimer is not { IsEnabled: true }) return;
+        _searchTimer.Stop();
+        ApplyFilter();
+    }
+
+    /// <summary>
+    /// Shows the messages that match the filters. Messages that stay visible keep
+    /// their cards; only the ones that leave or join the feed change. A full
+    /// rebuild is for a change to how cards look, such as showing more text.
+    /// </summary>
+    private void ApplyFilter(bool rebuild = false)
+    {
+        _searchTimer?.Stop();
+        FilterPasses++;
+        var matching = ConversationMessages().Where(Matches).ToList();
+        if (rebuild) _visible.Clear();
+        SyncInOrder(_visible, matching);
         UpdateCount();
         ScrollToEnd();
+    }
+
+    /// <summary>
+    /// Makes <paramref name="shown"/> equal to <paramref name="target"/> with the fewest
+    /// removals and inserts. Both lists keep the order of the same source, so after
+    /// removing what is not wanted the rest is a subsequence of the target.
+    /// </summary>
+    internal static void SyncInOrder<T>(ObservableCollection<T> shown, IReadOnlyList<T> target) where T : class
+    {
+        var wanted = new HashSet<T>(target, ReferenceEqualityComparer.Instance);
+        for (var i = shown.Count - 1; i >= 0; i--) if (!wanted.Contains(shown[i])) shown.RemoveAt(i);
+        for (var i = 0; i < target.Count; i++)
+            if (i >= shown.Count || !ReferenceEquals(shown[i], target[i])) shown.Insert(i, target[i]);
+        // The first target.Count entries now equal the target; anything after them is surplus.
+        while (shown.Count > target.Count) shown.RemoveAt(shown.Count - 1);
     }
 
     private void ScrollToEnd()
@@ -199,7 +252,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         _allExpanded = !_allExpanded;
         _expanded.Clear();
         if (_allExpanded) foreach (var message in _visible) _expanded.Add(message.Id);
-        ApplyFilter();
+        ApplyFilter(rebuild: true);
     }
 
     private static (string Label, Tone Tone, string Icon) TypeLook(MessageType type) => type switch
@@ -245,7 +298,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
             message.TaskId.Length > 0 ? Kit.Badge(Number(message.TaskId), Tone.Neutral) : null,
             Kit.Text(message.At.ToLocalTime().ToString("HH:mm:ss"), "caption"));
         ((TextBlock)header.Children[0]).FontWeight = FontWeight.SemiBold;
-        var more = long_ ? Kit.Button(expanded ? "Show less" : "Show more", () => { if (!_expanded.Remove(message.Id)) _expanded.Add(message.Id); ApplyFilter(); }, "link") : null;
+        var more = long_ ? Kit.Button(expanded ? "Show less" : "Show more", () => { if (!_expanded.Remove(message.Id)) _expanded.Add(message.Id); ApplyFilter(rebuild: true); }, "link") : null;
         var copy = Kit.IconButton(Icons.Copy, "Copy message", () => _ = Window.CopyAsync(message.Text));
         copy.VerticalAlignment = VerticalAlignment.Top;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
