@@ -674,9 +674,39 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     // ------------------------------------------------------------- shortcuts
 
+    // What each window shortcut does, recorded where it is bound so the help cannot drift from the bindings.
+    private readonly List<(string Keys, string Action)> _shortcutHelp = [];
+
+    /// <summary>The text for one key as the help shows it: digits and punctuation as typed, letters by name.</summary>
+    internal static string KeyText(Key key) => key switch
+    {
+        >= Key.D0 and <= Key.D9 => ((int)key - (int)Key.D0).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Key.OemComma => ",",
+        Key.Oem3 => "`",
+        _ => key.ToString(),
+    };
+
+    /// <summary>
+    /// Every shortcut the help lists: the window bindings, the workspace panel's surface
+    /// keys, and the two keys handled by the request box and dialogs themselves.
+    /// </summary>
+    internal IReadOnlyList<(string Keys, string Action)> ShortcutHelp() =>
+    [
+        .. _shortcutHelp,
+        .. WorkspacePanel.QuickSurfaces.Select((surface, index) => (WorkspacePanel.QuickShortcut(index), "Open " + WorkspacePanel.SurfaceName(surface) + " in the workspace panel")),
+        (Kit.ShortcutText("Enter"), "Send request (in the request box)"),
+        ("Esc", "Close dialogs"),
+    ];
+
     private void AddShortcuts()
     {
-        void Bind(KeyGesture gesture, Action action) => KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = new RelayCommand(() =>
+        void Bind(KeyGesture gesture, Action action, string? help = null)
+        {
+            if (help is not null)
+                _shortcutHelp.Add((Kit.ShortcutText(KeyText(gesture.Key), gesture.KeyModifiers.HasFlag(KeyModifiers.Shift)), help));
+            BindKey(gesture, action);
+        }
+        void BindKey(KeyGesture gesture, Action action) => KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = new RelayCommand(() =>
         {
             if (Dialogs.IsOpen) return;
             // A focused terminal owns control keys such as Ctrl+N/F/J/K. Keep the
@@ -686,22 +716,25 @@ public sealed class MainWindow : Window, IWorkspaceUi
                 && !(gesture.Key == Key.P && gesture.KeyModifiers.HasFlag(KeyModifiers.Shift)) && gesture.Key != Key.Oem3) return;
             action();
         }) });
-        Bind(Kit.Gesture(Key.K), () => _palette.Open());
-        Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open());
-        Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync());
-        Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); });
-        Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"));
-        Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme);
-        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); });
-        Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen));
-        Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); });
+        Bind(Kit.Gesture(Key.K), () => _palette.Open(), "Search and commands");
+        Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open(), "Command palette");
+        Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); }, "New request");
+        Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync(), "Open project");
+        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); }, "Search the Live work");
+        Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"), "Settings");
+        Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
+        Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
+        Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); }, "Open the terminal");
         var keys = new[] { Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8 };
         var ids = PrimaryNavigation;
-        for (var index = 0; index < Math.Min(keys.Length, ids.Count); index++)
+        var pages = Math.Min(keys.Length, ids.Count);
+        for (var index = 0; index < pages; index++)
         {
             var id = ids[index];
             Bind(Kit.Gesture(keys[index]), () => Navigate(id));
         }
+        if (pages > 0)
+            _shortcutHelp.Add((Kit.ShortcutText(KeyText(keys[0])) + " ... " + Kit.ShortcutText(KeyText(keys[pages - 1])), "Go to a page, in the order of the sidebar"));
     }
 
     public IReadOnlyList<PaletteCommand> Commands() =>
@@ -727,15 +760,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     private void ShowShortcuts()
     {
-        var rows = new (string Keys, string Action)[]
-        {
-            (Kit.ShortcutText("K"), "Search and commands"), (Kit.ShortcutText("Enter"), "Send request (in the request box)"),
-            (Kit.ShortcutText("N"), "New request"), (Kit.ShortcutText("O"), "Open project"), (Kit.ShortcutText("F"), "Search the Live work"),
-            (Kit.ShortcutText("1") + " ... " + Kit.ShortcutText("7"), "Go to a page"), (Kit.ShortcutText(","), "Settings"),
-            (Kit.ShortcutText("L", shift: true), "Light or dark theme"), ("Esc", "Close dialogs"),
-        };
+        var rows = ShortcutHelp();
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 8, ColumnSpacing = 16 };
-        for (var index = 0; index < rows.Length; index++)
+        for (var index = 0; index < rows.Count; index++)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var keys = Kit.Text(rows[index].Keys, "mono");

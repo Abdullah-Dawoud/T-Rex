@@ -136,11 +136,11 @@ public sealed partial class WorkspacePanel : UserControl
         header.Children.Add(actions);
         var divider = new Border { Height = 1 };
         divider.Res(Border.BackgroundProperty, "BorderBrush");
-        var primary = new[] { WorkspaceSurface.Terminal, WorkspaceSurface.Changes, WorkspaceSurface.Files, WorkspaceSurface.Activity };
-        for (var index = 0; index < primary.Length; index++)
+        var primary = QuickSurfaces;
+        for (var index = 0; index < primary.Count; index++)
         {
             var surface = primary[index];
-            var shortcut = "Ctrl+Shift+" + (index + 1);
+            var shortcut = QuickShortcut(index);
             var button = Kit.Button(SurfaceName(surface), () => Select(surface), "tab", SurfaceIcon(surface), "Open " + SurfaceName(surface) + " utility", shortcut);
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
@@ -266,7 +266,14 @@ public sealed partial class WorkspacePanel : UserControl
                 WorkspaceSurface.Preview => Icons.Eye, WorkspaceSurface.Files => Icons.File, _ => Icons.Pulse,
             }, item.Count)).ToList();
 
-    private static string SurfaceName(WorkspaceSurface surface) => surface switch
+    /// <summary>The surfaces with a quick button and a Ctrl+Shift+number key, in key order.</summary>
+    internal static IReadOnlyList<WorkspaceSurface> QuickSurfaces { get; } =
+        [WorkspaceSurface.Terminal, WorkspaceSurface.Changes, WorkspaceSurface.Files, WorkspaceSurface.Activity];
+
+    /// <summary>The key of a quick surface. The binding uses Control on every system.</summary>
+    internal static string QuickShortcut(int index) => "Ctrl+Shift+" + (index + 1);
+
+    internal static string SurfaceName(WorkspaceSurface surface) => surface switch
     {
         WorkspaceSurface.Changes => "Changes", WorkspaceSurface.Browser => "Browser", WorkspaceSurface.Terminal => "Terminal", WorkspaceSurface.Preview => "Preview",
         WorkspaceSurface.Files => "Files", WorkspaceSurface.Connections => "Connections", WorkspaceSurface.Activity => "Activity", _ => surface.ToString(),
