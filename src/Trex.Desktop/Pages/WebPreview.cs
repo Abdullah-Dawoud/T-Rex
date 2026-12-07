@@ -95,7 +95,14 @@ public sealed class WebPreview : UserControl
     }
 
     public static bool IsAllowed(Uri uri, string? root) => Trex.Core.Runtime.PreviewPolicy.IsAllowed(uri, root);
-    private bool Allowed(Uri uri, string? root) => _browseWeb ? Trex.Core.Runtime.PreviewPolicy.IsAllowedWebTab(uri) : IsAllowed(uri, root);
+    private bool Allowed(Uri uri, string? root) => _browseWeb ? WebTabRefusal(uri) is null : IsAllowed(uri, root);
+
+    /// <summary>The refusal for a browser-tab address under the live Browser and Network switches, read at each navigation.</summary>
+    private string? WebTabRefusal(Uri uri)
+    {
+        var permissions = _window.Workspace.Settings.Permissions;
+        return Trex.Core.Runtime.PreviewPolicy.WebTabRefusal(uri, permissions.Browser, permissions.Network);
+    }
 
     /// <summary>Loads a local HTML file (its folder may be read) or a local server address.</summary>
     public void Show(Uri uri, string? root)
@@ -173,7 +180,7 @@ public sealed class WebPreview : UserControl
     private void Blocked(Uri target)
     {
         _status.Text = _browseWeb
-            ? "Only HTTPS websites and pages on this computer can open in this tab. Use Open in your browser for this address."
+            ? WebTabRefusal(target) ?? "Only HTTPS websites and pages on this computer can open in this tab. Use Open in your browser for this address."
             : $"The preview only shows files from this folder and servers on this computer. {target.Host} was not opened here; use Open in your browser.";
         _pendingExternal = target;
     }
