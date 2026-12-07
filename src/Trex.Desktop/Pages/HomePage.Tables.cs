@@ -226,9 +226,6 @@ public sealed partial class HomePage
 
     private void SetActivityOpen(bool open)
     {
-        if (_activitySection is not StackPanel { Children: [Grid row, Border host, ..] }) return;
-        if (host.IsVisible == open) return;
-        if (row.Children.OfType<Button>().FirstOrDefault() is { } arrow)
-            arrow.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (_activitySection is { } section) Ui.Disclosure.SetOpen(section, open);
     }
 }
