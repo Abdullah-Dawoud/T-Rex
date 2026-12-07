@@ -10,7 +10,8 @@ namespace Trex.Core.Orchestration;
 
 public sealed partial class RequestEngine
 {
-    private bool NeedsBlender => Intent.Kind == RequestKind.Build && ProductionTools.RequiredFor(_options.Department, _options.Request)
+    // An Auto team is a keyword suggestion (item 76), so only a hand-picked team nominates required programs; the request's own words still do.
+    private bool NeedsBlender => Intent.Kind == RequestKind.Build && ProductionTools.RequiredFor(_options.AutoTeams is null ? _options.Department : null, _options.Request)
         .Any(tool => tool.Id == "blender");
     private bool BlenderWorkspaceRoute => NeedsBlender && _leader.Adapter is AntigravityAdapter
         && AntigravityAdapter.CommandAutoUnsupportedOnWindows;
