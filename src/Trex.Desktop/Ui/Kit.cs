@@ -201,7 +201,7 @@ public static class Kit
 
     public static T Left<T>(this T control) where T : Control { control.HorizontalAlignment = HorizontalAlignment.Left; return control; }
 
-    /// <summary>One line, cut with an ellipsis; the full text is in the tooltip.</summary>
+    /// <summary>One line, cut with an ellipsis; the full text is in a tooltip, shown only when the text was actually cut.</summary>
     public static TextBlock Trimmed(this TextBlock block, double maxWidth)
     {
         block.TextWrapping = TextWrapping.NoWrap;
@@ -210,8 +210,17 @@ public static class Kit
         // A width limit would otherwise center the text in its cell.
         block.HorizontalAlignment = HorizontalAlignment.Left;
         ToolTip.SetTip(block, block.Text);
+        // A label that fits shows no tooltip: repeating its own words would make the useful tooltips look like noise.
+        ToolTip.AddToolTipOpeningHandler(block, (_, e) =>
+        {
+            if (IsTrimmed(block)) ToolTip.SetTip(block, block.Text);
+            else e.Cancel = true;
+        });
         return block;
     }
+
+    /// <summary>True when the last layout cut the text with an ellipsis.</summary>
+    internal static bool IsTrimmed(TextBlock block) => block.TextLayout.TextLines.Any(line => line.HasCollapsed);
 
     public static ToggleSwitch Toggle(string label, bool value, Action<bool> changed, string? description = null)
     {
