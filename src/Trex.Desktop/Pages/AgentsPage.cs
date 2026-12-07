@@ -259,7 +259,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     private async Task ManualInstallAsync(IAgentAdapter adapter)
     {
         var setup = adapter.Setup;
-        var command = setup.ManualCommands.GetValueOrDefault(Workspace.Core.Platform.Os) ?? "See the official instructions.";
+        var recorded = setup.ManualCommands.GetValueOrDefault(Workspace.Core.Platform.Os);
+        var command = recorded ?? "See the official instructions.";
         var body = Kit.Column(8,
             Kit.Text($"These are {adapter.Provider}'s official instructions. " + (setup.CanInstall ? "T-Rex can also install it for you with the Install button." : "T-Rex does not run this installer for you."), "body"),
             Kit.SettingRow("What gets installed", null, Kit.Text(setup.WhatGetsInstalled, "small")),
@@ -268,10 +269,14 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Kit.Text("Official command for this system:", "small"),
             Kit.Card(Kit.Text(command, "small"), 10),
             Kit.Text("After installing, come back and press Retry detection.", "caption"));
-        var choice = await Window.Dialogs.ShowAsync($"Install {adapter.Name}", body, ["Open official page", "Copy command", "Close"]);
+        // Without a recorded command there is nothing to copy: the sentence above must not end up in a terminal.
+        var choice = await Window.Dialogs.ShowAsync($"Install {adapter.Name}", body, ManualInstallButtons(recorded is not null));
         if (choice == 0) Workspace.Core.Platform.OpenUrl(new Uri(setup.OfficialUrl));
-        else if (choice == 1) await Window.CopyAsync(command);
+        else if (choice == 1 && recorded is not null) await Window.CopyAsync(recorded);
     }
+
+    internal static string[] ManualInstallButtons(bool hasCommand) =>
+        hasCommand ? ["Open official page", "Copy command", "Close"] : ["Open official page", "Close"];
 
     private async Task SignInAsync(IAgentAdapter adapter)
     {
