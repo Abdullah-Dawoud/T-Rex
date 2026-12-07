@@ -194,7 +194,9 @@ public sealed partial class RequestEngine
                 Detail = failure.Length == 0 ? "Scope: active workspace and declared task outputs." : failure,
             };
             string Resolve(string field, bool directory = false)
-                => ResolveWorkspaceMcpPath(root, args.GetProperty(field).GetString() ?? "", directory);
+                => ResolveWorkspaceMcpPath(root, args.GetProperty(field).GetString() ?? "", directory,
+                    // Quarantined files can be listed, read and copied back out; nothing else may write into the recovery folder.
+                    recovery: field == "path" && name is "list_entries" or "inspect_file" or "read_text" or "read_chunk" or "hash_file" or "copy_file");
         }
 
         bool CanRead() => _options.Permissions.McpTools && _options.Permissions.ReadFiles && _options.CanUseWorkspaceMcp?.Invoke() != false;
@@ -399,7 +401,7 @@ public sealed partial class RequestEngine
                 }
                 else if (quarantined)
                 {
-                    var folder = Path.Combine(root, ".trex-mcp-recovery");
+                    var folder = Path.Combine(root, RecoveryFolderName);
                     MemorySelectedFiles.DemandRegular(root);
                     if (new DirectoryInfo(folder).LinkTarget is not null) throw new UnauthorizedAccessException("Recovery folder is linked.");
                     Directory.CreateDirectory(folder);
@@ -488,7 +490,10 @@ public sealed partial class RequestEngine
     private static object Tool(string name, string description, object properties, params string[] required)
         => new { name, description, inputSchema = new { type = "object", properties, required, additionalProperties = false } };
 
-    internal static string ResolveWorkspaceMcpPath(string root, string relative, bool directory = false)
+    private const string RecoveryFolderName = ".trex-mcp-recovery";
+
+    /// <param name="recovery">Allows the recovery folder as the first segment, for tools that only read from it.</param>
+    internal static string ResolveWorkspaceMcpPath(string root, string relative, bool directory = false, bool recovery = false)
     {
         if (relative == "." && directory)
         {
@@ -496,7 +501,8 @@ public sealed partial class RequestEngine
             return root;
         }
         if (relative.Length == 0 || Path.IsPathRooted(relative) || relative.Contains(':')
-            || relative.Split('/', '\\').Any(part => !Visible(part) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            || relative.Split('/', '\\').Where((part, index) => !(recovery && index == 0 && part == RecoveryFolderName))
+                .Any(part => !Visible(part) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new UnauthorizedAccessException("Only regular paths inside the active workspace are allowed.");
         var full = Path.GetFullPath(Path.Combine(root, relative));
         if (!ProjectScanner.IsInside(root, full)) throw new UnauthorizedAccessException("Path is outside the workspace.");
