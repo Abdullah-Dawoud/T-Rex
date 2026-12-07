@@ -146,7 +146,7 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
             if (id == 0) return null;
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException((int)response.StatusCode is 401 or 403 ? "The service did not accept the key or token (HTTP " + (int)response.StatusCode + ")." : "HTTP " + (int)response.StatusCode);
-            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var text = await ReadBoundedBodyAsync(response.Content, MaximumResponseSize, cancellationToken).ConfigureAwait(false);
             foreach (var line in text.Split('\n'))
             {
                 var json = line.StartsWith("data:", StringComparison.Ordinal) ? line[5..].Trim() : line.Trim();
@@ -174,15 +174,55 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return new(false, "", [], "The service did not answer in time.", watch.Elapsed); }
     }
 
+    /// <summary>The most characters (local) or bytes (remote) T-Rex reads for one message from a connected server.</summary>
+    internal static int MaximumResponseSize { get; set; } = 8 * 1024 * 1024;
+
     /// <summary>Reads newline-delimited JSON-RPC until the response with the given id (notifications and logs are skipped).</summary>
     internal static async Task<JsonElement?> ReadResponseAsync(TextReader reader, int id, CancellationToken cancellationToken)
     {
         while (true)
         {
-            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            var line = await ReadBoundedLineAsync(reader, MaximumResponseSize, cancellationToken).ConfigureAwait(false);
             if (line is null) return null;
             if (Parse(line.Trim()) is { } message && IdOf(message) == id) return message;
         }
+    }
+
+    /// <summary>
+    /// One line, or null at the end of the stream. A line longer than the limit is not buffered: reading stops with
+    /// <see cref="McpResponseTooLargeException"/>, so one oversized message cannot exhaust memory.
+    /// </summary>
+    internal static async Task<string?> ReadBoundedLineAsync(TextReader reader, int limit, CancellationToken cancellationToken)
+    {
+        var line = new System.Text.StringBuilder();
+        var next = new char[1];
+        while (true)
+        {
+            if (await reader.ReadAsync(next.AsMemory(), cancellationToken).ConfigureAwait(false) == 0)
+                return line.Length == 0 ? null : line.ToString();
+            if (next[0] == '\n') return line.ToString().TrimEnd('\r');
+            if (line.Length >= limit) throw new McpResponseTooLargeException(limit);
+            line.Append(next[0]);
+        }
+    }
+
+    /// <summary>The body of an HTTP response, read up to the limit; a larger body ends with <see cref="McpResponseTooLargeException"/>.</summary>
+    internal static async Task<string> ReadBoundedBodyAsync(HttpContent content, int limit, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is long declared && declared > limit) throw new McpResponseTooLargeException(limit);
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > limit) throw new McpResponseTooLargeException(limit);
+            buffer.Write(chunk, 0, read);
+        }
+        var charset = content.Headers.ContentType?.CharSet;
+        var encoding = System.Text.Encoding.UTF8;
+        if (charset is { Length: > 0 }) try { encoding = System.Text.Encoding.GetEncoding(charset.Trim('"')); } catch (ArgumentException) { }
+        return encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     internal static McpProbeResult Result(JsonElement hello, JsonElement? tools, Stopwatch watch)
@@ -249,3 +289,7 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
     private static string? Error(JsonElement message) =>
         message.TryGetProperty("error", out var error) ? error.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : error.ToString() : null;
 }
+
+/// <summary>A connected server sent one message larger than T-Rex reads. The call fails; nothing more of the message is kept.</summary>
+public sealed class McpResponseTooLargeException(int limit)
+    : IOException($"The connected server sent a response larger than {limit / (1024 * 1024)} MiB. T-Rex stopped reading it and the call failed.");
