@@ -73,11 +73,26 @@ public sealed class SettingsStore
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
                 var aside = _paths.Settings + $".damaged-{DateTime.UtcNow:yyyyMMddHHmmss}";
-                try { File.Copy(_paths.Settings, aside, overwrite: true); } catch (IOException) { }
-                LoadIssues.Add($"Settings were damaged and have been reset. The old file was kept as {Path.GetFileName(aside)}.");
+                var kept = true;
+                try { File.Copy(_paths.Settings, aside, overwrite: true); }
+                catch (Exception copy) when (copy is IOException or UnauthorizedAccessException) { kept = false; }
                 _log?.Error("settings_damaged", ex);
                 var fresh = Normalize(new TrexSettings { FirstRunComplete = true });
-                Save(fresh);
+                if (!kept)
+                {
+                    // The damaged file is the only copy: do not replace it, and keep this profile read-only for the session.
+                    _writeBlockReason = "Settings were damaged and the settings folder cannot be written, so T-Rex is using defaults for this session only. "
+                        + "The damaged file was left in place. Check access to the settings folder, then restart T-Rex.";
+                    LoadIssues.Add(_writeBlockReason);
+                    return fresh;
+                }
+                LoadIssues.Add($"Settings were damaged and have been reset. The old file was kept as {Path.GetFileName(aside)}.");
+                try { Save(fresh); }
+                catch (Exception save) when (save is IOException or UnauthorizedAccessException)
+                {
+                    _log?.Error("settings_reset_save_failed", save);
+                    LoadIssues.Add("The reset settings could not be saved, so T-Rex is using defaults for this session only. Check access to the settings folder.");
+                }
                 return fresh;
             }
         }
