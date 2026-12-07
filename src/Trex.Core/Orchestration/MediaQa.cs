@@ -76,7 +76,15 @@ public static class MediaQa
     /// of each kind as the deliverable and demotes the ones that fail. Every checked file records its result. Returns a one-line note for
     /// the outcome that counts what passed and failed and says when files were left unchecked, or null when there was nothing to check.
     /// </summary>
-    public static async Task<string?> VerifyAsync(Session session, string request, ProcessRunner runner, IPlatformService platform, CancellationToken token)
+    public static Task<string?> VerifyAsync(Session session, string request, ProcessRunner runner, IPlatformService platform, CancellationToken token) =>
+        VerifyAsync(session, request, runner, platform, token, () => platform.FindExecutable("ffprobe"));
+
+    /// <summary>The outcome note when media was delivered but ffprobe is missing, so no file could be checked.</summary>
+    internal static string NotVerifiedNote(int files) =>
+        $"The final media check could not run because ffprobe is not installed, so {files} media file{(files == 1 ? " is" : "s are")} not verified. Install FFmpeg (which includes ffprobe) to have media checked before delivery.";
+
+    internal static async Task<string?> VerifyAsync(Session session, string request, ProcessRunner runner, IPlatformService platform, CancellationToken token,
+        Func<string?> locateProbe)
     {
         Artifact[] candidates;
         lock (session)
@@ -84,6 +92,8 @@ public static class MediaQa
                     && ArtifactFormats.For(item.Path).Viewer == ArtifactViewer.Media && !ArtifactDelivery.IsScratch(item.Path, session.Project))
                 .OrderByDescending(item => File.GetLastWriteTimeUtc(item.Path)).ToArray();
         if (candidates.Length == 0) return null;
+        // Missing ffprobe is not "nothing to check": the files stay as they are and the note says they were not verified.
+        if (locateProbe() is null) return NotVerifiedNote(candidates.Length);
         var notChecked = candidates.Length - Math.Min(candidates.Length, MaxChecked);
         candidates = candidates.Take(MaxChecked).ToArray();
         int passed = 0, failed = 0;
@@ -96,7 +106,7 @@ public static class MediaQa
             token.ThrowIfCancellationRequested();
             var kind = ArtifactFormats.For(item.Path).Label;
             var probe = await ProbeAsync(runner, platform, item.Path, token).ConfigureAwait(false);
-            if (probe.Problem == "ffprobe is not installed") return null;
+            if (probe.Problem == "ffprobe is not installed") return NotVerifiedNote(candidates.Length);
             var (pass, detail) = Judge(probe, kind == "Video", want);
             if (pass) passed++; else failed++;
             lock (session)

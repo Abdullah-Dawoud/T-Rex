@@ -50,4 +50,26 @@ public sealed class MediaQaCoverageTests
         }
         finally { Directory.Delete(project, recursive: true); }
     }
+
+    [Fact]
+    public async Task Without_ffprobe_the_summary_says_the_media_check_could_not_run()
+    {
+        // Work order item 85: a missing ffprobe returned null, which reads as "nothing to check".
+        var project = Directory.CreateTempSubdirectory("trex-media-noprobe-").FullName;
+        try
+        {
+            var platform = PlatformFactory.Create(Path.Combine(project, ".home"));
+            var clip = Path.Combine(project, "final.mp4");
+            File.WriteAllBytes(clip, new byte[2048]);
+            var session = new Session { Project = project };
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Name = "final.mp4", Path = clip });
+
+            var note = await MediaQa.VerifyAsync(session, "make a clip", new ProcessRunner(platform), platform, CancellationToken.None, () => null);
+
+            Assert.Equal(MediaQa.NotVerifiedNote(1), note);
+            Assert.Contains("could not run because ffprobe is not installed", note, StringComparison.Ordinal);
+            Assert.Equal("", session.Artifacts[0].Verification);
+        }
+        finally { Directory.Delete(project, recursive: true); }
+    }
 }
