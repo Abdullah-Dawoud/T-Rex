@@ -14,7 +14,11 @@ public enum RequirementLevel { Required, Recommended, Optional }
 
 public enum RequirementState { Ready, Missing, NeedsAccount, NeedsDependency, NotOnThisSystem, NotInstalled, Disabled, NeedsPermission, NeedsConfiguration, NeedsCheck, Unavailable }
 
-public sealed record TeamRequirement(RequirementKind Kind, string Id, string Label, RequirementLevel Level, string Why, string FreeAlternative = "", string PaidOption = "");
+public sealed record TeamRequirement(RequirementKind Kind, string Id, string Label, RequirementLevel Level, string Why, string FreeAlternative = "", string PaidOption = "")
+{
+    /// <summary>The catalog skill "use the free option" installs, when the free option is a skill. Never guessed from the text.</summary>
+    public string FreeSkillId { get; init; } = "";
+}
 
 /// <summary>A job-based team: what it accomplishes and what it needs. Agents are chosen automatically.</summary>
 public sealed record JobTeam
@@ -52,7 +56,11 @@ public sealed record JobTeam
 
 public enum EfficiencyHint { None, LocalFirst }
 
-public sealed record RequirementStatus(TeamRequirement Requirement, RequirementState State, string Detail, string? ActionUrl);
+public sealed record RequirementStatus(TeamRequirement Requirement, RequirementState State, string Detail, string? ActionUrl)
+{
+    /// <summary>The needed program is installed and only has to be turned on in Agents.</summary>
+    public bool TurnOnInAgents { get; init; }
+}
 
 public sealed record ProgramInfo(string Id, string Name, string DownloadUrl, string? Path);
 
@@ -288,7 +296,7 @@ public static class JobTeamCatalog
                 Skill("playwright-mcp", "Browser (Playwright MCP)", RequirementLevel.Recommended, "Checks landing pages in a real browser."),
                 Skill("firecrawl", "Web Scraping (Firecrawl)", RequirementLevel.Optional, "Extracts whole sites into clean text.", "", "Firecrawl API key (free credits)"),
                 Skill("frontend-design", "Frontend Design", RequirementLevel.Optional, "Landing-page design guidance."),
-                Skill("notion-mcp", "Notion", RequirementLevel.Optional, "Publishes plans to Notion.", "Free Notion plan"),
+                Skill("notion-mcp", "Notion", RequirementLevel.Optional, "Publishes plans to Notion.", "Free Notion plan") with { FreeSkillId = "notion-mcp" },
             ],
             Workflow = "Never publish, post or send anything; prepare it for the user to review. Mark every number that is an estimate.",
         },
@@ -599,7 +607,8 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
                     var url = adapter?.Setup.OfficialUrl is { Length: > 0 } official ? official : null;
                     list.Add(detection?.Status == AgentStatus.Supported && agents.Contains(adapter!.Id, StringComparer.OrdinalIgnoreCase)
                         ? new(requirement, RequirementState.Ready, name + " is ready", null)
-                        : new(requirement, RequirementState.NotInstalled, detection?.Status == AgentStatus.Supported ? name + " is installed; turn it on in Agents." : "Install " + name + " and download a model.", url));
+                        : new(requirement, RequirementState.NotInstalled, detection?.Status == AgentStatus.Supported ? name + " is installed; turn it on in Agents." : "Install " + name + " and download a model.", url)
+                            { TurnOnInAgents = detection?.Status == AgentStatus.Supported });
                     break;
                 }
                 case RequirementKind.Agent:
