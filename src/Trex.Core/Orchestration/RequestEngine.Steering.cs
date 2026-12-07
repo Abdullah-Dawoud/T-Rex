@@ -42,6 +42,20 @@ public sealed partial class RequestEngine
         catch (RegexMatchTimeoutException) { return false; }
     }
 
+    /// <summary>The most characters of one live correction that reach the agents.</summary>
+    internal const int MaximumSteeringLength = 1500;
+
+    /// <summary>
+    /// The correction as agents and the timeline receive it: redacted first (so a cut never leaves part of a secret), then cut to the
+    /// limit with an explicit marker, so an agent never follows a sentence that silently stops mid-thought.
+    /// </summary>
+    internal static string SteeringText(string message)
+    {
+        var text = Redactor.Redact(message.Trim());
+        return text.Length <= MaximumSteeringLength ? text
+            : text[..MaximumSteeringLength] + $" [Message truncated by T-Rex: the remaining {text.Length - MaximumSteeringLength} characters were not included.]";
+    }
+
     /// <summary>Corrections given so far in this run, oldest first.</summary>
     public IReadOnlyList<string> SteeringNotes { get { lock (_steering) return _steering.Select(item => item.Text).ToList(); } }
 
@@ -50,12 +64,13 @@ public sealed partial class RequestEngine
     {
         var text = message.Trim();
         if (IsStatusInquiry(text)) return new(SteerKind.Status, StatusReport());
+        var stored = SteeringText(text);
         lock (_steering)
         {
-            _steering.Add((DateTimeOffset.UtcNow, Redactor.Redact(text.Length > 1500 ? text[..1500] : text)));
+            _steering.Add((DateTimeOffset.UtcNow, stored));
             if (_steering.Count > 12) _steering.RemoveAt(0);
         }
-        AddTimeline(TimelineKind.Input, "You (live): " + Redactor.Redact(text.Length > 300 ? text[..300] + "…" : text));
+        AddTimeline(TimelineKind.Input, "You (live): " + stored);
         Save();
         var running = Tasks().Count(task => task.State is TaskState.Running or TaskState.Starting or TaskState.Verifying);
         return new(SteerKind.Correction, running > 0
