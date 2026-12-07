@@ -29,7 +29,13 @@ public sealed partial class RequestEngine
         var approved = new List<string>();
         var staging = Path.Combine(dataRoot, "outside-reads", Session.Id);
         long total = 0;
-        foreach (var path in paths.Take(10))
+        if (OutsidePathsNotRead(paths) is { Count: > 0 } notRead)
+        {
+            var list = string.Join(", ", notRead);
+            AddTimeline(TimelineKind.Warning, $"The request names {paths.Count} paths outside the project. T-Rex reads at most {MaxOutsidePaths} per request, so these were not read: {list}.");
+            Note($"Not read, because T-Rex reads at most {MaxOutsidePaths} outside paths per request: {list}. Tell the user these were not read and offer to read them in a follow-up request; do not answer as if you had read them.");
+        }
+        foreach (var path in paths.Take(MaxOutsidePaths))
         {
             var decision = OutsideReadPolicy.Decide(path, _options.Permissions, FullAccessGranted, approved, dataRoot);
             if (decision == OutsideReadDecision.Ask)
@@ -96,6 +102,11 @@ public sealed partial class RequestEngine
         }
         _log?.Write("outside_reads", new { session = Session.Id, paths = paths.Count, copies = OutsideAttachments().Count });
     }
+
+    internal const int MaxOutsidePaths = 10;
+
+    /// <summary>The outside paths of a request beyond <see cref="MaxOutsidePaths"/>, which are not read.</summary>
+    internal static IReadOnlyList<string> OutsidePathsNotRead(IReadOnlyList<string> paths) => [.. paths.Skip(MaxOutsidePaths)];
 
     private void Note(string text)
     {
