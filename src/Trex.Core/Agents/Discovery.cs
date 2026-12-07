@@ -74,8 +74,8 @@ public sealed class Discovery(IPlatformService platform, AgentRegistry registry,
         var items = new List<DiscoveredItem>();
         foreach (var adapter in registry.Adapters)
         {
-            var detection = registry.Detect(adapter.Id);
-            items.Add(FromDetection(adapter, detection));
+            try { items.Add(FromDetection(adapter, registry.Detect(adapter.Id))); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { items.Add(Failed(adapter, ex)); }
         }
         items.AddRange(ScanDetectOnly());
         items.AddRange(ScanTools());
@@ -90,8 +90,10 @@ public sealed class Discovery(IPlatformService platform, AgentRegistry registry,
         var items = quick.Items.ToList();
         var checks = registry.Adapters.Select(async adapter =>
         {
-            var detection = await registry.CheckHealthAsync(adapter.Id, cancellationToken).ConfigureAwait(false);
-            var item = FromDetection(adapter, detection);
+            DiscoveredItem item;
+            // One adapter that throws is reported as not working; it never ends the scan or hides the other adapters.
+            try { item = FromDetection(adapter, await registry.CheckHealthAsync(adapter.Id, cancellationToken).ConfigureAwait(false)); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { item = Failed(adapter, ex); }
             lock (items)
             {
                 var index = items.FindIndex(existing => existing.Id == item.Id);
@@ -104,6 +106,17 @@ public sealed class Discovery(IPlatformService platform, AgentRegistry registry,
         Save(result);
         log?.Write("discovery", new { ready = items.Count(item => item.Status == AgentStatus.Supported), detected = items.Count(item => item.Status == AgentStatus.DetectedUnsupported) });
         return result;
+    }
+
+    private DiscoveredItem Failed(IAgentAdapter adapter, Exception ex)
+    {
+        log?.Write("discovery_adapter_failed", new { adapter = adapter.Id, error = ex.GetType().Name });
+        return new()
+        {
+            Id = adapter.Id, Name = adapter.Name, Provider = adapter.Provider, HasAdapter = true,
+            Kind = adapter is OllamaAdapter ? DiscoveredKind.LocalRuntime : DiscoveredKind.Agent,
+            Status = AgentStatus.Broken, Detail = $"{adapter.Name} could not be checked: {ex.Message}",
+        };
     }
 
     private DiscoveredItem FromDetection(IAgentAdapter adapter, AgentDetection detection) => new()
