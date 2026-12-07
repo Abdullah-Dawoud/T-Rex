@@ -8,6 +8,9 @@ public sealed record AgentUsageSnapshot(UsageReport? Current, UsageReport? Today
 
 public static partial class UsageLedger
 {
+    /// <summary>When a conversation was last used: its update time, or its creation time when that is later or missing.</summary>
+    internal static DateTimeOffset LastActivity(DateTimeOffset created, DateTimeOffset updated) => updated > created ? updated : created;
+
     public static AgentUsageSnapshot For(SessionStore sessions, string agentId, string agentName, Session? current = null, DateTimeOffset? now = null)
     {
         var at = now ?? DateTimeOffset.Now;
@@ -21,12 +24,14 @@ public static partial class UsageLedger
         var summaries = sessions.List();
         foreach (var summary in summaries)
         {
-            if (summary.CreatedAt < week || !summary.Agents.Contains(agentName, StringComparer.OrdinalIgnoreCase)
+            // A conversation counts by when it was last used, not when it began, so a long-running one used today is not skipped.
+            var lastUsed = LastActivity(summary.CreatedAt, summary.UpdatedAt);
+            if (lastUsed < week || !summary.Agents.Contains(agentName, StringComparer.OrdinalIgnoreCase)
                 && !summary.Usage.ContainsKey(agentId)) continue;
             if (current?.Id == summary.Id) foundCurrent = true;
-            Count(summary.CreatedAt, summary.Usage.GetValueOrDefault(agentId));
+            Count(lastUsed, summary.Usage.GetValueOrDefault(agentId));
         }
-        if (current is not null && !foundCurrent) Count(current.CreatedAt, current.Usage.GetValueOrDefault(agentId));
+        if (current is not null && !foundCurrent) Count(LastActivity(current.CreatedAt, current.UpdatedAt), current.Usage.GetValueOrDefault(agentId));
         var latest = current?.Runs.LastOrDefault(run => run.AgentId.Equals(agentId, StringComparison.OrdinalIgnoreCase));
         return new(current?.Usage.GetValueOrDefault(agentId), todayUsage, weekUsage, todayCount, weekCount, unknown,
             latest?.Provider ?? "", latest?.Model ?? "");
