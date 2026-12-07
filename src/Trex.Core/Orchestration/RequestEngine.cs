@@ -968,6 +968,7 @@ public sealed partial class RequestEngine
         builder.AppendLine("- Files change only through tasks. List each task's files in affected_files; such a task needs an agent that can edit files. Tasks without dependencies run in parallel.");
         builder.AppendLine("- Plan first: tasks carry out the work (programs, servers, browser or computer control), by an agent listed below with that ability. Never ask the user to enable access: T-Rex already gave each agent its tools.");
         builder.AppendLine("- Agent claims are not proof. A FAILED or REPAIR_REQUIRED task needs a repair task (repair_for = its id). Return COMPLETE only for results you checked.");
+        builder.AppendLine("- Give every task a difficulty (hard, moderate, routine or trivial). T-Rex picks the agent for an Auto task by it.");
         builder.AppendLine("- Executor: Auto, or the agent the user named. Begin an objective with ROLE: planner, executor, reviewer or tester when clear. Keep reviews separate from implementation.");
         builder.AppendLine("- Use reasonable defaults. NEEDS_INPUT only when an answer is truly needed: up to eight questions, two to six options each (T-Rex adds a custom answer), never repeat an answered one. Answers never authorize sensitive actions. questions:[{id,prompt,optional,multi_select,options:[{id,label,description}]}]; a plain question string also works.");
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine("- " + WindowsEncodingHint);

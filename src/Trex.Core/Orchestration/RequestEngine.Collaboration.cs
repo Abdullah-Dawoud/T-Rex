@@ -95,13 +95,18 @@ public sealed partial class RequestEngine
     {
         var text = (task.Title + " " + task.Objective).ToLowerInvariant();
         var score = 0.25 + Math.Min(0.2, task.Objective.Length / 2000d) + Math.Min(0.15, task.AffectedFiles.Count * 0.03) + Math.Min(0.1, task.Dependencies.Count * 0.04);
-        string[] hard = ["architect", "design", "security", "auth", "migrat", "concurren", "race", "algorithm", "refactor", "debug", "root cause", "critical", "payment", "performance", "complex"];
-        string[] routine = ["rename", "format", "typo", "comment", "document", "list", "summar", "boilerplate", "simple", "lint", "readme"];
-        score += Math.Min(0.3, hard.Count(text.Contains) * 0.1);
-        score -= Math.Min(0.2, routine.Count(text.Contains) * 0.1);
+        // Whole words only: "trace" is not "race", "checklist" is not "list". A trailing * marks a stem ("migrat*" also matches "migration").
+        string[] hard = ["architect*", "design*", "security", "auth", "authentication", "authorization", "migrat*", "concurren*", "race", "algorithm*", "refactor*", "debug*", "root cause", "critical", "payment*", "performance", "complex*"];
+        string[] routine = ["rename*", "format", "formatting", "typo*", "comment", "comments", "document", "documentation", "list", "lists", "summar*", "boilerplate", "simple", "lint*", "readme"];
+        score += Math.Min(0.3, hard.Count(word => HasWord(text, word)) * 0.1);
+        score -= Math.Min(0.2, routine.Count(word => HasWord(text, word)) * 0.1);
         if (role is "reviewer" or "planner") score += 0.1;
         return Math.Clamp(score, 0, 1);
     }
+
+    private static bool HasWord(string text, string word) => System.Text.RegularExpressions.Regex.IsMatch(text,
+        @"\b" + System.Text.RegularExpressions.Regex.Escape(word.TrimEnd('*')).Replace(@"\ ", @"\s+") + (word.EndsWith('*') ? @"\w*\b" : @"\b"),
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
 
     /// <summary>
