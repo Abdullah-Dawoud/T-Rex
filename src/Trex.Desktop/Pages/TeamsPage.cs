@@ -103,9 +103,16 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     }
 
 
+    private bool _fullCheck;
+
+    /// <summary>
+    /// A passive refresh shares a two-second budget across the cards, so a later card may not be checked at all; such items are shown
+    /// as "not checked yet", never as missing. "Check again" runs a full check with no budget.
+    /// </summary>
     private (IReadOnlyList<RequirementStatus> Statuses, int Ready, int Total, int RequiredMissing) Status(JobTeam team)
     {
-        var statuses = Workspace.Core.Teams.Check(team, TimeSpan.FromSeconds(2) - _refreshTimer.Elapsed, tool => Workspace.ToolAccess(tool, team))
+        var budget = _fullCheck ? TimeSpan.MaxValue : TimeSpan.FromSeconds(2) - _refreshTimer.Elapsed;
+        var statuses = Workspace.Core.Teams.Check(team, budget, tool => Workspace.ToolAccess(tool, team))
             .Select(ProjectAgentAuthentication).ToArray();
         var (ready, total, missing) = JobTeamService.Progress(statuses);
         return (statuses, ready, total, missing);
@@ -146,6 +153,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control TeamCard(JobTeam team)
     {
         var (statuses, ready, total, missing) = Status(team);
+        var notChecked = statuses.Count(JobTeamService.IsUnchecked);
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var progress = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, total), Value = ready, Height = 6, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(progress, $"{ready} of {total} tools ready");
@@ -153,7 +161,8 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             Kit.Row(8, Kit.Text(team.Name, "subtitle"), inUse ? Kit.Badge("In use", Tone.Accent) : null),
             Kit.Text(team.Summary, "small"),
             Kit.Text("Typical: " + string.Join(" · ", team.TypicalTasks.Take(3)), "caption"),
-            Kit.Row(8, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "caption"), missing == 0 ? Kit.Badge("Core available", Tone.Success) : Kit.Badge($"{missing} required missing", Tone.Warning)),
+            Kit.Row(8, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "caption"),
+                missing > 0 ? Kit.Badge($"{missing} required missing", Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
 
             Kit.Row(8,
                 Kit.Button(missing == 0 && ready == total ? "Details" : "Set up", () => OpenSetup(team.Id), missing == 0 ? "" : "primary", Icons.Tool),
@@ -169,6 +178,14 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         card.Width = 340;
         card.Margin = new Thickness(0, 0, 12, 12);
         return card;
+    }
+
+    /// <summary>"Check again": checks every requirement with no time budget.</summary>
+    private void CheckFully()
+    {
+        _fullCheck = true;
+        try { Refresh(); }
+        finally { _fullCheck = false; }
     }
 
     private void UseTeam(JobTeam? team)
@@ -191,6 +208,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control BuildSetup(JobTeam team)
     {
         var (statuses, ready, total, missing) = Status(team);
+        var notChecked = statuses.Count(JobTeamService.IsUnchecked);
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var autoInstall = AutoInstallable(statuses);
         var header = Kit.PageHeader(team.Name, team.Summary, Kit.Row(8,
@@ -200,12 +218,13 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var progress = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, total), Value = ready, Height = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
         var summary = Kit.Card(Kit.Column(10,
             Kit.Row(10, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "subtitle"),
-                missing == 0 ? Kit.Badge("Everything required is ready", Tone.Success)
-                    : Kit.Badge($"{missing} required item{(missing == 1 ? "" : "s")} missing", Tone.Warning)),
+                missing > 0 ? Kit.Badge($"{missing} required item{(missing == 1 ? "" : "s")} missing", Tone.Warning)
+                    : notChecked > 0 ? Kit.Badge($"{notChecked} item{(notChecked == 1 ? "" : "s")} not checked yet", Tone.Neutral)
+                    : Kit.Badge("Everything required is ready", Tone.Success)),
 
             Kit.Wrap(
                 Kit.Button(_busy ? "Setting up..." : "Set up recommended", () => _ = SetUpEverythingAsync(team, autoInstall), "primary", Icons.Download, "Prepares recommended skills and shows remaining connection steps."),
-                Kit.Button("Check again", Refresh, "", Icons.Refresh)),
+                Kit.Button("Check again", CheckFully, "", Icons.Refresh)),
             Kit.Button("Check team connections", () => _ = RunAsync(() => CheckConnectionsAsync(team)), "subtle", Icons.Tool),
             Kit.Text("Recommendations do not grant permissions. Instruction validation and live connection checks are distinct. Optional gaps do not block supported work.", "caption")));
 
@@ -328,6 +347,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var (text, tone) = status.State switch
         {
             RequirementState.Ready => ("Ready", Tone.Success),
+            RequirementState.NeedsCheck when JobTeamService.IsUnchecked(status) => ("Not checked yet", Tone.Neutral),
             RequirementState.NeedsCheck when requirement.Kind is RequirementKind.Agent or RequirementKind.EditingAgent => ("Installed · check connection", Tone.Warning),
             RequirementState.NotOnThisSystem => ("Not for this system", Tone.Neutral),
             RequirementState.NeedsAccount => ("Needs account", Tone.Warning),
