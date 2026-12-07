@@ -594,7 +594,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         {
             var captured = permission;
             permissions.Children.Add(Kit.SettingRow(SkillText.Permission(permission), null,
-                Kit.Combo([(PermissionChoice.AlwaysAllow, "Always allow"), (PermissionChoice.AskEachTime, "Ask each time"), (PermissionChoice.Deny, "Don't allow")], choice, value => Workspace.Core.Skills.SetPermission(id, captured, value), 170)));
+                Kit.Combo([(PermissionChoice.AlwaysAllow, "Always allow"), (PermissionChoice.AskEachTime, "Ask each time"), (PermissionChoice.Deny, "Don't allow")], choice, value => { Workspace.Core.Skills.SetPermission(id, captured, value); Refresh(); }, 170)));
         }
         var actions = new WrapPanel();
         void Add(Control? control) { if (control is null) return; control.Margin = new Thickness(0, 0, 8, 6); actions.Children.Add(control); }
