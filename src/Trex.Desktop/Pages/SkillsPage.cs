@@ -556,7 +556,8 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         var teams = Workspace.Settings.TeamSkills.Where(pair => pair.Value.Contains(skill.Id)).Select(pair => pair.Key).ToList();
         if (!await Window.ConfirmAsync($"Remove {skill.Manifest.Name}?", "Its files and any key saved for it are deleted." + (teams.Count > 0 ? " Affected teams: " + string.Join(", ", teams) + ". Their references remain visible for repair." : ""), "Remove", "Cancel")) return;
-        Workspace.Core.Skills.Remove(skill.Id);
+        try { Workspace.Core.Skills.Remove(skill.Id); }
+        catch (SkillRemovalException ex) { Window.Toast("Skill not removed", ex.Message, ToastKind.Error); }
         Refresh();
     }
 
