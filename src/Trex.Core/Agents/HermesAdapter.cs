@@ -48,6 +48,7 @@ public sealed class HermesAdapter(ProcessRunner runner, IPlatformService platfor
         string? final = null;
         string? error = null;
         UsageReport? usage = null;
+        var tools = new HermesToolTracker(invocation.OnActivity);
         var run = await Runner.RunAsync(new ProcessRequest
         {
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
@@ -64,23 +65,55 @@ public sealed class HermesAdapter(ProcessRunner runner, IPlatformService platfor
                 if (TryParseJson(line) is not { } evt) return;
                 switch (Str(evt, "type"))
                 {
-                    case "text" when Str(evt, "text") is { } chunk: answer.Append(chunk); break;
+                    case "text" when Str(evt, "text") is { } chunk: tools.Continued(); answer.Append(chunk); break;
                     case "result":
+                        tools.Continued();
                         final = Str(evt, "text");
                         error = Str(evt, "error");
                         if (Obj(evt, "tokens") is { } tokens)
                             usage = new UsageReport { InputTokens = Num(tokens, "input"), OutputTokens = Num(tokens, "output"), CachedInputTokens = Num(tokens, "cache_read"), Source = "Hermes", RawMetadata = ProviderUsage.NumericMetadata(tokens) };
                         break;
                     case "tool_use" when Str(evt, "name") is { } tool:
-                        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, tool));
+                        tools.Continued();
+                        tools.Started(tool);
                         break;
                 }
             },
         }, cancellationToken).ConfigureAwait(false);
+        tools.Ended();
         var text = final ?? answer.ToString();
         if (run.Succeeded && !string.IsNullOrWhiteSpace(text))
             return new AgentRunResult { Outcome = RunOutcome.Ok, Text = text.Trim(), Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration };
         return FailureFrom(run, error) with { Usage = usage };
+    }
+
+    /// <summary>
+    /// Pairs each Hermes tool_use with a completion. Hermes's stream reports no result event per tool, so a tool counts as finished when
+    /// Hermes continues with its next event (text, another tool or its result), and as ended when the run stops before that.
+    /// </summary>
+    internal sealed class HermesToolTracker(Action<AgentActivity>? emit)
+    {
+        private readonly List<(string Id, string Name)> _open = [];
+        private int _count;
+
+        public void Started(string tool)
+        {
+            string id;
+            lock (_open) { id = "tool-" + ++_count; _open.Add((id, tool)); }
+            emit?.Invoke(new AgentActivity(ActivityKind.ToolStarted, tool) { Id = id, NativeType = "tool_use", State = "Running" });
+        }
+
+        public void Continued() => Finish("Completed", "Hermes continued after this tool. Hermes does not report a tool's own result.");
+
+        public void Ended() => Finish("Ended", "The run ended before Hermes reported anything after this tool.");
+
+        private void Finish(string state, string detail)
+        {
+            (string Id, string Name)[] finished;
+            lock (_open) { finished = [.. _open]; _open.Clear(); }
+            foreach (var (id, name) in finished)
+                emit?.Invoke(new AgentActivity(ActivityKind.ToolFinished, name) { Id = id, NativeType = "tool_use", State = state, Detail = detail });
+        }
     }
 
     internal static IReadOnlyList<string> BuildArguments(AgentInvocation invocation)
