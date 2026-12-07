@@ -167,6 +167,37 @@ public sealed class CommunitySkillDownloadTests
         }
     }
 
+    /// <summary>
+    /// Work order item 134: an agent-requested GitHub install ran without the staged-skill security review that a manual import passes.
+    /// Both paths now give the review to the install actions; a review that refuses (a failed scan) leaves nothing installed.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_agent_requested_GitHub_skill_goes_through_the_security_review(bool reviewPasses)
+    {
+        using var sandbox = new Sandbox("github-install-review");
+        var content = "---\nname: Fixture Skill\ndescription: Imported fixture\n---\nInstructions.\n"u8.ToArray();
+        var blob = Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes($"blob {content.Length}\0").Concat(content).ToArray())).ToLowerInvariant();
+        using var http = new HttpClient(new GitHubHandler(content, blob));
+        var manager = new SkillManager(sandbox.Platform, downloads: http);
+        var pipeline = new Trex.Core.Installs.InstallPipeline(Path.Combine(sandbox.Root, "installs"), new Capture(Trex.Core.Installs.InstallChoice.Allow), _ => false);
+        const string url = "https://github.com/example/skills/tree/main/demo";
+        var request = new Trex.Core.Installs.InstallRequest(Trex.Core.Installs.InstallKind.GitHubSkill, "github:example/skills/demo", "demo", url, "an agent");
+        var reviewed = new List<string>();
+        ReviewStagedSkill review = (folder, _) => { reviewed.Add(folder); return Task.FromResult(reviewPasses); };
+
+        var outcome = await pipeline.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(manager, review), Trex.Core.Orchestration.FullAccessPolicy.On, sandbox.Project, default);
+
+        Assert.NotEmpty(reviewed);
+        if (reviewPasses) Assert.Equal(Trex.Core.Installs.InstallStatus.Installed, outcome.Status);
+        else
+        {
+            Assert.NotEqual(Trex.Core.Installs.InstallStatus.Installed, outcome.Status);
+            Assert.Empty(manager.Installed());
+        }
+    }
+
     [Fact]
     public void The_pinned_link_replaces_the_branch_with_the_commit()
     {
