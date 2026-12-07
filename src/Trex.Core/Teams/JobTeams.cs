@@ -479,7 +479,7 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var allowed = budget ?? TimeSpan.FromSeconds(2);
-        if (allowed <= TimeSpan.Zero) return team.Requirements.Select(requirement => new RequirementStatus(requirement, RequirementState.NeedsCheck, "Passive refresh budget reached; check this team explicitly.", null)).ToArray();
+        if (allowed <= TimeSpan.Zero) return team.Requirements.Select(requirement => new RequirementStatus(requirement, RequirementState.NeedsCheck, NotCheckedDetail, null)).ToArray();
         var catalog = skills.Catalog();
         var installed = skills.Installed().ToDictionary(skill => skill.Id);
         var agents = enabledAgents();
@@ -489,7 +489,7 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
         {
             if (timer.Elapsed >= allowed)
             {
-                list.Add(new(requirement, RequirementState.NeedsCheck, "Passive refresh budget reached; check this team explicitly.", null));
+                list.Add(new(requirement, RequirementState.NeedsCheck, NotCheckedDetail, null));
                 continue;
             }
             switch (requirement.Kind)
@@ -613,9 +613,16 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
         return list;
     }
 
+    /// <summary>The detail of a requirement the time budget did not reach. It was not checked; it is not known to be missing.</summary>
+    public const string NotCheckedDetail = "Not checked yet. Check this team to see whether it is ready.";
+
+    /// <summary>True for a requirement the check did not reach before its time budget ran out.</summary>
+    public static bool IsUnchecked(RequirementStatus status) => status.State == RequirementState.NeedsCheck && status.Detail == NotCheckedDetail;
+
+    /// <summary>Ready and total counts, and the required items known to be missing. Unchecked items are not counted as missing.</summary>
     public static (int Ready, int Total, int RequiredMissing) Progress(IReadOnlyList<RequirementStatus> statuses) =>
         (statuses.Count(item => item.State == RequirementState.Ready), statuses.Count,
-         statuses.Count(item => item.Requirement.Level == RequirementLevel.Required && item.State != RequirementState.Ready));
+         statuses.Count(item => item.Requirement.Level == RequirementLevel.Required && item.State != RequirementState.Ready && !IsUnchecked(item)));
 
     /// <summary>Connects the Autodesk AI Bridge as a local MCP tool (only when its Host is installed).</summary>
     public InstalledSkill? ConnectAutodeskBridge()
