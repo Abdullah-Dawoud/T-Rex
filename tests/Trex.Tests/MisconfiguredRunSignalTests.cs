@@ -33,6 +33,24 @@ public sealed class MisconfiguredRunSignalTests
         Assert.True(registry.HasSuccessfulRun("fixture"));
     }
 
+    [Theory]
+    [InlineData(AgentAvailabilityState.AdapterConfigurationError, "model_not_found")]
+    [InlineData(AgentAvailabilityState.PermissionBlocked, "native_command_permission_denied")]
+    public async Task A_parallel_configuration_failure_keeps_a_running_limit(AgentAvailabilityState state, string code)
+    {
+        using var box = new Sandbox("misconfigured-run-limit");
+        var registry = new AgentRegistry(box.Platform, []);
+        var reset = DateTimeOffset.UtcNow.AddMinutes(30);
+        registry.BeginRun("fixture");
+        registry.BeginRun("fixture");
+        registry.RegisterRunResult("fixture", new() { Outcome = RunOutcome.Failed, Reason = "429", Failure = new(AgentAvailabilityState.RateLimited, "rate_limit_exceeded", reset) });
+        registry.RegisterRunResult("fixture", new() { Outcome = RunOutcome.Failed, Reason = "config", Failure = new(state, code) });
+
+        Assert.Equal(AgentAvailabilityState.RateLimited, registry.Availability("fixture").State);
+        Assert.False((await registry.EnsureHealthyAsync("fixture", default)).Healthy);
+        Assert.False(registry.Health("fixture").Healthy);
+    }
+
     [Fact]
     public void A_cancelled_run_keeps_the_previous_signal()
     {

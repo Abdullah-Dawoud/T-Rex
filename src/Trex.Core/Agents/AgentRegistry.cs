@@ -70,10 +70,20 @@ public sealed class AgentRegistry
         if (result.Outcome == RunOutcome.Cancelled) return;
         if (signal is { State: AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted, RetryAfter: null })
             signal = signal with { RetryAfter = DateTimeOffset.UtcNow + LimitRecheck };
-        _availability[id] = signal;
         // A configuration or permission failure says nothing about the provider's health, so it does not start a cooldown,
         // but it replaces an earlier Healthy signal: readiness and the passive sign-in check must not keep trusting that run.
-        if (signal.State is AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.PermissionBlocked) return;
+        // It never replaces a limit that is still running or a sign-in requirement from another run of the same agent.
+        if (signal.State is AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.PermissionBlocked)
+        {
+            _availability.AddOrUpdate(id, signal, (_, current) => current switch
+            {
+                { State: AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted, RetryAfter: { } retryAt } when retryAt > DateTimeOffset.UtcNow => current,
+                { State: AgentAvailabilityState.AuthenticationRequired } => current,
+                _ => signal,
+            });
+            return;
+        }
+        _availability[id] = signal;
         RegisterResult(id, result.Success, result.Reason,
             immediate: signal.State is AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted
                 or AgentAvailabilityState.AuthenticationRequired or AgentAvailabilityState.Disconnected or AgentAvailabilityState.TemporarilyUnavailable,
