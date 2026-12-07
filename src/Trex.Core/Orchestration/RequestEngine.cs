@@ -920,6 +920,7 @@ public sealed partial class RequestEngine
                     ? "Answer the user's general question using the message, attached files and your tools. If existing project files are needed, ask the user to choose a project."
                     : "Answer the user's question about the project in the folder below. Read the files you need (start with the files the question names, or the README), and run commands when they help you answer. Change files only when the user asks for a change.");
                 if (Intent.Has(NeededCapability.ExternalNetwork)) builder.AppendLine("Use T-Rex web search or fetch tools for current sources and named websites. Cite the pages you read. Do not guess their contents.");
+                builder.Append(LocalTargets.LocalNetworkNote(Intent.Targets));
                 builder.AppendLine(_options.Projectless ? "Reply in plain text or Markdown, concise and specific. If you are not sure, say so." : "Reply in plain text or Markdown, concise and specific. Say what you read. If you are not sure, say so.");
                 break;
             default:
@@ -1173,6 +1174,7 @@ public sealed partial class RequestEngine
         var builder = new StringBuilder();
         builder.AppendLine(NoProjectReads ? NoProjectFilesNotice : $"PROJECT FOLDER (use only this folder): {_options.Project}");
         builder.Append(OutsideReadSection());
+        builder.Append(LocalTargets.LocalNetworkNote(Intent.Targets));
         builder.AppendLine("ORIGINAL USER GOAL:").AppendLine(_options.Request);
         builder.Append(SteeringSection());
         // Task contract: inputs (below), action, output files, verification. The marker names are a protocol other code and tests rely on.
