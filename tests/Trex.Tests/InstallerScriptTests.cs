@@ -102,7 +102,9 @@ public sealed class InstallerScriptTests : IDisposable
 
     private static (int Code, string Output) RunPowerShell(IEnumerable<string> arguments, Dictionary<string, string?>? environment = null)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        if (!File.Exists(WindowsPowerShell51FactAttribute.Path))
+            throw new InvalidOperationException("Missing prerequisite: Windows PowerShell 5.1 is not installed at " + WindowsPowerShell51FactAttribute.Path + ".");
+        var start = new ProcessStartInfo(WindowsPowerShell51FactAttribute.Path)
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         };
@@ -250,7 +252,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Equal(0, process.ExitCode);
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void An_update_replaces_the_previous_version_starts_the_new_one_and_records_success()
     {
         InstallPrevious();
@@ -273,7 +275,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_installDir)!, ".trex-*"));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void A_new_version_that_closes_at_start_is_rolled_back_and_the_previous_version_is_started_again()
     {
         InstallPrevious();
@@ -294,7 +296,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains(LogFile, text);
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void A_new_version_that_reports_the_wrong_version_is_rolled_back_before_it_starts()
     {
         InstallPrevious();
@@ -306,7 +308,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.False(File.Exists(ReadyFile));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void A_tampered_package_is_refused_before_anything_changes()
     {
         InstallPrevious();
@@ -320,7 +322,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains("Checksum mismatch", Result()["message"]!.GetValue<string>());
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void A_previous_version_that_cannot_be_removed_is_kept_without_failing_and_cleaned_later()
     {
         InstallPrevious();
@@ -347,7 +349,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.False(Directory.Exists(kept));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void Path_gains_the_install_folder_and_loses_only_owned_AGEX_folders()
     {
         var variable = "TREX_TEST_PATH_" + Guid.NewGuid().ToString("N")[..8];
@@ -365,7 +367,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.True(Directory.Exists(unownedAgex));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void Install_and_uninstall_keep_variable_references_in_the_user_path_unexpanded()
     {
@@ -399,7 +401,7 @@ public sealed class InstallerScriptTests : IDisposable
         return (value, value is null ? Microsoft.Win32.RegistryValueKind.Unknown : key.GetValueKind(name));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void An_invalid_path_variable_name_is_refused()
     {
         var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
@@ -408,7 +410,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains("Invalid PATH variable name", output);
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void The_AGEX_installer_stops_on_a_plain_T_Rex_package_as_AGEX_installs_saw_it()
     {
         var zip = Zip(Folder("plain", "2.0.0"), "agex-2.0.0-win-x64.zip");
@@ -418,7 +420,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains("The package does not contain agex.exe.", output);
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void The_AGEX_installer_accepts_the_compatibility_package_and_T_Rex_then_moves_the_install_to_its_own_folder()
     {
         // The package T-Rex publishes as agex-<version>-win-<arch>.zip (tools/New-CompatPackage.ps1 builds it from the app folder).
@@ -457,7 +459,7 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.True(Directory.Exists(_home));
     }
 
-    [WindowsFact]
+    [WindowsPowerShell51Fact]
     public void A_folder_without_an_install_record_is_never_moved()
     {
         var foreign = Folder("foreign", "2.0.0");

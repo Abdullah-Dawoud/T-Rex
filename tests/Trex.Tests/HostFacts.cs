@@ -12,6 +12,21 @@ public sealed class WindowsFactAttribute : FactAttribute
     public WindowsFactAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Runs on Windows only."; }
 }
 
+/// <summary>
+/// Runs only where Windows PowerShell 5.1 is present, the shell the installer scripts target.
+/// An image without it skips with that reason instead of failing as if the installer were broken.
+/// </summary>
+public sealed class WindowsPowerShell51FactAttribute : FactAttribute
+{
+    public static string Path => System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    public WindowsPowerShell51FactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Runs on Windows only.";
+        else if (!File.Exists(Path)) Skip = "Windows PowerShell 5.1 is not installed at " + Path + ".";
+    }
+}
+
 /// <summary>Runs only on 64-bit x86 Windows.</summary>
 public sealed class WindowsX64FactAttribute : FactAttribute
 {
