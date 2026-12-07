@@ -101,8 +101,10 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     /// <summary>Claude Code reads CLAUDE_CODE_SUBAGENT_MODEL for the subagents it creates.</summary>
     public override bool SupportsSubagentModel => true;
 
-    public override SubagentSupport Subagents { get; } = new(Native: true, CanDisable: true, CanLimit: false, CanChooseModel: true,
-        "Claude Code starts sub-agents itself through its Agent tool and decides how many. T-Rex can turn them off for a run and choose their model; it cannot set a count.");
+    // CanDisable is false: Claude Code has no documented setting that turns its sub-agents off, and T-Rex never denies an agent's tool
+    // (--disallowedTools) to get the same effect, so the Sub-agents switch is not offered for Claude Code.
+    public override SubagentSupport Subagents { get; } = new(Native: true, CanDisable: false, CanLimit: false, CanChooseModel: true,
+        "Claude Code starts sub-agents itself through its Agent tool and decides how many. T-Rex can choose their model; it cannot turn them off or set a count.");
 
     public override async Task<AuthCheck> CheckAuthAsync(AgentDetection detection, CancellationToken cancellationToken)
     {

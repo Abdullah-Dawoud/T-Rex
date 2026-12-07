@@ -45,7 +45,8 @@ public sealed class SubagentsAndLibraryTests
         var platform = PlatformFactory.Create(Path.GetTempPath());
         var runner = new ProcessRunner(platform);
         IAgentAdapter claude = new ClaudeCodeAdapter(runner, platform), codex = new CodexAdapter(runner, platform), opencode = new OpenCodeAdapter(runner, platform);
-        Assert.True(claude.Subagents.CanDisable && claude.Subagents.CanChooseModel && !claude.Subagents.CanLimit && claude.SupportsSubagentModel);
+        // Work order item 120: Claude Code cannot honour an off switch without denying its Agent tool, so it no longer claims one.
+        Assert.True(!claude.Subagents.CanDisable && claude.Subagents.CanChooseModel && !claude.Subagents.CanLimit && claude.SupportsSubagentModel);
         Assert.True(codex.Subagents.CanDisable && codex.Subagents.CanLimit && !codex.Subagents.CanChooseModel);
         Assert.True(opencode.Subagents.Native && !opencode.Subagents.CanDisable);
     }
