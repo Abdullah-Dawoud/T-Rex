@@ -277,6 +277,11 @@ public sealed class SettingsStore
         if (new FileInfo(file).Length > 5 * 1024 * 1024) throw new InvalidDataException("The file is too large to be a T-Rex settings export.");
         var node = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new InvalidDataException("Not a T-Rex settings export.");
         if ((string?)node["format"] is not ("trex-settings-export" or "agex-settings-export")) throw new InvalidDataException("Not a T-Rex settings export.");
+        // The same guard as Load: settings from a newer T-Rex would lose the fields this version does not know and be rewritten as current.
+        var schema = node["settings"]?["schema_version"]?.GetValue<int>() ?? 0;
+        if (schema > TrexSettings.CurrentSchema)
+            throw new InvalidDataException($"This export was made by a newer T-Rex (settings schema {schema}; this version reads up to {TrexSettings.CurrentSchema}). "
+                + "Importing it here would drop settings this version does not know, so nothing was imported. Update T-Rex, then import it again.");
         Backup("before-import");
         var settings = node["settings"]?.Deserialize<TrexSettings>(Json.Options) ?? throw new InvalidDataException("The export has no settings.");
         Save(Normalize(settings));
