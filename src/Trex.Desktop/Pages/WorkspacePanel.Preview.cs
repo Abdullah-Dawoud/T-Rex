@@ -32,6 +32,13 @@ public sealed partial class WorkspacePanel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
+    /// <summary>
+    /// The file a live HTML preview renders: the file itself while it exists, wherever it is (the user can preview any local file they
+    /// choose, inside the open project or not), otherwise the saved copy at <paramref name="readPath"/>. There is no project-membership
+    /// rule here; the earlier expression only read like one (operator precedence reduced it to File.Exists(path)).
+    /// </summary>
+    internal static string LivePageSource(string path, string readPath) => File.Exists(path) ? path : readPath;
+
     private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
     {
         _selectedFile = path;
@@ -224,11 +231,12 @@ public sealed partial class WorkspacePanel
                 return;
             }
             // A web page the agent wrote is shown rendered, live: the embedded browser reloads it as the agent saves new versions.
+            // See LivePageSource for which file is rendered.
             if (extension is ".html" or ".htm")
             {
                 try
                 {
-                    var source = File.Exists(path) && _workspace.Project is { } project && SessionStore.SamePath(project.Path, Path.GetDirectoryName(path) ?? "") || File.Exists(path) ? path : readPath;
+                    var source = LivePageSource(path, readPath);
                     var livePage = new WebPreview(_window);
                     livePage.Show(new Uri(Path.GetFullPath(source)), Path.GetDirectoryName(Path.GetFullPath(source)));
                     var pageHeader = Kit.Column(6, PreviewHeader(path));
