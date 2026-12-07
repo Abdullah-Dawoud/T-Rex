@@ -215,8 +215,6 @@ public sealed class RequestOptions
     public string DataRoot { get; init; } = "";
     /// <summary>Which agents and tools can do what the request needs.</summary>
     public CapabilityPlan Capabilities { get; init; } = new();
-    /// <summary>True when the user chose the skills for this request. <see cref="Skills"/> then holds exactly the user's choice.</summary>
-    public bool SkillsChosen { get; init; }
     /// <summary>Team · Auto: the registered, enabled and permitted capabilities the planning model may choose from per task.
     /// Empty (Manual) means the user decides and the model chooses nothing.</summary>
     public CapabilityCandidateSet CandidateCapabilities { get; init; } = CapabilityCandidateSet.Empty;
