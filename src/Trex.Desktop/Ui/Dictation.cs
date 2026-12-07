@@ -243,8 +243,17 @@ internal sealed class FfmpegWhisperDictation : IDictation
 
     internal static string? FindProgram(string name) => Find(name);
 
+    /// <summary>
+    /// The platform's program lookup, set once at startup. It searches PATH, the user's login-shell PATH (read once, because an app
+    /// started from the Dock or a desktop entry gets a minimal PATH) and the documented install locations such as /opt/homebrew/bin,
+    /// /usr/local/bin and ~/.local/bin. Null in tests and tools that never set it; the PATH scan below still runs.
+    /// </summary>
+    internal static Func<string, string?>? Locator { get; set; }
+
     private static string? Find(string name)
     {
+        try { if (Locator?.Invoke(name) is { } located) return located; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
         var suffixes = OperatingSystem.IsWindows() ? new[] { ".exe", ".cmd", "" } : new[] { "" };
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             foreach (var suffix in suffixes)
