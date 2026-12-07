@@ -177,7 +177,9 @@ public static partial class UsageLedger
     private static IEnumerable<RunRecord> ExpandCalls(RunRecord run)
     {
         if (run.AdapterCalls.Count == 0) { yield return run; yield break; }
-        var sameModel = run.AdapterCalls.Select(call => call.ReportedModel).Distinct(StringComparer.Ordinal).Count() == 1;
+        // Compare the model each call is counted under: a call that reported none counts under the run's model. When
+        // every call lands on the same model there is no routing change, so the run keeps its file, tool and test evidence.
+        var sameModel = run.AdapterCalls.Select(call => call.ReportedModel.Length > 0 ? call.ReportedModel : run.Model).Distinct(StringComparer.Ordinal).Count() == 1;
         for (var index = 0; index < run.AdapterCalls.Count; index++)
         {
             var call = run.AdapterCalls[index];
