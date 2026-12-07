@@ -4,6 +4,9 @@ namespace Trex.Core.Teams;
 
 internal static class ProductionTeams
 {
+    // Declared before Templates: static fields initialize in source order, and building Templates records missing tools here.
+    private static readonly List<string> MissingToolList = [];
+
     public static IReadOnlyList<JobTeam> Templates { get; } =
     [
         Team("graphic-design-photo", "Graphic Design & Photo Editing", "Make layered raster designs and editable vectors.",
@@ -95,11 +98,31 @@ internal static class ProductionTeams
         }),
         HandoffFields = Handoff(id),
         QualityGates = [new("production-export", "Verify deliverables", "Editable sources plus readable exports with measured properties")],
-        Requirements = tools.Select(tool => ProductionTools.FindDefinition(tool)!).Select((tool, index) =>
-            new TeamRequirement(RequirementKind.Program, tool.Id, tool.Name,
-                index == 0 ? RequirementLevel.Recommended : RequirementLevel.Optional, tool.Purpose))
-            .Concat(CreativeRequirements(id)).ToArray(),
+        Requirements = ToolRequirements(id, tools, ProductionTools.FindDefinition).Concat(CreativeRequirements(id)).ToArray(),
     };
+
+    /// <summary>
+    /// Tool ids a team template names that have no production tool definition ("team: tool"). Each was left out of its team's
+    /// requirements instead of failing the whole catalog.
+    /// </summary>
+    public static IReadOnlyList<string> MissingTools { get { lock (MissingToolList) return [.. MissingToolList]; } }
+
+    /// <summary>
+    /// The program requirements for a team's tools, first one recommended and the rest optional. A tool id without a definition (renamed
+    /// or removed) is dropped and recorded in <see cref="MissingTools"/>; it never throws, because this runs in the catalog's static
+    /// initializer and one exception there would make every team fail to load.
+    /// </summary>
+    internal static IEnumerable<TeamRequirement> ToolRequirements(string teamId, IEnumerable<string> tools, Func<string, ProductionTool?> find)
+    {
+        var found = new List<ProductionTool>();
+        foreach (var tool in tools)
+        {
+            if (find(tool) is { } definition) found.Add(definition);
+            else lock (MissingToolList) MissingToolList.Add(teamId + ": " + tool);
+        }
+        return found.Select((tool, index) => new TeamRequirement(RequirementKind.Program, tool.Id, tool.Name,
+            index == 0 ? RequirementLevel.Recommended : RequirementLevel.Optional, tool.Purpose));
+    }
 
     private static string Specialist(string id) => id switch
     {
