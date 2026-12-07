@@ -187,7 +187,7 @@ public sealed class TrexReliabilityVisualTests
                 void Capture(string name)
                 {
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
-                    using var frame = main.CaptureRenderedFrame(); Assert.NotNull(frame);
+                    using var frame = main.CaptureRenderedFrame(); VisualAssert.Rendered(main, frame, name);
                     frame.Save(Path.Combine(output, name + "-" + theme + "-" + width + ".png"), PngBitmapEncoderOptions.Default);
                 }
             }

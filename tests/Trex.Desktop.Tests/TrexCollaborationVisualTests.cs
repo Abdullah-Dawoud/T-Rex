@@ -62,7 +62,7 @@ public sealed class TrexCollaborationVisualTests
                 void Capture(Window host, string surface)
                 {
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs(); host.UpdateLayout();
-                    using var frame = host.CaptureRenderedFrame(); Assert.NotNull(frame);
+                    using var frame = host.CaptureRenderedFrame(); VisualAssert.Rendered(host, frame, surface);
                     frame.Save(Path.Combine(output, $"{theme.Key}-{width}-{surface}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 }
             }
