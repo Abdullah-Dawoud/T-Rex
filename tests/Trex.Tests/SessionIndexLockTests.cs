@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Trex.Core.Sessions;
 using Xunit;
 
@@ -24,11 +23,9 @@ public sealed class SessionIndexLockTests
         try
         {
             // Another holder, shaped like a T-Rex process: it keeps the lock and has written its process id.
-            using (var held = new FileStream(Path.Combine(root, "index.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+            using (new FileStream(Path.Combine(root, "index.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                held.SetLength(0);
-                held.Write(Encoding.ASCII.GetBytes(Environment.ProcessId.ToString()));
-                held.Flush();
+                File.WriteAllText(Path.Combine(root, "index.lock.owner"), Environment.ProcessId.ToString());
                 var clock = Stopwatch.StartNew();
                 var busy = Assert.Throws<SessionIndexBusyException>(() => store.Delete("s1"));
                 Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Waited {clock.Elapsed.TotalMilliseconds} ms.");
