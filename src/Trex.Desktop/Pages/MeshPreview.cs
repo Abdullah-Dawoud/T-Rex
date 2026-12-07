@@ -69,12 +69,12 @@ internal sealed class MeshPreview : Control
     /// Smooth normals: a corner takes the area-weighted average of the faces that meet there within about 40 degrees, so curved
     /// parts shade smoothly and sharp edges stay sharp.
     /// </summary>
-    private static Vector3[][] SmoothNormals(IReadOnlyList<MeshTriangle> triangles)
+    internal static Vector3[][] SmoothNormals(IReadOnlyList<MeshTriangle> triangles)
     {
         var raw = new Vector3[triangles.Count];
         var unit = new Vector3[triangles.Count];
-        var at = new Dictionary<(int, int, int), List<int>>();
-        static (int, int, int) Key(Vector3 v) => ((int)MathF.Round(v.X * 5000), (int)MathF.Round(v.Y * 5000), (int)MathF.Round(v.Z * 5000));
+        var at = new Dictionary<(long, long, long), List<int>>();
+        static (long, long, long) Key(Vector3 v) => WeldKey(v);
         for (var i = 0; i < triangles.Count; i++)
         {
             var t = triangles[i];
@@ -104,6 +104,15 @@ internal sealed class MeshPreview : Control
         }
         return result;
     }
+
+    /// <summary>
+    /// The key that welds corners closer than 1/5000 of a unit. The product is taken in
+    /// double and stored in a long: in float it stops being exact past about 3350 units,
+    /// and in an int it overflows past about 430,000, so on a mesh in millimetres or at
+    /// world scale unrelated corners would share a key.
+    /// </summary>
+    internal static (long, long, long) WeldKey(Vector3 v) =>
+        ((long)Math.Round(v.X * 5000d), (long)Math.Round(v.Y * 5000d), (long)Math.Round(v.Z * 5000d));
 
     private static readonly Vector3 KeyLight = Vector3.Normalize(new Vector3(-.4f, .6f, .7f));
     private static readonly Vector3 FillLight = Vector3.Normalize(new Vector3(.7f, .1f, .4f));
