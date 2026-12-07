@@ -188,11 +188,13 @@ public sealed class RequestOptions
     /// <summary>A call that reports nothing for this long is stopped (a hung render, a command waiting on stdin). Infinite = off.</summary>
     public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(10);
     public bool AutomaticRecovery { get; init; } = true;
-    /// <summary>The user's "Auto failover" setting: another enabled agent takes over a failed agent's work without a prompt.</summary>
-    public bool AutoFailover { get; init; }
     /// <summary>How many automatic handoffs one request may make to the same agent.</summary>
     public int MaximumAutomaticHandoffs { get; init; } = 3;
     public int MaxRounds { get; init; } = 6;
+    /// <summary>
+    /// How many times another enabled agent may take over a failed agent's work without a prompt. TrexCore sets 0 when the user's
+    /// "Auto failover" setting is off, which makes every switch ask first; this is the only failover switch the engine reads.
+    /// </summary>
     public int MaxAutoFallbacks { get; init; } = 2;
     public RecoveryPolicy Recovery { get; init; } = new();
     /// <summary>Summary of an earlier session this request continues.</summary>
