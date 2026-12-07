@@ -183,8 +183,17 @@ public static class OutsideReadPolicy
     /// Protected locations inside the folder are skipped, also when a link leads there. Links inside a folder are not followed. The originals
     /// are never given to agents, so they cannot be changed through this path.
     /// </summary>
-    public static IReadOnlyList<(string Original, string Copy)> CopyReadOnly(string fullPath, string staging, string dataRoot, ref long totalBytes)
+    public static IReadOnlyList<(string Original, string Copy)> CopyReadOnly(string fullPath, string staging, string dataRoot, ref long totalBytes) =>
+        CopyReadOnly(fullPath, staging, dataRoot, ref totalBytes, out _);
+
+    /// <summary>
+    /// <inheritdoc cref="CopyReadOnly(string, string, string, ref long)"/> <paramref name="truncated"/> is true when files were left out
+    /// because the file count or the total size limit was reached. The enumeration stops at the file limit and once the size budget is used
+    /// up, so a folder with very many files is not walked to the end.
+    /// </summary>
+    public static IReadOnlyList<(string Original, string Copy)> CopyReadOnly(string fullPath, string staging, string dataRoot, ref long totalBytes, out bool truncated)
     {
+        truncated = false;
         var copies = new List<(string, string)>();
         IEnumerable<string> files = File.Exists(fullPath) ? [fullPath]
             : Directory.Exists(fullPath) ? Directory.EnumerateFiles(fullPath, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
@@ -195,11 +204,12 @@ public static class OutsideReadPolicy
         var target = Path.Combine(staging, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fullPath.ToLowerInvariant())))[..8] + "-" + Path.GetFileName(fullPath));
         foreach (var file in files)
         {
-            if (copies.Count >= MaxFiles) break;
+            if (copies.Count >= MaxFiles || totalBytes >= MaxTotalBytes) { truncated = true; break; }
             var real = File.Exists(fullPath) ? RealPath(file) : Path.Combine(realRoot, Path.GetRelativePath(root, file));
             if (IsProtectedAsWritten(file, dataRoot) || IsProtectedAsWritten(real, dataRoot)) continue;
             var info = new FileInfo(file);
-            if (info.Length > MaxFileBytes || totalBytes + info.Length > MaxTotalBytes) continue;
+            if (info.Length > MaxFileBytes) continue;
+            if (totalBytes + info.Length > MaxTotalBytes) { truncated = true; continue; }
             var destination = File.Exists(fullPath) ? Path.Combine(target, Path.GetFileName(file)) : Path.Combine(target, Path.GetRelativePath(root, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination, overwrite: true);
