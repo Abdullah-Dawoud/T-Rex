@@ -36,20 +36,20 @@ public sealed partial class SettingsPage
             Kit.SectionHeader("Agent recovery", "Preserve checkpoints and continue within your approved destinations and permissions."),
             Kit.SettingRow("Progress review rounds", "Maximum follow-up reviews after planning. Required sensitive-work checks still run.", reviews),
             Kit.SettingRow("Agent calls per request", "Counts dispatches, including retries. Native agents can make multiple provider calls within one dispatch.", calls),
-            Kit.SettingRow("When an agent becomes unavailable", "T-Rex hands the work to the next agent on your team without asking, a limited number of times per agent. Every handoff is recorded with its reason in the request history.",
-                Kit.Combo(RecoveryChoices, S.Recovery.Mode == RecoveryMode.StaySelected ? RecoveryMode.StaySelected : RecoveryMode.AskBeforeSwitching,
+            Kit.SettingRow("When an agent becomes unavailable", "T-Rex can hand the work to another agent on your team, a limited number of times per agent. Ask before switching asks once per agent in a request; hand off without asking switches straight away. Every handoff is recorded with its reason in the request history.",
+                Kit.Combo(RecoveryChoices, S.Recovery.Mode,
                     value => { S.Recovery.Mode = value; Save(); })),
             Kit.Text("Interrupted writes stop for source and side-effect inspection. A timeout is not proof of a crash. Missing usage is never quota exhaustion.", "small"));
         return content;
     }
 
     /// <summary>
-    /// The handoff choices the engine honours (RequestEngine.ApproveFallbackAsync): hand off within the team, or stay with the selected agent.
-    /// The earlier "Ask before switching" and "preapproved grants" choices were not wired to anything and are no longer offered;
-    /// saved values of either mean "hand off within the team", which is what they already did.
+    /// The handoff choices the engine honours (RequestEngine.ApproveFallbackAsync): ask before switching, hand off within the team without
+    /// asking, or stay with the selected agent.
     /// </summary>
     public static (RecoveryMode Value, string Label)[] RecoveryChoices { get; } =
-        [(RecoveryMode.AskBeforeSwitching, "Hand off to another agent on your team"), (RecoveryMode.StaySelected, "Stay with selected agent")];
+        [(RecoveryMode.AskBeforeSwitching, "Ask before switching to another agent"), (RecoveryMode.Preapproved, "Hand off to another agent on your team without asking"),
+         (RecoveryMode.StaySelected, "Stay with selected agent")];
 
     private Control LimitRow(string name, TimeSpan current, Action<int> accept)
     {
