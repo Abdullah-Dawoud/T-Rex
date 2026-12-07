@@ -188,7 +188,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         _count.Text = $"{list.Count} of {Workspace.Core.Skills.Catalog().Skills.Count} skills";
         // Routers and model providers are connections, not skills: they are set up per agent on the Agents page.
         var providers = Trex.Core.Agents.ProviderPresets.All.Where(provider => _category == "Routing & Providers"
-            || query.Length > 1 && (provider.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || provider.Notes.Contains(query, StringComparison.OrdinalIgnoreCase) || "routing router provider gateway".Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
+            || ProviderMatches(query, provider.Name, provider.Notes)).ToList();
         if (providers.Count > 0)
         {
             var lines = Kit.Column(6, providers.Select(provider => (Control?)Kit.Column(2,
@@ -620,6 +620,16 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             actions);
         return Kit.Card(body);
     }
+
+    private static readonly string[] ProviderKeywords = ["routing", "router", "routers", "provider", "providers", "gateway", "gateways"];
+
+    /// <summary>
+    /// Whether a search shows a router or provider card: the term is in its name or notes, or the
+    /// whole term is one of the routing keywords. A fragment such as "out" no longer matches.
+    /// </summary>
+    internal static bool ProviderMatches(string query, string name, string notes) =>
+        query.Length > 1 && (name.Contains(query, StringComparison.OrdinalIgnoreCase) || notes.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || ProviderKeywords.Contains(query.Trim(), StringComparer.OrdinalIgnoreCase));
 
     private void RefreshUpdates()
     {
