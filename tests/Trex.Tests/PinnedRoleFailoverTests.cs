@@ -1,4 +1,7 @@
+using Trex.Core.Agents;
 using Trex.Core.Orchestration;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
 using Trex.Core.Teams;
 
 namespace Trex.Tests;
@@ -26,5 +29,21 @@ public sealed class PinnedRoleFailoverTests
         var modelOnly = Pinned with { AgentId = "" };
         Assert.True(RequestEngine.PinnedBy([modelOnly], "claude", "shared-model", null));
         Assert.False(RequestEngine.PinnedBy([modelOnly], "claude", "other-model", null));
+    }
+
+    [Fact]
+    public void A_pinned_member_is_never_a_fallback_and_a_pinned_failure_does_not_move()
+    {
+        // Work order item 58: the fallback filter tested the failed agent for every candidate, so a pinned candidate was never excluded.
+        var platform = PlatformFactory.Create(Path.GetTempPath());
+        var runner = new ProcessRunner(platform);
+        var pinned = new TeamMember(new CodexAdapter(runner, platform), "shared-model", null, true, PrivacyKind.Cloud);
+        var free = new TeamMember(new ClaudeCodeAdapter(runner, platform), "other-model", null, true, PrivacyKind.Cloud);
+        var gemini = new TeamMember(new GeminiCliAdapter(runner, platform), "third-model", null, true, PrivacyKind.Cloud);
+
+        Assert.False(RequestEngine.PinsAllowTakeover([Pinned], free, pinned));
+        Assert.True(RequestEngine.PinsAllowTakeover([Pinned], free, gemini));
+        Assert.False(RequestEngine.PinsAllowTakeover([Pinned], pinned, free));
+        Assert.True(RequestEngine.PinsAllowTakeover([], free, pinned));
     }
 }

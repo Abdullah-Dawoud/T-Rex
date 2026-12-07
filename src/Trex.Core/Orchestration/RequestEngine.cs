@@ -2309,7 +2309,7 @@ public sealed partial class RequestEngine
     {
         var leaderFailed = failed.Id.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase);
         return _options.Members.Where(member => member.Id != failed.Id && !(tried?.Contains(member.Id) ?? false) && _registry.Health(member.Id).Healthy)
-            .Where(member => !IsPinnedDestination(failed))
+            .Where(member => PinsAllowTakeover(_options.Department?.Roles ?? [], failed, member))
             .Where(member => !needsWrite || member.CanWrite)
             .Where(member => !requireCommands || member.Adapter.Capabilities.Contains(Capability.RunCommands))
             .Where(member => !requirePlanning || member.Adapter.Capabilities.Contains(Capability.Planning))

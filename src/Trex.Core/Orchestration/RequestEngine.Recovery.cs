@@ -234,6 +234,13 @@ public sealed partial class RequestEngine
         PinnedBy(_options.Department?.Roles ?? [], member.Id, member.Model, member.SelectedModel);
 
     /// <summary>
+    /// Whether <paramref name="candidate"/> may take over work from <paramref name="failed"/> as far as pinned roles go. A pinned agent's
+    /// work fails visibly instead of moving, and a pinned agent is kept for its own role, so it is never picked as another agent's fallback.
+    /// </summary>
+    internal static bool PinsAllowTakeover(IReadOnlyList<Trex.Core.Teams.DepartmentRole> roles, TeamMember failed, TeamMember candidate) =>
+        !PinnedBy(roles, failed.Id, failed.Model, failed.SelectedModel) && !PinnedBy(roles, candidate.Id, candidate.Model, candidate.SelectedModel);
+
+    /// <summary>
     /// Whether an enabled role pins this agent. A role that names an agent pins that agent only: another agent that merely runs the same model
     /// is not pinned and keeps automatic failover. A role that names only a model (no agent) pins whichever agent runs that model.
     /// </summary>
