@@ -208,7 +208,9 @@ public sealed class TrexControlHost
                 var access = AccessFor(context);
                 var started = Task.Run(async () =>
                 {
-                    var outcome = await Workspace.Core.Installs.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(Workspace.Core.Skills), access, project, CancellationToken.None);
+                    // The same staged-skill security review as a manual import: scan, scan failure and risk dialogs all apply.
+                    Trex.Core.Skills.ReviewStagedSkill review = _window.Page<SkillsPage>("skills").ReviewSkillSecurityAsync;
+                    var outcome = await Workspace.Core.Installs.RunAsync(request, Trex.Core.Installs.GitHubSkillInstall.Actions(Workspace.Core.Skills, review), access, project, CancellationToken.None);
                     Workspace.NotifyConnectionsChanged();
                     Workspace.Core.Log.Write("install_request", new { id = request.Id, status = outcome.Status.ToString(), outcome.Message });
                 });
