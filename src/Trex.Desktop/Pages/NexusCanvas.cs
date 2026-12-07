@@ -12,6 +12,15 @@ namespace Trex.Desktop.Pages;
 public sealed class NexusCanvas : Control
 {
     private NexusSnapshot _snapshot = new([], [], "");
+    private Dictionary<string, NexusEntity> _entities = new(StringComparer.Ordinal);
+    // Panning renders on every pointer move. Brushes, pens and label layouts depend only on the theme colour, the text and the
+    // size, so they are kept between frames instead of being allocated for every node on every pass.
+    private static readonly Dictionary<string, IBrush> BrushCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<(IBrush Brush, double Thickness, bool Dashed), Pen> _pens = [];
+    private readonly Dictionary<(string Text, double Size, IBrush Brush), FormattedText> _labels = [];
+    private const int MaximumCachedLabels = 4096;
+    /// <summary>How many label layouts were created. Used by tests to show that a pan reuses them.</summary>
+    internal int LabelLayoutsCreated { get; private set; }
     private IReadOnlyDictionary<string, Rect> _positions = new Dictionary<string, Rect>();
     private HashSet<string>? _visible;
     private HashSet<string> _neighbors = [];
@@ -29,11 +38,16 @@ public sealed class NexusCanvas : Control
         Focusable = true; ClipToBounds = true;
         AutomationProperties.SetName(this, "Nexus spatial atlas. Arrow keys explore entities; Enter inspects. Drag background to pan. Wheel zooms. Home fits.");
         Cursor = new Cursor(StandardCursorType.Hand);
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) => { _labels.Clear(); _pens.Clear(); InvalidateVisual(); };
     }
 
     public void Set(NexusSnapshot snapshot, IReadOnlyDictionary<string, Rect> positions, HashSet<string>? visible)
-    { _snapshot = snapshot; _positions = positions; _visible = visible; Highlight(Selected); }
+    {
+        _snapshot = snapshot; _positions = positions; _visible = visible;
+        _entities = snapshot.Entities.DistinctBy(node => node.Id).ToDictionary(node => node.Id, StringComparer.Ordinal);
+        _labels.Clear();
+        Highlight(Selected);
+    }
     public void Highlight(string id)
     {
         Selected = id;
@@ -72,7 +86,7 @@ public sealed class NexusCanvas : Control
         var ink = Brush(dark ? "#E6EEF4" : "#163248");
         var muted = Brush(dark ? "#91A7BA" : "#516E82");
         context.FillRectangle(background, new Rect(Bounds.Size));
-        var gridPen = new Pen(Brush(dark ? "#1C2A37" : "#DFE8EF"), 1);
+        var gridPen = PenFor(Brush(dark ? "#1C2A37" : "#DFE8EF"), 1);
         // Static surveying marks support spatial navigation without implying activity.
         for (var x = (Pan.X % 80 + 80) % 80; x < Bounds.Width; x += 80)
             for (var y = (Pan.Y % 80 + 80) % 80; y < Bounds.Height; y += 80)
@@ -84,7 +98,7 @@ public sealed class NexusCanvas : Control
             return;
         }
         using var clip = context.PushClip(new Rect(Bounds.Size));
-        var entities = _snapshot.Entities.DistinctBy(node => node.Id).ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var entities = _entities;
         foreach (var edge in _snapshot.Relationships)
         {
             if (!Visible(edge.From) || !Visible(edge.To) || !_positions.ContainsKey(edge.From) || !_positions.ContainsKey(edge.To)
@@ -98,10 +112,10 @@ public sealed class NexusCanvas : Control
             var color = chosen ? Brush(dark ? "#8CE1DA" : "#137A80") : Brush(dark ? "#496378" : "#9AAEBE");
             using var opacity = context.PushOpacity(chosen ? .95 : Selected.Length > 0 ? .13 : edge.Kind == NexusRelationKind.Membership ? .25 : .5);
             var dashed = edge.Kind is NexusRelationKind.Provenance or NexusRelationKind.Reference;
-            context.DrawGeometry(null, new Pen(color, chosen ? 2 : 1, dashed ? DashStyle.Dash : null), geometry);
+            context.DrawGeometry(null, PenFor(color, chosen ? 2 : 1, dashed), geometry);
             if (chosen)
             {
-                var pen = new Pen(color, 1.5);
+                var pen = PenFor(color, 1.5);
                 if (dashed) context.DrawLine(pen, curve.End - curve.Tangent * 4, curve.End);
                 context.DrawLine(pen, curve.End, curve.Wing1);
                 context.DrawLine(pen, curve.End, curve.Wing2);
@@ -117,9 +131,9 @@ public sealed class NexusCanvas : Control
             var accent = KindBrush(node.Kind, dark);
             var radius = GlyphRadius(node.Kind, Zoom);
             var fill = Brush(dark ? "#172735" : "#FFFFFF");
-            if (chosen) context.DrawEllipse(null, new Pen(accent, 1.3), point, radius + 8, radius + 8);
-            if (node.Active) context.DrawEllipse(null, new Pen(accent, 3), point, radius + 3, radius + 3);
-            DrawGlyph(context, node.Kind, point, radius, fill, new Pen(accent, chosen ? 2.5 : 1.5));
+            if (chosen) context.DrawEllipse(null, PenFor(accent, 1.3), point, radius + 8, radius + 8);
+            if (node.Active) context.DrawEllipse(null, PenFor(accent, 3), point, radius + 3, radius + 3);
+            DrawGlyph(context, node.Kind, point, radius, fill, PenFor(accent, chosen ? 2.5 : 1.5));
             if (Zoom >= .55 || chosen)
             {
                 var mark = node.Kind switch { NexusKind.Project => "N", NexusKind.Agent => Initials(node.Label), NexusKind.Task => "·", NexusKind.Tool => "+",
@@ -176,13 +190,33 @@ public sealed class NexusCanvas : Control
         (NexusKind.Skill, true) => "#E3A5C0", (NexusKind.Skill, false) => "#A94C74",
         (_, true) => "#94DDE2", _ => "#227F88"
     });
-    private static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
-    private static string Initials(string label) => string.Concat(label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
-    private static void Text(DrawingContext context, string text, Point point, IBrush brush, double size)
-        => context.DrawText(new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Inter, Segoe UI"), size, brush), point);
-    private static void CenterText(DrawingContext context, string text, Point point, IBrush brush, double size)
+    private static IBrush Brush(string hex)
     {
-        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Inter, Segoe UI"), size, brush);
+        lock (BrushCache)
+        {
+            if (!BrushCache.TryGetValue(hex, out var brush)) BrushCache[hex] = brush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(hex));
+            return brush;
+        }
+    }
+    private Pen PenFor(IBrush brush, double thickness, bool dashed = false)
+    {
+        if (!_pens.TryGetValue((brush, thickness, dashed), out var pen))
+            _pens[(brush, thickness, dashed)] = pen = new Pen(brush, thickness, dashed ? DashStyle.Dash : null);
+        return pen;
+    }
+    private FormattedText LabelLayout(string text, double size, IBrush brush)
+    {
+        if (_labels.TryGetValue((text, size, brush), out var formatted)) return formatted;
+        if (_labels.Count >= MaximumCachedLabels) _labels.Clear();
+        LabelLayoutsCreated++;
+        return _labels[(text, size, brush)] = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Inter, Segoe UI"), size, brush);
+    }
+    private static string Initials(string label) => string.Concat(label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
+    private void Text(DrawingContext context, string text, Point point, IBrush brush, double size)
+        => context.DrawText(LabelLayout(text, size, brush), point);
+    private void CenterText(DrawingContext context, string text, Point point, IBrush brush, double size)
+    {
+        var formatted = LabelLayout(text, size, brush);
         context.DrawText(formatted, point - new Vector(formatted.Width / 2, 0));
     }
     private static void DrawGlyph(DrawingContext context, NexusKind kind, Point point, double radius, IBrush fill, Pen pen)
