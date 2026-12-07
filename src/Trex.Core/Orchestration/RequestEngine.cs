@@ -1040,7 +1040,7 @@ public sealed partial class RequestEngine
             return;
         }
         var chosen = plan.Teams.Select(id => auto.Available.Keys.FirstOrDefault(key => key.Equals(id, StringComparison.OrdinalIgnoreCase)))
-            .OfType<string>().Distinct(StringComparer.Ordinal).Take(Trex.Core.Teams.AutoTeams.MaximumTeams).ToList();
+            .OfType<string>().Distinct(StringComparer.Ordinal).Take(Trex.Core.Teams.AutoTeams.MaximumProductionTeams).ToList();
         _plannerTeams = chosen;
         var same = chosen.ToHashSet(StringComparer.Ordinal).SetEquals(auto.Suggested);
         if (same) _plannerTeams = auto.Suggested;
