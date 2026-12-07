@@ -10,6 +10,23 @@ namespace Trex.Desktop.Pages;
 /// <summary>Approval mode and what agents may do, in plain words. Used in Home (composer) and Settings.</summary>
 public static class PermissionsView
 {
+    /// <summary>
+    /// The rows that switch the given setting, found by what each row changes rather than by its label,
+    /// so renaming a label never changes which rows a dialog offers.
+    /// </summary>
+    internal static IEnumerable<(string Label, string Help, Func<PermissionSettings, bool> Get, Action<PermissionSettings, bool> Set)> ItemsFor(
+        params Func<PermissionSettings, bool>[] settings) =>
+        settings.SelectMany(setting => Items.Where(item => Switches(item.Set, setting)).Take(1));
+
+    private static bool Switches(Action<PermissionSettings, bool> set, Func<PermissionSettings, bool> setting)
+    {
+        var probe = new PermissionSettings();
+        set(probe, false);
+        var off = setting(probe);
+        set(probe, true);
+        return !off && setting(probe);
+    }
+
     public static (string Label, string Help, Func<PermissionSettings, bool> Get, Action<PermissionSettings, bool> Set)[] Items { get; } =
     [
         ("Read files", "Agents may open and read files in the project.", p => p.ReadFiles, (p, v) => p.ReadFiles = v),

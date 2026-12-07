@@ -175,7 +175,7 @@ public sealed partial class ConnectionsPage
             Workspace.SaveSettings();
         };
         options.Children.Add(Kit.Text("Profile permissions apply to all workspaces.", "caption"));
-        foreach (var item in PermissionsView.Items.Where(item => item.Label is "Read files" or "Write project files" or "Run commands"))
+        foreach (var item in PermissionsView.ItemsFor(p => p.ReadFiles, p => p.WriteProject, p => p.RunCommands))
         {
             var enabled = new CheckBox { Content = item.Label, IsChecked = item.Get(permissions) };
             enabled.IsCheckedChanged += (_, _) => { item.Set(permissions, enabled.IsChecked == true); Workspace.SaveSettings(); };
