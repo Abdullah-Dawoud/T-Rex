@@ -187,10 +187,12 @@ public sealed partial class RequestEngine
     /// <summary>Status, question, outcome or change list changed.</summary>
     public event Action<Session>? SessionChanged;
 
-    private sealed class ChatItem
+    internal sealed class ChatItem
     {
         public required AgentMessage Message { get; init; }
         public string State { get; set; } = "QUEUED";
+        /// <summary>The task that took this message into its prompt (State CLAIMED); only that task's later attempts see it again.</summary>
+        public string ClaimedBy { get; set; } = "";
     }
 
     private static TaskCompletionSource CompletedSource()
@@ -1780,7 +1782,7 @@ public sealed partial class RequestEngine
         List<ChatItem> inbox;
         lock (Session)
         {
-            inbox = _chat.Where(item => item.State == "QUEUED" && item.Message.To.Equals(member.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+            inbox = ClaimInbox(_chat, member.Name, task.Id);
             mail = inbox.Count == 0 ? "" : JsonSerializer.Serialize(inbox.Select(item => new { from = item.Message.From, type = item.Message.Type.ToString().ToUpperInvariant(), content = item.Message.Text }), Json.Compact);
         }
         var prompt = BuildExecutorPrompt(task, member, mail);
@@ -2036,6 +2038,19 @@ public sealed partial class RequestEngine
             var added = AddMessage(from.Name, to, type, text, task.Id);
             lock (Session) _chat.Add(new ChatItem { Message = added, State = type is MessageType.Answer or MessageType.Result || to == "User" && type != MessageType.Question ? "INFO" : "QUEUED" });
         }
+    }
+
+    /// <summary>
+    /// The messages for one task of an agent. A queued message is claimed by the task that reads it, so a second task of the same agent
+    /// running at the same time, or a later task after this one failed, never receives it again; a retry of this same task still does.
+    /// Callers hold the session lock.
+    /// </summary>
+    internal static List<ChatItem> ClaimInbox(IEnumerable<ChatItem> chat, string memberName, string taskId)
+    {
+        var inbox = chat.Where(item => item.Message.To.Equals(memberName, StringComparison.OrdinalIgnoreCase)
+            && (item.State == "QUEUED" || item.State == "CLAIMED" && item.ClaimedBy == taskId)).ToList();
+        foreach (var item in inbox) { item.State = "CLAIMED"; item.ClaimedBy = taskId; }
+        return inbox;
     }
 
     /// <summary>Delivers queued agent-to-agent questions in short read-only communication turns (at most 8 per request).</summary>
