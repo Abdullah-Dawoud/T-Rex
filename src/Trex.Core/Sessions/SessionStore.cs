@@ -169,6 +169,9 @@ public sealed class SessionStore
         }
     }
 
+    /// <summary>Deletes a session on a worker thread, so a busy history index never blocks the window.</summary>
+    public Task<bool> DeleteAsync(string id) => Task.Run(() => Delete(id));
+
     public bool Delete(string id)
     {
         lock (_pending) _pending.Remove(id);
@@ -176,14 +179,15 @@ public sealed class SessionStore
         {
             _indexed.Remove(id);
             var file = FileFor(id);
-            var existed = File.Exists(file);
-            if (existed) File.Delete(file);
+            // Take the index lock first: a busy index then leaves the session file and its index entry as they were.
             using (LockIndex())
             {
+                var existed = File.Exists(file);
+                if (existed) File.Delete(file);
                 var index = ReadIndex();
                 if (index.RemoveAll(item => item.Id == id) > 0) WriteIndex(index);
+                return existed;
             }
-            return existed;
         }
     }
 
@@ -356,11 +360,52 @@ public sealed class SessionStore
     {
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, "index.lock");
-        for (var attempt = 0; ; attempt++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (Exception ex) when (attempt < 300 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(10); }
+            try
+            {
+                // Others may read the holder's process id from the file while it is held, but nobody else can write it.
+                var held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+                try
+                {
+                    held.SetLength(0);
+                    held.Write(System.Text.Encoding.ASCII.GetBytes(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    held.Flush();
+                }
+                catch (IOException) { }
+                return held;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (waited.Elapsed >= IndexLockTimeout) throw new SessionIndexBusyException(IndexHolder(path), ex);
+                Thread.Sleep(25);
+            }
         }
+    }
+
+    /// <summary>How long a save or delete waits for another T-Rex process to finish updating the history index.</summary>
+    internal static TimeSpan IndexLockTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The process holding the index lock, for the error message: "T-Rex (process 1234)", or a general description.</summary>
+    private static string IndexHolder(string path)
+    {
+        try
+        {
+            using var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var text = new StreamReader(reader);
+            if (int.TryParse(text.ReadToEnd().Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pid) && pid > 0)
+            {
+                try
+                {
+                    using var process = System.Diagnostics.Process.GetProcessById(pid);
+                    return $"{process.ProcessName} (process {pid})";
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return $"process {pid}"; }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return "another T-Rex window or terminal run";
     }
 
     private List<SessionSummary> ReadIndex()
@@ -412,4 +457,11 @@ public sealed class SessionStore
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
+}
+
+/// <summary>The session history index stayed locked by another process for longer than the wait allows.</summary>
+public sealed class SessionIndexBusyException(string holder, Exception inner)
+    : IOException($"Session history is being updated by {holder}. Wait a moment and try again; if it stays busy, close that program.", inner)
+{
+    public string Holder { get; } = holder;
 }

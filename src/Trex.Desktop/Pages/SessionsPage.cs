@@ -133,7 +133,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Kit.Button("Delete", async () =>
             {
                 if (!await Window.ConfirmAsync("Delete this session?", "Its history is removed from T-Rex. Project files are not touched.", "Delete", "Cancel")) return;
-                Workspace.Core.Sessions.Delete(session.Id);
+                try { await Workspace.Core.Sessions.DeleteAsync(session.Id); }
+                catch (IOException ex) { Window.Toast("Not deleted", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); return; }
                 _selected = null;
                 RefreshList();
             }, "subtle danger", Icons.Trash));
