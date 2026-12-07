@@ -197,8 +197,15 @@ public sealed partial class RequestEngine
     /// <summary>
     /// The member with the model that works in this request. A main model that is invalid before the run (missing from the provider's
     /// catalog, unsupported) or that the provider rejected is replaced by the agent's backup model, and every later call uses it too.
+    /// Called on the dispatch path: this is where the switch is recorded and logged.
     /// </summary>
-    private TeamMember WithWorkingModel(TeamMember member)
+    private TeamMember WithWorkingModel(TeamMember member) => WorkingModel(member, record: true);
+
+    /// <summary>
+    /// The member with the model a dispatch would use. With record false nothing is changed or logged, so a filter can ask
+    /// whether an agent could run without switching its model for the rest of the request.
+    /// </summary>
+    private TeamMember WorkingModel(TeamMember member, bool record)
     {
         if (_workingModels.TryGetValue(member.Id, out var model))
             return string.Equals(model, member.Model, StringComparison.Ordinal) ? member : member with { Model = model, Effort = null };
@@ -207,12 +214,13 @@ public sealed partial class RequestEngine
         // The backup was not part of the main model's catalog check; the provider itself rejects it if it is wrong.
         var candidate = member with { Model = backup, Effort = null, ModelConfigurationProblem = "" };
         if (ModelConfigurationFailure(candidate) is not null) return member;
-        if (_workingModels.TryAdd(member.Id, backup))
+        if (record && _workingModels.TryAdd(member.Id, backup))
             AddTimeline(TimelineKind.Fallback, $"{member.Name}'s main model {member.Model ?? "Auto"} is not available. Using its backup model {backup}.");
         return candidate;
     }
 
-    private AgentRunResult? ConfigurationFailure(TeamMember member) => ModelConfigurationFailure(WithWorkingModel(member));
+    /// <summary>Whether the agent cannot run as configured, counting its backup model. A pure check: it switches and logs nothing.</summary>
+    private AgentRunResult? ConfigurationFailure(TeamMember member) => ModelConfigurationFailure(WorkingModel(member, record: false));
 
     private AgentRunResult? ModelConfigurationFailure(TeamMember member)
     {
