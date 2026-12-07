@@ -109,7 +109,17 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         {
             var state = Workspace.Readiness(member.Id);
             var evidence = Workspace.ExecutionEvidence(member);
-            var route = Workspace.ModelRouteProblem(member, Workspace.Project?.Path);
+            // The route check can open a connection to a custom endpoint, so the page shows the last known answer and updates when it arrives.
+            var routeText = Kit.Text("", "small", "WarningBrush");
+            var routePath = Workspace.Project?.Path;
+            void ShowRoute()
+            {
+                var known = Workspace.ModelRouteProblemCached(member, routePath, ShowRoute);
+                routeText.Text = known;
+                routeText.IsVisible = known.Length > 0;
+            }
+            ShowRoute();
+            var route = routeText.Text ?? "";
             var auth = state == AgentReadiness.InstalledAuthRequired ? "Sign-in required"
                 : AgentReadinessText.Auth(Workspace.Auth.GetValueOrDefault(member.Id));
             var installation = state is AgentReadiness.InstalledReady or AgentReadiness.InstalledAuthRequired or AgentReadiness.InstalledUnverified
@@ -125,7 +135,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             panel.Children.Add(Kit.Text(selectedModel, "small"));
             panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Read unverified") + " · "
                 + (evidence.Write ? "Workspace write verified" : "Workspace write unverified"), "caption"));
-            if (route.Length > 0) panel.Children.Add(Kit.Text(route, "small", "WarningBrush"));
+            panel.Children.Add(routeText);
             if (member.Adapter is AntigravityAdapter && AntigravityAdapter.CommandAutoUnsupportedOnWindows)
                 panel.Children.Add(Kit.Text(AntigravityAdapter.WindowsCompatibilityNote, "small", "WarningBrush"));
             if (member.Adapter is AntigravityAdapter && Workspace.Project is { } workspace)

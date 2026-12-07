@@ -233,10 +233,28 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     /// configuration while its endpoint is down; OpenCode then retries without end, so say so before starting.
     /// Only reachability is tested (no request, no credentials sent).
     /// </summary>
-    public static string EndpointProblem(string model, IEnumerable<string> configFiles, Func<Uri, bool>? reachable = null)
+    public static string EndpointProblem(string model, IEnumerable<string> configFiles, Func<Uri, bool> reachable) =>
+        Endpoint(model, configFiles) is not { } endpoint || reachable(endpoint.Uri) ? "" : Unreachable(model, endpoint.Provider, endpoint.Uri);
+
+    /// <summary>
+    /// The same check without holding a thread: the connection attempt is awaited (at most 1.2 seconds), so it is safe to call from the UI
+    /// thread or a thread pool thread.
+    /// </summary>
+    public static async Task<string> EndpointProblemAsync(string model, IEnumerable<string> configFiles, CancellationToken cancellationToken,
+        Func<Uri, CancellationToken, Task<bool>>? reachable = null)
+    {
+        if (Endpoint(model, configFiles) is not { } endpoint) return "";
+        return await (reachable ?? ReachableAsync)(endpoint.Uri, cancellationToken).ConfigureAwait(false) ? "" : Unreachable(model, endpoint.Provider, endpoint.Uri);
+    }
+
+    private static string Unreachable(string model, string provider, Uri uri) =>
+        $"The endpoint for provider \"{provider}\" ({uri.Scheme}://{uri.Authority}) is not reachable, so {model} cannot answer. Start that service or choose another model.";
+
+    /// <summary>The custom endpoint the first configuration file that sets one gives the model's provider, or null.</summary>
+    private static (Uri Uri, string Provider)? Endpoint(string model, IEnumerable<string> configFiles)
     {
         var slash = model.IndexOf('/');
-        if (slash <= 0) return "";
+        if (slash <= 0) return null;
         var provider = model[..slash];
         foreach (var file in configFiles)
         {
@@ -249,22 +267,25 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                     || !entry.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Object
                     || !options.TryGetProperty("baseURL", out var baseUrl) || baseUrl.ValueKind != JsonValueKind.String
                     || !Uri.TryCreate(baseUrl.GetString(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) continue;
-                if ((reachable ?? Reachable)(uri)) return "";
-                return $"The endpoint for provider \"{provider}\" ({uri.Scheme}://{uri.Authority}) is not reachable, so {model} cannot answer. Start that service or choose another model.";
+                return (uri, provider);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         }
-        return "";
+        return null;
     }
 
-    private static bool Reachable(Uri uri)
+    internal static async Task<bool> ReachableAsync(Uri uri, CancellationToken cancellationToken)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromMilliseconds(1200));
         try
         {
             using var client = new System.Net.Sockets.TcpClient();
-            return client.ConnectAsync(uri.Host, uri.Port).Wait(TimeSpan.FromMilliseconds(1200)) && client.Connected;
+            await client.ConnectAsync(uri.Host, uri.Port, limit.Token).ConfigureAwait(false);
+            return client.Connected;
         }
-        catch (Exception ex) when (ex is AggregateException or System.Net.Sockets.SocketException or InvalidOperationException) { return false; }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException or ArgumentException) { return false; }
     }
 
     private static bool? CatalogVision(JsonElement row)

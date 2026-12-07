@@ -668,11 +668,11 @@ public sealed partial class Workspace : IEngineHost
         var key = member.Id + "|" + member.Model + "|" + projectPath;
         var known = _routeProblems.TryGetValue(key, out var cached) ? cached : ((DateTimeOffset At, string Problem)?)null;
         if ((known is null || DateTimeOffset.UtcNow - known.Value.At > RouteProblemLifetime) && _routeChecks.TryAdd(key, 0))
-            _ = Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 try
                 {
-                    var problem = ModelRouteProblem(member, projectPath);
+                    var problem = await ModelRouteProblemAsync(member, projectPath, CancellationToken.None).ConfigureAwait(false);
                     var changed = known?.Problem != problem;
                     _routeProblems[key] = (DateTimeOffset.UtcNow, problem);
                     if (changed) Avalonia.Threading.Dispatcher.UIThread.Post(ready);
@@ -683,14 +683,15 @@ public sealed partial class Workspace : IEngineHost
         return known?.Problem ?? "";
     }
 
-    internal string ModelRouteProblem(TeamMember member, string? projectPath)
+    internal async Task<string> ModelRouteProblemAsync(TeamMember member, string? projectPath, CancellationToken cancellationToken)
     {
         if (member.ModelConfigurationProblem.Length > 0) return member.ModelConfigurationProblem;
         if (member.Adapter is not OpenCodeAdapter || member.Model is not { Length: > 0 } model) return "";
         if (Session is { } session && projectPath is not null && SessionStore.SamePath(session.Project, projectPath)
             && session.Runs.LastOrDefault(run => run.AgentId == member.Id && run.Model == model)?.ProviderFailureCode == "provider.no-route")
             return $"OpenCode rejected {model} with provider.no-route. Choose a listed model or verify read access before building.";
-        if (OpenCodeAdapter.EndpointProblem(model, OpenCodeAdapter.ConfigFiles(projectPath)) is { Length: > 0 } endpointProblem) return endpointProblem;
+        if (await OpenCodeAdapter.EndpointProblemAsync(model, OpenCodeAdapter.ConfigFiles(projectPath), cancellationToken).ConfigureAwait(false) is { Length: > 0 } endpointProblem)
+            return endpointProblem;
         var discovery = Core.Models.Cached(member.Id, "", projectPath);
         return discovery?.Status is ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty
             && !Core.Models.IsStale(member.Id, "", projectPath)
@@ -1175,7 +1176,7 @@ public sealed partial class Workspace : IEngineHost
         }
         if (!inspectionOnly && intent.Kind == RequestKind.Build && members.Count == 1
             && members[0].Adapter is OpenCodeAdapter
-            && ModelRouteProblem(members[0], projectless ? null : profile.Path) is { Length: > 0 } routeProblem)
+            && await ModelRouteProblemAsync(members[0], projectless ? null : profile.Path, CancellationToken.None) is { Length: > 0 } routeProblem)
         {
             Ui?.Toast("OpenCode model unavailable", routeProblem, ToastKind.Info);
             return false;
