@@ -428,6 +428,7 @@ public sealed partial class SkillManager
         }
     }
 
+    /// <exception cref="SkillRemovalException">A file in the skill's folder could not be deleted; the skill stays registered.</exception>
     public void Remove(string id)
     {
         lock (_lock)
@@ -436,7 +437,15 @@ public sealed partial class SkillManager
             var skill = list.FirstOrDefault(item => item.Id == id);
             if (skill is null) return;
             var folder = Path.Combine(Root, id);
-            if (IdPattern().IsMatch(id) && Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            // The registration, keys and connection record go only once the folder is gone, so a
+            // locked file leaves the skill registered and removable again instead of half deleted.
+            if (IdPattern().IsMatch(id) && Directory.Exists(folder))
+                try { Directory.Delete(folder, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log?.Write("skill_remove_failed", new { id, error = ex.GetType().Name });
+                    throw new SkillRemovalException(skill.Manifest.Name, ex);
+                }
             foreach (var secret in skill.Manifest.Mcp?.SecretEnv ?? []) _platform.SecureStore.Delete(SecretKey(id, secret));
             // Its last connection test no longer applies: connecting again needs a new test.
             new Trex.Core.Connections.ConnectionCheckStore(_platform).Forget(id);
