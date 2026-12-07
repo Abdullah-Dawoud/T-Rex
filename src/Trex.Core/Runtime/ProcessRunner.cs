@@ -232,8 +232,9 @@ public sealed class ProcessRunner
                 outcome = cancellationToken.IsCancellationRequested ? ProcessOutcome.Cancelled : ProcessOutcome.TimedOut;
                 handle.RecordHostTermination(outcome == ProcessOutcome.Cancelled ? "request_cancellation" : silent ? "silence_deadline" : "process_deadline");
                 if (silent && outcome == ProcessOutcome.TimedOut) error = $"The program printed nothing for {silenceLimit.TotalMinutes:0.#} minutes and was stopped.";
-                containment?.Dispose();
-                KillTree(process);
+                // Through the handle: closing the containment job ends the contained tree, and only an uncontained process falls back to
+                // the whole-machine tree walk.
+                handle.Kill();
                 // Read what the stopped program printed up to its end before deciding what it did.
                 try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException) { }
@@ -249,7 +250,7 @@ public sealed class ProcessRunner
             outcome = ProcessOutcome.Error;
             error = ex.Message;
             handle.RecordHostTermination("runner_error");
-            KillTree(process);
+            handle.Kill();
         }
         finally
         {
@@ -343,8 +344,12 @@ public sealed class ProcessRunner
         if (line.Length > 0 || dropped > 0) Emit();
     }
 
+    /// <summary>Counts whole-tree kills in the current async flow, so a test can tell whether a stop walked the process tree.</summary>
+    internal static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<int>?> TreeWalks = new();
+
     public static void KillTree(Process process)
     {
+        if (TreeWalks.Value is { } walks) Interlocked.Increment(ref walks.Value);
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         catch (Exception) { }
     }
