@@ -14,7 +14,7 @@ T-Rex coordinates agents you install separately (Codex CLI, Antigravity CLI, Cla
 
 ## One-command install
 
-> The command downloads the installer script from the `main` branch; the script then picks the newest GitHub release (pre-releases included), the package for your system and processor, and its checksum. T-Rex 2.0.0 is a pre-release: see the status note in the [README](../README.md#install).
+> The command downloads the installer script from the `main` branch; the script then picks the newest GitHub release (pre-releases included), the package for your system and processor, and its checksum. To download a package yourself instead, see [Download and install](../README.md#download-and-install) in the README or [Manual install](#manual-install) below.
 
 Windows (PowerShell):
 
@@ -60,15 +60,17 @@ YQCYv1eYcF65np+mOzlDTxbs/d1qT9VmsIoo5NJ7GfEpvMWW022/HxbkGw==
 
 An offline install checks the signature of `SHA256SUMS.txt` before it trusts any checksum. Without the signature, pass the package's SHA-256 yourself (`-ExpectedSha256` / `--sha256`) only when you obtained it from a source you trust.
 
-Then install that file offline:
+Then install that file offline from the folder you downloaded it to. Keep only one package for your system in that folder; the commands find it whatever its version.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\trex-install.ps1 -Package .\trex-2.0.0-win-x64.zip
+powershell -ExecutionPolicy Bypass -File .\trex-install.ps1 -Package (Get-Item .\trex-*-win-x64.zip).FullName
 ```
 
 ```sh
-sh trex-install.sh --package ./trex-2.0.0-osx-arm64.zip
+sh trex-install.sh --package ./trex-*-osx-arm64.zip
 ```
+
+Use the name of your package in place of `win-x64` or `osx-arm64` (for example `win-arm64`, `osx-x64`, or `linux-x64.tar.gz` on Linux).
 
 On macOS you can also open the `.dmg` and drag **T-Rex** to Applications.
 
