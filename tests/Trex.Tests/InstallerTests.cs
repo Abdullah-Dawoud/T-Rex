@@ -317,7 +317,12 @@ public class InstallerTests
         await installer.InstallAsync(fixture.Source(), null, CancellationToken.None);
         Assert.Equal(secret, File.ReadAllText(Path.Combine(installer.Root, "config", "ipc-secret")).Trim());
 
-        installer.Uninstall();
+        // A file held open, as a running AutoCAD holds its plug-in, is reported as still present.
+        if (OperatingSystem.IsWindows())
+            using (File.Open(Path.Combine(installer.AutoCadBundle, "PackageContents.xml"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal(["AutoCAD plug-in"], installer.Uninstall());
+
+        Assert.Empty(installer.Uninstall());
         Assert.False(Directory.Exists(installer.Root));
         Assert.False(File.Exists(installer.RevitManifest("2026")));
         Assert.False(Directory.Exists(installer.AutoCadBundle));

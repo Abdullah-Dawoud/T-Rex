@@ -522,8 +522,9 @@ public sealed class ConnectWizard(MainWindow window)
         async Task UninstallAsync()
         {
             Workspace.Core.Skills.Remove(AutodeskBridge.SkillId);
-            await Task.Run(installer.Uninstall);
-            bridge.Set(null, "Uninstalled: the host, the Revit add-ins and the AutoCAD plug-in were removed.", InstallButton());
+            var remaining = await Task.Run(installer.Uninstall);
+            var (complete, message) = UninstallSummary(remaining);
+            bridge.Set(complete ? null : false, message, complete ? InstallButton() : Kit.Button("Remove again", () => _ = UninstallAsync(), "primary", Icons.Refresh));
             connect.Set(null, "Waiting for the bridge.");
             test.Set(null, "Waiting for the bridge.");
             ShowPrograms(null);
@@ -627,6 +628,11 @@ public sealed class ConnectWizard(MainWindow window)
         if (SafeLink(url) is { } uri) Workspace.Core.Platform.OpenUrl(uri);
         else window.Toast("Link not opened", NotHttpsText, ToastKind.Info);
     }
+
+    /// <summary>What the uninstall step says, from what is still on disk.</summary>
+    internal static (bool Complete, string Message) UninstallSummary(IReadOnlyList<string> remaining) => remaining.Count == 0
+        ? (true, "Uninstalled: the host, the Revit add-ins and the AutoCAD plug-in were removed.")
+        : (false, "Removal is incomplete. Still present: " + string.Join(", ", remaining) + ". Close Revit and AutoCAD, then remove again.");
 
     internal const string NotHttpsText = "T-Rex opens only secure https links, and this link is not one. Nothing was opened.";
 
