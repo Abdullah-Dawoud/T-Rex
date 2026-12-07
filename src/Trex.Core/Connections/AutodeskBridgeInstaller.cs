@@ -200,13 +200,18 @@ public sealed class AutodeskBridgeInstaller
     }
 
     /// <summary>Removes the host, add-ins and bundle. The shared pipe settings go too.</summary>
-    public void Uninstall()
+    /// <returns>What is still on disk, usually because a running Revit or AutoCAD holds a file open. Empty when everything was removed.</returns>
+    public IReadOnlyList<string> Uninstall()
     {
-        foreach (var year in Directory.Exists(Path.Combine(_appData, "Autodesk", "Revit", "Addins")) ? Directory.GetDirectories(Path.Combine(_appData, "Autodesk", "Revit", "Addins")).Select(Path.GetFileName).OfType<string>() : [])
-            TryDelete(RevitManifest(year));
+        var years = (Directory.Exists(Path.Combine(_appData, "Autodesk", "Revit", "Addins")) ? Directory.GetDirectories(Path.Combine(_appData, "Autodesk", "Revit", "Addins")).Select(Path.GetFileName).OfType<string>() : []).ToList();
+        foreach (var year in years) TryDelete(RevitManifest(year));
         TryDelete(AutoCadBundle);
         TryDelete(Root);
-        _log?.Write("autodesk_bridge_removed", new { });
+        var remaining = years.Where(year => File.Exists(RevitManifest(year))).Select(year => $"Revit {year} add-in").ToList();
+        if (Directory.Exists(AutoCadBundle)) remaining.Add("AutoCAD plug-in");
+        if (Directory.Exists(Root)) remaining.Add("bridge host files");
+        _log?.Write(remaining.Count == 0 ? "autodesk_bridge_removed" : "autodesk_bridge_remove_incomplete", new { remaining = remaining.Count });
+        return remaining;
     }
 
     /// <summary>The per-user pipe name and shared secret the host and plug-ins use (kept when they already exist).</summary>
