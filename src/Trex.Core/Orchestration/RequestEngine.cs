@@ -2031,11 +2031,30 @@ public sealed partial class RequestEngine
     /// <summary>True when the executor's reply says it did not do the task.</summary>
     internal static bool IsRefusal(string resultText) => RefusedReply().IsMatch(resultText.Trim());
 
-    [GeneratedRegex(@"(?im)\b(?:deleted|removed)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})")]
+    [GeneratedRegex(@"(?im)\b(?:deleted|removed)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})(?![\w'’]|[.\-/\\]\w)")]
     private static partial Regex DeletedClaim();
 
-    [GeneratedRegex(@"(?im)\b(?:created|modified|updated|wrote|saved|edited)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})")]
+    [GeneratedRegex(@"(?im)\b(?:created|modified|updated|wrote|saved|edited)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})(?![\w'’]|[.\-/\\]\w)")]
     private static partial Regex WrittenClaim();
+
+    /// <summary>
+    /// A file the reply names in prose ("updated README.md") may be a short name for a file deeper in the project. When it is not at
+    /// the named path, the one project file whose path ends with the name is the file meant; with none or several, the name stays.
+    /// </summary>
+    private string ResolveMentionedFile(string mentioned)
+    {
+        if (!ProjectScanner.IsInside(_options.Project, mentioned)) return mentioned;
+        var direct = Path.Combine(_options.Project, mentioned);
+        if (File.Exists(direct) || Directory.Exists(direct)) return mentioned;
+        var suffix = mentioned.Replace('\\', '/').TrimStart('.', '/');
+        List<ProjectFile> files;
+        try { files = ProjectScanner.List(_options.Project, _options.IgnoredFolders); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return mentioned; }
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var matches = files.Select(file => file.RelativePath.Replace('\\', '/'))
+            .Where(path => path.EndsWith("/" + suffix, comparison)).Take(2).ToList();
+        return matches.Count == 1 ? matches[0] : mentioned;
+    }
 
     /// <summary>
     /// Independent check of claimed file changes: every declared or stated
@@ -2053,7 +2072,7 @@ public sealed partial class RequestEngine
             owned = WorkspaceMcpOutputEvidence(RuntimeEvents.Snapshot(Session), task.Id);
             claims = claims.Concat(owned.Keys);
         }
-        else claims = claims.Concat(WrittenClaim().Matches(text).Select(match => match.Groups[1].Value)).Concat(deleted);
+        else claims = claims.Concat(WrittenClaim().Matches(text).Select(match => ResolveMentionedFile(match.Groups[1].Value))).Concat(deleted);
         var verifiedClaims = claims.Select(path => ProjectScanner.IsInside(_options.Project, path)
                 ? Path.GetFullPath(Path.Combine(_options.Project, path)) : path)
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
