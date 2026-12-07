@@ -561,10 +561,13 @@ public sealed partial class WorkspacePanel : UserControl
         return true;
     }
 
+    /// <summary>Why New terminal did nothing. Agent commands also take tabs, so the user may not have opened eight.</summary>
+    internal const string TerminalLimitText = "Eight terminal tabs are open, counting the ones agent commands opened. Close one before opening another terminal.";
+
     public void OpenTerminal()
     {
         var tabs = TerminalTabs();
-        if (tabs.Count >= 8) return;
+        if (tabs.Count >= 8) { _window.Toast("Terminal tab limit", TerminalLimitText, ToastKind.Info); return; }
         // Number only the user's shells. The Production monitor and observed command tabs share this list,
         // so counting tabs would call the first shell "Terminal 2" and could repeat a name after a close.
         var title = "Terminal " + (++_terminalSerial);
