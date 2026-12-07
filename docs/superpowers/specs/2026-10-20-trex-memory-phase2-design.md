@@ -6,7 +6,7 @@ Status: written specification for user review; implementation is not authorized 
 
 Approved direction: optional local semantic intelligence within the existing AGEX Memory architecture.
 
-Baseline: [inspection and verification report](../../../reports/agex-memory-phase2-inspection.md).
+Baseline: inspection and verification report (local report `reports/agex-memory-phase2-inspection.md`, not in the repository).
 
 ## 1. Outcome and authority
 

@@ -86,7 +86,7 @@ Preserve project grants, source-first authority, Phase 1/2 behavior, secrets, co
 
 ## Commands and evidence
 
-Use the existing SDK `C:\Users\isc\.dotnet\dotnet.exe`. Command-local `-p:UsedAvaloniaProducts=` avoids out-of-workspace build telemetry. Focused tests use `dotnet test tests/Agex.Tests/Agex.Tests.csproj --no-restore --filter <class>`; desktop changes use the existing desktop test project and the same command-local property. Final validation uses the solution and no unapproved dependency installation. No commit steps.
+Use the existing SDK `$env:USERPROFILE\.dotnet\dotnet.exe`. Command-local `-p:UsedAvaloniaProducts=` avoids out-of-workspace build telemetry. Focused tests use `dotnet test tests/Agex.Tests/Agex.Tests.csproj --no-restore --filter <class>`; desktop changes use the existing desktop test project and the same command-local property. Final validation uses the solution and no unapproved dependency installation. No commit steps.
 
 ## Self-review and execution ledger
 

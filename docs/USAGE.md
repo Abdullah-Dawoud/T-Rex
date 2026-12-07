@@ -67,6 +67,6 @@ Usage details are collapsed and use only reported token/cost data. Missing usage
 
 ## Review build
 
-Run `./scripts/launch-tirex-review.ps1 -Build` from the checkout in PowerShell. Add `-FirstRun` for onboarding or `-Semantic` to prepare the existing optional experimental model. The launcher uses a separate `TIREX_HOME` and does not replace the installed application. Exact local paths and the acceptance checklist are in [the delivery report](../reports/tirex-product-delivery.md).
+Run `./scripts/launch-tirex-review.ps1 -Build` from the checkout in PowerShell. Add `-FirstRun` for onboarding or `-Semantic` to prepare the existing optional experimental model. The launcher uses a separate `TIREX_HOME` and does not replace the installed application. Exact local paths and the acceptance checklist are in the delivery report (local report `reports/tirex-product-delivery.md`, not in the repository).
 
-This is a local review build, not a published T-Rex release. Provider support depends on provider installation, sign-in, account access and adapter behavior. Check [release readiness](../reports/trex-product-recovery-release-readiness.md) before treating checkout documentation or generated packages as public release guidance.
+This is a local review build, not a published T-Rex release. Provider support depends on provider installation, sign-in, account access and adapter behavior. Check release readiness (local report `reports/trex-product-recovery-release-readiness.md`, not in the repository) before treating checkout documentation or generated packages as public release guidance.

@@ -7,13 +7,13 @@ This review covers the focused Home live-work redesign and complete identity rep
 From PowerShell:
 
 ```powershell
-Set-Location 'C:\Users\isc\OneDrive\Documents\ChatGPT\setup'
+Set-Location <repository>
 ./scripts/launch-trex-premium-review.ps1 -Launch
 ```
 
-Executable: `C:\Users\isc\OneDrive\Documents\ChatGPT\setup\.tmp\trex-experience-review-v1-build\Trex.Desktop\Debug\net10.0\T-Rex.exe`.
+Executable: `.tmp\trex-experience-review-v1-build\Trex.Desktop\Debug\net10.0\T-Rex.exe`.
 
-New isolated profile: `C:\Users\isc\OneDrive\Documents\ChatGPT\setup\.tmp\trex-control-review-20261027-premium-v1\home`.
+New isolated profile: `.tmp\trex-control-review-20261027-premium-v1\home`.
 
 New empty project: `.tmp/trex-control-review-20261027-premium-v1/projects/Premium Review`. The executable embeds the review profile as its default, so opening this executable directly also selects the isolated profile unless explicit profile environment variables override it. The launcher sets process-local profile variables and restores its environment afterward. `-Build` rebuilds the review output; `-SoftwareRendering` requests software rendering. Close this review instance before rebuilding its output. Other running review instances and installed copies are untouched.
 
@@ -125,16 +125,18 @@ Suggested future commit message: `feat(desktop): simplify Home live work and int
 
 ## Open visual evidence
 
-- [Before running](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/before-home-running.png)
-- [Idle](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-idle.png)
-- [Running](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-running.png)
-- [Waiting](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-waiting.png)
-- [Expanded details](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-details-expanded.png)
-- [Tool failure](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-tool-failed.png)
-- [Failed task](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-matrix-Light-1.25-1280-Failed.png)
-- [Completed](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-visuals/after-home-completed.png)
+The screenshots are local review output and are not committed. Run the review again to regenerate them at these repository-relative paths.
 
-- [Five concepts](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-brand/concept-comparison.png)
-- [Final native sizes](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-brand/final-native-sizes.png)
-- [All production rasters](C:/Users/isc/OneDrive/Documents/ChatGPT/setup/.tmp/trex-premium-brand/all-production-native.png)
+- Before running: `.tmp/trex-premium-visuals/before-home-running.png`
+- Idle: `.tmp/trex-premium-visuals/after-home-idle.png`
+- Running: `.tmp/trex-premium-visuals/after-home-running.png`
+- Waiting: `.tmp/trex-premium-visuals/after-home-waiting.png`
+- Expanded details: `.tmp/trex-premium-visuals/after-home-details-expanded.png`
+- Tool failure: `.tmp/trex-premium-visuals/after-home-tool-failed.png`
+- Failed task: `.tmp/trex-premium-visuals/after-matrix-Light-1.25-1280-Failed.png`
+- Completed: `.tmp/trex-premium-visuals/after-home-completed.png`
+
+- Five concepts: `.tmp/trex-premium-brand/concept-comparison.png`
+- Final native sizes: `.tmp/trex-premium-brand/final-native-sizes.png`
+- All production rasters: `.tmp/trex-premium-brand/all-production-native.png`
 

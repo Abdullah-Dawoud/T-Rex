@@ -29,7 +29,7 @@ Use seven primary destinations: Home, Projects, AI Team, Memory, Tools, Activity
 
 ## Validation commands
 
-Use the existing user SDK, `C:\Users\isc\.dotnet\dotnet.exe`. Run targeted Tirex tests, then build Agex.slnx with analyzers and warnings as errors, run the full solution suite, inspect git diff --check, and render desktop journeys. Review is a separate isolated Debug build; passing tests do not approve its UX.
+Use the existing user SDK, `$env:USERPROFILE\.dotnet\dotnet.exe`. Run targeted Tirex tests, then build Agex.slnx with analyzers and warnings as errors, run the full solution suite, inspect git diff --check, and render desktop journeys. Review is a separate isolated Debug build; passing tests do not approve its UX.
 
 
 Execution evidence and explicitly partial scope are recorded in reports/tirex-product-delivery.md. No commit, publication, installed application replacement or global configuration change occurred.

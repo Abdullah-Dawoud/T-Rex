@@ -75,7 +75,7 @@ Inspect this repository, fix the issue, test it visually, and create release not
 
 Codex should inspect available tools, execute safe read/draft/prepare work, verify outputs, and pause only for login, MFA, CAPTCHA, missing identity facts, payment, legal consent, destructive actions, or consequential submission.
 
-Read [docs/WORKER.md](WORKER.md) for routing and privacy boundaries. Use [docs/WORKER-TESTS.md](WORKER-TESTS.md) for disposable capability checks.
+Read `docs/WORKER.md` for routing and privacy boundaries and `docs/WORKER-TESTS.md` for disposable capability checks where your environment provides them; neither file is in this repository.
 
 ## Current documentation
 
