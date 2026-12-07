@@ -211,17 +211,41 @@ function Close-ProcessesIn([string[]]$Folders) {
 }
 
 # Adds and removes exact entries of the user's PATH. Only entries named here are removed; nothing else changes.
-# [Environment]::SetEnvironmentVariable with the User target broadcasts WM_SETTINGCHANGE, so new programs started from
-# Explorer (and terminals opened from it) see the change without signing out.
+# The raw registry value is edited in place: it is read without expanding %VARIABLE% references and written back
+# with its original kind (REG_EXPAND_SZ stays REG_EXPAND_SZ), so every other segment is kept byte for byte.
+# [Environment]::GetEnvironmentVariable would expand those references and SetEnvironmentVariable would store the
+# expanded text, so installing or uninstalling used to freeze the user's variable references.
+# Writing the registry value directly does not broadcast WM_SETTINGCHANGE, so a short-lived marker variable is set
+# and removed through [Environment]::SetEnvironmentVariable, which broadcasts it; new programs started from Explorer
+# (and terminals opened from it) then see the change without signing out.
 function Set-UserPath {
     param([string]$Add, [string[]]$Remove = @())
-    $current = [Environment]::GetEnvironmentVariable($PathVariable, "User")
-    $parts = @("$current" -split ';' | Where-Object { $_ })
-    $trimmed = { param($p) $p.TrimEnd('\') }
-    $parts = @($parts | Where-Object { $entry = & $trimmed $_; -not ($Remove | Where-Object { $_ -and (& $trimmed $_) -ieq $entry }) })
-    if ($Add -and -not ($parts | Where-Object { (& $trimmed $_) -ieq (& $trimmed $Add) })) { $parts += $Add }
-    $new = $parts -join ';'
-    if ($new -ne "$current") { [Environment]::SetEnvironmentVariable($PathVariable, $new, "User") }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
+    try {
+        $current = $key.GetValue($PathVariable, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+        if ($null -ne $current) {
+            $existing = $key.GetValueKind($PathVariable)
+            if ($existing -eq [Microsoft.Win32.RegistryValueKind]::String) { $kind = $existing }
+        }
+        $isEntry = {
+            param($segment, $path)
+            if (-not $segment -or -not $path) { return $false }
+            $wanted = $path.TrimEnd('\')
+            $segment.TrimEnd('\') -ieq $wanted -or [Environment]::ExpandEnvironmentVariables($segment).TrimEnd('\') -ieq $wanted
+        }
+        $segments = @(if ("$current") { "$current" -split ';' })
+        $kept = @($segments | Where-Object { $segment = $_; -not ($Remove | Where-Object { & $isEntry $segment $_ }) })
+        if ($Add -and -not ($kept | Where-Object { & $isEntry $_ $Add })) {
+            if ($kept.Count -gt 0 -and $kept[-1] -eq '') { $kept[-1] = $Add } else { $kept += $Add }
+        }
+        $new = $kept -join ';'
+        if ($new -ceq "$current") { return }
+        if ($new) { $key.SetValue($PathVariable, $new, $kind) } elseif ($null -ne $current) { $key.DeleteValue($PathVariable, $false) }
+    } finally { $key.Dispose() }
+    $marker = "TREX_INSTALL_PATH_REFRESH"
+    [Environment]::SetEnvironmentVariable($marker, "1", "User")
+    [Environment]::SetEnvironmentVariable($marker, $null, "User")
 }
 
 function Get-ShortcutTarget([string]$Link) {
