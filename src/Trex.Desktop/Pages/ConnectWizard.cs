@@ -121,9 +121,16 @@ public sealed class ConnectWizard(MainWindow window)
     /// Installs a runtime T-Rex can install itself (Node.js, uv) after showing where it comes from, then
     /// continues with the connection that needed it.
     /// </summary>
+    internal const string SafeModeInstallText = "T-Rex is in safe mode, which installs nothing. Restart normally (Settings, Advanced, Restart normally), then install again.";
+
     public async Task<bool> InstallDependencyAsync(string toolId, string? thenConnect)
     {
-        if (Workspace.Core.SafeMode) return false;
+        if (Workspace.Core.SafeMode)
+        {
+            // Like the other refusals here, say why: safe mode installs nothing until T-Rex restarts normally.
+            window.Toast("Install unavailable", SafeModeInstallText, ToastKind.Info);
+            return false;
+        }
         var tool = SkillManager.Tool(toolId);
         if (!DependencyInstaller.CanInstall(toolId))
         {
