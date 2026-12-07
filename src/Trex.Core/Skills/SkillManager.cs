@@ -57,7 +57,6 @@ public sealed partial class SkillManager
     internal string SetupJobsDirectory => Path.Combine(Root, "setup-jobs");
     internal bool HasManagedPackage(string id) => IdPattern().IsMatch(id) && Directory.Exists(Path.Combine(_platform.Paths.DataRoot, "tools", id));
     private string RegistryPath => Path.Combine(Root, "installed.json");
-    private string CachedCatalogPath => Path.Combine(_platform.Paths.CacheRoot, "skills-catalog.json");
 
     private static HttpClient CreateHttp()
     {
@@ -84,27 +83,11 @@ public sealed partial class SkillManager
         return catalog;
     }
 
-    /// <summary>The newest valid catalog: a verified download from a T-Rex release, or the built-in one.</summary>
-    public SkillCatalog Catalog()
-    {
-        var builtIn = BuiltInCatalog();
-        var catalog = builtIn;
-        try
-        {
-            if (Json.ReadFile<SkillCatalog>(CachedCatalogPath) is { Format: "trex-skill-catalog" } cached && string.CompareOrdinal(cached.Updated, builtIn.Updated) > 0)
-                catalog = cached;
-        }
-        catch (Exception ex) when (ex is JsonException or IOException) { _log?.Error("skill_catalog_cache_invalid", ex); }
-        // First-party offline workflows remain available when a remote catalog is newer.
-        if (!ReferenceEquals(catalog, builtIn))
-        {
-            catalog.Skills.RemoveAll(skill => skill.Id.StartsWith("tirex-", StringComparison.Ordinal) && skill.Id.EndsWith("-workflow", StringComparison.Ordinal));
-            catalog.Skills.AddRange(BundledWorkflows.Catalog());
-            catalog.Skills.RemoveAll(skill => skill.Id == ReviewedSkillPackages.CavemanId);
-            catalog.Skills.AddRange(ReviewedSkillPackages.Catalog());
-        }
-        return WithoutBrokenEntries(catalog);
-    }
+    /// <summary>
+    /// The valid catalog: the one built into this T-Rex release. A catalog file on disk is never used, because nothing can
+    /// verify it: its pinned commits and file hashes are what downloads are checked against, so an unverified file must not supply them.
+    /// </summary>
+    public SkillCatalog Catalog() => WithoutBrokenEntries(BuiltInCatalog());
 
     /// <summary>
     /// Drops catalog entries that fail validation, one by one, so a single broken
@@ -123,15 +106,6 @@ public sealed partial class SkillManager
         var packs = catalog.Packs.Select(pack => new SkillPack { Id = pack.Id, Name = pack.Name, Description = pack.Description, Skills = pack.Skills.Where(ids.Contains).ToList() })
             .Where(pack => pack.Skills.Count > 0).ToList();
         return new SkillCatalog { Format = catalog.Format, FormatVersion = catalog.FormatVersion, Updated = catalog.Updated, Source = catalog.Source, Skills = valid, Packs = packs };
-    }
-
-    /// <summary>Stores a catalog downloaded with a T-Rex release after its checksum was verified by the caller.</summary>
-    public void AcceptCatalog(string verifiedFile)
-    {
-        var catalog = JsonSerializer.Deserialize<SkillCatalog>(File.ReadAllText(verifiedFile), Json.Options) ?? throw new SkillException("The catalog is empty.");
-        if (catalog.Format != "trex-skill-catalog" || catalog.Skills.Any(skill => ValidateManifest(skill).Count > 0)) throw new SkillException("The downloaded catalog is not valid.");
-        Directory.CreateDirectory(Path.GetDirectoryName(CachedCatalogPath)!);
-        File.Copy(verifiedFile, CachedCatalogPath, overwrite: true);
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,62}$")]
