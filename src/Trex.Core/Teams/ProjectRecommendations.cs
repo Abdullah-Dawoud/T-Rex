@@ -25,6 +25,9 @@ public static class ProjectRecommendations
                 foreach (var file in Directory.EnumerateFileSystemEntries(directory))
                 {
                     if (++entries > 200 || timer.Elapsed >= TimeSpan.FromSeconds(2)) break;
+                    // One locked or vanished file is skipped; the rest of the folder is still scanned.
+                    try
+                    {
                     var attributes = File.GetAttributes(file);
                     if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
                     if ((attributes & FileAttributes.Directory) != 0) { if (depth < 3 && !ignored.Contains(Path.GetFileName(file)) && !ignored.Contains(Path.GetRelativePath(root, file))) pending.Enqueue((file, depth + 1)); continue; }
@@ -69,6 +72,8 @@ public static class ProjectRecommendations
                     else if (name == "pubspec.yaml" && File.ReadAllText(file).Contains("flutter:", StringComparison.Ordinal)) Add("Flutter", "Flutter declaration in pubspec");
                     else if (name == "ProjectVersion.txt" && Path.GetFileName(directory) == "ProjectSettings" && File.ReadAllText(file).Contains("m_EditorVersion:", StringComparison.Ordinal)) Add("Unity", "Unity project version declaration");
                     else if (name == "config.toml" && Path.GetFileName(directory) == "supabase") Add("Supabase", "Supabase project configuration present; contents and credentials not read");
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
