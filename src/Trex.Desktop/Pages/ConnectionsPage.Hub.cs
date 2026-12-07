@@ -184,10 +184,17 @@ public sealed partial class ConnectionsPage
             ResponsiveGrid.SetSpan(more, true);
             _list.Children.Add(more);
         }
-        _count.Text = $"{shown.Count} shown";
+        _count.Text = CountText(shown.Count, _limit);
         if (_focusCard is { } target)
             Dispatcher.UIThread.Post(() => Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background), DispatcherPriority.Loaded);
     }
+
+    /// <summary>
+    /// The footer: how many cards are on screen and, when the list stops at the
+    /// limit, how many match in all.
+    /// </summary>
+    internal static string CountText(int matches, int limit) =>
+        matches <= limit ? $"{matches} shown" : $"{limit} of {matches} shown";
 
     private static void Detach(Control control)
     {
