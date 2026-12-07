@@ -366,6 +366,40 @@ public sealed class InstallerScriptTests : IDisposable
     }
 
     [WindowsFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void Install_and_uninstall_keep_variable_references_in_the_user_path_unexpanded()
+    {
+        var variable = "TREX_TEST_PATH_" + Guid.NewGuid().ToString("N")[..8];
+        _pathVariables.Add(variable);
+        string[] references = [@"%USERPROFILE%\.local\bin", @"%LOCALAPPDATA%\Programs\tool", @"%APPDATA%\npm"];
+        var original = string.Join(';', references);
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey("Environment"))
+            key.SetValue(variable, original, Microsoft.Win32.RegistryValueKind.ExpandString);
+
+        var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
+        var arguments = UpdaterArguments(zip, "-NoLaunch", "-PathVariable", variable).Where(argument => argument != "-NoPath").ToArray();
+        var (code, output) = Install(arguments);
+        Assert.True(code == 0, output);
+        var (installed, kind) = RawUserValue(variable);
+        Assert.Equal(original + ";" + _installDir, installed);
+        Assert.Equal(Microsoft.Win32.RegistryValueKind.ExpandString, kind);
+
+        (code, output) = Install("-Uninstall", "-InstallDir", _installDir, "-PathVariable", variable, "-ShortcutFolder", _shortcuts);
+        Assert.True(code == 0, output);
+        (installed, kind) = RawUserValue(variable);
+        Assert.Equal(original, installed);
+        Assert.Equal(Microsoft.Win32.RegistryValueKind.ExpandString, kind);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static (string? Value, Microsoft.Win32.RegistryValueKind Kind) RawUserValue(string name)
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Environment")!;
+        var value = (string?)key.GetValue(name, null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames);
+        return (value, value is null ? Microsoft.Win32.RegistryValueKind.Unknown : key.GetValueKind(name));
+    }
+
+    [WindowsFact]
     public void An_invalid_path_variable_name_is_refused()
     {
         var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
