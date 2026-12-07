@@ -23,8 +23,8 @@ public static class SkillSelection
     /// </summary>
     public static IReadOnlyList<string> Resolve(IEnumerable<Trex.Core.Skills.InstalledSkill> installed, string context, IReadOnlyDictionary<string, bool>? overrides)
     {
-        var usable = installed.Where(skill => skill.DisabledReason.Length == 0).ToList();
-        var result = usable.Where(skill => skill.Enabled && skill.Manifest.ExplicitInvocationOnly && Trex.Core.Skills.SkillManager.InvocationRequested(skill.Manifest, context))
+        var usable = installed.Where(skill => skill.Enabled && skill.DisabledReason.Length == 0).ToList();
+        var result = usable.Where(skill => skill.Manifest.ExplicitInvocationOnly && Trex.Core.Skills.SkillManager.InvocationRequested(skill.Manifest, context))
             .Select(skill => skill.Id).ToList();
         if (overrides is null) return result;
         foreach (var (id, add) in overrides)

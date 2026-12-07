@@ -1050,8 +1050,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         foreach (var old in _skillTokens) _chips.Children.Remove(old);
         _skillTokens.Clear();
         var installed = Workspace.Core.Skills.Installed();
+        // A skill the user turned off is not used even when an override adds it, so it gets no token.
         foreach (var (id, on) in Workspace.SkillOverrides.Where(pair => pair.Value).ToArray())
         {
+            if (installed.FirstOrDefault(skill => string.Equals(skill.Id, id, StringComparison.OrdinalIgnoreCase)) is { } found && (!found.Enabled || found.DisabledReason.Length > 0)) continue;
             var name = installed.FirstOrDefault(skill => string.Equals(skill.Id, id, StringComparison.OrdinalIgnoreCase))?.Manifest.Name ?? id;
             var captured = id;
             var close = Kit.IconButton(Icons.Close, "Remove skill " + name, () => Workspace.SetSkillOverride(captured, null));
