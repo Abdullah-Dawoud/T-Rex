@@ -141,7 +141,7 @@ public sealed class TrexVisualReviewTests
             host.UpdateLayout();
             var layoutMs = timer.Elapsed.TotalMilliseconds;
             using var bitmap = host.CaptureRenderedFrame();
-            Assert.NotNull(bitmap);
+            VisualAssert.Rendered(host, bitmap, surface);
             var file = $"story-{surface}-{theme.Key}-{width}-{(int)(scale * 100)}.png";
             bitmap.Save(Path.Combine(output, file), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             timings.Add(new { surface, width, theme = theme.Key.ToString(), textScale = scale, layoutMs, file });

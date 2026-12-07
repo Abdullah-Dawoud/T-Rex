@@ -42,7 +42,7 @@ public sealed class TrexPremiumWorkspaceVisualTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs(); host.UpdateLayout();
                 Assert.True(card.Bounds.Width > 100);
                 Assert.True(card.Bounds.Width <= width);
-                using var frame = host.CaptureRenderedFrame(); Assert.NotNull(frame);
+                using var frame = host.CaptureRenderedFrame(); VisualAssert.Rendered(host, frame, "attachment");
                 if (Environment.GetEnvironmentVariable("TREX_UX_EVIDENCE") is { Length: > 0 } output)
                 {
                     Directory.CreateDirectory(output);

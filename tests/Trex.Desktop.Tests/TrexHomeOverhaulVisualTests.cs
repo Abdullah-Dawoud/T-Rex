@@ -35,13 +35,11 @@ public sealed class TrexHomeOverhaulVisualTests
             session.Changes.Add(new FileChange { Path = "tests/LoginTests.cs", Kind = "added", Added = 44, Removed = 0 });
             workspace.ShowSession(session); main.UpdateLayout();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            if (output is { Length: > 0 })
+            using (var frame = main.CaptureRenderedFrame())
             {
-                Directory.CreateDirectory(output);
-                using var frame = main.CaptureRenderedFrame();
-                frame.Save(Path.Combine(output, "home-overhaul.png"), PngBitmapEncoderOptions.Default);
+                VisualAssert.Rendered(main, frame, "home overhaul");
+                if (output is { Length: > 0 }) { Directory.CreateDirectory(output); frame.Save(Path.Combine(output, "home-overhaul.png"), PngBitmapEncoderOptions.Default); }
             }
-            if (output is { Length: > 0 })
             {
                 var tune = main.GetVisualDescendants().OfType<Button>().First(button => button.Flyout is Flyout { Content: Control });
                 var content = (Control)((Flyout)tune.Flyout!).Content!;
@@ -49,7 +47,8 @@ public sealed class TrexHomeOverhaulVisualTests
                 var host = new Window { Width = 360, Height = 380, Content = new Border { Padding = new Thickness(16), Child = content } };
                 host.Show(); host.UpdateLayout();
                 using var flyoutFrame = host.CaptureRenderedFrame();
-                flyoutFrame.Save(Path.Combine(output, "tune-flyout.png"), PngBitmapEncoderOptions.Default);
+                VisualAssert.Rendered(host, flyoutFrame, "tune flyout");
+                if (output is { Length: > 0 }) flyoutFrame.Save(Path.Combine(output, "tune-flyout.png"), PngBitmapEncoderOptions.Default);
                 host.Close();
             }
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
