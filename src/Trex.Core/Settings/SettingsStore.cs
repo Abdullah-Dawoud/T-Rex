@@ -62,7 +62,16 @@ public sealed class SettingsStore
                         LoadIssues.Add(_writeBlockReason);
                         return Normalize(node.Deserialize<TrexSettings>(Json.Options) ?? new TrexSettings());
                     }
-                    var migrated = Migrations.Run(node, schema, _paths, _log);
+                    TrexSettings migrated;
+                    try { migrated = Migrations.Run(node, schema, _paths, _log); }
+                    catch (MigrationIncompleteException incomplete)
+                    {
+                        // Never stamp a file as current when it was not migrated to it: keep the profile read-only and say why.
+                        _log?.Error("settings_migration_incomplete", incomplete);
+                        _writeBlockReason = incomplete.Message + " This profile is read-only until T-Rex is repaired; your settings file was not changed.";
+                        LoadIssues.Add(_writeBlockReason);
+                        return Normalize(node.Deserialize<TrexSettings>(Json.Options) ?? new TrexSettings());
+                    }
                     var settings = Normalize(migrated);
                     Save(settings);
                     _log?.Write("settings_migrated", new { from = schema, to = TrexSettings.CurrentSchema });
