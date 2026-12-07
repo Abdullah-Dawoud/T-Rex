@@ -207,15 +207,22 @@ public sealed class SessionStore
         return (deleted, skipped);
     }
 
-    /// <summary>Deletes sessions older than the retention period or beyond the maximum count. Running sessions are kept.</summary>
+    /// <summary>
+    /// Deletes sessions not used within the retention period or beyond the maximum count. Age is measured from the last update, so a
+    /// conversation started long ago and continued recently is kept. Running sessions are always kept and count toward the maximum, so
+    /// at most <paramref name="maxSessions"/> sessions remain unless more than that are running.
+    /// </summary>
     public int ApplyRetention(int retentionDays, int maxSessions)
     {
         lock (_lock)
         using (LockIndex())
         {
-            var index = ReadIndex().OrderByDescending(item => item.CreatedAt).ToList();
+            var index = ReadIndex().OrderByDescending(LastUsed).ToList();
             var cutoff = retentionDays > 0 ? DateTimeOffset.UtcNow.AddDays(-retentionDays) : DateTimeOffset.MinValue;
-            var remove = index.Where((item, position) => !SessionStatusText.IsActive(item.Status) && (item.CreatedAt < cutoff || position >= maxSessions)).ToList();
+            var active = index.Count(item => SessionStatusText.IsActive(item.Status));
+            var room = Math.Max(0, maxSessions - active);
+            var remove = index.Where(item => !SessionStatusText.IsActive(item.Status))
+                .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
             foreach (var item in remove)
             {
                 _indexed.Remove(item.Id);
@@ -225,6 +232,8 @@ public sealed class SessionStore
             return remove.Count;
         }
     }
+
+    private static DateTimeOffset LastUsed(SessionSummary item) => item.UpdatedAt > item.CreatedAt ? item.UpdatedAt : item.CreatedAt;
 
     /// <summary>Marks sessions left "running" by a crash as interrupted. They are never restarted automatically.</summary>
     public IReadOnlyList<string> MarkInterrupted()

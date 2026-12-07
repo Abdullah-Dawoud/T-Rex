@@ -83,6 +83,8 @@ public class StorageTests
         running.Messages.Add(new AgentMessage { From = "Codex", To = "User", Text = "The needle is here" });
         store.Save(old);
         store.Save(running);
+        // Saving stamps the current time; retention measures age from the last update (item 72), so make "old" last used 100 days ago.
+        SessionRetentionTests.SetIndexTimes(sandbox.Platform.Paths.Sessions, old.Id, DateTimeOffset.UtcNow.AddDays(-100));
         Assert.Equal(2, store.List().Count);
         Assert.Contains(store.Search("NEEDLE"), hit => hit.SessionId == running.Id);
         Assert.Equal(1, store.ApplyRetention(90, 500));
