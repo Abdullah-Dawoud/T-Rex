@@ -79,6 +79,8 @@ jobs:
         run: |
           umask 077
           trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          # Remember the user's search list so the last step of this job can put it back.
+          security list-keychains -d user | sed -e 's/^ *"//' -e 's/" *$//' > "$RUNNER_TEMP/trex-keychains-before.txt"
           printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p actions "$RUNNER_TEMP/trex.keychain"
           security set-keychain-settings "$RUNNER_TEMP/trex.keychain"
@@ -148,6 +150,23 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.dmg
+      # The temporary keychain holds the Developer ID private key. A self-hosted runner keeps RUNNER_TEMP and the
+      # user's keychain search list between jobs, so the keychain is deleted and the previous search list restored
+      # whether or not the build succeeded. It cannot be removed in the import step: the build step signs with it.
+      - name: Remove macOS signing keychain
+        if: always() && runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
+        run: |
+          keychain="$RUNNER_TEMP/trex.keychain"
+          before="$RUNNER_TEMP/trex-keychains-before.txt"
+          if [ -e "$keychain" ] || [ -e "$keychain-db" ]; then security delete-keychain "$keychain" || true; fi
+          rm -f "$keychain" "$keychain-db" "$RUNNER_TEMP/cert.p12"
+          if [ -s "$before" ]; then
+            keychains=()
+            while IFS= read -r line; do [ -n "$line" ] && [ "$line" != "$keychain" ] && [ "$line" != "$keychain-db" ] && keychains+=("$line"); done < "$before"
+            [ "${#keychains[@]}" -gt 0 ] && security list-keychains -d user -s "${keychains[@]}"
+          fi
+          rm -f "$before"
+          if security list-keychains -d user | grep -Fq "$keychain"; then echo "The signing keychain is still in the search list." >&2; exit 1; fi
 
   # Runs the CLI and opens/closes the native desktop on each package's OS and CPU.
   smoke:
