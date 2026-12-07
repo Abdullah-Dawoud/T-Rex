@@ -20,7 +20,7 @@ public sealed class AutomaticFallbackTests
 
     private static async Task<(Session Session, ScriptedHost Host, RequestEngine Engine)> RunAsync(Sandbox box, IReadOnlyList<TeamMember> members, TeamMember leader, string request = "Do the thing.",
         string backupLeader = "", string backupWorker = "", AgentLedger? ledger = null, IReadOnlyList<TeamMember>? spares = null, ApprovalDecision approval = ApprovalDecision.Allow,
-        IReadOnlyDictionary<string, int>? consumption = null)
+        IReadOnlyDictionary<string, int>? consumption = null, RecoveryMode mode = RecoveryMode.Preapproved)
     {
         var host = new ScriptedHost(approval);
         var engine = new RequestEngine(new()
@@ -28,6 +28,7 @@ public sealed class AutomaticFallbackTests
             Project = box.Project, Request = request, Leader = leader, Members = members, BackupAgent = backupLeader, BackupWorker = backupWorker,
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
             MaxAutoFallbacks = 2, Ledger = ledger, SpareMembers = spares ?? [], Consumption = consumption ?? new Dictionary<string, int>(),
+            Recovery = new() { Mode = mode },
         }, new AgentRegistry(box.Platform, members.Concat(spares ?? []).Select(member => member.Adapter).ToList()), host, new SessionStore(box.Platform.Paths.Sessions));
         return (await engine.RunAsync(default), host, engine);
     }

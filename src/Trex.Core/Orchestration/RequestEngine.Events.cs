@@ -55,29 +55,73 @@ public sealed partial class RequestEngine
     };
 
     /// <summary>
-    /// Moves work to the next agent of the configured team. Nothing is asked: the user's roster and roles already answered who may take over.
-    /// Every switch is logged with the reason and both agent ids. It stops only when the user chose to stay with the selected agent,
-    /// or when the bounded number of handoffs for the request is used.
+    /// Moves work to another agent of the configured team, as the user's recovery mode says: StaySelected never switches,
+    /// Preapproved switches without asking, and AskBeforeSwitching asks once per destination in the request before the first switch
+    /// to it. Every switch is logged with the reason and both agent ids, and the bounded number of handoffs per destination applies in every mode.
     /// </summary>
-    private Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly, string reason = "")
+    private async Task<bool> ApproveFallbackAsync(TeamMember from, TeamMember to, string purpose, CancellationToken token, RecoveryOperation operation = RecoveryOperation.ReadOnly, string reason = "")
     {
-        if (_options.Recovery.Mode == RecoveryMode.StaySelected) return Task.FromResult(false);
+        if (_options.Recovery.Mode == RecoveryMode.StaySelected) return false;
         var destination = RecoveryDestination.ForMember(to);
         reason = reason.Length > 0 ? reason : $"{from.Name} could not complete {purpose}";
+        bool LimitUsed()
+        {
+            lock (_recoveryUses)
+            {
+                if (_recoveryUses.GetValueOrDefault(destination) < _options.MaximumAutomaticHandoffs) return false;
+                AddTimeline(TimelineKind.Warning, $"No handoff from {from.Id} to {to.Id}: the limit of {_options.MaximumAutomaticHandoffs} handoffs per destination is used. Reason: {reason}.");
+                return true;
+            }
+        }
+        if (LimitUsed()) return false;
+        if (_options.Recovery.Mode == RecoveryMode.AskBeforeSwitching && !await AskToSwitchAsync(from, to, purpose, destination, reason, token).ConfigureAwait(false))
+            return false;
         lock (_recoveryUses)
         {
             var used = _recoveryUses.GetValueOrDefault(destination);
             if (used >= _options.MaximumAutomaticHandoffs)
             {
                 AddTimeline(TimelineKind.Warning, $"No handoff from {from.Id} to {to.Id}: the limit of {_options.MaximumAutomaticHandoffs} handoffs per destination is used. Reason: {reason}.");
-                return Task.FromResult(false);
+                return false;
             }
             _recoveryUses[destination] = used + 1;
             _recoveryAuthorizations[to.Id] = (destination, true);
             AddTimeline(TimelineKind.Fallback, $"Handoff {from.Id} to {to.Id} ({used + 1} of {_options.MaximumAutomaticHandoffs}). Reason: {reason}. Destination: {FallbackDestination(to)}. Existing permissions remain in force.");
             _log?.Write("agent_handoff", new { session = Session.Id, from = from.Id, to = to.Id, reason, purpose, operation = operation.ToString() });
         }
-        return Task.FromResult(true);
+        return true;
+    }
+
+    /// <summary>Destinations the user already allowed a switch to in this request, and those the user refused.</summary>
+    private readonly Dictionary<RecoveryDestination, bool> _switchAnswers = [];
+    private readonly SemaphoreSlim _switchQuestion = new(1, 1);
+
+    /// <summary>
+    /// The AskBeforeSwitching question: may work move from one agent to another? Asked once per destination in a request; the answer
+    /// is reused for later switches to the same destination. Concurrent switches wait for the one question.
+    /// </summary>
+    private async Task<bool> AskToSwitchAsync(TeamMember from, TeamMember to, string purpose, RecoveryDestination destination, string reason, CancellationToken token)
+    {
+        await _switchQuestion.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            lock (_switchAnswers) if (_switchAnswers.TryGetValue(destination, out var known)) return known;
+            SetStatus(SessionStatus.WaitingForApproval);
+            AddTimeline(TimelineKind.Approval, $"{reason}. Asking before switching {purpose} to {to.Name}.");
+            ApprovalDecision decision;
+            try
+            {
+                decision = await _approvals.RequestAsync(new("Switch to another agent?",
+                    $"{reason}.\nT-Rex can hand {purpose} to {to.Name} / {to.Model ?? "Auto"}.\nDestination: {FallbackDestination(to)}\nPrivacy: {to.Privacy}\nYour recovery setting is \"Ask before switching\".",
+                    [to.Name]) { Risk = ApprovalRisk.ExternalWrite, Target = to.Id }, token, ApprovalStage.Request).ConfigureAwait(false);
+            }
+            finally { SetStatus(SessionStatus.Running); }
+            var allowed = ApprovalCoordinator.Allows(decision);
+            lock (_switchAnswers) _switchAnswers[destination] = allowed;
+            if (!allowed) AddTimeline(TimelineKind.Warning, $"Switch from {from.Id} to {to.Id} declined. {from.Name} keeps {purpose}.");
+            return allowed;
+        }
+        finally { _switchQuestion.Release(); }
     }
 
     /// <summary>

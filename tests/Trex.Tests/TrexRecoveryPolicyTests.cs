@@ -136,9 +136,10 @@ public sealed class TrexRecoveryPolicyTests
         var b = new TeamMember(next, null, null, false, PrivacyKind.Local);
         var host = new ScriptedHost(ApprovalDecision.Deny);
         var engine = new RequestEngine(new() { Project = box.Project, Request = "Inspect source", Intent = new(RequestKind.Question, NeededCapability.ReadProject, "Fixture"),
-            Members = [a, b], Leader = a, Routing = Trex.Core.Settings.RoutingPreset.Balanced, MaxAutoFallbacks = 2 }, new AgentRegistry(box.Platform, [failed, next]), host);
+            Members = [a, b], Leader = a, Routing = Trex.Core.Settings.RoutingPreset.Balanced, MaxAutoFallbacks = 2,
+            Recovery = new() { Mode = RecoveryMode.Preapproved } }, new AgentRegistry(box.Platform, [failed, next]), host);
         await engine.RunAsync(default);
-        // The user's roster already answered who may take over: nothing is asked, even with a host that would deny.
+        // Preapproved: the user's roster already answered who may take over, so nothing is asked, even with a host that would deny.
         Assert.Equal(0, host.ApprovalRequests);
         Assert.NotEmpty(next.Calls);
     }
@@ -304,7 +305,7 @@ public sealed class TrexRecoveryPolicyTests
         Assert.False(ProviderService.IsValidBaseUrl(url, false));
     }
 
-    private sealed class RecoveryAdapter(string id, IPlatformService platform, Func<AgentInvocation, AgentRunResult> reply, bool commands = false)
+    internal sealed class RecoveryAdapter(string id, IPlatformService platform, Func<AgentInvocation, AgentRunResult> reply, bool commands = false)
         : CliAgentAdapter(new ProcessRunner(platform), platform)
     {
         public List<AgentInvocation> Calls { get; } = [];
