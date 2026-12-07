@@ -2,6 +2,9 @@ using Trex.Core.Sessions;
 
 namespace Trex.Desktop.Pages;
 
+/// <summary>How a finished task ended, independent of the words used to show it.</summary>
+public enum ActivityOutcome { Recorded, Completed, OutputReady, OutputReadyReviewIncomplete, Failed, ReviewNeeded, Stopped }
+
 /// <summary>A lossless presentation group. Counts describe retained evidence, never inferred execution.</summary>
 public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<RuntimeEvent> Events)
 {
@@ -14,16 +17,31 @@ public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<
 
 public static class ActivityProjection
 {
-    public static string OutcomeLabel(RuntimeEvent item) => item.State switch
+    /// <summary>The outcome of a finished task. Screens choose icons and colours from this value, not from its label.</summary>
+    public static ActivityOutcome Outcome(RuntimeEvent item) => item.State switch
     {
-        "OutputReadyReviewIncomplete" => "Output Ready — Review Incomplete",
-        "Complete" or "CompleteWithFallback" when item.Title == "Output Ready" => "Output Ready",
-        "Complete" or "CompleteWithFallback" => "Completed",
-        "Failed" or "StartFailed" => "Failed",
-        "Partial" or "Unverified" => "Review needed",
-        "Cancelled" or "Interrupted" => "Stopped",
+        "OutputReadyReviewIncomplete" => ActivityOutcome.OutputReadyReviewIncomplete,
+        "Complete" or "CompleteWithFallback" when item.Title == "Output Ready" => ActivityOutcome.OutputReady,
+        "Complete" or "CompleteWithFallback" => ActivityOutcome.Completed,
+        "Failed" or "StartFailed" => ActivityOutcome.Failed,
+        "Partial" or "Unverified" => ActivityOutcome.ReviewNeeded,
+        "Cancelled" or "Interrupted" => ActivityOutcome.Stopped,
+        _ => ActivityOutcome.Recorded,
+    };
+
+    public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
+    {
+        ActivityOutcome.OutputReadyReviewIncomplete => "Output Ready — Review Incomplete",
+        ActivityOutcome.OutputReady => "Output Ready",
+        ActivityOutcome.Completed => "Completed",
+        ActivityOutcome.Failed => "Failed",
+        ActivityOutcome.ReviewNeeded => "Review needed",
+        ActivityOutcome.Stopped => "Stopped",
         _ => "Outcome recorded",
     };
+
+    /// <summary>A finished task that needs the user's eye: it failed or its result needs review.</summary>
+    public static bool NeedsAttention(RuntimeEvent item) => Outcome(item) is ActivityOutcome.Failed or ActivityOutcome.ReviewNeeded;
 
     public static IReadOnlyList<ActivityGroup> Build(IReadOnlyList<RuntimeEvent> events)
     {

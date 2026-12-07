@@ -193,6 +193,15 @@ public sealed partial class ConnectionsPage
     /// The footer: how many cards are on screen and, when the list stops at the
     /// limit, how many match in all.
     /// </summary>
+    internal static Tone StatusTone(ToolRow row) => row.Status switch
+    {
+        ToolStatus.Ready => Tone.Success,
+        ToolStatus.Installing => Tone.Accent,
+        ToolStatus.Attention => row.Failed ? Tone.Danger : Tone.Warning,
+        ToolStatus.NeedsSetup => Tone.Warning,
+        _ => Tone.Neutral,
+    };
+
     internal static string CountText(int matches, int limit) =>
         matches <= limit ? $"{matches} shown" : $"{limit} of {matches} shown";
 
@@ -290,8 +299,7 @@ public sealed partial class ConnectionsPage
 
         var name = Kit.Text(row.Name, "subtitle");
         name.TextWrapping = TextWrapping.Wrap; name.MaxLines = 2; name.TextTrimming = TextTrimming.CharacterEllipsis;
-        var failed = row.StatusText.Contains("failed", StringComparison.OrdinalIgnoreCase) || row.StatusText.Contains("repair", StringComparison.OrdinalIgnoreCase);
-        var tone = row.Status switch { ToolStatus.Ready => Tone.Success, ToolStatus.Installing => Tone.Accent, ToolStatus.Attention => failed ? Tone.Danger : Tone.Warning, ToolStatus.NeedsSetup => Tone.Warning, _ => Tone.Neutral };
+        var tone = StatusTone(row);
         var statusText = row.Status == ToolStatus.Disabled ? "Disabled" : installing ? "Installing…" : row.StatusText;
         var pill = Kit.Badge(statusText.Length > 28 ? statusText[..28] + "…" : statusText, tone);
         ToolTip.SetTip(pill, statusText);
