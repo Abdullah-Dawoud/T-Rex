@@ -85,6 +85,13 @@ public sealed partial class RequestEngine
     private bool MayWriteProject() => _options.ProjectWritesAllowed && _options.Permissions.WriteProject
         && _options.CanWriteArtifacts?.Invoke() != false && _options.Department?.Approval != Teams.ApprovalLevel.ReadOnly;
 
+    /// <summary>
+    /// The request may write inside its project, so it holds the project write lease for its whole run: every build, and under
+    /// Full Access every chat, question and plan too, since those calls then get the same file rights as a build (see ExecutionAccess).
+    /// </summary>
+    internal bool RequestCanWriteProject => !_options.Projectless
+        && (Intent.Kind == RequestKind.Build || Access.Allows(AccessEffect.SameToolsEveryCall) && MayWriteProject());
+
 
     public RequestEngine(RequestOptions options, AgentRegistry registry, IEngineHost host, SessionStore? store = null, GitService? git = null, TrexLog? log = null, Session? session = null)
     {
@@ -243,10 +250,11 @@ public sealed partial class RequestEngine
         var storageProblem = StorageCapacity.Preflight([_options.StorageRoot, _options.Project], _options.StorageAvailableBytes);
         if (storageProblem.Length > 0) return StorageBlocked(storageProblem);
         var leaseProblem = "";
-        using var projectLease = !_options.Projectless && Intent.Kind == RequestKind.Build
+        var needsLease = RequestCanWriteProject;
+        using var projectLease = needsLease
             ? ProjectWriteLease.TryAcquire(_options.Project, Session.Id, out leaseProblem)
             : null;
-        if (!_options.Projectless && Intent.Kind == RequestKind.Build && projectLease is null)
+        if (needsLease && projectLease is null)
         {
             if (_resumeInterrupted || Session.Question is not null)
             {
