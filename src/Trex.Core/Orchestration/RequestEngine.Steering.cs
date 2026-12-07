@@ -27,7 +27,10 @@ public sealed partial class RequestEngine
     private readonly ConcurrentDictionary<string, AgentLiveState> _liveAgents = new(StringComparer.Ordinal);
 
     private static readonly Regex StatusQuestion = new(
-        @"\b(are\s+you\s+(still\s+)?(working|running|stuck|there|alive|frozen|hung)|still\s+(working|running|going|stuck)|(is|are)\s+(it|this|everything)\s+(stuck|frozen|hung|working|running)|what('?s|\s+is)\s+(the\s+)?(status|progress|happening|going\s+on)|status\??$|progress\??$|how\s+(long|far|much\s+longer)|any\s+update|what\s+are\s+you\s+doing|where\s+are\s+(we|you))\b",
+        @"\b(are\s+you\s+(still\s+)?(working|running|stuck|there|alive|frozen|hung)|still\s+(working|running|going|stuck)|(is|are)\s+(it|this|everything)\s+(stuck|frozen|hung|working|running)|what('?s|\s+is)\s+(the\s+)?(status|progress|happening|going\s+on)|how\s+(long|far|much\s+longer)|any\s+update|what\s+are\s+you\s+doing|where\s+are\s+(we|you))\b"
+        // A message that is only the word ("status", "progress?", "status update") asks about the run. A sentence that merely ends with
+        // the word ("fix the build status", "save your progress") is an instruction and reaches the agents.
+        + @"|^\W*(the\s+)?(status|progress)(\s+(update|report|check))?\s*[?.!]*\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
     /// <summary>True for a question about the run itself ("are you still working or stuck?"), not an instruction.</summary>
