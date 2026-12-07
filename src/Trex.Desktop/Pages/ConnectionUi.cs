@@ -280,7 +280,7 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
         panel.Children.Add(warning);
         if (error.Length > 0) { panel.Children.Add(Kit.Text(error, "small")); return; }
         if (servers.Count == 0) { panel.Children.Add(Kit.Text("No servers found.", "small")); return; }
-        foreach (var server in servers.Take(15))
+        Kit.AddCapped(panel, servers, 15, server =>
         {
             var description = Kit.Text(server.Description, "caption");
             description.TextWrapping = TextWrapping.Wrap;
@@ -289,7 +289,7 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
             var whatText = Kit.Text(what, "caption");
             whatText.TextWrapping = TextWrapping.Wrap;
             var captured = server;
-            panel.Children.Add(Kit.Panel(new Border
+            return Kit.Panel(new Border
             {
                 Padding = new Thickness(10, 8),
                 Child = Kit.Column(4,
@@ -298,8 +298,8 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
                     Kit.Wrap(
                         server.Unsupported.Length == 0 ? Kit.Button("Add", () => _ = AddAsync(captured), "", Icons.Plus) : null,
                         server.Repository.Length > 0 ? Kit.Button("Source", () => ui.OpenHttps(captured.Repository), "subtle", Icons.External) : null)),
-            }));
-        }
+            });
+        });
     }
 
     private async Task AddAsync(RegistryServer server)

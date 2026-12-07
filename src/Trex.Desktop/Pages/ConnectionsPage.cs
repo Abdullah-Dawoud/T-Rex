@@ -66,7 +66,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     private Control ExternalSection(IReadOnlyList<ExternalMcpServer> servers)
     {
         var list = Kit.Column(8);
-        foreach (var server in servers.Take(30))
+        Kit.AddCapped(list, servers, 30, server =>
         {
             var captured = server;
             var summary = Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "caption");
@@ -89,8 +89,8 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             Grid.SetColumn(actions, 1);
             actions.MaxWidth = 420;
             row.Children.Add(actions);
-            list.Children.Add(Kit.Panel(new Border { Padding = new Thickness(12, 10), Child = row }));
-        }
+            return Kit.Panel(new Border { Padding = new Thickness(12, 10), Child = row });
+        });
         return Kit.Column(0, Kit.SectionHeader("Found existing MCP connections", $"{servers.Count} server{(servers.Count == 1 ? "" : "s")} already set up in your other AI tools. Import one to use it with every agent, or keep it where it is."), list);
     }
 

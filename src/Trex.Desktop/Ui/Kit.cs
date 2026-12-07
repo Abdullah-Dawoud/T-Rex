@@ -67,6 +67,23 @@ public static class Kit
         return panel;
     }
 
+    /// <summary>
+    /// Adds the first <paramref name="limit"/> items, then a button that says how many are hidden and adds the
+    /// rest, so a long list is never cut off without a word.
+    /// </summary>
+    public static void AddCapped<T>(Panel panel, IReadOnlyList<T> items, int limit, Func<T, Control> build)
+    {
+        foreach (var item in items.Take(limit)) panel.Children.Add(build(item));
+        if (items.Count <= limit) return;
+        Button? more = null;
+        more = Button($"Show {items.Count - limit} more", () =>
+        {
+            panel.Children.Remove(more!);
+            foreach (var item in items.Skip(limit)) panel.Children.Add(build(item));
+        }, "subtle");
+        panel.Children.Add(more);
+    }
+
     public static WrapPanel Wrap(params Control?[] children)
     {
         var panel = new WrapPanel { Orientation = Orientation.Horizontal };
