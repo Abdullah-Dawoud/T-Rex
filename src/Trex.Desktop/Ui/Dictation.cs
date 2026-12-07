@@ -275,9 +275,19 @@ internal sealed class FfmpegWhisperDictation : IDictation
             if (process is null) return null;
             var errors = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(8000)) { try { process.Kill(true); } catch (InvalidOperationException) { } }
-            return ParseDirectShowMicrophone(errors.Wait(2000) ? errors.Result : "");
+            return ParseDirectShowMicrophone(DeviceListing(errors));
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    /// <summary>
+    /// FFmpeg's device listing, or empty when the read failed or did not finish in time. A failed read means "no microphone found",
+    /// never an unhandled exception (a blocking wait on a faulted task throws AggregateException).
+    /// </summary>
+    internal static string DeviceListing(Task<string> read)
+    {
+        try { read.Wait(2000); } catch (AggregateException) { }
+        return read.IsCompletedSuccessfully ? read.Result : "";
     }
 
     /// <summary>Reads FFmpeg's device list ("Name" (audio)) and returns the first audio device name.</summary>
