@@ -210,23 +210,14 @@ public sealed record RoutingCandidate(string Id, int Confidence, int Consumption
     public DifficultyTier Tier => ConfidenceTiers.Of(Confidence);
 }
 
+/// <summary>
+/// The tier measure the engine's task assignment uses. The ordering itself lives in one place,
+/// RequestEngine.SelectTaskMember (RequestEngine.Collaboration.cs), which documents it.
+/// </summary>
 public static class TaskRouter
 {
     /// <summary>How far the agent's tier is from the task's tier. 0 is a match.</summary>
     public static int TierDistance(RoutingCandidate candidate, DifficultyTier task) => Math.Abs((int)candidate.Tier - (int)task);
-
-    /// <summary>
-    /// Orders agents for one task. An agent with no spendable quota left is dropped, so the router moves on.
-    /// The nearest confidence tier comes first (hard work to high confidence, filler to low confidence, which keeps strong agents free).
-    /// Within a tier the agent with the most remaining consumption goes first; an unknown value counts as its full limit.
-    /// </summary>
-    public static IReadOnlyList<RoutingCandidate> Rank(IEnumerable<RoutingCandidate> candidates, DifficultyTier task) =>
-        candidates.Where(candidate => !candidate.Exhausted)
-            .OrderBy(candidate => TierDistance(candidate, task))
-            .ThenByDescending(candidate => candidate.RemainingPercent ?? candidate.ConsumptionLimit)
-            .ThenBy(candidate => candidate.Load)
-            .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
-            .ToList();
 }
 
 /// <summary>
