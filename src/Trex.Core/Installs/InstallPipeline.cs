@@ -64,7 +64,7 @@ public sealed class InstallActions
     public required Func<InstallRequest, CancellationToken, Task<PreparedInstall>> PrepareAsync { get; init; }
     /// <summary>Installs the prepared content and returns the content hash of what ended up on disk.</summary>
     public required Func<InstallRequest, PreparedInstall, CancellationToken, Task<InstalledContent>> InstallAsync { get; init; }
-    /// <summary>Removes what <see cref="InstallAsync"/> installed.</summary>
+    /// <summary>Removes what <see cref="InstallAsync"/> installed. Throws when the content could not be removed.</summary>
     public required Func<InstallRecord, CancellationToken, Task> UninstallAsync { get; init; }
 }
 
@@ -165,7 +165,17 @@ public sealed partial class InstallPipeline
         };
         if (!string.Equals(installed.ContentHash, prepared.ContentHash, StringComparison.OrdinalIgnoreCase))
         {
-            try { await actions.UninstallAsync(record, cancellationToken).ConfigureAwait(false); } catch (Exception ex) when (ex is not OperationCanceledException) { }
+            string? removalError = null;
+            try { await actions.UninstallAsync(record, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { removalError = Runtime.Redactor.Redact(ex.Message); }
+            if (removalError is not null)
+            {
+                // Never claim a rollback that did not happen: unverified content may still be installed.
+                var where = request.Name + (installed.LocalId.Length > 0 && installed.LocalId != request.Name ? $" (installed as {installed.LocalId})" : "");
+                Audit("rollback_failed", request, origin, project, "content hash changed after the dialog; removal failed: " + removalError);
+                return new(InstallStatus.Refused, $"Not installed. The content on disk does not match the hash that was verified, and removing it failed: {removalError} "
+                    + $"Unverified content may remain for {where}. Remove it before using it.", Prompted: prompted);
+            }
             Audit("refused", request, origin, project, "content hash changed after the dialog; rolled back");
             return new(InstallStatus.Refused, "Not installed. The content on disk does not match the hash that was verified, so it was removed.", Prompted: prompted);
         }
