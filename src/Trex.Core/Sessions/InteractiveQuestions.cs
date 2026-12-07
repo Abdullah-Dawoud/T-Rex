@@ -114,6 +114,13 @@ public static class InteractiveQuestions
                     if (option.ValueKind != JsonValueKind.Object) throw new ArgumentException("Each clarification choice must be an object.");
                     question.Options.Add(new() { Id = Text(option, "id"), Label = Text(option, "label"), Description = Text(option, "description") });
                 }
+            // Like a question id, a missing choice id is made up here, distinct from the ids the model did give.
+            var next = 1;
+            foreach (var option in question.Options.Where(option => option.Id.Length == 0))
+            {
+                while (question.Options.Any(other => other.Id == $"option-{next}")) next++;
+                option.Id = $"option-{next++}";
+            }
             result.Add(question);
         }
         Normalize(new() { Questions = result });
