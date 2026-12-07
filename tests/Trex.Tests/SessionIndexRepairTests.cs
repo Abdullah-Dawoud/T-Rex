@@ -20,7 +20,7 @@ public sealed class SessionIndexRepairTests
         File.WriteAllText(index, "{ damaged");
 
         // The other process holds the index lock while it adds session "b": its file first, then the index.
-        var held = new FileStream(Path.Combine(root, "index.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+        var held = new FileStream(Path.Combine(root, "index.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var reader = new SessionStore(root);
         var listed = Task.Run(() => reader.List());
         await Task.Delay(300);

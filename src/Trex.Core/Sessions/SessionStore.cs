@@ -408,15 +408,11 @@ public sealed class SessionStore
         {
             try
             {
-                // Others may read the holder's process id from the file while it is held, but nobody else can write it.
-                var held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-                try
-                {
-                    held.SetLength(0);
-                    held.Write(System.Text.Encoding.ASCII.GetBytes(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                    held.Flush();
-                }
-                catch (IOException) { }
+                // FileShare.None is the only share mode that locks exclusively on macOS and Linux as well as on Windows.
+                var held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                // The holder's process id goes into a second file, which a waiting process can read while the lock is held.
+                try { File.WriteAllText(OwnerPath(path), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 _holdingIndex = true;
                 return new IndexLock(this, held);
             }
@@ -443,12 +439,14 @@ public sealed class SessionStore
     /// <summary>How long a save or delete waits for another T-Rex process to finish updating the history index.</summary>
     internal static TimeSpan IndexLockTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
+    private static string OwnerPath(string lockPath) => lockPath + ".owner";
+
     /// <summary>The process holding the index lock, for the error message: "T-Rex (process 1234)", or a general description.</summary>
     private static string IndexHolder(string path)
     {
         try
         {
-            using var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new FileStream(OwnerPath(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var text = new StreamReader(reader);
             if (int.TryParse(text.ReadToEnd().Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pid) && pid > 0)
             {
