@@ -69,7 +69,7 @@ public sealed partial class RequestEngine
             if (!File.Exists(path) && !Directory.Exists(path)) { Note($"{path}: does not exist on this computer."); continue; }
             try
             {
-                var copies = OutsideReadPolicy.CopyReadOnly(path, staging, dataRoot, ref total);
+                var copies = OutsideReadPolicy.CopyReadOnly(path, staging, dataRoot, ref total, out var truncated);
                 lock (_outsideCopies)
                 {
                     _outsideFolders.Add(OutsideReadPolicy.FolderFor(path));
@@ -81,7 +81,13 @@ public sealed partial class RequestEngine
                         });
                 }
                 AddTimeline(TimelineKind.Info, $"Agents read {copies.Count} file(s) from {path} as read-only copies.");
-                if (copies.Count == 0) Note($"{path}: nothing could be copied (empty, too large, or protected files only).");
+                if (copies.Count == 0 && !truncated) Note($"{path}: nothing could be copied (empty, too large, or protected files only).");
+                if (truncated)
+                {
+                    var limit = $"T-Rex copies at most {OutsideReadPolicy.MaxFiles} files and {OutsideReadPolicy.MaxTotalBytes / (1024 * 1024)} MB from outside the project";
+                    AddTimeline(TimelineKind.Warning, $"Only part of {path} was copied: {limit}.");
+                    Note($"{path}: only part of it was copied ({limit}). Tell the user the copy is incomplete; ask for a narrower folder or file if more is needed.");
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
