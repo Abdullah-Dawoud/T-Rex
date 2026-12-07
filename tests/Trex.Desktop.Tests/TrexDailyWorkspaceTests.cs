@@ -95,7 +95,7 @@ public sealed class TrexDailyWorkspaceTests
                 Assert.Contains(picker.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == surface.ToString());
             }
             panel.Select(WorkspaceSurface.Files);
-            var restored = new WorkspacePanel(main, new ActivityPanel(workspace));
+            var restored = new WorkspacePanel(main);
             host.Content = restored; host.UpdateLayout();
             Assert.Contains(restored.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Files");
             Assert.Contains(restored.KeyBindings, binding => binding.Gesture?.Key == Key.D1 && binding.Gesture.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));

@@ -178,8 +178,6 @@ public sealed class TrexModelOrbTests
             if (folder is not null)
             {
                 using (var frame = host.CaptureRenderedFrame()) frame!.Save(Path.Combine(folder, "activity-restored.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-                host.Content = new ActivityPanel(fixture.Workspace); host.UpdateLayout();
-                using var original = host.CaptureRenderedFrame(); original!.Save(Path.Combine(folder, "activity-original-source.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             }
             host.Content = activity; activity.SetTab("Usage"); host.UpdateLayout(); Assert.False(orbs.IsVisible);
             activity.SetTab("Activity"); host.UpdateLayout(); Assert.True(orbs.IsVisible);

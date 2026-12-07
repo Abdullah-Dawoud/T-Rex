@@ -55,9 +55,6 @@ public sealed partial class WorkspacePanel : UserControl
     private readonly StackPanel _files = new() { Spacing = 8, Margin = new Thickness(16) };
     private readonly ContentControl _preview = new();
     private readonly ContentControl _diff = new();
-    private readonly StackPanel _computerControls = new() { Spacing = 10 };
-    private readonly StackPanel _computerLog = new() { Spacing = 10 };
-    private readonly ComboBox _liveMode = new() { ItemsSource = new[] { "Off", "Normal", "Detailed" }, MinWidth = 110 };
     private string? _selectedFile;
     private bool _previewUsed;
     // One web preview for the panel; it is moved between pages only through this fixed container.
@@ -76,26 +73,11 @@ public sealed partial class WorkspacePanel : UserControl
     /// <summary>Raised when a surface appears, disappears or changes its count (the collapsed rail follows it).</summary>
     public event Action? IndicatorsChanged;
 
-    public WorkspacePanel(MainWindow window, ActivityPanel activity)
+    public WorkspacePanel(MainWindow window)
     {
         _window = window;
         _workspace = window.Workspace;
         _artifactPreviewCache = new(Path.Combine(_workspace.Core.Platform.Paths.CacheRoot, "artifact-versions-v1"));
-        _liveMode.SelectedIndex = (int)_workspace.Settings.LiveView;
-        Avalonia.Automation.AutomationProperties.SetName(_liveMode, "Live detail");
-        _liveMode.SelectionChanged += (_, _) =>
-        {
-            if (_liveMode.SelectedIndex < 0) return;
-            _workspace.Settings.LiveView = (Trex.Core.Settings.LiveViewMode)_liveMode.SelectedIndex;
-            _workspace.SaveSettings();
-            RefreshSoon();
-        };
-        // Activity: who is working, run controls, and the recent steps. Everything technical lives here, not in the chat.
-        _surfaces[WorkspaceSurface.Activity] = new ScrollViewer
-        {
-            Content = Kit.Column(14, activity, new Border { Padding = new Thickness(16, 0, 16, 16), Child = Kit.Column(12, _computerControls, _computerLog) }),
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-        };
         _surfaces[WorkspaceSurface.Changes] = _diff;
         _surfaces[WorkspaceSurface.Files] = BuildFilesTab();
         _surfaces[WorkspaceSurface.Preview] = _preview;
@@ -111,6 +93,7 @@ public sealed partial class WorkspacePanel : UserControl
         _surfaces[WorkspaceSurface.Browser] = browserPage;
         RefreshBrowserOffers();
         _surfaces[WorkspaceSurface.Connections] = new ScrollViewer { Content = _connections };
+        // Activity: the runtime activity view is the one Activity surface (who is working, run controls and the recent steps).
         var runtimeView = new RuntimeActivityView(window, showNavigation: false, openArtifact: Open);
         _surfaces[WorkspaceSurface.Activity] = runtimeView;
         foreach (var surface in new[] { WorkspaceSurface.Agents, WorkspaceSurface.Tools, WorkspaceSurface.Memory, WorkspaceSurface.Usage, WorkspaceSurface.Problems, WorkspaceSurface.Graph })
@@ -742,53 +725,5 @@ public sealed partial class WorkspacePanel : UserControl
             return;
         }
         _web.Show(uri, uri.IsFile ? Path.GetDirectoryName(uri.LocalPath) : null);
-    }
-
-    // ------------------------------------------------------------- computer
-
-    private void BuildComputer()
-    {
-        _computerControls.Children.Clear();
-        _computerLog.Children.Clear();
-        _computerLog.IsVisible = _workspace.Settings.LiveView != Trex.Core.Settings.LiveViewMode.Off;
-        var engine = _workspace.Engine;
-        var (state, tone) = engine is null ? ("Not running", Tone.Neutral) : engine.IsPaused ? ("Paused", Tone.Warning) : ("Working", Tone.Accent);
-        _computerControls.Children.Add(Kit.Row(8, Kit.Text("Run", "subtitle"), Kit.Badge(state, tone)));
-        if (_liveMode.Parent is Panel owner) owner.Children.Remove(_liveMode);
-        _computerControls.Children.Add(Kit.Row(8, Kit.Text("Live detail", "caption"), _liveMode));
-        if (engine is not null)
-        {
-            _computerControls.Children.Add(Kit.Wrap(
-                engine.IsPaused
-                    ? Kit.Button("Return control to T-Rex", () => { _workspace.Resume(); Refresh(); }, "primary", Icons.Play)
-                    : Kit.Button("Pause", () => { _workspace.Pause(); Refresh(); }, "", Icons.Pause, "Agents finish their current step, then wait"),
-                Kit.Button("Take control", () => { _workspace.Pause(); Refresh(); _window.Toast("Paused", "T-Rex paused the team. Work in your own apps, then press Resume.", ToastKind.Info); }, "", Icons.Keyboard, "Pause the team so you can work yourself"),
-                Kit.Button("Stop", () => { _workspace.Cancel(); Refresh(); }, "danger", Icons.Stop)));
-        }
-        var intro = Kit.Text("Agents act through their own tools. Actions appear below; T-Rex asks before sensitive actions.", "small");
-        intro.TextWrapping = TextWrapping.Wrap;
-        _computerControls.Children.Add(intro);
-        var entries = _workspace.Timeline.TakeLast(_workspace.Settings.LiveView == Trex.Core.Settings.LiveViewMode.Detailed ? 80 : 20).Reverse().ToList();
-        if (entries.Count == 0) { _computerLog.Children.Add(Kit.Text("Actions appear here while the team works.", "caption")); return; }
-        _computerLog.Children.Add(Kit.Text("Recent actions", "caption"));
-        foreach (var entry in entries)
-        {
-            var tone2 = entry.Kind switch { TimelineKind.Failed => Tone.Danger, TimelineKind.Done => Tone.Success, TimelineKind.Warning or TimelineKind.Approval or TimelineKind.Input => Tone.Warning, _ => Tone.Neutral };
-            var text = Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(entry.Text), "small");
-            text.MaxLines = 3;
-            text.TextWrapping = TextWrapping.Wrap;
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
-            row.Children.Add(Kit.Icon(Kit.ToneKeys(tone2).Icon, 12, Kit.ToneKeys(tone2).Foreground));
-            var column = Kit.Column(0, text, Kit.Text(entry.At.ToLocalTime().ToString("HH:mm:ss"), "caption"));
-            Grid.SetColumn(column, 1);
-            row.Children.Add(column);
-            _computerLog.Children.Add(row);
-        }
-        if (_workspace.Settings.LiveView == Trex.Core.Settings.LiveViewMode.Detailed)
-        {
-            _computerLog.Children.Add(Kit.Text("Tool actions", "caption"));
-            foreach (var message in _workspace.Messages.Where(message => message.Type == MessageType.ToolEvent).TakeLast(40).Reverse())
-                _computerLog.Children.Add(Kit.Text(Trex.Core.Runtime.Redactor.ForSharing($"{message.From}: {message.Text}"), "small"));
-        }
     }
 }

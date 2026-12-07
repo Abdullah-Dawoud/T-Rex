@@ -95,7 +95,6 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private readonly Panel _navSlot = new() { Width = SidebarWidth };
     private ConversationList? _sidebarList;
     private readonly Border _sidePanel = new();
-    private readonly ActivityPanel _activity;
     private readonly WorkspacePanel _panel;
     private readonly GridSplitter _splitter = new() { Width = 5, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
     private readonly Button _panelToggle;
@@ -129,8 +128,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Width = 1280; Height = 820; MinWidth = 720; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://T-Rex/Assets/trex-256.png")));
-        _activity = new ActivityPanel(workspace);
-        _panel = new WorkspacePanel(this, _activity);
+        _panel = new WorkspacePanel(this);
         _controlBridge = Pages.TrexControlHost.Start(this);
         _panel.CollapseRequested += () => SetPanelOpen(false);
         _panel.ExpandRequested += () => { _workspace.Settings.WorkspacePanelWide = !_workspace.Settings.WorkspacePanelWide; _workspace.SaveSettings(); _shell.ColumnDefinitions[3].Width = new GridLength(0); UpdateLayoutForWidth(); };
