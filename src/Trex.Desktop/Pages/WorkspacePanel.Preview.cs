@@ -188,6 +188,18 @@ public sealed partial class WorkspacePanel
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) Open(path);
     }
 
+    /// <summary>
+    /// True while <paramref name="token"/> belongs to the load the user asked for last. Showing a preview cancels the previous load
+    /// without waiting for it, so an older load that finishes late must not replace the newer file.
+    /// </summary>
+    internal static bool IsCurrentLoad(CancellationTokenSource? current, CancellationToken token) =>
+        current is not null && current.Token == token && !token.IsCancellationRequested;
+
+    private void ShowLoaded(Control content, CancellationToken token)
+    {
+        if (IsCurrentLoad(_previewCancellation, token)) _preview.Content = content;
+    }
+
     private async Task LoadPreviewAsync(string path, string readPath, bool geometryConversion, CancellationToken token)
     {
         try
@@ -209,7 +221,7 @@ public sealed partial class WorkspacePanel
                         var input = current is not null && current.File == readPath && PreviewStamp(path) == (current.Bytes, current.Modified) ? path : readPath;
                         _ = ConvertBlenderPreviewAsync(path, input, token);
                     }, "primary", Icons.Graph));
-                _preview.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = native } };
+                ShowLoaded(new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = native } }, token);
                 return;
             }
             if (format.Viewer == ArtifactViewer.Mesh)
@@ -227,7 +239,7 @@ public sealed partial class WorkspacePanel
                     geometryConversion ? Kit.Text("Converted geometry · Materials and animation are omitted.", "caption") : null,
                     Kit.Button("Reset view", viewer.ResetView, "subtle"));
                 DockPanel.SetDock(meshHeader, Dock.Top);
-                _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { meshHeader, viewer } };
+                ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { meshHeader, viewer } }, token);
                 return;
             }
             // A web page the agent wrote is shown rendered, live: the embedded browser reloads it as the agent saves new versions.
@@ -241,7 +253,7 @@ public sealed partial class WorkspacePanel
                     livePage.Show(new Uri(Path.GetFullPath(source)), Path.GetDirectoryName(Path.GetFullPath(source)));
                     var pageHeader = Kit.Column(6, PreviewHeader(path));
                     DockPanel.SetDock(pageHeader, Dock.Top);
-                    _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { pageHeader, livePage } };
+                    ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { pageHeader, livePage } }, token);
                     return;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException or UriFormatException or IOException)
@@ -255,7 +267,7 @@ public sealed partial class WorkspacePanel
                     var pages = DocumentWebView.Create(readPath, _workspace.Core.Platform.Paths.CacheRoot);
                     var documentHeader = Kit.Column(8, PreviewHeader(path));
                     DockPanel.SetDock(documentHeader, Dock.Top);
-                    _preview.Content = new DockPanel { Margin = new Thickness(4), Children = { documentHeader, pages } };
+                    ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { documentHeader, pages } }, token);
                     return;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException or InvalidDataException or IOException or System.Xml.XmlException)
@@ -299,7 +311,7 @@ public sealed partial class WorkspacePanel
                 result.Supported && result.Kind != AttachmentKind.Image && result.Text.Length > 0 ? Kit.IconButton(Icons.Copy, "Copy preview text", () => _ = _window.CopyAsync(result.Text)) : null);
             var page = new DockPanel { Margin = new Thickness(4) };
             DockPanel.SetDock(header, Dock.Top); page.Children.Add(header); page.Children.Add(body);
-            _preview.Content = page;
+            ShowLoaded(page, token);
         }
         catch (OperationCanceledException) { if (_previewCancellation?.Token == token) _preview.Content = Kit.Text("Preview cancelled.", "caption"); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
