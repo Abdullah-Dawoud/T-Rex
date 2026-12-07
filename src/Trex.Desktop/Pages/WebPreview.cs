@@ -125,7 +125,7 @@ public sealed class WebPreview : UserControl
         _root = root;
         _current = uri;
         _pendingExternal = null;
-        _address.Text = uri.IsFile ? "" : uri.AbsoluteUri;
+        _address.Text = AddressText(uri);
         if (!Allowed(uri, root)) { Blocked(uri); return; }
         try
         {
@@ -145,7 +145,7 @@ public sealed class WebPreview : UserControl
                     if (e.Request is { } target)
                     {
                         if (!Allowed(target, _root)) { e.Cancel = true; Blocked(target); }
-                        else { _current = target; _address.Text = target.AbsoluteUri; _status.Text = "Loading…"; }
+                        else { _current = target; _address.Text = AddressText(target); _status.Text = "Loading…"; }
                     }
                 };
                 _view.NewWindowRequested += (_, e) =>
@@ -176,6 +176,9 @@ public sealed class WebPreview : UserControl
         }
         UpdateOverlay();
     }
+
+    /// <summary>What the address bar shows: a web or local-server address, and nothing for a file on this computer (never its full path).</summary>
+    internal static string AddressText(Uri uri) => uri.IsFile ? "" : uri.AbsoluteUri;
 
     private void NavigationFinished(bool success) => _status.Text = success ? ""
         : _browseWeb ? "This page did not load here. Retry or choose Open in your browser."
