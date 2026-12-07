@@ -177,7 +177,7 @@ public sealed class TrexCore : IAgentStatistics
             state.UnfinishedSession = interrupted[0];
             StartupNotices.Add("T-Rex stopped while a request was running. It was marked as interrupted and was not restarted.");
         }
-        state.CleanExit = false;
+        // A run that was going when T-Rex stopped is found from the sessions themselves (above), so no separate clean-exit flag is kept.
         SettingsStore.SaveState(state);
         if (SafeMode) StartupNotices.Add("Safe mode: third-party skills are off and only built-in adapters are used.");
         else
@@ -193,12 +193,10 @@ public sealed class TrexCore : IAgentStatistics
         Log.Write("app_start", new { version = TrexInfo.Version, os = Platform.RuntimeId, safe_mode = SafeMode });
     }
 
+    /// <summary>Stops every program T-Rex started and records the stop in the log. <paramref name="clean"/> is false when the app is crashing.</summary>
     public void Stop(bool clean = true)
     {
         Runner.StopAll();
-        var state = SettingsStore.LoadState();
-        state.CleanExit = clean;
-        SettingsStore.SaveState(state);
         Log.Write("app_stop", new { clean });
     }
 

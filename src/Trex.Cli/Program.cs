@@ -57,6 +57,11 @@ public static class Program
             Console.Error.WriteLine("trex: " + ex.Message);
             return 1;
         }
+        finally
+        {
+            // A command that started the core stops it: the programs it started end and the log records the stop.
+            _core?.Stop();
+        }
     }
 
     private static async Task<int> WorkspaceMcpAsync(string[] args)

@@ -403,7 +403,6 @@ public sealed class AppState
     public string UnfinishedSession { get; set; } = "";
     /// <summary>Last open conversation without a project.</summary>
     public string LastChatSessionId { get; set; } = "";
-    public bool CleanExit { get; set; } = true;
     public string LastPage { get; set; } = "home";
     /// <summary>Composer mode (Auto, Ask, Plan, Build).</summary>
     public string ChatMode { get; set; } = "Auto";
