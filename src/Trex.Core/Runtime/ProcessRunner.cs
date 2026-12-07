@@ -290,14 +290,57 @@ public sealed class ProcessRunner
         }
     }
 
-    private static async Task PumpAsync(StreamReader reader, CappedBuffer buffer, Action<string>? onLine, CancellationToken token)
-    {
-        while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+    private static Task PumpAsync(StreamReader reader, CappedBuffer buffer, Action<string>? onLine, CancellationToken token) =>
+        ReadLinesAsync(reader, MaximumLineLength, line =>
         {
             buffer.AppendLine(line);
-            if (onLine is null) continue;
+            if (onLine is null) return;
             try { onLine(line); } catch (Exception) { /* a UI callback must not stop the pump */ }
+        }, token);
+
+    /// <summary>The most characters of one output line that are kept; the rest of a longer line is dropped as it is read.</summary>
+    internal const int MaximumLineLength = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// Reads lines in bounded chunks (line ends as ReadLine: \n, \r or \r\n). A line longer than the limit is never held whole: the
+    /// first part is kept, the rest is counted and dropped, and the line is handed on with an explicit truncation marker.
+    /// </summary>
+    internal static async Task ReadLinesAsync(TextReader reader, int limit, Action<string> onLine, CancellationToken token)
+    {
+        var chunk = new char[4096];
+        var line = new StringBuilder();
+        long dropped = 0;
+        var afterCarriageReturn = false;
+        void Emit()
+        {
+            var text = line.ToString();
+            if (dropped > 0) text += $" [line truncated by T-Rex: {dropped} more characters were not kept]";
+            line.Clear();
+            dropped = 0;
+            onLine(text);
         }
+        int read;
+        while ((read = await reader.ReadAsync(chunk.AsMemory(), token).ConfigureAwait(false)) > 0)
+        {
+            for (var index = 0; index < read; index++)
+            {
+                var ch = chunk[index];
+                if (afterCarriageReturn)
+                {
+                    afterCarriageReturn = false;
+                    if (ch == '\n') continue;
+                }
+                if (ch is '\n' or '\r')
+                {
+                    afterCarriageReturn = ch == '\r';
+                    Emit();
+                    continue;
+                }
+                if (line.Length < limit) line.Append(ch);
+                else dropped++;
+            }
+        }
+        if (line.Length > 0 || dropped > 0) Emit();
     }
 
     public static void KillTree(Process process)
