@@ -49,6 +49,28 @@ public sealed class TrexInteractiveQuestionViewTests
     }
 
     [AvaloniaFact]
+    public void Typing_a_custom_answer_saves_once_after_the_pause_not_once_per_character()
+    {
+        using var fixture = new QuestionFixture();
+        var batch = fixture.Session.Question!;
+        var card = new InteractiveQuestionView(fixture.Workspace, batch);
+        var host = new Window { Width = 600, Height = 600, Content = card };
+        host.Show();
+        try
+        {
+            card.GetVisualDescendants().OfType<RadioButton>().Last().IsChecked = true;
+            var box = card.GetVisualDescendants().OfType<TextBox>().Single();
+            const string paragraph = "A placeholder answer typed one character at a time";
+            for (var length = 1; length <= paragraph.Length; length++) box.Text = paragraph[..length];
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("", fixture.Core.Sessions.Load(fixture.Session.Id)!.Question!.Questions[0].CustomAnswer);
+            host.Content = null;
+            Assert.Equal(paragraph, fixture.Core.Sessions.Load(fixture.Session.Id)!.Question!.Questions[0].CustomAnswer);
+        }
+        finally { host.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task Cancellation_preserves_drafts_and_captured_completion_cannot_cancel_later_question()
     {
         using var fixture = new QuestionFixture();
