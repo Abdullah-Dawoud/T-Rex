@@ -175,7 +175,7 @@ public sealed partial class RequestEngine
             if (store.Project(_options.Project).Id != grant.ProjectId)
                 throw new UnauthorizedAccessException("Memory grant does not match the active project.");
             // Recording operational evidence is T-Rex-owned, not an agent's permission to curate memory.
-            var operationalGrant = grant with { WriteProject = true };
+            // The real grant is used; it is never raised to allow writes.
             string[] memoryIds;
             SessionCommandEvidence[] commandEvidence;
             lock (Session)
@@ -183,7 +183,7 @@ public sealed partial class RequestEngine
                 memoryIds = Session.MemoryUses.Where(u => u.Agent == member.Name && u.Task == taskId).SelectMany(u => u.Context.Items.Select(h => h.Record.Id)).Distinct().Take(20).ToArray();
                 commandEvidence = Session.CommandEvidence.Where(item => item.Task == taskId && item.Agent == member.Name).ToArray();
             }
-            store.RecordActivity(operationalGrant, new()
+            store.RecordOperationalActivity(grant, new()
             {
                 Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider, Model = member.Model ?? "Auto",
                 SessionId = Session.Id, Task = taskId.Length > 0 ? Tasks().FirstOrDefault(t => t.Id == taskId)?.Label ?? purpose : _options.Request,

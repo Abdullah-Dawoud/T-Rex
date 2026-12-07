@@ -93,6 +93,21 @@ public sealed partial class MemoryStore
     public void RecordActivity(MemoryGrant grant, AgentLedgerEntry entry)
     {
         grant.DemandWrite(MemoryScope.Project);
+        InsertActivity(grant, entry);
+    }
+
+    /// <summary>
+    /// Records T-Rex's own activity row for a run in a project the grant can read. This is operational evidence, not curated
+    /// memory: it needs no write permission and gives the grant none, so the caller keeps its real grant for everything else.
+    /// </summary>
+    public void RecordOperationalActivity(MemoryGrant grant, AgentLedgerEntry entry)
+    {
+        grant.DemandRead(MemoryScope.Project);
+        InsertActivity(grant, entry);
+    }
+
+    private void InsertActivity(MemoryGrant grant, AgentLedgerEntry entry)
+    {
         // Conservatively retain the provenance boundary of everything this writer could receive.
         entry = entry with { UsesImportedHistory = entry.UsesImportedHistory || grant.ReadImports, UsesGlobalMemory = entry.UsesGlobalMemory || grant.ReadGlobal };
         var body = JsonSerializer.Serialize(entry, Json.Compact);
