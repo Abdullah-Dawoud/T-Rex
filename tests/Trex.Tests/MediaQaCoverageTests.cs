@@ -52,6 +52,28 @@ public sealed class MediaQaCoverageTests
     }
 
     [Fact]
+    public async Task A_media_file_that_vanished_is_skipped_and_the_check_completes()
+    {
+        // Work order item 86: the candidate list read each file's time with no guard, so a file removed mid-check threw out of the check.
+        var project = Directory.CreateTempSubdirectory("trex-media-vanished-").FullName;
+        try
+        {
+            var platform = PlatformFactory.Create(Path.Combine(project, ".home"));
+            var kept = Path.Combine(project, "kept.mp4");
+            File.WriteAllBytes(kept, new byte[2048]);
+            var session = new Session { Project = project };
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Name = "gone.mp4", Path = Path.Combine(project, "gone.mp4") });
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Name = "kept.mp4", Path = kept });
+
+            Assert.Null(MediaQa.SavedAt(Path.Combine(project, "gone.mp4")));
+            var note = await MediaQa.VerifyAsync(session, "make a clip", new ProcessRunner(platform), platform, CancellationToken.None, () => null);
+
+            Assert.Equal(MediaQa.NotVerifiedNote(1), note);
+        }
+        finally { Directory.Delete(project, recursive: true); }
+    }
+
+    [Fact]
     public async Task Without_ffprobe_the_summary_says_the_media_check_could_not_run()
     {
         // Work order item 85: a missing ffprobe returned null, which reads as "nothing to check".

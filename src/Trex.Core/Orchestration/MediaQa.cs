@@ -79,6 +79,13 @@ public static class MediaQa
     public static Task<string?> VerifyAsync(Session session, string request, ProcessRunner runner, IPlatformService platform, CancellationToken token) =>
         VerifyAsync(session, request, runner, platform, token, () => platform.FindExecutable("ffprobe"));
 
+    /// <summary>When the file was last written (UTC), or null when it no longer exists or cannot be read.</summary>
+    internal static DateTime? SavedAt(string path)
+    {
+        try { return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
     /// <summary>The outcome note when media was delivered but ffprobe is missing, so no file could be checked.</summary>
     internal static string NotVerifiedNote(int files) =>
         $"The final media check could not run because ffprobe is not installed, so {files} media file{(files == 1 ? " is" : "s are")} not verified. Install FFmpeg (which includes ffprobe) to have media checked before delivery.";
@@ -87,10 +94,13 @@ public static class MediaQa
         Func<string?> locateProbe)
     {
         Artifact[] candidates;
+        // Each file's time is read once and defensively: a file removed or locked while the list is built is skipped, never thrown out
+        // of the final check of a finished request.
         lock (session)
-            candidates = session.Artifacts.Where(item => item.Kind == ArtifactKind.File && item.Operation != "deleted" && File.Exists(item.Path)
+            candidates = session.Artifacts.Where(item => item.Kind == ArtifactKind.File && item.Operation != "deleted"
                     && ArtifactFormats.For(item.Path).Viewer == ArtifactViewer.Media && !ArtifactDelivery.IsScratch(item.Path, session.Project))
-                .OrderByDescending(item => File.GetLastWriteTimeUtc(item.Path)).ToArray();
+                .Select(item => (Item: item, Saved: SavedAt(item.Path))).Where(entry => entry.Saved is not null)
+                .OrderByDescending(entry => entry.Saved).Select(entry => entry.Item).ToArray();
         if (candidates.Length == 0) return null;
         // Missing ffprobe is not "nothing to check": the files stay as they are and the note says they were not verified.
         if (locateProbe() is null) return NotVerifiedNote(candidates.Length);
@@ -119,7 +129,7 @@ public static class MediaQa
                     verifiedByKind[kind] = item;
                     item.Intermediate = false;
                     item.DurationSeconds = probe.Seconds;
-                    item.Verification = $"{VerifiedPrefix}: {detail}; saved {File.GetLastWriteTime(item.Path):g}";
+                    item.Verification = $"{VerifiedPrefix}: {detail}" + (SavedAt(item.Path) is { } saved ? $"; saved {saved.ToLocalTime():g}" : "");
                     item.Detail = "Checked with ffprobe and bound as the deliverable.";
                 }
                 else if (!pass)
