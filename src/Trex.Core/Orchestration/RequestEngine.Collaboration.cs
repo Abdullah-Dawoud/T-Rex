@@ -104,8 +104,13 @@ public sealed partial class RequestEngine
     }
 
 
-    private TeamMember SelectTaskMember(PlannedTask task, string role, LeaderPlan plan, bool distribute = false)
+    /// <summary>
+    /// The agent for a task the leader left to T-Rex, or null with <paramref name="unassignable"/> saying why every agent was ruled out.
+    /// A task no agent can take is reported, never handed to an agent the filters rejected.
+    /// </summary>
+    private TeamMember? SelectTaskMember(PlannedTask task, string role, LeaderPlan plan, out string? unassignable, bool distribute = false)
     {
+        unassignable = null;
         var dependencyAgents = Tasks().Where(item => task.Dependencies.Contains(item.Id))
             .Select(item => item.Agent)
             .Concat(plan.Tasks.Where(item => task.Dependencies.Contains(item.Id)).Select(item => item.Agent))
@@ -137,7 +142,22 @@ public sealed partial class RequestEngine
             .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))
             .ThenByDescending(member => RemainingStep(member))
             .ThenByDescending(member => member.CanReadFiles)
-            .FirstOrDefault() ?? _leader;
+            .FirstOrDefault() is { } chosen ? chosen : Unassignable(task, out unassignable);
+    }
+
+    private TeamMember? Unassignable(PlannedTask task, out string? reason)
+    {
+        var needsTools = _options.ProductionTools is not null && TaskProductionTools(task.AffectedFiles, task.Objective).Any();
+        reason = string.Join("; ", _options.Members.Select(member => member.Name + ": " + (
+            ConfigurationFailure(member) is { } failure ? failure.Reason
+            : ConsumptionExhausted(member) ? "used up the consumption you allowed"
+            : IsReservedBackup(member) ? "reserved as a backup"
+            : !CanReceiveSessionContext(member) ? "may not receive this conversation's context"
+            : IsPinnedDestination(_leader) && member.Id != _leader.Id ? "the request is pinned to " + _leader.Name
+            : task.AffectedFiles.Count > 0 && !member.CanWrite ? "cannot change files (read-only)"
+            : needsTools && !ProductionTools.CanRun(member) ? "cannot run the production tool this task needs"
+            : "not eligible"))) + ".";
+        return null;
     }
 
     private static IEnumerable<ProductionTool> TaskProductionTools(IEnumerable<string> outputs, string objective) =>

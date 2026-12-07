@@ -1198,7 +1198,8 @@ public sealed partial class RequestEngine
             var execution = planned.RepairFor.Count == 0 && !planned.OptionalReview && declaredRole is not ("reviewer" or "tester" or "planner" or "risk-review");
             var distribute = UsesTaskShares && execution && pinnedExecutor is null && !UserNamedExecutor(planned.Agent);
             var automatic = pinnedExecutor is null && (planned.Agent.Length == 0 || distribute);
-            var selected = pinnedExecutor?.Id ?? (automatic ? SelectTaskMember(planned, declaredRole, plan, distribute).Id : planned.Agent);
+            string? unassignable = null;
+            var selected = pinnedExecutor?.Id ?? (automatic ? SelectTaskMember(planned, declaredRole, plan, out unassignable, distribute)?.Id ?? _leader.Id : planned.Agent);
             // A promoted Backup Leader leads; its worker share goes to the Backup Worker (or another compatible agent)
             // unless the user named it for this task.
             var handedOver = false;
@@ -1216,13 +1217,15 @@ public sealed partial class RequestEngine
                 Dependencies = planned.Dependencies, AffectedFiles = planned.AffectedFiles, RepairFor = planned.RepairFor,
                 Phase = planned.Phase, ExpectedOutput = planned.ExpectedOutput.Length > 0 ? planned.ExpectedOutput : string.Join(", ", planned.AffectedFiles),
                 Capabilities = planned.Capabilities.ToList(), CapabilityReason = planned.CapabilityReason,
-                State = TaskState.Queued, CountsTowardTaskShare = execution, OptionalReview = planned.OptionalReview,
-                Note = handedOver ? $"{Member(selected).Name} takes the worker share of {_leader.Name}, which was promoted to Leader"
+                State = unassignable is null ? TaskState.Queued : TaskState.Skipped, CountsTowardTaskShare = execution, OptionalReview = planned.OptionalReview,
+                Error = unassignable is null ? "" : "Not assigned: " + unassignable,
+                Note = unassignable is not null ? "No agent on the team can take this task" : handedOver ? $"{Member(selected).Name} takes the worker share of {_leader.Name}, which was promoted to Leader"
                     : distribute ? "Assigned by T-Rex using even spreading and agent capabilities"
                     : automatic ? "Assigned by T-Rex using agent capabilities" : "Assigned by " + _leader.Name,
             };
             lock (Session) Session.Tasks.Add(task);
             RaiseTask(task);
+            if (unassignable is not null) AddTimeline(TimelineKind.Warning, $"Task {Number(task.Id)} not assigned: {unassignable}", task.Id);
         }
         // A review the leader planned (optional_review) is queued like any other task and runs; it is skipped only when the request runs out
         // of rounds or time before it (FinishVerifiedOutputsAsync then reports "Review Skipped").
