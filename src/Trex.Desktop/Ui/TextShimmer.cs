@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -83,9 +82,6 @@ internal sealed class TextShimmer
         return false;
     }
 
-    internal static bool MotionEnabled => OperatingSystem.IsWindows() && SystemParametersInfoW(0x1042, 0, out var enabled, 0) && enabled != 0;
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfoW(uint action, uint parameter, out int value, uint flags);
+    /// <summary>Whether animations may run here. See <see cref="MotionPreference"/>.</summary>
+    internal static bool MotionEnabled => MotionPreference.Enabled;
 }
