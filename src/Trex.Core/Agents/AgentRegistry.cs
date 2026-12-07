@@ -15,6 +15,22 @@ public sealed class AgentRegistry
 {
     private readonly IPlatformService _platform;
     private readonly ConcurrentDictionary<string, AgentDetection> _detections = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The program file as it was when its health check passed: a later detection keeps Supported only while it is unchanged.</summary>
+    private readonly ConcurrentDictionary<string, InstallFingerprint> _supportedInstall = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record InstallFingerprint(string Path, long Length, DateTime WrittenUtc, string Version)
+    {
+        public static InstallFingerprint? Of(string? path, string version)
+        {
+            if (path is not { Length: > 0 }) return null;
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? new(path, file.Length, file.LastWriteTimeUtc, version) : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+        }
+    }
     private readonly ConcurrentDictionary<string, (int Streak, AgentHealth Health)> _health = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _recovery = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ProviderFailure> _availability = new(StringComparer.OrdinalIgnoreCase);
@@ -112,8 +128,12 @@ public sealed class AgentRegistry
         }
         else if (detection.Path is { Length: > 0 } found && !string.Equals(PersistedPath?.Invoke(adapter.Id), found, StringComparison.OrdinalIgnoreCase))
             PathResolved?.Invoke(adapter.Id, found);
-        // Keep a successful health result while the file is still there.
-        if (_detections.TryGetValue(adapter.Id, out var previous) && previous.Path == detection.Path && previous.Status == AgentStatus.Supported)
+        // Keep a successful health result only while the fresh detection finds the same program unchanged (same file size, write time and
+        // reported version) and reports no problem of its own. An install changed or broken in place is detected afresh, so its status is
+        // re-evaluated (the next health check runs) instead of repeating the old Supported status and reason.
+        if (_detections.TryGetValue(adapter.Id, out var previous) && previous.Path == detection.Path && previous.Status == AgentStatus.Supported
+            && detection.Status == AgentStatus.Available && _supportedInstall.TryGetValue(adapter.Id, out var known)
+            && known == InstallFingerprint.Of(detection.Path, detection.Version))
             detection = detection with { Status = previous.Status, Version = previous.Version.Length > 0 ? previous.Version : detection.Version, Reason = previous.Reason };
         _detections[adapter.Id] = detection;
         _detectedAt[adapter.Id] = DateTimeOffset.UtcNow;
@@ -124,6 +144,7 @@ public sealed class AgentRegistry
     {
         var adapter = Get(id) ?? throw new ArgumentException($"Unknown agent '{id}'.");
         var detection = adapter.Detect(_platform);
+        var installed = InstallFingerprint.Of(detection.Path, detection.Version);
         if (detection.Status == AgentStatus.Available)
         {
             try { detection = await adapter.CheckHealthAsync(detection, cancellationToken).ConfigureAwait(false); }
@@ -134,6 +155,8 @@ public sealed class AgentRegistry
         }
         _detections[adapter.Id] = detection;
         _detectedAt[adapter.Id] = DateTimeOffset.UtcNow;
+        if (detection.Status == AgentStatus.Supported && installed is not null) _supportedInstall[adapter.Id] = installed;
+        else _supportedInstall.TryRemove(adapter.Id, out _);
         if (detection.Status == AgentStatus.Supported && Availability(adapter.Id).State is not (AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted)
             && (!_health.TryGetValue(adapter.Id, out var prior) || !prior.Health.RequiresSignIn))
             _health.TryRemove(adapter.Id, out _);
