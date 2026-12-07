@@ -42,6 +42,9 @@ public sealed class SessionStore
     private readonly Dictionary<string, string> _indexed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Snapshot> _pending = new(StringComparer.Ordinal);
     private Task _writer = Task.CompletedTask;
+    // True from the moment a writer is started until it finds the queue empty. Set and cleared under the _pending lock, so a save
+    // queued after the writer's last look always starts a new writer (the writer's Task completes only after it leaves the lock).
+    private bool _draining;
 
     /// <summary>Saves the session and returns once it is on disk.</summary>
     public bool Save(Session session) => Write(Take(session));
@@ -56,7 +59,8 @@ public sealed class SessionStore
         lock (_pending)
         {
             _pending[snapshot.Session.Id] = snapshot;
-            if (!_writer.IsCompleted) return;
+            if (_draining) return;
+            _draining = true;
             _writer = Task.Run(DrainPending);
         }
     }
@@ -74,7 +78,7 @@ public sealed class SessionStore
             Snapshot[] batch;
             lock (_pending)
             {
-                if (_pending.Count == 0) return;
+                if (_pending.Count == 0) { _draining = false; return; }
                 batch = _pending.Values.ToArray();
                 _pending.Clear();
             }
