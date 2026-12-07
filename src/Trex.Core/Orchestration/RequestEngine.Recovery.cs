@@ -73,10 +73,34 @@ public sealed partial class RequestEngine
 
     private static bool Stopped(TaskState state) => state is TaskState.Failed or TaskState.Blocked or TaskState.Cancelled or TaskState.Skipped or TaskState.RepairRequired;
 
-    /// <summary>Tasks that can start without anyone changing anything: still queued, or waiting only on prerequisites that did not stop.</summary>
-    public static IReadOnlyList<TaskItem> ResumableTasks(Session session) => session.Tasks.Where(task =>
-        (task.State == TaskState.Queued || task is { State: TaskState.Blocked, BlockKind: "dependency", Attempts: 0 })
-        && task.Dependencies.All(id => session.Tasks.FirstOrDefault(prior => prior.Id == id) is { } prior && !Stopped(prior.State))).ToList();
+    /// <summary>The most checkpoints a session keeps. Older ones go first, but a checkpoint that still blocks writes is never dropped.</summary>
+    internal const int MaximumCheckpoints = 50;
+
+    /// <summary>
+    /// Drops the oldest checkpoints beyond the limit. A checkpoint that holds an outstanding write inspection stays: dropping it would
+    /// let a plan be offered for resume again before anyone inspected the files.
+    /// </summary>
+    internal static void TrimCheckpoints(List<RecoveryCheckpoint> checkpoints)
+    {
+        while (checkpoints.Count > MaximumCheckpoints && checkpoints.FindIndex(item => !item.BlocksWrites) is var oldest and >= 0)
+            checkpoints.RemoveAt(oldest);
+    }
+
+    /// <summary>
+    /// Tasks that can start without anyone changing anything: still queued, or waiting only on prerequisites that did not stop. A task
+    /// that would write a file an interrupted write may have touched waits for the inspection.
+    /// </summary>
+    public static IReadOnlyList<TaskItem> ResumableTasks(Session session)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var uninspected = session.RecoveryCheckpoints.Where(item => item.BlocksWrites)
+            .SelectMany(item => session.Tasks.Where(task => task.Id == item.TaskId).SelectMany(task => task.AffectedFiles))
+            .Select(file => file.Replace('\\', '/')).ToHashSet(comparer);
+        return session.Tasks.Where(task =>
+            (task.State == TaskState.Queued || task is { State: TaskState.Blocked, BlockKind: "dependency", Attempts: 0 })
+            && task.Dependencies.All(id => session.Tasks.FirstOrDefault(prior => prior.Id == id) is { } prior && !Stopped(prior.State))
+            && !task.AffectedFiles.Any(file => uninspected.Contains(file.Replace('\\', '/')))).ToList();
+    }
 
     /// <summary>Blocked by the provider's permission system before running. Only the user can unblock these.</summary>
     public static IReadOnlyList<TaskItem> PermissionBlockedTasks(Session session) =>
@@ -237,7 +261,7 @@ public sealed partial class RequestEngine
             checkpoint.Evidence = Session.CommandEvidence.TakeLast(10).Select(item => Redactor.Redact(
                 item.Source + ": " + Truncate(item.Command, 300) + "; " + (item.Finished ? "finished; exit=" + (item.ExitCode?.ToString() ?? "unknown") : "completion unknown"))).ToList();
             Session.RecoveryCheckpoints.Add(checkpoint);
-            if (Session.RecoveryCheckpoints.Count > 50) Session.RecoveryCheckpoints.RemoveAt(0);
+            TrimCheckpoints(Session.RecoveryCheckpoints);
         }
         if (writesPossible || handoffFiles)
         {
