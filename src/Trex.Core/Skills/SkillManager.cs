@@ -87,7 +87,13 @@ public sealed partial class SkillManager
     /// The valid catalog: the one built into this T-Rex release. A catalog file on disk is never used, because nothing can
     /// verify it: its pinned commits and file hashes are what downloads are checked against, so an unverified file must not supply them.
     /// </summary>
-    public SkillCatalog Catalog() => WithoutBrokenEntries(BuiltInCatalog());
+    /// <remarks>
+    /// The catalog is an embedded resource, so it is parsed and validated once per manager and reused; the Skills page
+    /// asks for it on every search keystroke. A race between two first calls only builds it twice.
+    /// </remarks>
+    public SkillCatalog Catalog() => _catalog ??= WithoutBrokenEntries(BuiltInCatalog());
+
+    private SkillCatalog? _catalog;
 
     /// <summary>
     /// Drops catalog entries that fail validation, one by one, so a single broken
