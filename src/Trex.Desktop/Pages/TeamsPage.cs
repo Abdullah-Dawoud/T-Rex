@@ -644,7 +644,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     {
         if (_busy) return;
         _busy = true;
-        try { await Window.Page<SkillsPage>("skills").SetupForTeamAsync(team); }
+        try { await Window.Page<SkillsPage>("skills").SetupForTeamAsync(team, skills.Select(skill => skill.Id).ToList()); }
         finally { _busy = false; Refresh(); }
     }
 }

@@ -15,7 +15,11 @@ public sealed partial class SkillsPage
     private SkillSetupJournal SetupJournal => new(Workspace.Core.Skills, Workspace.Settings, Workspace.SaveSettings);
 
     /// <summary>Captures the destination team before any asynchronous setup work.</summary>
-    public async Task SetupForTeamAsync(JobTeam team)
+    /// <param name="recommended">
+    /// The skills "Set up recommended" proposes (not deferred, not needing an account, installable). Only these start
+    /// checked; every team skill stays listed. Null checks every non-optional skill.
+    /// </param>
+    public async Task SetupForTeamAsync(JobTeam team, IReadOnlyCollection<string>? recommended = null)
     {
         var previous = SetupJournal.Latest(team.Id);
         if (previous is not null)
@@ -34,7 +38,8 @@ public sealed partial class SkillsPage
         }
         var ids = team.Requirements.Where(requirement => requirement.Kind == RequirementKind.Skill)
             .Select(requirement => requirement.Id).Distinct(StringComparer.Ordinal).ToList();
-        var chosen = ids.ToDictionary(id => id, id => team.Requirements.Any(requirement => requirement.Id == id && requirement.Level != RequirementLevel.Optional));
+        var chosen = ids.ToDictionary(id => id, id => recommended?.Contains(id)
+            ?? team.Requirements.Any(requirement => requirement.Id == id && requirement.Level != RequirementLevel.Optional));
         var rows = Kit.Column(8, Kit.Text($"Review capabilities for {team.Name}. Each selected item opens its own source, permission and destination review. Cancel or close leaves completed items available for retry.", "small"));
         foreach (var id in ids)
         {
