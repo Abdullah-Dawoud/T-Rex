@@ -325,9 +325,13 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var content = Kit.Column(16, header, summary, Kit.Column(4, Kit.Text("Outputs", "subtitle"), Bullets(team.Outputs)),
             configure, Kit.Wrap(
                 Kit.Button("Tools and connectors", () => Window.Navigate("connections"), "subtle")), columns);
+        bool? wasNarrow = null;
         content.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width < 820;
+            // Only crossing the breakpoint changes the layout; a drag does not rebuild it per pixel.
+            if (wasNarrow == narrow) return;
+            wasNarrow = narrow;
             columns.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("3*,2*");
             columns.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto");
             columns.RowSpacing = 16;

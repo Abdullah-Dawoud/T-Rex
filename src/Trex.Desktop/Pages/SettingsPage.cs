@@ -42,9 +42,13 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Grid.SetColumn(_body, 1);
         grid.Children.Add(_body);
         var view = Kit.Page(Kit.Column(0, Kit.PageHeader("Settings"), grid), 1100);
+        bool? wasNarrow = null;
         view.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width < 760;
+            // Only crossing the breakpoint changes the layout; a drag does not rebuild it per pixel.
+            if (wasNarrow == narrow) return;
+            wasNarrow = narrow;
             grid.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
             grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("*");
             Grid.SetColumn(_body, narrow ? 0 : 1);

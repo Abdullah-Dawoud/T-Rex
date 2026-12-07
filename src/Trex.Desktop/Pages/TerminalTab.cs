@@ -105,9 +105,13 @@ public sealed class TerminalTab : UserControl
         _shell.MaxWidth = 110; _shell.TextWrapping = TextWrapping.NoWrap; _shell.TextTrimming = TextTrimming.CharacterEllipsis;
         header.Children.Add(Kit.Row(7, Kit.Icon(Icons.Terminal, 16), _shell));
         Grid.SetColumn(actions, 1); header.Children.Add(actions);
+        bool? wasCompact = null;
         SizeChanged += (_, _) =>
         {
             var compact = Bounds.Width < 330;
+            // Only crossing the breakpoint changes the layout; a drag does not rebuild it per pixel.
+            if (wasCompact == compact) return;
+            wasCompact = compact;
             header.ColumnDefinitions = new ColumnDefinitions(compact ? "*" : "*,Auto");
             header.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto" : "Auto");
             Grid.SetColumn(actions, compact ? 0 : 1); Grid.SetRow(actions, compact ? 1 : 0);
