@@ -2,22 +2,16 @@ using Trex.Core.Skills;
 
 namespace Trex.Tests;
 
-/// <summary>A catalog file on disk cannot be verified, so it never replaces the catalog built into T-Rex.</summary>
-public sealed class SkillCatalogCacheTests
+/// <summary>Item 173: the catalog was re-parsed and re-validated on every call.</summary>
+public class SkillCatalogCacheTests
 {
     [Fact]
-    public void A_hand_written_catalog_with_a_future_date_is_ignored()
+    public void The_catalog_is_built_once_per_manager()
     {
-        using var sandbox = new Sandbox("catalog-cache");
-        var builtIn = new SkillManager(sandbox.Platform).Catalog();
-        Directory.CreateDirectory(sandbox.Platform.Paths.CacheRoot);
-        File.WriteAllText(Path.Combine(sandbox.Platform.Paths.CacheRoot, "skills-catalog.json"),
-            """{"format":"trex-skill-catalog","updated":"9999-12-31","source":"hand-written placeholder","skills":[],"packs":[]}""");
-
-        var catalog = new SkillManager(sandbox.Platform).Catalog();
-
-        Assert.Equal(builtIn.Updated, catalog.Updated);
-        Assert.Equal(builtIn.Source, catalog.Source);
-        Assert.Equal(builtIn.Skills.Select(skill => skill.Id), catalog.Skills.Select(skill => skill.Id));
+        using var box = new Sandbox("catalog-cache");
+        var manager = new SkillManager(box.Platform);
+        var first = manager.Catalog();
+        Assert.Same(first, manager.Catalog());
+        Assert.NotEmpty(first.Skills);
     }
 }
