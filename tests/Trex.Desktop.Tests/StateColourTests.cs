@@ -1,0 +1,51 @@
+using Trex.Core.Connections;
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+using Trex.Desktop.Ui;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>
+/// Item 163: the Tools hub chose danger or warning by searching the status text
+/// for "failed" or "repair", and the activity view chose its icons by comparing
+/// outcome labels. Rewording a label changed the colour.
+/// </summary>
+public sealed class StateColourTests
+{
+    private static ToolRow Row(ToolStatus status, string text, bool failed) =>
+        new("id", "Tool", "", ToolType.Skill, "origin", status, text, true, true, [], [], "", "") { Failed = failed };
+
+    [Fact]
+    public void The_tool_card_colour_follows_the_failed_state_not_the_wording()
+    {
+        Assert.Equal(Tone.Danger, ConnectionsPage.StatusTone(Row(ToolStatus.Attention, "Something went wrong", failed: true)));
+        Assert.Equal(Tone.Warning, ConnectionsPage.StatusTone(Row(ToolStatus.Attention, "Install failed, needs repair", failed: false)));
+        Assert.Equal(Tone.Success, ConnectionsPage.StatusTone(Row(ToolStatus.Ready, "Failed", failed: false)));
+        Assert.Equal(Tone.Warning, ConnectionsPage.StatusTone(Row(ToolStatus.NeedsSetup, "", failed: false)));
+    }
+
+    [Theory]
+    [InlineData("Complete", "", ActivityOutcome.Completed, false)]
+    [InlineData("CompleteWithFallback", "Output Ready", ActivityOutcome.OutputReady, false)]
+    [InlineData("Failed", "", ActivityOutcome.Failed, true)]
+    [InlineData("StartFailed", "", ActivityOutcome.Failed, true)]
+    [InlineData("Unverified", "", ActivityOutcome.ReviewNeeded, true)]
+    [InlineData("Interrupted", "", ActivityOutcome.Stopped, false)]
+    [InlineData("OutputReadyReviewIncomplete", "", ActivityOutcome.OutputReadyReviewIncomplete, false)]
+    [InlineData("Something new", "", ActivityOutcome.Recorded, false)]
+    public void A_task_outcome_comes_from_its_state(string state, string title, ActivityOutcome outcome, bool attention)
+    {
+        var item = new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = state, Title = title };
+        Assert.Equal(outcome, ActivityProjection.Outcome(item));
+        Assert.Equal(attention, ActivityProjection.NeedsAttention(item));
+    }
+
+    [Fact]
+    public void Labels_are_unchanged()
+    {
+        Assert.Equal("Completed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
+        Assert.Equal("Review needed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
+        Assert.Equal("Outcome recorded", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
+    }
+}

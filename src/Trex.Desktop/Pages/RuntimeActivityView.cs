@@ -310,7 +310,7 @@ public sealed class RuntimeActivityView : UserControl
     {
         var item = group.Representative;
         var attention = item.Kind is RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding || item.ExitCode is > 0
-            || item.Kind == RuntimeEventKind.TaskCompleted && ActivityProjection.OutcomeLabel(item) is "Failed" or "Review needed";
+            || item.Kind == RuntimeEventKind.TaskCompleted && ActivityProjection.NeedsAttention(item);
         var symbol = item.Kind switch
         {
             RuntimeEventKind.FileRead or RuntimeEventKind.FileChanged => Icons.File,
@@ -320,7 +320,7 @@ public sealed class RuntimeActivityView : UserControl
             RuntimeEventKind.SkillUsed => Icons.Skills,
             RuntimeEventKind.ApprovalRequired or RuntimeEventKind.ApprovalUsed => Icons.Lock,
             RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding => Icons.Alert,
-            RuntimeEventKind.TaskCompleted => attention ? Icons.Alert : ActivityProjection.OutcomeLabel(item) == "Completed" ? Icons.Check : Icons.Pulse,
+            RuntimeEventKind.TaskCompleted => attention ? Icons.Alert : ActivityProjection.Outcome(item) == ActivityOutcome.Completed ? Icons.Check : Icons.Pulse,
             RuntimeEventKind.TestCompleted => Icons.Check,
             RuntimeEventKind.AgentStarted or RuntimeEventKind.SubAgentStarted => Icons.Agent,
             RuntimeEventKind.McpCall or RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted => Icons.Tool,

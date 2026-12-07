@@ -25,6 +25,8 @@ public sealed record ToolRow(string Id, string Name, string Summary, ToolType Ty
     public string DuplicateOf { get; init; } = "";
     /// <summary>One short line of facts for a card: stars, license, version or source.</summary>
     public string Meta { get; init; } = "";
+    /// <summary>A failed install, check or connection, or something that needs repair. The card colour comes from this, not from <see cref="StatusText"/>.</summary>
+    public bool Failed { get; init; }
     public string TypeLabel => Type switch
     {
         ToolType.Skill => "Skill", ToolType.McpServer => "MCP server", ToolType.Connector => "Connector",
@@ -60,7 +62,7 @@ public static class ToolsCatalog
                 : ToolStatus.Ready;
             rows.Add(new(entry.Id, entry.Name, entry.Purpose, type, OriginOf(entry), status, entry.Status, entry.Installed, entry.Enabled || !switchable && entry.Installed,
                 entry.Teams, entry.Providers.Select(AgentName).Where(name => name.Length > 0).Distinct().ToArray(), SourceUrlOf(entry), ProvenanceOf(entry, registered))
-            { Capability = entry, Meta = MetaOf(entry) });
+            { Capability = entry, Meta = MetaOf(entry), Failed = entry.Failed });
         }
         foreach (var view in core.Integrations.Views(teamId))
         {
@@ -75,7 +77,7 @@ public static class ToolsCatalog
                 view.Status switch { IntegrationStatus.Installed => "Installed", IntegrationStatus.Installing => "Installing…", IntegrationStatus.Unavailable => "Needs setup first", IntegrationStatus.Failed => "Install failed", _ => "Available" },
                 installed, installed, view.RecommendedReason is null ? [] : ["Recommended for your team"], [], url,
                 $"{url} · {entry.License} · checked {entry.CheckedOn}")
-            { Library = view, DuplicateOf = twin?.Name ?? "", Meta = $"{(entry.Stars.Length > 0 ? entry.Stars + " stars · " : "")}{entry.License}" });
+            { Library = view, Failed = view.Status == IntegrationStatus.Failed, DuplicateOf = twin?.Name ?? "", Meta = $"{(entry.Stars.Length > 0 ? entry.Stars + " stars · " : "")}{entry.License}" });
         }
         foreach (var tool in ProductionTools.Catalog)
         {

@@ -20,6 +20,11 @@ public sealed record CapabilityEntry(string Id, string Name, string Purpose, Cap
     public IReadOnlyList<string> OutcomeTags { get; init; } = [];
     public string Publisher { get; init; } = "";
     public bool NeedsConfiguration { get; init; }
+    /// <summary>
+    /// Set for a failed connection check, a broken connection or a skill that needs repair.
+    /// Screens colour these as danger from this value, never from the status wording.
+    /// </summary>
+    public bool Failed { get; init; }
     public string TypeLabel => Kind == CapabilityKind.Skill ? "Skill · workflow instructions"
         : Kind == CapabilityKind.Tool ? IsConnector ? "Tool / MCP · account connector" : "Tool / MCP"
         : Kind == CapabilityKind.Connector ? "Connector · service access" : "Local program or integration";
@@ -83,21 +88,23 @@ public static class CapabilityHub
             var status = "Not installed";
             var next = CapabilityNextAction.Install;
             var connected = false;
+            var failed = false;
             if (skill is not null)
             {
                 if (denied || blocked) { status = "Access blocked"; next = denied ? CapabilityNextAction.Permissions : CapabilityNextAction.Profile; }
-                else if (core.Skills.IntegrityProblem(skill) is { } integrity) { status = "Needs repair: " + integrity; next = CapabilityNextAction.Repair; }
+                else if (core.Skills.IntegrityProblem(skill) is { } integrity) { status = "Needs repair: " + integrity; next = CapabilityNextAction.Repair; failed = true; }
                 else if (!skill.Enabled) { status = "Disabled"; next = CapabilityNextAction.Enable; }
                 else if (!compatible || state.Readiness is SkillReadiness.PlatformUnsupported or SkillReadiness.AgentIncompatible)
                 { status = compatible ? state.Detail : "No enabled compatible agent"; next = CapabilityNextAction.Providers; }
                 else if (state.Readiness == SkillReadiness.DependencyMissing) { status = "Runtime or dependency missing"; next = CapabilityNextAction.Repair; }
                 else if (state.Readiness == SkillReadiness.AccountRequired || connection?.State == ConnectionState.SignInRequired)
                 { status = "Needs login or account key"; next = CapabilityNextAction.Account; }
-                else if (state.Readiness == SkillReadiness.Broken) { status = "Needs repair"; next = CapabilityNextAction.Repair; }
+                else if (state.Readiness == SkillReadiness.Broken) { status = "Needs repair"; next = CapabilityNextAction.Repair; failed = true; }
                 else if (manifest.Kind == SkillKind.Mcp)
                 {
                     var latest = evidence.Latest;
                     connected = latest?.Ok == true;
+                    failed = latest?.Ok == false;
                     status = latest switch
                     {
                         { Ok: false } => "Connection check failed · " + Trex.Core.Runtime.Redactor.Redact(latest.Message),
@@ -124,7 +131,7 @@ public static class CapabilityHub
                     : manifest.RequiredTools.Count > 0 ? string.Join(", ", manifest.RequiredTools) : "No extra runtime declared",
                 Trex.Core.Runtime.Redactor.Redact(manifest.Source is { } source ? source.Repository + " @ " + source.Commit : manifest.Homepage.Length > 0 ? manifest.Homepage : "Local user-supplied content"),
                 providerRows, recommendedTeams, next, manifest, connection)
-            { ReviewIdentity = Identity(manifest, skill, core), Diagnostic = diagnosticEvidence,
+            { ReviewIdentity = Identity(manifest, skill, core), Diagnostic = diagnosticEvidence, Failed = failed,
                 OutcomeTags = Outcomes(manifest.Id), Publisher = manifest.Author,
                 NeedsConfiguration = skill is null || next is not (CapabilityNextAction.Use or CapabilityNextAction.Attach),
                 Readiness = manifest.Kind != SkillKind.Mcp ? "" : $"Installed: {(skill is null ? "no" : "yes")} · Configured: {(skill is not null && core.Skills.SpecFor(skill) is not null ? "yes" : "no")} · Connected: {(connected ? "verified" : "unverified")} · Tool verified: {(toolVerified ? "yes" : "no")} · Agent verified: {(agentVerified ? "yes" : "no")}" });
@@ -140,7 +147,8 @@ public static class CapabilityHub
                 ConnectionService.ForTeam([item], team?.Id).Count > 0, ConnectionUiText(item),
                 item.Id == "gh" ? "Uses the CLI's own account; inspect its status"
                     : item.Category == "Web services" ? "Provider authorization is not verified; this entry does not connect an account" : "Account requirements depend on the native integration",
-                "Existing project and command permissions apply", item.Detail, "Built-in integration catalog", [], [], CapabilityNextAction.Existing, Connection: item));
+                "Existing project and command permissions apply", item.Detail, "Built-in integration catalog", [], [], CapabilityNextAction.Existing, Connection: item)
+            { Failed = item.State == ConnectionState.Broken });
         return rows.OrderByDescending(item => item.Recommended).ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
