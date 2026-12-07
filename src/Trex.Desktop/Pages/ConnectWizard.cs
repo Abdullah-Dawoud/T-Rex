@@ -624,8 +624,15 @@ public sealed class ConnectWizard(MainWindow window)
 
     private void Open(string url)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps) Workspace.Core.Platform.OpenUrl(uri);
+        if (SafeLink(url) is { } uri) Workspace.Core.Platform.OpenUrl(uri);
+        else window.Toast("Link not opened", NotHttpsText, ToastKind.Info);
     }
+
+    internal const string NotHttpsText = "T-Rex opens only secure https links, and this link is not one. Nothing was opened.";
+
+    /// <summary>The link to open, or null when it is not an absolute https address.</summary>
+    internal static Uri? SafeLink(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri : null;
 
     private static TextBlock Wrapped(string text, string classes)
     {
