@@ -65,6 +65,8 @@ public sealed partial class RequestEngine
     // The department's sensitive treatment for this request: decided once at the start and only raised (never lowered) when planned
     // tasks name sensitive files or work. The plan shown, the dispatch approval and the completion review all read this one value.
     private bool _departmentSensitive;
+    // Auto team mode: the teams the planner chose after reading the request (null until a plan says; then fixed for the request).
+    private IReadOnlyList<string>? _plannerTeams;
     private bool _snapshotTaken;
     private int _mailboxTurns;
     private List<ProjectFile>? _before;
@@ -490,6 +492,7 @@ public sealed partial class RequestEngine
                 var planText = call.Result.Text;
                 try { parsedPlan = ParsePlan(planText); }
                 catch (PlanException ex) { planFailure = ex; }
+                if (parsedPlan is not null) RecordPlannerTeams(parsedPlan);
                 // A plan that is invalid gets one repair. A refused capability choice gets up to MaximumRetries: the model chooses again,
                 // T-Rex never picks a replacement, and the failure is surfaced when the retries run out.
                 var planRepairs = 0;
@@ -514,7 +517,7 @@ public sealed partial class RequestEngine
                     var repair = await CallAgentAsync(_leader, repairPrompt, "plan repair", "", allowFallback: false, needsWrite: false, allowWrites: false, requirePlanning: true, cancellationToken).ConfigureAwait(false);
                     if (!repair.Result.Success) { reason = $"The leader could not repair its plan. {repair.Result.Reason}"; AddTimeline(TimelineKind.Failed, reason); planAbandoned = true; break; }
                     planText = repair.Result.Text;
-                    try { parsedPlan = ParsePlan(planText); planFailure = null; }
+                    try { parsedPlan = ParsePlan(planText); planFailure = null; RecordPlannerTeams(parsedPlan); }
                     catch (PlanException again) { planFailure = again; }
                 }
                 if (planAbandoned || parsedPlan is null) break;
@@ -974,7 +977,11 @@ public sealed partial class RequestEngine
                 : "For deliverables that require Blender, name Blender in the task objective and declare project-relative scene, script or rendered output paths. Plan in logical stages when helpful and use a file and command capable executor.");
         if (CreativeProduction.IsProduction(_options.Request, _options.Department))
             builder.AppendLine(CreativeProduction.Guidance(CreativeProduction.Requests3D(_options.Request)));
-        builder.AppendLine("Return ONLY JSON: {\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
+        var chooseTeams = _options.AutoTeams is not null && _plannerTeams is null;
+        if (chooseTeams)
+            builder.AppendLine("- TEAM CHOICE: the team suggestion in the TEAM BRIEF was matched from words in the request; nobody has read it yet. Read the request and return in \"teams\" the ids of the teams its actual work needs (keep the suggestion when it fits, change it when it does not, [] for general work). Available teams: "
+                + string.Join("; ", _options.AutoTeams!.Available.Select(team => team.Key + " (" + team.Value.Name + ")")) + ".");
+        builder.AppendLine("Return ONLY JSON: {" + (chooseTeams ? "\"teams\":[\"team ids\"]," : "") + "\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
         builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} total tasks. Use only agents that add value; the selected team is an available pool, not a requirement to invoke everyone.");
         if (NoProjectReads) builder.AppendLine(NoProjectFilesNotice);
         else
@@ -1005,10 +1012,42 @@ public sealed partial class RequestEngine
         return builder.ToString();
     }
 
-    /// <summary>The job team's brief and approval rules.</summary>
+    /// <summary>The job team's brief and approval rules. In Auto mode, once the planner has chosen teams, their briefs replace the suggestion's.</summary>
     private void AppendTeamAndStyle(StringBuilder builder)
     {
+        if (_options.AutoTeams is { } auto && _plannerTeams is { } chosen && !chosen.SequenceEqual(auto.Suggested, StringComparer.Ordinal))
+        {
+            if (chosen.Count == 0) return;
+            builder.AppendLine("TEAM BRIEF (teams the planner chose after reading the request; follow their rules):");
+            foreach (var id in chosen) builder.AppendLine(auto.Available[id].Brief);
+            return;
+        }
         if (_options.TeamBrief.Length > 0) builder.AppendLine("TEAM BRIEF (the kind of work the user chose; follow its rules):").AppendLine(_options.TeamBrief);
+    }
+
+    /// <summary>
+    /// Auto team mode: records the teams the planner chose for this request and states the choice in the timeline. The first plan that
+    /// answers decides; unknown ids are ignored. Without an answer the keyword suggestion stays and the timeline says so.
+    /// </summary>
+    private void RecordPlannerTeams(LeaderPlan plan)
+    {
+        if (_options.AutoTeams is not { } auto || _plannerTeams is not null) return;
+        string Names(IEnumerable<string> ids) => ids.Any() ? string.Join(", ", ids.Select(id => auto.Available.TryGetValue(id, out var team) ? team.Name : id)) : "general work";
+        if (plan.Teams is null)
+        {
+            _plannerTeams = auto.Suggested;
+            AddTimeline(TimelineKind.Info, $"Teams: {Names(auto.Suggested)} (suggested from words in the request; the planner did not choose).");
+            return;
+        }
+        var chosen = plan.Teams.Select(id => auto.Available.Keys.FirstOrDefault(key => key.Equals(id, StringComparison.OrdinalIgnoreCase)))
+            .OfType<string>().Distinct(StringComparer.Ordinal).Take(Trex.Core.Teams.AutoTeams.MaximumTeams).ToList();
+        _plannerTeams = chosen;
+        var same = chosen.ToHashSet(StringComparer.Ordinal).SetEquals(auto.Suggested);
+        if (same) _plannerTeams = auto.Suggested;
+        AddTimeline(TimelineKind.Info, same
+            ? $"Teams chosen by the planner: {Names(chosen)} (confirms the suggestion from the request's words)."
+            : $"Teams chosen by the planner: {Names(chosen)} (the suggestion from the request's words was {Names(auto.Suggested)}).");
+        if (!same) lock (Session) Session.Team = chosen.Count == 0 ? "" : Names(chosen);
     }
 
     /// <summary>Quick replies use the agent's lowest effort when it has one (the user's explicit choice still wins).</summary>

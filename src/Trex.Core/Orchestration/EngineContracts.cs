@@ -98,6 +98,11 @@ public sealed class RequestOptions
     /// <summary>Current-process Stopwatch timestamp captured when the user submits, before preparatory awaits.</summary>
     public long? SubmissionStamp { get; init; }
     public Trex.Core.Teams.JobTeam? Department { get; init; }
+    /// <summary>
+    /// Auto team mode: the keyword suggestion and the teams the planner may choose from. The planner reads the request and confirms or
+    /// changes the suggestion; null when a specific team (or no team) is in use.
+    /// </summary>
+    public AutoTeamChoice? AutoTeams { get; init; }
     public Trex.Core.Teams.DepartmentRun? DepartmentRun { get; init; }
     public IReadOnlyDictionary<string, TeamMember> DepartmentRoleMembers { get; init; } = new Dictionary<string, TeamMember>();
     public IReadOnlyList<string> DepartmentDirectFiles { get; init; } = [];
@@ -225,3 +230,9 @@ public enum AgentWorkState { Idle, Planning, Working, Reviewing, Answering, Done
 
 /// <summary>Live state of one agent for the side panel.</summary>
 public sealed record AgentLiveState(string AgentId, string Name, AgentWorkState State, string TaskId, string Text, int Pid, DateTimeOffset Since);
+
+/// <summary>One team the Auto planner may choose: its display name and the brief its tasks follow.</summary>
+public sealed record AutoTeamOption(string Name, string Brief);
+
+/// <summary>Auto team mode for one request: the keyword suggestion and every team the planner may choose instead.</summary>
+public sealed record AutoTeamChoice(IReadOnlyList<string> Suggested, IReadOnlyDictionary<string, AutoTeamOption> Available);

@@ -8,7 +8,7 @@ namespace Trex.Core.Teams;
 public sealed record AutoSelection(IReadOnlyList<string> TeamIds, IReadOnlyDictionary<string, string> Reasons, IReadOnlyList<string> Skipped)
 {
     public string Describe(Func<string, string> nameOf) =>
-        "AUTO TEAM SELECTION (chosen from the request; plan only these teams): "
+        "AUTO TEAM SUGGESTION (matched from words in the request before any model read it; the planner confirms or changes it): "
         + string.Join("; ", TeamIds.Select(id => nameOf(id) + " - " + Reasons[id]))
         + (Skipped.Count > 0 ? ". Not used: " + string.Join("; ", Skipped) : "") + ".";
 }
