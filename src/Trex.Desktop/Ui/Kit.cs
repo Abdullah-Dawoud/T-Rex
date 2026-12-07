@@ -312,13 +312,27 @@ public static class Kit
         }
     }
 
+    /// <summary>
+    /// A choice list. A stored value that is no longer offered (a removed agent, a deleted team, a renamed mode) is shown as its own
+    /// "no longer available" entry instead of as the first option, so the screen and the setting agree; choosing that entry changes nothing.
+    /// </summary>
     public static ComboBox Combo<T>(IEnumerable<(T Value, string Label)> items, T selected, Action<T> changed, double width = 220)
     {
         var list = items.ToList();
-        var combo = new ComboBox { ItemsSource = list.Select(item => item.Label).ToList(), MinWidth = width, SelectedIndex = Math.Max(0, list.FindIndex(item => Equals(item.Value, selected))) };
-        combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) changed(list[combo.SelectedIndex].Value); };
+        var labels = list.Select(item => item.Label).ToList();
+        var index = list.FindIndex(item => Equals(item.Value, selected));
+        var missing = index < 0 && selected is not null && !Equals(selected, default(T)) && selected is not string { Length: 0 };
+        if (missing)
+        {
+            labels.Add(MissingChoiceLabel(selected!.ToString() ?? ""));
+            index = labels.Count - 1;
+        }
+        var combo = new ComboBox { ItemsSource = labels, MinWidth = width, SelectedIndex = Math.Max(0, index) };
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0 && combo.SelectedIndex < list.Count) changed(list[combo.SelectedIndex].Value); };
         return combo;
     }
+
+    internal static string MissingChoiceLabel(string value) => $"{value} (no longer available)";
 
     public static Separator Divider() => new();
 
