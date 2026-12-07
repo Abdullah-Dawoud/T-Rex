@@ -144,11 +144,10 @@ public sealed class PinnedInstallTests
         return path;
     }
 
-    [Fact]
+    [ToolFact("python")]
     public async Task Pip_refuses_a_real_file_whose_SHA256_does_not_match_the_pin_and_accepts_the_right_one()
     {
         using var box = new Sandbox("pip-hash");
-        if (box.Platform.FindExecutable("python") is null) return; // needs Python 3 (developer machines and CI have it)
         var wheel = Wheel(Path.Combine(box.Root, "wheels"), "trexpin_pkg");
         var runtimes = new ManagedRuntimes(box.Platform, new ProcessRunner(box.Platform));
         var wrong = ManagedToolsTests.Requirement(wheel, new string('0', 64));

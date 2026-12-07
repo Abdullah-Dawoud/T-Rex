@@ -133,12 +133,11 @@ public class StorageTests
         Assert.True(ProjectScanner.IsInside(sandbox.Project, "src/../src/app.cs"));
     }
 
-    [Fact]
+    [ToolFact("git")]
     public async Task Git_snapshot_restores_changes_without_touching_the_index()
     {
         using var sandbox = new Sandbox("git");
         var platform = sandbox.Platform;
-        if (platform.FindExecutable("git") is null) return;
         var runner = new ProcessRunner(platform);
         async Task Git(params string[] args) => Assert.True((await runner.RunAsync(new ProcessRequest { FileName = platform.FindExecutable("git")!, Arguments = ["-C", sandbox.Project, "-c", "user.name=t", "-c", "user.email=t@t", .. args], WorkingDirectory = sandbox.Project })).Succeeded, string.Join(' ', args));
         await Git("init", "-q");

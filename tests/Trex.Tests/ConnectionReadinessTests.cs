@@ -155,10 +155,9 @@ public class ConnectionReadinessTests
         Assert.Contains("Usable by Codex, Antigravity, Gemini CLI, OpenCode", item.Detail);
     }
 
-    [Fact]
+    [OptInFact("TREX_LIVE_ANTIGRAVITY")]
     public async Task Live_Antigravity_reads_a_gateway_tool_when_explicitly_enabled()
     {
-        if (Environment.GetEnvironmentVariable("TREX_LIVE_ANTIGRAVITY") != "1") return;
         var path = Environment.GetEnvironmentVariable("TREX_LIVE_ANTIGRAVITY_PATH")
             ?? throw new InvalidOperationException("Set TREX_LIVE_ANTIGRAVITY_PATH to the agy executable.");
         using var sandbox = new Sandbox("live-agy-gateway");
@@ -456,10 +455,9 @@ public class ConnectionReadinessTests
         Assert.Empty(ResearchCapability.AddDefault(RequestClassifier.Classify("hi"), new PermissionSettings(), []));
     }
 
-    [Fact]
+    [OptInFact("TREX_LIVE_RESEARCH")]
     public async Task Live_default_research_lists_search_and_fetch_tools_when_requested()
     {
-        if (Environment.GetEnvironmentVariable("TREX_LIVE_RESEARCH") != "1") return;
         using var sandbox = new Sandbox("live-research");
         var core = sandbox.Core();
         var spec = Assert.Single(ResearchCapability.AddDefault(RequestClassifier.Classify("research current T-Rex features"), new PermissionSettings(), []));

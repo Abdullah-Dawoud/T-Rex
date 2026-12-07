@@ -28,11 +28,10 @@ public class TeamSetupPersistenceTests
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 
-    [Fact]
+    [ToolFact("ffmpeg")]
     public async Task A_located_program_is_saved_in_the_profile_and_found_again_after_a_restart()
     {
-        var ffmpeg = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-find-" + Guid.NewGuid().ToString("N")))).Platform.FindExecutable("ffmpeg");
-        if (ffmpeg is null) return; // nothing to point at on this computer
+        var ffmpeg = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-find-" + Guid.NewGuid().ToString("N")))).Platform.FindExecutable("ffmpeg")!; // present: ToolFact skips the test otherwise
         var root = Path.Combine(Path.GetTempPath(), "trex-locate-" + Guid.NewGuid().ToString("N"));
         try
         {

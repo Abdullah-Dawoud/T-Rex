@@ -112,11 +112,10 @@ public sealed class TrexInstallRepairTests
         Assert.Empty(manager.ForRequest(null).Instructions);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Registry_write_failure_restores_current_and_previous_packages()
     {
         // Windows sharing locks provide a real registry-write failure while keeping reads available.
-        if (!OperatingSystem.IsWindows()) return;
         using var box = new Sandbox("install-commit-failure");
         using var source = new RepositoryFixture(Content); using var http = new HttpClient(source, disposeHandler: false);
         var manager = new SkillManager(box.Platform, downloads: http);

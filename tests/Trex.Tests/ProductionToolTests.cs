@@ -36,11 +36,10 @@ public sealed class ProductionToolTests
         Assert.Equal(requiresBlender, Trex.Core.Connections.ProductionTools.RequestsBlender(request));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Windows_managed_runtimes_resolve_without_PATH_and_conversation_tools_follow_the_team()
     {
         using var box = new Sandbox("managed-production");
-        if (box.Platform.Os != Trex.Core.Platform.OsKind.Windows) return;
         var core = box.Core();
         var root = Path.Combine(box.Platform.Paths.DataRoot, "runtimes", "production");
         var profile = new Trex.Core.Settings.ProjectProfile { Path = box.Project };
@@ -66,11 +65,10 @@ public sealed class ProductionToolTests
         Assert.Contains("blender.exe", core.ProductionTools.AgentContext(profile, team));
     }
 
-    [Fact]
+    [WindowsX64Fact]
     public async Task Partial_managed_tool_can_be_removed_and_detected_install_does_not_imply_agent_access()
     {
         using var box = new Sandbox("production-repair");
-        if (box.Platform.Os != Trex.Core.Platform.OsKind.Windows || box.Platform.Architecture != "x64") return;
         var core = box.Core();
         var blender = Trex.Core.Connections.ProductionTools.FindDefinition("blender")!;
         var target = Path.Combine(box.Home, "runtimes", "production", blender.Id);
@@ -87,11 +85,10 @@ public sealed class ProductionToolTests
         Assert.Equal("Manage production tool", Assert.Single(connection.Actions).Label);
     }
 
-    [Fact]
+    [WindowsX64Fact]
     public async Task A_discovered_but_unusable_Blender_is_neither_registered_nor_downloaded_again()
     {
         using var box = new Sandbox("existing-production");
-        if (!OperatingSystem.IsWindows() || box.Platform.Architecture != "x64") return;
         using var previous = new Sandbox("previous-production");
         var core = box.Core();
         var blender = Trex.Core.Connections.ProductionTools.FindDefinition("blender")!;

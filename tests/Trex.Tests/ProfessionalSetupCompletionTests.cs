@@ -55,10 +55,9 @@ public sealed class ProfessionalSetupCompletionTests
         Assert.Single(manager.Installed()); Assert.True(File.Exists(Path.Combine(installed.Folder, "SKILL.md")));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Undo_reports_managed_package_cleanup_failure_and_does_not_claim_success_on_retry()
     {
-        if (!OperatingSystem.IsWindows()) return; // Windows FileShare.None provides this fixture's locked-delete semantics.
         using var box = new Sandbox(); var manager = new SkillManager(box.Platform); var settings = new TrexSettings();
         var journal = new SkillSetupJournal(manager, settings, () => { }); var setup = new SkillSetupService(manager, settings, () => { });
         var job = journal.Begin("design", ["tirex-design-workflow"]);

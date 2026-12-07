@@ -8,10 +8,9 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class ReleaseTestGateTests
 {
-    [ReleaseSigningTests.PowerShellFact]
+    [WindowsPowerShellFact]
     public void A_failing_desktop_test_suite_stops_the_release_build()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var folder = Directory.CreateTempSubdirectory("trex-release-gate-").FullName;
         try
         {

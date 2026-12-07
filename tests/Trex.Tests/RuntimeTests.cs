@@ -94,10 +94,9 @@ public class RuntimeTests
         Assert.True(result.Stdout.Length <= 1_000_000);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Batch_files_with_cmd_metacharacters_are_refused()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var sandbox = new Sandbox("batch");
         var script = Path.Combine(sandbox.Root, "tool.cmd");
         File.WriteAllText(script, "@echo %*\r\n");
@@ -109,10 +108,9 @@ public class RuntimeTests
         Assert.Contains("hello world", ok.Stdout);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Batch_files_in_folders_with_spaces_run()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var sandbox = new Sandbox("batch space");
         var folder = Path.Combine(sandbox.Root, "Author Software", "bin");
         Directory.CreateDirectory(folder);
@@ -123,10 +121,9 @@ public class RuntimeTests
         Assert.Contains("--version \"two words\"", result.Stdout);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Npm_shims_for_native_programs_run_the_program_directly()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var sandbox = new Sandbox("exe shim");
         var folder = Path.Combine(sandbox.Root, "nvm installs");
         var exe = Path.Combine(folder, "node_modules", "@opencode", "cli", "bin", "opencode.exe");

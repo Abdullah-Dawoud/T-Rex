@@ -22,11 +22,10 @@ public sealed class TrexRealProviderHandoffTests
     private const string OptInVariable = "TREX_REAL_FREE_PROVIDER_TESTS";
     private const string FreeCostHint = "Free (OpenCode Zen)";
 
-    [Fact]
+    [OptInFact(OptInVariable)]
     [Trait("Category", "RealProvider")]
     public async Task Free_models_produce_and_review_a_verified_artifact_in_a_continued_conversation()
     {
-        if (Environment.GetEnvironmentVariable(OptInVariable) != "1") return;
         // The caller must explicitly bind auxiliary title/summary work to a free model too.
         using var config = JsonDocument.Parse(Environment.GetEnvironmentVariable("OPENCODE_CONFIG_CONTENT") ?? "{}");
         Assert.Equal("opencode/beam-free", config.RootElement.GetProperty("small_model").GetString());
@@ -98,11 +97,10 @@ public sealed class TrexRealProviderHandoffTests
         }
     }
 
-    [Fact]
+    [OptInFact(OptInVariable)]
     [Trait("Category", "RealProvider")]
     public async Task OpenCode_Zen_free_models_exchange_bounded_svg_through_Trex_requests()
     {
-        if (Environment.GetEnvironmentVariable(OptInVariable) != "1") return;
 
         var repository = FindRepositoryRoot();
         var project = Path.Combine(repository, ".tmp", "trex-rc", "real-provider-" + Guid.NewGuid().ToString("N"));

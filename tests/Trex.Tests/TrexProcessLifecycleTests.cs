@@ -9,10 +9,9 @@ public sealed class TrexProcessLifecycleTests
     private static string PowerShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
     private static string Encoded(string script) => Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
 
-    [Fact]
+    [WindowsFact]
     public async Task Runner_shutdown_is_attributed_to_the_host()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var box = new Sandbox("owned-shutdown");
         var runner = new ProcessRunner(box.Platform);
         var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,10 +26,9 @@ public sealed class TrexProcessLifecycleTests
         Assert.Empty(runner.OwnedProcessIds);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task PowerShell_reads_an_exact_unicode_workspace_path()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var box = new Sandbox("literal-directory");
         var project = Path.Combine(box.Project, "ملفات [draft] & notes", "nested");
         Directory.CreateDirectory(project);
@@ -44,10 +42,9 @@ public sealed class TrexProcessLifecycleTests
         Assert.Equal("read-only", File.ReadAllText(Path.Combine(project, "fixture.txt")));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Unread_large_stdin_obeys_cancellation_and_releases_ownership()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var box = new Sandbox("stdin-deadline");
         var runner = new ProcessRunner(box.Platform);
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
@@ -60,10 +57,9 @@ public sealed class TrexProcessLifecycleTests
         Assert.Empty(runner.OwnedProcessIds);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Exited_wrapper_cannot_leave_its_child_running_or_kill_an_unrelated_process()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var box = new Sandbox("wrapper-child");
         var childCommand = Encoded("Start-Sleep -Seconds 60");
         var externalInfo = new ProcessStartInfo(PowerShell) { UseShellExecute = false, CreateNoWindow = true };
