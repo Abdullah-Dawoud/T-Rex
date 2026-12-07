@@ -14,6 +14,9 @@ public static class Disclosure
 {
     public const string ArrowName = "DisclosureArrow";
 
+    // Opens or closes a section made by Create, so callers never depend on its visual tree.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Action<bool>> Setters = new();
+
     public static Control Create(string title, Control body, bool open = false, Action<bool>? toggled = null) =>
         Create(Kit.Text(title, "small", "Text2Brush"), body, title, open, toggled);
 
@@ -32,13 +35,27 @@ public static class Disclosure
             ToolTip.SetTip(arrow, isOpen ? "Hide details" : "Show details");
         }
         Show(open);
-        arrow.Click += (_, _) => { Show(!host.IsVisible); toggled?.Invoke(host.IsVisible); };
+        void Set(bool isOpen) { if (host.IsVisible == isOpen) return; Show(isOpen); toggled?.Invoke(isOpen); }
+        arrow.Click += (_, _) => Set(!host.IsVisible);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), VerticalAlignment = VerticalAlignment.Center };
         header.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(header);
         Grid.SetColumn(arrow, 1);
         row.Children.Add(arrow);
-        return new StackPanel { Spacing = 0, Children = { row, host } };
+        var section = new StackPanel { Spacing = 0, Children = { row, host } };
+        Setters.Add(section, Set);
+        return section;
+    }
+
+    /// <summary>
+    /// Opens or closes a section made by <see cref="Create(Control, Control, string, bool, Action{bool}?)"/>, exactly as
+    /// clicking its arrow would, including the toggled callback. Nothing happens when it is already in that state.
+    /// </summary>
+    /// <exception cref="ArgumentException">The control was not made by <see cref="Disclosure"/>.</exception>
+    public static void SetOpen(Control section, bool open)
+    {
+        if (!Setters.TryGetValue(section, out var set)) throw new ArgumentException("The control is not a disclosure section.", nameof(section));
+        set(open);
     }
 
     /// <summary>True when the section's arrow reports it open (used by tests and accessibility checks).</summary>
