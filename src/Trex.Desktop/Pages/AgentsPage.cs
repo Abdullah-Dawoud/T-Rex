@@ -29,7 +29,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     protected override Control Build()
     {
         Workspace.ScanChanged += Refresh;
-        Workspace.SessionChanged += Refresh;
+        Workspace.SessionChanged += RefreshSoon;
         _scan = Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "", Icons.Refresh, "Look for newly installed agents and check them");
         var page = Kit.Column(24,
             Kit.PageHeader("AI Team", "Connect an AI, then ask T-Rex to work. Installation and account sign-in always need your approval.",
@@ -47,13 +47,30 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 Kit.Button("Add custom endpoint", () => _ = AddCustomProviderAsync(), "", Icons.Plus)), _providers),
             Kit.Column(0, Kit.SectionHeader("Other tools on this computer", "Editors you can open projects in, and agents T-Rex does not drive yet."), _detected)) });
         Refresh();
-        return Kit.Page(page);
+        return _root = Kit.Page(page);
     }
 
     public override void OnShown()
     {
         Refresh();
         if (Workspace.Scan is null && !Workspace.Scanning) _ = Workspace.ScanAsync();
+    }
+
+    private bool _refreshPending;
+    private Control? _root;
+
+    /// <summary>Whether the page is on screen. A hidden page is refreshed by <see cref="OnShown"/> when it is opened.</summary>
+    private bool OnScreen => _root is { IsEffectivelyVisible: true } root && TopLevel.GetTopLevel(root) is not null;
+
+    /// <summary>
+    /// SessionChanged fires constantly while an agent streams. The page rebuilds every card (each reads the usage ledger) and the
+    /// providers list (each row reads the secure store), so it refreshes at most once a second, and not at all while hidden.
+    /// </summary>
+    private void RefreshSoon()
+    {
+        if (_refreshPending || !OnScreen) return;
+        _refreshPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _refreshPending = false; if (OnScreen) Refresh(); }, TimeSpan.FromSeconds(1));
     }
 
     private void Refresh()
