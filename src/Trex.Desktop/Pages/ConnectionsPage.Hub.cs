@@ -30,6 +30,15 @@ public sealed partial class ConnectionsPage
     private Control? _focusCard;
     private readonly TextBlock _count = Kit.Text("", "caption");
     private readonly TextBlock _banner = Kit.Text("", "small");
+    private readonly TextBlock _filesNote = Kit.Text("", "small", "WarningBrush");
+    private string? _filesPath;
+    private string[] _projectFiles = [];
+    private string _filesProblem = "";
+
+    /// <summary>The latest background read of the project folder, for tests.</summary>
+    internal Task ProjectFilesLoad { get; private set; } = Task.CompletedTask;
+
+    internal const string ProjectFilesProblemText = "T-Rex could not read the project folder, so suggestions based on its files are left out.";
     private readonly WrapPanel _tabs = Kit.Wrap();
     private readonly WrapPanel _summary = Kit.Wrap();
     private readonly ContentControl _filterRow = new();
@@ -56,7 +65,7 @@ public sealed partial class ConnectionsPage
         _cancelCheck = Kit.Button("Cancel check", () => _diagnosticCancellation?.Cancel(), "subtle");
         var page = Kit.Page(Kit.Column(14,
             Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, MCP servers, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
-            _summary, _tabs, _filterRow, _banner,
+            _summary, _tabs, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
         return page;
@@ -65,8 +74,9 @@ public sealed partial class ConnectionsPage
     private void RefreshHub()
     {
         var team = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
-        var files = Workspace.Project?.Path is { } path && Directory.Exists(path)
-            ? Directory.EnumerateFiles(path).Take(128).Select(Path.GetFileName).OfType<string>().ToArray() : [];
+        var files = ProjectFiles();
+        _filesNote.Text = _filesProblem;
+        _filesNote.IsVisible = _filesProblem.Length > 0;
         _capabilities = CapabilityHub.Build(Workspace.Core, Workspace.Connections(), files, team,
             team?.Efficiency == EfficiencyHint.LocalFirst || Workspace.Settings.Routing == Trex.Core.Settings.RoutingPreset.LocalOnly,
             useProfileTeam: false);
@@ -74,6 +84,43 @@ public sealed partial class ConnectionsPage
         _jobSignature = JobSignature();
         ApplyPendingFocus();
         RenderList();
+    }
+
+    /// <summary>
+    /// The project's file names that the last background read found. Reading the folder
+    /// is never done on the UI thread: a project on a network share or a synced folder
+    /// would freeze the window on every refresh. A new read starts here; when it finds
+    /// something different, the hub refreshes once more with it.
+    /// </summary>
+    private string[] ProjectFiles()
+    {
+        var path = Workspace.Project?.Path;
+        if (path != _filesPath) { _filesPath = path; _projectFiles = []; _filesProblem = ""; }
+        if (path is not null && ProjectFilesLoad.IsCompleted) ProjectFilesLoad = LoadProjectFilesAsync(path);
+        return _projectFiles;
+    }
+
+    private async Task LoadProjectFilesAsync(string path)
+    {
+        var (files, problem) = await Task.Run(() => ReadProjectFiles(path, Directory.EnumerateFiles));
+        if (path != _filesPath || files.SequenceEqual(_projectFiles) && problem == _filesProblem) return;
+        _projectFiles = files;
+        _filesProblem = problem;
+        RefreshHub();
+    }
+
+    /// <summary>Up to 128 file names at the top of the project folder; an unreadable folder gives none and a message.</summary>
+    internal static (string[] Files, string Problem) ReadProjectFiles(string path, Func<string, IEnumerable<string>> enumerate)
+    {
+        try
+        {
+            if (!Directory.Exists(path)) return ([], "");
+            return (enumerate(path).Take(128).Select(Path.GetFileName).OfType<string>().ToArray(), "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return ([], ProjectFilesProblemText);
+        }
     }
 
     /// <summary>
