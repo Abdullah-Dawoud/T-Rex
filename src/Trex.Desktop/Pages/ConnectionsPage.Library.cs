@@ -89,6 +89,12 @@ public sealed partial class ConnectionsPage
 
     private async Task UninstallAsync(IntegrationEntry entry, TextBlock status, Action rebuild)
     {
+        // Uninstalling deletes skills, their folders and the keys saved for them, so it is confirmed first, naming what is lost.
+        if (entry.CanUninstall)
+        {
+            var plan = Workspace.Core.Integrations.RemovalPlan(entry);
+            if (!await Window.ConfirmAsync("Uninstall " + entry.Name + "?", plan.Describe(), "Uninstall", "Cancel")) return;
+        }
         var result = await Workspace.Core.Integrations.UninstallAsync(entry, CancellationToken.None);
         status.Text = result.Message;
         if (result.Succeeded) rebuild();
