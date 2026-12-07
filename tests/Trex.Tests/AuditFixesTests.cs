@@ -30,7 +30,6 @@ public sealed class AuditFixesTests
         Assert.Contains("command(*)", full[full.IndexOf("--settings") + 1]);
         // Live: command(*) does not cover write_file in every folder, so the file tools get their own rules.
         Assert.Contains("write_file(*)", full[full.IndexOf("--settings") + 1]);
-        Assert.Contains("command(*)", AntigravityAdapter.FullAccessSettings);
         // Without Full Access: the shared command list and the file tools, never command(*).
         var noAutonomy = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = true }, "log");
         Assert.DoesNotContain("command(*)", noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
@@ -38,7 +37,8 @@ public sealed class AuditFixesTests
         Assert.Contains("write_file(*)", noAutonomy[noAutonomy.IndexOf("--settings") + 1]);
         var noCommands = AntigravityAdapter.BuildArguments(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = true, AllowCommands = false, AllowNativeWorkspaceAutonomy = true }, "log");
         Assert.DoesNotContain("command(*)", noCommands[noCommands.IndexOf("--settings") + 1]);
-        Assert.DoesNotContain("command(*)", AntigravityAdapter.ReadOnlySettings);
+        // Work order item 123: the dead ReadOnlySettings constant was asserted here; the live settings for a read-only run are checked instead.
+        Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = false, AllowCommands = true }));
     }
 
     [Theory]

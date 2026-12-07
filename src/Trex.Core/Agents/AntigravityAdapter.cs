@@ -173,27 +173,16 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         return "";
     }
 
-    /// <summary>Session-only agy settings: allow shell commands. Used only under the user's Full Access.</summary>
-    internal const string FullAccessSettings = "{\"permissions\":{\"allow\":[\"command(*)\"]}}";
-
-    /// <summary>The command rules of a run without Full Access, from the shared <see cref="Orchestration.CommandPolicy"/>.</summary>
-    internal static IReadOnlyList<string> ReadOnlyRules => Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(false, []));
-
-    /// <summary>
-    /// Verified live (agy 1.5.16): headless agy auto-denies every command that has no allow rule and then ends the turn with no answer.
-    /// Allow rules match the whole command line exactly (only a lone "*" is a wildcard; "ffmpeg*" matches nothing). A run that may not change
-    /// anything therefore gets the exact read-only probes agents use most, so a harmless check does not end the turn.
-    /// </summary>
-    internal static readonly string[] ReadOnlyCommands = [.. Orchestration.CommandPolicy.ReadOnly.Select(rule => rule.Command)];
-
     internal static readonly string[] FileToolRules =
     [
         "write_file(*)", "edit_file(*)", "write_to_file(*)", "replace_file_content(*)", "multi_replace_file_content(*)", "sed_file(*)", "notebook_edit(*)",
     ];
 
-    internal static readonly string ReadOnlySettings = JsonSerializer.Serialize(new { permissions = new { allow = ReadOnlyCommands.Select(command => $"command({command})").ToArray() } });
-
     /// <summary>
+    /// The one source of the session-only agy settings (its tool allow rules) for every run.
+    /// Verified live (agy 1.5.16): headless agy auto-denies every command that has no allow rule and then ends the turn with no answer.
+    /// Allow rules match the whole command line exactly (only a lone "*" is a wildcard; "ffmpeg*" matches nothing). A run that may not change
+    /// anything therefore gets the exact read-only probes agents use most (CommandPolicy.ReadOnly), so a harmless check does not end the turn.
     /// Allow rules match "mcp(server/tool)" exactly (verified live, agy 1.5.16): without them an MCP call ends the turn with no answer.
     /// Only the T-Rex control tools are allowed, never other servers.
     /// </summary>
