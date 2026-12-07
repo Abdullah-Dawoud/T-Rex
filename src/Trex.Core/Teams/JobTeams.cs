@@ -592,10 +592,14 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
                 }
                 case RequirementKind.LocalModel:
                 {
-                    var detection = registry.LastDetection("ollama");
-                    list.Add(detection?.Status == AgentStatus.Supported && agents.Contains("ollama")
-                        ? new(requirement, RequirementState.Ready, "Ollama is ready", null)
-                        : new(requirement, RequirementState.NotInstalled, detection?.Status == AgentStatus.Supported ? "Ollama is installed; turn it on in Agents." : "Install Ollama and download a model.", "https://ollama.com/download"));
+                    // The requirement names the local-model agent it needs; another local agent being ready does not satisfy it.
+                    var adapter = registry.Get(requirement.Id);
+                    var name = adapter?.Name ?? requirement.Label;
+                    var detection = adapter is null ? null : registry.LastDetection(adapter.Id);
+                    var url = adapter?.Setup.OfficialUrl is { Length: > 0 } official ? official : null;
+                    list.Add(detection?.Status == AgentStatus.Supported && agents.Contains(adapter!.Id, StringComparer.OrdinalIgnoreCase)
+                        ? new(requirement, RequirementState.Ready, name + " is ready", null)
+                        : new(requirement, RequirementState.NotInstalled, detection?.Status == AgentStatus.Supported ? name + " is installed; turn it on in Agents." : "Install " + name + " and download a model.", url));
                     break;
                 }
                 case RequirementKind.Agent:
