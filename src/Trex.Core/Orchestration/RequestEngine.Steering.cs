@@ -56,6 +56,9 @@ public sealed partial class RequestEngine
             : text[..MaximumSteeringLength] + $" [Message truncated by T-Rex: the remaining {text.Length - MaximumSteeringLength} characters were not included.]";
     }
 
+    /// <summary>True while every dispatch slot of the leader is taken, so a new leader call would queue behind a running one.</summary>
+    internal bool LeaderSlotsInUse => _dispatchGates.TryGetValue(_leader.Id, out var gate) && gate.CurrentCount == 0;
+
     /// <summary>Corrections given so far in this run, oldest first.</summary>
     public IReadOnlyList<string> SteeringNotes { get { lock (_steering) return _steering.Select(item => item.Text).ToList(); } }
 
@@ -81,11 +84,14 @@ public sealed partial class RequestEngine
     /// <summary>
     /// A real answer from the leader model to a steering message: it acknowledges the change in its own words and says what happens next.
     /// Runs beside the work, never replaces it. Returns null when no model answer arrives in time, so the caller keeps the instant acknowledgement.
+    /// When every dispatch slot of the leader is in use (a single-slot adapter that is running), it returns null at once: waiting would
+    /// hold the reply until that run ends and then hold the work behind the reply. The instant acknowledgement already confirmed receipt.
     /// </summary>
     public async Task<string?> AnswerSteerAsync(string message, CancellationToken cancellationToken)
     {
         var text = Redactor.Redact(message.Trim());
         if (text.Length == 0 || IsStatusInquiry(text)) return null;
+        if (LeaderSlotsInUse) return null;
         var prompt = "The user wrote to you while the work is running. Reply to them directly in 1 to 3 short sentences, in the language they wrote in: "
             + "confirm what you understood and say how the remaining steps will change. Do not use tools, do not change files, do not restart the work.\n"
             + "ORIGINAL GOAL: " + Redactor.Redact(_options.Request.Length > 800 ? _options.Request[..800] : _options.Request) + "\n"
