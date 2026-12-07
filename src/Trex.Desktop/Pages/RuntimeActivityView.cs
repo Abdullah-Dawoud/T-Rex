@@ -485,7 +485,9 @@ public sealed class RuntimeActivityView : UserControl
         {
             if (_usageScope == 1)
             {
-                var tasks = session.Tasks.ToArray();
+                // The engine appends tasks under the session lock while a run is active; copy them under the same lock.
+                TaskItem[] tasks;
+                lock (session) tasks = session.Tasks.ToArray();
                 if (tasks.Length == 0)
                 {
                     panel.Children.Add(Kit.Text("No separate task records. Inspect session usage for direct replies and planning runs.", "small"));
@@ -511,7 +513,10 @@ public sealed class RuntimeActivityView : UserControl
     private static Control Memory(Session session, RuntimeEvent[] events)
     {
         var panel = Kit.Column(10, Kit.Text("T-Rex Memory used", "subtitle"), Kit.Text("Live activity, session record, working handoff and durable memory remain separate. Current source/tests retain authority.", "caption"));
-        foreach (var use in session.MemoryUses.TakeLast(12))
+        // The engine records memory uses under the session lock while a run is active; copy them under the same lock.
+        MemoryUse[] uses;
+        lock (session) uses = session.MemoryUses.TakeLast(12).ToArray();
+        foreach (var use in uses)
         {
             panel.Children.Add(Kit.Text($"{use.Agent} · {use.Provider} · {use.Context.Items.Count} selected · {(use.Context.Submitted ? "submitted" : "prepared, not submitted")}", "small"));
             panel.Children.Add(new Expander { Header = "Sources, scope and verification", Content = Kit.Selectable(use.Context.Text, "small") });
