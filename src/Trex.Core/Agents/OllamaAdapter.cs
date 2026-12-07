@@ -53,16 +53,34 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
     public string DataDestination(string? model) => IsCloudModel(model) ? "Ollama cloud via " + Endpoint().GetLeftPart(UriPartial.Authority)
         : Endpoint().IsLoopback ? "This computer (Ollama at " + Endpoint().GetLeftPart(UriPartial.Authority) + ")" : "Remote Ollama: " + Endpoint().GetLeftPart(UriPartial.Authority);
 
-    public static Uri Endpoint()
+    public static Uri Endpoint() => Endpoint(Environment.GetEnvironmentVariable("OLLAMA_HOST"));
+
+    /// <summary>
+    /// The Ollama address for an OLLAMA_HOST value. Ollama's port 11434 is added only to an HTTP address (or a bare host) written without
+    /// a port; an HTTPS address without a port, such as a reverse proxy, keeps the scheme's own port 443.
+    /// </summary>
+    internal static Uri Endpoint(string? host)
     {
-        var host = Environment.GetEnvironmentVariable("OLLAMA_HOST");
         if (string.IsNullOrWhiteSpace(host)) return new Uri("http://127.0.0.1:11434/");
+        host = host.Trim();
         if (!host.Contains("://", StringComparison.Ordinal)) host = "http://" + host;
         var uri = new UriBuilder(host);
         if (uri.Host is "0.0.0.0" or "::" or "[::]") uri.Host = "127.0.0.1";
-        if (uri.Port <= 0 || host.EndsWith(uri.Host, StringComparison.OrdinalIgnoreCase)) uri.Port = 11434;
+        if (!HasExplicitPort(host) && uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) uri.Port = 11434;
         uri.Path = "/";
         return uri.Uri;
+    }
+
+    /// <summary>True when the address names a port after its host ("host:8080", "[::1]:8080").</summary>
+    private static bool HasExplicitPort(string address)
+    {
+        var authority = address[(address.IndexOf("://", StringComparison.Ordinal) + 3)..];
+        var end = authority.IndexOfAny(['/', '?', '#']);
+        if (end >= 0) authority = authority[..end];
+        if (authority.LastIndexOf('@') is var at and >= 0) authority = authority[(at + 1)..];
+        var colon = authority.LastIndexOf(':');
+        return colon >= 0 && colon > authority.LastIndexOf(']') && colon < authority.Length - 1
+            && authority[(colon + 1)..].All(char.IsAsciiDigit);
     }
 
     public AgentDetection Detect(IPlatformService platform)
