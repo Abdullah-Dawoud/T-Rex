@@ -39,6 +39,25 @@ public sealed class SessionBackgroundSaveTests
     }
 
     [Fact]
+    public async Task A_save_queued_while_the_writer_finishes_is_still_written()
+    {
+        using var box = new Sandbox("session-save-wakeup");
+        var store = new SessionStore(Path.Combine(box.Root, "sessions"));
+        var session = new Session { Id = "s4", Request = "Fixture request", Project = box.Project, Status = SessionStatus.Running };
+        // Each round queues a save, lets the writer reach the end of its queue, and queues the next save around that moment.
+        for (var round = 0; round < 200; round++)
+        {
+            lock (session) session.Title = "round " + round;
+            store.SaveInBackground(session);
+            Thread.SpinWait(round * 50);
+            lock (session) session.Title = "final " + round;
+            store.SaveInBackground(session);
+            await store.FlushAsync();
+            Assert.Equal("final " + round, store.Load("s4")!.Title);
+        }
+    }
+
+    [Fact]
     public void The_index_is_rewritten_only_when_the_entry_changes()
     {
         using var box = new Sandbox("session-index-skip");
