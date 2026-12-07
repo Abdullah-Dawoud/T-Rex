@@ -143,7 +143,7 @@ public sealed class UpdaterTests
     }
 
     [Fact]
-    public async Task StartInstaller_returns_the_result_path_the_installer_writes_and_the_next_start_shows_it()
+    public async Task The_result_a_stand_in_installer_writes_is_shown_once_on_the_next_start()
     {
         using var sandbox = new Sandbox("update-start");
         var windows = OperatingSystem.IsWindows();
@@ -177,6 +177,46 @@ public sealed class UpdaterTests
         // Shown once: the result file is removed after it is read.
         Assert.False(File.Exists(launch.ResultPath));
         Assert.Null(UpdateHandoff.TakeOutcome(sandbox.Platform.Paths, TrexInfo.Version));
+    }
+
+    /// <summary>
+    /// The real installer script of this platform, started with the command the app builds. A wrong checksum stops it before it
+    /// changes anything, so this covers the argument names, the wait for the app's process, the exit code and the result and log files.
+    /// </summary>
+    [Fact]
+    public void The_real_installer_accepts_the_apps_command_and_records_why_it_refused_a_package()
+    {
+        using var sandbox = new Sandbox("update-real");
+        var os = sandbox.Platform.Os;
+        var windows = os == OsKind.Windows;
+        var repository = new DirectoryInfo(AppContext.BaseDirectory);
+        while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Trex.slnx"))) repository = repository.Parent;
+        var script = Path.Combine(repository!.FullName, "install", windows ? "trex-install.ps1" : "trex-install.sh");
+        var package = Path.Combine(sandbox.Root, "trex-9.9.9-x.zip");
+        File.WriteAllBytes(package, [1]);
+        var install = Path.Combine(sandbox.Root, "Apps", os == OsKind.MacOS ? "T-Rex.app" : "T-Rex");
+        var result = Path.Combine(sandbox.Root, "update-result.json");
+        var log = Path.Combine(sandbox.Root, "update.log");
+        int exited;
+        using (var done = System.Diagnostics.Process.Start(UpdateService.InstallerStartInfo(
+            windows ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh", windows ? ["/c", "exit"] : ["-c", "exit 0"]))!)
+        {
+            done.WaitForExit();
+            exited = done.Id;
+        }
+        var update = new DownloadedUpdate(package, Version, true) { Sha256 = new string('0', 64) };
+        var (fileName, arguments) = UpdateService.InstallerCommand(os, script, update, install, exited, result, log, Path.Combine(sandbox.Root, "ready.json"));
+        var start = UpdateService.InstallerStartInfo(fileName, arguments);
+        foreach (var name in new[] { "HOME", "LOCALAPPDATA", "TREX_HOME", "AGEX_HOME" }) start.Environment[name] = Path.Combine(sandbox.Root, "profile", name);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        Assert.True(process.WaitForExit(120_000), "The installer did not finish.");
+        Assert.Equal(1, process.ExitCode);
+        var recorded = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(result).TrimStart('\uFEFF'))!;
+        Assert.False(recorded["ok"]!.GetValue<bool>());
+        Assert.True(recorded["failed_step"]!.GetValue<string>() == "verify", recorded.ToJsonString());
+        Assert.Contains("Checksum mismatch", recorded["message"]!.GetValue<string>());
+        Assert.Equal(log, recorded["log_path"]!.GetValue<string>());
+        Assert.False(Directory.Exists(install));
     }
 
     [Fact]
