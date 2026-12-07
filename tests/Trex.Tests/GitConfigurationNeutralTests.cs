@@ -15,8 +15,8 @@ public sealed class GitConfigurationNeutralTests
     {
         public GitFactAttribute()
         {
-            using var sandbox = new Sandbox("git-probe");
-            if (sandbox.Platform.FindExecutable("git") is null) Skip = "Git is not installed.";
+            // No Sandbox here: it sets process environment variables, and this runs while other tests are running.
+            if (PlatformFactory.Create(Path.GetTempPath()).FindExecutable("git") is null) Skip = "Git is not installed.";
         }
     }
 
