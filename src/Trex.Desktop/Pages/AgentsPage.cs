@@ -501,7 +501,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (Workspace.Settings.Teams.Count == 0) _teams.Children.Add(Kit.Text("No teams yet.", "small"));
     }
 
-    private async Task EditTeamAsync(AgentTeam? team)
+    internal const string TeamNameRequiredText = "Give the team a name. Leave agents empty to inherit your enabled agents.";
+
+    internal async Task EditTeamAsync(AgentTeam? team)
     {
         var name = new TextBox { Text = team?.Name ?? "", PlaceholderText = "Team name" };
         AutomationProperties.SetName(name, "Team name");
@@ -510,10 +512,18 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         leaders.AddRange(Workspace.Core.Registry.Adapters.Where(adapter => adapter is not ProviderAdapter).Select(adapter => (adapter.Id, adapter.Name)));
         var leader = team?.Leader ?? "auto";
         var leaderBox = Kit.Combo(leaders, leader, value => leader = value);
-        var body = Kit.Column(10, name, Kit.Text("Agents (none selected inherits your enabled agents)", "small"), Kit.Column(4, boxes.ToArray<Control?>()), Kit.SettingRow("Leader", null, leaderBox));
-        if (await Window.Dialogs.ShowAsync(team is null ? "New team" : "Edit team", body, ["Save", "Cancel"]) != 0) return;
+        var missingName = Kit.Text(TeamNameRequiredText, "small", "WarningBrush");
+        missingName.IsVisible = false;
+        var body = Kit.Column(10, name, missingName, Kit.Text("Agents (none selected inherits your enabled agents)", "small"), Kit.Column(4, boxes.ToArray<Control?>()), Kit.SettingRow("Leader", null, leaderBox));
+        // An empty name shows the dialog again with every choice kept, instead of closing and losing them.
+        while (true)
+        {
+            if (body.Parent is ContentControl previous) previous.Content = null;
+            if (await Window.Dialogs.ShowAsync(team is null ? "New team" : "Edit team", body, ["Save", "Cancel"]) != 0) return;
+            if (!string.IsNullOrWhiteSpace(name.Text)) break;
+            missingName.IsVisible = true;
+        }
         var agents = boxes.Where(box => box.IsChecked == true).Select(box => (string)box.Tag!).ToList();
-        if (string.IsNullOrWhiteSpace(name.Text)) { Window.Toast("Team not saved", "Give the team a name. Leave agents empty to inherit your enabled agents.", ToastKind.Info); return; }
         team ??= new AgentTeam { Id = "team-" + Guid.NewGuid().ToString("N")[..8] };
         team.Name = name.Text.Trim();
         team.Agents = agents;
