@@ -62,7 +62,8 @@ public sealed class CommandPolicyTests
         Assert.Contains("command(git status)", Allow(Invocation(autonomy: true)));
         Assert.Contains("command(npm test)", Allow(Invocation(autonomy: true, approved: ["npm test"])));
         Assert.Contains("command(*)", Allow(Invocation(autonomy: true, any: true)));
-        foreach (var rule in CommandPolicy.ReadOnly) Assert.Contains(rule.Command, AntigravityAdapter.ReadOnlyCommands);
+        // Work order item 123: checked on the live settings, not on the removed ReadOnlyCommands copy.
+        foreach (var rule in CommandPolicy.ReadOnly) Assert.Contains($"command({rule.Command})", Allow(Invocation(autonomy: true)));
     }
 
     [Theory]
