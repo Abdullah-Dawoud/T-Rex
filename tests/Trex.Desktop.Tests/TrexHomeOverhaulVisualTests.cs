@@ -40,8 +40,9 @@ public sealed class TrexHomeOverhaulVisualTests
                 VisualAssert.Rendered(main, frame, "home overhaul");
                 if (output is { Length: > 0 }) { Directory.CreateDirectory(output); frame.Save(Path.Combine(output, "home-overhaul.png"), PngBitmapEncoderOptions.Default); }
             }
+            // The work settings flyout belongs to an installed agent. A host with none, such as a CI runner, has no flyout to render.
+            if (main.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.Flyout is Flyout { Content: Control }) is { } tune)
             {
-                var tune = main.GetVisualDescendants().OfType<Button>().First(button => button.Flyout is Flyout { Content: Control });
                 var content = (Control)((Flyout)tune.Flyout!).Content!;
                 ((Flyout)tune.Flyout!).Content = null;
                 var host = new Window { Width = 360, Height = 380, Content = new Border { Padding = new Thickness(16), Child = content } };
