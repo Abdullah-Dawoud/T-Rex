@@ -105,7 +105,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
             var parts = separator.Split(raw.Trim(), 2, 0);
             if (parts.Length != 2 || !ModelName.IsValid(parts[0]) || parts[1].Length == 0
                 || parts[1].Any(char.IsControl) || !ids.Add(parts[0])) continue;
-            models.Add(new ModelInfo { Id = parts[0], DisplayName = parts[1], Provider = "Google Antigravity", Location = PrivacyKind.Cloud, Vision = true });
+            models.Add(new ModelInfo { Id = parts[0], DisplayName = parts[1], Provider = "Google Antigravity", Location = PrivacyKind.Cloud });
         }
         return AnnotateVariants(models);
     }
