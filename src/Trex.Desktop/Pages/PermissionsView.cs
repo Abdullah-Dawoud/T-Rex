@@ -183,10 +183,16 @@ public static class PermissionsView
         }
         var routine = approvals.Where(item => item.Request.Routine).Select(item => item.Id).ToArray();
         var all = approvals.Select(item => item.Id).ToArray();
+        // With no routine item "Approve all" would read "(0)" and do nothing, so it is left out and the card says why.
+        var actions = routine.Length > 0
+            ? Kit.Wrap(Kit.Button($"Approve all ({routine.Length})", () => workspace.ApproveRoutine(routine), "primary"),
+                Kit.Button("Deny all", () => workspace.DenyAll(all), "subtle"))
+            : Kit.Wrap(Kit.Button("Deny all", () => workspace.DenyAll(all), "subtle"));
+        var note = routine.Length > 0
+            ? "Approve all allows each routine item once. Sensitive items are approved one by one."
+            : "Every item here is sensitive, so there is nothing to approve all at once. Approve each one on its own card.";
         var content = Kit.Column(8, Kit.Text($"Approval checklist · {approvals.Count} items", "subtitle"),
-            Kit.Text("Approve all allows each routine item once. Sensitive items are approved one by one.", "caption"), rows,
-            Kit.Wrap(Kit.Button($"Approve all ({routine.Length})", () => workspace.ApproveRoutine(routine), "primary"),
-                Kit.Button("Deny all", () => workspace.DenyAll(all), "subtle")));
+            Kit.Text(note, "caption"), rows, actions);
         content.Classes.Add("inline-detail");
         return content;
     }
