@@ -129,12 +129,26 @@ public sealed class TextBaseline
 
     public string? Before(string relativePath) => _text.GetValueOrDefault(relativePath);
 
-    /// <summary>Reads a file as text, or null for binary files (a NUL byte in the first 8 KB) and unreadable files.</summary>
-    public static string? ReadText(string path)
+    /// <summary>
+    /// Reads a file as text, or null for binary files (a NUL byte in the first 8 KB), unreadable files and files larger than
+    /// <see cref="MaxFileBytes"/>. The size limit applies to every read, before and after a task, so a very large written file is
+    /// reported as changed without a line diff and is never loaded whole.
+    /// </summary>
+    public static string? ReadText(string path) => ReadText(path, MaxFileBytes);
+
+    internal static string? ReadText(string path, long maxBytes)
     {
         try
         {
-            var bytes = File.ReadAllBytes(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length > maxBytes) return null;
+            // Read at most one byte past the limit, so a file that grows while it is read is still refused without a full read.
+            var buffer = new byte[(int)Math.Min(stream.Length, maxBytes) + 1];
+            var length = 0;
+            int read;
+            while (length < buffer.Length && (read = stream.Read(buffer, length, buffer.Length - length)) > 0) length += read;
+            if (length > maxBytes) return null;
+            var bytes = buffer.AsSpan(0, length).ToArray();
             if (bytes.AsSpan(0, Math.Min(bytes.Length, 8192)).IndexOf((byte)0) >= 0) return null;
             return new UTF8Encoding(false).GetString(bytes).TrimStart('﻿');
         }
