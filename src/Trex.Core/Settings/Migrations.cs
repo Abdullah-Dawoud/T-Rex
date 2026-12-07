@@ -10,9 +10,21 @@ namespace Trex.Core.Settings;
 /// file from any older release reaches the current schema. Add a new step for
 /// every schema change; never edit an old step.
 /// </summary>
+/// <summary>The migration chain ended below the current schema: a step for a newer schema is missing.</summary>
+public sealed class MigrationIncompleteException(int reached, int target)
+    : Exception($"Settings migration reached schema {reached}, but this T-Rex needs schema {target}. A migration step is missing.")
+{
+    public int Reached { get; } = reached;
+    public int Target { get; } = target;
+}
+
 public static class Migrations
 {
-    public static TrexSettings Run(JsonObject node, int fromSchema, AppPaths paths, TrexLog? log)
+    public static TrexSettings Run(JsonObject node, int fromSchema, AppPaths paths, TrexLog? log) =>
+        Run(node, fromSchema, paths, log, TrexSettings.CurrentSchema);
+
+    /// <summary>Runs every step and fails when the chain does not end at <paramref name="targetSchema"/> (a step is missing).</summary>
+    internal static TrexSettings Run(JsonObject node, int fromSchema, AppPaths paths, TrexLog? log, int targetSchema)
     {
         var schema = fromSchema;
         if (schema < 4) { node = FromPowerShellEdition(node, paths, log); schema = 4; }
@@ -20,6 +32,7 @@ public static class Migrations
         if (schema < 6) { node = V5ToV6(node); schema = 6; }
         if (schema < 7) { node = V6ToV7(node); schema = 7; }
         if (schema < 8) { node = V7ToV8(node); schema = 8; }
+        if (schema != targetSchema) throw new MigrationIncompleteException(schema, targetSchema);
         return node.Deserialize<TrexSettings>(Json.Options) ?? new TrexSettings();
     }
 
