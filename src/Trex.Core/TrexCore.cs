@@ -473,7 +473,10 @@ public sealed class TrexCore : IAgentStatistics
         var intent = intentOverride ?? RequestClassifier.Classify(request, mode, project, attachments is { Count: > 0 });
         if (attachments?.Any(item => item.Kind == Trex.Core.Attachments.AttachmentKind.Image) == true)
             intent = intent with { Needs = intent.Needs | NeededCapability.ImageInput, RequiresVisualInput = true };
-        var department = Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile);
+        // Auto: the teams combined for this request are the request's department, so their approval level, local-first narrowing,
+        // roles and quality gates apply exactly as they do for a team picked by hand.
+        var department = Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile)
+            ?? Trex.Core.Teams.AutoTeams.Resolve(Settings, profile, request)?.Team;
         if (department?.Approval == Trex.Core.Teams.ApprovalLevel.ReadOnly) allowed = allowed.Select(member => member with { CanWrite = false }).ToList();
         if (department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
         {

@@ -335,7 +335,9 @@ public sealed partial class RequestEngine
             }
             var required = Trex.Core.Connections.ProductionTools.NativeOutputs(_options.Request);
             var readinessStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            var toolProblem = await ProductionToolProblemAsync(required, cancellationToken, includeTeam: true).ConfigureAwait(false);
+            // An Auto team is a keyword suggestion the planner may change (item 76): its tool requirements never stop a request before
+            // the planner has read it. Tools the request's own outputs need are still checked, and each task checks its own tools.
+            var toolProblem = await ProductionToolProblemAsync(required, cancellationToken, includeTeam: _options.AutoTeams is null).ConfigureAwait(false);
             _log?.Write("tool_readiness_timing", new { session = Session.Id,
                 elapsedMs = System.Diagnostics.Stopwatch.GetElapsedTime(readinessStarted).TotalMilliseconds, blocked = toolProblem.Length > 0 });
             var configuration = ConfigurationFailure(_leader);
