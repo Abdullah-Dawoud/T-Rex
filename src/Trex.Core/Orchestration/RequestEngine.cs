@@ -829,8 +829,13 @@ public sealed partial class RequestEngine
         var kind = Intent.Kind;
         var needsFiles = kind != RequestKind.Chat && !_options.Projectless;
         var responder = PinnedDepartmentMember("executor") ?? (kind == RequestKind.Chat ? PickFastestResponder() : PickResponder(needsFiles));
-        // A greeting goes to the fastest agent without saying the Leader "failed": nothing failed.
-        if (responder.Id != _leader.Id) PromoteLeader(responder, quiet: kind == RequestKind.Chat);
+        // A greeting, question or plan goes to the agent picked for it without saying the Leader "failed": nothing failed, and the
+        // session keeps naming its own Leader (a quiet promotion does not rewrite Session.Leader).
+        if (responder.Id != _leader.Id)
+        {
+            if (kind != RequestKind.Chat) AddTimeline(TimelineKind.Info, $"{responder.Name} answers this {(kind == RequestKind.Plan ? "plan" : "question")} instead of {_leader.Name}.");
+            PromoteLeader(responder, quiet: true);
+        }
         // A greeting does not need a reasoning model: use the fast model of the same agent (same family, same provider) so it answers in seconds.
         var quickModel = kind == RequestKind.Chat && responder.Model != null && _options.QuickReplyModels.GetValueOrDefault(responder.Id) is { Length: > 0 } quick ? quick : null;
         if (quickModel is not null)
@@ -2258,7 +2263,7 @@ public sealed partial class RequestEngine
         }
         else AddTimeline(TimelineKind.Fallback, $"{next.Name} took over as Leader after {previous.Name} failed. Completed work is kept.");
         _leader = next;
-        lock (Session) Session.Leader = next.Name;
+        if (!quiet) lock (Session) Session.Leader = next.Name;
         foreach (var task in Tasks().Where(task => task.Agent.Equals(next.Id, StringComparison.OrdinalIgnoreCase)
             && task.State is TaskState.Queued or TaskState.Waiting or TaskState.RepairRequired).ToArray())
         {
