@@ -155,14 +155,7 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
             var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             var models = new List<ModelInfo>();
             // /api/show reports each model's capabilities (vision, tools, thinking) and context length.
-            using var details = new SemaphoreSlim(4);
-            var enriched = await Task.WhenAll(ParseTags(json).Select(async model =>
-            {
-                await details.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try { return await EnrichAsync(model, cancellationToken).ConfigureAwait(false); }
-                finally { details.Release(); }
-            })).ConfigureAwait(false);
-            models.AddRange(enriched);
+            models.AddRange(await EnrichAllAsync(ParseTags(json), EnrichAsync, EnrichDeadline, cancellationToken).ConfigureAwait(false));
             return ModelDiscovery.From(models, source + " and /api/show", "Ollama is running but has no models. Download one, for example: ollama pull qwen2.5-coder:7b");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -170,6 +163,31 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
             return ModelDiscovery.Offline("Ollama is not reachable. Start the Ollama app, then refresh.", source);
         }
         catch (JsonException) { return ModelDiscovery.Failed("Ollama sent a model list T-Rex cannot read.", source); }
+    }
+
+    /// <summary>The whole /api/show pass ends within this time; a model not enriched by then is listed without its details.</summary>
+    internal static readonly TimeSpan EnrichDeadline = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Enriches every model, four at a time, within one overall deadline. A model whose details have not arrived by then keeps the
+    /// tags entry, so a slow endpoint or a long model list still returns a full list in bounded time.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ModelInfo>> EnrichAllAsync(IEnumerable<ModelInfo> models, Func<ModelInfo, CancellationToken, Task<ModelInfo>> enrich,
+        TimeSpan deadline, CancellationToken cancellationToken)
+    {
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bound.CancelAfter(deadline);
+        using var details = new SemaphoreSlim(4);
+        return await Task.WhenAll(models.Select(async model =>
+        {
+            try
+            {
+                await details.WaitAsync(bound.Token).ConfigureAwait(false);
+                try { return await enrich(model, bound.Token).WaitAsync(bound.Token).ConfigureAwait(false); }
+                finally { details.Release(); }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return model; }
+        })).ConfigureAwait(false);
     }
 
     private static async Task<ModelInfo> EnrichAsync(ModelInfo model, CancellationToken cancellationToken)
