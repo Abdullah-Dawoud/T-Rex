@@ -47,7 +47,10 @@ public static class CatalogIntegrationInstall
         },
         UninstallAsync = async (record, token) =>
         {
-            if (IntegrationCatalog.Get(record.Id) is { } entry) await integrations.UninstallAsync(entry, token).ConfigureAwait(false);
+            if (IntegrationCatalog.Get(record.Id) is not { } entry)
+                throw new IOException(record.Name + " is no longer in T-Rex's catalog, so T-Rex could not remove it.");
+            var removal = await integrations.UninstallAsync(entry, token).ConfigureAwait(false);
+            if (!removal.Succeeded) throw new IOException(removal.Message);
         },
     };
 }
