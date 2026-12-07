@@ -131,7 +131,7 @@ public sealed partial class WorkspacePanel
         var users = _surfaces.Where(pair => ReferenceEquals(pair.Value, control)).Select(pair => pair.Key).ToList();
         if (ReferenceEquals(_host.Content, control)) _host.Content = null;
         if (ReferenceEquals(_host2.Content, control)) _host2.Content = null;
-        var label = SurfaceName(surface);
+        var (label, heading) = DetachedLabels(users);
         var holder = new Border { Background = Brushes.Transparent };
         holder.Res(Border.BackgroundProperty, "SurfaceBrush");
         holder.Child = control;
@@ -143,7 +143,7 @@ public sealed partial class WorkspacePanel
         Window? opened = window;
         var placeholder = new ContentControl
         {
-            Content = Kit.EmptyState(Icons.External, label + " is in its own window", "It stays live there. Close that window to bring it back.",
+            Content = Kit.EmptyState(Icons.External, heading, "It stays live there. Close that window to bring it back.",
                 Kit.Row(6, Kit.Button("Bring back", () => opened?.Close(), "primary"), Kit.Button("Show window", () => opened?.Activate(), "subtle"))),
         };
         foreach (var user in users) _surfaces[user] = placeholder;
@@ -152,6 +152,22 @@ public sealed partial class WorkspacePanel
         window.Show(_window);
         if (ReferenceEquals(_host2.Content, null)) SyncSecondary();
         BuildStrip();
+    }
+
+    /// <summary>
+    /// The window title and placeholder heading for a detached control. Several surfaces can
+    /// share one control, and every one of them shows the placeholder, so all their names are used.
+    /// </summary>
+    internal static (string Title, string Heading) DetachedLabels(IReadOnlyList<WorkspaceSurface> surfaces)
+    {
+        var names = surfaces.Select(SurfaceName).Distinct().ToList();
+        var label = names.Count switch
+        {
+            0 => "Workspace",
+            1 => names[0],
+            _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
+        };
+        return (label, label + (names.Count > 1 ? " are in their own window" : " is in its own window"));
     }
 
     private void Reattach(Control control)
