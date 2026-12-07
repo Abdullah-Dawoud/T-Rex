@@ -271,12 +271,8 @@ public sealed class HomeLiveView : UserControl
             _headline.Res(TextBlock.ForegroundProperty, headlineBrush);
         }
         _working = workspace.IsRunning && session.Status == SessionStatus.Running && snapshot.State is not ("Waiting" or "Paused" or "Queued");
-        var completed = snapshot.Steps.Count(step => step.Milestone && step.Group.Representative.Kind != RuntimeEventKind.TaskCompleted);
-        _byline.Text = string.Join(" · ", new[] { snapshot.ActiveAgents > 0 ? string.Join(", ", snapshot.ActiveAgentNames) : snapshot.Agent, snapshot.Model,
-            workspace.Engine is { } engine ? TaskContributionProjection.Duration(engine.LiveElapsedSeconds) + (engine.TimingResumed ? " since resume" : " elapsed")
-                + " · " + TaskContributionProjection.Duration(engine.ExecutionElapsedSeconds) + " execution" : "",
-            completed > 0 ? completed + " recorded milestones" : "" }.Where(value => value.Length > 0));
-        _byline.IsVisible = _byline.Text.Length > 0; _demo.IsVisible = snapshot.Demo;
+        RefreshByline(snapshot);
+        _demo.IsVisible = snapshot.Demo;
         var warning = workspace.PendingApprovals.Count > 0 ? "Needs your approval"
             : workspace.Question is not null ? "Reply to the question below to continue." : "";
         if ((_attention.Content as TextBlock)?.Text != warning)
@@ -289,6 +285,30 @@ public sealed class HomeLiveView : UserControl
             RefreshHighlight();
         }
         _changed();
+    }
+
+    /// <summary>Called by the one-second clock: updates the elapsed time in the byline and nothing else.</summary>
+    public void RefreshClock()
+    {
+        if (_snapshot is not { } snapshot || _window.Workspace.Session?.Id != _sessionId) return;
+        var visible = _byline.IsVisible;
+        RefreshByline(snapshot);
+        if (visible != _byline.IsVisible) _changed();
+    }
+
+    /// <summary>Sets the byline from the snapshot and the engine's timers. Returns whether the text changed.</summary>
+    private bool RefreshByline(HomeWorkSnapshot snapshot)
+    {
+        var workspace = _window.Workspace;
+        var completed = snapshot.Steps.Count(step => step.Milestone && step.Group.Representative.Kind != RuntimeEventKind.TaskCompleted);
+        var text = string.Join(" · ", new[] { snapshot.ActiveAgents > 0 ? string.Join(", ", snapshot.ActiveAgentNames) : snapshot.Agent, snapshot.Model,
+            workspace.Engine is { } engine ? TaskContributionProjection.Duration(engine.LiveElapsedSeconds) + (engine.TimingResumed ? " since resume" : " elapsed")
+                + " · " + TaskContributionProjection.Duration(engine.ExecutionElapsedSeconds) + " execution" : "",
+            completed > 0 ? completed + " recorded milestones" : "" }.Where(value => value.Length > 0));
+        _byline.IsVisible = text.Length > 0;
+        if (_byline.Text == text) return false;
+        _byline.Text = text;
+        return true;
     }
 
     private void RefreshHighlight()

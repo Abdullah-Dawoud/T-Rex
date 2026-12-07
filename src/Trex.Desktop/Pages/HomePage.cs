@@ -108,7 +108,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Workspace.ProjectChanged += () => { _composer.Text = Workspace.State.DraftRequest; _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); Refresh(); };
         Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
         Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
-        _clock.Tick += (_, _) => RefreshLive();
+        _clock.Tick += (_, _) => RefreshClock();
         Workspace.RuntimeChanged += RefreshLiveSoon;
         Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); };
         Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshAgentAccess(); };
@@ -751,6 +751,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     };
 
     private HomeLiveView? _homeWork;
+    /// <summary>
+    /// The one-second clock. Only the elapsed-time text depends on it, so only that text is updated;
+    /// approvals, the roster, the plan list and the activity rows refresh from workspace events.
+    /// </summary>
+    private void RefreshClock()
+    {
+        using var perfTiming = PerfDiagnostics.Time("home.clock");
+        PerfDiagnostics.Mark("home.clock");
+        _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
+        _homeWork?.RefreshClock();
+    }
+
     private void RefreshLive()
     {
         using var perfTiming = PerfDiagnostics.Time("home.live");
