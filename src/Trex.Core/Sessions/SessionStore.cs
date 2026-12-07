@@ -295,12 +295,17 @@ public sealed class SessionStore
     }
 
     /// <summary>Local full-text search over session requests, messages and results.</summary>
-    public IReadOnlyList<SearchHit> Search(string query, int maxHits = 100)
+    /// <summary>
+    /// Searches every saved session's request, messages and result. This reads each session file, so interactive callers run it off the UI
+    /// thread and cancel it when the query changes.
+    /// </summary>
+    public IReadOnlyList<SearchHit> Search(string query, int maxHits = 100, CancellationToken cancellationToken = default)
     {
         var hits = new List<SearchHit>();
         if (string.IsNullOrWhiteSpace(query)) return hits;
         foreach (var summary in List())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (hits.Count >= maxHits) break;
             if (Load(summary.Id) is not { } session) continue;
             void Check(string where, string text, DateTimeOffset at)
