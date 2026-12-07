@@ -624,11 +624,16 @@ public sealed class DownloadManager
             if ((File.Exists(item) || Directory.Exists(item)) && (File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Download paths cannot contain links or junctions.");
     }
-    private static bool IsUnder(string path, string root)
+    /// <summary>Windows paths ignore case; elsewhere a directory differing only by case is a different directory.</summary>
+    internal static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    private static bool IsUnder(string path, string root) => IsUnder(path, root, PathComparison);
+
+    internal static bool IsUnder(string path, string root, StringComparison comparison)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var fullPath = Path.GetFullPath(path);
-        return fullPath.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) || fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return fullPath.Equals(fullRoot, comparison) || fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
     }
 
     private static PartialMetadata? ReadMetadata(string path)
