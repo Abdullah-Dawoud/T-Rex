@@ -38,13 +38,12 @@ public static class NativeSessionRecorder
                 TaskCategory = session.Team,
             };
         }
-        // Operational capture is Trex-owned under the enabled project activity policy.
-        // This grant never reaches an agent or durable candidate extraction.
-        var operational = grant with { WriteProject = true };
-        if (!store.Activities(operational, "", 100).Any(entry => entry.Id == summary.Id))
+        // The activity row is T-Rex-owned operational evidence and is recorded under the real grant;
+        // the grant is never raised, so memory writes still follow the project's memory-write setting.
+        if (!store.Activities(grant, "", 100).Any(entry => entry.Id == summary.Id))
         {
-            try { store.RecordActivity(operational, summary); }
-            catch (Microsoft.Data.Sqlite.SqliteException exception) when (exception.SqliteErrorCode == 19 && store.Activities(operational, "", 100).Any(entry => entry.Id == summary.Id)) { }
+            try { store.RecordOperationalActivity(grant, summary); }
+            catch (Microsoft.Data.Sqlite.SqliteException exception) when (exception.SqliteErrorCode == 19 && store.Activities(grant, "", 100).Any(entry => entry.Id == summary.Id)) { }
         }
         if (grant.WriteProject) new MemoryNativeCapture(store).RecordCompletion(grant, summary);
         session.MemoryCaptureError = "";
