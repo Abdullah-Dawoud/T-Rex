@@ -189,7 +189,8 @@ public sealed partial class WorkspacePanel : UserControl
         _workspace.Messages.CollectionChanged += (_, _) => { if (_workspace.Settings.LiveView == Trex.Core.Settings.LiveViewMode.Detailed) RefreshSoon(); };
         _workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshSoon();
         _workspace.RequestFinished += OnRequestFinished;
-        _workspace.ProjectChanged += () => { _treeProject = null; _recentPreviewFiles.Clear(); ResetArtifactPreviews(); ShowPreview(null); ResetObservedPages(); RefreshSoon(); };
+        _shownProject = _workspace.Project?.Path;
+        _workspace.ProjectChanged += OnProjectChanged;
         _window.Closed += (_, _) =>
         {
             _workspace.RequestFinished -= OnRequestFinished;
@@ -216,6 +217,28 @@ public sealed partial class WorkspacePanel : UserControl
 
     /// <summary>Panel width mode, set by the window: the expand button shows what pressing it does.</summary>
     private bool _isWide;
+
+    private string? _shownProject;
+
+    /// <summary>
+    /// ProjectChanged fires both when another project opens and when the current project's settings are saved (its model, team or
+    /// instructions). Only a different project clears the previews, the recent-file tabs and the observed pages; a settings write
+    /// refreshes the file tree and leaves what the user is looking at in place.
+    /// </summary>
+    private void OnProjectChanged()
+    {
+        _treeProject = null;
+        var project = _workspace.Project?.Path;
+        if (!string.Equals(project, _shownProject, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            _shownProject = project;
+            _recentPreviewFiles.Clear();
+            ResetArtifactPreviews();
+            ShowPreview(null);
+            ResetObservedPages();
+        }
+        RefreshSoon();
+    }
 
     public void SetExpanded(bool expanded)
     {
