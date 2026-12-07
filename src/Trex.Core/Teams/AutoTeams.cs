@@ -26,6 +26,8 @@ public static partial class AutoTeams
     public const string Id = "auto";
     public const string Name = "Auto (Smart Multi-Team)";
     public const int MaximumTeams = 6;
+    /// <summary>A production uses its whole pipeline: creative direction, copy, graphics, 3D, video, sound and production QA.</summary>
+    public const int MaximumProductionTeams = 7;
     public const int Strong = 2, Weak = 1, Threshold = 2;
 
     /// <summary>A stand-in team the picker hands back when the user chooses Auto. It is never run; the request resolves the real teams.</summary>
@@ -147,8 +149,13 @@ public static partial class AutoTeams
         }
         // The pipeline order of a production, then the rest in the order they matched. The first team is the primary one.
         var order = new[] { "creative-director", "advertising-marketing", "graphic-design-photo", "modeling-animation", "video-cinematography", "voice-sound", "production-qa" };
-        var ids = order.Where(reasons.ContainsKey).Concat(reasons.Keys.Except(order)).Take(MaximumTeams).ToArray();
-        return new(ids, ids.ToDictionary(id => id, id => reasons[id]), production ? skipped : []);
+        var matched = order.Where(reasons.ContainsKey).Concat(reasons.Keys.Except(order)).ToArray();
+        // A production keeps its whole pipeline: production QA is the team that probes the final file, so it is never the one cut.
+        var cap = production ? MaximumProductionTeams : MaximumTeams;
+        var ids = matched.Take(cap).ToArray();
+        List<string> notes = production ? skipped : [];
+        notes.AddRange(matched.Skip(cap).Select(id => $"{id} (matched, but a request combines at most {cap} teams)"));
+        return new(ids, ids.ToDictionary(id => id, id => reasons[id]), notes);
     }
 
     /// <summary>
