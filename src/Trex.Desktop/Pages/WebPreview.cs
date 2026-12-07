@@ -70,8 +70,23 @@ public sealed class WebPreview : UserControl
         layout.Children.Add(_host);
         Content = layout;
         // A native web view draws above T-Rex's own overlays, so it hides while a dialog or the command palette is open.
-        window.Dialogs.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateOverlay(); };
-        window.Palette.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateOverlay(); };
+        // The window outlives every preview, so the subscriptions last only while this preview is shown (like the other pages).
+        AttachedToVisualTree += (_, _) =>
+        {
+            _window.Dialogs.PropertyChanged += OverlayChanged;
+            _window.Palette.PropertyChanged += OverlayChanged;
+            UpdateOverlay();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _window.Dialogs.PropertyChanged -= OverlayChanged;
+            _window.Palette.PropertyChanged -= OverlayChanged;
+        };
+    }
+
+    private void OverlayChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty) UpdateOverlay();
     }
 
     public Uri? Current => _current;
