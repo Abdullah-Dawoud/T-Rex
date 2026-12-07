@@ -312,6 +312,29 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
         return SkillsContentHash(entry, seen);
     }
 
+    /// <summary>
+    /// What <see cref="UninstallAsync"/> removes for an entry, so the user can confirm first: the installed skills it deletes (each
+    /// skill's folder goes with it), the names of the keys saved for those skills that are deleted, and the package it removes.
+    /// Key values are never read into the plan; only whether a key is saved.
+    /// </summary>
+    public IntegrationRemovalPlan RemovalPlan(IntegrationEntry entry)
+    {
+        var installed = skills?.Invoke()?.Installed() ?? [];
+        var affected = installed.Where(skill => entry.SkillFolders.Count > 0
+            ? skill.Manifest.Source is { } source && source.Repository.Equals(entry.Repository, StringComparison.OrdinalIgnoreCase)
+                && entry.SkillFolders.Contains(source.BasePath.Trim('/'), StringComparer.OrdinalIgnoreCase)
+            : entry.IsMcpServer && skill.Id == McpId(entry)).ToList();
+        var keys = affected.SelectMany(skill => (skill.Manifest.Mcp?.SecretEnv ?? [])
+                .Where(name => !string.IsNullOrEmpty(platform.SecureStore.Get(Trex.Core.Skills.SkillManager.SecretKey(skill.Id, name))))
+                .Select(name => skill.Manifest.Name + " · " + name))
+            .ToList();
+        var package = entry.SkillFolders.Count > 0 ? ""
+            : entry.PipPackage.Length > 0 ? "the Python package " + entry.PipPackage
+            : entry.NpmPackages.Count > 0 ? "the npm packages T-Rex installed for it"
+            : "the program installed for it";
+        return new(affected.Select(skill => skill.Manifest.Name).ToList(), keys, package);
+    }
+
     public async Task<IntegrationResult> UninstallAsync(IntegrationEntry entry, CancellationToken cancellationToken)
     {
         if (!entry.CanUninstall) { Forget(entry.Id); return new(true, "Stopped tracking " + entry.Name + ". T-Rex did not install it, so it was not removed."); }
@@ -357,5 +380,19 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
             return new(true, entry.Name + " was removed.");
         }
         finally { lock (_gate) _running.Remove(entry.Id); }
+    }
+}
+
+/// <summary>What uninstalling an integration removes: skills, saved key names (never values) and the package.</summary>
+public sealed record IntegrationRemovalPlan(IReadOnlyList<string> Skills, IReadOnlyList<string> Keys, string Package)
+{
+    /// <summary>The confirmation text, naming everything that will be deleted.</summary>
+    public string Describe()
+    {
+        var parts = new List<string>();
+        if (Package.Length > 0) parts.Add($"This removes {Package}.");
+        if (Skills.Count > 0) parts.Add("These skills and their folders are deleted: " + string.Join(", ", Skills) + ".");
+        parts.Add(Keys.Count > 0 ? "These saved keys are deleted and cannot be recovered: " + string.Join(", ", Keys) + "." : "No saved keys are deleted.");
+        return string.Join(" ", parts);
     }
 }
