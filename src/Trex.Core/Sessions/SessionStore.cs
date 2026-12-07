@@ -356,7 +356,7 @@ public sealed class SessionStore
     /// The in-process lock cannot stop the desktop app and a terminal run from rewriting the index at the same moment,
     /// which would drop one session from the list. This lock file serializes the read-change-write across processes.
     /// </summary>
-    private FileStream LockIndex()
+    private IndexLock LockIndex()
     {
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, "index.lock");
@@ -374,13 +374,26 @@ public sealed class SessionStore
                     held.Flush();
                 }
                 catch (IOException) { }
-                return held;
+                _holdingIndex = true;
+                return new IndexLock(this, held);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 if (waited.Elapsed >= IndexLockTimeout) throw new SessionIndexBusyException(IndexHolder(path), ex);
                 Thread.Sleep(25);
             }
+        }
+    }
+
+    // True while this store holds index.lock. Only read and changed under the in-process lock (_lock).
+    private bool _holdingIndex;
+
+    private sealed class IndexLock(SessionStore store, FileStream file) : IDisposable
+    {
+        public void Dispose()
+        {
+            store._holdingIndex = false;
+            file.Dispose();
         }
     }
 
@@ -408,21 +421,60 @@ public sealed class SessionStore
         return "another T-Rex window or terminal run";
     }
 
+    /// <summary>The index; a missing or damaged one is rebuilt from the session files. Callers hold <see cref="_lock"/>.</summary>
     private List<SessionSummary> ReadIndex()
     {
+        if (TryReadIndex(out var index)) return index;
+        if (_holdingIndex) return RebuildLocked();
         try
         {
-            if (File.Exists(IndexPath)) return JsonSerializer.Deserialize<List<SessionSummary>>(File.ReadAllText(IndexPath), Json.Options) ?? [];
+            // The repair write takes the cross-process lock too, so it never lands inside another process's read-change-write.
+            using (LockIndex())
+                // Another process may have repaired the index while this one waited.
+                return TryReadIndex(out index) ? index : RebuildLocked();
+        }
+        catch (SessionIndexBusyException ex)
+        {
+            // Another process is busy with the index: list from the session files and leave the repair to the next writer.
+            _log?.Error("session_index_repair_deferred", ex);
+            return ScanSessions();
+        }
+    }
+
+    private bool TryReadIndex(out List<SessionSummary> index)
+    {
+        index = [];
+        try
+        {
+            if (!File.Exists(IndexPath)) return false;
+            index = JsonSerializer.Deserialize<List<SessionSummary>>(File.ReadAllText(IndexPath), Json.Options) ?? [];
+            return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
             _log?.Error("session_index_damaged", ex);
+            return false;
         }
-        return RebuildIndex();
     }
 
-    /// <summary>Rebuilds the index from the session files (used by Repair and after damage).</summary>
+    /// <summary>Rebuilds the index from the session files (used by Repair and after damage), holding the cross-process index lock.</summary>
     public List<SessionSummary> RebuildIndex()
+    {
+        lock (_lock)
+        {
+            if (_holdingIndex) return RebuildLocked();
+            using (LockIndex()) return RebuildLocked();
+        }
+    }
+
+    private List<SessionSummary> RebuildLocked()
+    {
+        var list = ScanSessions();
+        if (Directory.Exists(_root)) WriteIndex(list);
+        return list;
+    }
+
+    private List<SessionSummary> ScanSessions()
     {
         var list = new List<SessionSummary>();
         if (!Directory.Exists(_root)) return list;
@@ -436,7 +488,6 @@ public sealed class SessionStore
             }
             catch (Exception ex) when (ex is JsonException or IOException) { }
         }
-        WriteIndex(list);
         return list;
     }
 
