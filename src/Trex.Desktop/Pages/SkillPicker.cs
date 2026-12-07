@@ -37,7 +37,9 @@ public sealed class SkillPicker(MainWindow window)
         Control Row(InstalledSkill skill)
         {
             var id = skill.Id;
-            var box = new CheckBox { Content = skill.Manifest.Name, IsChecked = Selected(id) };
+            // A skill turned off in Skills is not used, so the picker neither offers it nor shows it as chosen.
+            var usable = skill.Enabled && skill.DisabledReason.Length == 0;
+            var box = new CheckBox { Content = skill.Manifest.Name, IsChecked = usable && Selected(id) };
             AutomationProperties.SetName(box, "Use " + skill.Manifest.Name);
             var origin = Kit.Text("", "caption");
             void Describe() => origin.Text = overrides.TryGetValue(id, out var add) ? add ? "Added by you" : "Removed by you" : suggested.Contains(id) ? "Suggested" : "";
@@ -58,8 +60,8 @@ public sealed class SkillPicker(MainWindow window)
             var providers = Workspace.Settings.EnabledAgents.Select(Workspace.Core.Registry.Get).OfType<Trex.Core.Agents.IAgentAdapter>().ToArray();
             var compatible = providers.Where(adapter => SkillManager.ProviderCompatible(skill.Manifest, adapter)).Select(adapter => adapter.Name).ToArray();
             var state = Workspace.Core.Skills.State(skill.Manifest, skill, Workspace.Settings.EnabledAgents);
-            var status = skill.DisabledReason.Length > 0 ? skill.DisabledReason : state.Detail;
-            box.IsEnabled = skill.DisabledReason.Length == 0;
+            var status = skill.DisabledReason.Length > 0 ? skill.DisabledReason : !skill.Enabled ? "Turned off in Skills" : state.Detail;
+            box.IsEnabled = usable;
             var detail = Kit.Text((skill.Manifest.Mcp is not null ? "MCP tool · " : "") + skill.Manifest.Description, "caption"); detail.TextWrapping = TextWrapping.Wrap;
             var identity = Kit.Text($"{skill.Manifest.Author} · {skill.Manifest.Version} · {SkillText.Trust(skill.Manifest.Trust)} · "
                 + (skill.Manifest.Source?.Repository ?? "Local copy; source not verified"), "caption"); identity.TextWrapping = TextWrapping.Wrap;

@@ -44,4 +44,12 @@ public class SkillMatchingTests
         Assert.Equal(["a"], SkillSelection.Resolve(skills, "hi", new Dictionary<string, bool> { ["a"] = true, ["b"] = false }));
         Assert.Empty(SkillSelection.Resolve(skills, "hi", new Dictionary<string, bool> { ["missing"] = true }));
     }
+
+    [Fact]
+    public void An_override_does_not_add_a_skill_the_user_turned_off()
+    {
+        // Work order item 105: the override branch did not apply the Enabled test.
+        var skills = new[] { Installed("on"), Installed("off", enabled: false), Installed("off-command", enabled: false, explicitOnly: true) };
+        Assert.Equal(["on"], SkillSelection.Resolve(skills, "/off-command hi", new Dictionary<string, bool> { ["on"] = true, ["off"] = true, ["off-command"] = true }));
+    }
 }

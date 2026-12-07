@@ -231,13 +231,15 @@ public class ChatQualityTests
     }
 
     [Fact]
-    public void A_skill_the_user_adds_is_used_even_when_it_is_not_a_candidate()
+    public void A_skill_the_user_turned_off_is_not_added_by_an_override()
     {
+        // Work order item 105: this test asserted that an override adds a skill turned off in Skills, which is the defect.
         using var sandbox = new Sandbox("skills-add");
         var installed = Installed(sandbox.Core(), "caveman", "systematic-debugging");
-        installed[0].Enabled = false; // off for the planner
+        installed[0].Enabled = false;
         Assert.DoesNotContain(installed[0], SkillSelection.Candidates(installed, null, null));
-        Assert.Contains("caveman", Resolve(installed, "hi", overrides: new() { ["caveman"] = true }));
+        Assert.DoesNotContain("caveman", Resolve(installed, "hi", overrides: new() { ["caveman"] = true }));
+        Assert.Contains("systematic-debugging", Resolve(installed, "hi", overrides: new() { ["systematic-debugging"] = true }));
     }
 
     [Fact]
