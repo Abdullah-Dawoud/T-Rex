@@ -155,12 +155,40 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
         finally
         {
             cancelPumps.Cancel();
-            try { await pumps.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            await DrainPumpsAsync(pumps, () =>
+            {
+                try { process.StandardOutput.BaseStream.Dispose(); } catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
+                try { process.StandardError.BaseStream.Dispose(); } catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
+            }, PumpGrace).ConfigureAwait(false);
             lock (_gate) { if (ReferenceEquals(_process, process)) _process = null; }
             Interlocked.Exchange(ref _commandsPending, 0);
             SignalPromptChanged();
             process.Dispose();
         }
+    }
+
+    /// <summary>How long a cancelled pump may take to stop before its pipe is closed under it, and again after that.</summary>
+    internal static readonly TimeSpan PumpGrace = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Waits for cancelled output pumps without hanging. Cancelling a read over an anonymous pipe does not interrupt a read already
+    /// blocked in the operating system, so a descendant that keeps the pipe open would hold the session forever. After the grace
+    /// period the pipes are closed, which ends a blocked read; if the pumps still have not stopped, they are left to finish on their
+    /// own (their faults observed) and the session completes.
+    /// </summary>
+    internal static async Task DrainPumpsAsync(Task pumps, Action closePipes, TimeSpan grace)
+    {
+        if (await StoppedAsync(pumps, grace).ConfigureAwait(false)) return;
+        closePipes();
+        if (await StoppedAsync(pumps, grace).ConfigureAwait(false)) return;
+        _ = pumps.ContinueWith(task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
+    private static async Task<bool> StoppedAsync(Task task, TimeSpan wait)
+    {
+        try { await task.WaitAsync(wait).ConfigureAwait(false); return true; }
+        catch (TimeoutException) { return false; }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { return true; }
     }
 
     private async Task PumpAsync(StreamReader reader, bool error, CancellationToken cancellationToken)
