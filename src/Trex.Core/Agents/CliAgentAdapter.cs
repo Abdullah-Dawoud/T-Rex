@@ -63,7 +63,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         var result = await Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path, Arguments = VersionArguments, WorkingDirectory = Platform.Paths.DataRoot.EnsureDirectory(),
-            Timeout = TimeSpan.FromSeconds(30), Label = $"{Name} health check", Environment = Platform.ChildEnvironment(),
+            Timeout = TimeSpan.FromSeconds(30), Label = $"{Name} health check", Environment = AgentEnvironment(), // the same environment as sign-in and runs
         }, cancellationToken).ConfigureAwait(false);
         if (result.Succeeded)
         {
