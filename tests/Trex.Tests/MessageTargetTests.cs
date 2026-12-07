@@ -43,3 +43,18 @@ public sealed class MessageTargetTests
         return root!.FullName;
     }
 }
+
+/// <summary>
+/// Work order item 61: messages past the eighth mailbox turn were marked NOT_DELIVERED and never surfaced. They are now named in
+/// the timeline and in the final summary.
+/// </summary>
+public sealed class MailboxLimitTests
+{
+    [Fact]
+    public void Messages_over_the_limit_are_named_in_the_summary_without_their_text()
+    {
+        var note = RequestEngine.MailboxLimitNote([("Codex", "Claude Code"), ("Codex", "Claude Code"), ("Gemini", "Codex")]);
+        Assert.Equal("3 agent message(s) were not delivered because this request used all 8 message turns: Codex to Claude Code (2); Gemini to Codex.", note);
+        Assert.Equal("", RequestEngine.MailboxLimitNote([]));
+    }
+}

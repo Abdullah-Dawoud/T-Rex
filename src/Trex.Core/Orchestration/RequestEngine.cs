@@ -69,6 +69,9 @@ public sealed partial class RequestEngine
     private IReadOnlyList<string>? _plannerTeams;
     private bool _snapshotTaken;
     private int _mailboxTurns;
+    internal const int MailboxTurnLimit = 8;
+    /// <summary>Sender and addressee of each agent message left undelivered because the request used its mailbox turns.</summary>
+    private readonly List<(string From, string To)> _overLimitMessages = [];
     private List<ProjectFile>? _before;
     private readonly long _submissionStamp;
     private readonly bool _resumedTiming;
@@ -2175,7 +2178,12 @@ public sealed partial class RequestEngine
         foreach (var item in queued)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_mailboxTurns >= 8) { lock (Session) item.State = "NOT_DELIVERED"; continue; }
+            if (_mailboxTurns >= MailboxTurnLimit)
+            {
+                lock (Session) { item.State = "NOT_DELIVERED"; _overLimitMessages.Add((item.Message.From, item.Message.To)); }
+                AddTimeline(TimelineKind.Warning, $"A message from {item.Message.From} to {item.Message.To} was not delivered: this request used all {MailboxTurnLimit} message turns.", item.Message.TaskId);
+                continue;
+            }
             _mailboxTurns++;
             if (item.Message.To == "User" && item.Message.Type == MessageType.Question)
             {
@@ -2210,6 +2218,17 @@ public sealed partial class RequestEngine
             var answer = AddMessage(target.Name, item.Message.From, MessageType.Answer, Redactor.Redact(ExecutorReply.ResultText(call.Result.Text)), item.Message.TaskId);
             lock (Session) _chat.Add(new ChatItem { Message = answer, State = "INFO" });
         }
+    }
+
+    /// <summary>
+    /// One line for the final summary naming the agent messages that were never delivered because the request reached its mailbox
+    /// turn limit, or empty when none were. Names only sender and addressee, never the message text.
+    /// </summary>
+    internal static string MailboxLimitNote(IReadOnlyCollection<(string From, string To)> undelivered)
+    {
+        if (undelivered.Count == 0) return "";
+        var pairs = undelivered.GroupBy(pair => pair).Select(group => group.Count() > 1 ? $"{group.Key.From} to {group.Key.To} ({group.Count()})" : $"{group.Key.From} to {group.Key.To}");
+        return $"{undelivered.Count} agent message(s) were not delivered because this request used all {MailboxTurnLimit} message turns: {string.Join("; ", pairs)}.";
     }
 
     /// <summary>
@@ -3224,6 +3243,7 @@ public sealed partial class RequestEngine
         outcome.Recovery = RecoveryFor(status, reason + " " + outcome.PrimaryFailure + " " + string.Join(" ", Failures));
         foreach (var item in _fallbacks)
             outcome.WhatHappened.Add($"{item.From} could not run {item.Purpose}. Continued with {item.To} ({(item.Recovered ? "recovered" : "did not recover")}).");
+        lock (Session) if (MailboxLimitNote(_overLimitMessages) is { Length: > 0 } mailboxNote) outcome.WhatHappened.Add(mailboxNote);
         foreach (var task in tasks.Where(task => task.State == TaskState.Done))
             if (ExecutorReply.ResultText(task.Result) is { Length: > 0 } text) outcome.Results.Add($"[{Number(task.Id)}] {text}");
         if (mediaNote is not null) outcome.Results.Insert(0, mediaNote);
