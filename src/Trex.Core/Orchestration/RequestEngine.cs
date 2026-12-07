@@ -1125,9 +1125,36 @@ public sealed partial class RequestEngine
         Trex.Core.Attachments.AttachmentService.ForAdapter([.. _options.Attachments, .. OutsideAttachments()], member.Adapter, member.VisionModel);
 
     /// <summary>A skill pinned to some agents goes only to them; other skills go to every compatible agent.</summary>
-    internal bool SkillFor(string skillId, TeamMember member) =>
-        (skillId.Length == 0 || !_options.SkillAgents.TryGetValue(skillId, out var agents) || agents.Count == 0 || agents.Contains(member.Id))
-        && (!_options.SkillProviderAgents.TryGetValue(skillId, out var compatible) || compatible.Contains(member.Id));
+    internal bool SkillFor(string skillId, TeamMember member) => SkillWithheldReason(skillId, member, null).Length == 0;
+
+    /// <summary>Why a skill is not given to this agent, or empty when it is. The reason is shown in the timeline.</summary>
+    internal string SkillWithheldReason(string skillId, TeamMember member, IReadOnlySet<string>? validSkillIds)
+    {
+        if (skillId.Length > 0 && _options.SkillAgents.TryGetValue(skillId, out var agents) && agents.Count > 0 && !agents.Contains(member.Id))
+            return "the skill is pinned to other agents in Settings";
+        if (_options.SkillProviderAgents.TryGetValue(skillId, out var compatible) && !compatible.Contains(member.Id))
+            return "this agent's provider cannot take it";
+        if (validSkillIds is not null && !validSkillIds.Contains(skillId))
+            return "it did not pass the check for this agent";
+        if (skillId == Trex.Core.Connections.GraphifyExtension.Id && !member.CanReadFiles)
+            return "this agent cannot read project files";
+        return "";
+    }
+
+    private readonly HashSet<(string Agent, string Skill)> _withheldSkillNotices = [];
+
+    /// <summary>Puts one timeline warning per agent and skill for a chosen skill that was not given to the agent.</summary>
+    private void NoteWithheldSkills(TeamMember member, string taskId, IReadOnlySet<string>? validSkillIds)
+    {
+        foreach (var skill in SuppliedSkills(taskId))
+        {
+            var reason = SkillWithheldReason(skill.Id, member, validSkillIds);
+            if (reason.Length == 0) continue;
+            bool first;
+            lock (_withheldSkillNotices) first = _withheldSkillNotices.Add((member.Id, skill.Id));
+            if (first) AddTimeline(TimelineKind.Warning, $"Skill \"{skill.Name}\" was not given to {member.Name}, because {reason}. Its result does not use that skill.", taskId);
+        }
+    }
 
     private string DescribeMember(TeamMember member)
     {
@@ -2742,8 +2769,8 @@ public sealed partial class RequestEngine
         if (phaseSeconds <= 0) return BlockedDispatch(budgetPhase + " time limit reached.", RunOutcome.TimedOut);
         var contextStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         var validSkillIds = _options.ValidateSkillsForDispatch?.Invoke(member.Adapter);
-        bool DispatchSkill(string id) => SkillFor(id, member) && (validSkillIds is null || validSkillIds.Contains(id))
-            && (id != Trex.Core.Connections.GraphifyExtension.Id || member.CanReadFiles);
+        bool DispatchSkill(string id) => SkillWithheldReason(id, member, validSkillIds).Length == 0;
+        NoteWithheldSkills(member, taskId, validSkillIds);
         prompt = HostIdentity.Append(prompt, member.Adapter, member.Model);
         if (member.PromptEffort is { Length: > 0 } depth) prompt += "\n" + ReasoningDepth.Instruction(depth);
         if (direct && _options.Department is not null)
