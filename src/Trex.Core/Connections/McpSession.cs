@@ -186,13 +186,25 @@ public sealed class McpSession : IAsyncDisposable
         return Regex.IsMatch(uri, pattern.ToString(), RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     }
 
+    /// <summary>Set after a local server sent an oversized message: the rest of it is still in the pipe, so the session is closed.</summary>
+    private volatile bool _broken;
+
     private async Task<JsonElement?> ExchangeAsync(string request, int id, CancellationToken cancellationToken)
     {
+        if (_broken) throw new IOException("The connection to this server was closed after it sent an oversized response. Start a new request to reconnect.");
         if (_process is { } process)
         {
             await process.StandardInput.WriteLineAsync(request.AsMemory(), cancellationToken);
             await process.StandardInput.FlushAsync(cancellationToken);
-            return id == 0 ? null : await McpProbe.ReadResponseAsync(process.StandardOutput, id, cancellationToken);
+            if (id == 0) return null;
+            try { return await McpProbe.ReadResponseAsync(process.StandardOutput, id, cancellationToken); }
+            catch (McpResponseTooLargeException)
+            {
+                // The rest of the oversized message is still in the pipe; the session cannot be read reliably again.
+                try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+                _broken = true;
+                throw;
+            }
         }
         using var message = new HttpRequestMessage(HttpMethod.Post, _spec.Url) { Content = new StringContent(request, Encoding.UTF8, "application/json") };
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -206,7 +218,7 @@ public sealed class McpSession : IAsyncDisposable
         if (response.Headers.TryGetValues("Mcp-Session-Id", out var values)) _remoteSession = values.FirstOrDefault() ?? _remoteSession;
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"MCP service returned HTTP {(int)response.StatusCode}.");
         if (id == 0) return null;
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var body = await McpProbe.ReadBoundedBodyAsync(response.Content, McpProbe.MaximumResponseSize, cancellationToken);
         foreach (var line in body.Split('\n'))
         {
             var json = line.StartsWith("data:", StringComparison.Ordinal) ? line[5..].Trim() : line.Trim();
