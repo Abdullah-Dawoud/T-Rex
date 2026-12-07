@@ -69,10 +69,6 @@ public static class ProjectRecommendations
                     else if (name == "pubspec.yaml" && File.ReadAllText(file).Contains("flutter:", StringComparison.Ordinal)) Add("Flutter", "Flutter declaration in pubspec");
                     else if (name == "ProjectVersion.txt" && Path.GetFileName(directory) == "ProjectSettings" && File.ReadAllText(file).Contains("m_EditorVersion:", StringComparison.Ordinal)) Add("Unity", "Unity project version declaration");
                     else if (name == "config.toml" && Path.GetFileName(directory) == "supabase") Add("Supabase", "Supabase project configuration present; contents and credentials not read");
-                    else if (ext is ".rvt" or ".ifc" or ".dwg") Add("BIM", "Recognized drawing/model file");
-                    else if (ext is ".fig" or ".sketch") Add("Design", "Recognized design artifact");
-                    else if (ext is ".csv" or ".parquet" or ".ipynb") Add("Data", "Recognized data/analysis artifact");
-                    else if (ext is ".docx" or ".pptx" or ".odt") Add("Documents", "Recognized document artifact");
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
