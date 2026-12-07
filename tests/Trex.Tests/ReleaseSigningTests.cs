@@ -32,7 +32,7 @@ public sealed class ReleaseSigningTests
         return null;
     }
 
-    private static string? PowerShell() => FindOnPath("pwsh.exe", "pwsh", "powershell.exe");
+    internal static string? PowerShell() => FindOnPath("pwsh.exe", "pwsh", "powershell.exe");
 
     private static string? Shell() => OperatingSystem.IsWindows() ? FindOnPath("sh.exe") : FindOnPath("sh");
 

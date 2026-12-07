@@ -83,10 +83,9 @@ public sealed class DeliverableLineageTests
         Assert.True(MediaQa.Judge(new(true, 4.8, true, true), true, null).Pass);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_child_process_is_found_as_a_descendant_of_its_parent_so_its_console_can_be_hidden()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var child = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c ping -n 6 127.0.0.1 >nul")
         { UseShellExecute = false, CreateNoWindow = true })!;
         try

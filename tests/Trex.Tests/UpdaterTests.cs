@@ -134,12 +134,11 @@ public sealed class UpdaterTests
         Assert.DoesNotContain("--install-dir", unixArguments);
     }
 
-    [Theory]
+    [NonWindowsTheory]
     [InlineData("/Users/a/Applications/T-Rex.app/Contents/MacOS/", OsKind.MacOS, "/Users/a/Applications/T-Rex.app")]
     [InlineData("/home/a/.local/share/trex/app/", OsKind.Linux, "/home/a/.local/share/trex/app")]
     public void The_install_folder_is_the_bundle_on_macOS_and_the_program_folder_elsewhere(string baseDirectory, OsKind os, string expected)
     {
-        if (OperatingSystem.IsWindows()) return; // Unix paths are not rooted on Windows.
         Assert.Equal(expected, UpdateService.InstallFolder(os, baseDirectory));
     }
 

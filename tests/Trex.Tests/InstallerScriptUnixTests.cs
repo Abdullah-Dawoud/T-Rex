@@ -49,10 +49,9 @@ public sealed class InstallerScriptUnixTests : IDisposable
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    [Fact]
+    [LinuxFact(needsCurl: true)]
     public void The_AGEX_installer_accepts_the_compatibility_layout_and_T_Rex_then_moves_the_install_and_keeps_an_agex_command()
     {
-        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/curl") && !File.Exists("/bin/curl")) return;
         // The layout tools/New-CompatPackage.ps1 produces for linux-*: a top folder "agex" with the app and its two forwarders.
         var app = Directory.CreateDirectory(Path.Combine(_root, "stage", "agex")).FullName;
         const string cli = "#!/bin/sh\n[ \"$1\" = version ] && echo \"T-Rex $(cat \"$(dirname \"$0\")/VERSION\") (fixture)\"\n";
@@ -84,10 +83,9 @@ public sealed class InstallerScriptUnixTests : IDisposable
         Assert.Contains("T-Rex 2.0.0", forwardedOutput);
     }
 
-    [Fact]
+    [LinuxFact]
     public void A_custom_location_gets_trex_and_T_Rex_commands_a_stale_link_is_replaced_and_the_profile_finds_them()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var app = Directory.CreateDirectory(Path.Combine(_root, "stage", "trex")).FullName;
         Executable(Path.Combine(app, "trex"), "#!/bin/sh\n[ \"$1\" = version ] && echo \"T-Rex $(cat \"$(dirname \"$0\")/VERSION\") (fixture)\"\n");
         Executable(Path.Combine(app, "T-Rex"), "#!/bin/sh\nexit 0\n");

@@ -108,12 +108,11 @@ public class CreativeProductionTests
         Assert.Equal("piper", IntegrationCatalog.Get("piper-tts")!.PythonModule);
     }
 
-    [Fact]
+    [ToolFact("python")]
     public void Python_module_detection_asks_the_real_python()
     {
         using var sandbox = new Sandbox("integration-probe");
         var platform = sandbox.Core().Platform;
-        if (platform.FindExecutable("python") is null) return; // no python here: nothing to probe
         Assert.NotNull(IntegrationProbe.PythonModule(platform, "json"));
         Assert.Null(IntegrationProbe.PythonModule(platform, "trex_no_such_module_zz"));
     }

@@ -58,10 +58,9 @@ public class InstallJobsTests
         Assert.Equal(IntegrationStatus.Installed, manager.View(entry).Status);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Cancel_stops_a_running_install_and_the_tool_goes_back_to_available()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var sandbox = new Sandbox("job-cancel");
         var manager = sandbox.Core().Integrations;
         var entry = Entry("slow", "ping", "-n", "40", "127.0.0.1");

@@ -40,11 +40,10 @@ public sealed class ManagedToolsTests
         return path;
     }
 
-    [Fact]
+    [ToolFact("python")]
     public async Task A_python_package_installs_into_the_managed_environment_and_Recheck_finds_it_at_once()
     {
         using var box = new Sandbox("managed-pip");
-        if (box.Platform.FindExecutable("python") is null) return; // needs Python 3 on this computer (the developer machines and CI have it)
         var core = box.Core();
         var wheel = Wheel(Path.Combine(box.Root, "wheels"), "trexdemo_pkg");
         var entry = Entry("demo-pip", module: "trexdemo_pkg", pip: wheel);
@@ -130,11 +129,10 @@ public sealed class ManagedToolsTests
         Assert.Equal(IntegrationStatus.Installed, core.Integrations.View(entry).Status);
     }
 
-    [Fact]
+    [ToolFact("python")]
     public async Task An_MCP_server_installs_into_the_managed_environment_and_is_linked_in_Trex()
     {
         using var box = new Sandbox("managed-mcp");
-        if (box.Platform.FindExecutable("python") is null) return;
         var core = box.Core();
         var wheel = CommandWheel(Path.Combine(box.Root, "wheels"), "trexdemo_mcp", "trexmcp-demo");
         var entry = Entry("demo-mcp", pip: wheel, executable: "trexmcp-demo") with { McpMatch = ["trexmcp-demo"] };
@@ -168,11 +166,10 @@ public sealed class ManagedToolsTests
         Assert.Contains(core.Integrations.RecommendedFor(team), view => view.Entry.Id == entry.Id && view.Status == IntegrationStatus.Failed);
     }
 
-    [Fact]
+    [ToolFact("python")]
     public async Task An_install_that_cannot_be_verified_fails_with_the_real_reason_and_never_shows_Installed()
     {
         using var box = new Sandbox("managed-verify");
-        if (box.Platform.FindExecutable("python") is null) return;
         var core = box.Core();
         // The package installs fine, but it does not provide the module the catalog entry promises.
         var wheel = Wheel(Path.Combine(box.Root, "wheels"), "trexdemo_other");
@@ -206,11 +203,10 @@ public sealed class ManagedToolsTests
         Assert.Equal(IntegrationStatus.Installed, core.Integrations.View(uncheckable).Status);
     }
 
-    [Fact]
+    [ToolFact("npm")]
     public async Task An_npm_tool_installs_from_its_pinned_lock_into_its_own_folder_and_its_command_is_found()
     {
         using var box = new Sandbox("managed-npm");
-        if (box.Platform.FindExecutable("npm") is null) return;
         var core = box.Core();
         var (manifest, lockJson) = await PinnedInstallTests.NpmFixtureAsync(box);
         var entry = Entry("demo-npm", npm: ["trexdemo-cli"], executable: "trexdemo-cli");

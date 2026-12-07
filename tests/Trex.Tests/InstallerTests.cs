@@ -324,30 +324,27 @@ public class InstallerTests
         Assert.Null(installer.InstalledVersion());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Bridge_with_a_wrong_checksum_installs_nothing()
     {
         using var fixture = new BridgeFixture();
-        if (!OperatingSystem.IsWindows()) return;
         await Assert.ThrowsAsync<ChecksumMismatchException>(() => fixture.Installer.InstallAsync(fixture.Source(new string('a', 64)), null, CancellationToken.None));
         Assert.False(Directory.Exists(fixture.Installer.Root));
         Assert.False(File.Exists(fixture.Installer.RevitManifest("2026")));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Bridge_package_without_a_host_is_refused()
     {
         using var fixture = new BridgeFixture(withHost: false);
-        if (!OperatingSystem.IsWindows()) return;
         await Assert.ThrowsAsync<InstallFailedException>(() => fixture.Installer.InstallAsync(fixture.Source(), null, CancellationToken.None));
         Assert.False(Directory.Exists(fixture.Installer.Root));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Failed_bridge_install_rolls_every_change_back()
     {
         using var fixture = new BridgeFixture();
-        if (!OperatingSystem.IsWindows()) return;
         var installer = fixture.Installer;
         // An older host is there; the AutoCAD plug-in folder cannot be created (a file is in the way).
         var old = Path.Combine(Path.GetDirectoryName(installer.HostPath)!, "old.txt");

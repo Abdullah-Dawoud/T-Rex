@@ -250,10 +250,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Equal(0, process.ExitCode);
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_update_replaces_the_previous_version_starts_the_new_one_and_records_success()
     {
-        if (!OperatingSystem.IsWindows()) return;
         InstallPrevious();
         var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
         var (code, output) = Install(UpdaterArguments(zip, "-WaitForExit", ExitedProcessId().ToString()));
@@ -274,10 +273,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_installDir)!, ".trex-*"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_new_version_that_closes_at_start_is_rolled_back_and_the_previous_version_is_started_again()
     {
-        if (!OperatingSystem.IsWindows()) return;
         InstallPrevious();
         var zip = Zip(Folder("crash", "2.0.0", "crash"), "trex-2.0.0-win-x64.zip");
         var (code, output) = Install(UpdaterArguments(zip, "-WaitForExit", ExitedProcessId().ToString()));
@@ -296,10 +294,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains(LogFile, text);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_new_version_that_reports_the_wrong_version_is_rolled_back_before_it_starts()
     {
-        if (!OperatingSystem.IsWindows()) return;
         InstallPrevious();
         var zip = Zip(Folder("bad", "2.0.0", "bad-version"), "trex-2.0.0-win-x64.zip");
         var (code, output) = Install(UpdaterArguments(zip, "-NoLaunch"));
@@ -309,10 +306,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.False(File.Exists(ReadyFile));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_tampered_package_is_refused_before_anything_changes()
     {
-        if (!OperatingSystem.IsWindows()) return;
         InstallPrevious();
         var zip = Zip(Folder("tampered", "2.0.0"), "trex-2.0.0-win-x64.zip");
         var arguments = UpdaterArguments(zip, "-NoLaunch");
@@ -324,10 +320,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains("Checksum mismatch", Result()["message"]!.GetValue<string>());
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_previous_version_that_cannot_be_removed_is_kept_without_failing_and_cleaned_later()
     {
-        if (!OperatingSystem.IsWindows()) return;
         InstallPrevious();
         var data = Directory.CreateDirectory(Path.Combine(_installDir, "data")).FullName;
         var locked = Path.Combine(data, "locked.dat");
@@ -352,10 +347,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.False(Directory.Exists(kept));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Path_gains_the_install_folder_and_loses_only_owned_AGEX_folders()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var variable = "TREX_TEST_PATH_" + Guid.NewGuid().ToString("N")[..8];
         _pathVariables.Add(variable);
         InstallPrevious("AGEX", _legacyDir);
@@ -371,20 +365,18 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.True(Directory.Exists(unownedAgex));
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_invalid_path_variable_name_is_refused()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
         var (code, output) = Install(UpdaterArguments(zip, "-NoLaunch", "-PathVariable", "Path;x"));
         Assert.True(code == 1, output);
         Assert.Contains("Invalid PATH variable name", output);
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_AGEX_installer_stops_on_a_plain_T_Rex_package_as_AGEX_installs_saw_it()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var zip = Zip(Folder("plain", "2.0.0"), "agex-2.0.0-win-x64.zip");
         var agexDir = Path.Combine(_localAppData, "Programs", "AGEX");
         var (code, output) = RunScript(AgexInstaller, ["-Package", zip, "-ExpectedSha256", Sha256(zip), "-InstallDir", agexDir, "-NoPath", "-NoShortcut", "-NoLaunch"]);
@@ -392,10 +384,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.Contains("The package does not contain agex.exe.", output);
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_AGEX_installer_accepts_the_compatibility_package_and_T_Rex_then_moves_the_install_to_its_own_folder()
     {
-        if (!OperatingSystem.IsWindows()) return;
         // The package T-Rex publishes as agex-<version>-win-<arch>.zip (tools/New-CompatPackage.ps1 builds it from the app folder).
         var app = Folder("app", "2.0.0");
         Directory.CreateDirectory(Path.Combine(app, "install"));
@@ -432,10 +423,9 @@ public sealed class InstallerScriptTests : IDisposable
         Assert.True(Directory.Exists(_home));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_folder_without_an_install_record_is_never_moved()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var foreign = Folder("foreign", "2.0.0");
         var (code, output) = Install("-FromFolder", foreign, "-InstallDir", _installDir, "-ResultFile", ResultFile, "-NoPath", "-NoShortcut", "-NoLaunch");
         Assert.True(code == 1, output);

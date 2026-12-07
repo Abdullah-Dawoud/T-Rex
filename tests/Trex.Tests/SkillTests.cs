@@ -158,10 +158,9 @@ public class SkillTests
         Assert.Contains("\"@playwright/mcp@0.0.82\"", args);
     }
 
-    [Fact]
+    [OptInFact("TREX_ONLINE_TESTS")]
     public async Task Online_curated_skill_install_verifies_hashes()
     {
-        if (Environment.GetEnvironmentVariable("TREX_ONLINE_TESTS") != "1") return;
         using var sandbox = new Sandbox("online");
         var manager = new SkillManager(sandbox.Platform);
         foreach (var manifest in SkillManager.BuiltInCatalog().Skills.Where(skill => skill.Kind == SkillKind.Instructions))
