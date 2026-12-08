@@ -232,6 +232,15 @@ public static class SkillText
         _ => permission.ToString(),
     };
 
+    /// <summary>A saved permission choice in the words the picker offers. Stored choices keep their value.</summary>
+    public static string Choice(PermissionChoice choice) => choice switch
+    {
+        PermissionChoice.AlwaysAllow => "Always allow",
+        PermissionChoice.Deny => "Deny",
+        PermissionChoice.AskEachTime => "Ask each time",
+        _ => choice.ToString(),
+    };
+
     public static bool IsHighRisk(SkillPermission permission) =>
         permission is SkillPermission.RunCommands or SkillPermission.Github or SkillPermission.Browser or SkillPermission.WriteFiles or SkillPermission.Mcp;
 

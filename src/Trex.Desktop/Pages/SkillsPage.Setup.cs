@@ -119,7 +119,7 @@ public sealed partial class SkillsPage
                 Kit.Text(result.Detail, "body"),
                 Kit.Text("Prerequisites / compatibility: " + (state.Detail.Length > 0 ? state.Detail : "Configured agents: " + string.Join(", ", Workspace.Settings.EnabledAgents)), "small"),
                 Kit.Text(RelationshipText(skillId), "caption"),
-                Kit.Text("Permissions: " + (installed is null ? "New permissions start as Ask each time." : string.Join(", ", installed.PermissionChoices.Select(pair => SkillText.Permission(pair.Key) + ": " + pair.Value))), "small"),
+                Kit.Text("Permissions: " + (installed is null ? "New permissions start as Ask each time." : string.Join(", ", installed.PermissionChoices.Select(pair => SkillText.Permission(pair.Key) + ": " + SkillText.Choice(pair.Value)))), "small"),
                 Kit.Text(SkillCosts.Explanation(SkillCosts.Of(manifest)) + " Agent AI tests may consume the selected agent's quota. Installation, validation, account checks and AI tests are distinct.", "small"),
                 Kit.Text(CheckText(manifest), "caption"));
             body.Children.Add(Kit.SettingRow("Next action", "Choose a single reviewed step. Completed steps are retained when you pause.",
