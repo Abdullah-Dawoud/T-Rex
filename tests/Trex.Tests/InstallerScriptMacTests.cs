@@ -122,4 +122,42 @@ public sealed class InstallerScriptMacTests : IDisposable
         Assert.Equal("check-new-version", result["failed_step"]!.GetValue<string>());
         Assert.Contains("Put the previous version back", output);
     }
+
+    /// <summary>Installs with a stub codesign on PATH, so the signature check is exercised without a signed bundle.</summary>
+    private (int Code, string Output) InstallWithStubCodesign(string package, string hash, bool signed)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "stub")).FullName;
+        Executable(Path.Combine(bin, "codesign"), signed
+            ? "#!/bin/sh\necho \"Authority=Developer ID Application: T-Rex (TEAMID)\" >&2\nexit 0\n"
+            : "#!/bin/sh\necho \"code object is not signed at all\" >&2\nexit 1\n");
+        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { Path.Combine(RepositoryRoot(), "install", "trex-install.sh"), "--package", package, "--sha256", hash, "--no-launch", "--result-file", ResultFile })
+            start.ArgumentList.Add(argument);
+        start.Environment["HOME"] = Home;
+        start.Environment["TREX_HOME"] = Path.Combine(_root, "data");
+        start.Environment["SHELL"] = "/bin/zsh";
+        start.Environment["PATH"] = bin + ":/usr/bin:/bin:/usr/sbin:/sbin";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    [MacFact]
+    public void A_Developer_ID_signed_bundle_ends_with_a_plain_success_line_and_only_an_unsigned_one_gets_the_gatekeeper_warning()
+    {
+        var (package, hash) = Package("2.0.0");
+
+        var signed = InstallWithStubCodesign(package, hash, signed: true);
+        Assert.True(signed.Code == 0, signed.Output);
+        Assert.Contains("T-Rex.app is signed with a Developer ID", signed.Output);
+        Assert.DoesNotContain("right-click > Open", signed.Output);
+
+        Directory.Delete(App, recursive: true);
+        File.Delete(Marker);
+        var unsigned = InstallWithStubCodesign(package, hash, signed: false);
+        Assert.True(unsigned.Code == 0, unsigned.Output);
+        Assert.Contains("not signed with a Developer ID", unsigned.Output);
+        Assert.Contains("right-click > Open", unsigned.Output);
+    }
 }

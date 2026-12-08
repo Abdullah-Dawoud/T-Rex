@@ -364,10 +364,14 @@ try {
             if (-not $info) { Stop-Install "No T-Rex release has been published at github.com/$Repository yet." }
             $script:TargetVersion = $info.tag_name.TrimStart('v')
             $wanted = "trex-$($script:TargetVersion)-win-$arch.zip"
+            # The release publishes the same package under the friendly download name too; either one installs.
+            $friendly = "T-Rex-win-$arch.zip"
             $asset = @($info.assets | Where-Object { $_.name -eq $wanted })
+            if (-not $asset.Count) { $asset = @($info.assets | Where-Object { $_.name -eq $friendly }) }
+            if ($asset.Count -and $asset[0].name -ne $wanted) { $wanted = $asset[0].name }
             $sumAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" })
             $sigAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt.sig" })
-            if (-not $asset.Count) { Stop-Install "The release $($info.tag_name) has no package for Windows $arch ($wanted)." }
+            if (-not $asset.Count) { Stop-Install "The release $($info.tag_name) has no package for Windows $arch (looked for trex-$($script:TargetVersion)-win-$arch.zip and $friendly)." }
             if (-not $sumAsset.Count) { Stop-Install "The release $($info.tag_name) has no checksum file, so it will not be installed." }
             if (-not $sigAsset.Count) { Stop-Install "The release $($info.tag_name) has no signed checksum file, so it will not be installed." }
             $zip = Join-Path $work $wanted

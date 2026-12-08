@@ -69,8 +69,11 @@ INSTALLING=0
 say() { printf '  %s\n' "$1"; }
 fail() { FAIL_MESSAGE="$1"; printf 'T-Rex: %s\n' "$1" >&2; exit 1; }
 
+# A backslash, a quote and a tab are escaped, and the remaining control characters are dropped: a path or a captured error line can carry them,
+# and one of them used to leave a result file the app could not read at the moment it explains a failure.
 json_string() {
-  if [ -z "$1" ]; then printf 'null'; else printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\r\n')"; fi
+  if [ -z "$1" ]; then printf 'null'; return 0; fi
+  printf '"%s"' "$(printf '%s' "$1" | tr -d '\001-\010\013\014\016-\037' | tr -d '\r\n' | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g')"
 }
 
 # Records the outcome for the app, which shows it on its next start.
@@ -231,6 +234,11 @@ verify_release_signature() {
   say "Release signature verified"
 }
 
+# The download link of one named asset in release.json, or nothing when the release does not carry it.
+asset_url() {
+  grep -o "\"browser_download_url\": *\"[^\"]*/$1\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1
+}
+
 ACTUAL=""
 if [ -n "$FROM_FOLDER" ]; then
   STEP="verify"
@@ -276,18 +284,37 @@ else
     [ -n "$TAG" ] || fail "The release information could not be read."
     VER="${TAG#v}"
     TARGET_VERSION="$VER"
-    if [ "$PLATFORM" = "osx" ]; then NAME="trex-$VER-osx-$ARCH.zip"; else NAME="trex-$VER-linux-$ARCH.tar.gz"; fi
-    URL="$(grep -o "\"browser_download_url\": *\"[^\"]*/$NAME\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1)"
+    # The release publishes the same package under the versioned name and the friendly download name; either one installs.
+    if [ "$PLATFORM" = "osx" ]; then
+      NAME="trex-$VER-osx-$ARCH.zip"; ALT_NAME="T-Rex-macos-$ARCH.tar.gz"
+    else
+      NAME="trex-$VER-linux-$ARCH.tar.gz"; ALT_NAME="T-Rex-linux-$ARCH.tar.gz"
+    fi
+    PRIMARY_NAME="$NAME"
+    URL="$(asset_url "$NAME")"
+    if [ -z "$URL" ]; then
+      URL="$(asset_url "$ALT_NAME")"
+      if [ -n "$URL" ]; then NAME="$ALT_NAME"; say "This release carries the package as $NAME"; fi
+    fi
     SUMS_URL="$(grep -o "\"browser_download_url\": *\"[^\"]*/$TAG/SHA256SUMS.txt\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1)"
     if [ ! -s "$WORK/release.json" ]; then
       URL="https://github.com/$REPO/releases/download/$TAG/$NAME"
       SUMS_URL="https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
     fi
-    [ -n "$URL" ] || fail "Release $TAG has no package for $PLATFORM-$ARCH ($NAME)."
+    [ -n "$URL" ] || fail "Release $TAG has no package for $PLATFORM-$ARCH (looked for $NAME and $ALT_NAME)."
     [ -n "$SUMS_URL" ] || fail "Release $TAG has no checksum file, so it will not be installed."
     say "Downloading T-Rex $TAG for $PLATFORM-$ARCH..."
     FILE="$WORK/$NAME"
-    curl -fL --progress-bar "$URL" -o "$FILE" || fail "Download failed."
+    if ! curl -fL --progress-bar "$URL" -o "$FILE"; then
+      # A hand-made or renamed release can carry the package under the friendly name only.
+      if [ "$NAME" = "$ALT_NAME" ]; then fail "Download failed for $NAME."; fi
+      ALT_URL="${URL%/*}/$ALT_NAME"
+      if curl -fL --progress-bar "$ALT_URL" -o "$FILE"; then
+        NAME="$ALT_NAME"; URL="$ALT_URL"; say "Downloaded $NAME instead"
+      else
+        fail "Download failed: neither $PRIMARY_NAME nor $ALT_NAME could be downloaded from $TAG."
+      fi
+    fi
     curl -fsSL "$SUMS_URL" -o "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
     # Authenticity first: a checksum file from the same place as the package does not prove who published it.
     curl -fsSL "$SUMS_URL.sig" -o "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
@@ -390,21 +417,63 @@ link_command() {
 mkdir -p "$BIN_DIR"
 link_command trex "$BIN_TARGET"
 link_command T-Rex "$(dirname "$BIN_TARGET")/T-Rex"
-# New terminals find the commands only when BIN_DIR is on PATH: add it to the shell profile once (a marked line, never a rewrite).
+# True when a line the shell would actually read puts BIN_DIR on PATH. A comment, a disabled line, or a longer path that merely contains the
+# folder is not an entry: the folder must sit between separators, the same rule the Windows installer applies to whole segments.
+profile_puts_bin_dir_on_path() {
+  [ -f "$1" ] || return 1
+  awk -v dir="$BIN_DIR" -v quote="'" '
+    {
+      line = $0
+      sub(/^[ \t]+/, "", line)
+      if (line ~ /^#/ || index(line, "PATH") == 0) next
+      start = 1
+      while ((found = index(substr(line, start), dir)) > 0) {
+        at = start + found - 1
+        before = at > 1 ? substr(line, at - 1, 1) : ""
+        after = substr(line, at + length(dir), 1)
+        if ((before == ":" || before == "\"" || before == quote || before == "=") &&
+            (after == ":" || after == "\"" || after == quote || after == "" || after == " ")) { print "yes"; exit }
+        start = at + length(dir)
+      }
+    }
+  ' "$1" | grep -q yes
+}
+
+# New terminals find the commands only when BIN_DIR is on PATH: add it to the startup file the user's own shell reads, once (a marked line,
+# never a rewrite). A shell this installer does not know is told the exact line to add instead of being given a file it never reads.
+PATH_READY=0
 case ":$PATH:" in
-  *":$BIN_DIR:"*) ;;
+  *":$BIN_DIR:"*) PATH_READY=1 ;;
   *)
-    case "$(basename "${SHELL:-sh}")" in
-      zsh) PROFILE_FILE="$HOME/.zshrc" ;;
-      bash) if [ "$PLATFORM" = "osx" ]; then PROFILE_FILE="$HOME/.bash_profile"; else PROFILE_FILE="$HOME/.bashrc"; fi ;;
-      *) PROFILE_FILE="$HOME/.profile" ;;
+    SHELL_NAME="$(basename "${SHELL:-sh}")"
+    PROFILE_FILE=""
+    case "$SHELL_NAME" in
+      zsh) PROFILE_FILE="$HOME/.zshrc"; PROFILE_LINE="export PATH=\"$BIN_DIR:\$PATH\"" ;;
+      bash)
+        if [ "$PLATFORM" = "osx" ]; then PROFILE_FILE="$HOME/.bash_profile"; else PROFILE_FILE="$HOME/.bashrc"; fi
+        PROFILE_LINE="export PATH=\"$BIN_DIR:\$PATH\"" ;;
+      fish) PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"; PROFILE_LINE="set -gx PATH \"$BIN_DIR\" \$PATH" ;;
+      sh|dash) PROFILE_FILE="$HOME/.profile"; PROFILE_LINE="export PATH=\"$BIN_DIR:\$PATH\"" ;;
+      *) say "This installer does not edit the startup file of $SHELL_NAME." ;;
     esac
-    if ! grep -Fqs "$BIN_DIR" "$PROFILE_FILE"; then
-      printf '\n# Added by the T-Rex installer: the trex and T-Rex commands\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$PROFILE_FILE"
-      say "Added $BIN_DIR to PATH in $PROFILE_FILE (open a new terminal to use trex)"
+    if [ -z "$PROFILE_FILE" ]; then
+      say "Add this line to your shell's startup file to use the trex command: export PATH=\"$BIN_DIR:\$PATH\""
+    else
+      mkdir -p "$(dirname "$PROFILE_FILE")"
+      if profile_puts_bin_dir_on_path "$PROFILE_FILE"; then
+        PATH_READY=1
+        say "$BIN_DIR is already on PATH in $PROFILE_FILE"
+      else
+        printf '\n# Added by the T-Rex installer: the trex and T-Rex commands\n%s\n' "$PROFILE_LINE" >> "$PROFILE_FILE" || say "Could not write $PROFILE_FILE"
+        if profile_puts_bin_dir_on_path "$PROFILE_FILE"; then
+          PATH_READY=1
+          say "Added $BIN_DIR to PATH in $PROFILE_FILE (open a new terminal to use trex)"
+        fi
+      fi
     fi
     ;;
 esac
+[ "$PATH_READY" -eq 1 ] || say "The trex command is not on PATH yet. Use $BIN_DIR/trex until you add it."
 if [ "$PLATFORM" = "linux" ] && [ -z "$LOCATION" ]; then
   STEP="shortcut"
   mkdir -p "$(dirname "$DESKTOP_FILE")"
@@ -455,6 +524,12 @@ fi
 INSTALLING=0
 echo "T-Rex $VERSION_INSTALLED is installed."
 if [ "$PLATFORM" = "osx" ]; then
-  say "This build may be unsigned. If macOS says it cannot check T-Rex for malicious software, open it once with right-click > Open (see docs/INSTALL.md)."
+  # A version-tag release is signed with a Developer ID and notarized; the same check the release smoke job runs. The warning belongs only on a
+  # bundle that carries no Developer ID signature, otherwise it teaches users to click through Gatekeeper.
+  if command -v codesign >/dev/null 2>&1 && codesign -dv --verbose=2 "$APP_DIR" 2>&1 | grep -q '^Authority=Developer ID Application'; then
+    say "T-Rex.app is signed with a Developer ID."
+  else
+    say "This build is not signed with a Developer ID. If macOS says it cannot check T-Rex for malicious software, open it once with right-click > Open (see docs/INSTALL.md)."
+  fi
 fi
 write_result true "T-Rex $VERSION_INSTALLED is installed." "$KEPT"

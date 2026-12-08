@@ -2,6 +2,8 @@
 
 ## 2.6.17
 
+- The Unix installer adds its PATH line when the folder is only named in a comment or inside a longer path, writes a fish startup line for fish users instead of a file fish never reads, names the exact line to add for a shell it does not know, falls back to the friendly `T-Rex-*` download name, and escapes a tab in its result file so the app can read a failure message.
+- The macOS installer prints the unsigned-build warning only when the installed app carries no Developer ID signature.
 - A connected tool whose effect T-Rex cannot prove read-only is never assumed harmless. With External communication or Destructive actions off, a call to it still needs your approval, and approving it is recorded as an override of that switch for that call only.
 - `trex settings import` prints the settings an import would change, permission and grant settings included, and applies nothing until you confirm (or pass `--confirm`); `--yes` does not answer it.
 - `trex skills install` and `trex skills update` refuse and point to the app, which shows a skill's permissions and trust before enabling it.
