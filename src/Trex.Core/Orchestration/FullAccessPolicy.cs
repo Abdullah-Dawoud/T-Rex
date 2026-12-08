@@ -76,7 +76,7 @@ public sealed record FullAccessPolicy(bool Granted)
         : "";
 
     /// <summary>The one-sentence explanation shown beside the switch.</summary>
-    public const string Explanation = "Full Access: the AI can change files, run commands and use the internet here without asking. Payments, passwords and publishing still ask.";
+    public const string Explanation = "Full Access: the AI can change files, run commands and use the internet here without asking. Payments, passwords and publishing still ask when they go through T-Rex's own tools.";
 
     public static IReadOnlyList<AccessEffect> Effects { get; } = Enum.GetValues<AccessEffect>();
 

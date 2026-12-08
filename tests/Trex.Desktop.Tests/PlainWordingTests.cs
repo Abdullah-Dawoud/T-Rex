@@ -29,7 +29,9 @@ public sealed class PlainWordingTests
     [Fact]
     public void Full_access_and_auto_are_explained_without_naming_internal_machinery()
     {
-        Assert.Equal("Full Access: the AI can change files, run commands and use the internet here without asking. Payments, passwords and publishing still ask.", FullAccessPolicy.Explanation);
+        Assert.Equal("Full Access: the AI can change files, run commands and use the internet here without asking. Payments, passwords and publishing still ask when they go through T-Rex's own tools.", FullAccessPolicy.Explanation);
+        // The limit matters: a line that implies T-Rex stops payments made outside its own tools over-promises.
+        Assert.Contains("go through T-Rex's own tools", FullAccessPolicy.Explanation);
         Assert.Equal("Who works on this request: T-Rex picks the right team each time.", AccessAxes.AutoExplanation);
     }
 
