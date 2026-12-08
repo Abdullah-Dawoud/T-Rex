@@ -70,6 +70,24 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     internal static string MissingLabel(int missing) => $"{missing} required item{(missing == 1 ? "" : "s")} missing";
 
     /// <summary>
+    /// What the loudest button says it will set up. One missing item is named, because the person needs to know what the click does;
+    /// several are not counted, because the checklist heading two rows below already counts them, and a lone number in the corner of the
+    /// page read as a second, contradicting count of the same thing.
+    /// </summary>
+    /// <summary>
+    /// The banner's count of the items that block this team. "Required" is not repeated here: the checklist heading says the items are
+    /// required and counts them, so a badge that said it again was the same word twice in one line.
+    /// </summary>
+    internal static string ReadinessLine(int blockers) =>
+        $"{blockers} item{(blockers == 1 ? "" : "s")} block{(blockers == 1 ? "s" : "")} this team";
+
+    internal static string SetUpActionLabel(IEnumerable<string> gap)
+    {
+        var labels = gap.Where(label => label.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        return labels.Length == 1 ? "Set up " + labels[0] : "Set up what this team needs";
+    }
+
+    /// <summary>
     /// Two different things were added into one number here, so "Hidden for this team (3)" could mean three hidden
     /// requirements, three declined services, or a mix. The label counts each on its own.
     /// </summary>
@@ -204,7 +222,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             Kit.Text(team.Summary, "small"),
             Kit.Text("Typical: " + string.Join(" · ", team.TypicalTasks.Take(3)), "caption"),
             Kit.Row(8, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "caption"),
-                missing > 0 ? Kit.Badge(MissingLabel(missing), Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
+                missing > 0 ? Kit.Badge(ReadinessLine(missing), Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
 
             Kit.Row(8,
                 Kit.Button(missing == 0 && ready == total ? "Details" : "Set up", () => OpenSetup(team.Id), missing == 0 ? "" : "primary", Icons.Tool),
@@ -263,7 +281,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         // and becomes the primary once nothing is: a page must not make its most prominent action select something it has just called incomplete.
         Control headerAction = inUse ? Kit.Badge("In use", Tone.Accent)
             : gap.Count > 0 && autoInstall.Count > 0
-                ? Kit.Button(gap.Count == 1 ? "Set up " + gap[0].Requirement.Label : $"Set up {gap.Count} required items",
+                ? Kit.Button(SetUpActionLabel(gap.Select(item => item.Requirement.Label)),
                     () => _ = SetUpEverythingAsync(team, autoInstall), "primary", Icons.Download)
                 : Kit.Button("Use this team", () => UseTeam(team), gap.Count == 0 ? "primary" : "", Icons.Check);
         var header = Kit.PageHeader(team.Name, team.Summary, Kit.Row(8,
@@ -274,7 +292,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             Kit.Row(10, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "subtitle"),
                 // Two counts, two levels, one line: "1 required item missing" beside "To set up (6)" read as a contradiction when the 6 were
                 // optional. Both numbers are named now, so neither looks like the other's mistake.
-                missing > 0 ? Kit.Badge(MissingLabel(missing) + OptionalTail(optionalGap), Tone.Warning)
+                missing > 0 ? Kit.Badge(ReadinessLine(missing) + OptionalTail(optionalGap), Tone.Warning)
                     : notChecked > 0 ? Kit.Badge($"{notChecked} item{(notChecked == 1 ? "" : "s")} not checked yet", Tone.Neutral)
                     : Kit.Badge("Everything required is ready" + OptionalTail(optionalGap), Tone.Success)),
 
