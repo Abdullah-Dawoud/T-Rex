@@ -69,8 +69,19 @@ public static class ArtifactDelivery
             path = Path.GetRelativePath(projectRoot, path);
         var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         // T-Rex's own agent wiring (the trex_control entry) is never a deliverable.
-        if (parts.Length == 1 && parts[0].Equals("opencode.json", StringComparison.OrdinalIgnoreCase)) return true;
+        if (IsTrexWiring(path)) return true;
         return parts.Length > 1 && parts[..^1].Any(part => NoiseFolders.Contains(part, StringComparer.OrdinalIgnoreCase) || part.Equals(".agents", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// True for a file T-Rex writes for its own agent wiring rather than one the person or their agent produced: the control entry in a
+    /// project's opencode.json, or in .agents/mcp_config.json.
+    /// </summary>
+    public static bool IsTrexWiring(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts is [var name] && name.Equals("opencode.json", StringComparison.OrdinalIgnoreCase)
+            || parts is [var folder, var file] && folder.Equals(".agents", StringComparison.OrdinalIgnoreCase) && file.Equals("mcp_config.json", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

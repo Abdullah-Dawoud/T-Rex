@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using Trex.Core.Connections;
+using Trex.Core.Sessions;
 
 namespace Trex.Tests;
 
@@ -127,6 +128,17 @@ public sealed class ControlBridgeProjectFileTests
             Assert.True(File.Exists(Path.Combine(project, "opencode.json")));
         }
         finally { Directory.Delete(project, true); }
+    }
+
+    [Fact]
+    public void T_rex_own_wiring_is_told_apart_from_the_persons_files()
+    {
+        Assert.True(ArtifactDelivery.IsTrexWiring("opencode.json"));
+        Assert.True(ArtifactDelivery.IsTrexWiring(".agents/mcp_config.json"));
+        Assert.True(ArtifactDelivery.IsTrexWiring(".agents\\mcp_config.json"));
+        Assert.False(ArtifactDelivery.IsTrexWiring("notes/opencode.json"));
+        Assert.False(ArtifactDelivery.IsTrexWiring("src/app.py"));
+        Assert.False(ArtifactDelivery.IsTrexWiring(".agents/notes.md"));
     }
 
     [Fact]

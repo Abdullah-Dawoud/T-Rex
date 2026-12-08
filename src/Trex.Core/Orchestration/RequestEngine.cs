@@ -3869,6 +3869,9 @@ public sealed partial class RequestEngine
         List<FileChange> changes;
         try { changes = ProjectScanner.Diff(_before, ProjectScanner.List(_options.Project, _options.IgnoredFolders)); if (Baseline is not null) changes = Baseline.Describe(changes); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        // T-Rex's own agent wiring is not the person's change: an entry it writes for an agent that reads it from the project is never
+        // shown in Changes, counted in "Files changed", or offered as a file they made.
+        changes = changes.Where(change => !ArtifactDelivery.IsTrexWiring(change.Path)).ToList();
         lock (Session)
         {
             foreach (var change in changes.Where(change => !Session.Changes.Any(old => old.Path == change.Path && old.Kind == change.Kind && old.Added == change.Added && old.Removed == change.Removed)).Take(200))
