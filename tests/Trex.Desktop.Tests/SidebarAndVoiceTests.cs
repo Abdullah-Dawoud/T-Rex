@@ -43,15 +43,15 @@ public sealed class SidebarAndVoiceTests
         try
         {
             main.Show(); main.UpdateLayout();
-            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search conversations");
-            var search = Named(main, "Search conversations");
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search chats");
+            var search = Named(main, "Search chats");
             var toggle = Named(main, "Collapse or expand the sidebar");
             Assert.Same(search.Parent, toggle.Parent);
             Assert.True(Grid.GetColumn(toggle) > Grid.GetColumn(search)); // the toggle is the far-right button
             Click(search); main.UpdateLayout();
-            Assert.Single(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search conversations");
+            Assert.Single(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search chats");
             Click(search); main.UpdateLayout();
-            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search conversations");
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search chats");
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
@@ -70,7 +70,7 @@ public sealed class SidebarAndVoiceTests
             Assert.Equal(48, wide.Width);
             var visible = Buttons(main).Select(AutomationProperties.GetName).ToList();
             foreach (var page in new[] { "Home", "Projects", "Memory", "Settings" }) Assert.Contains(page, visible);
-            Assert.DoesNotContain("Search conversations", visible);
+            Assert.DoesNotContain("Search chats", visible);
             Assert.DoesNotContain("New chat", visible);
             Assert.DoesNotContain(main.GetVisualDescendants().OfType<ConversationList>(), list => list.IsEffectivelyVisible);
             Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Downloads"); // icons only

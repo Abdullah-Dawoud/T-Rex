@@ -19,7 +19,7 @@ public sealed class ConversationList : UserControl
 {
     private readonly MainWindow _window;
     private readonly StackPanel _items = new() { Spacing = 2 };
-    private readonly TextBox _search = new() { PlaceholderText = "Search conversations", MinHeight = 28, Padding = new Thickness(8, 2), IsVisible = false };
+    private readonly TextBox _search = new() { PlaceholderText = "Search chats", MinHeight = 28, Padding = new Thickness(8, 2), IsVisible = false };
     private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
     private const string PinKey = "pinned_sessions";
 
@@ -28,8 +28,8 @@ public sealed class ConversationList : UserControl
     public ConversationList(MainWindow window)
     {
         _window = window;
-        AutomationProperties.SetName(this, "Conversations");
-        AutomationProperties.SetName(_search, "Search conversations");
+        AutomationProperties.SetName(this, "Chats");
+        AutomationProperties.SetName(_search, "Search chats");
         _search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
         var header = Kit.Column(6, _search);
         var scroll = new ScrollViewer { Content = _items, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -103,7 +103,7 @@ public sealed class ConversationList : UserControl
         var heads = all.Where(item => !continued.Contains(item.Id))
             .Where(item => query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(item.Project.TrimEnd('/', '\\')).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (heads.Count == 0) { _items.Children.Add(Kit.Text(query.Length > 0 ? "No conversation matches." : "No conversations yet.", "small")); return; }
+        if (heads.Count == 0) { _items.Children.Add(Kit.Text(query.Length > 0 ? "No chat matches." : "No chats yet.", "small")); return; }
         var pinned = Pinned();
         var pins = heads.Where(item => pinned.Contains(item.Id)).ToList();
         if (pins.Count > 0) AddFolder("Pinned", Icons.Star, pins, all, "*pinned");
@@ -162,7 +162,7 @@ public sealed class ConversationList : UserControl
             menu.Closed += (_, _) => Reveal();
         }
         ToolTip.SetTip(folder, key.StartsWith('*') ? name : Trex.Core.Runtime.Redactor.RedactPaths(key));
-        AutomationProperties.SetName(folder, $"{name} folder, {chats.Count} conversation{(chats.Count == 1 ? "" : "s")}, {(open ? "expanded" : "collapsed")}");
+        AutomationProperties.SetName(folder, $"{name} folder, {chats.Count} chat{(chats.Count == 1 ? "" : "s")}, {(open ? "expanded" : "collapsed")}");
         folder.Click += (_, _) => { if (!_collapsed.Remove(key)) _collapsed.Add(key); Refresh(true); };
         _items.Children.Add(folder);
         if (!open) return;
@@ -175,7 +175,7 @@ public sealed class ConversationList : UserControl
         {
             var more = new Button { Content = Kit.Text(showAll ? "Show less" : "Show more...", "caption"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
             more.Classes.Add("subtle");
-            AutomationProperties.SetName(more, showAll ? $"Show fewer conversations in {name}" : $"Show {chats.Count - RecentChatsShown} more conversations in {name}");
+            AutomationProperties.SetName(more, showAll ? $"Show fewer chats in {name}" : $"Show {chats.Count - RecentChatsShown} more chats in {name}");
             more.Click += (_, _) => { if (!_showAll.Remove(key)) _showAll.Add(key); Refresh(true); };
             inner.Children.Add(more);
         }
@@ -283,8 +283,8 @@ public sealed class ConversationList : UserControl
     private async Task RenameAsync(SessionSummary head, IReadOnlyList<SessionSummary> chain, string currentTitle)
     {
         var box = new TextBox { Text = currentTitle, MinWidth = 320 };
-        AutomationProperties.SetName(box, "Conversation name");
-        if (await _window.Dialogs.ShowAsync("Rename conversation", box, ["Rename", "Cancel"], 0, 1) != 0) return;
+        AutomationProperties.SetName(box, "Chat name");
+        if (await _window.Dialogs.ShowAsync("Rename chat", box, ["Rename", "Cancel"], 0, 1) != 0) return;
         var name = (box.Text ?? "").Trim();
         if (name.Length == 0 || name == currentTitle) return;
         name = name.Length > 120 ? name[..120] : name;
@@ -303,8 +303,8 @@ public sealed class ConversationList : UserControl
 
     private async Task DeleteAsync(SessionSummary head, IReadOnlyList<SessionSummary> chain, string title)
     {
-        if (chain.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("This chat is working", "Stop it before deleting this conversation.", ToastKind.Info); return; }
-        if (!await _window.ConfirmAsync("Delete conversation?", $"\"{title}\" and its recorded work are removed from this computer ({chain.Count} turn{(chain.Count == 1 ? "" : "s")}). Files the agents wrote stay where they are. This cannot be undone.", "Delete", "Cancel")) return;
+        if (chain.Any(turn => Workspace.RunningSessionIds.Contains(turn.Id))) { _window.Toast("This chat is working", "Stop it before deleting this chat.", ToastKind.Info); return; }
+        if (!await _window.ConfirmAsync("Delete chat?", $"\"{title}\" and its recorded work are removed from this computer ({chain.Count} turn{(chain.Count == 1 ? "" : "s")}). Files the agents wrote stay where they are. This cannot be undone.", "Delete", "Cancel")) return;
         await DeleteChainAsync(chain);
     }
 

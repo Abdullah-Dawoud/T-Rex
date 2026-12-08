@@ -307,7 +307,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         // Header row: brand on the left; search and the collapse toggle on the right. Collapsed, only the toggle stays.
         _brandRow = Kit.Row(10, new BrandMark(26), Kit.Text(TrexInfo.DisplayName, "subtitle"));
         _brandRow.VerticalAlignment = VerticalAlignment.Center;
-        _searchButton = Kit.IconButton(Icons.Search, "Search conversations", () => _sidebarList?.ToggleSearch());
+        _searchButton = Kit.IconButton(Icons.Search, "Search chats", () => _sidebarList?.ToggleSearch());
         _sidebarToggle = Kit.IconButton(Icons.SidebarLeft, "Collapse sidebar", () => SetSidebarCollapsed(!_sidebarCollapsed));
         Avalonia.Automation.AutomationProperties.SetName(_sidebarToggle, "Collapse or expand the sidebar");
         _headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 2, Margin = new Thickness(5, 0, 0, 6) };
