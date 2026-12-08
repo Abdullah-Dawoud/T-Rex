@@ -172,6 +172,28 @@ public sealed class TrexCollaborationExecutionTests
     }
 
     [Fact]
+    public async Task A_budget_blocked_task_dispatch_is_not_an_attempt_and_leaves_no_dispatch_record()
+    {
+        using var sandbox = new Sandbox("budget-blocked-task");
+        var core = sandbox.Core();
+        sandbox.LeaderPlans(
+            """{"goal_status":"CONTINUE","reason":"One task.","tasks":[{"id":"edit","title":"Edit README","objective":"Edit README.md.","executor":"Codex","dependencies":[],"affected_files":["README.md"]}]}""");
+        var member = Assert.Single(core.BuildMembers(core.SettingsStore.LoadProject(sandbox.Project), agentIds: ["codex"]));
+        var options = EngineOptions(sandbox, core, member, Intent(), new() { MaximumInvocations = 1 });
+        options = CopyWithDepartment(options, JobTeamCatalog.Get("software-builder")!, new(ExecutionShape.Planned, [], [], false));
+        var session = await new RequestEngine(options, core.Registry, new ScriptedHost(), new SessionStore(core.Platform.Paths.Sessions)).RunAsync(CancellationToken.None);
+
+        // Planning took the only invocation slot. The task's dispatch was refused before any provider ran, so it is not an attempt: the task
+        // is not reported as one that started, no run was recorded, and the attempt counter did not move, which is what the replay guard keys on.
+        var task = Assert.Single(session.Tasks);
+        Assert.Equal(0, task.Attempts);
+        Assert.DoesNotContain(session.Dispatches, dispatch => dispatch.TaskId == task.Id);
+        Assert.DoesNotContain(session.Runs, run => run.TaskId == task.Id);
+        Assert.NotEqual(TaskState.Done, task.State);
+        Assert.Contains("invocation budget", session.BudgetExceededReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Prompt_and_elapsed_budgets_block_before_agent_invocation()
     {
         var (promptSandbox, promptSession) = await RunQuestionBudgetAsync("budget-prompt", new() { MaximumPromptCharacters = 1 });

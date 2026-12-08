@@ -52,6 +52,15 @@ public static class RuntimeEvents
 {
     public const int MaximumEvents = 2000;
     public const int MaximumDetail = 8000;
+
+    /// <summary>
+    /// A status event that carries a recovery meaning: the call was stopped, the provider went quiet, or the engine reconnected and resumed it.
+    /// Screens keep these visible while ordinary status noise stays hidden, and the engine emits them through this one definition so the two
+    /// cannot drift apart.
+    /// </summary>
+    public static bool IsRecoveryStep(RuntimeEvent item) => item.Kind == RuntimeEventKind.Status
+        && (item.NativeType is "provider_stalled" or "provider_inactivity" or "provider_reconnect" or "provider_reconnected" or "provider_continuation"
+            || (item.NativeType.StartsWith("provider_", StringComparison.Ordinal) && item.State is "Failed" or "Warning"));
     public static RuntimeEvent Append(Session session, RuntimeEvent item)
     {
         lock (session)

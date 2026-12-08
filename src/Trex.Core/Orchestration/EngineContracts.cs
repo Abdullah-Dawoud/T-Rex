@@ -187,6 +187,11 @@ public sealed class RequestOptions
     public bool MonitorInactivity { get; init; } = true;
     /// <summary>A call that reports nothing for this long is stopped (a hung render, a command waiting on stdin). Infinite = off.</summary>
     public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>
+    /// The stall budget of a final-delivery call (the answer, the reply, a repaired plan). A long synthesis is expected there, so the
+    /// general <see cref="StallLimit"/> is not what stops it. Never shorter than <see cref="StallLimit"/>, and off while that guard is off.
+    /// </summary>
+    public TimeSpan DeliveryStallLimit { get; init; } = TimeSpan.FromMinutes(25);
     public bool AutomaticRecovery { get; init; } = true;
     /// <summary>How many automatic handoffs one request may make to the same agent.</summary>
     public int MaximumAutomaticHandoffs { get; init; } = 3;

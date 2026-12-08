@@ -83,10 +83,12 @@ public sealed partial class RequestEngine
     /// <summary>
     /// Stops a call that has gone completely silent. A render that never finishes or a command waiting on input shows up as
     /// no events at all; waiting forever costs hours and tokens. The caller turns the stop into a failed, fallback-eligible
-    /// call so recovery continues from the files already on disk.
+    /// call so recovery continues from the files already on disk. A call that never reported anything is stopped on
+    /// <paramref name="general"/>; one that had started producing its answer is stopped on the longer <paramref name="budget"/>.
     /// </summary>
     private async Task StopOnStallAsync(PeriodicTimer timer, string agent, string taskId, string runId,
-        Func<long> lastActivity, Action<TimeSpan> stalled, CancellationTokenSource stop, CancellationToken token)
+        Func<long> lastActivity, Action<TimeSpan> stalled, CancellationTokenSource stop, CancellationToken token,
+        TimeSpan general, TimeSpan budget, Func<bool> outputStarted)
     {
         try
         {
@@ -95,7 +97,9 @@ public sealed partial class RequestEngine
                 lock (Session)
                     if (Session.Status != SessionStatus.Running || _approvals.PendingInvocation > 0) continue;
                 var quiet = System.Diagnostics.Stopwatch.GetElapsedTime(lastActivity());
-                if (quiet < _options.StallLimit) continue;
+                // A call that never reported anything is a hung command or a render waiting on input, and keeps the general budget. One that
+                // had started producing its answer runs on the longer delivery budget, because a long synthesis is expected there.
+                if (quiet < (outputStarted() ? budget : general)) continue;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId, State = "Failed",
                     Title = "Stopped a stalled call", NativeType = "provider_stalled", Seconds = quiet.TotalSeconds,
                     Detail = $"{agent} reported nothing for {quiet.TotalMinutes:0} minutes. T-Rex stopped the call; files already written are kept." });
@@ -105,6 +109,42 @@ public sealed partial class RequestEngine
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    /// <summary>The stall budget a call runs on: a final-delivery call gets the longer budget, everything else the general one.</summary>
+    private TimeSpan StallBudget(string purpose, bool direct)
+    {
+        var limit = _options.StallLimit;
+        if (limit == Timeout.InfiniteTimeSpan) return limit;
+        var delivery = _options.DeliveryStallLimit;
+        return IsFinalDelivery(purpose, direct) && delivery > limit ? delivery : limit;
+    }
+
+    /// <summary>
+    /// The calls that deliver the request's own words to the user: the direct reply, the answer, and a repaired plan. A long synthesis
+    /// is expected there, so they are not stopped on the general stall budget.
+    /// </summary>
+    internal static bool IsFinalDelivery(string purpose, bool direct) => direct || purpose is "the answer" or "plan repair";
+
+    /// <summary>The step a stalled delivery message names.</summary>
+    internal static string DeliveryStep(string purpose) => purpose.Length > 0 ? purpose : "the answer";
+
+    /// <summary>
+    /// The prompt a same-agent delivery retry receives: what the stopped call had already produced, and only the rest asked for. Nothing
+    /// here authorizes a replay: the retry only happens for a call that showed no side effect, and it tells the agent not to run anything again.
+    /// </summary>
+    internal static string StallContinuation(string partial, string purpose) =>
+        "\nSTALLED DELIVERY (the previous call was stopped after it went silent):\n"
+        + (partial.Length > 0 ? "It had already produced this part of " + DeliveryStep(purpose) + ":\n" + partial + "\n" : "")
+        + "Deliver only the rest of " + DeliveryStep(purpose) + ". Do not repeat what is above, do not start the work again, and do not re-run a command.\n";
+
+    /// <summary>What a stalled final-delivery call had already produced, so the same agent can finish it instead of starting over.</summary>
+    private sealed class StalledDelivery
+    {
+        /// <summary>The call reported text or tool activity before it went silent.</summary>
+        public bool Reported { get; set; }
+        /// <summary>The redacted text it had already produced.</summary>
+        public string Partial { get; set; } = "";
     }
 
     private void ObserveTiming(RuntimeEvent item)

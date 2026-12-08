@@ -40,6 +40,11 @@ public sealed partial class RequestEngine
     private TaskCompletionSource _resume = CompletedSource();
     private TeamMember _leader;
     private bool? _writesAllowed;
+    /// <summary>
+    /// What a final delivery had already produced when the stall guard stopped it. Kept so the request ends Partial instead of Failed, and so
+    /// the same agent can finish the answer from it.
+    /// </summary>
+    private string _stalledDelivery = "";
     /// <summary>The approval mode of this request. Starts as <see cref="RequestOptions.ApprovalMode"/>; "Trust this session" switches it.</summary>
     private int _approvalMode;
     private ApprovalMode ApprovalModeNow => (ApprovalMode)Volatile.Read(ref _approvalMode);
@@ -1945,6 +1950,8 @@ public sealed partial class RequestEngine
             await observation.ConfigureAwait(false);
             ReconcileDeclaredOutputs(task, declared);
         }
+        // A dispatch the budget refused never reached a provider: it is not an attempt, and the task is not reported as one that started.
+        if (call.Result.DispatchBudgetBlocked) lock (Session) task.Attempts = Math.Max(0, task.Attempts - 1);
         // The deliverable is the proof. When every declared file was written during this invocation and passes its own check, a nonzero exit
         // or an error message from the agent does not fail the task; the provider failure stays in the diagnostics.
         if (!call.Result.Success && call.Result.Outcome != RunOutcome.Cancelled && DeclaredOutputsDelivered(declared)) call = call with { RecoveredOutput = true };
@@ -2525,6 +2532,9 @@ public sealed partial class RequestEngine
         var sameAgentRetry = "";
         var commandRounds = 0;
         var continuations = 0;
+        // One same-agent retry for a final delivery that stalled after it had produced output. It is the first use of the automatic-recovery
+        // budget (TransportRecoveryAttempts, default 3), so one retry stays well inside it.
+        var deliveryRetries = 0;
         var antigravityRetried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var backupModelUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { member.Id };
@@ -2568,7 +2578,8 @@ public sealed partial class RequestEngine
             if (continuations > 0) dispatchPurpose += $" (continuation after an allowed command, round {continuations})";
             var dispatchPrompt = fallbacksUsed > 0 && fallbackPrompt is not null ? fallbackPrompt(member) : prompt;
             var dispatchedAt = DateTimeOffset.UtcNow;
-            var result = await RunOnceAsync(member, dispatchPrompt + handoff, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct).ConfigureAwait(false);
+            var delivery = new StalledDelivery();
+            var result = await RunOnceAsync(member, dispatchPrompt + handoff, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct, delivery).ConfigureAwait(false);
             if (result.DispatchBudgetBlocked)
             {
                 _failureQueue.Enqueue(result.Reason);
@@ -2658,6 +2669,18 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Warning, "Provider connection interrupted. Saved work is available for explicit continuation.", taskId);
                     return new(member, result);
                 }
+            }
+            // A final-delivery call that stalled after it had already produced part of the answer is finished by the same agent, seeded with
+            // what it produced. A call that may have produced a side effect is never replayed, and a call that reported nothing keeps the
+            // behavior it had: it is not retried here.
+            if (_options.AutomaticRecovery && !cancellationToken.IsCancellationRequested && !result.Success && result.HostTermination == "stalled"
+                && IsFinalDelivery(purpose, direct) && delivery.Reported && !result.SideEffectsPossible && deliveryRetries < 1)
+            {
+                deliveryRetries++;
+                AddTimeline(TimelineKind.Warning, $"{member.Name} was stopped while delivering {DeliveryStep(purpose)}. T-Rex finishes the answer from the part it already produced.", taskId);
+                handoff += StallContinuation(delivery.Partial, purpose);
+                sameAgentRetry += " (finish the stalled delivery)";
+                continue;
             }
             if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !allowWrites && !result.SideEffectsPossible && capacityRetries < 2
                 && purpose is not ("single bounded media production" or "video evidence review"))
@@ -2789,7 +2812,7 @@ public sealed partial class RequestEngine
     }
 
     private async Task<AgentRunResult> RunAdapterOnceAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowWrites,
-        CancellationToken cancellationToken, bool direct = false, Guid? clarificationConversation = null)
+        CancellationToken cancellationToken, bool direct = false, Guid? clarificationConversation = null, StalledDelivery? delivery = null)
     {
         if (ConfigurationFailure(member) is { } configuration) return configuration;
         var budgetPhase = TimingMonitor.BudgetPhase(purpose);
@@ -2890,13 +2913,17 @@ public sealed partial class RequestEngine
         // Connected resources stay available in chat. A direct reply is narrowed only by the user's own switches (see WritesSwitchedOff).
         var lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
         var firstPublicActivity = false;
+        // Set as soon as the call reports anything at all: text, a tool call or a command. The stall guard reads it to tell a call that hung
+        // before doing anything from one that was halfway through its answer.
+        var outputStarted = 0;
         using var inactivityTimer = _options.MonitorInactivity ? new PeriodicTimer(TimeSpan.FromSeconds(15)) : null;
         if (inactivityTimer is not null)
             Runtime.Background.FireAndLog(() => ObserveInactivityAsync(inactivityTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), invocationToken), "inactivity_monitor", _log);
         TimeSpan? stalledFor = null;
+        var stallBudget = StallBudget(purpose, direct);
         using var stallTimer = _options.StallLimit == Timeout.InfiniteTimeSpan ? null : new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(_options.StallLimit.TotalSeconds / 4, 0.25, 15)));
         if (stallTimer is not null)
-            Runtime.Background.FireAndLog(() => StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, invocationDeadline, invocationToken), "stall_monitor", _log);
+            Runtime.Background.FireAndLog(() => StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, invocationDeadline, invocationToken, _options.StallLimit, stallBudget, () => Volatile.Read(ref outputStarted) == 1), "stall_monitor", _log);
         // Browser and computer tool servers are connected tools too: the MCP tools switch applies to them at dispatch and before every call.
         var everyCall = Access.Allows(AccessEffect.SameToolsEveryCall);
         var tools = (taskId.Length > 0 || everyCall) && (_options.Permissions.McpTools || everyCall) ? UsesTools(member).Select(tool => tool.Spec!).ToList() : [];
@@ -2945,11 +2972,12 @@ public sealed partial class RequestEngine
             McpSwitchedOff = !_options.Permissions.McpTools,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
-            OnResponseText = direct ? chunk =>
+            OnResponseText = direct || IsFinalDelivery(purpose, false) ? chunk =>
             {
                 lock (invocationCallbackGate)
                 {
                     if (invocationFinished || publicText.Length >= 16_384) return;
+                    Volatile.Write(ref outputStarted, 1);
                     publicText.Append(chunk.AsSpan(0, Math.Min(chunk.Length, 16_384 - publicText.Length)));
                     lock (Session) Session.PartialResponse = Redactor.Redact(publicText.ToString());
                     if (lastResponseSave != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastResponseSave) < TimeSpan.FromMilliseconds(750)) return;
@@ -3045,6 +3073,7 @@ public sealed partial class RequestEngine
                 {
                     if (invocationFinished) return;
                     Volatile.Write(ref lastActivity, System.Diagnostics.Stopwatch.GetTimestamp());
+                    Volatile.Write(ref outputStarted, 1);
                     NoteActivity();
                     if (!firstPublicActivity && activity.Source == RuntimeEventSource.Provider)
                     {
@@ -3140,11 +3169,22 @@ public sealed partial class RequestEngine
         // A real result wins over the stall guard: a call that finished as the guard fired keeps its answer.
         if (!cancellationToken.IsCancellationRequested && stalledFor is { } silent)
         {
+            // A final-delivery call that had already produced output keeps it: that text is a deliverable, not a failure to throw away.
+            if (!result.Success && delivery is not null && IsFinalDelivery(purpose, direct) && !result.SideEffectsPossible)
+                lock (invocationCallbackGate)
+                {
+                    delivery.Partial = Session.PartialResponse.Length > 0 ? Session.PartialResponse : Redactor.Redact(publicText.ToString());
+                    delivery.Reported = delivery.Partial.Length > 0 || Volatile.Read(ref outputStarted) == 1;
+                    if (delivery.Reported) _stalledDelivery = delivery.Partial.Length > 0 ? delivery.Partial : DeliveryStep(purpose);
+                }
             // Only a call that did nothing may move to another agent. One that had started work keeps it, and nothing replays it.
             if (!result.Success) result = result with { Outcome = RunOutcome.Failed, FallbackEligible = !result.SideEffectsPossible, HostTermination = "stalled",
                 Reason = result.SideEffectsPossible
                     ? $"{member.Name} went silent for {silent.TotalMinutes:0} minutes and was stopped after it had started work (a command, tool call or file change). "
                         + "That work may have run. Files already written are kept, and the work is not repeated automatically."
+                    : delivery is { Reported: true } && IsFinalDelivery(purpose, direct)
+                        ? $"{member.Name} went silent for {silent.TotalMinutes:0} minutes while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
+                            + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
                     : $"{member.Name} went silent for {silent.TotalMinutes:0} minutes (a command or render that never finished) and was stopped. "
                         + "Files already written are kept; the next attempt resumes from them with a faster approach." };
             if (!result.Success && result.SideEffectsPossible)
@@ -3155,7 +3195,7 @@ public sealed partial class RequestEngine
                 ?? (Session.BudgetExceededReason.Length > 0 ? Session.BudgetExceededReason : "Request elapsed-time budget exhausted."), FallbackEligible = false };
         lock (Session)
         {
-            if (direct && result.Success) Session.PartialResponse = "";
+            if (result.Success && (direct || IsFinalDelivery(purpose, false))) Session.PartialResponse = "";
             dispatch.EndedAt = DateTimeOffset.UtcNow;
             dispatch.State = "Terminal";
             dispatch.Outcome = result.Outcome.ToString();
@@ -3297,6 +3337,9 @@ public sealed partial class RequestEngine
         var productionEvidence = HasVerifiedDeliverable(Session);
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
             Session.Events.Any(item => item.NativeType == "provider_initialization"));
+        // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial
+        // rather than Failed. The reason above names the agent, the minutes and the step that stalled.
+        if (status == SessionStatus.Failed && _stalledDelivery.Length > 0) status = SessionStatus.Partial;
         var productionReady = SessionStatusText.IsSuccessful(status) && productionEvidence;
         var headline = status switch
         {
