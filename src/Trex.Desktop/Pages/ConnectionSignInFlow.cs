@@ -39,7 +39,7 @@ public sealed class ConnectionSignInFlow(MainWindow window)
     {
         var status = Kit.Text("Connecting", "body");
         status.TextWrapping = TextWrapping.Wrap;
-        var surface = Kit.Text("Sign-in opens in a terminal and may open your system browser. Return here after completing it; T-Rex checks automatically.", "small");
+        var surface = Kit.Text("Sign-in opens in a terminal, and it may open your browser. Come back here when you are done; T-Rex checks on its own.", "small");
         surface.TextWrapping = TextWrapping.Wrap;
         var actions = Kit.Wrap(
             Kit.Button("Open sign-in guide", () =>
