@@ -157,7 +157,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// Run commands) keeps agy in its default mode, where only the session allow rules below run without a question.
     /// </summary>
     internal static bool UsesWorkspaceMode(AgentInvocation invocation) =>
-        !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff
+        (invocation.AllowWrites || invocation.NativeAccess == NativeAccessLevel.Full) && !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff
         && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowNativeWorkspaceAutonomy);
 
     public static bool CommandAutoUnsupportedOnWindows => false;
@@ -404,7 +404,9 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
             if (resultSucceeded && response is { Length: > 0 } && run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero)
                 return new AgentRunResult { Outcome = RunOutcome.Ok, Text = response.Trim(), Usage = usage, ReportedModel = reportedModel, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
                     ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete,
-                    SideEffectsPossible = toolMayHaveChangedState, NativeConversationId = !invocation.AllowWrites && !permissionDenied
+                    // The conversation is continued whenever the run itself is clean. A call that may write but touched nothing keeps its
+                    // conversation: toolMayHaveChangedState is the fact that says whether anything was touched, and the write permission is not.
+                    SideEffectsPossible = toolMayHaveChangedState, NativeConversationId = !permissionDenied
                         && !toolMayHaveChangedState && !run.StreamsIncomplete ? nativeConversation : null };
             var publicStderr = string.Join('\n', PublicErrorLines(run.Stderr));
             var publicError = streamError ?? FirstMeaningfulLine(publicStderr);

@@ -16,10 +16,10 @@ public sealed class CallWritePermissionTests
     public async Task A_planning_call_on_an_agent_that_can_write_is_launched_read_only()
     {
         using var box = new Sandbox("planning-read-only");
-        var launches = new List<bool>();
+        var launches = new List<(bool SwitchedOff, bool AllowWrites)>();
         var adapter = new Adapter("first", box.Platform, invocation =>
         {
-            lock (launches) launches.Add(invocation.WritesSwitchedOff);
+            lock (launches) launches.Add((invocation.WritesSwitchedOff, invocation.AllowWrites));
             return Task.FromResult(Ok("""{"goal_status":"COMPLETE","reason":"The fixture was read","verification":"Fixture read","tasks":[]}"""));
         });
         var member = new TeamMember(adapter, null, null, true, PrivacyKind.Local);
@@ -32,8 +32,10 @@ public sealed class CallWritePermissionTests
         await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.NotEmpty(launches);
-        // The first call is planning: the engine sends it with allowWrites false, so the agent must be launched read-only.
-        Assert.True(launches[0]);
+        // The first call is planning: the engine sends it with allowWrites false, which is the fact every adapter turns into its own read-only
+        // mode. The user switched nothing off, so WritesSwitchedOff stays false and the model is not told otherwise.
+        Assert.False(launches[0].AllowWrites);
+        Assert.False(launches[0].SwitchedOff);
     }
 
     private static AgentRunResult Ok(string text) => new() { Outcome = RunOutcome.Ok, Text = text };

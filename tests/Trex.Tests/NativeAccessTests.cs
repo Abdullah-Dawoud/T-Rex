@@ -61,12 +61,14 @@ public sealed class NativeAccessTests
     [Theory]
     [InlineData(NativeAccessLevel.Extended)]
     [InlineData(NativeAccessLevel.Full)]
-    public void A_call_that_plans_no_writes_keeps_the_users_level(NativeAccessLevel level)
+    public void A_call_that_plans_no_writes_is_read_only_below_Full_Access(NativeAccessLevel level)
     {
-        // T-Rex no longer lowers chat, planning or review calls: the user's level applies to every call.
-        Assert.Equal(NativeAccess.Contract("codex", level).Flags[1], After(Codex(Call(level, writes: false)), "--sandbox"));
+        // Least privilege below Full Access: a call that plans no writes runs in the agent's own read-only mode, which at Standard is the level's
+        // sandbox already. Full Access narrows nothing, because the user granted everything explicitly, so the user's level applies there.
+        var readOnly = level != NativeAccessLevel.Full;
+        Assert.Equal(readOnly ? "read-only" : NativeAccess.Contract("codex", level).Flags[1], After(Codex(Call(level, writes: false)), "--sandbox"));
         var claude = Claude(Call(level, writes: false));
-        Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", After(claude, "--permission-mode"));
+        Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "default", After(claude, "--permission-mode"));
         Assert.DoesNotContain("--disallowedTools", claude);
         Assert.Contains("command(*)", After(Agy(Call(level, writes: false)), "--settings"));
         Assert.Equal(level, NativeAccess.Effective(level));

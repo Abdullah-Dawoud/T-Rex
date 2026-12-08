@@ -317,12 +317,16 @@ public sealed class TrexAntigravityIncidentTests
             core.BuildMembers(profile, agentIds: ["codex"]), profile, [], [], inspectionOnly: true);
         Assert.Equal(Trex.Core.Orchestration.RequestKind.Question, engine.Intent.Kind);
         Assert.Equal("ask", engine.Session.Mode); Assert.Empty(engine.Session.Skills);
-        // Crash-recovery inspection is the one read-only Codex run (it must not replay a write); a normal call that plans no writes is not.
+        // Crash-recovery inspection is read-only at every level, including Full Access, because it must not replay a write.
         var args = CodexAdapter.BuildArguments(new() { Prompt = "Inspect only", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false, RecoveryReadOnly = true, NativeAccess = NativeAccessLevel.Full }, "last.txt");
         Assert.Equal("read-only", args[args.IndexOf("--sandbox") + 1]);
         Assert.Contains("features.shell_tool=false", args);
+        // Least privilege below Full Access: a normal call that plans no writes is launched read-only as well. Full Access is where nothing is
+        // narrowed, because the user granted everything explicitly.
         var normal = CodexAdapter.BuildArguments(new() { Prompt = "Answer", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false }, "last.txt");
-        Assert.Equal("workspace-write", normal[normal.IndexOf("--sandbox") + 1]);
+        Assert.Equal("read-only", normal[normal.IndexOf("--sandbox") + 1]);
+        var fullAccess = CodexAdapter.BuildArguments(new() { Prompt = "Answer", WorkingDirectory = box.Project, AllowWrites = false, AllowCommands = false, NativeAccess = NativeAccessLevel.Full }, "last.txt");
+        Assert.Equal("danger-full-access", fullAccess[fullAccess.IndexOf("--sandbox") + 1]);
         Assert.DoesNotContain("features.shell_tool=false", normal);
         Assert.DoesNotContain("features.shell_tool=false",
             CodexAdapter.BuildArguments(new() { Prompt = "Run authorized commands", WorkingDirectory = box.Project, AllowCommands = true }, "last.txt"));

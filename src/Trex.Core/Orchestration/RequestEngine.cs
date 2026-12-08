@@ -2751,7 +2751,11 @@ public sealed partial class RequestEngine
     /// </summary>
     private async Task<AgentCall> DeliverAsync(TeamMember member, string prompt, string purpose, bool direct, CancellationToken cancellationToken)
     {
-        var call = await CallAgentAsync(member, prompt, purpose, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
+        // A direct question is an ordinary call, not a call that may not write: nothing about it is a permission the user turned off, so it is
+        // launched in the sandbox it is meant to have. A call is narrowed only when it may not write (AllowWrites reaches the adapter) or when the
+        // user switched project writes off.
+        var allowWrites = direct;
+        var call = await CallAgentAsync(member, prompt, purpose, "", allowFallback: true, needsWrite: false, allowWrites: allowWrites, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
         if (call.Result.Success || call.Result.HostTermination != "stalled" || call.Result.SideEffectsPossible) return call;
         string partial;
         lock (Session) partial = call.Result.PartialText.Length > 0 ? call.Result.PartialText : Session.PartialResponse;
@@ -2770,7 +2774,7 @@ public sealed partial class RequestEngine
         if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= 1 || TransportAttemptBudget < 1) return call;
         _deliveryStallRetries++;
         AddTimeline(TimelineKind.Info, $"{call.Member.Name} went quiet while writing {purpose}. T-Rex asked it to finish the answer from the text it had already written.", "");
-        return await CallAgentAsync(call.Member, FinishTheAnswer(prompt, partial), purpose, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
+        return await CallAgentAsync(call.Member, FinishTheAnswer(prompt, partial), purpose, "", allowFallback: true, needsWrite: false, allowWrites: allowWrites, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
     }
 
     private async Task<AgentCall> CallAgentAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowFallback, bool needsWrite, bool allowWrites, bool requirePlanning, CancellationToken cancellationToken, bool direct = false,
@@ -2984,7 +2988,9 @@ public sealed partial class RequestEngine
             }
             // The single re-ask for a stalled delivery lives in DeliverAsync, which is the only path that carries the delivery budget, seeds
             // the text already written and skips the repeat when a side effect was possible. Nothing here re-asks a delivery call again.
-            if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !allowWrites && !result.SideEffectsPossible && capacityRetries < CapacityRetryLimit
+            // A capacity failure is retried on whether the call can have left a side effect, which is the fact that matters, not on whether the
+            // call may write: a 503 arrives before any work, and a call with no side effects is safe to repeat whatever its write permission is.
+            if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !result.SideEffectsPossible && capacityRetries < CapacityRetryLimit
                 && purpose is not ("single bounded media production" or "video evidence review"))
             {
                 var delay = TimeSpan.FromSeconds(1 << capacityRetries) + TimeSpan.FromMilliseconds(Random.Shared.Next(50, 300));
@@ -3301,10 +3307,10 @@ public sealed partial class RequestEngine
             AllowNetwork = _options.Capabilities.AllowNetwork || Access.Allows(AccessEffect.SameToolsEveryCall),
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
-            // The user's own switches reach the launched CLI, and so does the call's own permission: a planning, chat or review call is sent with
-            // allowWrites false, and it must not run in an edits-allowed mode where it could change files while the engine keeps no snapshot.
-            // Full Access is the exception: it grants workspace autonomy per request, so every call of that request keeps the mode it was given.
-            WritesSwitchedOff = !MayWriteProject() || NoProjectReads || !allowWrites && !execution.NativeAutonomy || member.Adapter.CanWriteFiles && !member.CanWrite,
+            // The user's own switches, and nothing else, reach the launched CLI here: a call that may not write carries that fact in AllowWrites,
+            // which every adapter also honours. Folding the call's own permission into this flag made a question or a plan claim that the user had
+            // switched project writes off, which is not something the user did.
+            WritesSwitchedOff = !MayWriteProject() || NoProjectReads || member.Adapter.CanWriteFiles && !member.CanWrite,
             CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
             McpSwitchedOff = !_options.Permissions.McpTools,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),

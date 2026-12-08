@@ -21,7 +21,10 @@ public sealed partial class RequestEngine
         // Plain-prose questions with listed choices become the same structured card (never for a plain chat reply).
         if (!result.Success || !TryQuestion(result.Text, member.Name, taskId, out var pending, plain: Intent.Kind is RequestKind.Build or RequestKind.Plan && !direct)) return result;
         pending!.AgentId = member.Id;
-        if (purpose == "single bounded media production" || allowWrites || result.SideEffectsPossible)
+        // The pause exists so a call that may have written is never replayed automatically, and the user reviews effects first. A direct answer
+        // is not replayed: it is continued inline with the same workspace and tool permissions, and any side effect it reported travels with that
+        // continuation, so a question asked during the answer is answered in the same run instead of stalling until a resume.
+        if (purpose == "single bounded media production" || allowWrites && !direct || result.SideEffectsPossible)
         {
             InteractiveQuestions.Normalize(pending!);
             lock (Session) Session.Question = pending;
