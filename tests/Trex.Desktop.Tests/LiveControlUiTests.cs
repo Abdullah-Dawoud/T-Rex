@@ -47,7 +47,7 @@ public sealed class LiveControlUiTests
         var plan = PlanSnapshot.Build("goal", tasks, []);
         Assert.Equal("Plan · 1 of 3 done · 2 left", LivePlanBar.SummaryLine(plan));
         Assert.Equal("t2", LivePlanBar.ActiveTask(plan)!.Task.Id);
-        Assert.Equal("In Progress", LivePlanBar.StatusWord(PlanStatus.Running));
+        Assert.Equal("Running", LivePlanBar.StatusWord(PlanStatus.Running));
         Assert.Equal("Pending", LivePlanBar.StatusWord(PlanStatus.Pending));
         Assert.Equal("Finished", LivePlanBar.StatusWord(PlanStatus.Completed));
     }
