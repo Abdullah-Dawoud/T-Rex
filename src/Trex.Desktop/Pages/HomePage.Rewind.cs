@@ -71,17 +71,47 @@ public sealed partial class HomePage
         if ((await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: restoreFiles)).Ok) SetRequest(text);
     }
 
+    /// <summary>
+    /// What "Delete the rest and run" will do, with the real number of turns. The number comes from the loaded thread, not from the rendered list, so
+    /// a collapsed or filtered view cannot change it.
+    /// </summary>
+    internal static string EditReplaceNote(int removed, bool files) =>
+        $"{removed} turn{(removed == 1 ? "" : "s")} will be deleted from this computer, and the next answer is built only from what remains. "
+        + (files ? "Project files go back to how they were before those turns unless you keep your changes. " : "")
+        + "This cannot be undone.";
+
+    /// <summary>
+    /// Editing an earlier message. Two honest paths, the safe one first: a new chat that deletes nothing, or deleting the rest and running from here.
+    /// The old dialog offered only the second, called it "Save and run", and put the project files back without asking - which deleted work the person
+    /// had done themselves since, and could not be undone.
+    /// </summary>
     private async Task EditMessageAsync(Session turn)
     {
         var box = new TextBox { Text = turn.Request, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinWidth = 420, MinHeight = 120 };
         AutomationProperties.SetName(box, "Edited message");
         var files = WillRestoreFiles(turn, keepTarget: false);
-        var note = Kit.Text(Consequence(turn, LaterTurns(turn, true), files).Replace(" This cannot be undone.", "") + " The edited message then runs again from here.", "caption");
-        note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        if (await Window.Dialogs.ShowAsync("Edit message", Kit.Column(10, box, note), ["Save and run", "Cancel"], 0, 1) != 0) return;
+        var removed = LaterTurns(turn, true);
+        var newChat = Kit.Text("A new chat does not carry this thread's context: it starts from the edited message alone.", "caption");
+        newChat.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var replace = Kit.Text(EditReplaceNote(removed, files), "caption");
+        replace.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var keep = new CheckBox { Content = "Keep my project changes", IsChecked = true };
+        AutomationProperties.SetName(keep, "Keep my project changes");
+        var body = Kit.Column(10, box, newChat, replace, files ? keep : null);
+        // The default click deletes nothing; the path that deletes work has to be chosen on purpose.
+        var choice = await Window.Dialogs.ShowAsync("Edit message", body, ["Run in a new chat", "Delete the rest and run", "Cancel"], 0, 2);
         var edited = (box.Text ?? "").Trim();
-        if (edited.Length == 0) return;
-        var (ok, continueFrom) = await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: true);
+        if (edited.Length == 0 || choice == 2) return;
+        if (choice == 0)
+        {
+            Workspace.ClearSession();
+            _ = Workspace.StartAsync(edited);
+            return;
+        }
+        // Honour the tick rather than hardcoding the restore: with it, the files stay exactly as they are, including work done since.
+        var restoreFiles = files && keep.IsChecked != true;
+        var (ok, continueFrom) = await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: restoreFiles);
         if (ok) _ = Workspace.StartAsync(edited, continueFrom: continueFrom);
     }
+
 }
