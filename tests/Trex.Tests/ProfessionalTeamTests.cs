@@ -164,7 +164,7 @@ public sealed class ProfessionalTeamTests
         var session = await engine.RunAsync(CancellationToken.None);
         Assert.Single(session.Runs);
         Assert.Empty(session.Tasks);
-        Assert.Contains(session.Timeline, item => item.Text.Contains("Department: Software Development. Direct"));
+        Assert.Contains(session.Timeline, item => item.Text.Contains("Department: Software Engineering. Direct"));
         core.Settings.DepartmentOverrides["software-builder"] = new() { AgentPins = new() { ["executor"] = "missing-agent" } };
         var error = Assert.Throws<InvalidOperationException>(() => core.CreateRequest(sandbox.Project, "What is this project?", new ScriptedHost(), members, profile, [], [], mode: ChatMode.Ask));
         Assert.Contains("pinned agent/model", error.Message);

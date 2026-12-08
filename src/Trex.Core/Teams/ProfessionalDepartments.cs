@@ -134,7 +134,7 @@ public static class DepartmentCustomization
 {
     private static readonly (string Id, string Name)[] Primary =
     [
-        ("software-builder", "Software Development"),
+        ("software-builder", "Software Engineering"),
         ("creative-director", "Advertising Creative Director"),
         ("advertising-marketing", "Copywriting & Marketing"),
         ("graphic-design-photo", "AI Images & Graphic Design"),

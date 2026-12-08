@@ -31,9 +31,9 @@ public sealed class AutoTeamPlannerChoiceTests
         var session = await engine.RunAsync(CancellationToken.None);
 
         var stated = Assert.Single(session.Timeline, entry => entry.Text.StartsWith("Teams chosen by the planner", StringComparison.Ordinal));
-        Assert.Contains("Software Development", stated.Text, StringComparison.Ordinal);
+        Assert.Contains("Software Engineering", stated.Text, StringComparison.Ordinal);
         Assert.Contains("suggestion from the request's words was", stated.Text, StringComparison.Ordinal);
-        Assert.Equal("Software Development", session.Team);
+        Assert.Equal("Software Engineering", session.Team);
     }
 
     [Fact]
