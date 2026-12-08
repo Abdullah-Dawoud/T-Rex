@@ -27,7 +27,7 @@ public static class AgentStatusText
     public static string Label(AgentStatus status) => status switch
     {
         AgentStatus.Supported => "Ready",
-        AgentStatus.Available => "Available",
+        AgentStatus.Available => "Installed",
         AgentStatus.NotInstalled => "Not installed",
         AgentStatus.DetectedUnsupported => "Detected - not integrated",
         AgentStatus.PlatformUnsupported => "Not available on this system",
