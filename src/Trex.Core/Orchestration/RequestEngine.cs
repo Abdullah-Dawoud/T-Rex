@@ -1055,7 +1055,7 @@ public sealed partial class RequestEngine
             _options.Members.Select(member => member.Name).ToList())
             { Risk = Intent.Sensitive.Contains("Paying or buying something") ? ApprovalRisk.Financial : ApprovalRisk.Sensitive }, cancellationToken, ApprovalStage.Request).ConfigureAwait(false);
         SetStatus(SessionStatus.Running);
-        var allowed = decision != ApprovalDecision.Deny;
+        var allowed = ApprovalCoordinator.Allows(decision);
         AddTimeline(TimelineKind.Approval, allowed ? "You allowed the request to continue" : "You stopped the request");
         return allowed;
     }
@@ -1893,7 +1893,7 @@ public sealed partial class RequestEngine
         wait?.Invoke("You", "Waiting for task approval");
         AddTimeline(TimelineKind.Approval, "Waiting for your approval: " + title, task.Id);
         var decision = await AwaitInvocationApprovalAsync(request, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
-        var allowed = decision != ApprovalDecision.Deny;
+        var allowed = ApprovalCoordinator.Allows(decision);
         AddTimeline(TimelineKind.Approval, allowed ? "You allowed it" : "You did not allow it", task.Id);
         return allowed;
     }
@@ -1916,7 +1916,7 @@ public sealed partial class RequestEngine
                     Summary = "Agents change files in " + Path.GetFileName(_options.Project.TrimEnd('/', '\\')), Payload = "write-project " + _options.Project,
                     Target = _options.Project, TaskId = task?.Id ?? "" }, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
             if (task is null) SetStatus(SessionStatus.Running);
-            _writesAllowed = decision != ApprovalDecision.Deny;
+            _writesAllowed = ApprovalCoordinator.Allows(decision);
             AddTimeline(TimelineKind.Approval, _writesAllowed.Value ? "You allowed file changes" : "You did not allow file changes");
         }
         else _writesAllowed = true;

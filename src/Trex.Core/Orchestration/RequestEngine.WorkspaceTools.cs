@@ -253,9 +253,9 @@ public sealed partial class RequestEngine
             {
                 Emit(new() { Kind = RuntimeEventKind.ApprovalUsed, NativeId = request.DecisionId, NativeType = "workspace_mcp_script_approval",
                     TaskId = taskId, Agent = member.Name, Title = request.Title, Path = script, Seconds = approvalClock.Elapsed.TotalSeconds,
-                    State = decision is null ? "Unresolved" : decision == ApprovalDecision.Deny ? "Denied" : "Allowed" });
+                    State = decision is { } answer ? (ApprovalCoordinator.Allows(answer) ? "Allowed" : "Denied") : "Unresolved" });
             }
-            if (decision == ApprovalDecision.Deny || !CanRead() || !MayWriteProject() || !CanExecute())
+            if (decision is not { } granted || !ApprovalCoordinator.Allows(granted) || !CanRead() || !MayWriteProject() || !CanExecute())
                 throw new UnauthorizedAccessException("Script was denied or its scope was revoked.");
             _ = ResolveWorkspaceMcpPath(root, Path.GetRelativePath(root, script));
             _ = ResolveWorkspaceMcpPath(root, Path.GetRelativePath(root, cwd), true);

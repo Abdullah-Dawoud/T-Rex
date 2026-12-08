@@ -80,6 +80,18 @@ public sealed class ApprovalPolicyTests
     }
 
     [Fact]
+    public void Only_an_explicit_allow_counts_so_an_unrecognised_decision_is_a_refusal()
+    {
+        Assert.True(ApprovalCoordinator.Allows(ApprovalDecision.Allow));
+        Assert.True(ApprovalCoordinator.Allows(ApprovalDecision.AllowForSession));
+        Assert.True(ApprovalCoordinator.Allows(ApprovalDecision.AllowAndTrust));
+        Assert.False(ApprovalCoordinator.Allows(ApprovalDecision.Deny));
+        // A host that reports anything else (a closed dialog, a value a later version adds) is not consent: work that changes files or runs a
+        // command is refused, not run.
+        Assert.False(ApprovalCoordinator.Allows((ApprovalDecision)99));
+    }
+
+    [Fact]
     public void One_approval_object_carries_a_category_a_one_line_summary_and_the_exact_action()
     {
         var request = new ApprovalRequest("Allow connected tool action?", "long text", ["agent"]) { Risk = ApprovalRisk.Financial, Summary = "Agent calls shop/purchase", Payload = "shop/purchase" };
