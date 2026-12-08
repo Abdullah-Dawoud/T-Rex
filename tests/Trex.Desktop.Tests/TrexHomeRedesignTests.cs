@@ -156,9 +156,9 @@ public sealed class TrexHomeRedesignTests
         session.Changes.Add(new FileChange { Path = "new.cs", OldPath = "old.cs", Kind = "renamed", Added = 1, Removed = 1 });
         var changes = HomePage.ChangeRows(session);
         Assert.Equal(["Added", "Modified", "Renamed"], changes.Select(row => row.Status));
-        Assert.Equal("+10 −0", changes[0].Lines);
+        Assert.Equal("+10 -0", changes[0].Lines);
         Assert.Equal("binary", changes[1].Lines);
-        Assert.Equal("old.cs → new.cs", changes[2].Path);
+        Assert.Equal("old.cs -> new.cs", changes[2].Path);
     }
 
     [AvaloniaFact]
