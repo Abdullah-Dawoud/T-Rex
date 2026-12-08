@@ -28,7 +28,7 @@ public sealed class SkillSetupService(SkillManager manager, TrexSettings setting
         IDictionary<SkillPermission, PermissionChoice>? approvedChoices, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(teamId)) throw new SkillException("Choose a team before attaching a skill.");
+        if (string.IsNullOrWhiteSpace(teamId)) throw new SkillException("Pick a team before attaching a skill.");
         var installed = manager.Installed().FirstOrDefault(skill => skill.Id == skillId);
         if (installed is null)
         {
