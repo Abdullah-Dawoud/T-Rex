@@ -133,7 +133,7 @@ public sealed class TrexModelPickerTests
         ], "agy models", "");
         Json.WriteFile(Path.Combine(core.Platform.Paths.CacheRoot, "models", adapter.Id + ".json"), cache);
         Assert.True(core.Models.Cached(adapter.Id)!.IsCached);
-        Assert.Contains("Last verified catalog", ModelPicker.StatusText(core.Models.Cached(adapter.Id), false), StringComparison.Ordinal);
+        Assert.Contains("Last checked catalog", ModelPicker.StatusText(core.Models.Cached(adapter.Id), false), StringComparison.Ordinal);
         core.Models.RecordFailure(adapter.Id, "Fixture offline");
         var workspace = new Workspace(core);
         var main = new MainWindow(workspace);

@@ -446,10 +446,10 @@ internal sealed class ModelPicker
         var status = discovery?.Status switch
         {
             ModelDiscoveryStatus.Ok when historical && openCodeCatalog => $"Cached catalog · {count} models · {discovery.RetrievedAt.ToLocalTime():g}",
-            ModelDiscoveryStatus.Ok when historical => $"Last verified catalog · {count} models · {discovery.RetrievedAt.ToLocalTime():g}",
+            ModelDiscoveryStatus.Ok when historical => $"Last checked catalog · {count} models · {discovery.RetrievedAt.ToLocalTime():g}",
             ModelDiscoveryStatus.Ok when openCodeCatalog => $"{count} models discovered · route not tested",
-            ModelDiscoveryStatus.Ok => $"{count} models verified",
-            ModelDiscoveryStatus.Empty when historical => $"Last verified catalog was empty · {discovery.RetrievedAt.ToLocalTime():g}",
+            ModelDiscoveryStatus.Ok => $"{count} models checked",
+            ModelDiscoveryStatus.Empty when historical => $"Last checked catalog was empty · {discovery.RetrievedAt.ToLocalTime():g}",
             ModelDiscoveryStatus.Empty => "No models",
             ModelDiscoveryStatus.AuthenticationRequired => "Authentication required",
             ModelDiscoveryStatus.Offline => "Provider offline",
