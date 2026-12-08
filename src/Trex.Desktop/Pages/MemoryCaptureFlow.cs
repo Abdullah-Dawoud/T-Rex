@@ -19,7 +19,7 @@ public sealed class MemoryCaptureFlow(MainWindow window, MemoryProject destinati
     {
         var mode = new ComboBox { ItemsSource = new[] { "Selected T-Rex chat context", "Explicitly selected outside chat", "User-assisted external client" }, SelectedIndex = 0 };
         AutomationProperties.SetName(mode, "Capture context mode");
-        var client = new TextBox { Text = "External client", PlaceholderText = "Client name (reported, not authenticated)" };
+        var client = new TextBox { Text = "External client", PlaceholderText = "Client name (as reported; not confirmed)" };
         AutomationProperties.SetName(client, "Snapshot client");
         if (await window.Dialogs.ShowAsync("Agent-provided project summary", Kit.Column(10, Kit.Text("Destination: " + destination.Name, "subtitle"), mode, client,
             Kit.Text("A snapshot summarizes only accessible selected context. It is not full history. No inaccessible web chats, verified knowledge or completed work are inferred. Review personal information and credentials before sharing.", "body")), ["Prepare context", "Cancel"]) != 0) return;
