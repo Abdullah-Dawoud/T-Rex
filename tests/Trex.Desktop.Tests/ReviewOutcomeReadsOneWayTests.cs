@@ -14,7 +14,7 @@ public sealed class ReviewOutcomeReadsOneWayTests
     [Theory]
     [InlineData("Review Skipped", "Done · Review skipped")]
     [InlineData("Review Failed", "Done · Review failed")]
-    [InlineData("Review Off", "Done · Review off in Settings")]
+    [InlineData("Review Off", "Done · Review not recorded")]
     [InlineData("SelfChecked", "Done · Checked by the agent that did the work")]
     [InlineData("", "Done · Review incomplete")]
     public void A_delivered_result_says_Done_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>

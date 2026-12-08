@@ -996,7 +996,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     /// <summary>Whether the review outcome is one the person's own setting caused, so the setting is worth reaching.</summary>
-    internal static bool ShowsReviewSetting(string reviewStatus) => reviewStatus is "Review Off" or "Review Skipped";
+    internal static bool ShowsReviewSetting(string reviewStatus) => reviewStatus is "Review Skipped";
 
     private Control? ReviewSettingLink(string reviewStatus) => ShowsReviewSetting(reviewStatus)
         ? Kit.Button("Change in Settings", () =>

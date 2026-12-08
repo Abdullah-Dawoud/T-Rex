@@ -3665,9 +3665,10 @@ public sealed partial class RequestEngine
             Session.PartialResponse = partial.PartialResponse;
         // A partial result names what did not finish, so the one line the user reads is not just a count.
         var openTasks = string.Join(", ", tasks.Where(task => task.State != TaskState.Done).Take(4).Select(task => $"{Number(task.Id)} ({task.State})"));
-        // A review the person switched off is not an incomplete review. It says so instead of reading as a failure.
+        // No review outcome was recorded for a result that is otherwise output-ready. That is what it says - it does
+        // not claim a setting turned the review off, because no setting can.
         if (status == SessionStatus.OutputReadyReviewIncomplete && _options.MaxRounds <= 1 && _reviewStatus.Length == 0)
-            _reviewStatus = ReviewStatus.Off;
+            _reviewStatus = ReviewStatus.NotRecorded;
         var headline = status switch
         {
             SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output ready",

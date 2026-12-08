@@ -10,7 +10,7 @@ namespace Trex.Desktop.Tests;
 public sealed class ReviewSettingLinkTests
 {
     [Theory]
-    [InlineData("Review Off", true)]
+    [InlineData("Review Off", false)]
     [InlineData("Review Skipped", true)]
     [InlineData("Review Failed", false)]
     [InlineData("", false)]

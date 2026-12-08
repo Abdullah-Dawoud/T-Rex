@@ -21,6 +21,13 @@ public static class ReviewStatus
 {
     public const string SelfChecked = "SelfChecked";
 
-    /// <summary>Progress review is turned off in Settings, so no review was skipped or failed: it was never asked for.</summary>
+    /// <summary>
+    /// No review outcome was recorded for a result that is otherwise output-ready. It is not a review the person
+    /// switched off: no setting turns the review off, and "Progress review rounds" at zero still runs one round. The
+    /// state says what happened rather than pointing at a setting that cannot produce it.
+    /// </summary>
+    public const string NotRecorded = "Review Not Recorded";
+
+    /// <summary>The old value, kept so a session stored before the rename still reads correctly.</summary>
     public const string Off = "Review Off";
 }

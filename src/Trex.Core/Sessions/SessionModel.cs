@@ -50,7 +50,7 @@ public static class SessionStatusText
     /// </summary>
     public static string ReviewDetail(string reviewStatus) => reviewStatus switch
     {
-        "Review Off" => "Review off in Settings",
+        "Review Not Recorded" or "Review Off" => "Review not recorded",
         "Review Failed" => "Review failed",
         "Review Skipped" => "Review skipped",
         // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
