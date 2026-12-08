@@ -457,7 +457,7 @@ public static class JobTeamCatalog
         ApprovalLevel.BrowserActions => "Browser actions: agents may browse and read websites",
         ApprovalLevel.ComputerControl => "Computer control: agents may operate programs on this computer",
         ApprovalLevel.ExternalCommunication => "External communication: anything sent outside (forms, emails, messages) needs your confirmation",
-        _ => "Sensitive actions: submitting, paying, deleting or changing accounts always needs your confirmation",
+        _ => $"Sensitive actions: {Trex.Core.Orchestration.ApprovalPromises.List} always need your confirmation",
     };
 
     /// <summary>The team brief added to prompts: goal, workflow rules and the approval level as plain rules.</summary>

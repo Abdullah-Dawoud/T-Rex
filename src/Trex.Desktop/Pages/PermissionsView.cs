@@ -152,11 +152,7 @@ public static class PermissionsView
     /// it cannot classify is approved one call at a time instead of being assumed safe. The sentence this replaced promised that account, security,
     /// password and key changes were "always confirmed, in every mode", which no code path enforced.
     /// </summary>
-    public const string AlwaysConfirmedNote =
-        "Always confirmed, in every mode: payments, sending messages or emails, publishing or submitting, and deleting significant data. "
-        + "T-Rex recognises these from the tool it is asked to call, so a tool it cannot classify is approved one call at a time instead of being "
-        + "assumed safe; that is also how a change T-Rex has no name for, such as an account setting or a key, is treated. It cannot promise it "
-        + "recognises every action a tool can take. A command an agent runs in its own shell is the exception: T-Rex does not intercept that shell.";
+    public const string AlwaysConfirmedNote = Trex.Core.Orchestration.ApprovalPromises.Full;
 
     /// <summary>Who enforces the outside-read lists. Codex and Claude Code can read any file on disk in their own modes, so T-Rex does it.</summary>
     public const string OutsideReadNote = "T-Rex controls which outside files agents can see. "

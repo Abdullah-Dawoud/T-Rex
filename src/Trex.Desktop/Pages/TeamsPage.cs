@@ -319,7 +319,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             team.PremiumAlternatives.Count > 0 ? Bullets(team.PremiumAlternatives) : null,
             Kit.Text("Permissions", "caption"), Kit.Text(JobTeamCatalog.ApprovalText(team.Approval), "small"),
             team.Approval is ApprovalLevel.ComputerControl or ApprovalLevel.ExternalCommunication or ApprovalLevel.Sensitive or ApprovalLevel.BrowserActions
-                ? Kit.Badge("Submitting, sending, paying, uploading or deleting always needs your confirmation", Tone.Info, Icons.Shield) : null,
+                ? Kit.Badge(Trex.Core.Orchestration.ApprovalPromises.Badge, Tone.Info, Icons.Shield) : null,
             team.Efficiency == EfficiencyHint.LocalFirst ? Kit.Badge(Trex.Core.Orchestration.LocalOnlyPolicy.Promise, Tone.Success, Icons.Computer) : null,
             team.Efficiency == EfficiencyHint.LocalFirst ? Kit.Text(Trex.Core.Orchestration.LocalOnlyPolicy.LockNote, "caption") : null,
             Kit.Text("Agents", "caption"),
