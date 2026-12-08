@@ -1655,7 +1655,8 @@ public sealed partial class Workspace : IEngineHost
         var n = Settings.Notifications;
         if (!n.Enabled || Ui is not { } ui) return;
         if (seconds >= n.MinimumSeconds && (needsAttention ? n.OnFailure : n.OnComplete))
-            ui.Notify(SessionStatusText.Label(session.Status), session.Outcome?.Headline ?? session.Title, needsAttention ? ToastKind.Error : ToastKind.Success);
+            ui.Notify(SessionStatusText.Label(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? ""),
+                session.Outcome?.Headline ?? session.Title, needsAttention ? ToastKind.Error : ToastKind.Success);
         if (n.SoundEnabled && n.SoundVolume > 0 && (!needsAttention || n.SoundOnFailure) && CompletionChime.IsAvailable)
             _ = PlayCompletionChimeAsync(n.CompletionSound, n.SoundVolume, needsAttention);
     }

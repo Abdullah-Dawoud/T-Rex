@@ -99,7 +99,10 @@ public sealed partial class Workspace
         _unreadFinished.Add(engine.Session.Id);
         SessionChanged?.Invoke();
         var title = string.IsNullOrWhiteSpace(session.Title) ? "A conversation" : session.Title;
-        Ui?.Notify("Finished in the background", title + " · " + SessionStatusText.Label(session.Status, false), ToastKind.Info, onlyWhenInactive: false);
+        // The toast says what the screen says: same production state, same review outcome.
+        Ui?.Notify("Finished in the background",
+            title + " · " + SessionStatusText.Label(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? ""),
+            ToastKind.Info, onlyWhenInactive: false);
         return true;
     }
 

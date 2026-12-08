@@ -111,7 +111,7 @@ public sealed partial class HomePage
     {
         if (Workspace.Engine is { } engine) { Window.Toast("Status", engine.StatusReport(), ToastKind.Info); return; }
         var session = Workspace.Session;
-        Window.Toast("Status", session is null ? "No request yet." : $"{SessionStatusText.Label(session.Status)} · {session.Outcome?.Headline ?? session.Title}", ToastKind.Info);
+        Window.Toast("Status", session is null ? "No request yet." : $"{SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? "")} · {session.Outcome?.Headline ?? session.Title}", ToastKind.Info);
     }
 
     private static readonly string[] SegmentColors = ["#6C8CFF", "#9B7BFF", "#43B8A5", "#E5A04B", "#E26D8A", "#6DB7E2", "#8FCB6E", "#B0B6C3", "#8B93A7"];

@@ -97,7 +97,7 @@ public static class AgentStatusView
             var last = observed.LastOrDefault(item => item.Kind is RuntimeEventKind.ToolStarted or RuntimeEventKind.CommandStarted or RuntimeEventKind.Status or RuntimeEventKind.TestStarted) ?? start;
             var active = end is null && SessionStatusText.IsActive(session.Status);
             var modelLabel = ModelLabel(session, start);
-            var state = end?.State.Length > 0 ? end.State : end is not null ? "Failed / completion error" : active ? SessionStatusText.Label(session.Status) : "Completion not observed";
+            var state = end?.State.Length > 0 ? end.State : end is not null ? "Failed / completion error" : active ? SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? "") : "Completion not observed";
             var elapsed = end?.Seconds is { } reported ? TaskContributionProjection.Duration(reported) + " invocation time" : active ? TaskContributionProjection.Duration(Math.Max(0, (DateTimeOffset.UtcNow - start.At).TotalSeconds)) + " elapsed" : "Duration not reported";
             var content = Kit.Column(4, Kit.Text(start.Agent, "body"),
                 Kit.Text((start.Provider.Length > 0 ? start.Provider : "Provider not reported") + " · " + modelLabel, "small"),

@@ -123,7 +123,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             var sessions = Workspace.Core.Sessions.List();
             if (sessions.Count == 0) { _list.Children.Add(Kit.EmptyState(Icons.History, "No sessions yet", "Your requests appear here.")); _detail.Content = null; return; }
             foreach (var session in sessions.Take(300))
-                _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Chat" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} tasks", session.Status, session.ProductionReady));
+                _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Chat" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} tasks", session.Status, session.ProductionReady, session.ReviewStatus));
             _selected ??= sessions[0].Id;
         }
         _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected) : null;
@@ -142,13 +142,13 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         }
     }
 
-    private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false)
+    private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false, string reviewStatus = "")
     {
         var titleBlock = Kit.Text(title, "body");
         titleBlock.MaxLines = 2;
         titleBlock.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         Control? badge = null;
-        if (status is { } value) { var (text, tone, icon) = HomePage.StatusLook(value, productionReady); badge = Kit.Badge(text, tone, icon); badge.HorizontalAlignment = HorizontalAlignment.Left; }
+        if (status is { } value) { var (text, tone, icon) = HomePage.StatusLook(value, productionReady, reviewStatus); badge = Kit.Badge(text, tone, icon); badge.HorizontalAlignment = HorizontalAlignment.Left; }
         var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 8), Content = Kit.Column(4, titleBlock, Kit.Row(8, badge, Kit.Text(meta, "caption"))) };
         button.Classes.Add("nav");
         if (id == _selected) button.Classes.Add("active");
@@ -159,7 +159,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
 
     private Control Detail(Session session)
     {
-        var (text, tone, icon) = HomePage.StatusLook(session.Status, session.Outcome?.ProductionReady == true);
+        var (text, tone, icon) = HomePage.StatusLook(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? "");
         var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         titleRow.Children.Add(Kit.Text(session.Title, "title"));
         var statusBadge = Kit.Badge(text, tone, icon);

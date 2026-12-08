@@ -40,6 +40,7 @@ public static class SessionStatusText
         SessionStatus.ExecutionReview => "Needs a review",
         SessionStatus.OutputReadyReviewIncomplete => reviewStatus switch
         {
+            "Review Off" => "Output ready · review off in Settings",
             "Review Failed" => "Output ready · review failed",
             "Review Skipped" => "Output ready · optional review skipped",
             // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
@@ -377,6 +378,8 @@ public sealed record SessionCommandEvidence(string Id, string Agent, string Task
 public sealed class SessionSummary
 {
     public bool ProductionReady { get; set; }
+    /// <summary>The review outcome behind an output-ready result, so a list row can say which one happened.</summary>
+    public string ReviewStatus { get; set; } = "";
     /// <summary>Bounded per-model projection from retained runs; no session file scan is needed for usage navigation.</summary>
     public UsageContributionSnapshot? Contributions { get; set; }
     public string Team { get; set; } = "";

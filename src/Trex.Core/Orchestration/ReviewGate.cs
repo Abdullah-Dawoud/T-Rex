@@ -20,4 +20,7 @@ public enum ReviewGate
 public static class ReviewStatus
 {
     public const string SelfChecked = "SelfChecked";
+
+    /// <summary>Progress review is turned off in Settings, so no review was skipped or failed: it was never asked for.</summary>
+    public const string Off = "Review Off";
 }

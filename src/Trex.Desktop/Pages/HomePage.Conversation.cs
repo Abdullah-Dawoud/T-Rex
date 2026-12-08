@@ -95,7 +95,7 @@ public sealed partial class HomePage
             var events = RuntimeEvents.Snapshot(session);
             var started = events.FirstOrDefault(item => item.Kind == RuntimeEventKind.RequestStarted)?.At;
             var body = Kit.Column(12,
-                Kit.Selectable(SessionStatusText.Label(session.Status), "small"),
+                Kit.Selectable(SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? ""), "small"),
                 Kit.Selectable("Submitted " + session.CreatedAt.ToLocalTime().ToString("g"), "caption"),
                 started is { } at ? Kit.Selectable("Started " + at.ToLocalTime().ToString("g"), "caption") : null);
             if (ExecutionOverview(session) is { } taskTable) body.Children.Add(taskTable);

@@ -3656,6 +3656,9 @@ public sealed partial class RequestEngine
             Session.PartialResponse = partial.PartialResponse;
         // A partial result names what did not finish, so the one line the user reads is not just a count.
         var openTasks = string.Join(", ", tasks.Where(task => task.State != TaskState.Done).Take(4).Select(task => $"{Number(task.Id)} ({task.State})"));
+        // A review the person switched off is not an incomplete review. It says so instead of reading as a failure.
+        if (status == SessionStatus.OutputReadyReviewIncomplete && _options.MaxRounds <= 1 && _reviewStatus.Length == 0)
+            _reviewStatus = ReviewStatus.Off;
         var headline = status switch
         {
             SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output ready",

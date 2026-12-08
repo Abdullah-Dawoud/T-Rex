@@ -547,6 +547,7 @@ public sealed class SessionStore
         Contributions = UsageLedger.IndexContributions(session),
         Team = session.Team,
         ProductionReady = session.Outcome?.ProductionReady == true,
+        ReviewStatus = session.Outcome?.ReviewStatus ?? "",
         Id = session.Id, Title = session.Title, Project = session.Project, Projectless = session.Projectless, Status = session.Status, CreatedAt = session.CreatedAt,
         OwnerPid = session.OwnerPid, SnapshotRef = session.SnapshotRef,
         UpdatedAt = session.UpdatedAt, Agents = session.Agents.ToList(), Tasks = session.Tasks.Count, Messages = session.Messages.Count,
