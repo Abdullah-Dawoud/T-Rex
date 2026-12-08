@@ -28,18 +28,19 @@ namespace Trex.Desktop;
 /// </summary>
 public sealed class MainWindow : Window, IWorkspaceUi
 {
-    // A page's digit belongs to the page, not to its place in the sidebar: adding a page never renumbers the others.
-    // Live work takes the digit Settings gave up; Settings itself keeps "," as its only key.
+    // A page's digit belongs to the page, not to its place in the sidebar: from here on, adding a page never renumbers
+    // another, and a page with no free digit gets none rather than pushing the others along. Settings keeps "," as its
+    // only key. The numbers run in visual order today because the list was settled once, on purpose.
     private static readonly Dictionary<string, Key> NavDigits = new()
     {
         ["home"] = Key.D1,
-        ["projects"] = Key.D2,
-        ["agents"] = Key.D3,
-        ["skills"] = Key.D4,
-        ["memory"] = Key.D5,
-        ["connections"] = Key.D6,
-        ["sessions"] = Key.D7,
-        ["room"] = Key.D8,
+        ["room"] = Key.D2,
+        ["projects"] = Key.D3,
+        ["agents"] = Key.D4,
+        ["skills"] = Key.D5,
+        ["memory"] = Key.D6,
+        ["connections"] = Key.D7,
+        ["sessions"] = Key.D8,
         ["downloads"] = Key.D9,
     };
 

@@ -25,18 +25,19 @@ public sealed class NavigationShortcutTests
         return (main, workspace, core);
     }
 
-    // The promise made to someone who already knows the shortcuts: a page keeps the digit it has always had.
+    // The promise, frozen on 8 Dec: the digits run 1 to 9 down the sidebar, a page keeps its digit for good, and
+    // a page that arrives later gets no digit rather than renumbering the others.
     [AvaloniaFact]
-    public void Every_page_keeps_the_digit_it_had_before_live_work_arrived()
+    public void Every_page_answers_to_its_frozen_digit()
     {
         var (main, workspace, _) = Open();
         try
         {
             var unchanged = new Dictionary<string, Key>
             {
-                ["home"] = Key.D1, ["projects"] = Key.D2, ["agents"] = Key.D3, ["skills"] = Key.D4,
-                ["memory"] = Key.D5, ["connections"] = Key.D6, ["sessions"] = Key.D7, ["downloads"] = Key.D9,
-                ["room"] = Key.D8,
+                ["home"] = Key.D1, ["room"] = Key.D2, ["projects"] = Key.D3, ["agents"] = Key.D4,
+                ["skills"] = Key.D5, ["memory"] = Key.D6, ["connections"] = Key.D7, ["sessions"] = Key.D8,
+                ["downloads"] = Key.D9,
             };
             foreach (var (id, key) in unchanged)
             {
