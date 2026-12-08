@@ -1464,7 +1464,12 @@ public sealed partial class Workspace : IEngineHost
                     && fullAccess?.Invoke() != false,
                 candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members));
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
-            if (inspectionOnly) engine.Session.RecoveryCheckpoints.AddRange(unresolvedWrites);
+            if (inspectionOnly)
+            {
+                engine.Session.RecoveryCheckpoints.AddRange(unresolvedWrites);
+                // Added outside RequestEngine.Checkpoint, so the list is trimmed here as well.
+                RequestEngine.TrimCheckpoints(engine.Session.RecoveryCheckpoints);
+            }
         }
         catch (InvalidOperationException ex)
         {

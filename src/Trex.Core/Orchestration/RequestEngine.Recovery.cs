@@ -74,13 +74,13 @@ public sealed partial class RequestEngine
     private static bool Stopped(TaskState state) => state is TaskState.Failed or TaskState.Blocked or TaskState.Cancelled or TaskState.Skipped or TaskState.RepairRequired;
 
     /// <summary>The most checkpoints a session keeps. Older ones go first, but a checkpoint that still blocks writes is never dropped.</summary>
-    internal const int MaximumCheckpoints = 50;
+    public const int MaximumCheckpoints = 50;
 
     /// <summary>
     /// Drops the oldest checkpoints beyond the limit. A checkpoint that holds an outstanding write inspection stays: dropping it would
     /// let a plan be offered for resume again before anyone inspected the files.
     /// </summary>
-    internal static void TrimCheckpoints(List<RecoveryCheckpoint> checkpoints)
+    public static void TrimCheckpoints(List<RecoveryCheckpoint> checkpoints)
     {
         while (checkpoints.Count > MaximumCheckpoints && checkpoints.FindIndex(item => !item.BlocksWrites) is var oldest and >= 0)
             checkpoints.RemoveAt(oldest);
@@ -317,8 +317,6 @@ public sealed partial class RequestEngine
                 .Select(item => Redactor.Redact(item.Id + ": " + Truncate(item.Objective, 300))).ToList();
             checkpoint.Evidence = Session.CommandEvidence.TakeLast(10).Select(item => Redactor.Redact(
                 item.Source + ": " + Truncate(item.Command, 300) + "; " + (item.Finished ? "finished; exit=" + (item.ExitCode?.ToString() ?? "unknown") : "completion unknown"))).ToList();
-            Session.RecoveryCheckpoints.Add(checkpoint);
-            TrimCheckpoints(Session.RecoveryCheckpoints);
         }
         if (writesPossible || handoffFiles)
         {
@@ -327,6 +325,13 @@ public sealed partial class RequestEngine
                 + (before?.TryGetValue(pair.Key, out var prior) == true ? prior == pair.Value ? "unchanged in bounded inspection" : "changed since invocation" : "not in prior inspection")
                 + (pair.Value.StartsWith("unknown:") ? "; " + pair.Value : ""))).Take(100).ToList();
             if (writesPossible) checkpoint.State = "Blocked: write inspection required";
+        }
+        // Added only once it is complete: a background save that lands while the checkpoint is still being built would write it without its
+        // file observations or state, and the list is what every save serializes.
+        lock (Session)
+        {
+            Session.RecoveryCheckpoints.Add(checkpoint);
+            TrimCheckpoints(Session.RecoveryCheckpoints);
         }
         Save();
         RuntimeEvent? incident;
