@@ -75,7 +75,7 @@ public sealed class TrexActivityGroupingTests
             new() { Kind = RuntimeEventKind.CommandCompleted, NativeId = "cmd", ExitCode = 1 }]);
         var group = Assert.Single(groups);
         Assert.Equal("dotnet test", group.Title);
-        Assert.Equal("Exit 1", group.State);
+        Assert.Equal("The command failed", group.State);
         Assert.Equal(3, group.Events.Count);
     }
 

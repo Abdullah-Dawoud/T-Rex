@@ -90,7 +90,7 @@ public sealed class TrexModelOrbTests
         try
         {
             var buttons = strip.GetVisualDescendants().OfType<Button>().ToArray(); Assert.Equal(2, buttons.Length);
-            Assert.All(buttons, button => { Assert.True(button.Focusable); Assert.Equal(button.Width, button.Height); Assert.True(button.Bounds.Width >= 36); Assert.Contains("Unknown", AutomationProperties.GetName(button)); });
+            Assert.All(buttons, button => { Assert.True(button.Focusable); Assert.Equal(button.Width, button.Height); Assert.True(button.Bounds.Width >= 36); Assert.Contains("cannot tell whether", AutomationProperties.GetName(button)); });
             buttons[0].Focus(); Assert.True(buttons[0].IsFocused); Assert.True(ToolTip.GetIsOpen(buttons[0]));
             host.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
             host.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);

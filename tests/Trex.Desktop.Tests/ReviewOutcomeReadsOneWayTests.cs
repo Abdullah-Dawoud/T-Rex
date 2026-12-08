@@ -39,8 +39,8 @@ public sealed class ReviewOutcomeReadsOneWayTests
     {
         // "Review needed" is a different state: the run did not produce a result to call done. Making it say "Done"
         // would be the opposite mistake, so it keeps its own words.
-        Assert.Equal("Partly complete", SessionStatusText.Label(SessionStatus.Partial));
-        Assert.Contains("ActivityOutcome.ReviewNeeded => \"Review needed\"", Read("Pages", "ActivityProjection.cs"));
+        Assert.Equal("Partly finished", SessionStatusText.Label(SessionStatus.Partial));
+        Assert.Contains("ActivityOutcome.ReviewNeeded => \"Needs a review\"", Read("Pages", "ActivityProjection.cs"));
     }
 
     private static string Read(params string[] parts)
