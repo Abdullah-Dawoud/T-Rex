@@ -3447,9 +3447,12 @@ public sealed partial class RequestEngine
                         + "That work may have run. Files already written are kept, and the work is not repeated automatically."
                     : delivery is { Reported: true } && IsFinalDelivery(purpose, direct)
                         ? $"{member.Name} went silent for {QuietSpan(silent)} while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
-                            + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
+                            + "What it produced is kept."
                     : $"{member.Name} went silent for {QuietSpan(silent)} while working on {purpose} and was stopped. "
                         + "Files already written are kept." };
+            if (!result.Success && result.SideEffectsPossible)
+                AddTimeline(TimelineKind.Warning, $"{member.Name} went silent after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically.", taskId);
+        }
             // An answer that was already finished when the guard fired is not an unfinished delivery: it is delivered as written, so it
             // does not mark the delivery as stalled and the user is not told the work is incomplete.
             if (IsDeliveryPurpose(purpose) && !LooksComplete(publicText.ToString())) _deliveryStalled = true;
@@ -3619,7 +3622,7 @@ public sealed partial class RequestEngine
         var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
         var productionEvidence = HasVerifiedDeliverable(Session);
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
-            Session.Events.Any(item => item.NativeType == "provider_initialization"), _deliveryStalled && Session.PartialResponse.Length > 0);
+            Session.Events.Any(item => item.NativeType == "provider_initialization") || Session.Runs.Any(run => run.HostTermination == "stalled"), _deliveryStalled && Session.PartialResponse.Length > 0);
         // The app was closed, not the request cancelled: the saved state says so, so reopening does not report a cancel the user never asked for.
         if (cancelled && _closing) status = SessionStatus.Interrupted;
         // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial
