@@ -779,7 +779,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var preferred = Workspace.Settings.PreferredEditor == item.Id;
             var notYet = item.Kind == DiscoveredKind.Agent && NotYetIntegrated.ContainsKey(item.Id);
             var (text, tone, detail) = editor ? (preferred ? "Preferred editor" : "Editor", preferred ? Tone.Accent : Tone.Info, "T-Rex opens your project in it. T-Rex does not control the editor.")
-                : notYet ? ("Not supported yet", Tone.Neutral, NotYetIntegrated[item.Id].Why)
+                : notYet ? ("Not available yet", Tone.Neutral, NotYetIntegrated[item.Id].Why)
                 : item.Status == AgentStatus.Available ? ("Available", Tone.Success, item.Detail)
                 : (Look(item.Status).Item1, Look(item.Status).Item2, item.Detail);
             var actions = Kit.Row(6);

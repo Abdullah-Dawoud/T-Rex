@@ -101,7 +101,7 @@ public sealed class MemoryCaptureFlow(MainWindow window, MemoryProject destinati
             if (await window.Dialogs.ShowAsync("Review/edit snapshot JSON", Kit.Column(10, Kit.Text("Destination: " + destination.Name, "subtitle"), Kit.Text("Schema version 1; remove apparent credentials and unrelated personal information. Edits remain unverified. File references are never opened.", "small"), output), ["Validate and review items", "Cancel"]) != 0) return;
             var reviewedJson = output.Text ?? "";
             try { snapshot = await Task.Run(() => service.Parse(reviewedJson, context, initial.Length == 0 || initial != reviewedJson)); break; }
-            catch (Exception ex) when (ex is JsonException or ArgumentException) { await window.Dialogs.MessageAsync("Invalid snapshot · edit and retry", Redactor.Redact(ex.Message)); }
+            catch (Exception ex) when (ex is JsonException or ArgumentException) { await window.Dialogs.MessageAsync("This snapshot could not be read", Redactor.Redact(ex.Message)); }
         }
         var rows = Kit.Column(8, Kit.Text("Agent-provided project summary · unverified", "subtitle"), Kit.Text("Destination: " + destination.Name + " · reported project: " + Redactor.Redact(snapshot.ReportedProject), "small"), Kit.Text(coverage, "small"));
         var selections = new List<CheckBox>();

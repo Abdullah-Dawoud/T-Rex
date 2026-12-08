@@ -639,7 +639,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private async Task ResetAsync(JobTeam team)
     {
         var project = Workspace.Project;
-        if (await Window.Dialogs.MessageAsync("Reset department defaults?", "Clears saved name, role enablement, agent/model pins, skills/tools and permission recommendations for " + team.Name + (project is null ? " in this profile." : " in project " + project.Name + ". Profile defaults remain.") + " Installed skills, accounts and memory are retained.", "Reset", "Cancel") != 0) return;
+        if (await Window.Dialogs.MessageAsync("Reset team defaults?", "Clears saved name, role enablement, agent/model pins, skills/tools and permission recommendations for " + team.Name + (project is null ? " in this profile." : " in project " + project.Name + ". Profile defaults remain.") + " Installed skills, accounts and memory are retained.", "Reset", "Cancel") != 0) return;
         if (project is null) Workspace.Settings.DepartmentOverrides.Remove(team.Id);
         else { project.DepartmentOverride = null; Workspace.Core.SettingsStore.SaveProject(project); }
         Workspace.SaveSettings(); _open = DepartmentCustomization.All(Workspace.Settings).FirstOrDefault(item => item.Id == team.Id); Refresh();

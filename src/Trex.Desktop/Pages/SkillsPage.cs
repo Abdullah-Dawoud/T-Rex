@@ -813,7 +813,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                     Window.Toast("MCP server added", skill.Manifest.Name + " (asks before each use)", ToastKind.Success);
                     Refresh(); changed?.Invoke();
                 }
-                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The server was not added", ex.Message); }
+                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The tool was not added", ex.Message); }
             }, "primary", Icons.Plus)));
         var sources = Kit.Column(6, Kit.Text("Reviewed source references", "subtitle"),
             Kit.Text("These links identify legitimate publishers and a format specification. They do not authorize installation, execution or account access. Review the selected folder before importing.", "small"));

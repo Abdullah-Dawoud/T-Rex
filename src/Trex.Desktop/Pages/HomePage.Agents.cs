@@ -270,7 +270,7 @@ public sealed partial class HomePage
 
     /// <summary>
     /// The one sub-agent template shared by every provider: an on/off toggle and a type/model dropdown, each shown only when the agent
-    /// has a documented switch for it. An agent without sub-agent support gets a single "Not supported" line.
+    /// has a documented switch for it. An agent without sub-agent support gets a single "Not available" line.
     /// </summary>
     private Control SubagentSection(TeamMember member, AgentOptions options)
     {
@@ -278,7 +278,7 @@ public sealed partial class HomePage
         var column = Kit.Column(6, Kit.Text("Sub-agents", "small"));
         if (!support.Native)
         {
-            column.Children.Add(Kit.Text("Not supported", "caption", "Text2Brush"));
+            column.Children.Add(Kit.Text("Not available", "caption", "Text2Brush"));
             return column;
         }
         if (support.CanDisable)
