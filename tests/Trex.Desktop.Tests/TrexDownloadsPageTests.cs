@@ -22,7 +22,11 @@ public sealed class TrexDownloadsPageTests
         try
         {
             window.Show();
-            var shortcut = Assert.Single(window.KeyBindings, binding => binding.Gesture?.Key == Avalonia.Input.Key.D8);
+            // Read the digit the sidebar prints for this page, so the test states the promise and not a number.
+            var digit = MainWindow.NavDigitLabel("downloads");
+            Assert.NotNull(digit);
+            var advertised = Enum.Parse<Avalonia.Input.Key>("D" + digit);
+            var shortcut = Assert.Single(window.KeyBindings, binding => binding.Gesture?.Key == advertised);
             shortcut.Command!.Execute(null); window.UpdateLayout();
             Assert.Contains(window.GetVisualDescendants(), control => AutomationProperties.GetName(control) == "Download manager");
         }

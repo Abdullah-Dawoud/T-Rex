@@ -799,15 +799,15 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
         Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
         Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); }, "Open the terminal");
-        var bound = new List<Key>();
         foreach (var id in PrimaryNavigation)
         {
             if (NavShortcutKey(id) is not { } key) continue;
             Bind(Kit.Gesture(key), () => Navigate(id));
-            bound.Add(key);
         }
-        if (bound.Count > 0)
-            _shortcutHelp.Add((Kit.ShortcutText(KeyText(bound[0])) + " ... " + Kit.ShortcutText(KeyText(bound[^1])), "Go to a page, in the order of the sidebar"));
+        // Printed the way the digits are actually pressed: on their own, not as a Ctrl chord.
+        var digitLabels = PrimaryNavigation.Select(NavDigitLabel).OfType<string>().ToList();
+        if (digitLabels.Count > 0)
+            _shortcutHelp.Add((digitLabels[0] + " ... " + digitLabels[^1], "Go to a page, in the order of the sidebar"));
     }
 
     public IReadOnlyList<PaletteCommand> Commands() =>

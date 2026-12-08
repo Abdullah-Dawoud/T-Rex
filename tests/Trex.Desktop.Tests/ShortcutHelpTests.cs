@@ -30,8 +30,9 @@ public sealed class ShortcutHelpTests
             var keys = help.Select(row => row.Keys).ToList();
 
             var digits = main.KeyBindings.Select(b => b.Gesture!).Where(g => g.Key is >= Key.D0 and <= Key.D9).ToList();
-            Assert.Equal(MainWindow.PrimaryNavigation.Count, digits.Count);
-            Assert.Contains(Kit.ShortcutText("1") + " ... " + Kit.ShortcutText(digits.Count.ToString()), keys);
+            // A page that has a digit is bound to it; Settings has none because "," is its only key.
+            Assert.Equal(MainWindow.PrimaryNavigation.Count(id => MainWindow.NavShortcutKey(id) is not null), digits.Count);
+            Assert.Contains("1 ... " + digits.Count.ToString(), keys);
 
             var others = main.KeyBindings.Select(b => b.Gesture!).Where(g => g.Key is not (>= Key.D0 and <= Key.D9)).ToList();
             foreach (var gesture in others)
