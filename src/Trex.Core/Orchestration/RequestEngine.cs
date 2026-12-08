@@ -3638,7 +3638,7 @@ public sealed partial class RequestEngine
         var openTasks = string.Join(", ", tasks.Where(task => task.State != TaskState.Done).Take(4).Select(task => $"{Number(task.Id)} ({task.State})"));
         var headline = status switch
         {
-            SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output Ready",
+            SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output ready",
             SessionStatus.Complete => "Request completed.",
             SessionStatus.CompleteWithFallback => "Request completed (recovered with another agent).",
             SessionStatus.OutputReadyReviewIncomplete => SessionStatusText.Label(status, reviewStatus: _reviewStatus),

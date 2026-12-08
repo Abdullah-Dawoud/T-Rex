@@ -151,7 +151,7 @@ public sealed class TrexHomeLiveProjectionTests
     [InlineData(SessionStatus.WaitingForApproval, true, false, "Waiting")]
     [InlineData(SessionStatus.WaitingForApproval, false, false, "Saved work")]
     [InlineData(SessionStatus.Failed, false, false, "Failed")]
-    [InlineData(SessionStatus.CompleteWithFallback, false, false, "Completed")]
+    [InlineData(SessionStatus.CompleteWithFallback, false, false, "Finished")]
     public void Lifecycle_does_not_treat_saved_work_as_a_live_process(SessionStatus status, bool live, bool awaiting, string expected)
     {
         var session = NewSession(); session.Status = status;

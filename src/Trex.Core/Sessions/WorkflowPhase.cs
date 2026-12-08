@@ -11,9 +11,9 @@ public static class WorkflowPhase
             if (!live || session.Status != SessionStatus.Running)
                 return session.Status switch
                 {
-                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true ? "Output Ready" : "Completed",
+                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true ? "Output ready" : "Finished",
                     SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput => "Waiting",
-                    SessionStatus.Partial or SessionStatus.Unverified => "Review needed",
+                    SessionStatus.Partial or SessionStatus.Unverified => "Needs a review",
                     _ => SessionStatusText.Label(session.Status),
                 };
             var latest = events.LastOrDefault(item => item.Kind is RuntimeEventKind.ReviewStarted or RuntimeEventKind.OutputReady
@@ -21,8 +21,8 @@ public static class WorkflowPhase
             return latest?.Kind switch
             {
                 RuntimeEventKind.ReviewStarted => events.Any(item => item.Kind == RuntimeEventKind.OutputReady && item.TaskId.Length == 0)
-                    ? "Output Ready · Reviewing" : "Reviewing",
-                RuntimeEventKind.OutputReady => latest.TaskId.Length == 0 ? "Output Ready" : "Output saved · Checking remaining work",
+                    ? "Output ready · reviewing" : "Reviewing",
+                RuntimeEventKind.OutputReady => latest.TaskId.Length == 0 ? "Output ready" : "Output saved · checking the rest",
                 _ when session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Queued) => "Queued",
                 _ => "Working",
             };

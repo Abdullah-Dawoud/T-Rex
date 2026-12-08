@@ -772,7 +772,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         SessionStatus.Paused => ("Paused", Tone.Warning, Icons.Pause),
         SessionStatus.WaitingForInput => ("Needs your answer", Tone.Warning, Icons.Question),
         SessionStatus.WaitingForApproval => ("Needs your approval", Tone.Warning, Icons.Lock),
-        SessionStatus.ExecutionReview => ("Execution needs review", Tone.Warning, Icons.Lock),
+        SessionStatus.ExecutionReview => ("Needs a review", Tone.Warning, Icons.Lock),
         SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete => (SessionStatusText.Label(status, productionReady), Tone.Success, Icons.Check),
         SessionStatus.Partial or SessionStatus.Unverified => (SessionStatusText.Label(status), Tone.Warning, Icons.Alert),
         SessionStatus.Cancelled or SessionStatus.Interrupted => (SessionStatusText.Label(status), Tone.Neutral, Icons.Stop),

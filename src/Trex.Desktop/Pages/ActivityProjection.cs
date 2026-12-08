@@ -31,13 +31,13 @@ public static class ActivityProjection
 
     public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
     {
-        ActivityOutcome.OutputReadyReviewIncomplete => "Output Ready — Review Incomplete",
-        ActivityOutcome.OutputReady => "Output Ready",
-        ActivityOutcome.Completed => "Completed",
+        ActivityOutcome.OutputReadyReviewIncomplete => "Output ready, review not finished",
+        ActivityOutcome.OutputReady => "Output ready",
+        ActivityOutcome.Completed => "Finished",
         ActivityOutcome.Failed => "Failed",
-        ActivityOutcome.ReviewNeeded => "Review needed",
+        ActivityOutcome.ReviewNeeded => "Needs a review",
         ActivityOutcome.Stopped => "Stopped",
-        _ => "Outcome recorded",
+        _ => "No result recorded",
     };
 
     /// <summary>A finished task that needs the user's eye: it failed or its result needs review.</summary>

@@ -35,7 +35,7 @@ public sealed class TrexWorkflowGraphTests
         Assert.Equal(image, artifact.NavigationPath);
         Assert.Contains(graph.Edges, edge => edge.From == task.Key && edge.To == artifact.Key);
         Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Tool);
-        Assert.Equal("Output Ready — Review Incomplete", Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Result).State);
+        Assert.Equal("Output ready, review not finished", Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Result).State);
     }
 
     private static IEnumerable<Button> Nodes(Control graph) => graph.GetVisualDescendants().OfType<Button>().Where(button => button.Tag is string);

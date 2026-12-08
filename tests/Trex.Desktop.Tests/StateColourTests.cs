@@ -44,7 +44,7 @@ public sealed class StateColourTests
     [Fact]
     public void Labels_are_unchanged()
     {
-        Assert.Equal("Completed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
+        Assert.Equal("Finished", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
         Assert.Equal("Review needed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
         Assert.Equal("Outcome recorded", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
     }
