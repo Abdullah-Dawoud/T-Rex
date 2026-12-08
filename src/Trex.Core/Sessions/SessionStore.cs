@@ -277,6 +277,8 @@ public sealed class SessionStore
     public bool Delete(string id)
     {
         lock (_pending) _pending.Remove(id);
+        bool existed;
+        SessionSummary? gone;
         lock (_lock)
         {
             _indexed.Remove(id);
@@ -284,13 +286,16 @@ public sealed class SessionStore
             // Take the index lock first: a busy index then leaves the session file and its index entry as they were.
             using (LockIndex())
             {
-                var existed = File.Exists(file);
+                existed = File.Exists(file);
                 if (existed) File.Delete(file);
                 var index = ReadIndex();
+                gone = index.FirstOrDefault(item => item.Id == id);
                 if (index.RemoveAll(item => item.Id == id) > 0) WriteIndex(index);
-                return existed;
             }
         }
+        // Outside the lock: the caller's cleanup can be slow, and it must not block another save.
+        if (gone is not null) Deleted?.Invoke(gone);
+        return existed;
     }
 
     /// <summary>
@@ -316,6 +321,7 @@ public sealed class SessionStore
     /// </summary>
     public int ApplyRetention(int retentionDays, int maxSessions)
     {
+        List<SessionSummary> deleted = [];
         lock (_lock)
         using (LockIndex())
         {
@@ -323,7 +329,7 @@ public sealed class SessionStore
             var remove = Expired(index, retentionDays, maxSessions);
             // One file that cannot be deleted (read-only, locked, access denied) is logged and kept in the index for the next pass;
             // it never stops the other expired sessions from being removed.
-            var deleted = new List<SessionSummary>();
+            deleted = [];
             foreach (var item in remove)
             {
                 try { File.Delete(FileFor(item.Id)); }
@@ -337,8 +343,10 @@ public sealed class SessionStore
             }
             LastRetentionFailures = remove.Count - deleted.Count;
             if (deleted.Count > 0) WriteIndex(index.Except(deleted).ToList());
-            return deleted.Count;
         }
+        // Outside the lock: the caller's cleanup can be slow, and it must not block another save.
+        foreach (var item in deleted) Deleted?.Invoke(item);
+        return deleted.Count;
     }
 
     /// <summary>
@@ -359,6 +367,12 @@ public sealed class SessionStore
         return index.Where(item => !IsActive(item))
             .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
     }
+
+    /// <summary>
+    /// Called with the summary of every session this store deletes, once the session file and its index entry are gone. Storage that belongs
+    /// to a session - the Git snapshot reference it left behind - is removed through this, so a deleted session leaves nothing on disk.
+    /// </summary>
+    public Action<SessionSummary>? Deleted { get; set; }
 
     /// <summary>How many expired sessions the last <see cref="ApplyRetention"/> could not delete; they are retried on the next pass.</summary>
     public int LastRetentionFailures { get; private set; }
@@ -534,7 +548,7 @@ public sealed class SessionStore
         Team = session.Team,
         ProductionReady = session.Outcome?.ProductionReady == true,
         Id = session.Id, Title = session.Title, Project = session.Project, Projectless = session.Projectless, Status = session.Status, CreatedAt = session.CreatedAt,
-        OwnerPid = session.OwnerPid,
+        OwnerPid = session.OwnerPid, SnapshotRef = session.SnapshotRef,
         UpdatedAt = session.UpdatedAt, Agents = session.Agents.ToList(), Tasks = session.Tasks.Count, Messages = session.Messages.Count,
         Mode = session.Mode, ContinuedFrom = session.ContinuedFrom, Efficiency = session.Efficiency, Usage = new(session.Usage),
     };

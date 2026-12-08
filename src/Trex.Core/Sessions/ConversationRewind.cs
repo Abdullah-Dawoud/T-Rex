@@ -123,7 +123,18 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
                 restored |= report.Restored.Count > 0;
             }
         }
-        foreach (var turn in removed) sessions.Delete(turn.Id);
+        foreach (var turn in removed)
+        {
+            sessions.Delete(turn.Id);
+            // The snapshot existed so this turn could be undone, and the turn is gone now. A reference left behind keeps its objects in the
+            // repository for good; removing it takes no work with it (see GitService.DeleteSnapshotAsync).
+            if (turn.SnapshotRef.Length == 0 || turn.Project.Length == 0 || git is null) continue;
+            try { await git.DeleteSnapshotAsync(turn.Project, turn.SnapshotRef, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // A reference that cannot be removed leaves the undo done; it is only storage.
+            }
+        }
         if (kept.Count > 0)
         {
             // The provider's own thread still contains the removed turns. The next turn rebuilds context from the turns that remain.

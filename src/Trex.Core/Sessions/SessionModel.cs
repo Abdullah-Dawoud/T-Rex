@@ -390,6 +390,8 @@ public sealed class SessionSummary
     /// Zero on an index written by an older version, which reads as "no process": that session is eligible for cleanup.
     /// </summary>
     public int OwnerPid { get; set; }
+    /// <summary>The snapshot taken before this session's first write, so deleting the session can remove the reference it left behind.</summary>
+    public string SnapshotRef { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public List<string> Agents { get; set; } = [];

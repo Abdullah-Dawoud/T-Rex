@@ -173,6 +173,19 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         + (string.IsNullOrWhiteSpace(result.Stderr) ? ")." : ": " + result.Stderr.Trim() + ").");
 
     /// <summary>
+    /// Removes a snapshot reference whose session no longer needs it. This never takes work with it: the snapshot commit's parent is HEAD, so
+    /// no commit the user made depends on it, and its tree is a copy of files that are still on disk. Only the snapshot's own objects become
+    /// unreachable, and Git prunes those later. Only a reference T-Rex made is removed.
+    /// </summary>
+    public async Task<bool> DeleteSnapshotAsync(string project, string snapshotRef, CancellationToken cancellationToken = default)
+    {
+        if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal)) return false;
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return false;
+        var delete = await GitAsync(project, ["update-ref", "-d", snapshotRef], cancellationToken: cancellationToken, configuration: neutral).ConfigureAwait(false);
+        return delete.Succeeded;
+    }
+
+    /// <summary>
     /// Puts the given project-relative paths back to their snapshot content and removes the ones the snapshot did not have.
     /// A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files survive
     /// an undo of agent work. Every path is attempted and the report names the ones that failed: a half-restored tree is never reported

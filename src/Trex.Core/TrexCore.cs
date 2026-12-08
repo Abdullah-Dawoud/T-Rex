@@ -44,6 +44,19 @@ public sealed class TrexCore : IAgentStatistics
         Sessions = new SessionStore(Platform.Paths.Sessions, Log);
         Skills = new SkillManager(Platform, Log, safeMode, downloadManager: Downloads);
         Git = new GitService(Platform, Runner);
+        // A session's snapshot reference is only there for its own undo: when the session goes, the reference goes too, or the repository grows
+        // for good on the user's disk. Removing a reference never takes work with it - the snapshot commit's parent is HEAD and its tree is a
+        // copy of files that are still on disk - so a failure here is logged and left rather than retried in the way.
+        Sessions.Deleted = summary =>
+        {
+            if (summary.SnapshotRef.Length == 0 || summary.Project.Length == 0) return;
+            _ = Task.Run(async () =>
+            {
+                try { await Git.DeleteSnapshotAsync(summary.Project, summary.SnapshotRef).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is Trex.Core.Projects.GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                { Log?.Error("snapshot_cleanup_failed", ex, new { session = summary.Id }); }
+            });
+        };
         Discovery = new Discovery(Platform, Registry, Log);
         Updates = new UpdateService(Platform, Log, downloadManager: Downloads, releaseUpdatesEnabled: releaseUpdatesEnabled);
         Models = new ModelCatalog(Platform, Registry, Log, id => ProviderFor(id), Providers,
