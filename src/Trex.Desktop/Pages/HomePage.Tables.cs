@@ -138,7 +138,7 @@ public sealed partial class HomePage
             table.Children.Add(TableLine(rowBlock));
         }
         var done = rows.Count(row => row.Tone == Tone.Success);
-        return Kit.Column(6, Kit.Row(8, Kit.Text("Execution overview", "subtitle"), Kit.Text($"{done}/{rows.Count} done", "caption", "Text2Brush")), TableFrame(table));
+        return Kit.Column(6, Kit.Row(8, Kit.Text("Execution overview", "subtitle"), Kit.Text($"{done}/{rows.Count} finished", "caption", "Text2Brush")), TableFrame(table));
     }
 
     /// <summary>Changes table under the Execution Overview. Shows an empty state when nothing changed.</summary>

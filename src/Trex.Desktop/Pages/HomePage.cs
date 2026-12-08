@@ -837,7 +837,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         TaskState.Done => ("Finished", Tone.Success),
         TaskState.Running or TaskState.Starting => ("Working", Tone.Accent),
         TaskState.Verifying => ("Checking", Tone.Info),
-        TaskState.Queued => ("Queued", Tone.Neutral),
+        TaskState.Queued => ("Not started", Tone.Neutral),
         TaskState.Waiting => ("Waiting", Tone.Warning),
         TaskState.Blocked => ("Blocked", Tone.Warning),
         TaskState.RepairRequired => ("Needs repair", Tone.Warning),
