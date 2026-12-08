@@ -28,20 +28,22 @@ namespace Trex.Desktop;
 /// </summary>
 public sealed class MainWindow : Window, IWorkspaceUi
 {
-    // A page's digit belongs to the page, not to its place in the sidebar: from here on, adding a page never renumbers
-    // another, and a page with no free digit gets none rather than pushing the others along. Settings keeps "," as its
-    // only key. The numbers run in visual order today because the list was settled once, on purpose.
+    // A page's digit belongs to the page, not to its place in the sidebar: adding a page never renumbers another, and a
+    // page with no free digit gets none rather than pushing the others along. Settings keeps "," as its only key.
+    //
+    // Live work left the sidebar because live work belongs in Home, so its digit went with it and the numbers were closed
+    // up to run 1 to 8 down the list. A gap where an entry used to be reads as a bug: nothing on screen explains it, and
+    // the muscle memory it would have protected is for a page that no longer exists.
     private static readonly Dictionary<string, Key> NavDigits = new()
     {
         ["home"] = Key.D1,
-        ["room"] = Key.D2,
-        ["projects"] = Key.D3,
-        ["agents"] = Key.D4,
-        ["skills"] = Key.D5,
-        ["memory"] = Key.D6,
-        ["connections"] = Key.D7,
-        ["sessions"] = Key.D8,
-        ["downloads"] = Key.D9,
+        ["projects"] = Key.D2,
+        ["agents"] = Key.D3,
+        ["skills"] = Key.D4,
+        ["memory"] = Key.D5,
+        ["connections"] = Key.D6,
+        ["sessions"] = Key.D7,
+        ["downloads"] = Key.D8,
     };
 
     /// <summary>
@@ -63,7 +65,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     /// <summary>The page on screen, for tests that press a key and check where they landed.</summary>
     internal string CurrentPageId => _current?.Id ?? "";
 
-    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "room", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" });
+    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" });
     private readonly Workspace _workspace;
     private readonly Grid _root = new();
     private readonly Grid _shell = new();
@@ -679,7 +681,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         if (!_pages.TryGetValue(id, out var page)) return;
         _current = page;
         _content.Content = page.View;
-        var destination = id switch { "skills" => "connections", "teams" => "agents", "room" => "sessions", _ => id };
+        var destination = id switch { "skills" => "connections", "teams" => "agents", "room" => "home", _ => id };
         foreach (var (key, button) in _navButtons) button.Classes.Set("active", key == destination);
         page.OnShown();
         _workspace.State.LastPage = id;
@@ -795,7 +797,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open(), "Command palette");
         Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); }, "New request");
         Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync(), "Open project folder");
-        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); }, "Search live work");
+        Bind(Kit.Gesture(Key.F), () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: false); }, "Search live work");
         Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"), "Settings");
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
         Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");

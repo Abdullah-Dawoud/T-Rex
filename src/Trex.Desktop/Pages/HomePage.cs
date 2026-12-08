@@ -866,7 +866,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var planKey = PlanKey(Workspace.Session);
         if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning); }
         _liveHeader?.Sync();
-        if (Workspace.Session is null) { _live.Content = null; _live.IsVisible = false; return; }
+        if (Workspace.Session is null)
+        {
+            // Home answers "is anything running, and what" on its own. With no conversation open the live block used to disappear, so an idle
+            // app and a broken one looked the same, and the separate Live work page was the only place that answered the question. This is that
+            // answer and nothing more: the detailed view stays with the conversation, and Activity keeps the history.
+            // One line, and only one state to describe: Workspace sets Engine and Session together (Workspace.cs:1561-1564), so a running
+            // request always has a session and this branch is the idle case. There is nothing here to open, so the line does not pretend to.
+            _live.Content = Kit.Text("Nothing is running. Start a request and its progress appears here.", "small");
+            _live.IsVisible = true;
+            return;
+        }
         if (_homeWork is null)
         {
             _homeWork = new HomeLiveView(Window, () => _conversationFollow?.ContentChanged());

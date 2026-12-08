@@ -35,9 +35,8 @@ public sealed class NavigationShortcutTests
         {
             var unchanged = new Dictionary<string, Key>
             {
-                ["home"] = Key.D1, ["room"] = Key.D2, ["projects"] = Key.D3, ["agents"] = Key.D4,
-                ["skills"] = Key.D5, ["memory"] = Key.D6, ["connections"] = Key.D7, ["sessions"] = Key.D8,
-                ["downloads"] = Key.D9,
+                ["home"] = Key.D1, ["projects"] = Key.D2, ["agents"] = Key.D3, ["skills"] = Key.D4,
+                ["memory"] = Key.D5, ["connections"] = Key.D6, ["sessions"] = Key.D7, ["downloads"] = Key.D8,
             };
             foreach (var (id, key) in unchanged)
             {
