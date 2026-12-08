@@ -345,6 +345,7 @@ public sealed class HomeLiveView : UserControl
     public HomeLiveView(MainWindow window, Action changed)
     {
         _window = window; _changed = changed;
+        _liveClock.QuietAfter = LiveActivityClock.StallAfter(window.Workspace.Settings.TimeLimits.StallMinutes);
         AutomationProperties.SetName(this, "Live work");
         _headline.FontWeight = FontWeight.SemiBold;
         AutomationProperties.SetName(_voiceNotice, "Narration voice limitation");
@@ -461,6 +462,12 @@ public sealed class HomeLiveView : UserControl
         RefreshHighlight();
         if (changed) _changed();
     }
+
+    /// <summary>
+    /// The row and the header read one state. A run the header has called stalled does not keep saying "Running"
+    /// underneath it; it says how long it has been quiet.
+    /// </summary>
+    internal static string RunningText(bool stalled, TimeSpan quiet) => stalled ? "No update for " + ClockText(quiet) : "Running";
 
     /// <summary>The clock this surface reads. The app uses the wall clock; a test supplies its own to advance time.</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -637,8 +644,8 @@ public sealed class HomeLiveView : UserControl
                 : first.Kind == RuntimeEventKind.FileRead ? ActivityProjection.DisplayTitle(step.Group) : step.Title;
             var statusText = item.Kind == RuntimeEventKind.DownloadChanged || item.NativeType == "scheduler_wait" ? item.State
                 : RuntimeEvents.IsRecoveryStep(item) ? item.Seconds is { } waited ? $"{waited / 60:0} min" : item.State
-                : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Failed, exit code {code}" : "Needs attention")
-                : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? (exit == 0 ? "Finished" : $"Failed, exit code {exit}") : step.Milestone ? "Recorded" : "";
+                : step.Active ? RunningText(_liveClock.Stalled, _liveClock.QuietFor) : step.Problem ? (item.ExitCode is { } code ? $"Exit {code}" : "Needs attention")
+                : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? $"Exit {exit}" : step.Milestone ? "Recorded" : "";
             // The running clock belongs to agent work. A download or a scheduler wait reports its own state instead.
             row.Active = step.Active && item.Kind != RuntimeEventKind.DownloadChanged && item.NativeType != "scheduler_wait";
             row.StatusBase = statusText;
@@ -662,7 +669,8 @@ public sealed class HomeLiveView : UserControl
     /// <summary>Writes a row's status text, including the running clock, and only touches it when the text changes.</summary>
     private void SetStatus(TimelineRow row)
     {
-        var text = row.Active && _stepElapsed.Length > 0 ? row.StatusBase + " · " + _stepElapsed : row.StatusBase;
+        // The running clock is only added while the run is reporting; a quiet run shows the quiet time instead.
+        var text = row.Active && _stepElapsed.Length > 0 && !_liveClock.Stalled ? row.StatusBase + " · " + _stepElapsed : row.StatusBase;
         if (row.Status.Text == text) return;
         row.Status.Text = text;
         AutomationProperties.SetName(row.Button, text.Length > 0 ? row.Label.Text + " · " + text : row.Label.Text);
