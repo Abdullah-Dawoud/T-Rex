@@ -22,7 +22,7 @@ public sealed class NewerSettingsImportTests
         export["settings"]!["setting_from_the_future"] = "kept only by a newer T-Rex";
         File.WriteAllText(file, export.ToJsonString());
 
-        var refused = Assert.Throws<InvalidDataException>(() => core.SettingsStore.Import(file, includeProjects: false));
+        var refused = Assert.Throws<InvalidDataException>(() => core.SettingsStore.PreviewImport(file, includeProjects: false));
 
         Assert.Contains("newer T-Rex", refused.Message);
         Assert.Equal(before, File.ReadAllText(sandbox.Platform.Paths.Settings));

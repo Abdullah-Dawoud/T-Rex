@@ -2,6 +2,10 @@
 
 ## 2.6.17
 
+- A connected tool whose effect T-Rex cannot prove read-only is never assumed harmless. With External communication or Destructive actions off, a call to it still needs your approval, and approving it is recorded as an override of that switch for that call only.
+- `trex settings import` prints the settings an import would change, permission and grant settings included, and applies nothing until you confirm (or pass `--confirm`); `--yes` does not answer it.
+- `trex skills install` and `trex skills update` refuse and point to the app, which shows a skill's permissions and trust before enabling it.
+- A connected server can no longer take one of T-Rex's own server names, which would have sent the agent's call to T-Rex's own tools.
 - `trex run -y` no longer grants Full Access. `--yes` answers routine approval prompts only; Full Access needs the new `--full-access` flag, which prints what the grant gives, confirms it once and is never saved (`--accept-full-access`, or `TREX_FULL_ACCESS_ACCEPT=1`, where no terminal can answer). Scripts that relied on `-y` for shell, project writes, tool servers, network or Full Access must add `--full-access`.
 - A final answer that goes quiet is no longer stopped on the same ten-minute budget as a hung command. The answer, the reply and a repaired plan get their own, longer budget, keep the part already written, and the same agent finishes from it once. A call that may have run a command is still never replayed.
 - The live step list keeps the recovery steps the engine emits, so a call T-Rex already stopped no longer looks like one still hanging: a stopped call, a quiet provider and a resumed step each get one row with the agent and the elapsed time, repeated retries collapse into one row with the attempt count, and a copied conversation keeps the fallback and warning lines next to the event log.

@@ -3019,34 +3019,39 @@ public sealed partial class RequestEngine
             ApproveSensitiveTool = async (call, token) =>
             {
                 var server = call.Server; var tool = call.Tool;
-                // The name only picks the wording and the switch that must be on. An unknown name is asked about, never assumed harmless.
+                // The name only picks the wording and the switch that must be on. An unknown name is asked about, never assumed harmless, and an
+                // approval of it is recorded as an override of the switches it would otherwise have had to satisfy.
+                var effect = Trex.Core.Connections.McpCallPolicy.EffectSwitch(call.Hint, LivePermissions());
                 var destructive = call.Hint == Trex.Core.Connections.McpEffectHint.Destructive;
                 var payment = call.Hint == Trex.Core.Connections.McpEffectHint.Financial;
-                var permissions = LivePermissions();
-                if (destructive && !permissions.DestructiveActions) return false;
-                if ((payment || call.Hint == Trex.Core.Connections.McpEffectHint.ExternalSend) && !permissions.ExternalCommunication) return false;
-                // An unknown name could still send messages or delete data. Refusing every unknown tool would block nearly all connected tools
-                // (both switches are off by default), so the call is asked about with that said plainly, including which effect switches are off.
-                var unclassified = call.Hint == Trex.Core.Connections.McpEffectHint.Unknown;
-                var switchesOff = new[] { permissions.ExternalCommunication ? null : "External communication", permissions.DestructiveActions ? null : "Destructive actions" }
-                    .OfType<string>().ToArray();
-                var unclassifiedNote = !unclassified ? ""
-                    : " T-Rex could not classify the effect of this tool from its name, so its effect switches cannot decide this call."
-                        + (switchesOff.Length == 0 ? ""
-                            : $" {string.Join(" and ", switchesOff)} {(switchesOff.Length > 1 ? "are" : "is")} turned off in Permissions: approve only if you know this call does not send messages or delete data.");
+                if (effect.Refused)
+                {
+                    AddTimeline(TimelineKind.Warning, $"A call to the connected tool {server}/{tool} was refused: {effect.Note}", taskId);
+                    return false;
+                }
+                var unclassifiedNote = effect.Note.Length > 0 ? " " + effect.Note : "";
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 Emit(new() { Kind = RuntimeEventKind.Status, NativeType = "provider_tool_approval", Agent = member.Name,
                     TaskId = taskId, RunId = runId, State = "Waiting", Title = "Waiting for connected tool approval", Detail = $"{server}/{tool}" });
                 try
                 {
-                    var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest(unclassified ? "Allow unclassified connected tool action?" : "Allow connected tool action?",
+                    var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest(call.Hint == Trex.Core.Connections.McpEffectHint.Unknown ? "Allow unclassified connected tool action?" : "Allow connected tool action?",
                         $"{member.Name} wants to call {server}/{tool} with the arguments below, shown in full{(call.MaskedSecrets > 0 ? $" ({call.MaskedSecrets} secret value(s) masked, marked [secret …])" : "")}. T-Rex cannot verify what this tool does; it may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}.{unclassifiedNote} The tool's name and description come from the connected server. Approve this exact call?", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
                             Summary = $"{member.Name} calls {server}/{tool}", Payload = call.ExactAction,
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
                             // The program the connected server launches; core-program trust is decided on this path and its hash.
                             ExecutablePath = _servers.FirstOrDefault(spec => spec.Name == server)?.Command ?? "" }, token);
-                    return ApprovalCoordinator.Allows(decision);
+                    var allowed = ApprovalCoordinator.Allows(decision);
+                    if (allowed && effect.OverridesASwitch)
+                    {
+                        // The override is part of the record, not a silent widening: the call, the switch and the task stay in the session.
+                        var overridden = string.Join(" and ", effect.Overridden);
+                        AddTimeline(TimelineKind.Warning, $"{server}/{tool} ran with {overridden} turned off: the user approved this call, which overrides that switch for this call only.", taskId);
+                        Emit(new() { Kind = RuntimeEventKind.Status, NativeType = "mcp_effect_switch_override", Agent = member.Name, TaskId = taskId, RunId = runId,
+                            State = "Overridden", Title = "Effect switch overridden for one call", Detail = $"{server}/{tool}: {overridden}" });
+                    }
+                    return allowed;
                 }
                 finally
                 {

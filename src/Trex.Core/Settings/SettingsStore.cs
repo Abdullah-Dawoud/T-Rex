@@ -280,8 +280,14 @@ public sealed class SettingsStore
     public void ExportTo(string file, bool includeProjects, IEnumerable<string>? installedSkills = null) =>
         File.WriteAllText(file, Export(includeProjects, installedSkills).ToJsonString(Json.Options), new UTF8Encoding(false));
 
-    /// <summary>Imports an export file. Returns the skill ids it lists so the caller can offer to install them.</summary>
-    public IReadOnlyList<string> Import(string file, bool includeProjects)
+    /// <summary>What importing a file would change, worked out before anything is written.</summary>
+    public sealed record SettingsImportPreview(string Path, bool IncludeProjects, IReadOnlyList<string> Changes, IReadOnlyList<string> Skills, TrexSettings Settings);
+
+    /// <summary>
+    /// Reads an export and reports what importing it would change, without writing anything. Permission and grant settings appear in the list like
+    /// any other change, so the caller shows them and asks before ApplyImport runs.
+    /// </summary>
+    public SettingsImportPreview PreviewImport(string file, bool includeProjects)
     {
         if (new FileInfo(file).Length > 5 * 1024 * 1024) throw new InvalidDataException("The file is too large to be a T-Rex settings export.");
         var node = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new InvalidDataException("Not a T-Rex settings export.");
@@ -291,14 +297,45 @@ public sealed class SettingsStore
         if (schema > TrexSettings.CurrentSchema)
             throw new InvalidDataException($"This export was made by a newer T-Rex (settings schema {schema}; this version reads up to {TrexSettings.CurrentSchema}). "
                 + "Importing it here would drop settings this version does not know, so nothing was imported. Update T-Rex, then import it again.");
-        Backup("before-import");
         var settings = node["settings"]?.Deserialize<TrexSettings>(Json.Options) ?? throw new InvalidDataException("The export has no settings.");
-        Save(Normalize(settings));
-        if (includeProjects && node["projects"] is JsonArray projects)
+        var normalized = Normalize(settings);
+        return new(file, includeProjects, Changed(Load(), normalized), node["skills"]?.Deserialize<List<string>>(Json.Options) ?? [], normalized);
+    }
+
+    /// <summary>Applies a preview the user has already been shown and confirmed. Returns the skill ids the export lists.</summary>
+    public IReadOnlyList<string> ApplyImport(SettingsImportPreview preview)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(preview.Path)) as JsonObject;
+        Backup("before-import");
+        Save(preview.Settings);
+        if (preview.IncludeProjects && node?["projects"] is JsonArray projects)
             foreach (var profile in projects.Deserialize<List<ProjectProfile>>(Json.Options) ?? [])
                 if (!string.IsNullOrWhiteSpace(profile.Path)) SaveProject(profile);
-        return node["skills"]?.Deserialize<List<string>>(Json.Options) ?? [];
+        return preview.Skills;
     }
+
+    /// <summary>
+    /// The settings an import would change, one line each: permission, grant, connection and preference settings alike, so nothing is applied without
+    /// being named first.
+    /// </summary>
+    public static IReadOnlyList<string> Changed(TrexSettings current, TrexSettings next)
+    {
+        var before = JsonSerializer.SerializeToNode(current, Json.Options) as JsonObject ?? new JsonObject();
+        var after = JsonSerializer.SerializeToNode(next, Json.Options) as JsonObject ?? new JsonObject();
+        var changes = new List<string>();
+        foreach (var name in before.Select(pair => pair.Key).Concat(after.Select(pair => pair.Key)).Distinct().OrderBy(key => key, StringComparer.Ordinal))
+        {
+            var old = before[name];
+            var now = after[name];
+            if (JsonNode.DeepEquals(old, now)) continue;
+            changes.Add(old is null ? $"{name}: added"
+                : now is null ? $"{name}: removed"
+                : old is JsonValue && now is JsonValue ? $"{name}: {old} -> {now}"
+                : $"{name}: changed");
+        }
+        return changes;
+    }
+
 
     /// <summary>Copies settings, project profiles and the skill list into backups/&lt;time&gt;-&lt;reason&gt;.</summary>
     public string? Backup(string reason)

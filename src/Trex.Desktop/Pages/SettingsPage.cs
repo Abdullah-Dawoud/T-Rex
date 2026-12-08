@@ -350,7 +350,13 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                     if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
                     try
                     {
-                        var skills = Workspace.Core.SettingsStore.Import(path, includeProjects.IsChecked == true);
+                        var preview = Workspace.Core.SettingsStore.PreviewImport(path, includeProjects.IsChecked == true);
+                        if (preview.Changes.Count == 0) { await Window.Dialogs.MessageAsync("Nothing to import", "This file would not change any setting."); return; }
+                        var changes = "This import changes:\n" + string.Join("\n", preview.Changes.Take(20))
+                            + (preview.Changes.Count > 20 ? $"\nand {preview.Changes.Count - 20} more." : "")
+                            + "\n\nPermission and grant settings are included above. A backup of your current settings is saved first.";
+                        if (!await Window.ConfirmAsync("Import these settings?", changes, "Import", "Cancel")) return;
+                        var skills = Workspace.Core.SettingsStore.ApplyImport(preview);
                         Workspace.Core.ReloadSettings();
                         App.ApplyBackground(Workspace.Settings.BackgroundStyle);
                         App.ApplyTheme(Workspace.Settings.Theme);

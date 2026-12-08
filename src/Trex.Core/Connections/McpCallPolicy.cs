@@ -42,6 +42,45 @@ public sealed record McpCallApproval(string Server, string Tool, string Argument
 /// </summary>
 public static class McpCallPolicy
 {
+    /// <summary>Names T-Rex's own servers answer to. A connected server may not take one: the gateway dispatches the agent's call by this name.</summary>
+    public static readonly IReadOnlyList<string> ReservedServerNames = ["trex-memory", "trex_web", "trex-workspace"];
+
+    /// <summary>Why a connected server cannot use this name, or null when it can.</summary>
+    public static string? ReservedNameProblem(string name) =>
+        ReservedServerNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+            ? $"\"{name}\" is one of T-Rex's own server names. A connected server cannot use it, because T-Rex would send the agent's call to its own tools instead of yours. Choose another name."
+            : null;
+
+    /// <summary>Whether a connected server in this list claims one of T-Rex's own names.</summary>
+    public static bool ClaimsOwnName(string name, IEnumerable<McpServerSpec> connected) =>
+        connected.Any(spec => string.Equals(spec.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What the user's effect switches decide about one connected tool call, and what approving it would override.</summary>
+    public sealed record EffectSwitchDecision(bool Refused, IReadOnlyList<string> Overridden, string Note)
+    {
+        public bool OverridesASwitch => Overridden.Count > 0;
+    }
+
+    /// <summary>
+    /// The effect switches, applied to the effect T-Rex could classify from the tool name. A tool whose effect cannot be proven read-only is never
+    /// assumed harmless: with a switch off the call is either refused, or it needs the user's explicit per-call approval, which is recorded as an
+    /// override of that switch for that call only.
+    /// </summary>
+    public static EffectSwitchDecision EffectSwitch(McpEffectHint hint, Trex.Core.Settings.PermissionSettings permissions)
+    {
+        var off = new List<string>();
+        if (!permissions.ExternalCommunication) off.Add("External communication");
+        if (!permissions.DestructiveActions) off.Add("Destructive actions");
+        if (hint == McpEffectHint.Destructive && !permissions.DestructiveActions)
+            return new(true, [], "Destructive actions is turned off in Permissions, so a call that deletes data was refused.");
+        if (hint is McpEffectHint.Financial or McpEffectHint.ExternalSend && !permissions.ExternalCommunication)
+            return new(true, [], "External communication is turned off in Permissions, so a call that sends, publishes or pays was refused.");
+        if (hint != McpEffectHint.Unknown || off.Count == 0) return new(false, [], "");
+        return new(false, off,
+            "T-Rex could not classify the effect of this tool from its name, so its effect switches cannot decide this call: approving it overrides "
+            + string.Join(" and ", off) + " for this call only, and the override is recorded.");
+    }
+
     /// <summary>T-Rex's own resource tools. They map to MCP resources/list and resources/read, which are reads by protocol.</summary>
     public const string ListResources = "trex_list_resources";
     public const string ReadResource = "trex_read_resource";

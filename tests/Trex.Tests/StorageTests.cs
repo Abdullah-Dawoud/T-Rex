@@ -61,7 +61,7 @@ public class StorageTests
         Assert.DoesNotContain("super-secret-value", File.ReadAllText(file));
         core.Settings.Theme = ThemeChoice.Light;
         core.SaveSettings(core.Settings);
-        var skills = core.SettingsStore.Import(file, includeProjects: true);
+        var skills = core.SettingsStore.ApplyImport(core.SettingsStore.PreviewImport(file, includeProjects: true));
         Assert.Equal(["context7"], skills);
         Assert.Equal(ThemeChoice.Dark, core.SettingsStore.Load().Theme);
         Assert.Equal(LiveViewMode.Detailed, core.SettingsStore.Load().LiveView);

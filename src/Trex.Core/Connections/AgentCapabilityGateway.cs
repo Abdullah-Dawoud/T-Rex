@@ -134,7 +134,8 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 total = UsageReport.Combine(total, run.Usage);
                 if (!run.Success) return Account(run);
                 if (!TryCall(run.Text, out var serverName, out var toolName, out var arguments)) return Account(run);
-                if (serverName == "trex-memory" && invocation.MemoryTools is { } memoryTools)
+                if (serverName == "trex-memory" && invocation.MemoryTools is { } memoryTools
+                    && !Trex.Core.Connections.McpCallPolicy.ClaimsOwnName("trex-memory", invocation.McpServers))
                 {
                     // A memory write changes T-Rex's persistent memory, so it is recorded like any other tool call that may change state: from the
                     // attempt on, the run may have side effects, and its events name the write (a tool call), never a read. Reads keep their event.

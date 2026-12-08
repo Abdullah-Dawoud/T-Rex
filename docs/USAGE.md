@@ -69,6 +69,8 @@ Usage details are collapsed and use only reported token/cost data. Missing usage
 
 `trex run "<request>"` runs one request in the terminal. `--yes` answers routine approval prompts for that run and does not grant Full Access; Full Access needs its own `--full-access` flag, which prints the grant, asks once, records it in `access-grants.jsonl` and is never saved (`--accept-full-access`, or `TREX_FULL_ACCESS_ACCEPT=1`, accepts it where no terminal can ask).
 
+Skills are installed and updated in the app, where a skill's permissions and trust are shown before it is enabled. `trex skills install` and `trex skills update` refuse and say so. `trex settings import <file>` prints every setting the file would change, permission and grant settings included, and applies nothing until you answer yes or pass `--confirm`; `--yes` does not answer it.
+
 ## Review build
 
 Run `./scripts/launch-tirex-review.ps1 -Build` from the checkout in PowerShell. Add `-FirstRun` for onboarding or `-Semantic` to prepare the existing optional experimental model. The launcher uses a separate `TIREX_HOME` and does not replace the installed application. Exact local paths and the acceptance checklist are in the delivery report (local report `reports/tirex-product-delivery.md`, not in the repository).

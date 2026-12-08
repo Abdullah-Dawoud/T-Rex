@@ -530,18 +530,17 @@ public static class Program
                     Console.WriteLine($"{skill.Id,-30} {(skill.Recommended ? "*" : " ")} {skill.Name} - {skill.Author} ({skill.License})");
                 return Print("* = recommended. Install with: trex skills install <id>");
             case "install" when args.Length > 1:
-                var manifest = core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == args[1]);
-                if (manifest is null) { Console.Error.WriteLine("No catalog skill with that id."); return 1; }
-                Console.WriteLine($"{manifest.Name} by {manifest.Author} ({manifest.License}). {(manifest.Permissions.Count == 0 ? "It only changes how agents write." : "It may: " + string.Join(", ", manifest.Permissions.Select(SkillText.Permission)) + ".")}");
-                var result = await core.Skills.InstallAsync(manifest, null, new Progress<InstallProgress>(step => Console.Error.WriteLine("  " + step.Step)), CancellationToken.None);
-                return Print($"Installed {result.Manifest.Name}. Every file matched its pinned checksum.");
+            case "update":
+                // The app shows a skill's permissions and trust and asks before a skill is enabled. A terminal cannot show that review, so the command
+                // refuses instead of installing or updating something the user never saw.
+                Console.Error.WriteLine("Installing and updating skills happens in the T-Rex app, where you see a skill's permissions and trust before it is enabled."
+                    + " The terminal cannot show that review, so nothing was installed or updated.");
+                return 1;
             case "remove" when args.Length > 1: core.Skills.Remove(args[1]); return Print("Removed.");
             case "enable" when args.Length > 1: core.Skills.SetEnabled(args[1], true); return Print("Enabled.");
             case "disable" when args.Length > 1: core.Skills.SetEnabled(args[1], false); return Print("Disabled.");
-            case "update":
-                return Print($"{await core.Skills.UpdateAllAsync(null, CancellationToken.None)} skill(s) updated.");
             default:
-                Console.Error.WriteLine("Usage: trex skills [list|catalog|install <id>|remove <id>|enable <id>|disable <id>|update]");
+                Console.Error.WriteLine("Usage: trex skills [list|catalog|remove <id>|enable <id>|disable <id>]");
                 return 2;
         }
     }
@@ -580,14 +579,32 @@ public static class Program
             core.SettingsStore.ExportTo(args[1], includeProjects: true, core.Skills.Installed().Select(skill => skill.Id));
             return Print($"Exported to {args[1]} (no secrets included).");
         }
-        if (args.Length == 2 && args[0] == "import")
+        if (args.Length >= 2 && args[0] == "import")
         {
-            var skills = core.SettingsStore.Import(args[1], includeProjects: true);
+            // Nothing is applied until the changes are named and the user says yes: an import replaces permission and grant settings too.
+            var preview = core.SettingsStore.PreviewImport(args[1], includeProjects: true);
+            if (preview.Changes.Count == 0) return Print("Nothing would change, so nothing was imported.");
+            Console.WriteLine("This import changes:");
+            foreach (var change in preview.Changes) Console.WriteLine("  " + change);
+            var confirmed = args.Contains("--confirm");
+            if (!confirmed)
+            {
+                if (Console.IsInputRedirected)
+                {
+                    Console.Error.WriteLine("Nothing was imported. Re-run with --confirm after reading the changes above. --yes does not answer this one: "
+                        + "an import replaces permission and grant settings.");
+                    return 1;
+                }
+                Console.Write("Apply these settings? [y/N] ");
+                confirmed = Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
+            }
+            if (!confirmed) return Print("Nothing was imported.");
+            var skills = core.SettingsStore.ApplyImport(preview);
             Console.WriteLine("Imported. Your previous settings were backed up first.");
-            if (skills.Count > 0) Console.WriteLine("Skills listed in the export: " + string.Join(", ", skills) + " (install with 'trex skills install <id>').");
+            if (skills.Count > 0) Console.WriteLine("Skills listed in the export: " + string.Join(", ", skills) + " (install them in the app).");
             return 0;
         }
-        Console.Error.WriteLine("Usage: trex settings export <file> | import <file>");
+        Console.Error.WriteLine("Usage: trex settings export <file> | import <file> [--confirm]");
         return 2;
     }
 
