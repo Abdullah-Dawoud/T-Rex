@@ -386,7 +386,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             else if (ModelName.IsSafeKey(invocation.Effort)) args.AddRange(["--variant", invocation.Effort!]);
             args.AddRange(["--model", model]);
         }
-        // Read-only turns use OpenCode's built-in read-only "plan" agent.
+        // Read-only turns use OpenCode's built-in read-only "plan" agent: a call that may not write gets it at every level, and a switch the user
+        // turned off is enforced separately by the edit deny rule in PermissionEnvironment, so a call that may still write keeps its own agent.
         if (!invocation.AllowWrites) args.AddRange(["--agent", "plan"]);
         else if (invocation.AllowCommands) args.Add("--auto");
         foreach (var file in invocation.Attachments.SelectMany(Trex.Core.Attachments.AttachmentService.ReadableFiles)) args.AddRange(["--file", file]);
@@ -417,7 +418,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             rules["bash"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
             rules["shell"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
         }
-        if (invocation.WritesSwitchedOff) rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
+        if (invocation.WritesSwitchedOff || !invocation.AllowWrites && invocation.NativeAccess != NativeAccessLevel.Full)
+            rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
         return rules.Count == 0 ? null : JsonSerializer.Serialize(rules);
     }
 

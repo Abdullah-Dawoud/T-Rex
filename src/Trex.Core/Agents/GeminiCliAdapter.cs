@@ -101,7 +101,10 @@ public sealed class GeminiCliAdapter(ProcessRunner runner, IPlatformService plat
         // Full access (T-Rex's Full Access) uses Gemini CLI's documented yolo mode; otherwise auto_edit, and Gemini CLI's own command rules
         // apply. Only a switch the user turned off changes that: Run commands off never gets yolo, and project writes off gets Gemini CLI's
         // default mode, which cannot ask in a non-interactive run and so refuses edits and commands.
-        var mode = invocation.WritesSwitchedOff ? "default"
+        // Least privilege below Full Access: a call that may not write gets Gemini CLI's default mode, which cannot pre-approve edits. Full Access
+        // narrows nothing, because the user granted everything explicitly.
+        var readOnly = !invocation.AllowWrites && invocation.NativeAccess != NativeAccessLevel.Full;
+        var mode = invocation.WritesSwitchedOff || readOnly ? "default"
             : invocation.NativeAccess == NativeAccessLevel.Full && !invocation.CommandsSwitchedOff ? "yolo" : "auto_edit";
         var args = new List<string> { "--output-format", "json", "--approval-mode", mode };
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
