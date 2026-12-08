@@ -693,9 +693,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var built = new List<Control>();
         if (Workspace.IsRunning)
         {
-            // One Stop, in the header, and it asks before it stops. The composer offers Pause, which is not destructive.
-            var pause = Kit.Button("", () => Workspace.Pause(), "round", Icons.Pause, "Pause");
-            AutomationProperties.SetName(pause, "Pause");
+            // One Stop, in the header, and it asks before it stops. The composer offers Pause and Resume, which are not
+            // destructive. Pause was implemented and had a caller in the workspace panel only, so the composer had no
+            // way to hold a run and no way to let it go again.
+            var paused = Workspace.Session?.Status == SessionStatus.Paused;
+            var pause = Kit.Button("", () => { if (Workspace.Session?.Status == SessionStatus.Paused) Workspace.Resume(); else Workspace.Pause(); },
+                "round", paused ? Icons.Play : Icons.Pause, paused ? "Resume" : "Pause");
+            AutomationProperties.SetName(pause, paused ? "Resume this run" : "Pause this run");
             built.Add(pause);
         }
         // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.

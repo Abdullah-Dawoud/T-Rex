@@ -30,7 +30,8 @@ public sealed class OneStopButtonTests
         Assert.DoesNotContain("() => _workspace.Cancel()", header);
 
         var home = Read("Pages", "HomePage.cs");
-        Assert.Contains("AutomationProperties.SetName(pause, \"Pause\")", home);
+        // Finding 74 later made this control toggle, so its name depends on the run's state.
+        Assert.Contains("AutomationProperties.SetName(pause, paused ? \"Resume this run\" : \"Pause this run\")", home);
         Assert.DoesNotContain("AutomationProperties.SetName(stop, \"Stop\")", home);
         Assert.DoesNotContain("Workspace.Cancel();\n            }, \"round\", Icons.Stop", home);
     }
