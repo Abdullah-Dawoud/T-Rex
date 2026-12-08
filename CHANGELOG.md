@@ -2,6 +2,7 @@
 
 ## 2.6.17
 
+- An agent run whose output could not be read to its end is no longer reported as a clean answer: the reply is still delivered and you are told it may be incomplete. A program that keeps printing is no longer mistaken for a silent one, and the silence message reports the real quiet time.
 - OpenCode: Run commands off and project writes off now reach OpenCode's own permission rules (OPENCODE_PERMISSION), which OpenCode merges after the user's and the project's config, so the switches are no longer advisory.
 - Every folder in the T-Rex profile is created owner-only (0700 on macOS and Linux) and every file T-Rex writes is 0600, from one helper instead of the process umask.
 - Graphify is a third-party program, so none of its tools skips the per-call approval any more; only a tool name T-Rex has reviewed as a read would.
