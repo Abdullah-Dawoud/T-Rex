@@ -111,7 +111,7 @@ public sealed partial class HomePage
         foreach (var (member, look, label, usage, signIn) in states)
             _agentRoster.Children.Add(AgentCard(member, look, label, usage, signIn));
         if (states.Length == 0)
-            _agentRoster.Children.Add(Kit.Button("Connect an agent", () => Window.Navigate("agents"), "subtle", Icons.Agent));
+            _agentRoster.Children.Add(Kit.Button("Connect AI", () => Window.Navigate("agents"), "subtle", Icons.Agent));
         foreach (var member in members)
             if (Workspace.Core.Registry.Get(member.Id) is IAccountUsageSource) MaybeRefreshUsage(member.Id);
     }
@@ -133,7 +133,7 @@ public sealed partial class HomePage
         var model = new Button { Content = Kit.Row(4, Kit.Text(label, "caption", "Text2Brush").Trimmed(200), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush")), MaxWidth = 230 };
         model.Classes.Add("inline");
         model.Click += (_, _) => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project);
-        ToolTip.SetTip(model, $"Model: {label}\nID: {member.Model ?? "Auto (agent default)"}\nClick to choose model and effort.");
+        ToolTip.SetTip(model, $"Model: {label}\nClick to choose the model and how hard it thinks.");
         AutomationProperties.SetName(model, "Choose model for " + member.Adapter.Name);
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*,Auto") };
