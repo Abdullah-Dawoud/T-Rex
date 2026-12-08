@@ -141,7 +141,7 @@ public static class RuntimeEvents
     {
         RuntimeEventSource.Provider => "Reported by provider", RuntimeEventSource.Agent => "Reported by agent",
         RuntimeEventSource.FileWatcher => "Observed file comparison", RuntimeEventSource.Synthetic => "Synthetic / demo",
-        _ => "Observed by Trex",
+        _ => "Observed by T-Rex",
     };
     private static string Clean(string text, int limit)
     {
