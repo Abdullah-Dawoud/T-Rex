@@ -15,7 +15,20 @@ public sealed record McpProbeResult(bool Ok, string ServerName, IReadOnlyList<st
     public IReadOnlyList<McpToolDescription> Descriptions { get; init; } = [];
 }
 
-public sealed record McpToolDescription(string Name, string Description, string InputSchema);
+public sealed record McpToolDescription(string Name, string Description, string InputSchema)
+{
+    /// <summary>
+    /// The tool's own declaration that it may delete or overwrite data (MCP's annotations.destructiveHint). A server controls this, so it can
+    /// only raise the warning the user sees: it never makes a call look harmless and never skips the question.
+    /// </summary>
+    public bool DeclaresDestructive { get; init; }
+
+    /// <summary>
+    /// The tool's own declaration that it does not change anything (MCP's annotations.readOnlyHint). Recorded for the user's information only:
+    /// a server can claim it about a call that deletes, so it never skips the per-call approval.
+    /// </summary>
+    public bool DeclaresReadOnly { get; init; }
+}
 public sealed record McpResourceDescription(string Uri, string Name, string Description);
 public sealed record McpResourceTemplateDescription(string UriTemplate, string Name, string Description);
 
@@ -244,11 +257,23 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
                     names.Add(toolNameText);
                     descriptions.Add(new McpToolDescription(toolNameText,
                         tool.TryGetProperty("description", out var description) && description.ValueKind == JsonValueKind.String ? description.GetString() ?? "" : "",
-                        tool.TryGetProperty("inputSchema", out var schema) ? schema.GetRawText() : "{}"));
+                        tool.TryGetProperty("inputSchema", out var schema) ? schema.GetRawText() : "{}")
+                    {
+                        DeclaresDestructive = Declares(tool, "destructiveHint"),
+                        DeclaresReadOnly = Declares(tool, "readOnlyHint"),
+                    });
                 }
         var message = names.Count > 0 ? $"Connected{(name.Length > 0 ? " to " + name : "")}: {names.Count} tool{(names.Count == 1 ? "" : "s")} available." : $"Connected{(name.Length > 0 ? " to " + name : "")}, but it listed no tools.";
         return new McpProbeResult(true, name, names, message, watch.Elapsed) { Descriptions = descriptions };
     }
+
+    /// <summary>
+    /// True when a tool entry declares a hint, as MCP defines it: annotations.{name} set to exactly true. A string, a number or a missing
+    /// annotations object is not a declaration.
+    /// </summary>
+    internal static bool Declares(JsonElement tool, string name) =>
+        tool.TryGetProperty("annotations", out var annotations) && annotations.ValueKind == JsonValueKind.Object
+        && annotations.TryGetProperty(name, out var hint) && hint.ValueKind is JsonValueKind.True;
 
     private static string? ToolFailure(string output)
     {

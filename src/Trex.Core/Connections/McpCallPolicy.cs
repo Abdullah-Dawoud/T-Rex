@@ -102,7 +102,19 @@ public static class McpCallPolicy
     /// A warning hint from the tool name: camelCase, digits and punctuation are split, and each word and the whole
     /// lower-case name are compared. This only chooses the wording and the permission switch of the question; it never skips it.
     /// </summary>
-    public static McpEffectHint Hint(string toolName)
+    public static McpEffectHint Hint(string toolName) => HintFromName(toolName);
+
+    /// <summary>
+    /// The same hint, plus what the tool declares about itself. A tool that declares <c>destructiveHint</c> is treated as destructive whatever
+    /// its name suggests, because the declaration is a statement about the call and not a guess from wording. A declaration can only raise the
+    /// warning: nothing a server sends makes a call look harmless, and nothing it sends skips the question.
+    /// </summary>
+    public static McpEffectHint Hint(string toolName, bool declaresDestructive) =>
+        declaresDestructive && HintFromName(toolName) is McpEffectHint.Unknown or McpEffectHint.ExternalSend
+            ? McpEffectHint.Destructive
+            : HintFromName(toolName);
+
+    private static McpEffectHint HintFromName(string toolName)
     {
         var words = Words(toolName);
         if (words.Any(Financial.Contains)) return McpEffectHint.Financial;
@@ -187,10 +199,10 @@ public static class McpCallPolicy
 
     public static string Preview(JsonElement arguments) => Preview(arguments, out _);
 
-    public static McpCallApproval Request(McpServerSpec spec, string tool, JsonElement arguments)
+    public static McpCallApproval Request(McpServerSpec spec, string tool, JsonElement arguments, bool declaresDestructive = false)
     {
         var canonical = CanonicalJson(arguments);
-        return new(spec.Name, tool, Digest(arguments), Preview(arguments, out var masked), Fingerprint(spec), Hint(tool))
+        return new(spec.Name, tool, Digest(arguments), Preview(arguments, out var masked), Fingerprint(spec), Hint(tool, declaresDestructive))
         {
             MaskedSecrets = masked, Approvable = canonical.Length <= MaxApprovalArgumentsLength,
         };

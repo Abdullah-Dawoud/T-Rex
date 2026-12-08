@@ -183,7 +183,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 McpCallApproval? approval = null;
                 if (sensitive)
                 {
-                    approval = McpCallPolicy.Request(selected.Spec, toolName, arguments);
+                    approval = McpCallPolicy.Request(selected.Spec, toolName, arguments, selected.Tool.DeclaresDestructive);
                     if (!approval.Approvable)
                     {
                         // The dialog must show the whole call. A call too long to show in full is refused, never approved in part.
