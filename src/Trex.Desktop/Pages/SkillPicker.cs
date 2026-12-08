@@ -62,13 +62,13 @@ public sealed class SkillPicker(MainWindow window)
             var state = Workspace.Core.Skills.State(skill.Manifest, skill, Workspace.Settings.EnabledAgents);
             var status = skill.DisabledReason.Length > 0 ? skill.DisabledReason : !skill.Enabled ? "Turned off in Skills" : state.Detail;
             box.IsEnabled = usable;
-            var detail = Kit.Text((skill.Manifest.Mcp is not null ? "MCP tool · " : "") + skill.Manifest.Description, "caption"); detail.TextWrapping = TextWrapping.Wrap;
+            var detail = Kit.Text((skill.Manifest.Mcp is not null ? "Connected tool · " : "") + skill.Manifest.Description, "caption"); detail.TextWrapping = TextWrapping.Wrap;
             var identity = Kit.Text($"{skill.Manifest.Author} · {skill.Manifest.Version} · {SkillText.Trust(skill.Manifest.Trust)} · "
                 + (skill.Manifest.Source?.Repository ?? "Local copy; source not verified"), "caption"); identity.TextWrapping = TextWrapping.Wrap;
-            var availability = Kit.Text((compatible.Length > 0 ? "Compatible: " + string.Join(", ", compatible) : "No compatible enabled agent")
+            var availability = Kit.Text((compatible.Length > 0 ? "Works with: " + string.Join(", ", compatible) : "No enabled AI can run it")
                 + (status.Length > 0 ? " · " + status : ""), "caption"); availability.TextWrapping = TextWrapping.Wrap;
             var card = Kit.Column(4, row, identity, detail, availability,
-                skill.Manifest.Modes.Count > 0 ? Kit.Text("Modes: " + string.Join(", ", skill.Manifest.Modes) + ". Invoke " + skill.Manifest.InvocationCommand + " <mode> in your message.", "caption") : null,
+                skill.Manifest.Modes.Count > 0 ? Kit.Text("Modes: " + string.Join(", ", skill.Manifest.Modes) + ". Add " + skill.Manifest.InvocationCommand + " <mode> to your message.", "caption") : null,
                 state.Readiness != SkillReadiness.Ready || compatible.Length == 0
                     ? Kit.Button("Review setup", () => { window.Dialogs.Close(-1); window.Navigate("skills"); }, "link") : null);
             rows.Add((skill, card));

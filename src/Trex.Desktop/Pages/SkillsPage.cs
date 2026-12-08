@@ -42,7 +42,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     public override string Icon => Icons.Skills;
 
     private static readonly string[] Categories = ["All", "Developer", "Testing", "Debugging", "Security", "Git & GitHub", "Web", "Research", "Documents", "Data", "Design", "DevOps", "Productivity", "Efficiency", "Automation", "Routing & Providers"];
-    private static readonly string[] Tiers = ["All", "Recommended", "Popular", "Community", "Advanced", "Requires account", "Requires local dependency"];
+    private static readonly string[] Tiers = ["All", "Recommended", "Popular", "Community", "Advanced", "Requires account", "Needs another program"];
 
     protected override Control Build()
     {
@@ -56,7 +56,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var discover = Kit.Column(12, Kit.Row(12, _search, _count), new Expander { Header = "Filters", Content = _filters },
-            Kit.Text("Catalog versions are pinned and checksummed. Popularity uses recorded repository evidence with its date; no download counts are inferred.", "caption"), _cards);
+            Kit.Text("Every skill here is one fixed version, checked when it installs. Popularity comes from the repository's own record, with its date; T-Rex does not count downloads.", "caption"), _cards);
         var addOwn = BuildAddOwn();
         _tabs = new TabControl
         {
@@ -243,7 +243,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         SkillReadiness.Ready => ("Configured", Tone.Info),
         SkillReadiness.AccountRequired => ("Account required", Tone.Warning),
-        SkillReadiness.DependencyMissing => ("Dependency missing", Tone.Warning),
+        SkillReadiness.DependencyMissing => ("Needs another program", Tone.Warning),
         SkillReadiness.PlatformUnsupported => ("Not for this system", Tone.Neutral),
         SkillReadiness.AgentIncompatible => ("No compatible agent enabled", Tone.Neutral),
         SkillReadiness.Disabled => ("Installed (off)", Tone.Neutral),
@@ -263,16 +263,16 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var body = Kit.Column(8,
             heading,
             Kit.Text($"{skill.Author} · {skill.Version} · {skill.License}", "caption"),
-            Kit.Text(skill.Source is { } source ? source.Repository + " · " + source.Commit : "Local or tool source · " + skill.Author, "caption"),
+            Kit.Text(skill.Source is { } source ? source.Repository : "From this computer · " + skill.Author, "caption"),
             Kit.Text(skill.Description, "small"),
             Kit.Wrap(
                 Kit.Badge(SkillText.Trust(skill.Trust), TrustTone(skill.Trust), Icons.Shield),
                 Kit.Badge(stateText, stateTone),
                 CostBadge(skill),
-                skill.Auth?.Type == SkillAuthType.ApiKey ? Kit.Badge("API KEY REQUIRED", Tone.Info, Icons.Lock) : skill.RequiresAccount ? Kit.Badge("Requires account", Tone.Info) : null,
+                skill.Auth?.Type == SkillAuthType.ApiKey ? Kit.Badge("Needs an API key", Tone.Info, Icons.Lock) : skill.RequiresAccount ? Kit.Badge("Requires account", Tone.Info) : null,
                 skill.RequiredTools.Count > 0 ? Kit.Badge("Needs " + string.Join(", ", skill.RequiredTools.Select(tool => SkillManager.Tool(tool).Label)), Tone.Neutral) : null,
                 Kit.Badge($"{risk} risk", risk == SkillRisk.High ? Tone.Warning : Tone.Neutral),
-                skill.Kind == SkillKind.Mcp ? Kit.Badge("Tool (MCP)", Tone.Neutral) : null),
+                skill.Kind == SkillKind.Mcp ? Kit.Badge("Connected tool", Tone.Neutral) : null),
             state.Readiness is SkillReadiness.DependencyMissing or SkillReadiness.AgentIncompatible or SkillReadiness.PlatformUnsupported or SkillReadiness.AccountRequired or SkillReadiness.Broken ? Kit.Text(state.Detail, "caption") : null,
             Kit.Row(8, PrimaryAction(skill, installed, state, busy),
                 state.Readiness == SkillReadiness.Ready ? Kit.Button("Keep active", () => UseNow(skill.Id), "subtle", Icons.Send, "Use across messages until you remove it") : null,
@@ -699,8 +699,8 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             var box = new CheckBox { IsChecked = true, Content = available.Name };
             AutomationProperties.SetName(box, "Update: " + available.Name);
             boxes.Add((installed.Id, box));
-            var from = installed.Manifest.Version + (installed.Manifest.Source?.Commit is { Length: > 7 } oldCommit ? " (" + oldCommit[..7] + ")" : "");
-            var to = available.Version + (available.Source?.Commit is { Length: > 7 } newCommit ? " (" + newCommit[..7] + ")" : "");
+            var from = installed.Manifest.Version;
+            var to = available.Version;
             var notes = Kit.Text(available.ReleaseNotes.Length > 0 ? available.ReleaseNotes : "No release notes were published.", "small", "Text2Brush");
             notes.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             list.Children.Add(Kit.Card(Kit.Column(4, box, Kit.Text($"Now {from}  →  New {to}", "caption"), notes), 12));

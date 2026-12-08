@@ -17,7 +17,7 @@ public sealed partial class SkillsPage
             if (installed is null)
             {
                 var compatible = SkillManager.ProviderCompatible(manifest, adapter);
-                rows.Children.Add(Kit.Text($"{adapter.Name}: {(compatible ? "Compatible format; not installed" : "Incompatible: provider restriction or missing instruction support")}", "small"));
+                rows.Children.Add(Kit.Text($"{adapter.Name}: {(compatible ? "can run this skill, but is not installed" : "cannot run this skill")}", "small"));
             }
             else
             {
@@ -25,8 +25,8 @@ public sealed partial class SkillsPage
                 rows.Children.Add(Kit.Text($"{adapter.Name}: {(status.Available ? "Available" : status.Compatible ? "Needs setup" : "Incompatible")}. {status.Detail}", "small"));
             }
         }
-        if (adapters.Length == 0) rows.Children.Add(Kit.Text("No enabled provider. Compatibility is checked against each adapter's declared capabilities.", "small"));
-        rows.Children.Add(Kit.Text($"Installed: {installed is not null}; enabled: {installed?.Enabled == true}; attached to a team: {attached}. Supply is recorded at task dispatch; availability does not prove use.", "caption"));
+        if (adapters.Length == 0) rows.Children.Add(Kit.Text("No AI is enabled, so there is nothing to check this skill against yet.", "small"));
+        rows.Children.Add(Kit.Text($"{(installed is null ? "Not installed" : installed.Enabled ? "Installed and on" : "Installed but switched off")} · {(attached ? "used by a team" : "not used by a team")}. Being available does not mean a task has used it yet.", "caption"));
         return rows;
     }
 }
