@@ -70,13 +70,28 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 new TabItem { Header = "Advanced", Content = Kit.Column(16, packs, Kit.Text("Updates", "subtitle"), _updates, Kit.Text("Add your own", "subtitle"), addOwn) },
             },
         };
-        var intro = Kit.Text("Skills teach the AI how to do a kind of work. Everything you install is checked before it runs. Account keys are kept in the system's secure key store.", "small");
+        var intro = Kit.Text(Intro(Workspace.Core.Platform.SecureStore.IsOsProtected), "small");
         var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : null), intro, _tabs);
         Refresh();
         return Kit.Page(page, 1200);
     }
 
     public override void OnShown() => Refresh();
+
+    /// <summary>
+    /// Where account keys are kept, in the two states a computer can actually be in, read from the same store state Privacy &amp; Security reads
+    /// (<see cref="Trex.Core.Platform.ISecureStore.IsOsProtected"/>). The intro used to promise the system key store on every machine, including
+    /// one that has none and keeps the keys in a private file it cannot encrypt, so the page made a security promise its own settings page
+    /// contradicted. The second form says which is true here and does not soften it.
+    /// </summary>
+    internal static string KeyStoreSentence(bool osProtected) =>
+        osProtected
+            ? "Account keys are kept in the system's secure key store."
+            : "Account keys are kept in T-Rex's private store, and on this computer that store is not encrypted because no system keyring was found.";
+
+    /// <summary>The Skills page intro, with the key-store sentence this machine's store state earns.</summary>
+    internal static string Intro(bool osProtected) =>
+        "Skills teach the AI how to do a kind of work. Everything you install is checked before it runs. " + KeyStoreSentence(osProtected);
 
     /// <summary>Carry the composer's discovery query into the available catalog without changing its draft.</summary>
     public void BrowseAvailable(string query)
