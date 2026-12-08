@@ -64,7 +64,11 @@ public sealed class ManagedRuntimes(IPlatformService platform, ProcessRunner run
         if (VenvPython(data) is { } existing)
         {
             var check = await RunAsync(existing, ["-c", "import sys, pip; print(sys.version.split()[0])"], "venv check", _ => { }, token, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-            if (check.Succeeded) return existing;
+            if (check.Succeeded)
+            {
+                await RequireReportingPipAsync(existing, log, token).ConfigureAwait(false);
+                return existing;
+            }
             log("T-Rex's Python environment is damaged. Recreating it.");
         }
         var system = platform.FindExecutable("python") ?? (OperatingSystem.IsWindows() ? null : platform.FindExecutable("python3"))
@@ -73,8 +77,46 @@ public sealed class ManagedRuntimes(IPlatformService platform, ProcessRunner run
         log("Creating T-Rex's Python environment: " + VenvDirectory(data));
         var created = await RunAsync(system, ["-m", "venv", "--clear", VenvDirectory(data)], "create python environment", log, token, TimeSpan.FromMinutes(3)).ConfigureAwait(false);
         if (!created.Succeeded) throw new ManagedInstallException("Could not create the Python environment (exit code " + (created.ExitCode?.ToString() ?? "unknown") + "). " + Tail(created));
-        return VenvPython(data) ?? throw new ManagedInstallException("The Python environment was created but has no python program inside it.");
+        var python = VenvPython(data) ?? throw new ManagedInstallException("The Python environment was created but has no python program inside it.");
+        await RequireReportingPipAsync(python, log, token).ConfigureAwait(false);
+        return python;
     }
+
+    /// <summary>The oldest pip that writes the install report the hash verification reads.</summary>
+    public const string MinimumPip = "22.2";
+
+    /// <summary>
+    /// A pinned install is verified from pip's own report of what it wrote, and pip only writes that report from 22.2. The venv keeps
+    /// whatever pip its python shipped with (22.0.2 on Ubuntu 22.04), so an install would fail at the last step with pip's usage text
+    /// and name neither the version nor the option. The version is checked when the environment is prepared, an upgrade is attempted
+    /// when a source is reachable, and otherwise the install stops here with both versions named. It never continues without the
+    /// report: the report is what proves the downloaded files are the pinned ones.
+    /// </summary>
+    private async Task RequireReportingPipAsync(string python, Action<string> log, CancellationToken token)
+    {
+        var version = await PipVersionAsync(python, token).ConfigureAwait(false);
+        if (version is null) throw new ManagedInstallException("T-Rex's Python environment has no working pip, so nothing can be installed into it.");
+        if (SupportsReport(version)) return;
+        log("T-Rex's Python environment has pip " + version + ", which cannot report what it installed. Trying to reach " + MinimumPip + " or newer.");
+        var upgrade = await RunAsync(python, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--upgrade", "pip>=" + MinimumPip],
+            "pip upgrade", log, token, TimeSpan.FromSeconds(45)).ConfigureAwait(false);
+        var after = await PipVersionAsync(python, token).ConfigureAwait(false);
+        if (after is not null && SupportsReport(after)) return;
+        throw new ManagedInstallException("pip " + version + " cannot report what it installed; " + MinimumPip + " or newer is needed. "
+            + (upgrade.Succeeded ? "The upgrade did not change it." : "T-Rex could not upgrade it on this computer."));
+    }
+
+    private async Task<string?> PipVersionAsync(string python, CancellationToken token)
+    {
+        var result = await RunAsync(python, ["-m", "pip", "--version"], "pip version", _ => { }, token, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        if (!result.Succeeded) return null;
+        var at = result.Stdout.IndexOf("pip ", StringComparison.Ordinal);
+        return at < 0 ? null : result.Stdout[(at + 4)..].Trim().Split(' ')[0];
+    }
+
+    /// <summary>True when this pip can write an install report, which is what carries the hash verification.</summary>
+    internal static bool SupportsReport(string version) =>
+        Version.TryParse(version.Split('+')[0], out var parsed) && parsed >= new Version(22, 2);
 
     /// <summary>The pip arguments of a pinned install. pip refuses any requirement without an exact version and any file whose SHA-256 is not listed.</summary>
     public static IReadOnlyList<string> PipArguments(string requirementsFile, string reportFile) =>
