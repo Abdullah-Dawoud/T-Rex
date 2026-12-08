@@ -92,6 +92,18 @@ public sealed partial class Workspace
     /// <summary>A folder that has not been answered yet: the home page asks once.</summary>
     public bool NeedsTrustDecision => Project is { TrustDecided: false, Trusted: false } && !Core.SafeMode;
 
+    /// <summary>The scope a saved approval covers, in the same words the approval prompt uses.</summary>
+    private static string ScopeWords(ApprovalScope scope) => scope switch
+    {
+        ApprovalScope.Once => "Just this once",
+        ApprovalScope.Task => "For this task",
+        ApprovalScope.Session => "For this session",
+        ApprovalScope.Project => "For this project",
+        ApprovalScope.ProviderInProject => "For this provider, in this project",
+        ApprovalScope.AskEveryTime => "Ask every time",
+        _ => "Denied",
+    };
+
     /// <summary>The user's answer to "Do you trust this folder?". Trust is saved for this folder path; Restricted mode keeps every approval.</summary>
     public void SetFolderTrust(bool trusted)
     {
@@ -260,14 +272,14 @@ public sealed partial class Workspace
             {
                 var title = outcome switch
                 {
-                    HostApprovalPolicy.Outcome.CoreProgram => "Allowed: verified core program",
-                    HostApprovalPolicy.Outcome.InternalReversible => "Allowed: reversible work inside the project",
-                    HostApprovalPolicy.Outcome.WorkspacePolicy => "Allowed by workspace policy",
-                    HostApprovalPolicy.Outcome.SavedGrant => "Used saved approval",
+                    HostApprovalPolicy.Outcome.CoreProgram => "Allowed: a program T-Rex trusts",
+                    HostApprovalPolicy.Outcome.InternalReversible => "Allowed: work in the project that can be undone",
+                    HostApprovalPolicy.Outcome.WorkspacePolicy => "Allowed by this project's settings",
+                    HostApprovalPolicy.Outcome.SavedGrant => "Allowed by a saved approval",
                     _ => "Allowed by Full Access",
                 };
                 var detail = outcome == HostApprovalPolicy.Outcome.SavedGrant
-                    ? $"{request.Title} · {grants[0].Scope} · {(grants[0].Label.Length > 0 ? grants[0].Label : "Approved task capabilities")} · {grants[0].Project}"
+                    ? $"{request.Title} · {ScopeWords(grants[0].Scope)} · {(grants[0].Label.Length > 0 ? grants[0].Label : "Approved task capabilities")} · {grants[0].Project}"
                     : $"{request.Title} · {request.CapabilityLabel} · {item.Project}";
                 if (completion.TrySetResult(ApprovalDecision.Allow) && LiveSession(item.SessionId) is { } session)
                     RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, Title = title, Detail = detail, TaskId = request.TaskId, State = "Allowed" });

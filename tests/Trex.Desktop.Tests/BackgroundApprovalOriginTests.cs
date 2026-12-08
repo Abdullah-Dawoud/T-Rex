@@ -113,7 +113,7 @@ public sealed class BackgroundApprovalOriginTests
         // The next routine call of the same kind from A uses A's saved choice, while B is still on screen.
         Assert.Equal(ApprovalDecision.Allow, await fixture.AskFromA());
         Assert.Empty(fixture.Workspace.PendingApprovals);
-        Assert.Contains(RuntimeEvents.Snapshot(fixture.ChatA), item => item.Title == "Used saved approval");
+        Assert.Contains(RuntimeEvents.Snapshot(fixture.ChatA), item => item.Title == "Allowed by a saved approval");
     }
 
     [AvaloniaFact]

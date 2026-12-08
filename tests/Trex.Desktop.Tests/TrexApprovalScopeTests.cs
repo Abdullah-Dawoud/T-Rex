@@ -33,7 +33,7 @@ public sealed class TrexApprovalScopeTests
         var replay = fixture.Ask(Request());
         Assert.Equal(ApprovalDecision.Allow, await replay);
         Assert.Empty(fixture.Workspace.PendingApprovals);
-        Assert.Contains(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Used saved approval" && item.State == "Allowed");
+        Assert.Contains(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Allowed by a saved approval" && item.State == "Allowed");
         var differentProvider = fixture.Ask(Request("other-provider"));
         Assert.False(differentProvider.IsCompleted);
         fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
