@@ -42,13 +42,29 @@ public static class PermissionsView
         ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each deletion that goes through its own tools; a command an agent runs in its own shell does not pass through them.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
     ];
 
+    /// <summary>The plain sentence that says how the AI may work in this project right now.</summary>
+    internal static string ProfileState(bool hasProject, bool safeMode, bool fullAccess, bool canWrite, bool writePermission) =>
+        !hasProject ? "Open a project to choose how the AI works in it."
+        : safeMode ? "Project profiles are unavailable in Safe Mode."
+        : fullAccess ? "The AI can change files in this project without asking each time."
+        : canWrite ? "The AI can change files in this project, and asks before anything risky."
+        : "This project is read-only: the AI cannot change its files.";
+
+    /// <summary>The reason a profile button cannot be pressed, shown directly under the buttons.</summary>
+    internal static string ProfileReason(bool hasProject, bool safeMode, bool writePermission) =>
+        !hasProject ? "Open a project first."
+        : safeMode ? "Restart without Safe Mode to change this."
+        : !writePermission ? "Turn on \"Write project files\" below first."
+        : "";
+
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
     public static Control Build(Workspace workspace, Action? changed = null)
     {
         var group = Guid.NewGuid().ToString("N");
         var modes = Kit.Column(6);
         var fullAccess = new Button();
-        var projectProfile = Kit.Text("", "caption");
+        var projectProfile = Kit.Text("", "body");
+        var profileReason = Kit.Text("", "caption", "Text3Brush");
         var readOnly = new Button { Content = "Read Only", Classes = { "subtle" } };
         var projectWrite = new Button { Content = "Project Write", Classes = { "subtle" } };
         AutomationProperties.SetName(readOnly, "Read Only");
@@ -65,12 +81,11 @@ public static class PermissionsView
             var canWrite = canChoose && workspace.Project!.AllowWrites != false && workspace.Settings.Permissions.WriteProject;
             readOnly.IsEnabled = canChoose && workspace.Project!.AllowWrites != false;
             projectWrite.IsEnabled = canChoose && workspace.Project!.AllowWrites == false && workspace.Settings.Permissions.WriteProject;
-            projectProfile.Text = workspace.Project is null ? "Open a project to choose an execution profile."
-                : workspace.Core.SafeMode ? "Project profiles are unavailable in Safe Mode."
-                : workspace.FullAccessActive ? "Active · Full Access for this folder"
-                : canWrite ? "Active · Project Write"
-                : workspace.Settings.Permissions.WriteProject ? "Active · Read Only"
-                : "This project is read-only.";
+            // One plain sentence of the current state, then the reason a button cannot be pressed, right under it.
+            projectProfile.Text = ProfileState(workspace.Project is not null, workspace.Core.SafeMode, workspace.FullAccessActive, canWrite, workspace.Settings.Permissions.WriteProject);
+            var reason = ProfileReason(workspace.Project is not null, workspace.Core.SafeMode, workspace.Settings.Permissions.WriteProject);
+            profileReason.Text = reason;
+            profileReason.IsVisible = reason.Length > 0;
             fullAccess.Content = workspace.FullAccessActive ? "Turn off Full Access" : "Turn on Full Access";
             fullAccess.IsEnabled = canWrite
                 && workspace.Settings.Approvals.Mode != ApprovalMode.AskEveryTime;
@@ -125,9 +140,9 @@ public static class PermissionsView
         switches.Children.Add(enforced);
         var always = Kit.Text(AlwaysConfirmedNote, "caption");
         always.TextWrapping = TextWrapping.Wrap;
-        return Kit.Column(10, Kit.Text("Project execution profile", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite),
+        return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite), profileReason,
             Kit.Text("Approval mode", "subtitle"), modes,
-            Kit.SettingRow("Project Full Access", "Reuse covered approvals in this project window. Provider rules still apply. Reviewed scripts and destructive operations require separate approval.", fullAccess),
+            Kit.SettingRow("Full Access for this folder", "Let the AI work here without asking each time. Payments, passwords and publishing still ask when they go through T-Rex's own tools.", fullAccess),
             always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
 
