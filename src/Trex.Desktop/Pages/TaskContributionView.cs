@@ -147,7 +147,7 @@ public static class TaskContributionView
         foreach (var row in snapshot.Participants)
             breakdown.Children.Add(Kit.Selectable(row.Agent + " · " + row.State + " · " + row.Contribution, "small"));
         if (timing.Resumed && session.Timing is null)
-            breakdown.Children.Add(Kit.Selectable("Legacy resumed session: elapsed includes time since original submission; offline, wait and recovery durations were not recorded separately.", "small", "WarningBrush"));
+            breakdown.Children.Add(Kit.Selectable("Resumed chat from an older run: elapsed includes time since the original submission; offline, wait and recovery durations were not recorded separately.", "small", "WarningBrush"));
 
         var body = Kit.Column(8, Kit.Selectable("Execution overview", "subtitle"), frame,
             new Expander { Header = "Timing breakdown", Content = breakdown, HorizontalAlignment = HorizontalAlignment.Stretch });

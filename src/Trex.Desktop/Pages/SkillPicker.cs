@@ -88,7 +88,7 @@ public sealed class SkillPicker(MainWindow window)
         var suggestedSkills = installed.Where(skill => suggested.Contains(skill.Id)).ToList();
         sections.Children.Add(suggestedSkills.Count > 0
             ? Section("Suggested by your team (the planner decides per task)", suggestedSkills)
-            : Kit.Text("Skills are chosen when you send your request. Add any skill below to keep it on for this conversation.", "small"));
+            : Kit.Text("Skills are chosen when you send your request. Add any skill below to keep it on for this chat.", "small"));
         if (team is not null)
         {
             var teamSkills = installed.Where(skill => recommended.Contains(skill.Id) && !suggested.Contains(skill.Id)).ToList();
@@ -156,7 +156,7 @@ public sealed class SkillPicker(MainWindow window)
             search,
             new ScrollViewer { Content = sections, MaxHeight = 320 },
             advanced);
-        var scope = Workspace.Project is null ? "conversations without a project" : $"project {Workspace.Project.Name}";
+        var scope = Workspace.Project is null ? "chats without a project" : $"project {Workspace.Project.Name}";
         var result = await window.Dialogs.ShowAsync($"Skills for {scope}", body, ["Done", "Use Auto", "Cancel"], maxWidth: 640);
         if (result == 2 || result < 0) return;
         if (team is not null)

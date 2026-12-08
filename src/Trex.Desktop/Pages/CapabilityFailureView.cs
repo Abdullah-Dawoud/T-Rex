@@ -17,7 +17,7 @@ public static class CapabilityFailureView
             Kit.Text("Setup paused · " + (failure?.Stage is { Length: > 0 } recorded ? recorded : stage), "subtitle"),
             Kit.Selectable(Redactor.Redact(error.Message), "body"),
             Kit.Selectable("Repair · " + repair, "small"),
-            Kit.Text(failure?.Retryable == true ? "Retry is safe after correction; the previous verified installation is retained." : "Review the blocker before retrying. The original request and conversation are preserved.", "caption"),
+            Kit.Text(failure?.Retryable == true ? "Retry is safe after correction; the previous verified installation is retained." : "Review the blocker before retrying. The original request and chat are preserved.", "caption"),
             new Expander { Header = "Diagnostic details", Content = new ScrollViewer { MaxHeight = 260, Content = Kit.Selectable(Redactor.Redact(error.ToString())[..Math.Min(Redactor.Redact(error.ToString()).Length, 4000)], "mono") } });
     }
 }
