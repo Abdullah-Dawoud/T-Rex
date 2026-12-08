@@ -24,6 +24,9 @@ public sealed class McpEffectSwitchTests
         Assert.False(decision.Refused);
         Assert.True(decision.OverridesASwitch);
         Assert.Equal(["External communication", "Destructive actions"], decision.Overridden);
+        // The two sentences the existing approval test relies on stay in the note: the tool is unclassified, and the switches are off.
+        Assert.Contains("T-Rex could not classify the effect of this tool from its name", decision.Note);
+        Assert.Contains("External communication and Destructive actions are turned off in Permissions", decision.Note);
         Assert.Contains("for this call only", decision.Note);
         Assert.Contains("recorded", decision.Note);
     }

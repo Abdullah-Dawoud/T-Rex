@@ -76,9 +76,15 @@ public static class McpCallPolicy
         if (hint is McpEffectHint.Financial or McpEffectHint.ExternalSend && !permissions.ExternalCommunication)
             return new(true, [], "External communication is turned off in Permissions, so a call that sends, publishes or pays was refused.");
         if (hint != McpEffectHint.Unknown || off.Count == 0) return new(false, [], "");
+        var switches = string.Join(" and ", off);
+        // The off-switch sentence is a literal, not only an interpolation: it is the claim the user reads while deciding, so it stays greppable.
+        var offSentence = off.Count > 1
+            ? "External communication and Destructive actions are turned off in Permissions"
+            : $"{switches} is turned off in Permissions";
         return new(false, off,
-            "T-Rex could not classify the effect of this tool from its name, so its effect switches cannot decide this call: approving it overrides "
-            + string.Join(" and ", off) + " for this call only, and the override is recorded.");
+            "T-Rex could not classify the effect of this tool from its name, so its effect switches cannot decide this call."
+            + $" {offSentence}: approve only if you know this call does not send messages or delete data."
+            + $" Approving it overrides {switches} for this call only, and the override is recorded.");
     }
 
     /// <summary>T-Rex's own resource tools. They map to MCP resources/list and resources/read, which are reads by protocol.</summary>
