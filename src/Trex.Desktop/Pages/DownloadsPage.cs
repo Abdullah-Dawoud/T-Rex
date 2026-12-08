@@ -109,7 +109,7 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         };
         var title = Kit.Row(8, job.Active ? new BusySpinner(16) : null, Kit.Text(job.Name, "subtitle"), Kit.Badge(label, tone));
         title.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        var card = Kit.Card(Kit.Column(8, title, Kit.Text(job.Command, "caption", "Text2Brush"),
+        var card = Kit.Card(Kit.Column(8, title, Kit.Text("Runs: " + job.Command, "caption", "Text2Brush"),
             job.Active ? new ProgressBar { IsIndeterminate = true, Height = 5 } : null, message, logHost, actions), 16);
         AutomationProperties.SetName(card, "Installation: " + job.Name + ", " + label);
         return card;
