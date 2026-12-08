@@ -369,6 +369,31 @@ public sealed class UpdaterTests
     }
 
     [Fact]
+    public void A_folder_T_Rex_is_running_from_is_never_removed()
+    {
+        using var sandbox = new Sandbox("update-leftover-running");
+        var programs = Directory.CreateDirectory(Path.Combine(sandbox.Root, "Programs")).FullName;
+        var install = Directory.CreateDirectory(Path.Combine(programs, "T-Rex")).FullName;
+        // A rollback that could not put the previous version back leaves the program running from the folder the updater marked for removal.
+        var running = Directory.CreateDirectory(Path.Combine(programs, ".trex-old-9")).FullName;
+        File.WriteAllText(Path.Combine(running, "install.json"), "{\"product\": \"T-Rex\"}");
+        var idle = Directory.CreateDirectory(Path.Combine(programs, ".trex-old-10")).FullName;
+        File.WriteAllText(Path.Combine(idle, "install.json"), "{\"product\": \"T-Rex\"}");
+
+        Assert.Equal(1, UpdateHandoff.CleanLeftovers(install, running));
+        Assert.True(Directory.Exists(running));
+        Assert.False(Directory.Exists(idle));
+
+        // The shell installer starts the previous version from "previous" inside its swap folder.
+        var swap = Directory.CreateDirectory(Path.Combine(programs, ".trex-install.zz")).FullName;
+        var previous = Directory.CreateDirectory(Path.Combine(swap, "previous")).FullName;
+        File.WriteAllText(Path.Combine(previous, "install.json"), "{\"product\": \"T-Rex\"}");
+        UpdateHandoff.CleanLeftovers(install, previous);
+        Assert.True(Directory.Exists(swap), "the swap folder the running program sits in must be kept");
+        Assert.True(File.Exists(Path.Combine(previous, "install.json")));
+    }
+
+    [Fact]
     public void An_AGEX_installation_of_the_compatibility_package_is_migrated_once_per_version()
     {
         using var sandbox = new Sandbox("update-legacy");

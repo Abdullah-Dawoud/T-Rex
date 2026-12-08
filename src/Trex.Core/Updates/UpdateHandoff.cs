@@ -173,9 +173,20 @@ public static class UpdateHandoff
     /// version in "previous/" when it could not be removed. Only folders that carry a T-Rex or AGEX install record are touched. Never throws;
     /// returns how many were removed.
     /// </summary>
-    public static int CleanLeftovers(string installFolder, TrexLog? log = null)
+    public static int CleanLeftovers(string installFolder, TrexLog? log = null) =>
+        CleanLeftovers(installFolder, AppContext.BaseDirectory, log);
+
+    /// <summary>
+    /// Same, with the folder the running program sits in given explicitly. A rollback that could not put the previous version back leaves
+    /// T-Rex running from the very folder an earlier attempt marked for removal, and a running program cannot delete itself on Windows.
+    /// </summary>
+    internal static int CleanLeftovers(string installFolder, string? runningFolder, TrexLog? log = null)
     {
         var removed = 0;
+        var running = runningFolder is { Length: > 0 }
+            ? Path.GetFullPath(runningFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            : null;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         try
         {
             var parent = Path.GetDirectoryName(Path.GetFullPath(installFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -184,6 +195,11 @@ public static class UpdateHandoff
             {
                 var name = Path.GetFileName(folder);
                 if (!IsLeftover(name)) continue;
+                if (running is not null && (string.Equals(folder, running, comparison) || running.StartsWith(folder + Path.DirectorySeparatorChar, comparison)))
+                {
+                    log?.Write("update_leftover_in_use", new { folder = name });
+                    continue;
+                }
                 if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint) || !IsOwnedLeftover(folder)) continue;
                 try { Directory.Delete(folder, recursive: true); removed++; log?.Write("update_leftover_removed", new { folder = name }); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Write("update_leftover_kept", new { folder = name, error = ex.GetType().Name }); }
