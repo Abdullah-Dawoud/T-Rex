@@ -107,6 +107,9 @@ public sealed class SelfCertifiedReviewTests
         Assert.Contains("A second pair of eyes", timeline, StringComparison.Ordinal);
         Assert.DoesNotContain("self-certified", timeline, StringComparison.Ordinal);
         Assert.Equal(SessionStatus.Complete, result.Status);
+        // The user-facing headline says the work finished, not that anything still needs a review.
+        Assert.Equal("Request completed.", result.Outcome!.Headline);
+        Assert.DoesNotContain("review", result.Outcome!.Headline, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -81,6 +81,10 @@ public sealed class TransportRecoveryTests
         Assert.Contains("CONTINUATION FROM THE SAVED CHECKPOINT", invocations[1].Prompt, StringComparison.Ordinal);
         Assert.Single(session.RecoveryCheckpoints);
         Assert.DoesNotContain(session.RecoveryCheckpoints, checkpoint => checkpoint.Resumable);
+        // One successful result reaches the user: the interrupted attempt is not reported as a second answer, and its text is not repeated.
+        // The interrupted attempt is not reported as a second answer from the worker, and its text appears once.
+        Assert.Single(session.Messages, message => message.Type == MessageType.Result && message.From == "worker");
+        Assert.Single(session.Messages, message => message.Text.Contains("finished the task", StringComparison.Ordinal));
     }
 
     [Fact]
