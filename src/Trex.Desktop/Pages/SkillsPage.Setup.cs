@@ -125,7 +125,7 @@ public sealed partial class SkillsPage
             body.Children.Add(Kit.SettingRow("Next action", "Choose a single reviewed step. Completed steps are retained when you pause.",
                 Kit.Combo(actions.Select((action, index) => (index, action.Label)), 0, value => selectedAction = value, 220)));
             foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = TextWrapping.Wrap;
-            var choice = await Window.Dialogs.ShowAsync($"Set up {manifest.Name} for {teamName}", new ScrollViewer { Content = body, MaxHeight = 470 }, ["Continue", "Done / pause"]);
+            var choice = await Window.Dialogs.ShowAsync($"Set up the {manifest.Name}", new ScrollViewer { Content = body, MaxHeight = 470 }, ["Run the chosen step", "Done / pause"]);
             if (choice != 0 || selectedAction >= actions.Count - 1)
             {
                 SetupJournal.Pause(jobId, skillId);
