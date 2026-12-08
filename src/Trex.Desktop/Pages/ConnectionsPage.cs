@@ -79,10 +79,10 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
                 reviewed is null ? null : Kit.Badge($"T-Rex has a reviewed, pinned version: {reviewed.Name}", Tone.Success, Icons.Shield));
             var actions = Kit.Wrap(
                 reviewed is not null
-                    ? Kit.Button("Use reviewed version", () => _ = UseReviewedAsync(captured, reviewed.Id), "primary", Icons.Shield, "Installs T-Rex's reviewed entry instead of copying this configuration")
+                    ? Kit.Button("Use the reviewed version", () => _ = UseReviewedAsync(captured, reviewed.Id), "primary", Icons.Shield, "Installs T-Rex's reviewed entry instead of copying this configuration")
                     : Kit.Button("Import into T-Rex", () => _ = ImportAsync(captured), "primary", Icons.Download, "T-Rex provides it to enabled agents through its capability gateway"),
-                reviewed is not null ? Kit.Button("Import as-is", () => _ = ImportAsync(captured), "subtle", Icons.Download) : null,
-                Kit.Button("Use as-is", () => UseAsIs(captured), "subtle", tooltip: $"Leave it in {server.Source} only and stop showing it here"),
+                reviewed is not null ? Kit.Button("Import as found", () => _ = ImportAsync(captured), "subtle", Icons.Download, "Copies this configuration exactly as it is on your computer") : null,
+                Kit.Button("Leave it where it is", () => UseAsIs(captured), "subtle", tooltip: $"Keeps it in {server.Source} only and stops showing it here"),
                 Kit.Button("View details", () => _ = DetailsAsync(captured), "subtle"));
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
             row.Children.Add(info);
