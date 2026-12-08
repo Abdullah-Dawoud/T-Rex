@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Threading;
 
 namespace Trex.Desktop.Pages;
 
@@ -16,6 +17,8 @@ public sealed class OnboardingView : UserControl
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly HashSet<string> _chosenAgents;
     private bool _waitingForScan;
+    private bool _slowScan;
+    private DispatcherTimer? _scanWatch;
     private bool _finished;
     private int _step;
     private const int Steps = 5;
@@ -49,8 +52,22 @@ public sealed class OnboardingView : UserControl
 
     private void Go(int step) { _step = Math.Clamp(step, 0, Steps - 1); Show(); }
 
+    /// <summary>Skipping a step must not throw away what the reader already ticked in it.</summary>
+    private void SkipStep()
+    {
+        if (_step == 2) SaveAgentChoices();
+        Go(_step + 1);
+    }
+
+    private void SaveAgentChoices()
+    {
+        Workspace.Settings.EnabledAgents = _chosenAgents.ToList();
+        Workspace.SaveSettings();
+    }
+
     private void Show()
     {
+        StopScanWatch();
         _dots.Children.Clear();
         for (var index = 0; index < Steps; index++)
         {
@@ -72,18 +89,20 @@ public sealed class OnboardingView : UserControl
         if (blockedReason is not null)
         {
             nextButton.IsEnabled = false;
+            // A tooltip on a disabled control is silent unless it is told to show there.
+            ToolTip.SetShowOnDisabled(nextButton, true);
             ToolTip.SetTip(nextButton, blockedReason);
         }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
         if (canGoBack) row.Children.Add(Kit.Button("Back", () => Go(_step - 1), "subtle"));
-        var actions = Kit.Row(8, skip ? Kit.Button("Skip for now", () => Go(_step + 1), "subtle") : null, nextButton);
+        var actions = Kit.Row(8, skip ? Kit.Button("Skip for now", SkipStep, _slowScan ? "primary" : "subtle") : null, nextButton);
         Grid.SetColumn(actions, 2);
         row.Children.Add(actions);
         return row;
     }
 
     /// <summary>The optional first task on the last step, in words a non-technical reader can act on.</summary>
-    internal const string FirstTaskRequest = "Look through the folder I open. Explain how it is organised and how it gets checked. Don't change any files.";
+    internal const string FirstTaskRequest = "Look through the folder I open. Explain how it is organized and how it gets checked. Don't change any files.";
 
     private Control Welcome() => Kit.Column(16,
         new BrandMark(72) { HorizontalAlignment = HorizontalAlignment.Left },
@@ -111,6 +130,27 @@ public sealed class OnboardingView : UserControl
     /// </summary>
     internal static bool AgentStepCanContinue(bool scanning, DiscoveryResult? scan) => !scanning && scan is not null;
 
+    /// <summary>A check that hangs must not lock the step: after a while the reader is told and offered the way past it.</summary>
+    private void StartScanWatch()
+    {
+        StopScanWatch();
+        _scanWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _scanWatch.Tick += (_, _) =>
+        {
+            StopScanWatch();
+            if (_finished || _step != 2 || !_waitingForScan) return;
+            _slowScan = true;
+            Show();
+        };
+        _scanWatch.Start();
+    }
+
+    private void StopScanWatch()
+    {
+        _scanWatch?.Stop();
+        _scanWatch = null;
+    }
+
     private Control ChooseAgents()
     {
         var list = Kit.Column(8);
@@ -118,6 +158,7 @@ public sealed class OnboardingView : UserControl
         if (!canContinue)
         {
             _waitingForScan = true;
+            StartScanWatch();
             list.Children.Add(Kit.Text("Check known install locations for available AI agents. Your history and private files are not scanned.", "small"));
             if (Workspace.Scanning) list.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 4 });
             else list.Children.Add(Kit.Button("Find installed agents", () =>
@@ -144,14 +185,17 @@ public sealed class OnboardingView : UserControl
             }
             if (ready.Count == 0) list.Children.Add(Kit.Text("Checked this computer and found no AI agents. You can connect one later in AI Team.", "small"));
         }
-        if (!canContinue) list.Children.Add(Kit.Text("Continue unlocks when this check finishes.", "caption"));
+        if (!canContinue)
+        {
+            list.Children.Add(Kit.Text(_slowScan ? "This is taking longer than usual. You can skip this step and connect an AI later." : "Continue unlocks when this check finishes.", "caption"));
+            if (_slowScan) list.Children.Add(Kit.Button("Find installed agents", () => { _ = Workspace.ScanAsync(); }, "subtle"));
+        }
         return Kit.Column(16,
             Kit.Text("Connect AI", "title"),
             Kit.Text("Choose agents already on this computer. Nothing is installed and no sign-in starts automatically.", "small"), list,
             Nav("Continue", () =>
             {
-                Workspace.Settings.EnabledAgents = _chosenAgents.ToList();
-                Workspace.SaveSettings();
+                SaveAgentChoices();
                 Go(3);
             }, skip: true, blockedReason: canContinue ? null : "The check for installed AI agents is still running."));
     }
@@ -167,8 +211,19 @@ public sealed class OnboardingView : UserControl
         Kit.Text("Ready to ask T-Rex", "display"),
         Kit.Text("Describe what you want to do. T-Rex helps plan the work, coordinates your selected agents and shows their results.", "subtitle"),
         Kit.Text("You stay in control of permissions, project files and memory. Setup remains available in Projects, AI Team, Tools and Memory.", "small"),
-        Kit.Button("Start with a first task", () => PrepareFirstTask(FirstTaskRequest), "link"),
+        FirstTaskLink(),
         Nav("Ask T-Rex", Finish));
+
+    /// <summary>The first task looks through a folder, so it is offered only once a project is open.</summary>
+    private Control FirstTaskLink()
+    {
+        var link = Kit.Button("Start with a first task", () => PrepareFirstTask(FirstTaskRequest), "link");
+        if (Workspace.Project is not null) return link;
+        link.IsEnabled = false;
+        ToolTip.SetShowOnDisabled(link, true);
+        ToolTip.SetTip(link, "Open a project first.");
+        return Kit.Column(4, link, Kit.Text("Open a project first.", "caption"));
+    }
 
     private void PrepareFirstTask(string request)
     {
@@ -185,6 +240,7 @@ public sealed class OnboardingView : UserControl
     {
         if (_finished) return;
         _finished = true;
+        StopScanWatch();
         Workspace.ScanChanged -= OnScanChanged;
         Workspace.Settings.FirstRunComplete = true;
         Workspace.SaveSettings();

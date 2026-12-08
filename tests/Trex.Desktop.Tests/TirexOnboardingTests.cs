@@ -157,7 +157,55 @@ public sealed class TirexOnboardingTests
         finally { hostB.Close(); mainB.Close(); scanned.Shutdown(); }
     }
 
-    private static (Workspace Workspace, MainWindow Main) Create(bool saveScan = true, DiscoveredItem[]? scanItems = null)
+    [AvaloniaFact]
+    public void Skipping_the_ai_step_keeps_the_agents_the_reader_ticked()
+    {
+        var (workspace, main) = Create();
+        var host = new Window { Content = new OnboardingView(main, () => { }), Width = 900, Height = 800 }; host.Show();
+        try
+        {
+            Click(host, "Get started"); Click(host, "Skip for now");
+            var checkbox = Assert.Single(host.GetVisualDescendants().OfType<CheckBox>());
+            checkbox.IsChecked = true;
+            Click(host, "Skip for now");
+            Assert.Contains("codex", workspace.Settings.EnabledAgents);
+            AssertText(host, "Add tools and history");
+        }
+        finally { host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void The_disabled_continue_explains_itself_and_the_first_task_waits_for_a_project()
+    {
+        var (workspace, main) = Create(saveScan: false);
+        var host = new Window { Content = new OnboardingView(main, () => { }), Width = 900, Height = 800 }; host.Show();
+        try
+        {
+            Click(host, "Get started"); Click(host, "Skip for now");
+            var next = AssertButton(host, "Continue");
+            Assert.False(next.IsEnabled);
+            // A tooltip on a disabled button is silent unless ShowOnDisabled is set.
+            Assert.True(ToolTip.GetShowOnDisabled(next));
+
+            Click(host, "Skip for now"); Click(host, "Skip for now");
+            AssertText(host, "Ready to ask T-Rex");
+            Assert.True(AssertButton(host, "Start with a first task").IsEnabled);
+        }
+        finally { host.Close(); main.Close(); workspace.Shutdown(); }
+
+        var (noProject, mainB) = Create(withProject: false);
+        var hostB = new Window { Content = new OnboardingView(mainB, () => { }), Width = 900, Height = 800 }; hostB.Show();
+        try
+        {
+            Click(hostB, "Get started"); Click(hostB, "Skip for now"); Click(hostB, "Skip for now"); Click(hostB, "Skip for now");
+            Assert.Null(noProject.Project);
+            Assert.False(AssertButton(hostB, "Start with a first task").IsEnabled);
+            AssertText(hostB, "Open a project first.");
+        }
+        finally { hostB.Close(); mainB.Close(); noProject.Shutdown(); }
+    }
+
+    private static (Workspace Workspace, MainWindow Main) Create(bool saveScan = true, DiscoveredItem[]? scanItems = null, bool withProject = true)
     {
         var root = Path.Combine(Path.GetTempPath(), "tirex-onboarding-" + Guid.NewGuid().ToString("N"));
         var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
@@ -168,7 +216,7 @@ public sealed class TirexOnboardingTests
         if (saveScan)
             core.Discovery.Save(new DiscoveryResult(DateTimeOffset.UtcNow, scanItems ??
                 [new DiscoveredItem { Id = "codex", Name = "Codex", Kind = DiscoveredKind.Agent, HasAdapter = true, Status = AgentStatus.Supported }]));
-        var workspace = new Workspace(core, project);
+        var workspace = new Workspace(core, withProject ? project : null);
         return (workspace, new MainWindow(workspace));
     }
 
