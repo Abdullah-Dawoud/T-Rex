@@ -13,6 +13,6 @@ public sealed class TrexContributionReviewTests
         var session = new Session { Runs = [
             new() { RunId = "failed-first", Agent = "Engineer", At = now, Outcome = "Failed" },
             new() { RunId = "recovered-later", Agent = "Engineer", At = now.AddMinutes(-10), Outcome = "Ok" }] };
-        Assert.Equal("Completed", Assert.Single(TaskContributionProjection.Build(session).Participants).State);
+        Assert.Equal("Finished", Assert.Single(TaskContributionProjection.Build(session).Participants).State);
     }
 }

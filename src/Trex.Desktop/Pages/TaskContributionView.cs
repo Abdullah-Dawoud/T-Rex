@@ -37,7 +37,7 @@ public static class TaskContributionProjection
                 var partial = models.Length == 0 || models.Any(row => row.Coverage != "Provider report") || snapshot.OmittedRuns > 0;
                 var state = last?.Outcome switch
                 {
-                    "Ok" => "Completed", "Running / completion not recorded" => "Completion not observed",
+                    "Ok" => "Finished", "Running / completion not recorded" => "Completion not observed",
                     "Unavailable" => "Unavailable", "AuthRequired" => "Needs sign-in", "TimedOut" => "Timed out",
                     "Cancelled" => "Cancelled", "Interrupted" => "Interrupted",
                     "Failed" or "NoResult" or "StartFailed" => "Failed",
@@ -101,7 +101,7 @@ public static class TaskContributionView
         table.Children.Add(Line(Row(true, "Agent / Provider", "Model", "Status", "Elapsed Time", "Tokens", "Orchestration / Queue"), header: true));
         foreach (var row in snapshot.Participants)
         {
-            var tone = row.State is "Completed" or "Completion recorded" ? Tone.Success
+            var tone = row.State is "Finished" or "Completion recorded" ? Tone.Success
                 : row.State is "Failed" or "Timed out" ? Tone.Warning : Tone.Neutral;
             var agent = Kit.Column(0, Kit.Selectable(row.Agent, "small"), row.Providers.Length > 0 ? Kit.Selectable(row.Providers, "caption", "Text2Brush") : null);
             var badge = Kit.Badge(row.State, tone, selectable: true);

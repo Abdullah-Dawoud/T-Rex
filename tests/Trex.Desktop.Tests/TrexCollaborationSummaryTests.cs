@@ -46,7 +46,7 @@ public sealed class TrexCollaborationSummaryTests
         session.Runs.Add(new() { Agent = "Maker", At = DateTimeOffset.UtcNow.AddDays(1), Seconds = 10, Outcome = "Failed" });
         session.Runs.Add(new() { Agent = "Maker", At = DateTimeOffset.UtcNow, Seconds = 0, Outcome = "Ok" });
         var row = Assert.Single(TaskContributionProjection.Build(session).Participants);
-        Assert.Equal(10, row.ActiveSeconds); Assert.True(row.DurationPartial); Assert.Equal("Completed", row.State);
+        Assert.Equal(10, row.ActiveSeconds); Assert.True(row.DurationPartial); Assert.Equal("Finished", row.State);
     }
     [Fact]
     public void Monotonic_outcome_survives_clock_reversal_and_unknown_stays_unknown()
