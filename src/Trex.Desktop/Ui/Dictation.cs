@@ -33,25 +33,24 @@ public static class DictationFactory
     /// <summary>Test seam: replaces the recognizer so the strip, pause and finish steps can be driven without a microphone.</summary>
     internal static Func<CultureInfo, (IDictation? Dictation, string Problem)>? Override { get; set; }
 
-    /// <summary>True when the first dictation needs the one-time speech model download.</summary>
-    public static bool NeedsModelDownload => Override is null && !WhisperEngine.ModelReady();
-
-    /// <summary>Downloads the speech model when it is missing. Empty when ready, otherwise the message to show.</summary>
-    public static Task<string> PrepareAsync(IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-        Override is not null ? Task.FromResult("") : WhisperEngine.EnsureModelAsync(progress, cancellationToken);
-
     public static (IDictation? Dictation, string Problem) Create(CultureInfo culture)
     {
         if (Override is { } custom) return custom(culture);
         try
         {
             if (OperatingSystem.IsWindows() && DictationHelp.WindowsPrivacyProblem() is { Length: > 0 } privacy) return (null, privacy);
-            // Whisper (local, English and Arabic) is the engine. The older recognizers below only run when Whisper cannot start here.
+            // The speech recognition the operating system already has comes first wherever it covers the language: it is already on the
+            // machine, needs no model and nothing to download. Everything else is Whisper, which ships inside the app.
+            if (WindowsDictation.CanRecognize(DictationOptions.Language))
+            {
+                try { return (new WindowsDictation(DictationOptions.Language, culture), ""); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { } // the system recognizer refused: Whisper below still can
+            }
             var (whisper, whisperProblem) = WhisperDictation.TryCreate();
             if (whisper is not null) return (whisper, "");
             if (OperatingSystem.IsWindows())
             {
-                try { return (new WindowsDictation(culture), ""); }
+                try { return (new WindowsDictation(DictationOptions.Language, culture), ""); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     // Windows speech (a COM component) is unavailable: record with FFmpeg and transcribe with a local whisper.cpp instead.
@@ -121,15 +120,13 @@ internal sealed class WindowsDictation : IDictation
     public event Action<string>? Failed;
     public bool Paused { get; private set; }
 
-    public WindowsDictation(CultureInfo culture)
+    public WindowsDictation(string language, CultureInfo culture)
     {
-        // The UI language first, then English, then whichever recognizer is installed.
+        // The language the user chose, and nothing else: a recognizer for another language would hear the words as noise.
         var recognizers = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers();
-        var info = recognizers.FirstOrDefault(item => item.Culture.Name.Equals(culture.Name, StringComparison.OrdinalIgnoreCase))
-            ?? recognizers.FirstOrDefault(item => item.Culture.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName)
-            ?? recognizers.FirstOrDefault(item => item.Culture.TwoLetterISOLanguageName == "en")
-            ?? recognizers.FirstOrDefault()
-            ?? throw new InvalidOperationException("No Windows speech recognizer is installed. Add a speech language in Windows Settings > Time & language > Speech.");
+        var info = recognizers.FirstOrDefault(item => item.Culture.TwoLetterISOLanguageName.Equals(language, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("No Windows speech recognizer is installed for " + (language == "ar" ? "Arabic" : "English")
+                + ". Add the language in Windows Settings > Time & language > Speech, or use the T-Rex speech model.");
         _engine = new System.Speech.Recognition.SpeechRecognitionEngine(info);
         _engine.LoadGrammar(new System.Speech.Recognition.DictationGrammar());
         _engine.SetInputToDefaultAudioDevice();
@@ -140,6 +137,23 @@ internal sealed class WindowsDictation : IDictation
     }
 
     private volatile bool _heardSound;
+
+    /// <summary>
+    /// True when Windows itself has a speech recognizer for this language. That recognizer is free, already installed and needs no model,
+    /// but it only exists for the languages whose speech pack is installed, so the caller asks before choosing it.
+    /// </summary>
+    public static bool CanRecognize(string language)
+    {
+        if (!OperatingSystem.IsWindows() || language is not ("ar" or "en")) return false;
+#pragma warning disable CA1416 // guarded above
+        try
+        {
+            return System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers()
+                .Any(item => item.Culture.TwoLetterISOLanguageName.Equals(language, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+#pragma warning restore CA1416
+    }
 
     public void Start()
     {

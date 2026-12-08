@@ -62,11 +62,32 @@ public sealed class WhisperAudioTests
     }
 
     [Fact]
-    public void The_language_toggle_cycles_Auto_English_Arabic()
+    public void The_language_toggle_cycles_Arabic_and_English()
     {
-        Assert.Equal("en", DictationOptions.Next("auto"));
+        Assert.Equal("en", DictationOptions.Next("ar"));
         Assert.Equal("ar", DictationOptions.Next("en"));
-        Assert.Equal("auto", DictationOptions.Next("ar"));
         Assert.Equal("Arabic", DictationOptions.LabelOf("ar"));
+        Assert.Equal("Arabic", DictationOptions.LabelOf("auto")); // an old saved setting lands on the default, not on a third option
+    }
+
+    [Fact]
+    public void The_gate_finds_two_phrases_apart_and_pads_them()
+    {
+        var speech = Tone(0.6, 0.3);
+        var audio = new short[16000].Concat(speech).Concat(new short[24000]).Concat(speech).Concat(new short[16000]).ToArray();
+        var segments = SpeechGate.Segments(audio);
+        Assert.Equal(2, segments.Count);
+        Assert.InRange(segments[0].Start, 13400, 14000); // 1 s in, less the 150 ms pad
+        Assert.InRange(segments[0].End, 27000, 29000);   // 1.6 s in, plus the pad
+        Assert.True(segments[1].Start > segments[0].End);
+    }
+
+    [Fact]
+    public void The_gate_hears_a_quiet_voice_and_rejects_silence_and_a_click()
+    {
+        Assert.NotEmpty(SpeechGate.Segments(Tone(1.0, 0.012))); // a quiet microphone still counts as speech
+        Assert.Empty(SpeechGate.Segments(new short[32000]));    // nothing was said
+        Assert.Empty(SpeechGate.Segments(Tone(0.1, 0.3)));      // a click is too short
+        Assert.Empty(SpeechGate.Segments(Tone(2.0, 0.002)));    // room noise is not speech
     }
 }

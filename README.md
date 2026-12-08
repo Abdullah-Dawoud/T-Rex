@@ -32,7 +32,7 @@ tar -xzf T-Rex-linux-x64.tar.gz
 
 Verify a download against `SHA256SUMS.txt`, which is attached to each release, and check that file's signature (`SHA256SUMS.txt.sig`): `openssl dgst -sha256 -verify release-key.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt`, with the public key from [docs/INSTALL.md](docs/INSTALL.md). A checksum file alone does not prove who published the package. The one-command installers do both checks for you.
 
-**Dictation.** The microphone button uses a local speech model (English and Arabic). The first time you use it, T-Rex downloads the multilingual `ggml-base.bin` model (about 142 MB) once into its data folder (`runtimes/whisper`). Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager).
+**Dictation.** The microphone button uses the speech recognition the machine already has: on Windows the built-in speech recognizer when one is installed for the chosen language, and the local Whisper model otherwise. Arabic is the default language, English is one click away. Nothing is downloaded: T-Rex uses whichever Whisper model is already in its data folder (`runtimes/whisper`, base or small), and audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager). macOS does not use Apple's speech framework: that needs native interop this project does not ship, so a Mac uses the same local model as everything else.
 
 ## Find your work
 

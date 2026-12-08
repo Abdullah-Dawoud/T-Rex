@@ -1,36 +1,12 @@
 # Changelog
 
-## 2.6.17
+## Unreleased
 
-- An agent run whose output could not be read to its end is no longer reported as a clean answer: the reply is still delivered and you are told it may be incomplete. A program that keeps printing is no longer mistaken for a silent one, and the silence message reports the real quiet time.
-- OpenCode: Run commands off and project writes off now reach OpenCode's own permission rules (OPENCODE_PERMISSION), which OpenCode merges after the user's and the project's config, so the switches are no longer advisory.
-- Every folder in the T-Rex profile is created owner-only (0700 on macOS and Linux) and every file T-Rex writes is 0600, from one helper instead of the process umask.
-- Graphify is a third-party program, so none of its tools skips the per-call approval any more; only a tool name T-Rex has reviewed as a read would.
-- The privacy notice is built in one place for the terminal and the window, so it names the hosted search provider in both.
-- The local preview server answers only the address it was opened under (127.0.0.1 with its port) and serves project files only under that run's random route, so a page on another site cannot read the project through a loopback port or a rebinding name.
-- The preview refuses a link inside the project that leads elsewhere, the same rule the preview server applies.
-- Moving an installation made by the AGEX installer runs the installer script in that folder only after you confirm it in the app: the script is not covered by a signature T-Rex can check, so start-up no longer runs it on its own.
-- The Unix installer adds its PATH line when the folder is only named in a comment or inside a longer path, writes a fish startup line for fish users instead of a file fish never reads, names the exact line to add for a shell it does not know, falls back to the friendly `T-Rex-*` download name, and escapes a tab in its result file so the app can read a failure message.
-- The macOS installer prints the unsigned-build warning only when the installed app carries no Developer ID signature.
-- A connected tool whose effect T-Rex cannot prove read-only is never assumed harmless. With External communication or Destructive actions off, a call to it still needs your approval, and approving it is recorded as an override of that switch for that call only.
-- `trex settings import` prints the settings an import would change, permission and grant settings included, and applies nothing until you confirm (or pass `--confirm`); `--yes` does not answer it.
-- `trex skills install` and `trex skills update` refuse and point to the app, which shows a skill's permissions and trust before enabling it.
-- A connected server can no longer take one of T-Rex's own server names, which would have sent the agent's call to T-Rex's own tools.
-- `trex run -y` no longer grants Full Access. `--yes` answers routine approval prompts only; Full Access needs the new `--full-access` flag, which prints what the grant gives, confirms it once and is never saved (`--accept-full-access`, or `TREX_FULL_ACCESS_ACCEPT=1`, where no terminal can answer). Scripts that relied on `-y` for shell, project writes, tool servers, network or Full Access must add `--full-access`.
-- A final answer that goes quiet is no longer stopped on the same ten-minute budget as a hung command. The answer, the reply and a repaired plan get their own, longer budget, keep the part already written, and the same agent finishes from it once. A call that may have run a command is still never replayed.
-- The live step list keeps the recovery steps the engine emits, so a call T-Rex already stopped no longer looks like one still hanging: a stopped call, a quiet provider and a resumed step each get one row with the agent and the elapsed time, repeated retries collapse into one row with the attempt count, and a copied conversation keeps the fallback and warning lines next to the event log.
-- A dispatch the request budget refuses is no longer counted as an attempt, and the task is reported as blocked rather than failed, so a task that never started is not shown as one that did.
-- A dropped provider connection is now waited out instead of ending the request: the same task reconnects on the same agent from its saved checkpoint, with capped backoff, a reachability check and a bounded attempt and wait budget, and then falls through to the existing chain. A request that still cannot finish ends Partial, with one Continue that resumes from the checkpoint rather than a manual Retry.
-- When no agent can take a failed task over, the request keeps that task's checkpoint and the text the agent had already produced, and one Continue resumes the task from it. A switch you declined is offered again from Continue and does not use up the handoff budget.
-- Activity page: each timeline line keeps its kind and the task it belongs to, lines are grouped by task, and the list starts collapsed past 20 entries.
-- Live activity keeps moving while nothing arrives: the elapsed clock, the current step and the running highlight advance on their own, so a provider that is thinking or a command that prints nothing no longer looks like a stopped run. Each run shows its agent, provider, model, elapsed time and tokens, and says "not reported" instead of leaving a blank when the agent reports nothing.
-- Live activity costs less and stays readable: a refresh no longer re-derives the whole state from a second copy of the event list, the timeline realises a bounded window with a "show all" control, command output folds after 20 lines with the count of the rest, and panels a runtime event did not touch are skipped.
-- Activity detail reads like a coding agent's log: a step's tool calls collapse into one block with the call count and one mono line per call, a command shows its prompt, output, exit code and duration with long output folded, and the files a step changed show as chips with the lines added and removed. State badges (Failed, Warning with its count, Fallback, Done) use the same colours as the rest of the app.
-- The live header sits above the feed while work runs: a pulse, the state, the step that is running now, the elapsed time, the step count and a Stop control. When the run ends it settles on "Done in …" and stays there, and when nothing has arrived for 20 seconds it turns red and says how long it has been quiet and what happened last, instead of counting up as if it were still working.
-- The newest step in the live feed shows its detail without a click, and older steps stay one line, so the feed reads like a running log.
-- Interface fixes: a rewind that could not restore files no longer reports success, the usage row cannot crash the window while a refresh lands, a sign-in that is never detected says so instead of reporting success, an undo that fails says so, Pause and Resume are reachable from the workspace panel, comparing checkpoints never compares one with itself, a refused SVG preview keeps the source it read, and recorded dictation audio is readable only by you.
-- A recovery checkpoint stops holding a request read-only once the task it was made for has finished, so the rest of a plan can be continued instead of staying blocked behind an inspection that was already resolved.
-- The agent that takes over a failed task receives the tail of what the failed attempt itself had written, redacted and marked where it was cut, so it continues from that and not from the files alone. The same failure said by several calls is reported once.
+- Dictation uses the speech recognition the operating system already has where it covers the chosen language: on Windows, the built-in recognizer when one is installed for that language. Otherwise it uses the local Whisper model. The choice is automatic and has no setting.
+- Nothing is downloaded any more. The first-use speech model download is gone, and T-Rex uses the best Whisper model already on the machine (small when present, base otherwise).
+- Dictation starts in Arabic instead of detecting the language, which was misreading short phrases as another language. English is one click away in the dictation bar.
+- Speech is cut into phrases before it is recognised, the recording is levelled before the silence check instead of after it, and recognition runs with beam search and a temperature fallback, so a doubtful phrase stops turning into an invented sentence.
+- A speech model file of the wrong length is refused with a clear message instead of failing during recognition.
 
 ## 2.6.16
 

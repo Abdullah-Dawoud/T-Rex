@@ -58,7 +58,7 @@ public sealed partial class HomePage
             SaveDictationLanguage();
             RefreshActions();
         }, "subtle");
-        ToolTip.SetTip(language, "Spoken language: Auto detects it. Click to switch between Auto, English and Arabic.");
+        ToolTip.SetTip(language, "Spoken language: Arabic or English. Click to switch.");
         AutomationProperties.SetName(language, "Dictation language");
         var cancel = Kit.IconButton(Icons.Close, "Cancel dictation: discard what was said", CancelDictation);
         var done = Kit.Button("", () => _ = FinishDictationAsync(), "primary round", Icons.Check, "Done: add the words to the message");
@@ -70,21 +70,12 @@ public sealed partial class HomePage
 
     private async Task BeginDictationAsync()
     {
-        if (_dictation is not null || _preparingVoice) return;
+        if (_dictation is not null) return;
         IDictation? started = null;
         try
         {
             DictationOptions.ModelFolder = Path.Combine(Workspace.Core.Platform.Paths.DataRoot, "runtimes", "whisper");
             DictationOptions.Language = LoadDictationLanguage();
-            if (DictationFactory.NeedsModelDownload)
-            {
-                // First use only: the offline speech model (multilingual, about 142 MB) is downloaded once into the T-Rex data folder.
-                _preparingVoice = true;
-                Window.Toast("Getting the speech model", "Downloading the offline speech model once (about 142 MB from huggingface.co). Dictation starts when it is ready.", ToastKind.Info);
-                var problem = await DictationFactory.PrepareAsync();
-                _preparingVoice = false;
-                if (problem.Length > 0) { Window.Toast("Dictation is not ready", problem, ToastKind.Error); return; }
-            }
             // Creating the recognizer loads speech components and may probe devices: never on the UI thread.
             var culture = CultureInfo.CurrentUICulture;
             var (dictation, createProblem) = await Task.Run(() => DictationFactory.Create(culture));
@@ -112,7 +103,6 @@ public sealed partial class HomePage
         }
         finally
         {
-            _preparingVoice = false;
             // Whatever happened, the composer toolbar, microphone and Send button are drawn again.
             if (started is not null) { try { started.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { } }
             RefreshActions();
@@ -139,12 +129,12 @@ public sealed partial class HomePage
         else _voiceStarted = DateTime.UtcNow;
     }
 
-    private bool _preparingVoice;
     private const string DictationLanguageKey = "dictation_language";
 
+    /// <summary>The saved spoken language, or Arabic when nothing is saved: that is what T-Rex is used in, and a wrong guess reads as bad hearing.</summary>
     private string LoadDictationLanguage() =>
         Workspace.Settings.AdditionalData?.TryGetValue(DictationLanguageKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.String
-            && value.GetString() is { } code && DictationOptions.Languages.Any(item => item.Code == code) ? code : "auto";
+            && value.GetString() is { } code && DictationOptions.Languages.Any(item => item.Code == code) ? code : "ar";
 
     private void SaveDictationLanguage()
     {

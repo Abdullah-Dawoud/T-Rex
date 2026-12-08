@@ -9,13 +9,16 @@ namespace Trex.Desktop.Ui;
 /// <summary>Dictation settings shared by the engine and the dictation bar.</summary>
 public static class DictationOptions
 {
-    /// <summary>Spoken language: "auto" (Whisper detects it), "en" or "ar".</summary>
-    public static volatile string Language = "auto";
+    /// <summary>
+    /// Spoken language: "ar" or "en". Arabic is the default: leaving the language on automatic made short phrases come back in the
+    /// wrong language, which reads as bad hearing rather than a wrong guess.
+    /// </summary>
+    public static volatile string Language = "ar";
 
     /// <summary>Folder that holds the Whisper model (%LOCALAPPDATA%\Trex\runtimes\whisper). Set at startup.</summary>
     public static string ModelFolder { get; set; } = Path.Combine(Path.GetTempPath(), "trex-whisper");
 
-    public static readonly IReadOnlyList<(string Code, string Label)> Languages = [("auto", "Auto"), ("en", "English"), ("ar", "Arabic")];
+    public static readonly IReadOnlyList<(string Code, string Label)> Languages = [("ar", "Arabic"), ("en", "English")];
 
     public static string Next(string current)
     {
@@ -24,7 +27,7 @@ public static class DictationOptions
         return Languages[(index + 1) % Languages.Count].Code;
     }
 
-    public static string LabelOf(string code) => Languages.FirstOrDefault(item => item.Code == code).Label ?? "Auto";
+    public static string LabelOf(string code) => Languages.FirstOrDefault(item => item.Code == code).Label ?? "Arabic";
 }
 
 /// <summary>16 kHz, 16-bit, mono PCM: the one audio format speech recognition gets. Pure code, no platform calls.</summary>
@@ -132,6 +135,65 @@ public static class WavAudio
         var gain = Math.Min(8.0, 0.9 * short.MaxValue / peak);
         if (gain <= 1.05) return pcm;
         return pcm.Select(sample => (short)Math.Clamp(sample * gain, short.MinValue, short.MaxValue)).ToArray();
+    }
+}
+
+/// <summary>
+/// Finds where the speech is in a recording without a model: it learns the room from the quietest part of the clip and keeps the runs
+/// that stand clearly above it, joining phrases that are parted by a short breath. Recognition invents words from noise, so a recording
+/// of nothing must come back as nothing, and a quiet phrase must still be heard.
+/// </summary>
+public static class SpeechGate
+{
+    private const int FrameMs = 20;
+    private const int HangoverMs = 300;
+    private const int MinimumSpeechMs = 200;
+    private const int PaddingMs = 150;
+
+    /// <summary>Ranges of samples that hold speech, in order, with a short pad on each side.</summary>
+    public static IReadOnlyList<(int Start, int End)> Segments(short[] pcm, int rate = 16000)
+    {
+        var frame = Math.Max(1, rate * FrameMs / 1000);
+        var count = pcm.Length / frame;
+        if (count == 0) return [];
+        var levels = new double[count];
+        for (var f = 0; f < count; f++)
+        {
+            double sum = 0;
+            for (var i = 0; i < frame; i++) { var value = pcm[f * frame + i] / 32768.0; sum += value * value; }
+            levels[f] = Math.Sqrt(sum / frame);
+        }
+        // The room is the quiet tenth of the clip and the voice is the loud tenth. Speech has to stand well above the room, but a clip that is
+        // all speech has no quiet part to compare with, so the bar also stays well below the loudest sound. Never below an absolute floor.
+        var sorted = levels.OrderBy(level => level).ToArray();
+        var tenth = Math.Max(1, sorted.Length / 10);
+        var room = sorted[Math.Max(0, sorted.Length / 10 - 1)];
+        var loud = sorted.Skip(Math.Max(0, sorted.Length - tenth)).Average();
+        var threshold = Math.Clamp(Math.Min(room * 3.0, loud * 0.25), 0.0045, 0.06);
+
+        var hangover = Math.Max(1, HangoverMs / FrameMs);
+        var padding = PaddingMs * rate / 1000;
+        var minimum = MinimumSpeechMs * rate / 1000;
+        var segments = new List<(int Start, int End)>();
+        var first = -1;
+        var last = -1;
+        for (var f = 0; f < count; f++)
+        {
+            if (levels[f] < threshold) continue;
+            if (first < 0) first = f;
+            else if (f - last > hangover) { Add(segments, first, last, frame, padding, minimum, pcm.Length); first = f; }
+            last = f;
+        }
+        if (first >= 0) Add(segments, first, last, frame, padding, minimum, pcm.Length);
+        return segments;
+    }
+
+    private static void Add(List<(int Start, int End)> segments, int first, int last, int frame, int padding, int minimum, int length)
+    {
+        var start = Math.Max(0, first * frame - padding);
+        var end = Math.Min(length, (last + 1) * frame + padding);
+        if (end - start < minimum) return;
+        segments.Add((start, end));
     }
 }
 
@@ -353,28 +415,62 @@ internal sealed class FfmpegRecorder : IPcmRecorder
     public void Dispose() => Cancel();
 }
 
-/// <summary>Local Whisper (whisper.cpp through Whisper.net): the multilingual base model, downloaded once, English and Arabic.</summary>
+/// <summary>Local Whisper (whisper.cpp through Whisper.net): the multilingual model already on the machine. English and Arabic.</summary>
 internal static class WhisperEngine
 {
-    public const string ModelFile = "ggml-base.bin";
-    private const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
-    private const long MinimumModelBytes = 100_000_000; // the real file is about 142 MB
     /// <summary>
-    /// SHA-256 of the published ggml-base.bin, checked by downloading the published file (147,951,465 bytes) and hashing it. The file is loaded into
-    /// native code, so a file that does not match is never loaded and never kept.
+    /// The models T-Rex will use, best first. Nothing is downloaded and nothing is bundled with the app: whichever of these is already on
+    /// the machine is used, so an install that has a larger model gets the better accuracy without a setting to find.
     /// </summary>
+    /// <summary>The model a machine without a bigger one falls back to.</summary>
+    public const string ModelFile = "ggml-base.bin";
+
+    /// <summary>SHA-256 of the published ggml-base.bin (147,951,465 bytes): the file is loaded into native code, so it must be the real one.</summary>
     internal const string ModelSha256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
+
+    private static readonly (string File, long Bytes, string Sha256)[] Known =
+    [
+        ("ggml-small-q5_1.bin", 190_085_487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+        (ModelFile, 147_951_465, ModelSha256),
+    ];
+
     private static readonly object Gate = new();
     private static Whisper.net.WhisperFactory? _factory;
     private static string _factoryPath = "";
 
+    /// <summary>
+    /// The model file, in the order it is looked for: the developer override, the data folder, then the copy inside the app folder.
+    /// Nothing is ever downloaded.
+    /// </summary>
     public static string ModelPath()
     {
         var custom = Environment.GetEnvironmentVariable("TREX_WHISPER_MODEL");
-        return !string.IsNullOrWhiteSpace(custom) && File.Exists(custom) ? custom : Path.Combine(DictationOptions.ModelFolder, ModelFile);
+        if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom)) return custom;
+        foreach (var (file, _, _) in Known)
+        {
+            var installed = Path.Combine(DictationOptions.ModelFolder, file);
+            if (File.Exists(installed)) return installed;
+            var shipped = Path.Combine(AppContext.BaseDirectory, "runtimes", "whisper", file);
+            if (File.Exists(shipped)) return shipped;
+        }
+        return Path.Combine(DictationOptions.ModelFolder, Known[^1].File);
     }
 
-    public static bool ModelReady() { try { return new FileInfo(ModelPath()) is { Exists: true } info && info.Length >= MinimumModelBytes; } catch (IOException) { return false; } }
+    public static bool ModelReady()
+    {
+        // A developer override is taken as it is: it is how a different model is tried without rebuilding the app.
+        var custom = Environment.GetEnvironmentVariable("TREX_WHISPER_MODEL");
+        if (!string.IsNullOrWhiteSpace(custom)) return File.Exists(custom);
+        var path = ModelPath();
+        var known = Known.FirstOrDefault(item => item.File == Path.GetFileName(path));
+        try
+        {
+            var info = new FileInfo(path);
+            // A file of the wrong length is truncated or foreign: it is refused instead of being fed to the engine.
+            return info.Exists && (known.Bytes == 0 || info.Length == known.Bytes);
+        }
+        catch (IOException) { return false; }
+    }
 
     /// <summary>The SHA-256 of a file, lower case, computed in one pass.</summary>
     internal static string Sha256Of(string path)
@@ -384,60 +480,18 @@ internal static class WhisperEngine
     }
 
     /// <summary>
-    /// Why a model file cannot be loaded, or empty when it matches the pinned hash. A user's own model (<c>TREX_WHISPER_MODEL</c>) is their choice
-    /// and is not checked; the downloaded one must match the published hash before native code reads it.
+    /// Why a model file cannot be loaded, or empty when it is the file it claims to be. The model goes into native code, so a file whose
+    /// contents do not match the published hash is never loaded. A developer's own model (<c>TREX_WHISPER_MODEL</c>) is their choice and is not
+    /// checked against a published hash.
     /// </summary>
     internal static string ModelProblem(string path)
     {
-        if (!path.Equals(Path.Combine(DictationOptions.ModelFolder, ModelFile), StringComparison.Ordinal)) return "";
-        if (!File.Exists(path)) return "";
+        if (Environment.GetEnvironmentVariable("TREX_WHISPER_MODEL") is { Length: > 0 }) return "";
+        var known = Known.FirstOrDefault(item => item.File == Path.GetFileName(path));
+        if (known.File is null || known.Sha256.Length == 0 || !File.Exists(path)) return "";
         var actual = Sha256Of(path);
-        return actual.Equals(ModelSha256, StringComparison.OrdinalIgnoreCase) ? ""
-            : $"The speech model file does not match its published SHA-256 (expected {ModelSha256}, found {actual}).";
-    }
-
-    /// <summary>Downloads the model on first use. Returns an empty string when it is ready, otherwise a message to show.</summary>
-    public static async Task<string> EnsureModelAsync(IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        if (ModelReady()) return "";
-        try
-        {
-            Directory.CreateDirectory(DictationOptions.ModelFolder);
-            var target = Path.Combine(DictationOptions.ModelFolder, ModelFile);
-            var partial = target + ".part";
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("T-Rex-dictation");
-            using var response = await client.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) return $"The speech model could not be downloaded (HTTP {(int)response.StatusCode}). Check the internet connection and try again.";
-            var total = response.Content.Headers.ContentLength ?? 0;
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-            await using (var output = File.Create(partial))
-            {
-                var buffer = new byte[81920]; long done = 0; int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    done += read;
-                    if (total > 0) progress?.Report(done / (double)total);
-                }
-            }
-            if (new FileInfo(partial).Length < MinimumModelBytes) { File.Delete(partial); return "The speech model download was incomplete. Try again."; }
-            // The file goes into native code, so it is checked against the pinned hash before it is kept: a mismatch deletes it and names both hashes.
-            var actual = Sha256Of(partial);
-            if (!actual.Equals(ModelSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(partial);
-                Debug.WriteLine($"whisper model hash mismatch: expected {ModelSha256}, found {actual}");
-                return $"The speech model did not match its published SHA-256 (expected {ModelSha256}, found {actual}), so it was deleted and not loaded. "
-                    + "Check the internet connection or a proxy that may change downloads, then try again.";
-            }
-            File.Move(partial, target, true);
-            return "";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException or OperationCanceledException)
-        {
-            return "The speech model could not be downloaded: " + ex.Message;
-        }
+        return actual.Equals(known.Sha256, StringComparison.OrdinalIgnoreCase) ? ""
+            : $"The speech model file does not match its published SHA-256 (expected {known.Sha256}, found {actual}).";
     }
 
     /// <summary>Loads the model and the native runtime once. Throws when the runtime cannot load on this system.</summary>
@@ -447,20 +501,28 @@ internal static class WhisperEngine
         {
             var path = ModelPath();
             if (_factory is not null && _factoryPath == path) return;
-            if (ModelProblem(path) is { Length: > 0 } problem) throw new InvalidOperationException(problem + " Delete it to download the published model again.");
+            // The file is loaded into native code, so it is checked against its published hash first.
+            if (ModelProblem(path) is { Length: > 0 } problem) throw new InvalidOperationException(problem + " Reinstall T-Rex to restore the published model.");
             _factory?.Dispose();
             _factory = Whisper.net.WhisperFactory.FromPath(path);
             _factoryPath = path;
         }
     }
 
-    /// <summary>Transcribes 16 kHz mono audio. The caller has trimmed the silence.</summary>
+    /// <summary>Transcribes 16 kHz mono audio. The caller has already cut the recording into phrases.</summary>
     public static async Task<string> TranscribeAsync(short[] pcm, string language, CancellationToken cancellationToken)
     {
         Load();
         Whisper.net.WhisperFactory factory;
         lock (Gate) factory = _factory!;
-        await using var processor = factory.CreateBuilder().WithLanguage(language is "en" or "ar" ? language : "auto").Build();
+        var arabic = language != "en";
+        // Beam search and the temperature fallback are what keep a doubtful phrase from turning into a confident invention.
+        var builder = factory.CreateBuilder()
+            .WithLanguage(arabic ? "ar" : "en")
+            .WithBeamSearchSamplingStrategy(beam => beam.WithBeamSize(2).WithPatience(1.0f))
+            .WithTemperature(0f)
+            .WithTemperatureInc(0.2f);
+        await using var processor = builder.Build();
         using var stream = new MemoryStream(WavAudio.ToWav(pcm));
         var text = new StringBuilder();
         await foreach (var segment in processor.ProcessAsync(stream, cancellationToken).ConfigureAwait(false))
@@ -499,7 +561,7 @@ internal sealed class WhisperDictation : IDictation
         if (OperatingSystem.IsWindows()) recorder = new WaveInRecorder();
         else if (FfmpegRecorder.Locate() is { } ffmpeg) recorder = new FfmpegRecorder(ffmpeg);
         else return (null, "Dictation needs FFmpeg to record the microphone. Install it (brew install ffmpeg on macOS, or your package manager on Linux), then try again.");
-        if (!WhisperEngine.ModelReady()) { recorder.Dispose(); return (null, "The speech model is not downloaded yet."); }
+        if (!WhisperEngine.ModelReady()) { recorder.Dispose(); return (null, "The speech model is missing or incomplete. Reinstall T-Rex to restore it."); }
         try { WhisperEngine.Load(); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -513,6 +575,12 @@ internal sealed class WhisperDictation : IDictation
     public void Pause() => _recorder.Pause();
     public void Resume() => _recorder.Resume();
 
+    /// <summary>More phrases than this in one recording is a mistake or a runaway microphone; the first ones are the dictation.</summary>
+    private const int MaxPhrases = 30;
+
+    /// <summary>25 seconds: the span Whisper decodes in one pass. Up to this length a recording is decoded as one utterance.</summary>
+    private const int SinglePassSamples = 25 * 16000;
+
     public async Task StopAsync()
     {
         var samples = await _recorder.StopAsync().ConfigureAwait(false);
@@ -520,14 +588,42 @@ internal sealed class WhisperDictation : IDictation
         Partial?.Invoke("Transcribing...");
         try
         {
-            var speech = WavAudio.Normalize(WavAudio.TrimSilence(samples));
-            if (speech.Length == 0)
+            // Gain first, then judge: a quiet microphone must still be heard instead of being read as silence.
+            var levelled = WavAudio.Normalize(samples);
+            var phrases = SpeechGate.Segments(levelled);
+            var pieces = new List<string>();
+            if (phrases.Count > 0)
             {
-                Failed?.Invoke("T-Rex heard no speech. Check that the microphone is not muted and speak close to it. " + DictationHelp.SoundSettings);
-                return;
+                // One phrase as far as the model is concerned: the silence and the noise before and after are dropped, and a recording that
+                // fits in one pass is decoded in one pass, which is what keeps short dictation exactly as accurate as it is today.
+                var start = phrases[0].Start;
+                var end = phrases[^1].End;
+                if (end - start <= SinglePassSamples)
+                {
+                    var text = await WhisperEngine.TranscribeAsync(levelled[start..end], DictationOptions.Language, CancellationToken.None).ConfigureAwait(false);
+                    if (text.Length > 0) pieces.Add(text);
+                }
+                else
+                {
+                    // A long recording is decoded phrase by phrase: one long pass is where a dictation drifts away from what was said.
+                    foreach (var (from, to) in phrases.Take(MaxPhrases))
+                    {
+                        if (_cancelled) return;
+                        var text = await WhisperEngine.TranscribeAsync(levelled[from..to], DictationOptions.Language, CancellationToken.None).ConfigureAwait(false);
+                        if (text.Length > 0) pieces.Add(text);
+                    }
+                }
             }
-            var text = await WhisperEngine.TranscribeAsync(speech, DictationOptions.Language, CancellationToken.None).ConfigureAwait(false);
-            if (!_cancelled && text.Length > 0) Final?.Invoke(text);
+            else
+            {
+                // Nothing stood out from the room: the older gate still gets a say before the recording is called empty.
+                var speech = WavAudio.TrimSilence(levelled);
+                if (speech.Length > 0) pieces.Add(await WhisperEngine.TranscribeAsync(speech, DictationOptions.Language, CancellationToken.None).ConfigureAwait(false));
+            }
+            var heard = string.Join(' ', pieces.Where(piece => piece.Length > 0));
+            if (_cancelled) return;
+            if (heard.Length > 0) Final?.Invoke(heard);
+            else Failed?.Invoke("T-Rex heard no speech. Check that the microphone is not muted and speak close to it. " + DictationHelp.SoundSettings);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Failed?.Invoke("Transcription failed: " + ex.Message); }
         finally { Partial?.Invoke(""); }
