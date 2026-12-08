@@ -128,9 +128,18 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
     internal const string KeychainService = "Trex";
 
     /// <summary>
-    /// The arguments that store one secret. The value is its own argument to /usr/bin/security, so no shell and no line grammar parses it: a quote,
-    /// backslash or newline in a value can never change the command that runs. <c>security -i</c> was the earlier shape and could not represent a
-    /// newline, which ended one command and started the next.
+    /// The arguments that store one secret without the value on the command line: security prompts for the password and for its confirmation, and
+    /// both answers travel on stdin. A quote, backslash or newline in a value is then just a line of input, never a command.
+    /// </summary>
+    internal static IReadOnlyList<string> KeychainStdinArguments(string key) =>
+        ["add-generic-password", "-U", "-s", KeychainService, "-a", key, "-w"];
+
+    /// <summary>The two answers the prompt asks for: the secret, then the same secret again, each on its own line.</summary>
+    internal static string KeychainStdin(string value) => value + "\n" + value + "\n";
+
+    /// <summary>
+    /// The arguments that store one secret with the value as its own argument. No shell and no line grammar parses it either; this is the fallback
+    /// for a value that cannot be typed at a prompt (one containing a newline) and for a security build whose prompt does not read stdin.
     /// </summary>
     internal static IReadOnlyList<string> KeychainSetArguments(string key, string value) =>
         ["add-generic-password", "-U", "-s", KeychainService, "-a", key, "-w", value];
@@ -138,8 +147,14 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
     protected override ISecureStore CreateSecureStore()
     {
         const string tool = "/usr/bin/security";
+        // The secret is answered at security's own prompt, so it is not in the process arguments. A value with a newline cannot be typed at a line
+        // prompt, and a security build that does not read the prompt from stdin returns nothing: both fall back to the value as one argument.
+        bool Store(string key, string value) =>
+            !value.Contains('\n') && !value.Contains('\r')
+            && RunHelper(tool, KeychainStdinArguments(key), KeychainStdin(value)) is not null
+            || RunHelper(tool, KeychainSetArguments(key, value)) is not null;
         return new CommandKeyringStore("macOS Keychain", Paths.Secrets,
-            set: (key, value) => RunHelper(tool, KeychainSetArguments(key, value)) is not null,
+            set: Store,
             get: key => RunHelper(tool, ["find-generic-password", "-s", KeychainService, "-a", key, "-w"])?.TrimEnd('\n'),
             delete: key => RunHelper(tool, ["delete-generic-password", "-s", KeychainService, "-a", key]) is not null);
     }

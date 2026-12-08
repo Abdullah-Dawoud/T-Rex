@@ -360,7 +360,7 @@ internal static class WhisperEngine
     private const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
     private const long MinimumModelBytes = 100_000_000; // the real file is about 142 MB
     /// <summary>
-    /// SHA-256 of the published ggml-base.bin, as the model repository's own LFS metadata reports it (147,951,465 bytes). The file is loaded into
+    /// SHA-256 of the published ggml-base.bin, checked by downloading the published file (147,951,465 bytes) and hashing it. The file is loaded into
     /// native code, so a file that does not match is never loaded and never kept.
     /// </summary>
     internal const string ModelSha256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
