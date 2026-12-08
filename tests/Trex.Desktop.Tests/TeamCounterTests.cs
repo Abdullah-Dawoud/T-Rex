@@ -1,3 +1,4 @@
+using Trex.Core.Teams;
 using Trex.Desktop.Pages;
 using Xunit;
 
@@ -16,6 +17,23 @@ public sealed class TeamCounterTests
         Assert.Equal("3 hidden", TeamsPage.HiddenAndDeclinedLabel(3, 0));
         Assert.Equal("2 declined", TeamsPage.HiddenAndDeclinedLabel(0, 2));
         Assert.Equal("none", TeamsPage.HiddenAndDeclinedLabel(0, 0));
+    }
+
+    [Fact]
+    public void A_row_the_check_did_not_reach_is_listed_but_not_counted_as_set_up()
+    {
+        var required = new TeamRequirement(RequirementKind.Skill, "a-skill", "A skill", RequirementLevel.Required, "Why it is needed");
+        var notChecked = new RequirementStatus(required, RequirementState.NeedsCheck, JobTeamService.NotCheckedDetail, null);
+        var missing = new RequirementStatus(required, RequirementState.NotInstalled, "Not installed", null);
+        var optional = new RequirementStatus(required with { Level = RequirementLevel.Optional }, RequirementState.NotInstalled, "Not installed", null);
+        var ready = new RequirementStatus(required, RequirementState.Ready, "", null);
+        // The badge, the button and the checklist heading all count NeedsSetUp, so a row that was never checked cannot make the
+        // "to set up" number disagree with the "missing" number.
+        Assert.True(TeamsPage.NeedsCheck(notChecked));
+        Assert.False(TeamsPage.NeedsSetUp(notChecked));
+        Assert.True(TeamsPage.NeedsSetUp(missing));
+        Assert.False(TeamsPage.NeedsSetUp(optional));
+        Assert.False(TeamsPage.NeedsSetUp(ready));
     }
 
     [Fact]

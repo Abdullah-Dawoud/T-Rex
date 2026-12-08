@@ -59,6 +59,14 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     internal static string ReadinessCountLabel(int ready, int total) => $"{ready} of {total} requirements ready";
 
     /// <summary>The badge on a team card: the count keeps its noun, singular or plural.</summary>
+    /// <summary>A required item that still needs setting up: not ready, not optional, and actually checked.</summary>
+    internal static bool NeedsSetUp(RequirementStatus item) =>
+        item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && !JobTeamService.IsUnchecked(item);
+
+    /// <summary>A required item the check did not reach. It is listed, but it is not known to be missing.</summary>
+    internal static bool NeedsCheck(RequirementStatus item) =>
+        item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && JobTeamService.IsUnchecked(item);
+
     internal static string MissingLabel(int missing) => $"{missing} required item{(missing == 1 ? "" : "s")} missing";
 
     /// <summary>
@@ -144,7 +152,9 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var budget = _fullCheck ? TimeSpan.MaxValue : TimeSpan.FromSeconds(2) - _refreshTimer.Elapsed;
         var statuses = Workspace.Core.Teams.Check(team, budget, tool => Workspace.ToolAccess(tool, team))
             .Select(ProjectAgentAuthentication).ToArray();
-        var (ready, total, missing) = JobTeamService.Progress(statuses);
+        var (ready, total, _) = JobTeamService.Progress(statuses);
+        // One number for the whole page: the required items that still need setting up, by the same rule the checklist uses.
+        var missing = statuses.Count(item => NeedsSetUp(item) && !IsHidden(Key(team, item.Requirement)));
         return (statuses, ready, total, missing);
     }
 
@@ -183,7 +193,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control TeamCard(JobTeam team)
     {
         var (statuses, ready, total, missing) = Status(team);
-        var notChecked = statuses.Count(JobTeamService.IsUnchecked);
+        var notChecked = statuses.Count(item => NeedsCheck(item) && !IsHidden(Key(team, item.Requirement)));
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var progress = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, total), Value = ready, Height = 6, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         // The bar counts requirements of every kind (programs, services, skills, connections), so it does not call them
@@ -240,12 +250,13 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control BuildSetup(JobTeam team)
     {
         var (statuses, ready, total, missing) = Status(team);
-        var notChecked = statuses.Count(JobTeamService.IsUnchecked);
+        var notChecked = statuses.Count(item => NeedsCheck(item) && !IsHidden(Key(team, item.Requirement)));
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var autoInstall = AutoInstallable(statuses);
         // The gap in the same words the badge uses: required and not ready, leaving out what the person set aside on purpose.
-        var gap = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional
-            && !IsHidden(Key(team, item.Requirement))).ToList();
+        var gap = statuses.Where(item => NeedsSetUp(item) && !IsHidden(Key(team, item.Requirement))).ToList();
+        // A row the check did not reach is not known to be missing: it is listed under its own heading, not counted as setup work.
+        var uncheckedRows = statuses.Where(item => NeedsCheck(item) && !IsHidden(Key(team, item.Requirement))).ToList();
         var optionalGap = statuses.Count(item => item.State != RequirementState.Ready && item.Requirement.Level == RequirementLevel.Optional
             && !IsHidden(Key(team, item.Requirement)));
         // The loudest button on this page closes the gap and says which gap. "Use this team" stays quiet while something required is missing,
@@ -263,7 +274,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             Kit.Row(10, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "subtitle"),
                 // Two counts, two levels, one line: "1 required item missing" beside "To set up (6)" read as a contradiction when the 6 were
                 // optional. Both numbers are named now, so neither looks like the other's mistake.
-                missing > 0 ? Kit.Badge($"{missing} required item{(missing == 1 ? "" : "s")} missing" + OptionalTail(optionalGap), Tone.Warning)
+                missing > 0 ? Kit.Badge(MissingLabel(missing) + OptionalTail(optionalGap), Tone.Warning)
                     : notChecked > 0 ? Kit.Badge($"{notChecked} item{(notChecked == 1 ? "" : "s")} not checked yet", Tone.Neutral)
                     : Kit.Badge("Everything required is ready" + OptionalTail(optionalGap), Tone.Success)),
 
@@ -276,10 +287,11 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var checklist = Kit.Column(8);
         // Ready first, then what still needs setting up, then optional extras (the setup reads like a wizard).
         var readyItems = statuses.Where(item => item.State == RequirementState.Ready).ToList();
-        var todo = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
+        // The button and this heading count the same list as the badge, so the three cannot disagree.
+        var todo = gap;
         var optional = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level == RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
         // The level is in every heading: "Ready (1)" beside "To set up (6)" invited a reader to add them up and get seven.
-        foreach (var (title, items) in new[] { ($"Required · ready ({readyItems.Count})", readyItems), ($"Required · to set up ({todo.Count})", todo), ($"Optional · not set up ({optional.Count})", optional) })
+        foreach (var (title, items) in new[] { ($"Required · ready ({readyItems.Count})", readyItems), ($"Required · to set up ({todo.Count})", todo), ($"Required · not checked yet ({uncheckedRows.Count})", uncheckedRows), ($"Optional · not set up ({optional.Count})", optional) })
         {
             if (items.Count == 0) continue;
             checklist.Children.Add(Kit.Text(title, "caption"));
