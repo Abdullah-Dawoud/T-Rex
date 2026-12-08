@@ -46,9 +46,9 @@ public sealed partial class MemoryPage
             _list.Children.Add(ProjectRecord(hit, sourceStates.GetValueOrDefault(hit.Record.Id) ?? hit.Record.Status.ToString()));
         Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No saved decisions in this view. Add a memory of type Decision.");
         Section("Verified facts and conventions", records.Where(hit => Verified(hit.Record) && hit.Record.Kind != MemoryKind.TaskState), "No verified facts in this view. Select a record to inspect its source and verify it.");
-        Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No saved open task statements in this view. The active session owns live task state.");
+        Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No saved open task statements in this view. The open chat owns live task state.");
         foreach (var activity in activities.Where(entry => entry.Remaining.Length > 0).Take(3))
-            _list.Children.Add(Kit.Text(activity.Agent + " · reported remaining: " + string.Join("; ", activity.Remaining.Take(3)) + " · session " + activity.SessionId, "small"));
+            _list.Children.Add(Kit.Text(activity.Agent + " · reported remaining: " + string.Join("; ", activity.Remaining.Take(3)), "small"));
 
         _list.Children.Add(Kit.Text("Handoffs and prior agent work", "subtitle"));
         _list.Children.Add(Kit.Text("Another agent can pick this work up later. That does not prove it was used, or that the decision still stands.", "caption"));
@@ -135,7 +135,7 @@ public sealed partial class MemoryPage
     {
         var session = Workspace.Session;
         if (session is null || session.Projectless || SelectedProject is not { } project || !SessionStore.SamePath(session.Project, project.Path))
-        { _list.Children.Add(Kit.Text("Open a session in this project to inspect its selected and supplied context.", "caption")); return; }
+        { _list.Children.Add(Kit.Text("Open a chat in this project to inspect its selected and supplied context.", "caption")); return; }
         MemoryUse[] uses; MemoryToolUse[] tools;
         lock (session) { uses = session.MemoryUses.TakeLast(12).ToArray(); tools = session.MemoryToolUses.TakeLast(6).ToArray(); }
         var panel = Kit.Column(6, Kit.Text("This shows what was sent to the agent, not what it did with it. \"Supplied\" means the request went out; the source reference shows why it was picked.", "caption"));
@@ -156,7 +156,7 @@ public sealed partial class MemoryPage
             panel.Children.Add(Kit.Button($"{use.Agent} · {use.Operation} · tool result · {use.At.ToLocalTime():g}", () =>
                 _detail.Content = Kit.Card(Kit.Column(6, Kit.Text("Observed memory tool result", "subtitle"),
                     Kit.Text($"Session {session.Id} · destination {use.Provider} · operation {use.Operation}", "caption"), Kit.Selectable(use.Text, "small"))), "subtle"));
-        if (uses.Length == 0 && tools.Length == 0) panel.Children.Add(Kit.Text("No memory context or tool result recorded in the active session.", "caption"));
-        _list.Children.Add(new Expander { Header = "Context supplied in the active session", Content = panel });
+        if (uses.Length == 0 && tools.Length == 0) panel.Children.Add(Kit.Text("No memory context or tool result recorded in the open chat.", "caption"));
+        _list.Children.Add(new Expander { Header = "Context supplied in the open chat", Content = panel });
     }
 }

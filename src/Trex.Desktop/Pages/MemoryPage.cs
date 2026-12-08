@@ -299,7 +299,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             {
                 _list.Children.Add(Kit.Text("Memory for the current task lasts until it ends. Project memory is kept on purpose. Global memory is reused everywhere.", "body"));
                 _list.Children.Add(PrivacyControls());
-                _list.Children.Add(Kit.Wrap(Kit.Button("Import T-Rex sessions", () => _ = Guard(ImportSessionsAsync)),
+                _list.Children.Add(Kit.Wrap(Kit.Button("Import T-Rex chats", () => _ = Guard(ImportSessionsAsync)),
                     Kit.Button("Copy task handoff", () => _ = Guard(async () =>
                     {
                         var project = SelectedProject ?? throw new InvalidOperationException("Select a project.");
@@ -446,7 +446,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 if (!await ConfirmAsync("Promote to global memory?", "This exact statement becomes available across projects. Confirm it contains no private project information: " + item.Content, "Promote")) return;
                 await Task.Run(() => Store.Record(itemGrant, item with { Scope = MemoryScope.Global, Source = new("user", "explicit-global-promotion", "User-approved reusable knowledge"), SupersededBy = null, Supersedes = null, Status = MemoryStatus.NeedsVerification })); Refresh();
             })) : null,
-            Kit.Button("Delete", () => _ = Guard(async () => { if (await ConfirmAsync("Delete memory?", "The record and graph links are removed. Session history and source code stay intact.", "Delete")) { await Task.Run(() => Store.Delete(itemGrant, item.Id)); Refresh(); } }), "danger")));
+            Kit.Button("Delete", () => _ = Guard(async () => { if (await ConfirmAsync("Delete memory?", "The record and graph links are removed. Chat history and source code stay intact.", "Delete")) { await Task.Run(() => Store.Delete(itemGrant, item.Id)); Refresh(); } }), "danger")));
         if (item.Source.Type == "import") controls.Children.Add(Kit.Button("Inspect original source", () => InspectSource(item.Source.Reference)));
         if (item.Source.Type == "snapshot" || item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal)) controls.Children.Add(Kit.Button("Inspect summary provenance", () => _ = Guard(async () =>
         {
@@ -532,7 +532,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var source = new TextBox { PlaceholderText = "Optional relative source file (empty = your statement)" };
         AutomationProperties.SetName(text, "Memory statement"); AutomationProperties.SetName(kind, "Memory type"); AutomationProperties.SetName(source, "Source file");
         if (await Window.Dialogs.ShowAsync(old is null ? "Record useful knowledge" : "Supersede memory", Kit.Column(10, text, kind, source,
-            Kit.Text("Save a concise statement without secrets. New records need verification. Task state remains in the session.", "small")), ["Save", "Cancel"]) != 0) return;
+            Kit.Text("Save a concise statement without secrets. New records need verification. Task state remains in the chat.", "small")), ["Save", "Cancel"]) != 0) return;
         var relative = source.Text?.Trim() ?? "";
         var record = new MemoryRecord { Content = text.Text ?? "", Kind = (MemoryKind)kind.SelectedItem!, Scope = scope,
             Source = relative.Length > 0 ? new("file", relative, relative, await Task.Run(() => MemoryHashes.FileHash(root, relative))) : new("user", "statement", "Explicit user statement") };
@@ -597,7 +597,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var selected = SelectedProject ?? throw new InvalidOperationException("Select a project.");
         var grant = Grant;
         var sessions = Workspace.Core.Sessions.List(selected.Path).Where(s => !s.Projectless).Take(100).ToList();
-        if (!await ConfirmAsync("Index T-Rex sessions?", $"Import up to {sessions.Count} sessions from this project as unverified source history. Existing IDs are skipped.", "Import")) return;
+        if (!await ConfirmAsync("Index T-Rex chats?", $"Import up to {sessions.Count} chats from this project as unverified source history. Existing IDs are skipped.", "Import")) return;
         await Task.Run(() => { var ingestion = new MemoryIngestion(Store); foreach (var summary in sessions) if (Workspace.Core.Sessions.Load(summary.Id) is { } session)
             if (!session.Projectless && Trex.Core.Sessions.SessionStore.SamePath(session.Project, selected.Path))
                 foreach (var conversation in new TrexSessionImporter().Parse(JsonSerializer.Serialize(session, Json.Options))) ingestion.Import(grant, conversation); }); Refresh();
@@ -621,13 +621,13 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     {
         var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose memory backup" });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
-        if (!await ConfirmAsync("Restore all memory?", "This replaces every project's memory, ledger and imports. A safety backup is created first. Sessions, settings and source code are unchanged.", "Restore")) return;
+        if (!await ConfirmAsync("Restore all memory?", "This replaces every project's memory, ledger and imports. A safety backup is created first. Chats, settings and source code are unchanged.", "Restore")) return;
         var safety = await Task.Run(() => Store.Restore(path)); ShowRestoreNotice(safety); LoadProjects();
     }
     private async Task DeleteProjectAsync()
     {
         var grant = Grant;
-        if (!await ConfirmAsync($"Delete the memory of {System.IO.Path.GetFileName(grant.ProjectId)}?", "All project memory, imported sources, agent activity and graph links are removed. Global memory, sessions and source code are unchanged.", "Delete")) return;
+        if (!await ConfirmAsync($"Delete the memory of {System.IO.Path.GetFileName(grant.ProjectId)}?", "All project memory, imported sources, agent activity and graph links are removed. Global memory, chats and source code are unchanged.", "Delete")) return;
         await Task.Run(() => Store.DeleteProject(grant)); Refresh();
     }
     private async Task Guard(Func<Task> action)

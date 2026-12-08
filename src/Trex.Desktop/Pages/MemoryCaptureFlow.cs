@@ -17,7 +17,7 @@ public sealed class MemoryCaptureFlow(MainWindow window, MemoryProject destinati
     private TrexCore Core => window.Workspace.Core;
     public async Task RunAsync()
     {
-        var mode = new ComboBox { ItemsSource = new[] { "Selected T-Rex session context", "Explicitly selected external session", "User-assisted external client" }, SelectedIndex = 0 };
+        var mode = new ComboBox { ItemsSource = new[] { "Selected T-Rex chat context", "Explicitly selected outside chat", "User-assisted external client" }, SelectedIndex = 0 };
         AutomationProperties.SetName(mode, "Capture context mode");
         var client = new TextBox { Text = "External client", PlaceholderText = "Client name (reported, not authenticated)" };
         AutomationProperties.SetName(client, "Snapshot client");
@@ -28,11 +28,11 @@ public sealed class MemoryCaptureFlow(MainWindow window, MemoryProject destinati
         if (contextMode == SnapshotContextMode.TirexSession)
         {
             var session = window.Workspace.Session;
-            if (session is null || session.Projectless || !SessionStore.SamePath(session.Project, destination.Path)) throw new InvalidOperationException("No selected T-Rex session for this project. Select a session or use a user-assisted snapshot.");
+            if (session is null || session.Projectless || !SessionStore.SamePath(session.Project, destination.Path)) throw new InvalidOperationException("No selected T-Rex chat for this project. Select a chat or use a user-assisted snapshot.");
             // Capture a value copy now. A later project switch never changes this destination/context.
             var messages = session.Messages.TakeLast(30).Select(m => new { m.From, text = Redactor.Redact(m.Text[..Math.Min(4000, m.Text.Length)]) }).ToArray();
             evidence = JsonSerializer.Serialize(new { session.Request, session.Status, messages }, Json.Compact);
-            if (evidence.Length > 64000) throw new InvalidOperationException("Selected context exceeds 64,000 characters. Select a smaller session or prepare a user-assisted snapshot.");
+            if (evidence.Length > 64000) throw new InvalidOperationException("Selected context exceeds 64,000 characters. Select a smaller chat or prepare a user-assisted snapshot.");
             references = [session.Id]; coverage = "Supplied T-Rex request/status and last 30 message excerpts (4000 characters each); tool outcomes and older history are not verified by this summary";
             includesGlobalContext = session.MemoryContextHadGlobal || session.MemoryUses.Any(use => use.Context.Items.Any(hit => hit.Record.Scope == MemoryScope.Global || hit.Record.RequiresGlobalContext));
         }

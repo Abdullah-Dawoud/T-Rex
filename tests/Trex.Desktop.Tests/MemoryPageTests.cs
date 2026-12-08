@@ -107,7 +107,7 @@ public sealed class MemoryPageTests
             host.UpdateLayout();
             host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory section").SelectedItem = "Overview";
             await Task.Delay(600);
-            var import = host.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Import T-Rex sessions");
+            var import = host.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Import T-Rex chats");
             import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(main.Dialogs.IsOpen);
             var selector = host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory project");

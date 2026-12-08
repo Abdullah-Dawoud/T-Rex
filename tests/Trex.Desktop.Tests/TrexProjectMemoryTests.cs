@@ -55,7 +55,7 @@ public sealed class TrexProjectMemoryTests
         // The context panel is rebuilt asynchronously after a session switch: expand it whenever it is there.
         bool ExpandContext()
         {
-            var expander = host.GetVisualDescendants().OfType<Expander>().SingleOrDefault(item => item.Header as string == "Context supplied in the active session");
+            var expander = host.GetVisualDescendants().OfType<Expander>().SingleOrDefault(item => item.Header as string == "Context supplied in the open chat");
             if (expander is null) return false;
             expander.IsExpanded = true; host.UpdateLayout();
             return true;
