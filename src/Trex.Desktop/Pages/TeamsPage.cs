@@ -570,7 +570,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control BuildRecommendations()
     {
         var project = Workspace.Project;
-        if (project is null) return Kit.Text("Open a project for bounded, offline department suggestions. Suggestions never change your selection.", "caption");
+        if (project is null) return Kit.Text("Open a project for offline team suggestions. Suggestions never change your selection.", "caption");
         var evidence = ProjectRecommendations.Inspect(project.Path, project.IgnoredFolders);
         var suggestions = ProjectRecommendations.Suggest(evidence, DepartmentCustomization.Resolve(Workspace.Settings, project)?.Efficiency == EfficiencyHint.LocalFirst, project.DismissedDepartmentSuggestions);
         var content = Kit.Column(6, Kit.Text("Project suggestions · offline evidence", "subtitle"));
@@ -580,7 +580,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             content.Children.Add(Kit.Column(4, Kit.Text(team.Name + ": " + suggestion.Reason, "small"), Kit.Text(string.Join(" · ", suggestion.Capabilities), "caption"),
                 Kit.Wrap(Kit.Button("Inspect suggestion", () => OpenSetup(team.Id)), Kit.Button("Dismiss", () => { project.DismissedDepartmentSuggestions.Add(team.Id); Workspace.Core.SettingsStore.SaveProject(project); Refresh(); }, "subtle"))));
         }
-        if (suggestions.Count == 0) content.Children.Add(Kit.Text("No confident stack suggestion. Choose any department below.", "caption"));
+        if (suggestions.Count == 0) content.Children.Add(Kit.Text("No confident stack suggestion. Choose any team below.", "caption"));
         return Kit.Card(content);
     }
 
@@ -590,7 +590,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var profileOnly = destinationProject is null;
         var previous = (profileOnly ? Workspace.Settings.DepartmentOverrides.GetValueOrDefault(team.Id)
             : destinationProject!.Department == team.Id ? destinationProject.DepartmentOverride : null) ?? new DepartmentOverride();
-        var name = new TextBox { Text = team.Name, PlaceholderText = "Department name" };
+        var name = new TextBox { Text = team.Name, PlaceholderText = "Team name" };
         var addedSkills = new TextBox { Text = string.Join(", ", previous.AddedSkills), PlaceholderText = "Additional skill IDs, comma separated" };
         var addedTools = new TextBox { Text = string.Join(", ", previous.AddedTools), PlaceholderText = "Additional tool/provider IDs, comma separated" };
         var removed = new TextBox { Text = string.Join(", ", previous.RemovedRequirements), PlaceholderText = "Optional/recommended IDs to remove" };
@@ -629,7 +629,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private async Task DuplicateAsync(JobTeam team)
     {
         var name = new TextBox { Text = team.Name + " copy" };
-        if (await Window.Dialogs.ShowAsync("Duplicate department", Kit.Column(8, Kit.Text("Creates a complete independent template with origin and revision provenance.", "small"), name), ["Create", "Cancel"]) != 0) return;
+        if (await Window.Dialogs.ShowAsync("Duplicate team", Kit.Column(8, Kit.Text("Creates a separate copy of this team. The original stays as it is.", "small"), name), ["Create", "Cancel"]) != 0) return;
         var duplicate = DepartmentCustomization.Duplicate(team, string.IsNullOrWhiteSpace(name.Text) ? team.Name + " copy" : name.Text);
         Workspace.Settings.CustomJobTeams.Add(duplicate); Workspace.SaveSettings(); _open = duplicate; Refresh();
     }
@@ -648,7 +648,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private async Task DeleteAsync(JobTeam team)
     {
         var projects = Workspace.Core.SettingsStore.AllProjects().Where(project => project.Department == team.Id).ToArray();
-        if (await Window.Dialogs.MessageAsync("Delete custom department?", $"Clear {projects.Length} affected project selections and delete {team.Name}? Skills, accounts and memory are retained.", "Delete and clear selections", "Cancel") != 0) return;
+        if (await Window.Dialogs.MessageAsync("Delete this custom team?", $"Clear {projects.Length} affected project selections and delete {team.Name}? Skills, accounts and memory are retained.", "Delete and clear selections", "Cancel") != 0) return;
         foreach (var project in projects) { project.Department = ""; project.DepartmentOverride = null; Workspace.Core.SettingsStore.SaveProject(project); }
         if (Workspace.Project?.Department == team.Id) { Workspace.Project.Department = ""; Workspace.Project.DepartmentOverride = null; }
         Workspace.Settings.CustomJobTeams.RemoveAll(item => item.Id == team.Id); Workspace.Settings.DepartmentOverrides.Remove(team.Id);

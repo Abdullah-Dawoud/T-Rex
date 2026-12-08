@@ -158,7 +158,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     /// the server is imported without them and asks for them later.
     /// </summary>
     internal const string UnknownSettingsSource =
-        "T-Rex cannot tell which part of that file this server's settings come from, so it imports the server without them. Add its token or settings under Connected tools.";
+        "T-Rex cannot tell which part of that file this tool's settings come from, so it imports the tool without them. Add its token or settings under Connected tools.";
 
     private async Task ImportAsync(ExternalMcpServer server)
     {
@@ -169,7 +169,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         var settings = server.HasSettings && sourceKnown ? McpConfigScanner.ReadSettings(server) : new Dictionary<string, string>();
         var mapping = server.Transport == "http" && settings.Count > 0 ? RemoteMcpCredentials.Map(settings, server.HeaderNames) : null;
         var body = Kit.Column(10,
-            Kit.Text($"T-Rex will add \"{server.Name}\" from {server.Source} to your connections. T-Rex asks before each use. {server.Source} keeps its own copy; nothing is changed there.", "body"),
+            Kit.Text($"T-Rex will add \"{server.Name}\" from {server.Source} to your connected tools. T-Rex asks before each use. {server.Source} keeps its own copy; nothing is changed there.", "body"),
             Kit.Text((server.Transport == "http" ? "Address: " : "Runs: ") + Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "small"),
             copy,
             mapping is null ? null : Kit.Text("Sent with each request when copied:\n" + string.Join("\n", mapping.Describe()), "small"),
