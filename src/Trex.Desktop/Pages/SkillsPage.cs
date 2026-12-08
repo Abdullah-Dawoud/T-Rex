@@ -93,6 +93,14 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     internal static string Intro(bool osProtected) =>
         "Skills teach the AI how to do a kind of work. Everything you install is checked before it runs. " + KeyStoreSentence(osProtected);
 
+    /// <summary>
+    /// The counter beside the search box, saying what it counts: how many of the tab's own skills survived the search and the filters, out of
+    /// that tab's list. "73 of 75 skills" named neither the numerator nor the denominator, so a person on the Available tab read the 75 as
+    /// available when it was the whole catalog.
+    /// </summary>
+    internal static string CountText(int matching, int total) =>
+        matching == total ? $"All {total} skills" : $"{matching} of {total} skills match the search and filters";
+
     /// <summary>Carry the composer's discovery query into the available catalog without changing its draft.</summary>
     public void BrowseAvailable(string query)
     {
@@ -166,7 +174,10 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             try { projectFiles = Directory.EnumerateFiles(project.Path, "*", SearchOption.TopDirectoryOnly).Take(128).Select(Path.GetFileName).OfType<string>().ToArray(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
-        IEnumerable<SkillManifest> skills = Workspace.Core.Skills.Catalog().Skills
+        // The tab's own list, before the search and the filters. The rows and the counter both start from this one list, so a tab that narrows
+        // what it lists narrows the counter with it instead of leaving it counting a set nobody is looking at.
+        var tabSkills = Workspace.Core.Skills.Catalog().Skills;
+        IEnumerable<SkillManifest> skills = tabSkills
             .Where(skill => _category == "All" || skill.Categories.Contains(_category))
             .Where(MatchesTier)
             .Where(skill => _context switch
@@ -200,7 +211,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             _ => skills.OrderByDescending(skill => skill.Recommended).ThenBy(skill => skill.Trust).ThenByDescending(skill => skill.Tags.Contains("popular")).ThenBy(skill => skill.Name, StringComparer.CurrentCultureIgnoreCase),
         };
         var list = skills.ToList();
-        _count.Text = $"{list.Count} of {Workspace.Core.Skills.Catalog().Skills.Count} skills";
+        _count.Text = CountText(list.Count, tabSkills.Count);
         // Routers and model providers are connections, not skills: they are set up per agent on the Agents page.
         var providers = Trex.Core.Agents.ProviderPresets.All.Where(provider => _category == "Routing & Providers"
             || ProviderMatches(query, provider.Name, provider.Notes)).ToList();
