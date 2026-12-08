@@ -121,6 +121,23 @@ public sealed class LiveActivityHeader : Border
 
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
+
+    /// <summary>
+    /// Who is working right now, read from the plan's own task states (finding 236). The app knew this and did not say
+    /// it in the header, so in team work the person could not tell who was running. Empty when nobody is.
+    /// </summary>
+    internal static string WorkingLine(Session? session, Func<string, string>? name = null)
+    {
+        if (session is null) return "";
+        var agents = session.Tasks
+            .Where(task => (task.State is TaskState.Running or TaskState.Verifying) && task.Agent.Length > 0)
+            .Select(task => name?.Invoke(task.Agent) ?? task.Agent)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (agents.Length == 0) return "";
+        if (agents.Length == 1) return agents[0] + " is working";
+        var shown = string.Join(", ", agents.Take(3));
+        return shown + (agents.Length > 3 ? $" and {agents.Length - 3} more" : "") + " are working";
+    }
     public bool StopVisible => _stop.IsVisible;
     /// <summary>The dot's current opacity: it moves while work runs and holds still when it does not.</summary>
     public double Pulse => _pulse;
@@ -160,14 +177,15 @@ public sealed class LiveActivityHeader : Border
         var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0, _live.Elapsed, _live.QuietFor);
+        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0, _live.Elapsed, _live.QuietFor,
+            WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id));
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet)
+    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "")
     {
         var state = LiveHeaderState.From(working, stalled, phase, doneIn);
         _state = state;
@@ -184,7 +202,8 @@ public sealed class LiveActivityHeader : Border
         _counter.Text = !working && count > 0 ? count + (count == 1 ? " step" : " steps") : "";
         _counter.IsVisible = !_simple && _counter.Text.Length > 0;
         _stop.IsVisible = state.StopVisible;
-        _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";
+        // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
+        _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         _team.IsVisible = !_simple && _team.Text.Length > 0;
         _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter;
         _quiet.Text = _quiet.IsVisible ? QuietLine(stalled, quiet, step) : "";
