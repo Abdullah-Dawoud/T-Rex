@@ -80,7 +80,8 @@ public sealed class TrexPremiumStreamTests
             var page = main.Page<HomePage>("home");
             var live = page.View.GetVisualDescendants().OfType<HomeLiveView>().Single();
             if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen);
-            Assert.Empty(live.GetVisualDescendants().OfType<Expander>());
+            // The newest step shows its detail inline; older steps stay one line, so there is exactly one detail block.
+            Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             var follow = page.View.GetVisualDescendants().OfType<FollowScrollView>().Single(item => item.Name == "ConversationFollow");
             Assert.True(follow.IsFollowing);
             page.SetRequest("Unsent mixed draft — مراجعة");
@@ -112,7 +113,7 @@ public sealed class TrexPremiumStreamTests
             var evidence = Assert.IsType<ContentControl>(timeline.Children[timeline.Children.IndexOf(newestOperation) + 1]);
             Assert.IsType<RuntimeDetailsView>(evidence.Content);
             newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Empty(live.GetVisualDescendants().OfType<Expander>());
+            if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             Assert.True(composer.IsFocused); Assert.Equal("Unsent mixed draft — مراجعة", composer.Text);
             Assert.InRange(follow.Scroll.Offset.Y, 149, 151); Assert.True(follow.JumpToLatestButton.IsVisible);
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(main);

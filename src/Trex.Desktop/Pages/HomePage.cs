@@ -48,6 +48,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly Border _trustBanner = new() { IsVisible = false, Margin = new Thickness(Kit.Space3, Kit.Space2, Kit.Space3, Kit.Space1), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
+    private LiveActivityHeader? _liveHeader;
     private readonly ContentControl _steerPrompt = new();
     private readonly StackPanel _steerStream = new() { Spacing = 10 };
     private string _steerText = "", _steerKey = "";
@@ -131,7 +132,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var composerHost = new Border { Padding = new Thickness(Kit.Space5, 0, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
-        view.Children.Add(Kit.Column(0, BuildTrustBanner(), _planBar, AgentsHeader(), _agentRoster));
+        _liveHeader = new LiveActivityHeader(Workspace);
+        Workspace.SessionChanged += () => _liveHeader?.Sync();
+        view.Children.Add(Kit.Column(0, BuildTrustBanner(), _liveHeader, _planBar, AgentsHeader(), _agentRoster));
         Grid.SetRow(_conversationFollow, 1);
         view.Children.Add(_conversationFollow);
         Grid.SetRow(composerHost, 2);
@@ -798,6 +801,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (_rosterKey != rosterKey) { _rosterKey = rosterKey; RefreshAgentRoster(); }
         var planKey = PlanKey(Workspace.Session);
         if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning); }
+        _liveHeader?.Sync();
         if (Workspace.Session is null) { _live.Content = null; _live.IsVisible = false; return; }
         if (_homeWork is null)
         {

@@ -1,0 +1,155 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Trex.Core.Sessions;
+using Trex.Desktop.Ui;
+
+namespace Trex.Desktop.Pages;
+
+/// <summary>
+/// What the live header reads. Kept separate from the control so the states are checkable without a window.
+/// </summary>
+public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVisible, bool Animating)
+{
+    /// <summary>Quiet for longer than this reads as stalled, with the last thing that happened instead of a clock.</summary>
+    public static readonly TimeSpan QuietAfter = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The header for the current run: Working while it moves, Stalled when nothing has arrived for a while, and
+    /// "Done in …" once it finished, which then stays put.
+    /// </summary>
+    public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn)
+    {
+        if (running && stalled) return new("Stalled", "DangerBrush", StopVisible: true, Animating: false);
+        if (running) return new("Working", "AccentBrush", StopVisible: true, Animating: true);
+        if (doneIn.Length > 0 && phase is "Completed" or "Failed" or "Interrupted" or "Cancelled" or "Review needed" or "Output Ready")
+            return new("Done in " + doneIn, phase == "Completed" ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+        return new("", "Text3Brush", StopVisible: false, Animating: false);
+    }
+}
+
+/// <summary>
+/// The live header pinned above the feed: a pulse, the state, the step that is running now, the counters and a stop
+/// control while work is in flight. When the run ends it settles on "Done in …" and stops moving.
+/// </summary>
+public sealed class LiveActivityHeader : Border
+{
+    private readonly Workspace _workspace;
+    private readonly TextBlock _label = Kit.Text("", "small"), _step = Kit.Text("", "caption", "Text2Brush"),
+        _clock = Kit.Text("", "mono", "Text3Brush"), _counter = Kit.Text("", "caption", "Text3Brush"),
+        _quiet = Kit.Text("", "caption", "DangerBrush");
+    private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _stop;
+    private readonly LiveActivityClock _live = new();
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private LiveHeaderState _state = LiveHeaderState.From(false, false, "", "");
+    private bool _working;
+    private double _pulse = 1;
+    private string _doneIn = "", _sessionId = "";
+
+    public LiveActivityHeader(Workspace workspace)
+    {
+        _workspace = workspace;
+        Classes.Add("panel");
+        Margin = new Thickness(Kit.Space4, 4, Kit.Space4, 4);
+        Padding = new Thickness(12, 8);
+        _stop = Kit.Button("Stop", () => _workspace.Cancel(), "subtle", Icons.Stop, "Stop this run");
+        _stop.IsVisible = false;
+        _label.FontWeight = FontWeight.SemiBold;
+        _quiet.IsVisible = false;
+        AutomationProperties.SetName(_stop, "Stop this run");
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto"), ColumnSpacing = 8 };
+        line.Children.Add(_dot);
+        var name = Kit.Row(6, _label, _step);
+        Grid.SetColumn(name, 1); line.Children.Add(name);
+        Grid.SetColumn(_clock, 3); line.Children.Add(_clock);
+        Grid.SetColumn(_counter, 4); line.Children.Add(_counter);
+        Grid.SetColumn(_stop, 5); line.Children.Add(_stop);
+        Child = Kit.Column(4, line, _quiet);
+        _dot.Res(Border.BackgroundProperty, "Text3Brush");
+        _tick.Tick += (_, _) => Tick();
+        IsVisible = false;
+    }
+
+    /// <summary>The label the header shows: Working, Stalled, Done in … or empty when there is nothing live.</summary>
+    public string StateText => _label.Text ?? "";
+    public string StepText => _step.Text ?? "";
+    public string ClockText => _clock.Text ?? "";
+    public string CounterText => _counter.Text ?? "";
+    public string QuietText => _quiet.IsVisible ? _quiet.Text ?? "" : "";
+    public bool StopVisible => _stop.IsVisible;
+    /// <summary>The dot's current opacity: it moves while work runs and holds still when it does not.</summary>
+    public double Pulse => _pulse;
+
+    /// <summary>Reads the workspace and updates the header. Called on every live refresh and on the header's own tick.</summary>
+    public void Sync()
+    {
+        var session = _workspace.Session;
+        if (session is null || session.Id != _sessionId)
+        {
+            _sessionId = session?.Id ?? "";
+            _doneIn = "";
+            _live.Work(false, DateTimeOffset.UtcNow);
+        }
+        var live = _workspace.IsRunning;
+        var phase = session is null ? "" : HomeLiveProjection.Build(session, live).State;
+        var running = live && session is { Status: SessionStatus.Running } && phase is not ("Waiting" or "Paused" or "Queued");
+        if (_working && !running && _doneIn.Length == 0)
+            _doneIn = TaskContributionProjection.Duration(_workspace.Engine?.LiveElapsedSeconds ?? _live.Elapsed.TotalSeconds);
+        if (!_working) _doneIn = running ? "" : _doneIn;
+        _working = running;
+        _live.Work(running, DateTimeOffset.UtcNow);
+        Apply(session, phase);
+        if (running) { if (!_tick.IsEnabled) _tick.Start(); }
+        else _tick.Stop();
+    }
+
+    internal void Tick()
+    {
+        if (!_working) { _tick.Stop(); return; }
+        _live.Work(true, DateTimeOffset.UtcNow);
+        Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
+    }
+
+    private void Apply(Session? session, string phase)
+    {
+        var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
+        var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
+            ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
+        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0, _live.Elapsed, _live.QuietFor);
+    }
+
+    /// <summary>
+    /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
+    /// a check of what the header reads in each state.
+    /// </summary>
+    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet)
+    {
+        var state = LiveHeaderState.From(working, stalled, phase, doneIn);
+        _state = state;
+        IsVisible = state.Label.Length > 0;
+        if (!IsVisible) return;
+        _label.Text = state.Label;
+        _label.Res(TextBlock.ForegroundProperty, state.Label == "Stalled" ? "DangerBrush" : "TextBrush");
+        _dot.Res(Border.BackgroundProperty, state.DotBrush);
+        _step.Text = working ? step : "";
+        _step.IsVisible = _step.Text.Length > 0;
+        _clock.Text = working ? HomeLiveView.ClockText(elapsed) : "";
+        _clock.IsVisible = _clock.Text.Length > 0;
+        _counter.Text = count > 0 ? count + (count == 1 ? " step" : " steps") : "";
+        _counter.IsVisible = _counter.Text.Length > 0;
+        _stop.IsVisible = state.StopVisible;
+        _quiet.IsVisible = working && stalled;
+        _quiet.Text = _quiet.IsVisible
+            ? "Nothing new for " + HomeLiveView.ClockText(quiet) + (step.Length > 0 ? " · last: " + step : "")
+            : "";
+        // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
+        _pulse = state.Animating && TextShimmer.MotionEnabled
+            ? 0.45 + 0.55 * (Math.Cos(Environment.TickCount64 / 1000.0 * Math.PI) + 1) / 2
+            : 1;
+        _dot.Opacity = _pulse;
+    }
+}

@@ -279,14 +279,18 @@ public sealed class LiveActivityClock
     /// <summary>Whether the run has been quiet long enough to read as stalled.</summary>
     public bool Stalled { get; private set; }
 
+    /// <summary>How long the run has been quiet; zero while it is reporting.</summary>
+    public TimeSpan QuietFor { get; private set; }
+
     /// <summary>Called on every refresh and every tick: starts the clock when work begins, stops it when work ends.</summary>
     public void Work(bool working, DateTimeOffset now)
     {
-        if (!working) { _since = _last = null; Elapsed = TimeSpan.Zero; Stalled = false; return; }
+        if (!working) { _since = _last = null; Elapsed = TimeSpan.Zero; Stalled = false; QuietFor = TimeSpan.Zero; return; }
         _since ??= now;
         _last ??= now;
         Elapsed = now - _since.Value;
-        Stalled = now - _last.Value > QuietAfter;
+        QuietFor = now - _last.Value;
+        Stalled = QuietFor > QuietAfter;
     }
 
     /// <summary>An event arrived, so the run is not quiet any more. The elapsed clock keeps counting.</summary>
@@ -294,6 +298,7 @@ public sealed class LiveActivityClock
     {
         if (_since is not null) _last = now;
         Stalled = false;
+        QuietFor = TimeSpan.Zero;
     }
 }
 
@@ -307,10 +312,8 @@ public sealed class HomeLiveView : UserControl
     private readonly SelectableTextBlock _headline = Kit.Selectable("", "small"), _byline = Kit.Selectable("", "caption"), _demo = Kit.Selectable("Demo evidence · no live execution implied", "caption");
     private readonly SelectableTextBlock _voiceNotice = Kit.Selectable("", "small");
     private readonly StackPanel _timeline = Kit.Column(2);
-    private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _statusState = Kit.Text("", "small", "TextBrush"), _statusStep = Kit.Text("", "caption", "Text2Brush"),
-        _statusClock = Kit.Text("", "mono", "Text3Brush"), _statusMeta = Kit.Text("", "caption", "Text3Brush");
-    private readonly StackPanel _status = Kit.Column(2), _runs = Kit.Column(2);
+    private readonly TextBlock _statusMeta = Kit.Text("", "caption", "Text3Brush");
+    private readonly StackPanel _runs = Kit.Column(2);
     private readonly Button _more;
     private readonly TextBlock _moreText;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -341,18 +344,9 @@ public sealed class HomeLiveView : UserControl
         _moreText = (TextBlock)_more.Content!;
         _more.IsVisible = false;
         _shimmer = new TextShimmer(this);
-        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 8 };
-        line.Children.Add(_dot);
-        var current = Kit.Row(6, _statusState, _statusStep);
-        Grid.SetColumn(current, 1); line.Children.Add(current);
-        Grid.SetColumn(_statusClock, 3); line.Children.Add(_statusClock);
-        _status.Children.Add(line);
-        _status.Children.Add(_statusMeta);
-        _status.IsVisible = false;
         _runs.IsVisible = false;
-        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline);
+        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _runs, _attention, _toggle, _more, _timeline);
         _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
-        _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
         AttachedToVisualTree += (_, _) => { RefreshHighlight(); if (_working) _tick.Start(); };
         DetachedFromVisualTree += (_, _) => _tick.Stop();
@@ -406,7 +400,7 @@ public sealed class HomeLiveView : UserControl
         if (projectionChanged) _liveClock.Event(Clock.GetUtcNow());
         if (_working) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
         RefreshByline(snapshot);
-        RefreshStatus(snapshot, projectionChanged);
+        SyncRuns(snapshot);
         _demo.IsVisible = snapshot.Demo;
         var warning = workspace.PendingApprovals.Count > 0 ? "Needs your approval"
             : workspace.Question is not null ? "Reply to the question below to continue." : "";
@@ -433,7 +427,7 @@ public sealed class HomeLiveView : UserControl
         if (!_working) { _tick.Stop(); RefreshHighlight(); return; }
         _liveClock.Work(_working, Clock.GetUtcNow());
         var changed = RefreshByline(snapshot);
-        changed |= RefreshStatus(snapshot, projectionChanged: false);
+        changed |= RefreshStepElapsed();
         RefreshHighlight();
         if (changed) _changed();
     }
@@ -441,9 +435,6 @@ public sealed class HomeLiveView : UserControl
     /// <summary>The clock this surface reads. The app uses the wall clock; a test supplies its own to advance time.</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
-    /// <summary>What the status row shows, for the acceptance check that it moves without events.</summary>
-    public string StatusClock => _statusClock.Text ?? "";
-    public bool StatusStalled => _liveClock.Stalled;
     /// <summary>How many step rows are realised right now; the acceptance check for the bounded window.</summary>
     public int RealisedRows => _rows.Count;
     /// <summary>The "show all" label, or empty when every step is already realised.</summary>
@@ -472,35 +463,6 @@ public sealed class HomeLiveView : UserControl
         var visible = _byline.IsVisible;
         Tick();
         if (visible != _byline.IsVisible) _changed();
-    }
-
-    /// <summary>
-    /// The status row: what is running, how long, how far, and who is running it with what reported. Rebuilt only when
-    /// the runs change; the clock part is refreshed on every tick.
-    /// </summary>
-    private bool RefreshStatus(HomeWorkSnapshot snapshot, bool projectionChanged)
-    {
-        _status.IsVisible = IsVisible;
-        var elapsed = _working ? ClockText(LiveElapsed()) : "";
-        if (_stepElapsed != elapsed) { _stepElapsed = elapsed; projectionChanged = true; }
-        var quiet = _working && _liveClock.Stalled;
-        if (_statusQuiet != quiet) { _statusQuiet = quiet; projectionChanged = true; }
-        var state = _working ? (quiet ? "Stalled" : "Working") : snapshot.State;
-        var dot = !_working ? "Text3Brush" : quiet ? "WarningBrush" : "AccentBrush";
-        var step = snapshot.Steps.LastOrDefault(item => item.Active)?.Title
-            ?? (_working ? "Starting…" : snapshot.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        var count = snapshot.Steps.Length;
-        var clock = _working && _stepElapsed.Length > 0
-            ? _stepElapsed + " · " + count + (count == 1 ? " step" : " steps") : count > 0 ? count + (count == 1 ? " step" : " steps") : "";
-        if (!projectionChanged && _statusClock.Text == clock && _statusState.Text == state && _statusStep.Text == step) return false;
-        _statusState.Text = state;
-        _statusStep.Text = step.Length > 0 ? step : "";
-        _statusClock.Text = clock;
-        _dot.Res(Border.BackgroundProperty, dot);
-        _statusMeta.Text = Meta(snapshot);
-        _statusMeta.IsVisible = _statusMeta.Text.Length > 0;
-        SyncRuns(snapshot);
-        return true;
     }
 
     private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => string.Join(" · ",
@@ -623,6 +585,18 @@ public sealed class HomeLiveView : UserControl
         }
     }
 
+    /// <summary>Advances the running clock on the active rows without rebuilding any of them.</summary>
+    private bool RefreshStepElapsed()
+    {
+        var elapsed = _working ? ClockText(LiveElapsed()) : "";
+        if (_stepElapsed == elapsed) return false;
+        _stepElapsed = elapsed;
+        if (!DetailsOpen || _snapshot is not { } snapshot) return true;
+        foreach (var step in snapshot.Steps.Where(step => step.Active))
+            if (_rows.TryGetValue(step.Id, out var row)) SetStatus(row);
+        return true;
+    }
+
     /// <summary>Writes a row's status text, including the running clock, and only touches it when the text changes.</summary>
     private void SetStatus(TimelineRow row)
     {
@@ -648,7 +622,9 @@ public sealed class HomeLiveView : UserControl
 
     private void RefreshInlineEvidence()
     {
-        var group = _snapshot?.Steps.FirstOrDefault(step => step.Id == _inspectedGroup)?.Group;
+        // The newest step shows its detail without a click; an inspected step takes over while the reader is on it.
+        var target = _inspectedGroup ?? _snapshot?.Steps.LastOrDefault()?.Id;
+        var group = _snapshot?.Steps.FirstOrDefault(step => step.Id == target)?.Group;
         if (!DetailsOpen || group is null || !_rows.TryGetValue(group.Id, out var row))
         {
             _timeline.Children.Remove(_inlineEvidence);

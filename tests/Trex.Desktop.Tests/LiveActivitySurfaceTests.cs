@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
+using Avalonia.VisualTree;
 using Trex.Desktop.Pages;
 using Trex.Desktop.Ui;
 using Xunit;
@@ -227,6 +229,110 @@ public sealed class LiveActivitySurfaceTests
         var file = Assert.Single(RuntimeDetailsView.ChangedFiles(changes, group));
         Assert.Equal(38, file.Added);
         Assert.Equal(6, file.Removed);
+    }
+
+    [Fact]
+    public void The_live_header_reads_working_stalled_done_and_nothing_else()
+    {
+        var working = LiveHeaderState.From(running: true, stalled: false, "Working", "");
+        Assert.Equal(("Working", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
+
+        var stalled = LiveHeaderState.From(running: true, stalled: true, "Working", "");
+        Assert.Equal("Stalled", stalled.Label);
+        Assert.Equal("DangerBrush", stalled.DotBrush);
+        Assert.True(stalled.StopVisible);
+        Assert.False(stalled.Animating);
+
+        var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
+        Assert.Equal("Done in 2m 14s", done.Label);
+        Assert.Equal("SuccessBrush", done.DotBrush);
+        Assert.False(done.StopVisible);
+
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Completed", "").Label);
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Working", "").Label);
+    }
+
+    [Fact]
+    public void The_clock_reports_how_long_the_run_has_been_quiet()
+    {
+        var clock = new LiveActivityClock();
+        clock.Work(true, Start);
+        clock.Work(true, Start.AddSeconds(24));
+        Assert.Equal(TimeSpan.FromSeconds(24), clock.QuietFor);
+        Assert.True(clock.Stalled);
+        clock.Event(Start.AddSeconds(24));
+        Assert.Equal(TimeSpan.Zero, clock.QuietFor);
+    }
+
+    [AvaloniaFact]
+    public void The_header_shows_the_step_counter_and_stop_while_working_and_settles_when_done()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-live-header-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var header = new LiveActivityHeader(workspace);
+        try
+        {
+            header.Apply(true, false, "Working", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
+            Assert.True(header.IsVisible);
+            Assert.Equal("Working", header.StateText);
+            Assert.Equal("Editing HomeLiveView.cs", header.StepText);
+            Assert.Equal("01:42", header.ClockText);
+            Assert.Equal("12 steps", header.CounterText);
+            Assert.True(header.StopVisible);
+            Assert.NotEqual(1, header.Pulse);
+            Assert.Equal("", header.QuietText);
+
+            header.Apply(true, true, "Working", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
+            Assert.Equal("Stalled", header.StateText);
+            Assert.Contains("Nothing new for 01:04", header.QuietText);
+            Assert.Contains("last: Editing HomeLiveView.cs", header.QuietText);
+            Assert.Equal(1, header.Pulse);
+
+            header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+            Assert.Equal("Done in 2m 14s", header.StateText);
+            Assert.Equal("", header.StepText);
+            Assert.Equal("", header.ClockText);
+            Assert.False(header.StopVisible);
+            Assert.Equal(1, header.Pulse);
+        }
+        finally { workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void The_newest_step_shows_its_detail_without_a_click_and_older_steps_stay_one_line()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-live-inline-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Show();
+            var session = new Session { Status = SessionStatus.Running, Request = "Inline detail" };
+            for (var index = 0; index < 3; index++)
+                RuntimeEvents.Append(session, new()
+                {
+                    Kind = RuntimeEventKind.CommandCompleted, NativeType = "command", NativeId = "cmd-" + index,
+                    Title = "dotnet test --filter " + index, Command = "dotnet test --filter " + index, ExitCode = 0, Seconds = 3,
+                    Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
+                });
+            workspace.ShowSession(session);
+            var view = new HomeLiveView(main, () => { });
+            var host = new Window { Width = 900, Height = 700, Content = view };
+            host.Show();
+            view.Refresh();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(view.DetailsOpen);
+            Assert.Equal(3, view.RealisedRows);
+            var details = view.GetVisualDescendants().OfType<RuntimeDetailsView>().Where(item => item.IsVisible).ToArray();
+            Assert.Single(details);
+            Assert.Contains("dotnet test --filter 2", details[0].GetVisualDescendants().OfType<SelectableTextBlock>().Select(item => item.Text ?? ""));
+            host.Close();
+        }
+        finally { main.Close(); }
     }
 
     [AvaloniaFact]
