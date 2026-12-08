@@ -45,7 +45,9 @@ public sealed class StateColourTests
     public void Labels_are_unchanged()
     {
         Assert.Equal("Finished", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
+        // "Needs a review" follows the app's "Needs verification" and "Needs sign-in"; the state did not change.
         Assert.Equal("Needs a review", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
+        // "No result recorded" says the same thing without the noun "outcome" standing in for a result.
         Assert.Equal("No result recorded", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
     }
 }
