@@ -140,6 +140,20 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
         finally { Starting.Release(); }
     }
 
+    /// <summary>
+    /// Ollama answering with no downloaded models is a first-run setup state, not a failure: nothing was tried and
+    /// refused. It reports the same status as a model adapter with no provider configured, so the Diagnostics page
+    /// keeps its strongest word, Broken, for an agent that was tried and did not work.
+    /// </summary>
+    internal static AgentDetection NoModels(AgentDetection detection, string version) =>
+        detection with
+        {
+            Status = AgentStatus.AuthRequired,
+            Version = version,
+            Reason = "Ollama is running but has no models. Download one in Ollama (for example: ollama pull qwen2.5-coder:7b).",
+            CheckedAt = DateTimeOffset.UtcNow,
+        };
+
     public async Task<AgentDetection> CheckHealthAsync(AgentDetection detection, CancellationToken cancellationToken)
     {
         await StartServerAsync(detection.Path, cancellationToken).ConfigureAwait(false);
@@ -151,7 +165,7 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
             var version = document.RootElement.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
             var models = await ListModelsAsync(detection, cancellationToken).ConfigureAwait(false);
             if (models.Count == 0)
-                return detection with { Status = AgentStatus.Broken, Version = version, Reason = "Ollama is running but has no models. Download one in Ollama (for example: ollama pull qwen2.5-coder:7b).", CheckedAt = DateTimeOffset.UtcNow };
+                return NoModels(detection, version);
             return detection with { Status = AgentStatus.Supported, Version = version, Reason = "", CheckedAt = DateTimeOffset.UtcNow };
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
