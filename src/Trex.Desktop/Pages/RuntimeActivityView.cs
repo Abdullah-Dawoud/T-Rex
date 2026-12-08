@@ -33,6 +33,8 @@ public sealed class RuntimeActivityView : UserControl
     private string _tab = "Activity";
     private bool _pending;
     private string _key = "";
+    /// <summary>How many times this surface did the work instead of skipping an unchanged key.</summary>
+    public int FullRefreshes { get; private set; }
     private bool _refreshing;
     private IReadOnlyList<ActivityGroup> _groups = [];
     private bool _raw;
@@ -117,8 +119,10 @@ public sealed class RuntimeActivityView : UserControl
         }
         // Evidence lives inside its selected row, never in a detached footer.
         Content = layout;
-        _workspace.RuntimeChanged += Schedule;
-        _workspace.SessionChanged += Refresh;
+        _workspace.RuntimeChanged += () => Schedule();
+        // A session change goes through the same throttle, forced: it is a discrete user action, and the unchanged-key
+        // check makes it free when an event refresh already covered it.
+        _workspace.SessionChanged += () => Schedule(immediate: true);
         _workspace.ProjectChanged += () => { RuntimeGraph.CloseWorkspace(_graph); _graph = null; _graphSession = ""; _key = ""; Refresh(); };
         _workspace.SettingsChanged += () => { if (_graph is NexusGraphView nexus) nexus.RefreshContext(); };
         _workspace.RuntimeSelectionChanged += () =>
@@ -129,21 +133,31 @@ public sealed class RuntimeActivityView : UserControl
         Refresh();
     }
 
-    private void Schedule()
+    private void Schedule(bool immediate = false)
     {
+        // Leading edge: the first change after a quiet period refreshes at once, and the rest of a burst collapses into
+        // one trailing refresh. Both the event stream and a session change come through here.
+        var now = DateTimeOffset.UtcNow;
+        if (immediate || now - _scheduled >= Interval) { _scheduled = now; Refresh(); return; }
         if (_pending) return; _pending = true;
-        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _pending = false; Refresh(); }, TimeSpan.FromMilliseconds(250));
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _pending = false; _scheduled = DateTimeOffset.UtcNow; Refresh(); }, Interval);
     }
+
+    /// <summary>How often this surface is allowed to do the full work.</summary>
+    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
+    private DateTimeOffset _scheduled;
 
     public void Refresh()
     {
         using var perfTiming = PerfDiagnostics.Time("runtime.refresh");
         PerfDiagnostics.Mark("runtime.refresh");
-        _modelOrbs.IsVisible = !_compact && _tab == "Activity";
-        _modelOrbs.Refresh();
         var session = _workspace.Session;
         var key = $"{session?.Id}|{session?.EventSequence}|{session?.Status}|{session?.Artifacts.Count}|{_tab}|{_search.Text}|{string.Join(',', _workspace.PendingApprovals.Select(item => item.Id))}";
+        // The cheap key decides first: a change this surface does not show never pays for the child refreshes below.
         if (_key == key) return; _key = key;
+        FullRefreshes++;
+        _modelOrbs.IsVisible = !_compact && _tab == "Activity";
+        _modelOrbs.Refresh();
         foreach (var pair in _tabButtons) pair.Value.Classes.Set("active", pair.Key == _tab);
         _body.VerticalContentAlignment = _tab is "Graph" or "Activity" ? VerticalAlignment.Stretch : VerticalAlignment.Top;
         _summary.IsVisible = _tab == "Activity";

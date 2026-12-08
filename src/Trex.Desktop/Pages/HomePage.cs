@@ -644,6 +644,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     private bool _chipsPending, _livePending;
+    private string _rosterKey = "", _planKey = "";
+
+    /// <summary>
+    /// What the agent roster depends on: the session, the agents in it, the configured agents and the chat selection.
+    /// A runtime event changes none of them, so a fast event stream no longer rebuilds the roster.
+    /// </summary>
+    public static string RosterKey(Session? session, int chatAgents, int configuredAgents) =>
+        $"{session?.Id}|{string.Join(",", session?.Agents ?? [])}|{configuredAgents}|{chatAgents}";
+
+    /// <summary>What the plan bar depends on: the task set and each task's own state. Not the event sequence.</summary>
+    public static string PlanKey(Session? session) => session is null ? ""
+        : $"{session.Id}|{session.Tasks.Count}|{string.Join(",", session.Tasks.Select(task => task.Id + ":" + task.State + ":" + task.Attempts))}";
     private string? _questionId;
 
     private void RefreshLiveSoon()
@@ -780,8 +792,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             foreach (var approval in approvals.Where(item => routine.Count <= 1 || !item.Request.Routine))
                 _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
         }
-        RefreshAgentRoster();
-        _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
+        // Each of these depends on something the event stream rarely changes, so each keeps its own cheap key and is
+        // skipped when that key is unchanged. A fast stream then costs the live view only.
+        var rosterKey = RosterKey(Workspace.Session, Workspace.ChatAgents?.Count ?? 0, Workspace.Settings.AgentOptions.Count);
+        if (_rosterKey != rosterKey) { _rosterKey = rosterKey; RefreshAgentRoster(); }
+        var planKey = PlanKey(Workspace.Session);
+        if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning); }
         if (Workspace.Session is null) { _live.Content = null; _live.IsVisible = false; return; }
         if (_homeWork is null)
         {

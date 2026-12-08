@@ -92,22 +92,26 @@ public sealed class TrexPremiumStreamTests
             { EventKind = RuntimeEventKind.ToolStarted, Id = "operation-" + index });
             await Settle(main, 20);
             var firstOperation = ActivityRows().First();
-            Assert.Equal("Operation 0 · Running", AutomationProperties.GetName(firstOperation));
+            // A running row also carries the live clock, so the row reads "Running · 00:01" while it works.
+            Assert.StartsWith("Operation 0 · Running", AutomationProperties.GetName(firstOperation));
             for (var index = 10; index < 200; index++) adapter.Emit(new(ActivityKind.ToolStarted, "Operation " + index)
             { EventKind = RuntimeEventKind.ToolStarted, Id = "operation-" + index });
             await Settle(main, 25);
-            Assert.Same(firstOperation, ActivityRows().First());
-            Assert.Equal(Enumerable.Range(0, 200).Select(index => $"Operation {index} · Running"),
-                ActivityRows().Select(AutomationProperties.GetName));
-            adapter.Emit(new(ActivityKind.ToolFinished, "Operation 0 finished")
-            { EventKind = RuntimeEventKind.ToolCompleted, Id = "operation-0" });
-            await Until(main, () => AutomationProperties.GetName(firstOperation) == "Operation 0 · Recorded");
-            firstOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // The realised window is bounded to the newest steps; older steps stay behind the "show all" affordance.
+            Assert.Equal(HomeLiveView.RealisedRowLimit, ActivityRows().Count());
+            Assert.Equal(Enumerable.Range(200 - HomeLiveView.RealisedRowLimit, HomeLiveView.RealisedRowLimit).Select(index => $"Operation {index} · Running"),
+                ActivityRows().Select(AutomationProperties.GetName)
+                    .Select(name => name is null ? null : string.Join(" · ", name.Split(" · ").Take(2))));
+            var newestOperation = ActivityRows().Last();
+            adapter.Emit(new(ActivityKind.ToolFinished, "Operation 199 finished")
+            { EventKind = RuntimeEventKind.ToolCompleted, Id = "operation-199" });
+            await Until(main, () => AutomationProperties.GetName(newestOperation) == "Operation 199 · Recorded");
+            newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Settle(main);
-            var timeline = Assert.IsAssignableFrom<Panel>(firstOperation.Parent);
-            var evidence = Assert.IsType<ContentControl>(timeline.Children[timeline.Children.IndexOf(firstOperation) + 1]);
+            var timeline = Assert.IsAssignableFrom<Panel>(newestOperation.Parent);
+            var evidence = Assert.IsType<ContentControl>(timeline.Children[timeline.Children.IndexOf(newestOperation) + 1]);
             Assert.IsType<RuntimeDetailsView>(evidence.Content);
-            firstOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Empty(live.GetVisualDescendants().OfType<Expander>());
             Assert.True(composer.IsFocused); Assert.Equal("Unsent mixed draft — مراجعة", composer.Text);
             Assert.InRange(follow.Scroll.Offset.Y, 149, 151); Assert.True(follow.JumpToLatestButton.IsVisible);
@@ -223,7 +227,7 @@ public sealed class TrexPremiumStreamTests
             var runningRow = Assert.IsType<Button>(CommandRow());
             if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen);
             Assert.True(workspace.IsRunning);
-            Assert.EndsWith("Running", AutomationProperties.GetName(runningRow));
+            Assert.Contains("· Running", AutomationProperties.GetName(runningRow));
             var download = core.Downloads.RegisterExternalOperation("stream-fixture", "Fixture setup", "Test download activity",
                 "Test fixture", new Uri("https://example.invalid/fixture"), null, Path.Combine(core.Platform.Paths.DataRoot, "fixture"));
             Button? DownloadRow() => live.GetVisualDescendants().OfType<Button>().FirstOrDefault(item =>

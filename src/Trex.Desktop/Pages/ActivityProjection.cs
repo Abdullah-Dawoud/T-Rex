@@ -45,7 +45,11 @@ public static class ActivityProjection
 
     public static IReadOnlyList<ActivityGroup> Build(IReadOnlyList<RuntimeEvent> events)
     {
-        var groups = new List<ActivityGroup>();
+        // Groups accumulate into a list and materialise once at the end, so a merge never reallocates the group's array.
+        var built = new List<(string Category, string Title, List<RuntimeEvent> Events)>();
+        // An explicit provider operation identity is required. Similar error text is not proof of one incident, and the
+        // index keeps matching constant instead of scanning every group for each incident.
+        var incidents = new Dictionary<(string, string, string, string, string, string, RuntimeEventSource), int>();
         var current = new List<RuntimeEvent>();
         foreach (var item in events)
         {
@@ -53,27 +57,23 @@ public static class ActivityProjection
             current.Add(item);
         }
         Flush();
-        return groups;
+        return built.Select(group => new ActivityGroup(group.Category, group.Title, group.Events.ToArray())).ToArray();
 
         void Flush()
         {
             if (current.Count == 0) return;
-            var items = current.ToArray();
-            // An explicit provider operation identity is required. Similar error text is not proof of one incident.
-            if ((items[0].Kind == RuntimeEventKind.Error || items[0].NativeType == "provider_failure_checkpoint") && items[0].NativeId.Length > 0)
+            var first = current[0];
+            if (first.Kind == RuntimeEventKind.Error && first.NativeId.Length > 0)
             {
-                var first = items[0];
-                var index = groups.FindIndex(group => group.Events[0] is { Kind: RuntimeEventKind.Error } other
-                    && other.NativeId == first.NativeId && other.SessionId == first.SessionId && other.RunId == first.RunId
-                    && other.TaskId == first.TaskId && other.Agent == first.Agent && other.Provider == first.Provider && other.Source == first.Source);
-                if (index >= 0)
+                var key = (first.SessionId, first.RunId, first.TaskId, first.Agent, first.Provider, first.NativeId, first.Source);
+                if (incidents.TryGetValue(key, out var index))
                 {
-                    var previous = groups[index];
-                    groups[index] = previous with { Events = previous.Events.Concat(items).ToArray() };
+                    built[index].Events.AddRange(current);
                     current.Clear(); return;
                 }
+                incidents[key] = built.Count;
             }
-            groups.Add(new(Category(items[0].Kind), Title(items), items));
+            built.Add((Category(first.Kind), Title(current.ToArray()), new List<RuntimeEvent>(current)));
             current.Clear();
         }
     }

@@ -6,6 +6,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace Trex.Desktop.Pages;
 
@@ -15,10 +16,23 @@ public sealed record HomeWorkStep(ActivityGroup Group, string Title, string Summ
     public string EventId => Group.Representative.Id;
     public bool Active { get; init; }
 }
+/// <summary>
+/// One run as this surface can show it: agent, provider, model, elapsed and usage, each with an explicit "not reported"
+/// state so a provider that reports nothing reads as not reported instead of blank.
+/// </summary>
+public sealed record HomeRunDetail(string Agent, string Provider, string Model, string Elapsed, string Usage, bool ModelReported)
+{
+    public const string NotReported = "Not reported";
+}
+
 public sealed record HomeWorkSnapshot(string State, string Headline, string Agent, string Model, bool Demo,
     HomeWorkStep[] Steps, HomeWorkStep[] Milestones, string CurrentId, int ActiveAgents = 0)
 {
     public string[] ActiveAgentNames { get; init; } = [];
+    /// <summary>The runs behind this surface, newest last: who ran, on what, for how long, and what it reported.</summary>
+    public HomeRunDetail[] Runs { get; init; } = [];
+    /// <summary>The narration limitation this session recorded, if any.</summary>
+    public string VoiceNotice { get; init; } = "";
 }
 
 /// <summary>A bounded reading projection. All original events and source boundaries remain in Activity.</summary>
@@ -27,7 +41,9 @@ public static class HomeLiveProjection
     public static string Respondent(Session session) => session.Runs.Count == 0 && RuntimeEvents.Snapshot(session).Any(item => item.Source == RuntimeEventSource.Trex && item.State == "production")
         ? "T-Rex local production" : session.Leader.Length > 0 ? session.Leader : "Trex";
 
-    public static string VoiceNotice(Session session) => RuntimeEvents.Snapshot(session).FirstOrDefault(item => item.Source == RuntimeEventSource.Trex
+    public static string VoiceNotice(Session session) => VoiceNotice(RuntimeEvents.Snapshot(session));
+
+    public static string VoiceNotice(IReadOnlyList<RuntimeEvent> events) => events.FirstOrDefault(item => item.Source == RuntimeEventSource.Trex
         && item.State == "production" && item.Title == "Voice fallback · Jordanian Arabic preset")?.Detail ?? "";
 
     public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false)
@@ -85,7 +101,36 @@ public static class HomeLiveProjection
         var milestones = steps.Where(item => item.Milestone && item.Id != current?.Id).TakeLast(2).ToArray();
         var activeNames = active.Select(item => item.Agent).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         return new(state, headline, agent, model, events.Any(item => item.Source == RuntimeEventSource.Synthetic), steps, milestones, current?.Id ?? "", activeNames.Length)
-            { ActiveAgentNames = activeNames };
+            { ActiveAgentNames = activeNames, Runs = Runs(session, activeRuns), VoiceNotice = VoiceNotice(events) };
+    }
+
+    /// <summary>
+    /// The runs behind the surface: the active ones while work runs, otherwise the most recent. Every field says
+    /// "not reported" when the agent did not report it, so a blank is never mistaken for a value.
+    /// </summary>
+    internal static HomeRunDetail[] Runs(Session session, IReadOnlySet<string> activeRuns)
+    {
+        lock (session)
+        {
+            var runs = session.Runs.Where(run => activeRuns.Count > 0 ? activeRuns.Contains(run.RunId) : true).TakeLast(4).ToArray();
+            return runs.Select(run => new HomeRunDetail(
+                run.Agent.Length > 0 ? run.Agent : "Unknown agent",
+                run.Provider.Length > 0 ? run.Provider : HomeRunDetail.NotReported,
+                run.ModelReported && run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported,
+                run.Seconds > 0 ? TaskContributionProjection.Duration(run.Seconds) : "",
+                Usage(run.Usage),
+                run.ModelReported && run.Model.Length > 0)).ToArray();
+        }
+
+        static string Usage(Trex.Core.Agents.UsageReport? usage)
+        {
+            if (usage is null) return HomeRunDetail.NotReported;
+            var parts = new List<string>();
+            if (usage.InputTokens is { } input) parts.Add($"{input:N0} in");
+            if (usage.OutputTokens is { } output) parts.Add($"{output:N0} out");
+            if (usage.CostUsd is { } cost) parts.Add($"${cost:0.00}");
+            return parts.Count == 0 ? HomeRunDetail.NotReported : string.Join(" · ", parts);
+        }
     }
 
     internal static IReadOnlyList<ActivityGroup> TimelineGroups(IReadOnlyList<RuntimeEvent> events)
@@ -131,7 +176,7 @@ public static class HomeLiveProjection
 
     internal static IReadOnlyList<ActivityGroup> GroupOperations(IReadOnlyList<RuntimeEvent> events)
     {
-        var groups = new List<ActivityGroup>();
+        var groups = new List<(string Category, string Title, List<RuntimeEvent> Events)>();
         var open = new Dictionary<(string Session, string Run, string Task, string Parent, string Agent, string Provider, string Model, RuntimeEventSource Source, string Native), int>();
         foreach (var group in ActivityProjection.Build(events))
         {
@@ -142,8 +187,7 @@ public static class HomeLiveProjection
                 agentRun ? "" : first.Model, first.Source, nativeId);
             if (nativeId.Length > 0 && open.TryGetValue(key, out var index) && Matches(groups[index].Events[0].Kind, first.Kind))
             {
-                var previous = groups[index];
-                groups[index] = previous with { Events = previous.Events.Concat(group.Events).ToArray() };
+                groups[index].Events.AddRange(group.Events);
                 if (first.Kind != RuntimeEventKind.DownloadChanged
                     && (first.Kind != RuntimeEventKind.CommandOutput || group.Events.Any(item => item.Kind == RuntimeEventKind.CommandCompleted))) open.Remove(key);
                 continue;
@@ -151,9 +195,9 @@ public static class HomeLiveProjection
             if (nativeId.Length > 0 && group.Representative.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall
                 or RuntimeEventKind.TestStarted or RuntimeEventKind.AgentStarted or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.DownloadChanged)
                 open.TryAdd(key, groups.Count);
-            groups.Add(group);
+            groups.Add((group.Category, group.Title, new List<RuntimeEvent>(group.Events)));
         }
-        return groups;
+        return groups.Select(group => new ActivityGroup(group.Category, group.Title, group.Events.ToArray())).ToArray();
 
         static bool Matches(RuntimeEventKind start, RuntimeEventKind next) => next == RuntimeEventKind.Error || (start, next) switch
         {
@@ -217,14 +261,62 @@ public static class HomeLiveProjection
     }
 }
 
+/// <summary>
+/// The clock behind the live indicator. It advances between events, which is the point: a provider that thinks for a
+/// minute, or a command that prints nothing for a minute, must still show time moving, and quiet must read as quiet
+/// rather than as finished. Kept separate from the control so the acceptance check can drive it without a window.
+/// </summary>
+public sealed class LiveActivityClock
+{
+    /// <summary>Quiet for longer than this reads as stalled.</summary>
+    public static readonly TimeSpan QuietAfter = TimeSpan.FromSeconds(20);
+
+    private DateTimeOffset? _since, _last;
+
+    /// <summary>Elapsed time for the work in progress; zero while nothing runs.</summary>
+    public TimeSpan Elapsed { get; private set; }
+
+    /// <summary>Whether the run has been quiet long enough to read as stalled.</summary>
+    public bool Stalled { get; private set; }
+
+    /// <summary>Called on every refresh and every tick: starts the clock when work begins, stops it when work ends.</summary>
+    public void Work(bool working, DateTimeOffset now)
+    {
+        if (!working) { _since = _last = null; Elapsed = TimeSpan.Zero; Stalled = false; return; }
+        _since ??= now;
+        _last ??= now;
+        Elapsed = now - _since.Value;
+        Stalled = now - _last.Value > QuietAfter;
+    }
+
+    /// <summary>An event arrived, so the run is not quiet any more. The elapsed clock keeps counting.</summary>
+    public void Event(DateTimeOffset now)
+    {
+        if (_since is not null) _last = now;
+        Stalled = false;
+    }
+}
+
 /// <summary>Conversation progress with one evidence destination and a bounded semantic timeline.</summary>
 public sealed class HomeLiveView : UserControl
 {
+    /// <summary>The live timeline realises at most this many rows; older steps stay available behind "show all".</summary>
+    public const int RealisedRowLimit = 40;
     private readonly MainWindow _window;
     private readonly Action _changed;
     private readonly SelectableTextBlock _headline = Kit.Selectable("", "small"), _byline = Kit.Selectable("", "caption"), _demo = Kit.Selectable("Demo evidence · no live execution implied", "caption");
     private readonly SelectableTextBlock _voiceNotice = Kit.Selectable("", "small");
     private readonly StackPanel _timeline = Kit.Column(2);
+    private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _statusState = Kit.Text("", "small", "TextBrush"), _statusStep = Kit.Text("", "caption", "Text2Brush"),
+        _statusClock = Kit.Text("", "mono", "Text3Brush"), _statusMeta = Kit.Text("", "caption", "Text3Brush");
+    private readonly StackPanel _status = Kit.Column(2), _runs = Kit.Column(2);
+    private readonly Button _more;
+    private readonly TextBlock _moreText;
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private string _runsKey = "", _stepElapsed = "", _moreLabel = "";
+    private readonly LiveActivityClock _liveClock = new();
+    private bool _showAll, _statusQuiet;
     private readonly ContentControl _attention = new();
     private readonly ContentControl _inlineEvidence = new();
     private readonly Button _toggle;
@@ -245,10 +337,25 @@ public sealed class HomeLiveView : UserControl
         _headline.FontWeight = FontWeight.SemiBold;
         AutomationProperties.SetName(_voiceNotice, "Narration voice limitation");
         _toggle = Kit.Button("Simple progress", ToggleDetails, "link");
+        _more = Kit.Button("", ToggleShowAll, "link");
+        _moreText = (TextBlock)_more.Content!;
+        _more.IsVisible = false;
         _shimmer = new TextShimmer(this);
-        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _attention, _toggle, _timeline);
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 8 };
+        line.Children.Add(_dot);
+        var current = Kit.Row(6, _statusState, _statusStep);
+        Grid.SetColumn(current, 1); line.Children.Add(current);
+        Grid.SetColumn(_statusClock, 3); line.Children.Add(_statusClock);
+        _status.Children.Add(line);
+        _status.Children.Add(_statusMeta);
+        _status.IsVisible = false;
+        _runs.IsVisible = false;
+        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline);
         _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
-        AttachedToVisualTree += (_, _) => RefreshHighlight();
+        _dot.Res(Border.BackgroundProperty, "Text3Brush");
+        _tick.Tick += (_, _) => Tick();
+        AttachedToVisualTree += (_, _) => { RefreshHighlight(); if (_working) _tick.Start(); };
+        DetachedFromVisualTree += (_, _) => _tick.Stop();
         ActualThemeVariantChanged += (_, _) => RefreshHighlight();
     }
 
@@ -283,7 +390,7 @@ public sealed class HomeLiveView : UserControl
         {
             _projectionKey = key;
             _snapshot = HomeLiveProjection.Build(session, workspace.IsRunning, awaitingAction);
-            _voiceNotice.Text = HomeLiveProjection.VoiceNotice(session);
+            _voiceNotice.Text = _snapshot!.VoiceNotice;
             _voiceNotice.IsVisible = _voiceNotice.Text.Length > 0;
         }
         var snapshot = _snapshot!;
@@ -295,7 +402,11 @@ public sealed class HomeLiveView : UserControl
             _headline.Res(TextBlock.ForegroundProperty, headlineBrush);
         }
         _working = workspace.IsRunning && session.Status == SessionStatus.Running && snapshot.State is not ("Waiting" or "Paused" or "Queued");
+        _liveClock.Work(_working, Clock.GetUtcNow());
+        if (projectionChanged) _liveClock.Event(Clock.GetUtcNow());
+        if (_working) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
         RefreshByline(snapshot);
+        RefreshStatus(snapshot, projectionChanged);
         _demo.IsVisible = snapshot.Demo;
         var warning = workspace.PendingApprovals.Count > 0 ? "Needs your approval"
             : workspace.Question is not null ? "Reply to the question below to continue." : "";
@@ -306,18 +417,114 @@ public sealed class HomeLiveView : UserControl
         {
             UpdateRows();
             RefreshInlineEvidence();
-            RefreshHighlight();
         }
+        // The highlight follows the tick as well as the event stream: a quiet provider must not look like a stopped one.
+        RefreshHighlight();
         _changed();
     }
 
-    /// <summary>Called by the one-second clock: updates the elapsed time in the byline and nothing else.</summary>
+    /// <summary>
+    /// The independent 250 ms tick. Elapsed time, the current step clock, the stall reading and the running highlight
+    /// all advance here, so a long command or a thinking model keeps the surface moving with no events at all.
+    /// </summary>
+    public void Tick()
+    {
+        if (_snapshot is not { } snapshot) return;
+        if (!_working) { _tick.Stop(); RefreshHighlight(); return; }
+        _liveClock.Work(_working, Clock.GetUtcNow());
+        var changed = RefreshByline(snapshot);
+        changed |= RefreshStatus(snapshot, projectionChanged: false);
+        RefreshHighlight();
+        if (changed) _changed();
+    }
+
+    /// <summary>The clock this surface reads. The app uses the wall clock; a test supplies its own to advance time.</summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>What the status row shows, for the acceptance check that it moves without events.</summary>
+    public string StatusClock => _statusClock.Text ?? "";
+    public bool StatusStalled => _liveClock.Stalled;
+    /// <summary>How many step rows are realised right now; the acceptance check for the bounded window.</summary>
+    public int RealisedRows => _rows.Count;
+    /// <summary>The "show all" label, or empty when every step is already realised.</summary>
+    public string ShowAllLabel => _more.IsVisible ? _moreLabel : "";
+
+    /// <summary>The elapsed time for the running work: the engine's own clock when there is one, otherwise the view's.</summary>
+    internal TimeSpan LiveElapsed()
+    {
+        if (_window.Workspace.Engine is { } engine) return TimeSpan.FromSeconds(engine.LiveElapsedSeconds);
+        return _liveClock.Elapsed;
+    }
+
+    public static string ClockText(TimeSpan elapsed)
+    {
+        var seconds = Math.Max(0, (long)elapsed.TotalSeconds);
+        return seconds < 3600 ? $"{seconds / 60:00}:{seconds % 60:00}" : $"{seconds / 3600}:{seconds % 3600 / 60:00}:{seconds % 60:00}";
+    }
+
+    /// <summary>
+    /// Called by the page's one-second clock. It runs the same tick as the view's own timer, so the two clocks can
+    /// never disagree: elapsed time, the current step and the highlight all advance together.
+    /// </summary>
     public void RefreshClock()
     {
         if (_snapshot is not { } snapshot || _window.Workspace.Session?.Id != _sessionId) return;
         var visible = _byline.IsVisible;
-        RefreshByline(snapshot);
+        Tick();
         if (visible != _byline.IsVisible) _changed();
+    }
+
+    /// <summary>
+    /// The status row: what is running, how long, how far, and who is running it with what reported. Rebuilt only when
+    /// the runs change; the clock part is refreshed on every tick.
+    /// </summary>
+    private bool RefreshStatus(HomeWorkSnapshot snapshot, bool projectionChanged)
+    {
+        _status.IsVisible = IsVisible;
+        var elapsed = _working ? ClockText(LiveElapsed()) : "";
+        if (_stepElapsed != elapsed) { _stepElapsed = elapsed; projectionChanged = true; }
+        var quiet = _working && _liveClock.Stalled;
+        if (_statusQuiet != quiet) { _statusQuiet = quiet; projectionChanged = true; }
+        var state = _working ? (quiet ? "Stalled" : "Working") : snapshot.State;
+        var dot = !_working ? "Text3Brush" : quiet ? "WarningBrush" : "AccentBrush";
+        var step = snapshot.Steps.LastOrDefault(item => item.Active)?.Title
+            ?? (_working ? "Starting…" : snapshot.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
+        var count = snapshot.Steps.Length;
+        var clock = _working && _stepElapsed.Length > 0
+            ? _stepElapsed + " · " + count + (count == 1 ? " step" : " steps") : count > 0 ? count + (count == 1 ? " step" : " steps") : "";
+        if (!projectionChanged && _statusClock.Text == clock && _statusState.Text == state && _statusStep.Text == step) return false;
+        _statusState.Text = state;
+        _statusStep.Text = step.Length > 0 ? step : "";
+        _statusClock.Text = clock;
+        _dot.Res(Border.BackgroundProperty, dot);
+        _statusMeta.Text = Meta(snapshot);
+        _statusMeta.IsVisible = _statusMeta.Text.Length > 0;
+        SyncRuns(snapshot);
+        return true;
+    }
+
+    private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => string.Join(" · ",
+        new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model", run.Usage }.Where(value => value.Length > 0))));
+
+    private void SyncRuns(HomeWorkSnapshot snapshot)
+    {
+        var key = string.Join("|", snapshot.Runs.Select(run => run.Agent + ":" + run.Provider + ":" + run.Model + ":" + run.Elapsed + ":" + run.Usage));
+        _runs.IsVisible = snapshot.Runs.Length > 1;
+        if (_runsKey == key) return;
+        _runsKey = key;
+        _runs.Children.Clear();
+        foreach (var run in snapshot.Runs)
+            _runs.Children.Add(Kit.Text(string.Join(" · ", new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model",
+                run.Elapsed, run.Usage }.Where(value => value.Length > 0)), "caption", "Text3Brush"));
+    }
+
+    /// <summary>Opens or closes the full step history behind the bounded row window.</summary>
+    public void ToggleShowAll()
+    {
+        _showAll = !_showAll;
+        UpdateRows();
+        RefreshInlineEvidence();
+        _changed();
     }
 
     /// <summary>Sets the byline from the snapshot and the engine's timers. Returns whether the text changed.</summary>
@@ -349,13 +556,20 @@ public sealed class HomeLiveView : UserControl
 
     private void UpdateRows()
     {
-        if (!DetailsOpen || _snapshot is not { } snapshot) return;
-        // RuntimeEvents owns the retention bound. Keep an ordinary step until the underlying evidence expires.
-        var retained = snapshot.Steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
+        if (!DetailsOpen || _snapshot is not { } snapshot) { _more.IsVisible = false; return; }
+        // The realised window is bounded: a long session keeps its newest steps live and puts the rest behind "show all",
+        // so the number of controls never grows with history.
+        var all = snapshot.Steps;
+        var windowed = _showAll || all.Length <= RealisedRowLimit;
+        var steps = windowed ? all : all[^RealisedRowLimit..];
+        _more.IsVisible = !windowed || _showAll;
+        var more = _showAll ? "Show the last " + RealisedRowLimit + " steps" : "Show all " + all.Length + " steps";
+        if (_moreLabel != more) { _moreLabel = more; _moreText.Text = more; AutomationProperties.SetName(_more, more); }
+        var retained = steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var key in _rows.Keys.Where(key => !retained.Contains(key)).ToArray())
         { _timeline.Children.Remove(_rows[key].Button); _rows.Remove(key); }
         var controlIndex = 0;
-        foreach (var step in snapshot.Steps)
+        foreach (var step in steps)
         {
             if (controlIndex < _timeline.Children.Count && ReferenceEquals(_timeline.Children[controlIndex], _inlineEvidence))
                 controlIndex++;
@@ -401,11 +615,21 @@ public sealed class HomeLiveView : UserControl
                 : RuntimeEvents.IsRecoveryStep(item) ? item.Seconds is { } waited ? $"{waited / 60:0} min" : item.State
                 : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Exit {code}" : "Needs attention")
                 : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? $"Exit {exit}" : step.Milestone ? "Recorded" : "";
-            if (row.Label.Text == labelText && row.Status.Text == statusText) continue;
-            row.Label.Text = labelText;
-            row.Status.Text = statusText;
-            AutomationProperties.SetName(row.Button, statusText.Length > 0 ? labelText + " · " + statusText : labelText);
+            // The running clock belongs to agent work. A download or a scheduler wait reports its own state instead.
+            row.Active = step.Active && item.Kind != RuntimeEventKind.DownloadChanged && item.NativeType != "scheduler_wait";
+            row.StatusBase = statusText;
+            if (row.Label.Text != labelText) row.Label.Text = labelText;
+            SetStatus(row);
         }
+    }
+
+    /// <summary>Writes a row's status text, including the running clock, and only touches it when the text changes.</summary>
+    private void SetStatus(TimelineRow row)
+    {
+        var text = row.Active && _stepElapsed.Length > 0 ? row.StatusBase + " · " + _stepElapsed : row.StatusBase;
+        if (row.Status.Text == text) return;
+        row.Status.Text = text;
+        AutomationProperties.SetName(row.Button, text.Length > 0 ? row.Label.Text + " · " + text : row.Label.Text);
     }
 
     private static Control StepIcon(HomeWorkStep step) => Kit.Icon(
@@ -418,6 +642,8 @@ public sealed class HomeLiveView : UserControl
         public TextBlock Status { get; } = status;
         public bool Milestone { get; set; } = milestone;
         public bool Problem { get; set; } = problem;
+        public bool Active { get; set; }
+        public string StatusBase { get; set; } = "";
     }
 
     private void RefreshInlineEvidence()

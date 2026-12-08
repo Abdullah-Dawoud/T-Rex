@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using Avalonia.Headless.XUnit;
+using Trex.Core;
+using Trex.Core.Platform;
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>
+/// Live activity spec items 1 to 6: the indicator keeps moving between events, the detail says what was not reported,
+/// the timeline stays bounded, and the panels an event does not touch are skipped.
+/// </summary>
+public sealed class LiveActivitySurfaceTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Elapsed_time_advances_across_ticks_with_no_events()
+    {
+        var clock = new LiveActivityClock();
+        clock.Work(true, Start);
+        Assert.Equal("00:00", HomeLiveView.ClockText(clock.Elapsed));
+        Assert.False(clock.Stalled);
+
+        // A minute of a provider that says nothing: 240 ticks of the view's own 250 ms timer.
+        for (var tick = 1; tick <= 240; tick++)
+        {
+            clock.Work(true, Start.AddMilliseconds(250 * tick));
+            if (tick == 12) Assert.Equal("00:03", HomeLiveView.ClockText(clock.Elapsed));
+        }
+        Assert.Equal("01:00", HomeLiveView.ClockText(clock.Elapsed));
+        Assert.True(clock.Stalled);
+    }
+
+    [Fact]
+    public void An_event_clears_the_stall_reading_without_restarting_the_clock()
+    {
+        var clock = new LiveActivityClock();
+        clock.Work(true, Start);
+        clock.Work(true, Start.AddSeconds(25));
+        Assert.True(clock.Stalled);
+
+        clock.Event(Start.AddSeconds(25));
+        Assert.False(clock.Stalled);
+        Assert.Equal(TimeSpan.FromSeconds(25), clock.Elapsed);
+
+        clock.Work(true, Start.AddSeconds(26));
+        Assert.Equal(TimeSpan.FromSeconds(26), clock.Elapsed);
+        Assert.False(clock.Stalled);
+    }
+
+    [Fact]
+    public void The_clock_stops_and_clears_when_the_work_ends()
+    {
+        var clock = new LiveActivityClock();
+        clock.Work(true, Start);
+        clock.Work(true, Start.AddSeconds(10));
+        clock.Work(false, Start.AddSeconds(11));
+        Assert.Equal(TimeSpan.Zero, clock.Elapsed);
+        Assert.False(clock.Stalled);
+    }
+
+    [Theory]
+    [InlineData(0, "00:00")]
+    [InlineData(3, "00:03")]
+    [InlineData(63, "01:03")]
+    [InlineData(3600, "1:00:00")]
+    [InlineData(3661, "1:01:01")]
+    public void The_status_clock_reads_minutes_seconds_and_hours(int seconds, string expected) =>
+        Assert.Equal(expected, HomeLiveView.ClockText(TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void A_provider_that_reports_no_model_is_shown_as_not_reported()
+    {
+        var session = new Session { Status = SessionStatus.Running, Request = "Run detail" };
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Trex });
+        session.Runs.Add(new()
+        {
+            RunId = "run-1", Agent = "Builder", Provider = "codex-cli", Model = "configured-selection", ModelReported = false, Seconds = 42,
+            Usage = new() { InputTokens = 1200, OutputTokens = 300, CostUsd = 0.12m },
+        });
+
+        var detail = Assert.Single(HomeLiveProjection.Build(session, true).Runs);
+        Assert.Equal("Builder", detail.Agent);
+        Assert.Equal("codex-cli", detail.Provider);
+        Assert.Equal(HomeRunDetail.NotReported, detail.Model);
+        Assert.False(detail.ModelReported);
+        Assert.Contains("1,200 in", detail.Usage);
+        Assert.Contains("300 out", detail.Usage);
+        Assert.Contains("$0.12", detail.Usage);
+        Assert.NotEmpty(detail.Elapsed);
+    }
+
+    [Fact]
+    public void A_run_that_reports_nothing_says_not_reported_instead_of_blank()
+    {
+        var session = new Session { Status = SessionStatus.Running, Request = "Silent provider" };
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Trex });
+        session.Runs.Add(new() { RunId = "run-1", Agent = "Builder" });
+
+        var detail = Assert.Single(HomeLiveProjection.Build(session, true).Runs);
+        Assert.Equal(HomeRunDetail.NotReported, detail.Model);
+        Assert.Equal(HomeRunDetail.NotReported, detail.Provider);
+        Assert.Equal(HomeRunDetail.NotReported, detail.Usage);
+        Assert.Empty(detail.Elapsed);
+    }
+
+    [Fact]
+    public void A_two_thousand_event_refresh_stays_inside_its_measured_budget()
+    {
+        var session = new Session { Status = SessionStatus.Running, Request = "Long run" };
+        for (var index = 0; index < 2000; index++)
+            RuntimeEvents.Append(session, index % 7 == 0
+                ? new() { Kind = RuntimeEventKind.Error, NativeType = "provider_failure", NativeId = "failure-" + (index % 5), Title = "Provider failed", Detail = "detail " + index, Agent = "Builder", RunId = "run-" + (index % 3), Source = RuntimeEventSource.Provider }
+                : new() { Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-" + index, Title = "Tool " + index, Agent = "Builder", RunId = "run-" + (index % 3), Source = RuntimeEventSource.Provider });
+
+        for (var warm = 0; warm < 3; warm++) HomeLiveProjection.Build(session, true);
+        var started = Stopwatch.GetTimestamp();
+        var snapshot = HomeLiveProjection.Build(session, true);
+        var milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+
+        // Measured budget for one full refresh of a 2000-event session, on CI hardware.
+        const double budget = 1500;
+        Assert.NotEmpty(snapshot.Steps);
+        Assert.True(milliseconds < budget, $"A 2000-event refresh took {milliseconds:0.0} ms, over the {budget:0} ms budget.");
+    }
+
+    [Fact]
+    public void The_roster_and_plan_keys_ignore_the_event_stream_and_follow_their_own_inputs()
+    {
+        var session = new Session { Id = "session-1", Status = SessionStatus.Running, Request = "Keys" };
+        session.Tasks.Add(new TaskItem { Id = "t1", Title = "One", State = TaskState.Running });
+        var roster = HomePage.RosterKey(session, chatAgents: 2, configuredAgents: 3);
+        var plan = HomePage.PlanKey(session);
+
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-1", Title = "Tool", Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider });
+        Assert.Equal(roster, HomePage.RosterKey(session, chatAgents: 2, configuredAgents: 3));
+        Assert.Equal(plan, HomePage.PlanKey(session));
+
+        session.Tasks[0].State = TaskState.Done;
+        Assert.NotEqual(plan, HomePage.PlanKey(session));
+        Assert.NotEqual(roster, HomePage.RosterKey(session, chatAgents: 3, configuredAgents: 3));
+    }
+
+    [Fact]
+    public void Long_command_output_folds_and_says_how_many_lines_it_holds_back()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 30).Select(line => "line " + line));
+        var (shown, hidden) = RuntimeDetailsView.Fold(output, expanded: false);
+        Assert.Equal(20, shown.Split('\n').Length);
+        Assert.Equal(10, hidden);
+
+        var (all, none) = RuntimeDetailsView.Fold(output, expanded: true);
+        Assert.Equal(output, all);
+        Assert.Equal(0, none);
+
+        Assert.Equal(("two lines", 0), RuntimeDetailsView.Fold("two lines", expanded: false));
+        Assert.Equal(("", 0), RuntimeDetailsView.Fold("", expanded: false));
+    }
+
+    [AvaloniaFact]
+    public void A_long_session_realises_a_bounded_window_and_offers_the_rest()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-live-window-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Show();
+            var session = new Session { Status = SessionStatus.Running, Request = "Long run" };
+            for (var index = 0; index < 200; index++)
+                RuntimeEvents.Append(session, new()
+                {
+                    Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-" + index,
+                    Title = "Step " + index, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
+                });
+            var expected = HomeLiveProjection.Build(session, false).Steps.Length;
+            Assert.True(expected > HomeLiveView.RealisedRowLimit, "The fixture must exceed the realised window.");
+
+            workspace.ShowSession(session);
+            var view = new HomeLiveView(main, () => { });
+            view.Refresh();
+
+            Assert.True(view.DetailsOpen);
+            Assert.Equal(HomeLiveView.RealisedRowLimit, view.RealisedRows);
+            Assert.Equal("Show all " + expected + " steps", view.ShowAllLabel);
+
+            view.ToggleShowAll();
+            Assert.Equal(expected, view.RealisedRows);
+            Assert.Equal("Show the last " + HomeLiveView.RealisedRowLimit + " steps", view.ShowAllLabel);
+
+            view.ToggleShowAll();
+            Assert.Equal(HomeLiveView.RealisedRowLimit, view.RealisedRows);
+        }
+        finally { main.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void An_unchanged_activity_refresh_does_no_child_work()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-activity-key-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Show();
+            workspace.ShowSession(new Session { Id = "session-key", Status = SessionStatus.Running, Request = "Keys" });
+            var view = new RuntimeActivityView(main, compact: true);
+            view.Refresh();
+            var after = view.FullRefreshes;
+            view.Refresh();
+            view.Refresh();
+            Assert.Equal(after, view.FullRefreshes);
+        }
+        finally { main.Close(); }
+    }
+}

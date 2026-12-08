@@ -17,6 +17,9 @@ internal sealed class RuntimeDetailsView : UserControl
 {
     private readonly ObservableCollection<RuntimeEvent> _items = [];
     private readonly Dictionary<string, bool> _expanded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _expandedOutput = new(StringComparer.Ordinal);
+    /// <summary>Command output longer than this folds, so a chatty command does not bury the rest of the detail.</summary>
+    private const int OutputLinesShown = 20;
     private readonly StackPanel _detail = Kit.Column(8);
     private readonly TextBlock _category = Kit.Text("", "subtitle"), _source = Kit.Text("", "caption"),
         _result = Kit.Text("", "small"), _usage = Kit.Text("", "small");
@@ -103,7 +106,7 @@ internal sealed class RuntimeDetailsView : UserControl
         if (_diagnostics.IsVisible) _diagnostics.Content = Kit.Selectable(Redactor.Redact(string.Join("\n\n", group.Events.Select(item => string.Join('\n', new[] { item.Title, item.FailureStage.Length > 0 ? "Stage: " + item.FailureStage : "", item.Detail, item.Diagnostics }.Where(value => value.Length > 0).Distinct())))), "mono");
         if (_diagnostics.IsVisible && !_detail.Children.Contains(_diagnostics)) _detail.Children.Add(_diagnostics);
         else if (!_diagnostics.IsVisible) _detail.Children.Remove(_diagnostics);
-        _operation.Content = terminal ? CommandEvidence(group) : null;
+        _operation.Content = terminal ? CommandEvidence(group, selected) : null;
         _operation.IsVisible = terminal;
         var browser = Uri.TryCreate(selected.Url, UriKind.Absolute, out var uri) && uri.UserInfo.Length == 0 && PreviewPolicy.IsAllowedWebTab(uri);
         _actions.Content = _open is null ? null : browser
@@ -125,7 +128,7 @@ internal sealed class RuntimeDetailsView : UserControl
         _evidenceFollow?.ContentChanged();
     }
 
-    private Control CommandEvidence(ActivityGroup group)
+    private Control CommandEvidence(ActivityGroup group, RuntimeEvent selected)
     {
         var start = group.Events.FirstOrDefault(item => item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.TestStarted);
         var finish = group.Events.LastOrDefault(item => item.Kind is RuntimeEventKind.CommandCompleted or RuntimeEventKind.TestCompleted);
@@ -135,14 +138,19 @@ internal sealed class RuntimeDetailsView : UserControl
         var output = Redactor.Redact(streams.Length > 0
             ? string.Join('\n', streams.Select(item => (item.Stdout is not null ? "stdout:\n" + item.Stdout : "stdout not reported") + "\n" + (item.Stderr is not null ? "stderr:\n" + item.Stderr : "stderr not reported")))
             : string.Join('\n', group.Events.Where(item => item.Kind == RuntimeEventKind.CommandOutput || item == finish).Select(item => item.Detail).Where(value => value.Length > 0)));
+        // Output is folded after a bounded number of lines and says how many it is holding back.
+        var expanded = _expandedOutput.Contains(group.Id);
+        var (shown, hidden) = Fold(output, expanded);
         var commandText = Kit.Selectable(command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
-        var outputText = Kit.Selectable(output.Length > 0 ? output : "No output was recorded.", "mono"); outputText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
+        var outputText = Kit.Selectable(shown.Length > 0 ? shown : "No output was recorded.", "mono"); outputText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
         var terminal = new Border { Padding = new Thickness(0, 4), Child = Kit.Column(6,
             Kit.Text("Read-only command record", "caption"), commandText,
             Kit.Text(directory is null ? "Working directory not reported" : "Working directory: " + Redactor.Redact(directory), "caption"),
             Kit.Text(streams.Length > 0 ? "Reported output" : "Output (stream not reported)", "caption"),
             group.Events.Any(item => item.OutputTruncated) ? Kit.Text("Retained output was truncated.", "caption") : null,
-            new ScrollViewer { Content = outputText, MaxHeight = 160, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }) };
+            new ScrollViewer { Content = outputText, MaxHeight = 160, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
+            hidden > 0 ? Kit.Button(expanded ? "Show fewer lines" : "… " + hidden + " more line" + (hidden == 1 ? "" : "s"),
+                () => { if (!_expandedOutput.Remove(group.Id)) _expandedOutput.Add(group.Id); Update(group, selected); }, "link") : null) };
         // Only recorded output uses terminal contrast; command metadata inherits the row surface.
         outputText.Margin = new Thickness(10, 8); outputText.Res(SelectableTextBlock.BackgroundProperty, "Surface2Brush");
         AutomationProperties.SetName(terminal, "Read-only agent command evidence");
@@ -150,6 +158,18 @@ internal sealed class RuntimeDetailsView : UserControl
             Kit.Button("Copy command", () => _ = CopyAsync(command), "link"),
             Kit.Button("Copy output", () => _ = CopyAsync(output), "link")),
             start is not null && finish is null ? Kit.Text("No completion was recorded. This record does not attach to a live shell.", "caption") : null);
+    }
+
+    /// <summary>
+    /// The bounded output view: the text to show and how many lines it holds back. Nothing is dropped silently; the
+    /// count is what the "more lines" control reads out.
+    /// </summary>
+    internal static (string Shown, int Hidden) Fold(string output, bool expanded)
+    {
+        if (output.Length == 0) return ("", 0);
+        var lines = output.Split('\n');
+        var hidden = Math.Max(0, lines.Length - OutputLinesShown);
+        return hidden == 0 || expanded ? (output, 0) : (string.Join('\n', lines.Take(OutputLinesShown)), hidden);
     }
 
     private async Task CopyAsync(string value)
