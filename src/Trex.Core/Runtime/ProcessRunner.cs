@@ -177,14 +177,18 @@ public sealed class ProcessRunner
         var launchMs = started.Elapsed.TotalMilliseconds;
         long firstOutput = -1;
         long lastOutput = started.ElapsedTicks;
+        // Any byte the program prints counts as activity, not only a finished line: a program streaming without a line break is working, not stuck.
+        void ObserveActivity() => Interlocked.Exchange(ref lastOutput, started.ElapsedTicks);
         void ObserveLine(string line, Action<string>? observer)
         {
             Interlocked.CompareExchange(ref firstOutput, started.ElapsedTicks, -1);
-            Interlocked.Exchange(ref lastOutput, started.ElapsedTicks);
+            ObserveActivity();
             observer?.Invoke(line);
         }
         ProcessOutcome outcome;
         var streamsIncomplete = false;
+        // A handler the caller supplied that threw on a line: that line was not processed, so the run is not a clean success.
+        var callbackFailures = new System.Runtime.CompilerServices.StrongBox<int>(0);
         string error = "";
         try
         {
@@ -213,8 +217,8 @@ public sealed class ProcessRunner
                 catch (OperationCanceledException) { }
             });
             request.OnStarted?.Invoke(handle);
-            var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), readers.Token);
-            var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), readers.Token);
+            var stdoutPump = PumpAsync(process.StandardOutput, stdout, line => ObserveLine(line, request.OnStdoutLine), readers.Token, ObserveActivity, callbackFailures);
+            var stderrPump = PumpAsync(process.StandardError, stderr, line => ObserveLine(line, request.OnStderrLine), readers.Token, ObserveActivity, callbackFailures);
             var stdinTask = WriteStdinAsync(process, request.StdinText, request.KeepStdinOpen, linked.Token);
             try
             {
@@ -231,7 +235,12 @@ public sealed class ProcessRunner
             {
                 outcome = cancellationToken.IsCancellationRequested ? ProcessOutcome.Cancelled : ProcessOutcome.TimedOut;
                 handle.RecordHostTermination(outcome == ProcessOutcome.Cancelled ? "request_cancellation" : silent ? "silence_deadline" : "process_deadline");
-                if (silent && outcome == ProcessOutcome.TimedOut) error = $"The program printed nothing for {silenceLimit.TotalMinutes:0.#} minutes and was stopped.";
+                if (silent && outcome == ProcessOutcome.TimedOut)
+                {
+                    // The real quiet span, so the message is true: detection is granular, and the limit is a floor, not an exact second.
+                    var quiet = TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency);
+                    error = $"The program printed nothing for {quiet.TotalMinutes:0.#} minutes and was stopped.";
+                }
                 // Through the handle: closing the containment job ends the contained tree, and only an uncontained process falls back to
                 // the whole-machine tree walk.
                 handle.Kill();
@@ -244,6 +253,8 @@ public sealed class ProcessRunner
             try { await Task.WhenAll(stdinTask, stdoutPump, stderrPump, watchdog).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch (Exception) { }
             // Output a reader could not read to its end is treated as possible activity, never as silence.
             streamsIncomplete |= !stdoutPump.IsCompletedSuccessfully || !stderrPump.IsCompletedSuccessfully;
+            // A line the caller's own handler threw on is output T-Rex never processed, so the run is incomplete rather than clean.
+            streamsIncomplete |= Volatile.Read(ref callbackFailures.Value) > 0;
         }
         catch (Exception ex)
         {
@@ -269,7 +280,8 @@ public sealed class ProcessRunner
         };
         _log?.Write("process_end", new { label = request.Label, pid, outcome = outcome.ToString(), exit = exitCode,
             seconds = Math.Round(result.Duration.TotalSeconds, 1), launchMs,
-            firstOutputMs = firstOutput < 0 ? (double?)null : firstOutput * 1000.0 / Stopwatch.Frequency, hostTermination = result.HostTermination, streamsIncomplete });
+            firstOutputMs = firstOutput < 0 ? (double?)null : firstOutput * 1000.0 / Stopwatch.Frequency, hostTermination = result.HostTermination, streamsIncomplete,
+            callbackFailures = Volatile.Read(ref callbackFailures.Value) });
         return result;
     }
 
@@ -291,13 +303,19 @@ public sealed class ProcessRunner
         }
     }
 
-    private static Task PumpAsync(StreamReader reader, CappedBuffer buffer, Action<string>? onLine, CancellationToken token) =>
+    private static Task PumpAsync(StreamReader reader, CappedBuffer buffer, Action<string>? onLine, CancellationToken token,
+        Action? onRead = null, System.Runtime.CompilerServices.StrongBox<int>? callbackFailures = null) =>
         ReadLinesAsync(reader, MaximumLineLength, line =>
         {
             buffer.AppendLine(line);
             if (onLine is null) return;
-            try { onLine(line); } catch (Exception) { /* a UI callback must not stop the pump */ }
-        }, token);
+            try { onLine(line); }
+            catch (Exception)
+            {
+                // A UI callback must not stop the pump, but the line it threw on was not processed: the run is reported as incomplete, never clean.
+                if (callbackFailures is not null) Interlocked.Increment(ref callbackFailures.Value);
+            }
+        }, token, onRead);
 
     /// <summary>The most characters of one output line that are kept; the rest of a longer line is dropped as it is read.</summary>
     internal const int MaximumLineLength = 8 * 1024 * 1024;
@@ -306,7 +324,7 @@ public sealed class ProcessRunner
     /// Reads lines in bounded chunks (line ends as ReadLine: \n, \r or \r\n). A line longer than the limit is never held whole: the
     /// first part is kept, the rest is counted and dropped, and the line is handed on with an explicit truncation marker.
     /// </summary>
-    internal static async Task ReadLinesAsync(TextReader reader, int limit, Action<string> onLine, CancellationToken token)
+    internal static async Task ReadLinesAsync(TextReader reader, int limit, Action<string> onLine, CancellationToken token, Action? onRead = null)
     {
         var chunk = new char[4096];
         var line = new StringBuilder();
@@ -323,6 +341,8 @@ public sealed class ProcessRunner
         int read;
         while ((read = await reader.ReadAsync(chunk.AsMemory(), token).ConfigureAwait(false)) > 0)
         {
+            // Bytes arrived: the program is alive even when it has not finished a line yet.
+            onRead?.Invoke();
             for (var index = 0; index < read; index++)
             {
                 var ch = chunk[index];

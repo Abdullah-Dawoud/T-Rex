@@ -391,7 +391,8 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             var text = File.Exists(lastMessage) ? (await File.ReadAllTextAsync(lastMessage, cancellationToken).ConfigureAwait(false)).Trim() : "";
             if (text.Length == 0 && messages.Count > 0) text = messages[^1].Trim();
             if (run.Outcome == ProcessOutcome.Ok && text.Length > 0)
-                return new AgentRunResult { Outcome = RunOutcome.Ok, Text = text, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration };
+                return new AgentRunResult { Outcome = RunOutcome.Ok, Text = text, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
+                    StreamsIncomplete = run.StreamsIncomplete };
             var failure = FailureFrom(run, streamError);
             if (IsRejectedModel(streamErrorCode, streamError))
             {

@@ -469,7 +469,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         {
             RecordVerified(detection.Version);
             return new AgentRunResult { Outcome = RunOutcome.Ok, Text = result.Trim(), Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
-                DeniedCommands = deniedCommands };
+                StreamsIncomplete = run.StreamsIncomplete, DeniedCommands = deniedCommands };
         }
         var failure = FailureFrom(run, error);
         return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0, DeniedCommands = deniedCommands,

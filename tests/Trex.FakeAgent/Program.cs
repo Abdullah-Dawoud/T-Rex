@@ -200,6 +200,10 @@ if (Environment.GetEnvironmentVariable("FAKE_LOG") is { Length: > 0 } log)
         catch (IOException) when (attempt < 50) { Thread.Sleep(20); }
     }
 }
+// FAKE_HOLD_STDOUT=1: leave a child holding stdout open after this process exits, so the runner cannot read the stream to its end.
+// POSIX only: the child inherits this process's stdout, which is exactly what keeps the pipe open.
+if (Environment.GetEnvironmentVariable("FAKE_HOLD_STDOUT") == "1" && !OperatingSystem.IsWindows())
+    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "/bin/sh", Arguments = "-c \"sleep 25 &\"", UseShellExecute = false });
 if (Environment.GetEnvironmentVariable("FAKE_PROMPT_DIR") is { Length: > 0 } promptDir)
 {
     Directory.CreateDirectory(promptDir);

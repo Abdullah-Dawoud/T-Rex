@@ -3303,6 +3303,10 @@ public sealed partial class RequestEngine
             if (Session.Runs.Count > 200) { Session.Runs.RemoveAt(0); Session.DroppedRuns++; }
             if (result.Usage is { } usage) Session.Usage[member.Id] = UsageReport.Combine(Session.Usage.GetValueOrDefault(member.Id), usage)!;
         }
+        // A reply whose output stream was cut off is still delivered, but never as a complete answer: the end of the stream may have carried the
+        // rest of the text or the provider's own error. The user is told, so a short reply is not mistaken for the whole one.
+        if (result.Success && result.StreamsIncomplete)
+            AddTimeline(TimelineKind.Warning, $"{member.Name} finished, but T-Rex could not read the end of its output stream. Its reply may be incomplete: check it before relying on it.", taskId);
         _options.Ledger?.TokensUsed(member.Id, result.Usage);
         _log?.Write("agent_run", new { session = Session.Id, agent = member.Id, purpose, outcome = result.Outcome.ToString(), seconds = Math.Round(result.Duration.TotalSeconds, 1), reason = result.Reason });
         Emit(new() { Kind = RuntimeEventKind.UsageUpdated, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider, Model = result.ReportedModel.Length > 0 ? result.ReportedModel : member.Model ?? "Auto", TaskId = taskId, RunId = runId, ParentId = runId, Source = result.Usage is null ? RuntimeEventSource.Trex : RuntimeEventSource.Provider, Title = ProviderUsage.Describe(result.Usage), Usage = result.Usage, Seconds = result.Duration.TotalSeconds });
