@@ -74,12 +74,12 @@ public sealed class TrexCapabilityHubUiTests
             page.OnShown();
             Dispatcher.UIThread.RunJobs();
             var view = page.View;
-            foreach (var tab in new[] { "Installed", "Discover", "Skills", "MCP and connectors", "Needs attention", "Add" })
+            foreach (var tab in new[] { "Installed", "Discover", "Skills", "Connected tools", "Needs attention", "Add" })
                 Assert.Contains(view.GetLogicalDescendants().OfType<Button>(), item => AutomationProperties.GetName(item) == "Tools: " + tab);
             Assert.Contains(Texts(view), text => text.Contains("What you already have"));
             // The server added above is installed, so it is listed first, with its type and where it came from.
             Assert.Contains(Texts(view), text => text == "Journey server");
-            Assert.Contains(Texts(view), text => text == "MCP server");
+            Assert.Contains(Texts(view), text => text == "Connected tool");
             Assert.Contains(Texts(view), text => text.Contains("installed"));
 
             Click(view, "Tools: Discover");
@@ -91,7 +91,7 @@ public sealed class TrexCapabilityHubUiTests
 
             Click(view, "Tools: Add");
             Assert.Contains(Texts(view), text => text == "From a GitHub folder");
-            Assert.Contains(Texts(view), text => text == "Add an MCP server");
+            Assert.Contains(Texts(view), text => text == "Add a connected tool");
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

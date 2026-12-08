@@ -29,7 +29,7 @@ public sealed class SkillPicker(MainWindow window)
         bool Selected(string id) => overrides.TryGetValue(id, out var add) && add;
         var recommended = team?.Requirements.Where(item => item.Kind == RequirementKind.Skill).Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
-        var search = new TextBox { PlaceholderText = "Search skills and MCP tools", MinWidth = 260 };
+        var search = new TextBox { PlaceholderText = "Search skills and connected tools", MinWidth = 260 };
         AutomationProperties.SetName(search, "Search skills");
         var sections = Kit.Column(14);
         var rows = new List<(InstalledSkill Skill, Control Row)>();

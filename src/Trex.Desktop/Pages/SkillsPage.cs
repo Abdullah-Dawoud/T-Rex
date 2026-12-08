@@ -797,9 +797,9 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var args = new TextBox { PlaceholderText = "Arguments, e.g. -y some-mcp-server@1.2.3" };
         var secretName = new TextBox { PlaceholderText = "Secret variable name (optional), e.g. API_KEY" };
         var secretValue = new TextBox { PlaceholderText = "Secret value (stored in the system keychain)", PasswordChar = '•' };
-        foreach (var (box, label) in new[] { (name, "MCP server name"), (command, "Command"), (args, "Arguments"), (secretName, "Secret variable name"), (secretValue, "Secret value") }) AutomationProperties.SetName(box, label);
+        foreach (var (box, label) in new[] { (name, "Tool name"), (command, "Command"), (args, "Arguments"), (secretName, "Secret variable name"), (secretValue, "Secret value") }) AutomationProperties.SetName(box, label);
         var mcp = Kit.Card(Kit.Column(8,
-            Kit.Text("Add an MCP server", "subtitle"),
+            Kit.Text("Add a connected tool", "subtitle"),
             Kit.Text("For advanced users. The server runs with your account when an authorized agent uses it through native MCP or the T-Rex gateway. Pin a version in the arguments.", "small"),
             name, command, args, secretName, secretValue,
             Kit.Button("Add server", async () =>

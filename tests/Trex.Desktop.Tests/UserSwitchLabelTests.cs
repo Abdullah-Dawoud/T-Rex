@@ -20,7 +20,7 @@ public sealed class UserSwitchLabelTests
     [Fact]
     public void The_mcp_tools_row_says_which_tools_it_covers_and_what_off_does()
     {
-        var help = Assert.Single(PermissionsView.Items, item => item.Label == "MCP tools").Help;
+        var help = Assert.Single(PermissionsView.Items, item => item.Label == "Use connected tools").Help;
         Assert.Contains("Agents may use the tools you connected.", help);
         Assert.Contains("Off: no connected tools for any agent.", help);
         Assert.DoesNotContain("Claude Code", help);

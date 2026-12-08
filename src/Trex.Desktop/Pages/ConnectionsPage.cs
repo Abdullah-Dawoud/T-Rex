@@ -91,7 +91,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             row.Children.Add(actions);
             return Kit.Panel(new Border { Padding = new Thickness(12, 10), Child = row });
         });
-        return Kit.Column(0, Kit.SectionHeader("Found existing MCP connections", $"{servers.Count} server{(servers.Count == 1 ? "" : "s")} already set up in your other AI tools. Import one to use it with every agent, or keep it where it is."), list);
+        return Kit.Column(0, Kit.SectionHeader("Found existing connections", $"{servers.Count} server{(servers.Count == 1 ? "" : "s")} already set up in your other AI tools. Import one to use it with every agent, or keep it where it is."), list);
     }
 
     /// <summary>A catalog MCP entry that starts the same package (for example @upstash/context7-mcp), if any.</summary>
@@ -158,7 +158,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     /// the server is imported without them and asks for them later.
     /// </summary>
     internal const string UnknownSettingsSource =
-        "T-Rex cannot tell which part of that file this server's settings come from, so it imports the server without them. Add its token or settings under Your MCP servers.";
+        "T-Rex cannot tell which part of that file this server's settings come from, so it imports the server without them. Add its token or settings under Connected tools.";
 
     private async Task ImportAsync(ExternalMcpServer server)
     {
@@ -192,7 +192,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             }
             Workspace.Settings.AcknowledgedMcp.Add(server.Key);
             Workspace.SaveSettings();
-            Window.Toast($"{server.Name} imported", "Find it under Your MCP servers. Agents that support MCP get it with each request.", ToastKind.Success);
+            Window.Toast($"{server.Name} imported", "Find it under Connected tools. Agents get it with each request.", ToastKind.Success);
         }
         catch (Trex.Core.Skills.SkillException ex) { await Window.Dialogs.MessageAsync("Not imported", ex.Message); }
         Workspace.NotifyConnectionsChanged();

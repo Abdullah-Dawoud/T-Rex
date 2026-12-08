@@ -36,7 +36,7 @@ public static class IntegrationProbe
         string? result = null;
         try
         {
-            if (InTrexMcpList(platform, entry)) result = "Linked in T-Rex's MCP list";
+            if (InTrexMcpList(platform, entry)) result = "Linked in T-Rex's connected tools";
             else if (MentionedIn(new Trex.Core.Connections.McpConfigScanner(platform).Scan(null), entry) is { } server)
                 result = $"Configured in {server.Source} ({Path.GetFileName(server.ConfigPath)})";
         }
@@ -152,7 +152,7 @@ public static class IntegrationProbe
             foreach (var (path, source) in candidates)
                 parts.Add($"{source} ({path}): " + ImportError(path, entry.PythonModule));
         }
-        if (entry.IsMcpServer) parts.Add("No MCP server matching " + string.Join(" / ", entry.McpMatch) + " is configured in T-Rex or in a connected agent.");
+        if (entry.IsMcpServer) parts.Add("No connected tool matching " + string.Join(" / ", entry.McpMatch) + " is configured in T-Rex or in a connected agent.");
         if (entry.SkillFolders.Count > 0) parts.Add("Not every skill folder of " + entry.Repository + " is registered in T-Rex yet.");
         return string.Join(" ", parts);
     }

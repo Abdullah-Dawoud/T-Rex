@@ -25,7 +25,7 @@ public sealed class LiveToolPermissionTests
             RequestEngine.ConnectedToolCallRefusal(server, connected, ["browser"], ["computer"], on, now);
 
         foreach (var server in new[] { "browser", "computer", "remote", "plain" }) Assert.Null(Refusal(server, on));
-        Assert.Equal("MCP tools is turned off", Refusal("plain", new() { McpTools = false, Browser = true, ComputerControl = true, Network = true }));
+        Assert.Equal("Connected tools are turned off", Refusal("plain", new() { McpTools = false, Browser = true, ComputerControl = true, Network = true }));
         Assert.Equal("Browser is turned off", Refusal("browser", new() { McpTools = true, Browser = false, ComputerControl = true, Network = true }));
         Assert.Equal("Computer control is turned off", Refusal("computer", new() { McpTools = true, Browser = true, ComputerControl = false, Network = true }));
         Assert.Equal("Network is turned off", Refusal("remote", new() { McpTools = true, Browser = true, ComputerControl = true, Network = false }));
@@ -103,7 +103,7 @@ public sealed class LiveToolPermissionTests
 
         Assert.Equal([true, false], refused);
         Assert.Contains(session.Timeline, entry => entry.Kind == TimelineKind.Warning
-            && entry.Text.Contains("A call to the connected tool connected was refused: MCP tools is turned off in Permissions.", StringComparison.Ordinal));
+            && entry.Text.Contains("A call to the connected tool connected was refused: Connected tools are turned off in Permissions.", StringComparison.Ordinal));
     }
 
     private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, AgentRunResult> reply)

@@ -216,12 +216,12 @@ public sealed class IntegrationManager(IPlatformService platform, ProcessRunner 
     public bool LinkMcp(IntegrationEntry entry, Action<string>? log = null)
     {
         if (!entry.IsMcpServer || skills?.Invoke() is not { } manager) return false;
-        if (manager.Installed().Any(skill => skill.Id == McpId(entry))) { log?.Invoke("Already linked in T-Rex's MCP list."); return true; }
+        if (manager.Installed().Any(skill => skill.Id == McpId(entry))) { log?.Invoke("Already in T-Rex's connected tools."); return true; }
         if (entry.Executable.Length == 0 || platform.FindExecutable(entry.Executable) is not { } program) return false;
         manager.AddMcpServer(entry.Name, program, entry.McpArguments, new Dictionary<string, string>(), McpId(entry),
             $"Installed and linked by T-Rex from {entry.Repository}. T-Rex asks before each use.");
         IntegrationProbe.Invalidate();
-        log?.Invoke("Linked in T-Rex's MCP list: " + entry.Name + " (asks before each use).");
+        log?.Invoke("Added to T-Rex's connected tools: " + entry.Name + " (asks before each use).");
         return true;
     }
 

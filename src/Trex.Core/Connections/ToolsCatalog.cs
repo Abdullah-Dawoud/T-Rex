@@ -29,7 +29,7 @@ public sealed record ToolRow(string Id, string Name, string Summary, ToolType Ty
     public bool Failed { get; init; }
     public string TypeLabel => Type switch
     {
-        ToolType.Skill => "Skill", ToolType.McpServer => "MCP server", ToolType.Connector => "Connector",
+        ToolType.Skill => "Skill", ToolType.McpServer => "Connected tool", ToolType.Connector => "Connector",
         ToolType.GitHubProject => "GitHub project", ToolType.Program => "Program", _ => "Extension",
     };
     public bool NeedsAttention => Status is ToolStatus.Attention or ToolStatus.NeedsSetup;
@@ -169,14 +169,14 @@ public static class ToolsCatalog
 
     // ------------------------------------------------------------------ filtering
 
-    public static readonly string[] Tabs = ["Installed", "Discover", "Skills", "MCP and connectors", "Needs attention"];
+    public static readonly string[] Tabs = ["Installed", "Discover", "Skills", "Connected tools", "Needs attention"];
 
     public static bool InTab(ToolRow row, string tab) => tab switch
     {
         "Installed" => row.Installed || row.UnregisteredFolder is not null,
         "Discover" => !row.Installed && row.UnregisteredFolder is null,
         "Skills" => row.Type == ToolType.Skill,
-        "MCP and connectors" => row.Type is ToolType.McpServer or ToolType.Connector,
+        "Connected tools" => row.Type is ToolType.McpServer or ToolType.Connector,
         "Needs attention" => row.NeedsAttention,
         _ => true,
     };

@@ -65,7 +65,7 @@ public sealed partial class ConnectionsPage
         _banner.TextWrapping = TextWrapping.Wrap;
         _cancelCheck = Kit.Button("Cancel check", () => _diagnosticCancellation?.Cancel(), "subtle");
         var page = Kit.Page(Kit.Column(14,
-            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, MCP servers, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
+            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
             _summary, _tabs, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
@@ -213,10 +213,10 @@ public sealed partial class ConnectionsPage
         var shown = ToolsCatalog.Filter(_rows, _tab, _search.Text ?? "", _type, _team, _source);
         _banner.Text = _tab switch
         {
-            "Installed" => "What you already have: skills, MCP servers, projects and programs that are installed or added.",
+            "Installed" => "What you already have: skills, connected tools, projects and programs that are installed or added.",
             "Discover" => "What you can add. Nothing installs by itself; each install shows its source, permissions and requirements first.",
             "Skills" => "Skills are instructions that make agents better at a kind of work. Skills you copy into the skills folder appear here automatically.",
-            "MCP and connectors" => "MCP servers and connectors give agents tools and services. Connection status is only shown as connected after a real check.",
+            "Connected tools" => "Connected tools and connectors give agents tools and services. Connection status is only shown as connected after a real check.",
             _ => "These need a decision from you: setup, an account, permissions, a repair or registration.",
         };
         foreach (var row in shown.Take(_limit)) _list.Children.Add(RowView(row));
@@ -309,7 +309,7 @@ public sealed partial class ConnectionsPage
 
     private Control BuildFilters()
     {
-        var types = new[] { "All types", "Skill", "MCP server", "Connector", "GitHub project", "Program", "Extension" }.Select(value => (value, value));
+        var types = new[] { "All types", "Skill", "Connected tool", "Connector", "GitHub project", "Program", "Extension" }.Select(value => (value, value));
         var sources = new[] { "All sources" }.Concat(_rows.Select(row => row.Origin).Distinct().Order()).Select(value => (value, value));
         var teams = new[] { "Any team", "Current team" }.Concat(DepartmentCustomization.All(Workspace.Settings).Select(team => team.Name).Order()).Select(value => (value, value));
         Detach(_search);
@@ -329,10 +329,10 @@ public sealed partial class ConnectionsPage
             case "Skills":
                 return Kit.Wrap(Kit.Button("Import a skill from GitHub, a folder or a zip", () => SelectTab(AddTab), "subtle", Icons.Plus),
                     Kit.Button("Show the skills folder", () => Workspace.Core.Platform.RevealInFileManager(Workspace.Core.Platform.Paths.Skills), "subtle", Icons.Folder));
-            case "MCP and connectors":
+            case "Connected tools":
                 var external = Workspace.Core.Connections.Scanner.Scan(Workspace.Project?.Path)
                     .Where(server => !Workspace.Settings.AcknowledgedMcp.Contains(server.Key)).ToList();
-                var bar = Kit.Wrap(Kit.Button("Add an MCP server", () => SelectTab(AddTab), "subtle", Icons.Plus),
+                var bar = Kit.Wrap(Kit.Button("Add a connected tool", () => SelectTab(AddTab), "subtle", Icons.Plus),
                     Kit.Button("Scan this computer again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
                 return external.Count > 0 ? Kit.Column(12, bar, ExternalSection(external)) : bar;
         }
@@ -343,7 +343,7 @@ public sealed partial class ConnectionsPage
     {
         var skills = Window.Page<SkillsPage>("skills");
         var custom = Kit.Card(Kit.Column(8, Kit.Text("Other connections", "subtitle"),
-            Kit.Text("Search the MCP registry, or add any command, website or program T-Rex can talk to.", "small"),
+            Kit.Text("Search the public MCP Registry, or add any command, website or program T-Rex can talk to.", "small"),
             Kit.Button("Find or add a server…", () => _ = new AddConnectionDialog(Window, Ui).ShowAsync(), "subtle", Icons.Plug)), 14);
         return Kit.Column(14, skills.AddOwnPanel(() => { Workspace.NotifyConnectionsChanged(); RefreshHub(); }), custom);
     }

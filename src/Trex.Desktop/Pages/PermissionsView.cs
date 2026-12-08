@@ -37,7 +37,7 @@ public static class PermissionsView
         ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
         ("Computer control", "An agent may see the screen and use the mouse and keyboard. You can take over or stop at any time.", p => p.ComputerControl, (p, v) => p.ComputerControl = v),
         ("Network", "Agents may use the internet and servers on this computer.", p => p.Network, (p, v) => p.Network = v),
-        ("MCP tools", "Agents may use the tools you connected. Off: no connected tools for any agent.", p => p.McpTools, (p, v) => p.McpTools = v),
+        ("Use connected tools", "Agents may use the tools you connected. Off: no connected tools for any agent.", p => p.McpTools, (p, v) => p.McpTools = v),
         ("External communication", "Agents may send emails or messages. Even when on, T-Rex asks before each send that goes through its own tools; a command an agent runs in its own shell does not pass through them.", p => p.ExternalCommunication, (p, v) => p.ExternalCommunication = v),
         ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each deletion that goes through its own tools; a command an agent runs in its own shell does not pass through them.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
     ];

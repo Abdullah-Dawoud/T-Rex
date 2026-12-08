@@ -411,7 +411,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         Capability.Testing => "Testing",
         Capability.Planning => "Planning",
         Capability.Debugging => "Debugging",
-        Capability.Mcp => "MCP tools",
+        Capability.Mcp => "Connected tools",
         Capability.Images => "Images",
         Capability.Documents => "Documents",
         Capability.Skills => "Skills",

@@ -41,9 +41,9 @@ public sealed partial class ConnectionsPage
             if (entry.IsMcpServer)
                 Add(Kit.Button("Link in T-Rex", () =>
                 {
-                    status.Text = Workspace.Core.Integrations.LinkMcp(entry) ? entry.Name + " is in T-Rex's MCP list." : "T-Rex has no command to start " + entry.Name + " yet. Install it first.";
+                    status.Text = Workspace.Core.Integrations.LinkMcp(entry) ? entry.Name + " is in T-Rex's connected tools." : "T-Rex has no command to start " + entry.Name + " yet. Install it first.";
                     Workspace.NotifyConnectionsChanged(); rebuild();
-                }, "subtle", null, "Adds the server to T-Rex's own MCP list. T-Rex asks before each use."));
+                }, "subtle", null, "Adds the tool to T-Rex's own connected tools. T-Rex asks before each use."));
             Add(Kit.Button(entry.CanUninstall ? "Uninstall" : "Stop tracking", () => _ = UninstallAsync(entry, status, rebuild), "subtle"));
             Add(Kit.Button("Open repository", () => Open(entry.RepositoryUrl), "link", Icons.External));
         }

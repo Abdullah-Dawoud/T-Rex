@@ -58,7 +58,7 @@ public sealed record ConnectionItem
     public static string MethodText(ConnectionMethod method) => method switch
     {
         ConnectionMethod.Direct => "Direct integration",
-        ConnectionMethod.Mcp => "MCP integration",
+        ConnectionMethod.Mcp => "Connected tool",
         ConnectionMethod.Cli => "Command-line integration",
         ConnectionMethod.OpenProjectOnly => "Opens your project (no control)",
         ConnectionMethod.FilesOnly => "Works with its files (no live control)",
@@ -173,7 +173,7 @@ public sealed class ConnectionService(IPlatformService platform, SkillManager sk
         // Custom and imported MCP servers the user added.
         var covered = ConnectionCatalog.All.SelectMany(item => item.SkillIds ?? []).ToHashSet();
         foreach (var skill in installed.Values.Where(skill => skill.Manifest.Kind == SkillKind.Mcp && !covered.Contains(skill.Id)))
-            items.Add(FromSkill(skill.Id, skill.Manifest.Name, "Your MCP servers", skill.Manifest.Description, skill.Manifest, skill, agents, "", []));
+            items.Add(FromSkill(skill.Id, skill.Manifest.Name, "Connected tools", skill.Manifest.Description, skill.Manifest, skill, agents, "", []));
         return items;
     }
 

@@ -56,12 +56,12 @@ public sealed record ContextBreakdown(long Window, IReadOnlyList<ContextItem> It
         {
             new("messages", "Messages", TokensFor(input.MessageChars), []),
             new("system-tools", "System tools", input.SystemTools.Count * ToolDefinitionTokens, input.SystemTools),
-            new("mcp-tools", "MCP tools", input.McpTools.Count * ToolDefinitionTokens, input.McpTools),
+            new("mcp-tools", "Connected tools", input.McpTools.Count * ToolDefinitionTokens, input.McpTools),
             new("system-prompt", "System prompt", TokensFor(input.SystemPromptChars), []),
             new("skills", "Skills", TokensFor(input.Skills.Sum(skill => skill.Chars)), input.Skills.Select(skill => $"{skill.Name} · {Compact(TokensFor(skill.Chars))}").ToList()),
-            new("mcp-instructions", "MCP server instructions", TokensFor(input.McpInstructionChars), []),
+            new("mcp-instructions", "Connected tool instructions", TokensFor(input.McpInstructionChars), []),
             new("memory", "Memory files", TokensFor(input.MemoryFiles.Sum(file => file.Chars)), input.MemoryFiles.Select(file => $"{file.Path} · {Compact(TokensFor(file.Chars))}").ToList()),
-            new("mcp-deferred", "MCP tools (deferred)", input.DeferredMcpTools.Count * ToolDefinitionTokens, input.DeferredMcpTools, Deferred: true),
+            new("mcp-deferred", "Connected tools (deferred)", input.DeferredMcpTools.Count * ToolDefinitionTokens, input.DeferredMcpTools, Deferred: true),
             new("system-deferred", "System tools (deferred)", input.DeferredSystemTools.Count * ToolDefinitionTokens, input.DeferredSystemTools, Deferred: true),
         };
         var buffer = (long)Math.Round(window * BufferShare);

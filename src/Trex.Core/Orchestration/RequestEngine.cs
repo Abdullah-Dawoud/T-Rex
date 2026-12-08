@@ -3035,7 +3035,7 @@ public sealed partial class RequestEngine
         IEnumerable<string> computerServers, PermissionSettings atStart, PermissionSettings now)
     {
         if (connected.FirstOrDefault(spec => spec.Name == server) is not { } spec) return null;
-        if (!now.McpTools) return "MCP tools is turned off";
+        if (!now.McpTools) return "Connected tools are turned off";
         if (browserServers.Contains(server) && !now.Browser) return "Browser is turned off";
         if (computerServers.Contains(server) && !now.ComputerControl) return "Computer control is turned off";
         if (spec.IsRemote && atStart.Network && !now.Network) return "Network is turned off";

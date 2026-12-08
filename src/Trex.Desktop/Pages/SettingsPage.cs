@@ -30,7 +30,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     [
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
         ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
-        ("memory", "Memory"), ("tools", "Tools & MCP"), ("teams", "AI Teams"), ("advanced", "Performance"),
+        ("memory", "Memory"), ("tools", "Tools"), ("teams", "AI Teams"), ("advanced", "Performance"),
         ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
         ("sessions", "Activity"), ("backup", "Backup and import"),
     ];
@@ -87,7 +87,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
                     Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary")),
             "memory" => SettingsLink("Memory", "Review stored evidence and manage project memory.", "Open memory", "memory"),
-            "tools" => SettingsLink("Tools & MCP", "Manage installed tools, connections and their permissions.", "Open tools", "connections"),
+            "tools" => SettingsLink("Tools", "Manage installed tools, connections and their permissions.", "Open tools", "connections"),
             "teams" => SettingsLink("AI Teams", "Configure agents and roles for each team.", "Open teams", "teams"),
             "safety" => Safety(),
             "privacy" => Privacy(),
@@ -145,7 +145,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             if (member.Adapter is AntigravityAdapter && Workspace.Project is { } workspace)
             {
                 var binding = WorkspaceMcpTransport.CheckAntigravityBinding(workspace.Path);
-                var grant = S.Permissions.ReadFiles && S.Permissions.McpTools ? "File reads and MCP tools enabled" : "File reads or MCP tools disabled";
+                var grant = S.Permissions.ReadFiles && S.Permissions.McpTools ? "File reads and connected tools enabled" : "File reads or connected tools disabled";
                 var writes = S.Permissions.WriteProject && workspace.AllowWrites != false ? "Project writes enabled" : "Project writes unavailable";
                 panel.Children.Add(Kit.Text($"T-Rex · {grant} · {writes}", "caption"));
                 panel.Children.Add(Kit.Text(binding switch

@@ -221,7 +221,7 @@ public sealed class ConnectWizard(MainWindow window)
         if (needsPackage || missingTools.Any(tool => DependencyInstaller.CanInstall(tool.Id)))
         {
             var id = "mcp-setup-" + Guid.NewGuid().ToString("N");
-            group = new(id, manifest.Name, "MCP setup", IsOwner: true);
+            group = new(id, manifest.Name, "Tool setup", IsOwner: true);
             job = Workspace.Core.Downloads.RegisterExternalOperation(id, manifest.Name, group.Purpose, manifest.Author,
                 new Uri(package?.Kind == "pypi" ? "https://pypi.org/" : "https://registry.npmjs.org/"), manifest.License, Workspace.Core.Platform.Paths.Temp, group: group);
             token = job.CancellationToken;

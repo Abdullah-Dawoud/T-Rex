@@ -15,7 +15,7 @@ public sealed class PlainWordingTests
     {
         var run = Assert.Single(PermissionsView.Items, item => item.Label == "Run commands").Help;
         Assert.Equal("Agents may run programs such as tests, builds and local servers. Off: agents cannot run commands.", run);
-        var mcp = Assert.Single(PermissionsView.Items, item => item.Label == "MCP tools").Help;
+        var mcp = Assert.Single(PermissionsView.Items, item => item.Label == "Use connected tools").Help;
         Assert.Equal("Agents may use the tools you connected. Off: no connected tools for any agent.", mcp);
         Assert.DoesNotContain("permission.bash", run);
     }

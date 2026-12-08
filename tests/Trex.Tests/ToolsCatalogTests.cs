@@ -49,7 +49,7 @@ public class ToolsCatalogTests
         Assert.All(discover, row => Assert.False(row.Installed));
         Assert.Equal(rows.Count(row => row.Installed), installed.Count);
 
-        Assert.All(ToolsCatalog.Filter(rows, "MCP and connectors", "", "", "", ""), row => Assert.True(row.Type is ToolType.McpServer or ToolType.Connector));
+        Assert.All(ToolsCatalog.Filter(rows, "Connected tools", "", "", "", ""), row => Assert.True(row.Type is ToolType.McpServer or ToolType.Connector));
         Assert.All(ToolsCatalog.Filter(rows, "Skills", "", "", "", ""), row => Assert.Equal(ToolType.Skill, row.Type));
         Assert.Single(ToolsCatalog.Filter(rows, "Installed", "filter journey", "", "", ""));
         Assert.Empty(ToolsCatalog.Filter(rows, "Discover", "no-such-capability-anywhere", "", "", ""));

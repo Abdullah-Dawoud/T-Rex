@@ -201,13 +201,13 @@ public sealed partial class SkillsPage
         if (Workspace.Core.Skills.SafeMode || !installed.Enabled || installed.PermissionChoices.Values.Contains(PermissionChoice.Deny))
             throw new SkillException("Enable this skill and review denied permissions before testing.");
         var spec = Workspace.Core.Skills.SpecFor(installed) ?? throw new SkillException("Complete configuration and account setup first.");
-        if (!await Window.ConfirmAsync("Check this connection?", "This bounded check starts the configured server or contacts its endpoint, initializes MCP and lists tools. It does not call an AI model or run a listed tool.", "Check", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Check this connection?", "This check starts the server or contacts its endpoint, then lists the tools it offers. It does not call an AI model or run a listed tool.", "Check", "Cancel")) return;
         var probe = await Workspace.Core.McpProbe.TestAsync(spec, CancellationToken.None, TimeSpan.FromSeconds(30));
         // Do not replace the separately stored agent/AI check with a handshake result.
         Workspace.Core.ConnectionChecks.RecordHandshake(new() { SkillId = installed.Id, Agent = "T-Rex MCP handshake",
             Ok = probe.Ok, Message = probe.Message, Configuration = ConnectionTester.Configuration(installed, spec) });
         Workspace.NotifyConnectionsChanged();
-        await Window.Dialogs.MessageAsync(probe.Ok ? "Connection check passed" : "Connection check failed", probe.Message + "\nScope: MCP handshake and tool listing only. AI test remains separate.");
+        await Window.Dialogs.MessageAsync(probe.Ok ? "Connection check passed" : "Connection check failed", probe.Message + "\nScope: the connection check and the tool list only. The AI test is separate.");
     }
 
     private static string SourceText(SkillManifest manifest) => BundledWorkflows.Payload(manifest) is not null
@@ -228,7 +228,7 @@ public sealed partial class SkillsPage
         if (manifest.Kind == SkillKind.Instructions) return "Instructions can be validated; they do not have a live connection or an AI test.";
         var check = Workspace.Core.ConnectionChecks.Get(manifest.Id);
         var handshake = Workspace.Core.ConnectionChecks.GetHandshake(manifest.Id);
-        var handshakeText = handshake is null ? "MCP handshake: not recorded. " : $"MCP handshake: {(handshake.Ok ? "passed" : "failed")} at {handshake.At:u}. This did not call a tool or test AI access. ";
+        var handshakeText = handshake is null ? "Connection check: not recorded. " : $"Connection check: {(handshake.Ok ? "passed" : "failed")} at {handshake.At:u}. This did not call a tool or test AI access. ";
         if (check is null) return handshakeText + "AI test: not run.";
         var installed = Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == manifest.Id);
         var current = installed is not null && check.Configuration == ConnectionTester.Configuration(installed, Workspace.Core.Skills.SpecFor(installed));

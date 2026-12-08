@@ -331,7 +331,7 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
             }
             else
                 Workspace.Core.Skills.AddMcpServer(server.DisplayName, server.Command, server.Args, values, description: description);
-            window.Toast($"{server.DisplayName} added", "It appears under Connections > Your MCP servers. T-Rex asks before each use.", ToastKind.Success);
+            window.Toast($"{server.DisplayName} added", "It appears under Tools > Connected tools. T-Rex asks before each use.", ToastKind.Success);
             Workspace.NotifyConnectionsChanged();
         }
         catch (Trex.Core.Skills.SkillException ex) { await window.Dialogs.MessageAsync("Not added", ex.Message); }

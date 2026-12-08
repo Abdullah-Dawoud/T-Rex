@@ -26,7 +26,7 @@ public sealed record CapabilityEntry(string Id, string Name, string Purpose, Cap
     /// </summary>
     public bool Failed { get; init; }
     public string TypeLabel => Kind == CapabilityKind.Skill ? "Skill · workflow instructions"
-        : Kind == CapabilityKind.Tool ? IsConnector ? "Tool / MCP · account connector" : "Tool / MCP"
+        : Kind == CapabilityKind.Tool ? IsConnector ? "Connected tool · account connector" : "Connected tool"
         : Kind == CapabilityKind.Connector ? "Connector · service access" : "Local program or integration";
     public string ActionLabel => NextAction switch
     {
@@ -82,7 +82,7 @@ public static class CapabilityHub
                 : "Account configured; authenticated access requires a current connection check";
             var limits = manifest.Permissions.Where(permission => !ProfileAllows(permission)).Select(SkillText.Permission).ToArray();
             var access = denied ? "Denied or invalid permission; supply blocked" : blocked ? "Profile/privacy blocks: "
-                + (core.Skills.SafeMode ? "safe mode" : limits.Length > 0 ? string.Join(", ", limits) : "MCP tools")
+                + (core.Skills.SafeMode ? "safe mode" : limits.Length > 0 ? string.Join(", ", limits) : "connected tools")
                 : skill is null ? "Permissions reviewed during setup and task use"
                 : approval ? "Approval required when used" : "Within saved permissions; task boundaries still apply";
             var status = "Not installed";
@@ -181,7 +181,7 @@ public static class CapabilityHub
         .Where(item => category switch { "Installed" => item.Installed, "Available" => !item.Installed, "Connected" => item.Connected,
             "Recommended" => item.Recommended, "Needs attention" => item.NeedsAttention,
             "Needs configuration" => item.NeedsConfiguration, _ => true })
-        .Where(item => type switch { "Skills" => item.Kind == CapabilityKind.Skill, "Tools / MCP" => item.Kind == CapabilityKind.Tool,
+        .Where(item => type switch { "Skills" => item.Kind == CapabilityKind.Skill, "Connected tools" => item.Kind == CapabilityKind.Tool,
             "Connectors" => item.IsConnector, "Programs" => item.Kind == CapabilityKind.Program, _ => true })
         .Where(item => string.IsNullOrWhiteSpace(query) || query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .All(term => new[] { item.Name, item.Id, item.Purpose, item.Source, item.Requirements, item.Publisher }

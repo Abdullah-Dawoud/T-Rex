@@ -64,7 +64,7 @@ public sealed class TrexCapabilityHubTests
             Assert.StartsWith("https://github.com/", match.Source); Assert.NotEmpty(match.Publisher);
             Assert.Contains("unverified", match.Status); Assert.Contains("External", match.Requirements);
             Assert.Empty(CapabilityHub.Filter([match], query, "Discover", "Skills"));
-            Assert.Empty(CapabilityHub.Filter([match], query, "Discover", "Tools / MCP"));
+            Assert.Empty(CapabilityHub.Filter([match], query, "Discover", "Connected tools"));
         }
         Assert.Empty(core.Skills.Installed()); Assert.Empty(core.ConnectionChecks.Snapshot());
     }
@@ -131,7 +131,7 @@ public sealed class TrexCapabilityHubTests
         Assert.Equal(CapabilityNextAction.Permissions, item.NextAction);
         Assert.False(item.Connected);
         Assert.True(item.NeedsAttention);
-        Assert.Single(CapabilityHub.Filter([item], "", "Needs attention", "Tools / MCP"));
+        Assert.Single(CapabilityHub.Filter([item], "", "Needs attention", "Connected tools"));
     }
 
     [Fact]
