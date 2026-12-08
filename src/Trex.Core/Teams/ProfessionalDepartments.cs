@@ -163,6 +163,11 @@ public static class DepartmentCustomization
     }
 
     public static IReadOnlyList<JobTeam> All(TrexSettings settings) => JobTeamCatalog.All.Concat(settings.CustomJobTeams.Where(team => !string.IsNullOrWhiteSpace(team.Id) && JobTeamCatalog.Get(team.Id) is null)).Select(team => Apply(team, settings.DepartmentOverrides.GetValueOrDefault(team.Id))).ToArray();
+    /// <summary>
+    /// The team in use, when there is one team. It answers which team, never whether a team was chosen: null means "no single team",
+    /// and that covers both Automatic and general work. The mode is read from <see cref="TeamChoice"/>, which is the one place that
+    /// distinguishes them, so a caller must not treat this null as "nothing was chosen".
+    /// </summary>
     public static JobTeam? Resolve(TrexSettings settings, ProjectProfile? project = null)
     {
         var choice = TeamChoice.For(settings, project);
