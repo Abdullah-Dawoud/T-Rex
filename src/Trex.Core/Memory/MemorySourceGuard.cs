@@ -36,7 +36,9 @@ public sealed class MemorySourceGuard
         }
         return state == "hash-current" ? (item, state) : (item with {
             Status = MemoryStatus.NeedsVerification,
-            Content = "[Source summary withheld: " + state + "; inspect current source.]",
+            Content = "[Source summary withheld: "
+                + (state == "source-unavailable" ? "the file could not be read" : "the file changed since this was saved")
+                + ". Open the current source to check it.]",
             Source = item.Source with { Available = state != "source-unavailable" }
         }, state);
     }
