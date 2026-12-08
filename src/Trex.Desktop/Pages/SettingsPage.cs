@@ -265,28 +265,28 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         {
             var expired = Workspace.Core.Sessions.CountExpired(days, S.Sessions.MaxSessions);
             outcome.Text = expired == 0
-                ? "No saved session is removed by this setting."
-                : $"{expired} saved session{(expired == 1 ? "" : "s")} will be removed the next time T-Rex starts. Running sessions are kept.";
+                ? "No saved chat is removed by this setting."
+                : $"{expired} saved chat{(expired == 1 ? "" : "s")} will be removed the next time T-Rex starts. Running chats are kept.";
             outcome.IsVisible = true;
         }
         var failed = Workspace.Core.Sessions.LastRetentionFailures;
         var failure = failed == 0 ? null
-            : Kit.Text($"{failed} expired session{(failed == 1 ? "" : "s")} could not be deleted (locked, read-only or access denied). {(failed == 1 ? "It stays" : "They stay")} in history and the next start tries again.", "small", "WarningBrush");
+            : Kit.Text($"{failed} expired chat{(failed == 1 ? "" : "s")} could not be deleted (locked, read-only or access denied). {(failed == 1 ? "It stays" : "They stay")} in history and the next start tries again.", "small", "WarningBrush");
         var section = Kit.Column(4,
             Kit.SectionHeader("Activity"),
-            Kit.SettingRow("Keep activity", $"Older activity is deleted automatically. A task that is still running is never deleted. At most {S.Sessions.MaxSessions} entries are kept, even when the period is Forever.",
+            Kit.SettingRow("Keep activity", $"Older activity is deleted automatically. A request that is still running is never deleted. At most {S.Sessions.MaxSessions} entries are kept, even when the period is Forever.",
                 Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); Describe(value); })),
             outcome,
             failure,
             Kit.SettingRow("Delete all activity", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
             {
-                if (!await Window.ConfirmAsync("Delete all activity?", "This cannot be undone. Tasks that are still running are kept. Project files are not touched.", "Delete all", "Cancel")) return;
+                if (!await Window.ConfirmAsync("Delete all activity?", "This cannot be undone. Requests that are still running are kept. Project files are not touched.", "Delete all", "Cancel")) return;
                 // Running sessions are never deleted, as the retention setting above promises.
                 var running = Workspace.RunningSessionIds.ToHashSet(StringComparer.Ordinal);
                 if (Workspace.IsRunning && Workspace.Session is { } current) running.Add(current.Id);
                 var (deleted, skipped) = Workspace.Core.Sessions.DeleteAllExceptRunning(running);
-                Window.Toast("Sessions deleted", skipped == 0 ? "History is empty."
-                    : $"Deleted {deleted}. Kept {skipped} running session{(skipped == 1 ? "" : "s")}; delete {(skipped == 1 ? "it" : "them")} after {(skipped == 1 ? "it stops" : "they stop")}.", ToastKind.Success);
+                Window.Toast("Chats deleted", skipped == 0 ? "History is empty."
+                    : $"Deleted {deleted}. Kept {skipped} running chat{(skipped == 1 ? "" : "s")}; delete {(skipped == 1 ? "it" : "them")} after {(skipped == 1 ? "it stops" : "they stop")}.", ToastKind.Success);
             }, "danger", Icons.Trash)));
         Describe(S.Sessions.RetentionDays);
         return section;
