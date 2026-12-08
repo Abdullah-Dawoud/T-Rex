@@ -117,4 +117,22 @@ public sealed class ArchiveExtractionTests : IDisposable
         Assert.Equal("binary", File.ReadAllText(Path.Combine(second, "node", "bin", "node")));
     }
 
+    [Fact]
+    public void The_installed_runtime_is_executable_by_its_owner_only()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var folder = Path.Combine(_root, "runtime", "bin");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "uv");
+        File.WriteAllText(file, "binary");
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+        DependencyInstaller.MarkExecutable(Path.Combine(_root, "runtime"));
+
+        var mode = File.GetUnixFileMode(file);
+        Assert.True(mode.HasFlag(UnixFileMode.UserExecute));
+        Assert.False(mode.HasFlag(UnixFileMode.GroupExecute));
+        Assert.False(mode.HasFlag(UnixFileMode.OtherExecute));
+    }
 }

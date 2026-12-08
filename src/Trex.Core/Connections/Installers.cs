@@ -394,11 +394,19 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
         return (new Uri(baseUrl + file), sha, $"uv-{target}");
     }
 
+    /// <summary>
+    /// Makes the installed runtime runnable by the account that installed it, and by nobody else: no group and no other execute bit, so another
+    /// account on the same computer cannot run the copy T-Rex verified.
+    /// </summary>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    private static void MarkExecutable(string folder)
+    internal static void MarkExecutable(string folder)
     {
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(file => file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") || Path.GetFileName(file) is "uv" or "uvx"))
-            try { File.SetUnixFileMode(file, File.GetUnixFileMode(file) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute); }
+            try
+            {
+                var mode = File.GetUnixFileMode(file);
+                File.SetUnixFileMode(file, mode & ~(UnixFileMode.GroupExecute | UnixFileMode.OtherExecute) | UnixFileMode.UserExecute);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { }
     }
 }
