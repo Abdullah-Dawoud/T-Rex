@@ -29,7 +29,6 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     private string _category = "All";
     private string _tier = "All";
     private string _trust = "All";
-    private string _show = "All";
     private string _account = "Any";
     private string _cost = "All";
     private bool _thisSystemOnly = true;
@@ -116,7 +115,6 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Labeled("Category", Kit.Combo(Categories.Select(c => (c, c)), _category, value => { _category = value; RefreshCatalog(); }, 160)),
             Labeled("Tier", Kit.Combo(Tiers.Select(t => (t, t)), _tier, value => { _tier = value; RefreshCatalog(); }, 210)),
             Labeled("Trust", Kit.Combo([("All", "All"), ("Official", "Official"), ("Curated", "T-Rex Curated"), ("Community", "Community")], _trust, value => { _trust = value; RefreshCatalog(); }, 150)),
-            Labeled("Show", Kit.Combo([("All", "All"), ("Installed", "Installed"), ("Available", "Not installed")], _show, value => { _show = value; RefreshCatalog(); }, 140)),
             Labeled("Context", Kit.Combo(new[] { "All", "Compatible with my agents", "Recommended for this project", "Recommended for this team", "Updates available", "Needs setup" }.Select(value => (value, value)), _context, value => { _context = value; RefreshCatalog(); }, 240)),
             Labeled("Account", Kit.Combo([("Any", "Any"), ("None", "No account needed"), ("Required", "Requires account")], _account, value => { _account = value; RefreshCatalog(); }, 170)),
             Labeled("Cost", Kit.Combo([("All", "All"), ("Free", "Free"), ("FreeTier", "Free tier"), ("Local", "Local"), ("Paid", "Paid")], _cost, value => { _cost = value; RefreshCatalog(); }, 130)),
@@ -187,7 +185,8 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 _ => true,
             })
             .Where(skill => _trust switch { "Official" => skill.Trust == SkillTrust.Verified, "Curated" => skill.Trust == SkillTrust.Curated, "Community" => skill.Trust == SkillTrust.Community, _ => true })
-            .Where(skill => _show switch { "Installed" => installed.ContainsKey(skill.Id), "Available" => !installed.ContainsKey(skill.Id), _ => true })
+            // This tab is the catalog of skills you can get, so an installed skill belongs on the Installed tab.
+            .Where(skill => !installed.ContainsKey(skill.Id))
             .Where(skill => _account switch { "None" => !skill.RequiresAccount, "Required" => skill.RequiresAccount, _ => true })
             .Where(skill => _cost switch
             {
@@ -229,7 +228,11 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             info.Margin = new Thickness(0, 0, 12, 12);
             _cards.Children.Add(info);
         }
-        if (list.Count == 0) { if (providers.Count == 0) _cards.Children.Add(Kit.Text("No skills match these filters.", "small")); return; }
+        if (list.Count == 0)
+        {
+            if (providers.Count == 0) _cards.Children.Add(Kit.Text(installed.Count >= Workspace.Core.Skills.Catalog().Skills.Count ? "Every skill is installed. They are on the Installed tab." : "No skills match these filters.", "small"));
+            return;
+        }
         foreach (var skill in list)
         {
             // One bad entry must never break the page.
