@@ -23,10 +23,32 @@ public sealed class ApprovalCoordinator(IEngineHost host, Action pendingChanged)
 
     public static bool Allows(ApprovalDecision decision) => decision is ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession;
 
+    /// <summary>
+    /// A decision a host reported, kept only when it is one of this enum's own values. A number that is not (a value written by another build, a
+    /// field that was never set) is a refusal, never consent: the enum's first value is Allow, so an unset decision would otherwise allow the work.
+    /// </summary>
+    internal static ApprovalDecision FromHost(ApprovalDecision decision) => Enum.IsDefined(decision) ? decision : Refuse("host", (int)decision);
+
+    /// <summary>A decision read back from storage as a number, with the same rule.</summary>
+    internal static ApprovalDecision FromStored(int stored) => FromHost((ApprovalDecision)stored);
+
+    /// <summary>A decision read back from storage as text, with the same rule. Text that is not one of the names is a refusal.</summary>
+    internal static ApprovalDecision FromStored(string? stored) =>
+        Enum.TryParse<ApprovalDecision>(stored, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
+            ? parsed
+            : Refuse("stored text", stored is { Length: <= 32 } ? stored : "");
+
+    private static ApprovalDecision Refuse(string source, object value)
+    {
+        Trex.Core.Runtime.Background.Log?.Write("approval_decision_unrecognised", new { source, value });
+        return ApprovalDecision.Deny;
+    }
+
     public async Task<ApprovalDecision> RequestAsync(ApprovalRequest request, CancellationToken cancellationToken, ApprovalStage stage = ApprovalStage.Invocation)
     {
         Count(stage, +1);
-        try { return await host.RequestApprovalAsync(request, cancellationToken).ConfigureAwait(false); }
+        // Every approval an engine asks for passes here, so a host that reports an unknown decision cannot hand the work a yes.
+        try { return FromHost(await host.RequestApprovalAsync(request, cancellationToken).ConfigureAwait(false)); }
         finally { Count(stage, -1); }
     }
 

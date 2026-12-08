@@ -1745,7 +1745,7 @@ public sealed partial class RequestEngine
             wait("You", "Waiting for sensitive department approval");
             AddTimeline(TimelineKind.Approval, "Waiting for your approval: sensitive department work", task.Id);
             var decision = await AwaitInvocationApprovalAsync(new("Sensitive department work", $"{department.Name}: inspect authorization and recovery before changing {(task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "project files")}. A fresh review is required before completion.", [member.Name]), cancellationToken, beforeDispatch: true).ConfigureAwait(false);
-            if (decision == ApprovalDecision.Deny) { UpdateTask(task, TaskState.Skipped, error: "Sensitive department approval denied"); return false; }
+            if (!ApprovalCoordinator.Allows(decision)) { UpdateTask(task, TaskState.Skipped, error: "Sensitive department approval denied"); return false; }
             _departmentSensitiveApproved = true;
         }
         if (task.NeedsWrite && !await EnsureWritesAllowedAsync(cancellationToken, task, wait).ConfigureAwait(false))

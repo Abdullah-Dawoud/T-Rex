@@ -91,6 +91,39 @@ public sealed class ApprovalPolicyTests
         Assert.False(ApprovalCoordinator.Allows((ApprovalDecision)99));
     }
 
+    [Theory]
+    [InlineData(0, ApprovalDecision.Allow)]
+    [InlineData(1, ApprovalDecision.AllowAndTrust)]
+    [InlineData(2, ApprovalDecision.Deny)]
+    [InlineData(3, ApprovalDecision.AllowForSession)]
+    [InlineData(7, ApprovalDecision.Deny)]
+    [InlineData(-1, ApprovalDecision.Deny)]
+    [InlineData(int.MaxValue, ApprovalDecision.Deny)]
+    public void A_decision_read_back_from_storage_is_consent_only_when_it_is_a_known_value(int stored, ApprovalDecision expected)
+    {
+        // The enum's first value is Allow, so a number that no build wrote would otherwise read as a yes.
+        Assert.Equal(expected, ApprovalCoordinator.FromStored(stored));
+        Assert.Equal(expected == ApprovalDecision.Deny, !ApprovalCoordinator.Allows(ApprovalCoordinator.FromStored(stored)));
+    }
+
+    [Theory]
+    [InlineData("Allow", ApprovalDecision.Allow)]
+    [InlineData("AllowForSession", ApprovalDecision.AllowForSession)]
+    [InlineData("Deny", ApprovalDecision.Deny)]
+    [InlineData("7", ApprovalDecision.Deny)]
+    [InlineData("maybe", ApprovalDecision.Deny)]
+    [InlineData("", ApprovalDecision.Deny)]
+    [InlineData(null, ApprovalDecision.Deny)]
+    public void A_decision_read_back_from_text_is_consent_only_when_it_is_a_known_name(string? stored, ApprovalDecision expected) =>
+        Assert.Equal(expected, ApprovalCoordinator.FromStored(stored));
+
+    [Fact]
+    public void A_decision_a_host_reports_that_is_not_a_known_value_is_a_refusal()
+    {
+        Assert.Equal(ApprovalDecision.Deny, ApprovalCoordinator.FromHost((ApprovalDecision)7));
+        Assert.Equal(ApprovalDecision.Allow, ApprovalCoordinator.FromHost(ApprovalDecision.Allow));
+    }
+
     [Fact]
     public void One_approval_object_carries_a_category_a_one_line_summary_and_the_exact_action()
     {

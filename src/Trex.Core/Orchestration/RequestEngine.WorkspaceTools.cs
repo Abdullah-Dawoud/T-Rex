@@ -384,7 +384,7 @@ public sealed partial class RequestEngine
                 if (!_options.Permissions.DestructiveActions) throw new UnauthorizedAccessException("Destructive operations are disabled.");
                 var request = new ApprovalRequest("Move this file to recovery?", relative + " · SHA-256 " + expectedSha, [member.Name])
                 { Risk = ApprovalRisk.Destructive, Target = path, ToolId = name, Provider = member.Id, TaskId = taskId };
-                if (await AwaitInvocationApprovalAsync(request, ct).ConfigureAwait(false) == ApprovalDecision.Deny)
+                if (!ApprovalCoordinator.Allows(await AwaitInvocationApprovalAsync(request, ct).ConfigureAwait(false)))
                     throw new UnauthorizedAccessException("File removal was denied.");
             }
             var gate = WorkspaceMcpFiles.Gate(root);
@@ -472,9 +472,9 @@ public sealed partial class RequestEngine
             {
                 Emit(new() { Kind = RuntimeEventKind.ApprovalUsed, NativeId = approval.DecisionId, NativeType = "workspace_mcp_approval",
                     TaskId = taskId, Agent = member.Name, Title = approval.Title, Path = script,
-                    State = decision is null ? "Unresolved" : decision == ApprovalDecision.Deny ? "Denied" : "Allowed", Detail = approvalReason });
+                    State = decision is { } answer ? (ApprovalCoordinator.Allows(answer) ? "Allowed" : "Denied") : "Unresolved", Detail = approvalReason });
             }
-            if (decision == ApprovalDecision.Deny)
+            if (decision is not { } granted || !ApprovalCoordinator.Allows(granted))
                 throw new UnauthorizedAccessException("The script was not authorized.");
             DemandOutput(output);
             if (!CanExecute())
