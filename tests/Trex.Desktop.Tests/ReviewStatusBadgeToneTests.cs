@@ -17,7 +17,9 @@ public sealed class ReviewStatusBadgeToneTests
         var incomplete = HomePage.StatusLook(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped");
         Assert.Equal(Tone.Warning, incomplete.Tone);
         Assert.Equal(Icons.Alert, incomplete.Icon);
-        Assert.Equal("Finished · Review skipped", incomplete.Text);
+        // The tone and the icon belong to the badge; the words belong to the status text, so the badge is asserted
+        // against that one source rather than against a copy of its wording.
+        Assert.Equal(SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"), incomplete.Text);
 
         var off = HomePage.StatusLook(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off");
         Assert.Equal(Tone.Warning, off.Tone);

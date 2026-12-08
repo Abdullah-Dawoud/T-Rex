@@ -35,7 +35,8 @@ public sealed class TrexWorkflowGraphTests
         Assert.Equal(image, artifact.NavigationPath);
         Assert.Contains(graph.Edges, edge => edge.From == task.Key && edge.To == artifact.Key);
         Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Tool);
-        Assert.Equal("Finished · Review incomplete", Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Result).State);
+        // The graph renders the status text; it does not own the wording, so this reads the same source the screen does.
+        Assert.Equal(SessionStatusText.Label(session.Status), Assert.Single(graph.Nodes, node => node.Kind == AgentGraphNodeKind.Result).State);
     }
 
     private static IEnumerable<Button> Nodes(Control graph) => graph.GetVisualDescendants().OfType<Button>().Where(button => button.Tag is string);

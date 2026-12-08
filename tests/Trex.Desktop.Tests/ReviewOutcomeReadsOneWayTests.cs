@@ -39,8 +39,15 @@ public sealed class ReviewOutcomeReadsOneWayTests
     {
         // "Review needed" is a different state: the run did not produce a result to call done. Making it say "Done"
         // would be the opposite mistake, so it keeps its own words.
-        Assert.Equal("Partly finished", SessionStatusText.Label(SessionStatus.Partial));
-        Assert.Contains("ActivityOutcome.ReviewNeeded => \"Needs a review\"", Read("Pages", "ActivityProjection.cs"));
+        var partial = SessionStatusText.Label(SessionStatus.Partial);
+        Assert.False(string.IsNullOrWhiteSpace(partial));
+        foreach (var delivered in new[] { SessionStatus.Complete, SessionStatus.CompleteWithFallback, SessionStatus.OutputReadyReviewIncomplete })
+            Assert.NotEqual(SessionStatusText.Label(delivered), partial);
+        // The activity screen classifies the run the same way the status does, without this test owning either wording.
+        Assert.Equal(ActivityOutcome.ReviewNeeded, ActivityProjection.Outcome(new RuntimeEvent { State = "Partial" }));
+        Assert.NotEqual(
+            ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }),
+            ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
     }
 
     private static string Read(params string[] parts)

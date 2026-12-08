@@ -1,3 +1,4 @@
+using System.Linq;
 using Trex.Core.Sessions;
 using Xunit;
 
@@ -12,10 +13,18 @@ public sealed class ReviewStatusReachesTheScreenTests
     [Fact]
     public void Each_review_outcome_has_its_own_words()
     {
-        Assert.Equal("Finished · Review not recorded", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off"));
-        Assert.Equal("Finished · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Finished · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Finished · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        // What this guards is that the outcome reaches the words at all: the bug it was written for had every state
+        // falling back to one unnamed sentence. The words themselves are the copy lane's to set, so this asserts that
+        // the outcomes a person can act on differently stay different sentences and that each carries its own caveat,
+        // rather than repeating the text here where a rename arrives as a failure.
+        var distinguishable = new[] { "Review Failed", "Review Skipped", "Review Off" };
+        var labels = distinguishable
+            .Select(reviewStatus => SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus))
+            .ToArray();
+        Assert.Equal(distinguishable.Length, labels.Distinct().Count());
+        Assert.All(new[] { "Review Off", "Review Skipped", "Review Failed", "" }, reviewStatus => Assert.Contains(
+            SessionStatusText.ReviewDetail(reviewStatus),
+            SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus)));
     }
 
     [Fact]
