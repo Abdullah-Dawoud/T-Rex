@@ -40,11 +40,6 @@ public sealed partial class RequestEngine
     /// </summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _failureUnit = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _recoveredFailures = new();
-    /// <summary>
-    /// The failure lines for the outcome, each said once: a provider that fails the same way on several calls must not put the same sentence
-    /// five times in the report the user reads.
-    /// </summary>
-    private IEnumerable<string> Failures => _failureQueue.Distinct();
     /// <summary>The failures no later attempt recovered: what the result reports as the standing problem.</summary>
     internal IReadOnlyList<string> StandingFailures => _failureQueue.Distinct().Where(text => !_recoveredFailures.Contains(text)).ToList();
     /// <summary>The failures a later attempt recovered from, so a finished result can say it succeeded after a failed attempt.</summary>
@@ -3531,7 +3526,8 @@ public sealed partial class RequestEngine
             ElapsedSource = timing.TimestampEstimate ? "Measured phases with estimated retained gap" : "Monotonic request",
             PrimaryFailure = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial ? StandingFailures.FirstOrDefault() ?? "" : "",
         };
-        outcome.Recovery = RecoveryFor(status, reason + " " + outcome.PrimaryFailure + " " + string.Join(" ", Failures));
+        // The options answer the final state: a failure a later attempt recovered cannot add a fix for a problem that is no longer there.
+        outcome.Recovery = RecoveryFor(status, reason + " " + outcome.PrimaryFailure + " " + string.Join(" ", StandingFailures));
         // A request that finished after a failed attempt says so once, without repeating the old error as the current state.
         if (SessionStatusText.IsSuccessful(status) && RecoveredFailures.Count > 0)
             outcome.WhatHappened.Add("An earlier attempt failed and was recovered. The result below is the final state.");

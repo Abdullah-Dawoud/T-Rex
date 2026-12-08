@@ -39,6 +39,18 @@ public sealed class RecoveredFailureTests
         Assert.Equal("", outcome.PrimaryFailure);
     }
 
+    [Fact]
+    public async Task A_recovered_failure_does_not_decide_the_recovery_options()
+    {
+        using var box = new Sandbox("recovered-failure-options");
+        var session = await TwoTaskSession(box).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        var outcome = Assert.IsType<Outcome>(session.Outcome);
+        var agents = Assert.Single(outcome.Recovery, option => option.Kind == nameof(RecoveryKind.OpenAgents));
+        // "sign in" came from the attempt the fallback replaced, so it must not be the reason to open the agent settings.
+        Assert.Equal("See which agents are ready and signed in.", agents.Detail);
+    }
+
     private static RequestEngine TwoTaskSession(Sandbox box)
     {
         var first = new Adapter("first", box.Platform, _ => Task.FromResult(new AgentRunResult
