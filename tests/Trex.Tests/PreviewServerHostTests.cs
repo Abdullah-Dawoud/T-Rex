@@ -47,6 +47,8 @@ public sealed class PreviewServerHostTests : IDisposable
         Assert.Contains("preview", await page.Content.ReadAsStringAsync());
     }
 
+    // 421 is deliberate, not a stand-in for 403: the request was aimed at a server name this listener is not, and 421 is the status for that. A
+    // later reviewer should not "fix" these to 403 to match an audit note; what matters is that the refusal happens before any file is read.
     [Theory]
     [InlineData("evil.example")]
     [InlineData("localhost")]

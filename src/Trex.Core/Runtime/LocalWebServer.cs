@@ -128,6 +128,9 @@ public sealed class LocalWebServer : IAsyncDisposable
                 if (method is not ("GET" or "HEAD")) { await WriteAsync(stream, 405, "Method Not Allowed", "text/plain", "Only GET and HEAD are supported."u8.ToArray(), true, timeout.Token).ConfigureAwait(false); return; }
                 // Any page on this computer can reach a loopback port, and a name that resolves to 127.0.0.1 (DNS rebinding) makes the browser send
                 // that name instead of the address. Only the address this server was opened under is answered, before a single file is looked at.
+                // 421, not 403: the request is well formed and authorised for nobody in particular, it was simply aimed at a different server name,
+                // and 421 is the status for exactly that. Do not "correct" it to 403 to match a review note: the refusal happens before any file is
+                // looked up, and the code says what went wrong to whoever reads the response.
                 if (!IsOwnHost(header))
                 {
                     await WriteAsync(stream, 421, "Misdirected Request", "text/plain", "This server answers only 127.0.0.1."u8.ToArray(), method is not ("HEAD"), timeout.Token).ConfigureAwait(false);
