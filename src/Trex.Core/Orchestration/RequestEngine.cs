@@ -623,7 +623,7 @@ public sealed partial class RequestEngine
                     if (DepartmentRequiringFreshReview() is { } department)
                     {
                         var review = await FreshDepartmentReviewAsync(department, cancellationToken).ConfigureAwait(false);
-                        if (!review)
+                        if (review == ReviewGate.Failed)
                         {
                             reason = "Sensitive work remains incomplete: the fresh reviewer did not pass the required gate.";
                             leaderStatus = "REJECTED";
@@ -633,8 +633,9 @@ public sealed partial class RequestEngine
                     }
                     verification = plan.Verification;
                     // The worse outcome stays visible: a review round must not overwrite a self-certified review, or the badge would
-                    // claim a review that was not independent while the line under it says it was self-certified.
-                    if (round > 0 && verification.Length > 0 && _reviewStatus != "Self-certified review")
+                    // claim a review that was not independent while the line under it says it was self-certified. Both spellings are
+                    // guarded because the engine now hands the state on as ReviewStatus.SelfChecked.
+                    if (round > 0 && verification.Length > 0 && _reviewStatus is not ("Self-certified review" or ReviewStatus.SelfChecked))
                         _reviewStatus = "Agent review recorded";
                     AddMessage(_leader.Name, "User", MessageType.Result, plan.Reason + (verification.Length > 0 ? "\n\nVerification: " + verification : ""));
                     break;
@@ -766,13 +767,18 @@ public sealed partial class RequestEngine
             .Select(artifact => artifact.Path).ToArray();
         if (outputs.Length == 0) return null;
         var requiredReview = DepartmentRequiringFreshReview();
-        if (requiredReview is not null && (!skipOptionalReview || !await FreshDepartmentReviewAsync(requiredReview, cancellationToken).ConfigureAwait(false)))
-            return null;
+        var gate = ReviewGate.Failed;
+        if (requiredReview is not null)
+        {
+            if (!skipOptionalReview) return null;
+            gate = await FreshDepartmentReviewAsync(requiredReview, cancellationToken).ConfigureAwait(false);
+            if (gate == ReviewGate.Failed) return null;
+        }
         var outputTitle = $"Output ready · {outputs.Length} saved file(s)";
         if (!RuntimeEvents.Snapshot(Session).Any(item => item.Kind == RuntimeEventKind.OutputReady && item.Title == outputTitle))
             Emit(new() { Kind = RuntimeEventKind.OutputReady, Title = outputTitle });
         if (!skipOptionalReview) return null;
-        if (requiredReview is not null) return "Planned tasks finished and the required fresh review passed.";
+        if (gate == ReviewGate.Passed) return "Planned tasks finished and the required fresh review passed.";
         if (tasks.Any(task => task.OptionalReview && task.State != TaskState.Done))
         {
             _reviewStatus = "Review Skipped";
@@ -847,10 +853,17 @@ public sealed partial class RequestEngine
         return !ReviewDoubt().IsMatch(rest);
     }
 
-    private async Task<bool> FreshDepartmentReviewAsync(Trex.Core.Teams.JobTeam department, CancellationToken cancellationToken)
+    /// <summary>
+    /// The gate result for one review call. A review by the agent that leads or did the work is self-checked: the work may continue, but it is
+    /// never reported as an independent pass.
+    /// </summary>
+    internal static ReviewGate GateFor(bool passed, bool independent) =>
+        !passed ? ReviewGate.Failed : independent ? ReviewGate.Passed : ReviewGate.SelfChecked;
+
+    private async Task<ReviewGate> FreshDepartmentReviewAsync(Trex.Core.Teams.JobTeam department, CancellationToken cancellationToken)
     {
         var (reviewer, independent) = FreshReviewer();
-        if (reviewer is null) return false;
+        if (reviewer is null) return ReviewGate.Failed;
         if (!independent) NoteSelfCertifiedReview();
         var reviewTasks = Tasks();
         // A request the leader answered itself has no tasks, so there is no task evidence. Saying that plainly is better than handing the
@@ -863,13 +876,16 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Info, "Fresh sensitive review: " + reviewer.Name + (independent ? ". A second pair of eyes: an agent that did not plan or do the work inspects the project files themselves, so this is a separate check of the work, not a repeat of the review round." : ". Separate invocation, but self-certified: this agent leads, planned or did the work."));
         var call = await CallAgentAsync(reviewer, prompt, "fresh sensitive review", "", allowFallback: false, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken).ConfigureAwait(false);
         var passed = call.Result.Success && ReviewPassed(call.Result.Text);
-        AddTimeline(passed ? TimelineKind.Info : TimelineKind.Warning, "Fresh sensitive review gate: " + (passed ? "Passed" : "Failed / Not run") + ". " + Truncate(call.Result.Text, 1200));
-        if (passed && !independent)
+        var gate = GateFor(passed, independent);
+        AddTimeline(gate == ReviewGate.Failed ? TimelineKind.Warning : TimelineKind.Info, "Fresh sensitive review gate: " + gate + ". " + Truncate(call.Result.Text, 1200));
+        // A review by the agent that leads or did the work never counts as an independent pass. The work continues; the engine hands the
+        // state on and the status layer owns how it is worded.
+        if (gate == ReviewGate.SelfChecked)
         {
-            _reviewStatus = "Self-certified review";
+            _reviewStatus = ReviewStatus.SelfChecked;
             _reviewDetail = $"No independent reviewer was configured. {reviewer.Name}, which leads, planned or did the work, reviewed it, so the review is self-certified.";
         }
-        return passed;
+        return gate;
     }
 
     private string? ResolveExecutor(string name)
