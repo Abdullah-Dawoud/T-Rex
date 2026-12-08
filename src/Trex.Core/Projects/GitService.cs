@@ -173,22 +173,25 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         + (string.IsNullOrWhiteSpace(result.Stderr) ? ")." : ": " + result.Stderr.Trim() + ").");
 
     /// <summary>
-    /// Restores files changed since the snapshot to their snapshot content and
-    /// removes files the snapshot did not have. Callers must confirm with the user first.
+    /// Puts the given project-relative paths back to their snapshot content and removes the ones the snapshot did not have.
+    /// A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files
+    /// survive an undo of agent work. Callers must confirm with the user first.
     /// </summary>
-    public async Task<bool> RestoreAsync(string project, string snapshotRef, CancellationToken cancellationToken = default)
+    public async Task<bool> RestoreAsync(string project, string snapshotRef, IReadOnlyCollection<string>? paths = null, CancellationToken cancellationToken = default)
     {
         if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal)) return false;
         // Finding what changed runs no configured program. Writing the files back is the user's confirmed undo and keeps the repository's
         // smudge filters, so a snapshot taken by an earlier version (stored through its clean filters) still restores correctly.
         if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return false;
         var changed = await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false);
+        var wanted = paths?.Select(NormalizePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ok = true;
         foreach (var line in changed)
         {
             var parts = line.Split('\t');
             if (parts.Length < 2 || !ProjectScanner.IsInside(project, parts[^1])) continue;
             var path = parts[^1];
+            if (wanted is not null && !wanted.Contains(NormalizePath(path))) continue;
             if (parts[0].StartsWith('A'))
             {
                 // Added after the snapshot: remove it.
@@ -203,12 +206,15 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         }
         return ok;
     }
+
+    private static string NormalizePath(string path)
+    {
+        var trimmed = path.Replace('\\', '/');
+        while (trimmed.StartsWith("./", StringComparison.Ordinal)) trimmed = trimmed[2..];
+        return trimmed.TrimStart('/');
+    }
 }
 
-/// <summary>
-/// The comparison between a snapshot and the working tree could not run. It is thrown instead of returning an empty list, because an empty
-/// list means the files are identical and would tell the user there is nothing to undo when the check itself failed.
-/// </summary>
 public sealed class GitChangeCheckException(string message) : Exception(message);
 
 internal static class TempDirectoryExtensions

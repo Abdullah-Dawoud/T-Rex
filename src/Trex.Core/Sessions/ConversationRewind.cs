@@ -30,15 +30,24 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
     public static string? EarliestSnapshot(IEnumerable<Session> removed) =>
         removed.OrderBy(turn => turn.CreatedAt).Select(turn => turn.SnapshotRef).FirstOrDefault(reference => reference.Length > 0);
 
+    /// <summary>The project-relative paths the removed turns changed: only these are put back by an undo.</summary>
+    public static IReadOnlyList<string> ChangedPaths(IEnumerable<Session> removed) =>
+        removed.SelectMany(turn => turn.Changes)
+            .Select(change => change.Path)
+            .Where(path => path.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
     public async Task<RewindResult> RewindAsync(IReadOnlyList<Session> turns, string turnId, bool keepTarget, string? project, bool restoreFiles, CancellationToken cancellationToken = default)
     {
         if (Split(turns, turnId, keepTarget) is not { } split) return new(false, turns, [], false, "That message is no longer part of this conversation.");
         var (kept, removed) = split;
         if (removed.Count == 0) return new(true, kept, removed, false);
         var restored = false;
-        if (restoreFiles && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
+        var paths = ChangedPaths(removed);
+        if (restoreFiles && paths.Count > 0 && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
         {
-            try { restored = await git.RestoreAsync(project, snapshot, cancellationToken).ConfigureAwait(false); }
+            try { restored = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.

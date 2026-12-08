@@ -1,0 +1,73 @@
+using Trex.Core.Platform;
+using Trex.Core.Projects;
+using Trex.Core.Runtime;
+using Trex.Core.Sessions;
+using Xunit;
+
+namespace Trex.Tests;
+
+/// <summary>
+/// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
+/// the agent never touched.
+/// </summary>
+public sealed class RewindUndoScopeTests
+{
+    private static GitService Git(Sandbox box) => new(box.Platform, new ProcessRunner(box.Platform));
+
+    private static SessionStore Store(Sandbox box) => new(Path.Combine(box.Root, "sessions"));
+
+    /// <summary>An initialized repository with one commit holding the given files.</summary>
+    private static async Task InitAsync(Sandbox box, params (string Path, string Content)[] files)
+    {
+        var git = box.Platform.FindExecutable("git")!;
+        var runner = new ProcessRunner(box.Platform);
+        async Task Run(params string[] arguments) =>
+            Assert.True((await runner.RunAsync(new ProcessRequest
+            {
+                FileName = git, WorkingDirectory = box.Project,
+                Arguments = ["-C", box.Project, "-c", "user.name=t", "-c", "user.email=t@t", .. arguments],
+            })).Succeeded, "git " + string.Join(' ', arguments));
+        await Run("init", "-q");
+        foreach (var (path, content) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(box.Project, path))!);
+            File.WriteAllText(Path.Combine(box.Project, path), content);
+        }
+        await Run("add", "-A");
+        await Run("commit", "-q", "-m", "init");
+    }
+
+    private static Session Turn(string id, Sandbox box, DateTimeOffset at, string snapshot, params FileChange[] changes)
+    {
+        var session = new Session { Id = id, Request = id, Project = box.Project, CreatedAt = at, SnapshotRef = snapshot };
+        session.Changes = [.. changes];
+        return session;
+    }
+
+    [ToolFact("git")]
+    public async Task Undo_puts_back_only_the_files_the_removed_turn_changed()
+    {
+        using var box = new Sandbox("rewind-scope");
+        await InitAsync(box, ("a.cs", "first\n"), ("b.cs", "before\n"));
+        var git = Git(box);
+        var snapshot = (await git.SnapshotAsync(box.Project, "undo-scope"))!;
+        Assert.NotNull(snapshot);
+
+        // The agent changes a.cs; the user then edits b.cs by hand, a file the turn never touched.
+        File.WriteAllText(Path.Combine(box.Project, "a.cs"), "second\n");
+        File.WriteAllText(Path.Combine(box.Project, "b.cs"), "mine\n");
+
+        var store = Store(box);
+        var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-3), "", new FileChange { Path = "a.cs", Kind = "modified" });
+        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-2), snapshot, new FileChange { Path = "a.cs", Kind = "modified" });
+        Assert.True(store.Save(kept));
+        Assert.True(store.Save(undone));
+
+        var result = await new ConversationRewind(store, git).RewindAsync([kept, undone], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+        Assert.True(result.Ok, result.Problem);
+        Assert.True(result.FilesRestored);
+        Assert.Equal("first\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
+        Assert.Equal("mine\n", File.ReadAllText(Path.Combine(box.Project, "b.cs")));
+    }
+}
