@@ -78,6 +78,21 @@ public static class TaskContributionView
 {
     private const string Columns = "1.5*,1.6*,1.2*,0.9*,1*,1.5*";
 
+    /// <summary>
+    /// The phases in words for a reader. They follow where the request actually was: an invocation running,
+    /// planning, waiting on the person, paused, retrying, or queued. One table for the total row and the breakdown.
+    /// </summary>
+    private static string PhaseText(TaskTimingPhase phase) => phase switch
+    {
+        TaskTimingPhase.Active => "Active",
+        TaskTimingPhase.Orchestration => "Planning",
+        TaskTimingPhase.Waiting => "Waiting on you",
+        TaskTimingPhase.Paused => "Paused",
+        TaskTimingPhase.Recovery => "Retrying",
+        TaskTimingPhase.Queue => "Queued",
+        _ => phase.ToString(),
+    };
+
     /// <summary>One rectangular table for the whole run: a row per agent, then a total row. No floating cards.</summary>
     public static Control Build(Session session)
     {
@@ -92,7 +107,7 @@ public static class TaskContributionView
         var phaseParts = new List<string>();
         foreach (var phase in new[] { TaskTimingPhase.Queue, TaskTimingPhase.Orchestration, TaskTimingPhase.Waiting, TaskTimingPhase.Recovery, TaskTimingPhase.Paused })
             if (timing.PhaseSeconds.TryGetValue(phase, out var phaseSeconds) && phaseSeconds > 0)
-                phaseParts.Add((phase == TaskTimingPhase.Orchestration ? "Orchestration" : phase.ToString()) + " " + TaskContributionProjection.Duration(phaseSeconds));
+                phaseParts.Add(PhaseText(phase) + " " + TaskContributionProjection.Duration(phaseSeconds));
         if (timing.RetainedSeconds > 0) phaseParts.Add("Offline gap " + TaskContributionProjection.Duration(timing.RetainedSeconds) + " (estimated)");
         var phaseText = phaseParts.Count > 0 ? string.Join(" · ", phaseParts) : "–";
 
@@ -120,11 +135,10 @@ public static class TaskContributionView
         frame.Res(Border.BorderBrushProperty, "BorderBrush");
 
         var breakdown = Kit.Column(8, Kit.Selectable(timing.Source, "caption"));
-        breakdown.Children.Add(Kit.Selectable("Request phases partition elapsed time. A global input/approval blocker or pause takes precedence, even if a parallel invocation remains open. Per-agent invocation durations are reported separately.", "caption"));
+        breakdown.Children.Add(Kit.Selectable("Request phases partition elapsed time. Overlapping activity is counted once. A global input/approval blocker or pause takes precedence, even if a parallel invocation remains open. Per-agent invocation durations are reported separately.", "caption"));
         foreach (var phase in Enum.GetValues<TaskTimingPhase>())
         {
-            var label = phase switch { TaskTimingPhase.Active => "Agent or local tool active (overlap counted once)", TaskTimingPhase.Orchestration => "Planning / orchestration", _ => phase.ToString() };
-            breakdown.Children.Add(Kit.Selectable(label + " · " + (timing.PhaseSeconds.TryGetValue(phase, out var seconds) ? TaskContributionProjection.Duration(seconds) : "not recorded"), "small"));
+            breakdown.Children.Add(Kit.Selectable(PhaseText(phase) + " · " + (timing.PhaseSeconds.TryGetValue(phase, out var seconds) ? TaskContributionProjection.Duration(seconds) : "not recorded"), "small"));
         }
         breakdown.Children.Add(Kit.Selectable("Retained / offline gap · " + (session.Timing is null ? "not recorded" : TaskContributionProjection.Duration(timing.RetainedSeconds) + " (timestamp estimate)"), "small"));
         breakdown.Children.Add(Kit.Selectable("Recovery measures T-Rex retry / handoff overhead. Provider-internal retries and tool waits remain invocation time when no separate telemetry is available.", "caption"));
