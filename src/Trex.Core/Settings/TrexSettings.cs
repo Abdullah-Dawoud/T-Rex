@@ -408,6 +408,7 @@ public sealed class AppState
     public string ChatMode { get; set; } = "Auto";
     /// <summary>Home's conversation list is open.</summary>
     public bool HistoryOpen { get; set; }
+    /// <summary>The last quiet update check that completed. A check that failed leaves this alone, so the next start tries again.</summary>
     public DateTimeOffset LastUpdateCheck { get; set; }
     /// <summary>Last collaboration graph view and category filters.</summary>
     public CollaborationGraphState CollaborationGraph { get; set; } = new();

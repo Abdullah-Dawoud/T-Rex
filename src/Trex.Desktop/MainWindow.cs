@@ -273,19 +273,23 @@ public sealed class MainWindow : Window, IWorkspaceUi
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("update_outcome_failed", ex); }
     }
 
-    /// <summary>At most once a day, and only when the user allows it. Offline is not an error.</summary>
+    /// <summary>At most once a day, and only when the user allows it. Offline is not an error, and a check that failed is tried again next start.</summary>
     private async Task CheckForUpdatesQuietlyAsync()
     {
         var state = _workspace.State;
-        if (!_workspace.Core.Updates.ReleaseUpdatesEnabled || !_workspace.Settings.CheckForUpdates || DateTimeOffset.UtcNow - state.LastUpdateCheck < TimeSpan.FromDays(1)) return;
-        state.LastUpdateCheck = DateTimeOffset.UtcNow;
-        _workspace.SaveState();
+        if (!_workspace.Core.Updates.ReleaseUpdatesEnabled
+            || !UpdateCheckSchedule.IsDue(state.LastUpdateCheck, DateTimeOffset.UtcNow, _workspace.Settings.CheckForUpdates)) return;
+        var completed = false;
         try
         {
             var info = await _workspace.Core.Updates.CheckAsync(CancellationToken.None);
+            completed = true;
             if (info.Available) Toast($"{TrexInfo.DisplayName} {info.LatestVersion} is available", "Open Settings > Updates to install it.", ToastKind.Info);
         }
         catch (Exception ex) { _workspace.Core.Log.Error("update_check_failed", ex); }
+        // Recorded only when the check reached the server: a failure here must not keep T-Rex from checking for the next day.
+        var recorded = UpdateCheckSchedule.AfterAttempt(state.LastUpdateCheck, completed, DateTimeOffset.UtcNow);
+        if (recorded != state.LastUpdateCheck) { state.LastUpdateCheck = recorded; _workspace.SaveState(); }
     }
 
     // ---------------------------------------------------------------- shell

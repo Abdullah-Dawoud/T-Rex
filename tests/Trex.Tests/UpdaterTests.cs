@@ -252,6 +252,30 @@ public sealed class UpdaterTests
     }
 
     [Fact]
+    public void A_failed_quiet_check_does_not_postpone_the_next_one()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var twoDaysAgo = now.AddDays(-2);
+        Assert.True(UpdateCheckSchedule.IsDue(twoDaysAgo, now, enabled: true));
+        // A first start has no recorded check at all, so it is due.
+        Assert.True(UpdateCheckSchedule.IsDue(default, now, enabled: true));
+
+        // The attempt fails: the earlier time stays, so the next start is due again instead of waiting a day.
+        var afterFailure = UpdateCheckSchedule.AfterAttempt(twoDaysAgo, completed: false, now);
+        Assert.Equal(twoDaysAgo, afterFailure);
+        Assert.True(UpdateCheckSchedule.IsDue(afterFailure, now, enabled: true));
+
+        // The attempt completes: the time moves and the next check waits a day.
+        var afterSuccess = UpdateCheckSchedule.AfterAttempt(twoDaysAgo, completed: true, now);
+        Assert.Equal(now, afterSuccess);
+        Assert.False(UpdateCheckSchedule.IsDue(afterSuccess, now, enabled: true));
+        Assert.True(UpdateCheckSchedule.IsDue(afterSuccess, afterSuccess.AddDays(1), enabled: true));
+
+        // A user who turned checks off is never due.
+        Assert.False(UpdateCheckSchedule.IsDue(default, now, enabled: false));
+    }
+
+    [Fact]
     public void A_success_result_reads_as_updated_and_a_kept_previous_folder_is_mentioned()
     {
         using var sandbox = new Sandbox("update-success");
