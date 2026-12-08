@@ -33,17 +33,17 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         _scan = Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "", Icons.Refresh, "Look for newly installed agents and check them");
         var page = Kit.Column(24,
             Kit.PageHeader("AI Team", "Connect an AI, then ask T-Rex to work. Installation and account sign-in always need your approval.",
-                Kit.Wrap(_scan, Kit.Button("Professional teams", () => Window.Navigate("teams"), "primary", Icons.Team))),
-            Kit.Card(Kit.Column(8, Kit.Text("Choose a professional department", "subtitle"),
-                Kit.Text("Software Engineering, UI/UX Design, Research and nine specialist teams provide different workflows, quality checks, tools and memory priorities. Setup shows what is actually available.", "small"),
+                Kit.Wrap(_scan, Kit.Button("Choose a team", () => Window.Navigate("teams"), "primary", Icons.Team))),
+            Kit.Card(Kit.Column(8, Kit.Text("Teams", "subtitle"),
+                Kit.Text("A team bundles the rules, checks, tools and memory priorities for one kind of work. Software engineering, UI/UX design, research and nine specialist teams each come with their own. The Teams page shows what is ready on this computer.", "small"),
                 Kit.Button("Choose team and check setup", () => Window.Navigate("teams"), "primary", Icons.Team)), 16),
             ProfessionalReviewExamples.Build(Workspace.Core),
             Kit.Column(0, Kit.SectionHeader("Your agents", "Enable the agents T-Rex may use. Status comes from a version check and the agent's own sign-in status; no model quota is used."), _agents),
             _optionalAgents,
             new Expander { Header = "Advanced · routing and AI services", HorizontalAlignment = HorizontalAlignment.Stretch, Content = Kit.Column(16,
             Kit.Column(0, Kit.SectionHeader("How work is shared", "Pick a preset. Exact numbers are under Advanced."), _routing),
-            Kit.Column(0, Kit.SectionHeader("Agent pools", "Advanced saved groups of agents. Professional departments are configured above.", Kit.Button("New agent pool", () => _ = EditTeamAsync(null), "", Icons.Plus)), _teams),
-            Kit.Column(0, Kit.SectionHeader("Routing & Providers", "Optional custom endpoints for agents that support them. Each endpoint keeps its own authentication and privacy settings.",
+            Kit.Column(0, Kit.SectionHeader("Saved agent groups", "Saved groups of agents you can reuse. Teams are set up above.", Kit.Button("New group", () => _ = EditTeamAsync(null), "", Icons.Plus)), _teams),
+            Kit.Column(0, Kit.SectionHeader("Custom AI endpoints", "Optional. Point an agent at an endpoint of your own. Each one keeps its own sign-in and privacy settings.",
                 Kit.Button("Add custom endpoint", () => _ = AddCustomProviderAsync(), "", Icons.Plus)), _providers),
             Kit.Column(0, Kit.SectionHeader("Other tools on this computer", "Editors you can open projects in, and agents T-Rex does not drive yet."), _detected)) });
         Refresh();
@@ -149,7 +149,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 _ => Tone.Neutral,
             };
             var title = Kit.Column(2,
-                Kit.Row(8, Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Beta adapter", Tone.Info) : null,
+                Kit.Row(8, Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Still in beta", Tone.Info) : null,
                     Kit.Badge(busy ? "Checking..." : signInUnchecked ? "Installed · check sign-in"
                         : readiness == AgentReadiness.InstalledReady ? "Connected" : AgentReadinessText.Label(readiness), busy ? Tone.Info : readinessTone)),
                 Kit.Text($"{adapter.Provider}{(item?.Version is { Length: > 0 } version ? " · version " + version : "")} · {adapter.Description}", "small"));
@@ -195,7 +195,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             _agents.Children.Add(Kit.Card(detail));
         }
         if (_optionalAgents.Children.Count > 0) _optionalAgents.Children.Insert(0, Kit.Text("Optional agent setup", "subtitle"));
-        if (_agents.Children.Count == 0) _agents.Children.Add(Kit.Text("No agents detected or configured.", "caption"));
+        if (_agents.Children.Count == 0) _agents.Children.Add(Kit.Text("No AI found on this computer yet.", "caption"));
     }
 
     private static string ModelCountText(IAgentAdapter adapter, ModelDiscovery? discovery) => discovery?.Status switch
@@ -511,7 +511,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             row.Children.Add(actions);
             _teams.Children.Add(Kit.Card(row, 12));
         }
-        if (Workspace.Settings.Teams.Count == 0) _teams.Children.Add(Kit.Text("No teams yet.", "small"));
+        if (Workspace.Settings.Teams.Count == 0) _teams.Children.Add(Kit.Text("No saved groups yet.", "small"));
     }
 
     /// <summary>Whether the card offers "Check sign-in" (not signed in, no passive check) instead of "Test connection".</summary>

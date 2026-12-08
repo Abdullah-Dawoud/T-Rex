@@ -127,7 +127,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Agents", "This project can use its own enabled agents.", AgentChoices(profile)),
             _sections.Build(profile.Path + "/models", "Models and providers for this project", ProjectModelChoices(profile)),
             Kit.SettingRow("Team", "Which agents work on this project.", Kit.Combo(teams, profile.Team, value => { profile.Team = value; Save(); })),
-            Kit.SettingRow("How work is shared", "Overrides the routing preset for this project.", Kit.Combo(routing, profile.Routing, value => { profile.Routing = value; Save(); })),
+            Kit.SettingRow("How work is shared", "Which preset this project uses. Overrides the one chosen on AI Team.", Kit.Combo(routing, profile.Routing, value => { profile.Routing = value; Save(); })),
             Kit.SettingRow("Let agents change files", "Off = agents can read and advise, but not edit.", Toggle(profile.AllowWrites ?? true, value => { profile.AllowWrites = value; Save(); })),
             Kit.SettingRow("Auto-approve workspace writes", "Applies when \"Approve safe workspace changes automatically\" is chosen in Approvals and permissions. Commands and external actions keep their approval rules.",
                 Toggle(profile.AlwaysApproveSafeWorkspace, value => { profile.AlwaysApproveSafeWorkspace = value; Save(); })),
