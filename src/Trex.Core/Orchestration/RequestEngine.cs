@@ -1555,18 +1555,8 @@ public sealed partial class RequestEngine
         Save();
     }
 
-<<<<<<<
     // One rule for a task's number, in Trex.Core.Sessions.TaskNumber, so the screen and these sentences agree.
     private static string Number(string taskId) => Trex.Core.Sessions.TaskNumber.Of(taskId);
-=======
-    /// <summary>
-    /// The name the task's row shows. The desktop numbers a planned task ("#2") and shows any other id as it is
-    /// (<c>RoomPage.Number</c>), so every timeline line and message names a task the way the row beside it does.
-    /// The direct path runs one task outside the plan with an id like "direct-1"; a sentence that called it "#1"
-    /// would point at a row that is not there.
-    /// </summary>
-    private static string Number(string taskId) => ScreenNumber(taskId);
->>>>>>>
 
     /// <summary>
     /// A queued task whose prerequisite ended without success can never run. Mark it Blocked now, naming the

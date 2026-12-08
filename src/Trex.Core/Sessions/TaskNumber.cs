@@ -13,5 +13,8 @@ public static class TaskNumber
     /// sentences have always used, kept identical so every sentence it prints stays exactly as it was.
     /// </summary>
     public static string Of(string taskId) =>
-        Regex.Match(taskId, @"(\d+)$") is { Success: true } match ? "#" + int.Parse(match.Groups[1].Value) : taskId;
+        taskId.StartsWith("task-", StringComparison.Ordinal)
+        && int.TryParse(taskId[5..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            ? "#" + number.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : taskId;
 }
