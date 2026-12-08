@@ -3225,7 +3225,7 @@ public sealed partial class RequestEngine
             Emit(new() { Kind = RuntimeEventKind.SkillUsed, Title = "Skill supplied: " + skill.Name, Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId, Detail = "T-Rex supplied these instructions. This does not prove the provider followed them." });
         Emit(new() { Kind = RuntimeEventKind.AgentStarted, RunId = runId, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider,
             Model = member.Model ?? "Auto", TaskId = taskId, Title = StartedLine(purpose),
-            Detail = AgentNativeCapabilities.For(member.Adapter).Summary + (member.Effort is { Length: > 0 } effort ? "\nRequested model setting: " + effort : "") });
+            Detail = "Checked what this agent can do. The list is on its card in AI Team." + (member.Effort is { Length: > 0 } effort ? "\nRequested model setting: " + effort : "") });
         var observedTools = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var observedPotentialSideEffect = false;
         var pendingCommands = new HashSet<(string Parent, string Id)>();
