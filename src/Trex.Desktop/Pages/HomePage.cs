@@ -355,7 +355,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             {
                 // Same complete label (family, version, effort) as the agent cards.
                 var provider = member.Provider?.Name ?? member.Adapter.Provider;
-                return CardModelLabel(member) + " · " + provider + (member.ModelConfigurationProblem.Length > 0 ? " · Needs review" : "");
+                return CardModelLabel(member) + " · " + provider + (member.ModelConfigurationProblem.Length > 0 ? " · Model problem" : "");
             }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var refreshing = members.Any(member => Workspace.IsRefreshingModels(member.Id));
             var label = (selections.Count == 1 ? selections[0] : "Models") + (refreshing ? " · Refreshing…" : "");
