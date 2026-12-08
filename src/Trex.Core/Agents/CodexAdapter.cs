@@ -241,10 +241,8 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
 
     internal static List<string> BuildArguments(AgentInvocation invocation, string lastMessagePath)
     {
-        // Crash-recovery inspection, a user switch that turned project writes off, or a call that may not write: Codex's own read-only sandbox.
-        // Least privilege applies below Full Access; Full Access narrows nothing, because the user granted everything explicitly.
-        var readOnly = invocation.RecoveryReadOnly || invocation.WritesSwitchedOff
-            || !invocation.AllowWrites && invocation.NativeAccess != NativeAccessLevel.Full;
+        // Crash-recovery inspection, or a user switch that turned project writes off: Codex's own read-only sandbox, at every access level.
+        var readOnly = invocation.RecoveryReadOnly || invocation.WritesSwitchedOff;
         var args = new List<string>
         {
             "exec", "--ephemeral", "--skip-git-repo-check", "--json",

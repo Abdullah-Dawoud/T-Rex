@@ -8,9 +8,8 @@ using Trex.Core.Updates;
 namespace Trex.Tests;
 
 /// <summary>
-/// T-Rex does not narrow the native agents the user pays for below Full Access by anything but least privilege: a call that may not write runs
-/// in the agent's own read-only mode, and nothing else is denied, no shell-off switch at any level. Full Access narrows nothing, ever: it runs
-/// every agent at its Full level. Only crash-recovery inspection stays read-only at every level.
+/// T-Rex does not narrow the native agents the user pays for: no tool, file or command is denied by T-Rex, no read-only sandbox and no shell-off
+/// switch, at any level; Full Access runs every agent at its Full level. Only crash-recovery inspection stays read-only.
 /// </summary>
 public sealed class UnrestrictedAgentsTests
 {
@@ -42,25 +41,20 @@ public sealed class UnrestrictedAgentsTests
     public void Claude_Code_gets_no_deny_list_at_any_level(NativeAccessLevel level)
     {
         var args = ClaudeCodeAdapter.BuildArguments(Call(level));
-        // The call this helper builds may not write, so below Full Access it runs in Claude Code's asking mode, which pre-approves no edit.
-        // Full Access narrows nothing, ever.
-        Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "default", args[args.IndexOf("--permission-mode") + 1]);
-        if (level == NativeAccessLevel.Full)
-        {
-            NoRestriction(args);
-            Assert.DoesNotContain("--allowedTools", args);
-        }
+        NoRestriction(args);
+        Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", args[args.IndexOf("--permission-mode") + 1]);
+        if (level == NativeAccessLevel.Full) Assert.DoesNotContain("--allowedTools", args);
     }
 
     [Theory]
-    [InlineData(NativeAccessLevel.Standard, "read-only")]
-    [InlineData(NativeAccessLevel.Extended, "read-only")]
+    [InlineData(NativeAccessLevel.Standard, "workspace-write")]
+    [InlineData(NativeAccessLevel.Extended, "workspace-write")]
     [InlineData(NativeAccessLevel.Full, "danger-full-access")]
-    public void Codex_runs_read_only_only_for_a_call_that_may_not_write_below_Full_Access(NativeAccessLevel level, string sandbox)
+    public void Codex_never_runs_read_only_or_without_its_shell(NativeAccessLevel level, string sandbox)
     {
         var args = CodexAdapter.BuildArguments(Call(level), "last.txt");
-        // The call this helper builds may not write: below Full Access that is Codex's own read-only sandbox, and Full Access narrows nothing.
         Assert.Equal(sandbox, args[args.IndexOf("--sandbox") + 1]);
+        Assert.DoesNotContain("read-only", args);
         Assert.DoesNotContain("features.shell_tool=false", args);
         Assert.DoesNotContain("--dangerously-bypass-approvals-and-sandbox", args);
     }
@@ -72,33 +66,27 @@ public sealed class UnrestrictedAgentsTests
     public void Antigravity_never_gets_a_forced_sandbox_or_accept_edits(NativeAccessLevel level)
     {
         var args = AntigravityAdapter.BuildArguments(Call(level), "log");
+        NoRestriction(args.Where((arg, index) => index == 0 || args[index - 1] != "--settings"));
         Assert.DoesNotContain("--agent", args);
         var allow = JsonDocument.Parse(args[args.IndexOf("--settings") + 1]).RootElement.GetProperty("permissions").GetProperty("allow")
             .EnumerateArray().Select(item => item.GetString()).ToList();
-        // The call this helper builds may not write: below Full Access it gets no file tools, no auto mode and no command rule, which is least
-        // privilege and nothing more. Full Access narrows nothing, ever.
-        if (level != NativeAccessLevel.Full)
-        {
-            Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.DoesNotContain(rule, allow));
-            Assert.DoesNotContain("--mode", args);
-            Assert.DoesNotContain("command(*)", allow);
-            return;
-        }
-        NoRestriction(args.Where((arg, index) => index == 0 || args[index - 1] != "--settings"));
         Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, allow));
-        Assert.Equal("auto", args[args.IndexOf("--mode") + 1]);
-        Assert.Contains("command(*)", allow);
+        if (level == NativeAccessLevel.Standard) Assert.DoesNotContain("--mode", args);
+        else
+        {
+            Assert.Equal("auto", args[args.IndexOf("--mode") + 1]);
+            Assert.Contains("command(*)", allow);
+        }
     }
 
     [Theory]
-    [InlineData(NativeAccessLevel.Standard, "default")]
+    [InlineData(NativeAccessLevel.Standard, "auto_edit")]
     [InlineData(NativeAccessLevel.Full, "yolo")]
     public void Gemini_CLI_is_never_downgraded_to_its_asking_mode(NativeAccessLevel level, string mode)
     {
         var args = GeminiCliAdapter.BuildArguments(Call(level));
-        // The call this helper builds may not write, so below Full Access Gemini CLI runs in its asking mode. Full Access narrows nothing.
         Assert.Equal(mode, args[args.IndexOf("--approval-mode") + 1]);
-        if (level == NativeAccessLevel.Full) NoRestriction(args);
+        NoRestriction(args);
     }
 
     [Fact]

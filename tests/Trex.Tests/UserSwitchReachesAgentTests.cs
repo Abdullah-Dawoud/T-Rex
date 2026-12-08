@@ -164,21 +164,17 @@ public sealed class UserSwitchReachesAgentTests
 
     [Theory]
     [MemberData(nameof(Levels))]
-    public void Below_Full_Access_a_call_that_may_not_write_is_read_only_and_at_Full_Access_nothing_is_narrowed(NativeAccessLevel level)
+    public void Without_a_switch_off_every_argument_list_is_unchanged_even_for_a_call_with_no_files_to_change(NativeAccessLevel level)
     {
         foreach (var allowWrites in new[] { true, false })
         {
             var call = Call(level, allowWrites: allowWrites);
-            // Least privilege below Full Access: a call that may not write is launched read-only, so its argument list differs from a write call
-            // for that reason alone. Full Access narrows nothing, ever, because the user granted everything explicitly, so both lists are identical there.
-            var readOnly = !allowWrites && level != NativeAccessLevel.Full;
-            Assert.Equal(readOnly ? "read-only" : level == NativeAccessLevel.Full ? "danger-full-access" : "workspace-write", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
+            Assert.Equal(level == NativeAccessLevel.Full ? "danger-full-access" : "workspace-write", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
             Assert.DoesNotContain("features.shell_tool=false", CodexAdapter.BuildArguments(call, "last.txt"));
-            Assert.Equal(readOnly ? "default" : level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
-            Assert.Equal(readOnly ? "default" : level == NativeAccessLevel.Full ? "yolo" : "auto_edit", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
-            if (readOnly) Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.DoesNotContain(rule, AgyAllow(call)));
-            else Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, AgyAllow(call)));
-            Assert.Equal(level != NativeAccessLevel.Standard && !readOnly, AntigravityAdapter.BuildArguments(call, "agy.log").Contains("--mode"));
+            Assert.Equal(level == NativeAccessLevel.Full ? "bypassPermissions" : "acceptEdits", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
+            Assert.Equal(level == NativeAccessLevel.Full ? "yolo" : "auto_edit", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
+            Assert.All(AntigravityAdapter.FileToolRules, rule => Assert.Contains(rule, AgyAllow(call)));
+            Assert.Equal(level != NativeAccessLevel.Standard, AntigravityAdapter.BuildArguments(call, "agy.log").Contains("--mode"));
         }
     }
 
@@ -257,18 +253,6 @@ public sealed class UserSwitchReachesAgentTests
         // The two flags now say different things: nothing is switched off, and this call may not write. Every editing adapter
         // still launches it read-only, so a planning or review call can never change files the engine keeps no snapshot of.
         var call = Call(level, writesOff: false, allowWrites: false);
-        if (level == NativeAccessLevel.Full)
-        {
-            // Full Access narrows nothing, ever: the user granted everything explicitly, so a call that may not write still runs at Full.
-            Assert.Equal("danger-full-access", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
-            Assert.Equal("bypassPermissions", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
-            Assert.Equal("yolo", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
-            // OpenCode is the exception to "Full narrows nothing": its read-only agent is selected from the call's own write permission at every
-            // level, because OpenCode has no separate permission flag that keeps a non-writing call out of the edit tools.
-            Assert.Equal("plan", After(OpenCodeAdapter.BuildArguments(call), "--agent"));
-            Assert.Contains(AgyAllow(call), rule => AntigravityAdapter.FileToolRules.Contains(rule));
-            return;
-        }
         Assert.Equal("read-only", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
         Assert.Equal("default", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
         Assert.Equal("default", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
