@@ -374,6 +374,27 @@ public sealed class ProcessRunner
     /// <summary>Counts whole-tree kills in the current async flow, so a test can tell whether a stop walked the process tree.</summary>
     internal static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<int>?> TreeWalks = new();
 
+    /// <summary>
+    /// Kills a whole process group. A terminal shell is started as its group leader so the tree it starts stays addressable after the
+    /// shell itself exits; killing only the shell leaves a build or a server running with nothing pointing at it.
+    /// </summary>
+    public static bool KillProcessGroup(int groupId)
+    {
+        if (groupId <= 0 || OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var kill = Process.Start(new ProcessStartInfo("/bin/sh")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "-c", "kill -KILL -" + groupId },
+            });
+            if (kill is null) return false;
+            kill.WaitForExit(5000);
+            return kill.HasExited && kill.ExitCode == 0;
+        }
+        catch (Exception) { return false; }
+    }
+
     public static void KillTree(Process process)
     {
         if (TreeWalks.Value is { } walks) Interlocked.Increment(ref walks.Value);

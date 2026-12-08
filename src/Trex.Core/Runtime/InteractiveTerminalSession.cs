@@ -15,6 +15,8 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
     private readonly object _gate = new();
     private readonly SemaphoreSlim _input = new(1, 1);
     private Process? _process;
+    /// <summary>The shell's process group when the shell was started as its group leader, otherwise 0.</summary>
+    private int _processGroup;
     private bool _windowsShell;
     private bool _disposed;
     private int _commandsPending;
@@ -47,8 +49,13 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
             ShellName = Path.GetFileNameWithoutExtension(shell);
             CurrentDirectory = InitialDirectory;
             _reportPending = "";
+            _processGroup = 0;
             Interlocked.Exchange(ref _commandsPending, 0);
-            var info = new ProcessStartInfo(shell)
+            // A stopped shell used to leave its children running: they are reparented the moment the shell dies, and a tree walk
+            // that runs afterwards can no longer see them. Starting the shell as its own group leader keeps the whole tree
+            // addressable for its whole life, so stopping it stops what the person started (a build, a server).
+            var setsid = windows ? null : SessionLeader();
+            var info = new ProcessStartInfo(setsid ?? shell)
             {
                 WorkingDirectory = InitialDirectory,
                 UseShellExecute = false, CreateNoWindow = true,
@@ -57,6 +64,7 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
                 StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false),
             };
             // Reading commands from stdin preserves shell variables, directory and native-program input.
+            if (setsid is not null) info.ArgumentList.Add(shell);
             foreach (var argument in windows ? new[] { "-NoLogo", "-NoProfile", "-Command", "-" } : new[] { "-s" })
                 info.ArgumentList.Add(argument);
             info.Environment.Clear();
@@ -72,12 +80,19 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
                     process.StandardInput.Flush();
                 }
                 _process = process;
-                log?.Write("user_terminal_started", new { origin = "user", pid = process.Id, shell = Path.GetFileName(shell), transport = "pipes" });
+                // setsid makes this pid the leader of a new group, so the group id is the pid. Killing a group that never existed
+                // is harmless, which is why this does not need to be verified before it is used.
+                if (setsid is not null) _processGroup = process.Id;
+                log?.Write("user_terminal_started", new { origin = "user", pid = process.Id, shell = Path.GetFileName(shell), transport = "pipes", group = _processGroup });
                 _completion = MonitorAsync(process);
             }
             catch { ProcessRunner.KillTree(process); process.Dispose(); throw; }
         }
     }
+
+    /// <summary>The setsid program, which makes the shell it launches the leader of a new process group. Absent on some systems.</summary>
+    private static string? SessionLeader() =>
+        new[] { "/usr/bin/setsid", "/bin/setsid" }.FirstOrDefault(File.Exists);
 
     public Task SendLineAsync(string text) => WriteInputAsync(text, "program_input");
 
@@ -131,7 +146,10 @@ public sealed class InteractiveTerminalSession(IPlatformService platform, string
         {
             if (_process is { } process)
             {
-                log?.Write("user_terminal_stopping", new { origin = "user", pid = process.Id });
+                log?.Write("user_terminal_stopping", new { origin = "user", pid = process.Id, group = _processGroup });
+                // The group first: it reaches the children the shell started. The tree walk afterwards covers a shell that was not
+                // started as a group leader.
+                if (_processGroup != 0) ProcessRunner.KillProcessGroup(_processGroup);
                 ProcessRunner.KillTree(process);
             }
             completion = _completion;

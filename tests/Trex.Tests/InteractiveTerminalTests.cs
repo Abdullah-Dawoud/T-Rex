@@ -113,6 +113,8 @@ public sealed class InteractiveTerminalTests
         using var sandbox = new Sandbox("terminal-tree");
         await using var session = new InteractiveTerminalSession(sandbox.Platform, sandbox.Project);
         var pidFile = Path.Combine(sandbox.Project, "child.pid");
+        // The pid this run writes, never one a previous run left behind in a reused project folder.
+        File.Delete(pidFile);
         session.Start();
         if (OperatingSystem.IsWindows())
         {
@@ -126,8 +128,15 @@ public sealed class InteractiveTerminalTests
         var childId = int.Parse(File.ReadAllText(pidFile).Trim());
         using var child = System.Diagnostics.Process.GetProcessById(childId);
         await session.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(child.HasExited);
+        if (OperatingSystem.IsWindows()) await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        else
+        {
+            // The shell started this child, not the test. On Linux a foreign pid never reports HasExited, even once it is gone, so
+            // ask the operating system: the child must not outlive the terminal that was stopped.
+            for (var i = 0; i < 100 && File.Exists("/proc/" + childId); i++) await Task.Delay(50);
+            Assert.False(File.Exists("/proc/" + childId), "The command's child process outlived the stopped terminal.");
+        }
+        Assert.True(OperatingSystem.IsWindows() ? child.HasExited : !File.Exists("/proc/" + childId));
         await session.DisposeAsync();
         Assert.Throws<ObjectDisposedException>(session.Start);
     }
