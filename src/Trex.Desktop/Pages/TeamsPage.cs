@@ -614,7 +614,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             roles.Add((role, enabled, agent, model));
             body.Children.Add(Kit.Column(4, enabled, Kit.Text(role.Responsibility, "caption"), agent, model));
         }
-        body.Children.Add(Kit.Text("Pins must match a usable selected agent/model at request time. Disabling risk review never waives a mandatory safety gate. Unknown references remain visible for repair.", "caption"));
+        body.Children.Add(Kit.Text("A pinned agent or model has to be available when the request runs. Turning off risk review does not skip a safety check that must run. Anything that no longer matches stays on screen so you can fix it.", "caption"));
         if (await Window.Dialogs.ShowAsync("Configure " + team.Name, body, ["Save", "Cancel"]) != 0) return;
         static List<string> Ids(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
         var overlay = new DepartmentOverride { Name = name.Text, AddedSkills = Ids(addedSkills.Text), AddedTools = Ids(addedTools.Text), RemovedRequirements = Ids(removed.Text), Approval = approval.SelectedItem is ApprovalLevel level ? level : team.Approval };
