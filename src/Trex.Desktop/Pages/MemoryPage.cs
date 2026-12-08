@@ -417,7 +417,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     {
         var itemGrant = Grant;
         var root = SelectedProject?.Path ?? "";
-        var controls = Kit.Column(8, Kit.Text(KindText(item.Kind) + " · " + (item.Status == MemoryStatus.NeedsVerification ? "Needs verification" : item.Status.ToString()), "subtitle"), Kit.Selectable(item.Content, "body"),
+        var controls = Kit.Column(8, Kit.Text(KindText(item.Kind) + " · " + StateText(item.Status.ToString()), "subtitle"), Kit.Selectable(item.Content, "body"),
             Kit.Text($"{(item.Scope == MemoryScope.Global ? "All projects" : "This project")} · {item.Confidence:P0} confidence · {item.UpdatedAt.ToLocalTime():g}", "caption"),
             Kit.Text($"Last verified: {item.LastVerifiedAt?.ToLocalTime().ToString("g") ?? "never"} · expires: {item.ExpiresAt?.ToLocalTime().ToString("g") ?? "not set"}", "caption"),
             Kit.Text("Selected because: " + reason.Replace("NeedsVerification", "needs verification", StringComparison.Ordinal), "small"),

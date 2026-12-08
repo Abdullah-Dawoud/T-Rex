@@ -99,7 +99,7 @@ public sealed partial class MemoryPage
 
     private static string StateText(string state) => state switch
     {
-        nameof(MemoryStatus.NeedsVerification) => "Needs review",
+        nameof(MemoryStatus.NeedsVerification) => "Needs verification",
         nameof(MemoryStatus.Current) => "Current",
         nameof(MemoryStatus.Superseded) => "Replaced",
         nameof(MemoryStatus.Historical) => "Old",
