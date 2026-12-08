@@ -1,19 +1,12 @@
 using System.Diagnostics;
-<<<<<<< HEAD
 using Avalonia.Controls;
-=======
->>>>>>> fix(live): keep the activity indicator moving and the refresh incremental
 using Avalonia.Headless.XUnit;
 using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
-<<<<<<< HEAD
 using Avalonia.VisualTree;
 using Trex.Desktop.Pages;
 using Trex.Desktop.Ui;
-=======
-using Trex.Desktop.Pages;
->>>>>>> fix(live): keep the activity indicator moving and the refresh incremental
 using Xunit;
 
 namespace Trex.Desktop.Tests;
@@ -170,7 +163,6 @@ public sealed class LiveActivitySurfaceTests
         Assert.Equal(("", 0), RuntimeDetailsView.Fold("", expanded: false));
     }
 
-<<<<<<< HEAD
     private static ActivityGroup Group(params RuntimeEvent[] events) => new("Tools", "Step", events);
 
     private static RuntimeEvent Event(RuntimeEventKind kind, string title, string native = "", string path = "", string detail = "") =>
@@ -343,8 +335,6 @@ public sealed class LiveActivitySurfaceTests
         finally { main.Close(); }
     }
 
-=======
->>>>>>> fix(live): keep the activity indicator moving and the refresh incremental
     [AvaloniaFact]
     public void A_long_session_realises_a_bounded_window_and_offers_the_rest()
     {
