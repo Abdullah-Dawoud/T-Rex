@@ -10,7 +10,9 @@ namespace Trex.Core.Agents;
 /// prompt goes through stdin, events arrive as one JSON object per line
 /// (step_start, tool_use, text, step_finish, error). Read-only turns use
 /// OpenCode's built-in "plan" agent; writing turns auto-approve permissions that
-/// OpenCode's own configuration does not deny.
+/// OpenCode's own configuration does not deny. A switch the user turned off is
+/// passed as OpenCode's own permission rules, merged after the user's config
+/// (see <see cref="PermissionEnvironment"/>).
 /// </summary>
 public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platform) : CliAgentAdapter(runner, platform), IAccountUsageSource
 {
@@ -378,6 +380,34 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         return args;
     }
 
+    /// <summary>
+    /// OpenCode's own permission variable (packages/opencode/src/config/config.ts: the parsed value is deep-merged into the resolved
+    /// permission block). It is applied after the global, custom, project and managed configs, so a project's opencode.json cannot re-allow
+    /// what T-Rex refuses here.
+    /// </summary>
+    internal const string PermissionVariable = "OPENCODE_PERMISSION";
+
+    /// <summary>
+    /// The permission rules for a run that may not use the shell, or null when it may. OpenCode takes no command-line allow list, so a closed
+    /// shell is a deny rule of its own shell tool: every command is refused, and only the exact commands the user approved for this request are
+    /// allowed back (OpenCode applies the last matching rule, so the deny catch-all comes first). Project writes switched off denies the edit
+    /// tools the same way. The shell tool is "bash" before OpenCode 2.0 and "shell" after it; both keys are set and an unknown one is ignored.
+    /// </summary>
+    internal static string? PermissionEnvironment(AgentInvocation invocation)
+    {
+        var rules = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (invocation.CommandsSwitchedOff || !invocation.AllowCommands)
+        {
+            var shell = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
+            foreach (var command in invocation.ApprovedCommands.Where(Orchestration.CommandPolicy.IsApprovable).Distinct(StringComparer.Ordinal))
+                shell[command] = "allow";
+            rules["bash"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
+            rules["shell"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
+        }
+        if (invocation.WritesSwitchedOff) rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
+        return rules.Count == 0 ? null : JsonSerializer.Serialize(rules);
+    }
+
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         if (ModelSelection.InvocationProblem(this, invocation.Model, invocation.Effort) is { Length: > 0 } problem)
@@ -400,10 +430,12 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         var commands = new HashSet<string>(StringComparer.Ordinal);
         UsageReport? usage = null;
         string? sessionId = null;
+        var environment = Platform.ChildEnvironment();
+        if (PermissionEnvironment(invocation) is { } permission) environment[PermissionVariable] = permission;
         var run = await Runner.RunAsync(new ProcessRequest
         {
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
-            Environment = Platform.ChildEnvironment(),
+            Environment = environment,
             FileName = detection.Path,
             Arguments = BuildArguments(invocation, version >= 2),
             WorkingDirectory = invocation.WorkingDirectory,

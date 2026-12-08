@@ -127,16 +127,37 @@ public sealed class UserSwitchReachesAgentTests
         Assert.DoesNotContain("--allowedTools", claude);
         Assert.Equal("default", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
         Assert.DoesNotContain(AgyAllow(call), rule => rule.StartsWith("command(", StringComparison.Ordinal) || AntigravityAdapter.FileToolRules.Contains(rule));
+        using var opencode = JsonDocument.Parse(OpenCodeAdapter.PermissionEnvironment(call)!);
+        Assert.Equal("deny", opencode.RootElement.GetProperty("bash").GetProperty("*").GetString());
+        Assert.Equal("deny", opencode.RootElement.GetProperty("edit").GetProperty("*").GetString());
     }
 
     [Fact]
-    public void Opencode_states_that_its_own_setting_decides_when_run_commands_is_switched_off()
+    public void Opencode_is_started_with_its_own_shell_refusal_when_run_commands_is_switched_off()
     {
+        // This test used to pin the advisory behaviour: "OpenCode's own permission.bash setting decides". That is exactly what the switch now
+        // replaces. OpenCode takes no command-line allow list, so the rules are passed to OpenCode itself, merged after the user's and the
+        // project's configuration.
         var invocation = Call(NativeAccessLevel.Standard, commandsOff: true);
         Assert.DoesNotContain("--auto", OpenCodeAdapter.BuildArguments(invocation));
+        Assert.Contains("\"*\":\"deny\"", OpenCodeAdapter.PermissionEnvironment(invocation));
         var platform = Trex.Core.Platform.PlatformFactory.Create(Path.GetTempPath());
         var adapter = new OpenCodeAdapter(new Trex.Core.Runtime.ProcessRunner(platform), platform);
-        Assert.Contains("permission.bash", AgentNativeCapabilities.PermissionRequest(adapter, invocation));
+        Assert.Contains("refuse every shell command", AgentNativeCapabilities.PermissionRequest(adapter, invocation));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Opencode_refuses_edits_when_project_writes_are_switched_off(NativeAccessLevel level)
+    {
+        // The switch is enforced by OpenCode's own permission rules, not by the plan agent: a call that may still write keeps its agent and
+        // loses the edit tools. Before this change the switch reached OpenCode as nothing at all.
+        var invocation = Call(level, writesOff: true);
+        Assert.DoesNotContain("--agent", OpenCodeAdapter.BuildArguments(invocation));
+        using var rules = JsonDocument.Parse(OpenCodeAdapter.PermissionEnvironment(invocation)!);
+        Assert.Equal("deny", rules.RootElement.GetProperty("edit").GetProperty("*").GetString());
+        // Only writes were switched off: the shell stays OpenCode's own business.
+        Assert.False(rules.RootElement.TryGetProperty("bash", out _));
     }
 
     // ---------------------------------------------------------------- the normal path is unchanged

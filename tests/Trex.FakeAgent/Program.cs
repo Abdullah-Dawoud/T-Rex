@@ -205,6 +205,10 @@ if (Environment.GetEnvironmentVariable("FAKE_PROMPT_DIR") is { Length: > 0 } pro
     Directory.CreateDirectory(promptDir);
     File.WriteAllText(Path.Combine(promptDir, $"{DateTime.UtcNow:HHmmssfffffff}-{Guid.NewGuid():N}-{agent}-{role}.txt"), prompt, utf8);
 }
+// A run's own OpenCode permission rules must reach the process. The fake agent records them; it enforces nothing.
+if (agent == "opencode" && Environment.GetEnvironmentVariable("OPENCODE_PERMISSION") is { Length: > 0 } openCodePermission
+    && Environment.GetEnvironmentVariable("FAKE_LOG") is { Length: > 0 } permissionLog)
+    File.AppendAllText(permissionLog, "opencode-permission|" + openCodePermission + "\n", utf8);
 
 if (mode == "slow") Thread.Sleep(TimeSpan.FromSeconds(120));
 // A command that never finishes: the executor goes silent while the planner still answers.

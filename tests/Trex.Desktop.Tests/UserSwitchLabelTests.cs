@@ -7,13 +7,14 @@ namespace Trex.Desktop.Tests;
 public sealed class UserSwitchLabelTests
 {
     [Fact]
-    public void The_run_commands_row_says_the_switch_is_advisory_for_opencode_and_names_its_setting()
+    public void The_run_commands_row_names_the_agents_it_starts_refusing_commands()
     {
+        // This test used to pin the advisory OpenCode sentence ("advisory", "permission.bash"). The switch now reaches OpenCode's own
+        // permission rules, so the row says the same thing for every agent that can enforce it.
         var help = Assert.Single(PermissionsView.Items, item => item.Label == "Run commands").Help;
         Assert.Contains("refuse commands", help);
         Assert.Contains("OpenCode", help);
-        Assert.Contains("advisory", help);
-        Assert.Contains("permission.bash", help);
+        Assert.DoesNotContain("advisory", help);
     }
 
     [Fact]

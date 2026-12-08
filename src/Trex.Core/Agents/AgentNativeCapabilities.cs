@@ -24,10 +24,9 @@ public static class AgentNativeCapabilities
               + (invocation.CommandsSwitchedOff ? "No command pre-approved (Run commands switched off)."
                   : !invocation.WritesSwitchedOff && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowAnyCommand) ? "Any Bash command pre-approved."
                   : "Listed and approved Bash commands pre-approved."),
-        OpenCodeAdapter => !invocation.AllowWrites ? "OpenCode plan agent requested."
-            : invocation.AllowCommands ? "OpenCode auto approval requested. Explicit provider denials apply."
-            : invocation.CommandsSwitchedOff ? "Run commands is off, but T-Rex cannot switch OpenCode's shell off: OpenCode's own permission.bash setting decides."
-            : "OpenCode native approval policy applies.",
+        OpenCodeAdapter => (!invocation.AllowWrites ? "OpenCode plan agent requested."
+            : invocation.AllowCommands && !invocation.CommandsSwitchedOff ? "OpenCode auto approval requested. Explicit provider denials apply."
+            : "OpenCode native approval policy applies.") + OpenCodeSwitch(invocation),
         GeminiCliAdapter => invocation.WritesSwitchedOff ? "Gemini default approval mode requested: edits and commands are refused (project writes switched off)."
             : invocation.NativeAccess == NativeAccessLevel.Full && !invocation.CommandsSwitchedOff ? "Gemini yolo approval mode requested."
             : "Gemini auto_edit requested. Other tools follow native policy.",
@@ -38,6 +37,21 @@ public static class AgentNativeCapabilities
                   : invocation.WritesSwitchedOff ? "listed commands only (project writes switched off)." : "file tools and listed commands."),
         _ => "",
     };
+
+    /// <summary>
+    /// What a switch the user turned off does on OpenCode: its own permission rules, merged after the user's and the project's config, so the
+    /// shell or the file tools are refused and no opencode.json can re-allow them.
+    /// </summary>
+    private static string OpenCodeSwitch(AgentInvocation invocation)
+    {
+        var text = "";
+        if (invocation.CommandsSwitchedOff || !invocation.AllowCommands)
+            text += (invocation.CommandsSwitchedOff ? " Run commands is off" : " This call may not run commands")
+                + ": OpenCode is given its own permission rules that refuse every shell command"
+                + (invocation.ApprovedCommands.Any(Orchestration.CommandPolicy.IsApprovable) ? ", except the commands you approved for this request" : "") + ".";
+        if (invocation.WritesSwitchedOff) text += " Project writes are off: OpenCode is given its own permission rules that refuse every file edit.";
+        return text;
+    }
 
     public static NativeCapabilityProfile For(IAgentAdapter adapter)
     {
