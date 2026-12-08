@@ -147,7 +147,7 @@ public sealed partial class HomePage
         var heading = Kit.Row(8, Kit.Text("Changes", "subtitle"));
         if (rows.Count == 0)
         {
-            var empty = Kit.Text("No file changes in this conversation.", "small", "Text2Brush");
+            var empty = Kit.Text("No file changes in this chat.", "small", "Text2Brush");
             empty.Name = "ChangesEmpty";
             return Kit.Column(6, heading, TableFrame(new Border { Child = empty, Padding = new Thickness(12, 10) }));
         }

@@ -174,7 +174,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _modelButton = Chip("Models", "Choose a model for each agent in this project", ShowModelMenu);
         _skillsButton.Classes.Add("chip");
         _skillsButton.Click += async (_, _) => await new SkillPicker(Window).ShowAsync();
-        AutomationProperties.SetName(_skillsButton, "Persistent skills for this project or conversation");
+        AutomationProperties.SetName(_skillsButton, "Persistent skills for this project or chat");
         _fullAccess.Classes.Add("chip");
         _fullAccess.IsVisible = Workspace.FullAccessActive;
         ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
@@ -1053,7 +1053,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var readyAgents = Workspace.Settings.EnabledAgents.Where(id => Workspace.Readiness(id) == Trex.Core.Agents.AgentReadiness.InstalledReady)
             .Select(id => Workspace.Core.Registry.Get(id)?.Name).OfType<string>().ToArray();
         var context = Kit.Column(8,
-            Kit.Text(project is null ? "Choose a project, or start a conversation" : "Working in " + project.Name, "subtitle"),
+            Kit.Text(project is null ? "Choose a project, or start a chat" : "Working in " + project.Name, "subtitle"),
             Kit.Wrap(Kit.Button(project is null ? "Open project folder..." : "Projects", () => { if (project is null) _ = Window.PickProjectAsync(); else Window.Navigate("projects"); }, "subtle", Icons.Folder),
                 Kit.Button(readyAgents.Length == 0 ? "Connect AI" : "AI · " + string.Join(", ", readyAgents.Take(2)), () => Window.Navigate("agents"), "subtle", Icons.Agent),
                 Kit.Button("Tools", () => Window.Navigate("connections"), "subtle", Icons.Plug)));
@@ -1193,13 +1193,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private Control? PersistenceWarning(Session session)
     {
         if (session.PersistenceWarning.Length == 0) return null;
-        return Kit.Column(6, Kit.Selectable("Session history could not be saved", "small", "WarningBrush"),
+        return Kit.Column(6, Kit.Selectable("Chat history could not be saved", "small", "WarningBrush"),
             Kit.Selectable("The current task evidence remains available in this window. Fix the storage problem before closing T-Rex.", "small"),
             Disclosure("Storage details", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(session.PersistenceWarning), "small")),
-            Kit.Button("Retry saving session", () =>
+            Kit.Button("Retry saving chat", () =>
             {
                 var saved = Workspace.RetrySessionSave();
-                Window.Toast(saved ? "Session saved" : "Session not saved", saved ? "Task history is saved." : "Storage is still unavailable. Keep this window open and inspect storage details.", saved ? ToastKind.Success : ToastKind.Error);
+                Window.Toast(saved ? "Chat saved" : "Chat not saved", saved ? "Task history is saved." : "Storage is still unavailable. Keep this window open and inspect storage details.", saved ? ToastKind.Success : ToastKind.Error);
                 _resultKey = null; RefreshResult();
             }, "subtle"));
     }

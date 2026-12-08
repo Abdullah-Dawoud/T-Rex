@@ -146,13 +146,13 @@ public sealed class TrexFailureActivityTests
             session.Runs.Add(new() { Agent = "Antigravity", Outcome = "Failed", Purpose = "Review" });
             workspace.ShowSession(session); main.UpdateLayout();
             var labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
-            Assert.Contains("Session history could not be saved", labels); Assert.Contains("Antigravity could not start", labels);
+            Assert.Contains("Chat history could not be saved", labels); Assert.Contains("Antigravity could not start", labels);
             // Per-agent work lives in Home's folded technical details; completed work must be there once the user opens it.
             Assert.Single(main.GetVisualDescendants().OfType<Expander>(), item => item.Tag as string == session.Id && item.Header is "Technical details" or "Errors and technical details").IsExpanded = true;
             main.UpdateLayout();
             labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains(labels, label => label.Contains("Completed maker"));
-            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Retry saving session");
+            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Retry saving chat");
         });
     }
 

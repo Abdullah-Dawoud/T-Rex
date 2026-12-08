@@ -21,7 +21,7 @@ public static class SlashCommands
     [
         new("/compact", "Summarise this chat to free up space", "command"),
         new("/context", "Show what this chat is using", "command"),
-        new("/clear", "Start a new conversation", "command"),
+        new("/clear", "Start a new chat", "command"),
         new("/plan", "Switch to Plan mode (optionally followed by what to plan)", "command"),
         new("/status", "Show what the current request is doing", "command"),
         new("/full-access", "Turn Full Access on or off for this project", "command"),

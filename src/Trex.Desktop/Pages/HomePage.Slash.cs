@@ -56,7 +56,7 @@ public sealed partial class HomePage
             // A picked skill becomes an equipped skill of this chat, exactly like the Skills picker, and leaves no "/name" in the box.
             _composer.Text = "";
             Workspace.SetSkillOverride(skillId, true);
-            Window.Toast("Skill added", entry.Command + " is on for this conversation.", ToastKind.Success);
+            Window.Toast("Skill added", entry.Command + " is on for this chat.", ToastKind.Success);
             _composer.Focus();
             return;
         }
@@ -80,7 +80,7 @@ public sealed partial class HomePage
             case "/compact":
                 if (Workspace.IsRunning) Window.Toast("Wait for the request", "Compaction runs between requests. Stop or finish the current one first.", ToastKind.Info);
                 else if (Workspace.CompactContext()) Window.Toast("Context compacted", "Older turns were summarized. Files and history are unchanged.", ToastKind.Success);
-                else Window.Toast("Nothing to compact", "This conversation has no earlier turns yet.", ToastKind.Info);
+                else Window.Toast("Nothing to compact", "This chat has no earlier turns yet.", ToastKind.Info);
                 RefreshContextPill(force: true);
                 break;
             case "/context": await ShowContextInspectorAsync(); break;
@@ -100,7 +100,7 @@ public sealed partial class HomePage
                 if (entry.SkillId is { } skill)
                 {
                     Workspace.SetSkillOverride(skill, true);
-                    Window.Toast("Skill added", entry.Command + " is on for this conversation.", ToastKind.Success);
+                    Window.Toast("Skill added", entry.Command + " is on for this chat.", ToastKind.Success);
                     if (args.Length > 0) { _composer.Text = args; await SendAsync(); }
                 }
                 break;
@@ -169,7 +169,7 @@ public sealed partial class HomePage
 
         var headline = Kit.Text(context.Headline, "subtitle");
         var note = Kit.Text("Estimated from this chat only."
-            + (context.NearLimit ? " This conversation is near its limit and will compact automatically on the next request." : ""), "caption", "Text3Brush");
+            + (context.NearLimit ? " This chat is near its limit and will compact automatically on the next request." : ""), "caption", "Text3Brush");
         note.TextWrapping = TextWrapping.Wrap;
         var body = Kit.Column(10, headline, bar, rows, note);
         var chosen = await Window.Dialogs.ShowAsync("Context window", body, ["Compact Context", "Close"], defaultIndex: 1, cancelIndex: 1, maxWidth: 560);

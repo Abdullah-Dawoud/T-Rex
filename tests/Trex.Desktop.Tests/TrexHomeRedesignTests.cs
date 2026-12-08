@@ -173,7 +173,7 @@ public sealed class TrexHomeRedesignTests
             workspace.ShowSession(session); main.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Single(main.GetVisualDescendants().OfType<StackPanel>(), panel => panel.Name == "ExecutionTable");
             var empty = main.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name == "ChangesEmpty");
-            Assert.Equal("No file changes in this conversation.", empty.Text);
+            Assert.Equal("No file changes in this chat.", empty.Text);
             var arrow = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Show details for Run tests");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("open", arrow.Tag);

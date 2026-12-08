@@ -94,7 +94,7 @@ public sealed partial class HomePage
         if (summary.CostUsd is { } cost) column.Children.Add(Kit.Text($"Cost reported for 7 days: ${cost:0.####}", "small"));
         if (summary.Models.Count > 0)
         {
-            column.Children.Add(Kit.Text("This conversation", "caption", "Text2Brush"));
+            column.Children.Add(Kit.Text("This chat", "caption", "Text2Brush"));
             foreach (var row in summary.Models)
             {
                 static string Tokens(long? value) => value?.ToString("N0") ?? "not reported";

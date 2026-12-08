@@ -147,7 +147,7 @@ public sealed partial class HomePage
     {
         var text = Kit.Selectable(ConversationText(), "body");
         text.TextWrapping = TextWrapping.Wrap;
-        await Window.Dialogs.ShowAsync("Conversation transcript",
+        await Window.Dialogs.ShowAsync("Chat transcript",
             new ScrollViewer { Content = text, MaxHeight = 540 }, ["Close"]);
     }
 
