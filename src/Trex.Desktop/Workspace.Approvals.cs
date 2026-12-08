@@ -8,6 +8,17 @@ public sealed record PendingRuntimeApproval(string Id, ApprovalRequest Request, 
 
 public sealed partial class Workspace
 {
+    /// <summary>
+    /// How long an approval may wait for an answer. An unanswered approval holds the request and is invisible to every other mechanism:
+    /// the stall watchdog skips while a call is pending, and the elapsed budget exempts waiting time. Thirty minutes is longer than any
+    /// ordinary absence and far shorter than leaving the program waiting overnight; a deny costs one click, because nothing has run.
+    /// </summary>
+    public static readonly TimeSpan ApprovalWaitLimit = TimeSpan.FromMinutes(30);
+
+    /// <summary>What the person is told when an approval expires. It says what did not happen and what to do next.</summary>
+    public static string ApprovalExpiredReason =>
+        $"This approval expired after {ApprovalWaitLimit.TotalMinutes:0} minutes. Nothing ran. Ask again to retry.";
+
     private sealed record ApprovalGroup(PendingRuntimeApproval Item, List<TaskCompletionSource<ApprovalDecision>> Waiters);
     private readonly Dictionary<string, ApprovalGroup> _approvals = new();
     private readonly List<ScopedApproval> _temporaryApprovals = [];
@@ -296,6 +307,10 @@ public sealed partial class Workspace
                 return;
             }
             _approvals[item.Id] = new(item, [completion]);
+            // The one wait that needs its own limit: nobody else is watching it.
+            var expiry = new CancellationTokenSource();
+            _ = ExpireApprovalAsync(item, completion, expiry.Token);
+            _ = completion.Task.ContinueWith(_ => { try { expiry.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
             var reason = Settings.Approvals.Mode == ApprovalMode.AskEveryTime || grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime)
                 ? "An explicit ask-every-time rule applies." : "No applicable automatic grant.";
             RecordPendingApproval(item, "Waiting", reason, grants.Length == 0 ? "None applicable" : string.Join(", ", grants.Select(grant => grant.Scope).Distinct()));
@@ -405,6 +420,29 @@ public sealed partial class Workspace
             waiter.TrySetResult(allow ? ApprovalDecision.Allow : ApprovalDecision.Deny);
         RecordPendingApproval(item, allow ? "Allowed" : "Denied", "Decision recorded.");
         RuntimeChanged?.Invoke(); SessionChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Resolves an approval nobody answered as a deny, with a reason the person can see, and marks the old waiting record expired so no row
+    /// keeps claiming that someone is being asked. Nothing has run, so the cost of expiring is one click to ask again.
+    /// </summary>
+    private async Task ExpireApprovalAsync(PendingRuntimeApproval item, TaskCompletionSource<ApprovalDecision> completion, CancellationToken token)
+    {
+        try { await Task.Delay(ApprovalWaitLimit, token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        App.Post(() =>
+        {
+            if (!completion.TrySetResult(ApprovalDecision.Deny)) return;
+            if (_approvals.TryGetValue(item.Id, out var group))
+            {
+                group.Waiters.Remove(completion);
+                if (group.Waiters.Count == 0) _approvals.Remove(item.Id);
+            }
+            RecordPendingApproval(item, "Expired", ApprovalExpiredReason);
+            if (LiveSession(item.SessionId) is { } session)
+                lock (session) session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = ApprovalExpiredReason });
+            RuntimeChanged?.Invoke(); SessionChanged?.Invoke();
+        });
     }
 
     private void RecordPendingApproval(PendingRuntimeApproval pending, string state, string reason, string? existingGrant = null)
