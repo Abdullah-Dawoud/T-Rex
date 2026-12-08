@@ -179,11 +179,11 @@ public sealed class LiveActivitySurfaceTests
         var badges = RuntimeDetailsView.Badges(failed);
         Assert.Contains(("Failed", Tone.Danger, 2), badges);
         Assert.Contains(("Warning", Tone.Warning, 1), badges);
-        Assert.DoesNotContain(badges, badge => badge.Text == "Done");
+        Assert.DoesNotContain(badges, badge => badge.Text == "Finished");
 
         var finished = Group(new RuntimeEvent { Kind = RuntimeEventKind.CommandCompleted, Title = "npm test", ExitCode = 0 });
         var done = Assert.Single(RuntimeDetailsView.Badges(finished));
-        Assert.Equal(("Done", Tone.Success, 0), done);
+        Assert.Equal(("Finished", Tone.Success, 0), done);
     }
 
     [Fact]
@@ -192,9 +192,9 @@ public sealed class LiveActivitySurfaceTests
         var fallback = Group(new RuntimeEvent { Kind = RuntimeEventKind.SubAgentStarted, Title = "Local fallback fixture" },
             new RuntimeEvent { Kind = RuntimeEventKind.Error, Title = "Provider failed" });
         var badges = RuntimeDetailsView.Badges(fallback);
-        Assert.Contains(("Fallback", Tone.Warning, 1), badges);
+        Assert.Contains(("After a retry", Tone.Warning, 1), badges);
         Assert.Contains(("Failed", Tone.Danger, 1), badges);
-        Assert.DoesNotContain(badges, badge => badge.Text == "Done");
+        Assert.DoesNotContain(badges, badge => badge.Text == "Finished");
     }
 
     [Fact]

@@ -34,8 +34,8 @@ internal sealed partial class RuntimeDetailsView
             || item is { Kind: RuntimeEventKind.CommandCompleted, ExitCode: 0 });
         if (failures > 0) badges.Add(("Failed", Tone.Danger, failures));
         if (retries > 0) badges.Add(("Warning", Tone.Warning, retries));
-        if (fallback > 0) badges.Add(("Fallback", Tone.Warning, fallback));
-        if (done && failures == 0) badges.Add(("Done", Tone.Success, 0));
+        if (fallback > 0) badges.Add(("After a retry", Tone.Warning, fallback));
+        if (done && failures == 0) badges.Add(("Finished", Tone.Success, 0));
         return badges.ToArray();
     }
 
