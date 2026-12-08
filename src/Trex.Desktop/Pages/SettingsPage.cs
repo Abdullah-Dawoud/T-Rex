@@ -29,10 +29,10 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     private static readonly (string Id, string Title)[] Sections =
     [
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
-        ("safety", "Permissions"), ("recovery", "Execution & Time Limits"), ("notifications", "Notifications & Sounds"),
+        ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
         ("memory", "Memory"), ("tools", "Tools & MCP"), ("teams", "AI Teams"), ("advanced", "Performance"),
         ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
-        ("sessions", "Sessions"), ("backup", "Backup and import"),
+        ("sessions", "Activity"), ("backup", "Backup and import"),
     ];
 
     protected override Control Build()
@@ -221,7 +221,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Start minimized", "Applies when you open T-Rex. Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
             Kit.SettingRow("Open finished files automatically", "Opens the result in the workspace or offers a switch when a utility is in use.",
                 Toggle(S.AutoPreviewCompletedArtifacts, value => { S.AutoPreviewCompletedArtifacts = value; Save(); })),
-            Kit.SettingRow("Run setup again", "Scan, choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
+            Kit.SettingRow("Setup", "Scan this computer, then choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
     }
 
     private Control Appearance()
@@ -232,7 +232,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         scale.ValueChanged += (_, _) => { S.TextScale = Math.Round(scale.Value, 2); label.Text = $"{S.TextScale:P0}"; App.ApplyTextScale(S.TextScale); Save(); };
         return Kit.Column(4,
             Kit.SectionHeader("Appearance"),
-            Kit.SettingRow("Dark background", "Choose the surface palette used in dark mode.",
+            Kit.SettingRow("Background in dark mode", "The surface colours T-Rex uses when the theme is dark.",
                 Kit.Combo([(BackgroundStyle.Black, "Black (default)"), (BackgroundStyle.BlueTinted, "Blue-tinted dark")],
                     S.BackgroundStyle, value => { S.BackgroundStyle = value; Save(); App.ApplyBackground(value); })),
             Kit.SettingRow("Theme", "System follows your computer, including high-contrast mode. Changes apply immediately.",
@@ -246,7 +246,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Kit.Divider(),
         AgentAccess(),
         Kit.Divider(),
-        Kit.SettingRow("Ask before changes that cannot be undone", "Smart approvals: asked once per request in projects without Git snapshots, unless you trusted the project.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
+        Kit.SettingRow("Ask before changes that cannot be undone", "In Smart approvals, T-Rex asks once per request when there is no undo point to go back to, unless you trusted the folder.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
         Kit.SettingRow("Keep an undo point before the AI changes files", "Lets you undo a task's changes. Needs Git in this project.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
 
     private Control Privacy() => Kit.Column(10,
@@ -274,14 +274,14 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var failure = failed == 0 ? null
             : Kit.Text($"{failed} expired session{(failed == 1 ? "" : "s")} could not be deleted (locked, read-only or access denied). {(failed == 1 ? "It stays" : "They stay")} in history and the next start tries again.", "small", "WarningBrush");
         var section = Kit.Column(4,
-            Kit.SectionHeader("Sessions"),
-            Kit.SettingRow("Keep sessions", $"Older sessions are deleted automatically. Running sessions are never deleted. At most {S.Sessions.MaxSessions} saved sessions are kept, and that limit applies even when the period is Forever.",
+            Kit.SectionHeader("Activity"),
+            Kit.SettingRow("Keep activity", $"Older activity is deleted automatically. A task that is still running is never deleted. At most {S.Sessions.MaxSessions} entries are kept, even when the period is Forever.",
                 Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); Describe(value); })),
             outcome,
             failure,
-            Kit.SettingRow("Delete all sessions", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
+            Kit.SettingRow("Delete all activity", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
             {
-                if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Running sessions are kept. Project files are not touched.", "Delete all", "Cancel")) return;
+                if (!await Window.ConfirmAsync("Delete all activity?", "This cannot be undone. Tasks that are still running are kept. Project files are not touched.", "Delete all", "Cancel")) return;
                 // Running sessions are never deleted, as the retention setting above promises.
                 var running = Workspace.RunningSessionIds.ToHashSet(StringComparer.Ordinal);
                 if (Workspace.IsRunning && Workspace.Session is { } current) running.Add(current.Id);

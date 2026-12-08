@@ -776,7 +776,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         new("Open project folder...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
         new("Read terminal output", Icons.Terminal, "", () => { SetPanelOpen(true); _panel.ReadTerminalOutput(); }),
         new("Preview a file...", Icons.File, "", () => { SetPanelOpen(true); _ = _panel.ChoosePreviewAsync(); }),
-        new("Agent recovery settings", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
+        new("Time limits", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
         new("Go to Home", Icons.Home, Kit.ShortcutText("1"), () => Navigate("home")),
         new("Downloads and installations", Icons.Download, "", () => Navigate("downloads")),
         new("Live work", Icons.Room, "", () => Navigate("room")),

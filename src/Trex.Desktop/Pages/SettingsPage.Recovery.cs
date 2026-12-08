@@ -23,12 +23,12 @@ public sealed partial class SettingsPage
         Avalonia.Automation.AutomationProperties.SetName(stall, "Stop a silent call after minutes");
         stall.ValueChanged += (_, _) => { limits.StallMinutes = (int)(stall.Value ?? 10); Save(); };
         var content = Kit.Column(12,
-            Kit.SectionHeader("Execution & Time Limits", "Custom limits use seconds. For example, 60 is one minute and 3600 is one hour."),
+            Kit.SectionHeader("Time limits", "Limits are in seconds: 60 is a minute, 3600 is an hour."),
             LimitRow("Planning timeout", ExecutionLimitSettings.Limit(limits.PlanningSeconds, S.MaximumPlanningMinutes, 5), value => limits.PlanningSeconds = value),
             LimitRow("Execution timeout", ExecutionLimitSettings.Limit(limits.ExecutionSeconds,
                 S.MaximumExecutionMinutes != 30 ? S.MaximumExecutionMinutes : S.AgentTimeoutMinutes != 15 ? S.AgentTimeoutMinutes : 0), value => limits.ExecutionSeconds = value),
             LimitRow("Tool execution timeout", ExecutionLimitSettings.Limit(limits.ToolSeconds), value => limits.ToolSeconds = value),
-            Kit.SettingRow("Workspace I/O limit", "Largest file T-Rex may copy or check for the AI (in MB).", workspaceIo),
+            Kit.SettingRow("Largest file T-Rex may copy", "In MB. Bigger files are skipped rather than copied for the AI.", workspaceIo),
             LimitRow("Review timeout", ExecutionLimitSettings.Limit(limits.ReviewSeconds, S.MaximumReviewMinutes, 2), value => limits.ReviewSeconds = value),
             Kit.SettingRow("Stop a silent call after (minutes)", "A call that reports nothing for this long (a hung render, a command waiting for input) is stopped and resumed from the saved files. 0 turns this off.", stall),
             Kit.SettingRow("Inactivity monitoring", "Report a quiet provider while leaving the request running.", Toggle(limits.MonitorInactivity, value => { limits.MonitorInactivity = value; Save(); })),
