@@ -367,7 +367,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (_jobButton is not null)
         {
             _jobButton.IsVisible = true;
-            _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project).IsAuto ? "Team · Auto" : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
+            _jobButton.Content = Kit.Row(5, Kit.Icon(Icons.Team, 13), Kit.Text(Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project).IsAuto ? "Team · " + Trex.Core.Teams.AutoTeams.Name : team is null ? "Team" : "Team · " + team.Name, "small").Trimmed(200),
                 Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
             ToolTip.SetTip(_jobButton, Trex.Core.Orchestration.AccessAxes.AutoExplanation);
         }
