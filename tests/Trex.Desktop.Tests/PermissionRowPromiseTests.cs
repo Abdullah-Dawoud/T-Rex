@@ -26,6 +26,21 @@ public sealed class PermissionRowPromiseTests
     }
 
     [Fact]
+    public void The_always_confirmed_sentence_states_what_the_code_enforces_and_names_the_shell_exception()
+    {
+        var note = Trex.Desktop.Pages.PermissionsView.AlwaysConfirmedNote;
+        // What is enforced: the classified effects, and the unclassified case approved one call at a time.
+        Assert.Contains("payments", note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("publishing", note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("one call at a time", note, StringComparison.OrdinalIgnoreCase);
+        // The promise nothing enforced: a named list of actions T-Rex has no classification for.
+        Assert.DoesNotContain("account and security changes", note, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("changing passwords", note, StringComparison.OrdinalIgnoreCase);
+        // The exception the rest of this screen states.
+        Assert.Contains("own shell", note, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void No_row_states_a_gate_as_absolute()
     {
         foreach (var row in Trex.Desktop.Pages.PermissionsView.Items)

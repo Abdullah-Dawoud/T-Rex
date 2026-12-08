@@ -123,13 +123,25 @@ public static class PermissionsView
         enforced.TextWrapping = TextWrapping.Wrap;
         switches.Children.Add(Kit.SettingRow("Folders outside the project agents may read", "Read only. T-Rex gives agents read-only copies of these files.", folders));
         switches.Children.Add(enforced);
-        var always = Kit.Text("Always confirmed, in every mode: payments, sending messages or emails, deleting significant data, account and security changes, publishing or submitting, and changing passwords, keys or tokens.", "caption");
+        var always = Kit.Text(AlwaysConfirmedNote, "caption");
         always.TextWrapping = TextWrapping.Wrap;
         return Kit.Column(10, Kit.Text("Project execution profile", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite),
             Kit.Text("Approval mode", "subtitle"), modes,
             Kit.SettingRow("Project Full Access", "Reuse covered approvals in this project window. Provider rules still apply. Reviewed scripts and destructive operations require separate approval.", fullAccess),
             always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
+
+    /// <summary>
+    /// What is always confirmed, written as what the code enforces rather than as a list of actions nobody classifies. T-Rex recognises an effect
+    /// from the tool it is asked to call (the effect switches in McpCallPolicy) or from the action it is asked to take (the approval risk), so a tool
+    /// it cannot classify is approved one call at a time instead of being assumed safe. The sentence this replaced promised that account, security,
+    /// password and key changes were "always confirmed, in every mode", which no code path enforced.
+    /// </summary>
+    public const string AlwaysConfirmedNote =
+        "Always confirmed, in every mode: payments, sending messages or emails, publishing or submitting, and deleting significant data. "
+        + "T-Rex recognises these from the tool it is asked to call, so a tool it cannot classify is approved one call at a time instead of being "
+        + "assumed safe; that is also how a change T-Rex has no name for, such as an account setting or a key, is treated. It cannot promise it "
+        + "recognises every action a tool can take. A command an agent runs in its own shell is the exception: T-Rex does not intercept that shell.";
 
     /// <summary>Who enforces the outside-read lists. Codex and Claude Code can read any file on disk in their own modes, so T-Rex does it.</summary>
     public const string OutsideReadNote = "T-Rex enforces these lists, not the agents: Codex and Claude Code can read any file on this computer in their own modes. "
