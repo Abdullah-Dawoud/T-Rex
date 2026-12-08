@@ -185,15 +185,31 @@ public sealed class ModelStatusOrbs : UserControl
             marker.Res(Border.BackgroundProperty, "SurfaceBrush"); visual.Children.Add(marker);
             button.Content = visual;
             button.Res(Button.BorderBrushProperty, brush); button.BorderThickness = new Thickness(item.State is ModelOrbState.Running or ModelOrbState.Waiting ? 2 : 1);
-            AutomationProperties.SetName(button, $"{item.Agent} · {item.Model} · {Label(item.State)}");
-            var tip = Kit.Column(4, Kit.Text(item.Agent + " · " + item.Provider, "small"), Kit.Text(item.Model, "small"), Kit.Text(Label(item.State), "small"), Kit.Text(item.IdentityNote, "caption"));
-            if (item.Task.Length > 0) tip.Children.Add(Kit.Text("Task: " + Safe(item.Task), "small"));
-            if (item.Activity.Length > 0) tip.Children.Add(Kit.Text(Safe(item.Activity), "small"));
-            if (item.Blocker.Length > 0) tip.Children.Add(Kit.Text("Blocker: " + Safe(item.Blocker), "small"));
+            var waitingOnYou = item.Blocker.Length > 0;
+            AutomationProperties.SetName(button, $"{item.Agent} · {item.Model} · {Answer(item.State, waitingOnYou)}");
+            var tip = Kit.Column(4, Kit.Text(item.Agent + " · " + item.Provider, "small"), Kit.Text(item.Model, "small"), Kit.Text(Answer(item.State, waitingOnYou), "small"));
+            if (waitingOnYou) tip.Children.Add(Kit.Text(Safe(item.Blocker), "small"));
+            if (item.Task.Length > 0) tip.Children.Add(Kit.Text("Working on: " + Safe(item.Task), "small"));
+            if (item.Activity.Length > 0) tip.Children.Add(Kit.Text(Safe(item.Activity), "caption"));
+            if (item.IdentityNote.Length > 0) tip.Children.Add(Kit.Text(item.IdentityNote, "caption"));
             tip.MaxWidth = 280; ToolTip.SetTip(button, tip);
         }
     }
 
     private static string Safe(string text) { var safe = Trex.Core.Runtime.Redactor.RedactPaths(text); return safe.Length > 160 ? safe[..160] + "…" : safe; }
-    public static string Label(ModelOrbState state) => state == ModelOrbState.RateLimited ? "Rate limited" : state.ToString();
+    /// <summary>
+    /// The one thing this strip is for: is the agent working, or is it waiting on the person?
+    /// A state we cannot describe honestly says so rather than printing its stored name.
+    /// </summary>
+    public static string Answer(ModelOrbState state, bool waitingOnYou) => state switch
+    {
+        ModelOrbState.Running => "Working now",
+        ModelOrbState.Waiting when waitingOnYou => "Waiting on you",
+        ModelOrbState.Waiting => "Waiting",
+        ModelOrbState.RateLimited => "Paused: the provider is rate limiting",
+        ModelOrbState.Unavailable => "Not available right now",
+        ModelOrbState.Completed => "Finished",
+        ModelOrbState.Idle => "Ready, and not working now",
+        _ => "T-Rex cannot tell whether it is working",
+    };
 }
