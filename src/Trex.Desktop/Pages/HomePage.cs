@@ -1233,7 +1233,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         var actions = Kit.Row(2,
             Kit.IconButton(Icons.Copy, "Copy", () => _ = Window.CopyAsync(outcome.Reason)),
-            Kit.IconButton(Icons.Refresh, "Ask again", () => _ = Workspace.StartAsync(session.Request, continueFrom: Workspace.Thread.LastOrDefault())),
+            Kit.IconButton(Icons.Refresh, "Run again from here", () => _ = Workspace.StartAsync(session.Request, continueFrom: Workspace.Thread.LastOrDefault())),
             session.Mode == "plan" ? Kit.Button("Build this plan", () => _ = BuildPlanAsync(session), "primary", Icons.Tool, "The team carries out this plan") : null);
         var note = session.Mode is "chat" or "ask" ? null : Wrapped(outcome.Verification, "caption");
         var answer = string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
