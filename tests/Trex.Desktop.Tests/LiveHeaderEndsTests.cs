@@ -1,3 +1,4 @@
+using Trex.Core.Sessions;
 using Trex.Desktop.Pages;
 using Xunit;
 
@@ -5,16 +6,16 @@ namespace Trex.Desktop.Tests;
 
 /// <summary>
 /// Finding 217: the live header vanished when a run finished with its review skipped or failed, because the label came
-/// from an allow-list of phase names. The header now reads whether the run delivered a result, from the run's own status,
-/// so a sentence it has never seen cannot turn a finished run into a stopped one. Finding 235: a run that did not deliver
-/// says "Stopped after", never "Done".
+/// from an allow-list of phase names. Finding 235: a run that did not deliver says "Stopped after", never "Done".
+/// Finding 241: a run that was working was announced as "Stopped after 21s", because the header read a flag rather than
+/// the run's status. It now has three states read from the status, and nothing else may produce "Stopped".
 /// </summary>
 public sealed class LiveHeaderEndsTests
 {
     [Fact]
     public void A_finished_run_that_delivered_nothing_says_so_and_is_not_green()
     {
-        var state = LiveHeaderState.From(running: false, stalled: false, delivered: false, doneIn: "3m 12s");
+        var state = LiveHeaderState.From(SessionStatus.Failed, stalled: false, doneIn: "3m 12s");
         Assert.Equal("Stopped after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
         Assert.False(state.StopVisible);
@@ -23,7 +24,7 @@ public sealed class LiveHeaderEndsTests
     [Fact]
     public void A_delivered_result_is_finished_and_green()
     {
-        var state = LiveHeaderState.From(false, false, true, "3m 12s", reviewClean: true);
+        var state = LiveHeaderState.From(SessionStatus.Complete, false, "3m 12s", reviewClean: true);
         Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("SuccessBrush", state.DotBrush);
     }
@@ -32,7 +33,7 @@ public sealed class LiveHeaderEndsTests
     public void A_delivered_result_whose_review_did_not_pass_is_not_green()
     {
         // The colour reads what the review did, not the word: a delivered result with a failed review is not a clean finish.
-        var state = LiveHeaderState.From(false, false, true, "3m 12s", reviewClean: false);
+        var state = LiveHeaderState.From(SessionStatus.OutputReadyReviewIncomplete, false, "3m 12s", reviewClean: false);
         Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
     }
@@ -40,8 +41,31 @@ public sealed class LiveHeaderEndsTests
     [Fact]
     public void A_run_still_working_and_a_run_with_no_ending_are_unchanged()
     {
-        Assert.Equal("Working", LiveHeaderState.From(true, false, false, "").Label);
-        Assert.Equal("Stalled", LiveHeaderState.From(true, true, false, "").Label);
-        Assert.Equal("", LiveHeaderState.From(false, false, false, "").Label);
+        Assert.Equal("Working", LiveHeaderState.From(SessionStatus.Running, false, "").Label);
+        Assert.Equal("Stalled", LiveHeaderState.From(SessionStatus.Running, true, "").Label);
+        Assert.Equal("", LiveHeaderState.From(null, false, "").Label);
+    }
+
+    [Fact]
+    public void A_run_that_is_working_is_never_announced_as_stopped_even_with_a_duration_measured()
+    {
+        // The defect: a queued or working run, with elapsed time already in hand, read "Stopped after 21s" while the
+        // panel beside it said "Working 00:20". The status decides the word; a measured duration cannot make a live run stopped.
+        foreach (var status in new[] { SessionStatus.Running, SessionStatus.WaitingForInput, SessionStatus.WaitingForApproval,
+                     SessionStatus.Paused, SessionStatus.Stopping })
+        {
+            var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
+            Assert.Equal("Working", state.Label);
+            Assert.True(state.StopVisible);
+        }
+    }
+
+    [Fact]
+    public void A_status_the_header_does_not_know_says_nothing_rather_than_saying_stopped()
+    {
+        // No default arm stands for "anything else ended": an unknown state is not knowing, not stopping.
+        var state = LiveHeaderState.From((SessionStatus)999, stalled: false, doneIn: "21s");
+        Assert.Equal("", state.Label);
+        Assert.False(state.StopVisible);
     }
 }

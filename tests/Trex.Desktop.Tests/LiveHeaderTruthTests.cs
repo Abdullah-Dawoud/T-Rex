@@ -52,9 +52,9 @@ public sealed class LiveHeaderTruthTests
         var workspace = new Workspace(new Trex.Core.TrexCore(Trex.Core.Platform.PlatformFactory.Create(
             Path.Combine(Path.GetTempPath(), "live-counter-" + Guid.NewGuid().ToString("N")))), null);
         var header = new LiveActivityHeader(workspace);
-        header.Apply(true, false, false, "", "Reading files", 12, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1));
+        header.Apply(true, false, Trex.Core.Sessions.SessionStatus.Running, "", "Reading files", 12, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1));
         Assert.Equal("", header.CounterText);
-        header.Apply(false, false, true, "1m 02s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+        header.Apply(false, false, Trex.Core.Sessions.SessionStatus.Complete, "1m 02s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
         Assert.Equal("12 steps", header.CounterText);
         workspace.Shutdown();
     }
