@@ -58,7 +58,7 @@ public sealed class ProfessionalTeamsUiTests
             Assert.Equal(AuthState.Unknown, workspace.Auth[adapter.Id].State);
             var page = main.Page<AgentsPage>("agents");
             var text = page.View.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
-            Assert.Contains("Installed · check sign-in", text);
+            Assert.Contains("Needs sign-in", text);
             Assert.Contains("Sign-in not checked", text);
         }
         finally { main.Close(); workspace.Shutdown(); }
