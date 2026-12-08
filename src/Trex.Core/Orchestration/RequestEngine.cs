@@ -2089,6 +2089,18 @@ public sealed partial class RequestEngine
             mail = inbox.Count == 0 ? "" : JsonSerializer.Serialize(inbox.Select(item => new { from = item.Message.From, type = item.Message.Type.ToString().ToUpperInvariant(), content = item.Message.Text }), Json.Compact);
         }
         var prompt = member.Adapter.FollowsPlanningProtocol ? BuildExecutorPrompt(task, member, mail) : BuildLocalModelPrompt(task, member, mail);
+        // A resumed task continues the attempt that was interrupted: it receives that attempt's own words, the files it may have written and
+        // the results that were completed, so it finishes what is missing instead of starting the task over. Nothing here replays a write.
+        if (_resumeInterrupted)
+        {
+            RecoveryCheckpoint? interrupted;
+            lock (Session) interrupted = Session.RecoveryCheckpoints.LastOrDefault(item => item.TaskId == task.Id);
+            if (interrupted is not null)
+            {
+                prompt += RecoveryHandoff(interrupted);
+                AddTimeline(TimelineKind.Info, $"{Number(task.Id)} continues from what the earlier attempt did instead of starting over.", task.Id);
+            }
+        }
         var allowWrites = task.Id != _questionResumeTaskId && member.CanWrite && task.NeedsWrite;
         if (allowWrites) await TakeSnapshotAsync(cancellationToken).ConfigureAwait(false);
         using var observe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
