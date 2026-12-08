@@ -929,6 +929,34 @@ public sealed class MainWindow : Window, IWorkspaceUi
         return choice switch { 0 => MissingChoice.Fix, 1 => MissingChoice.Continue, _ => MissingChoice.Cancel };
     }
 
+    /// <summary>Every missing permission in one card: what the request needs, one button to allow them, one to continue without.</summary>
+    public async Task<MissingBatchChoice> ResolveMissingBatchAsync(IReadOnlyList<MissingCapability> missing)
+    {
+        var rows = missing.Select(item => (Control)Kit.Column(2,
+            Kit.Text("• " + item.Title, "body"),
+            Kit.Text(item.Detail, "caption", "Text3Brush"))).ToList();
+        var summary = Kit.Text(MissingSummary(missing), "body");
+        var body = Kit.Column(10, [summary, .. rows,
+            Kit.Text("T-Rex never turns anything on without you. You can change this later in Permissions.", "caption")]);
+        foreach (var text in body.Children.OfType<StackPanel>().SelectMany(panel => panel.Children.OfType<TextBlock>()).Append(summary))
+            text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var choice = await Dialogs.ShowAsync("Allow what this request needs?", body, ["Allow these", "Continue without them", "Cancel"], defaultIndex: 2, cancelIndex: 2);
+        return choice switch { 0 => MissingBatchChoice.Allow, 1 => MissingBatchChoice.Continue, _ => MissingBatchChoice.Cancel };
+    }
+
+    /// <summary>The one line that says what the request needs, in the reader's words.</summary>
+    internal static string MissingSummary(IReadOnlyList<MissingCapability> missing) =>
+        "This request needs: " + string.Join(", ", missing.Select(item => item.Fix switch
+        {
+            RecoveryKind.AllowFileChanges => "read and change files",
+            RecoveryKind.EnableCommands => "run commands",
+            RecoveryKind.EnableNetwork => "network",
+            RecoveryKind.EnableBrowser => "the browser",
+            RecoveryKind.EnableComputerControl => "computer control",
+            RecoveryKind.EnableMcp => "connected tools",
+            _ => item.Title.ToLowerInvariant(),
+        }).Distinct()) + ".";
+
     public async Task<ChecklistAnswer> ChecklistAsync(string title, string detail, IReadOnlyList<ChecklistItem> items)
     {
         var boxes = items.Select(item => (Item: item, Box: new CheckBox { IsChecked = item.Checked, Content = Kit.Column(1, Kit.Text(item.Label, "body"), Kit.Text(item.Detail, "caption", "Text3Brush")) })).ToList();

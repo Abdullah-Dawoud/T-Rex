@@ -1252,9 +1252,31 @@ public sealed partial class Workspace : IEngineHost
         var capabilityPlanMs = System.Diagnostics.Stopwatch.GetElapsedTime(capabilityPlanStarted).TotalMilliseconds;
         for (var attempt = 0; attempt < 4 && capabilities.Blocking.Any() && Ui is not null; attempt++)
         {
-            var missing = capabilities.Blocking.First();
-            // Full Access (or a trusted folder): the tool the request needs is turned on or installed without a question.
-            if (Access.Allows(AccessEffect.CatalogInstalls) && missing.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools && await FixAsync(missing.Fix, missing.Argument)) { capabilities = PlanFor(); continue; }
+            var asked = new List<MissingCapability>();
+            var fixedAny = false;
+            foreach (var item in capabilities.Blocking.ToList())
+            {
+                // Full Access (or a trusted folder): the tool the request needs is turned on or installed without a question.
+                if (Access.Allows(AccessEffect.CatalogInstalls) && item.Fix is RecoveryKind.TurnOnTool or RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools && await FixAsync(item.Fix, item.Argument)) { fixedAny = true; continue; }
+                asked.Add(item);
+            }
+            if (fixedAny) { capabilities = PlanFor(); continue; }
+            if (asked.Count == 0) break;
+            // One dialog for every missing permission. A request that needs read, commands and network used to open three dialogs in a row.
+            if (asked.Count > 1 && asked.All(AskTogether))
+            {
+                var batch = await Ui.ResolveMissingBatchAsync(asked);
+                if (batch == MissingBatchChoice.Cancel) return false;
+                if (batch == MissingBatchChoice.Continue) break;
+                if (batch == MissingBatchChoice.Allow)
+                {
+                    foreach (var item in asked) if (!await FixAsync(item.Fix, item.Argument)) return false;
+                    if (asked.Any(item => item.Fix == RecoveryKind.AllowFileChanges) && jobTeam?.Approval != Trex.Core.Teams.ApprovalLevel.ReadOnly) members = Core.BuildMembers(profile, teamId, agentIds, ChatModels);
+                    capabilities = PlanFor();
+                    continue;
+                }
+            }
+            var missing = asked[0];
             var choice = await Ui.ResolveMissingAsync(missing, capabilities.Missing);
             if (choice == MissingChoice.Cancel) return false;
             if (choice == MissingChoice.Continue) break;
@@ -1702,6 +1724,10 @@ public sealed partial class Workspace : IEngineHost
     }
 
     /// <summary>Applies a one-click fix for a missing capability. Returns false when the user has to act elsewhere first.</summary>
+    /// <summary>Only the permission-style gaps share one dialog; anything that needs a page, an install or a different agent keeps its own.</summary>
+    private static bool AskTogether(MissingCapability item) => item.Fix is RecoveryKind.EnableBrowser or RecoveryKind.EnableComputerControl
+        or RecoveryKind.EnableCommands or RecoveryKind.AllowFileChanges or RecoveryKind.EnableNetwork or RecoveryKind.EnableMcp;
+
     public async Task<bool> FixAsync(RecoveryKind fix, string argument)
     {
         var permissions = Settings.Permissions;
@@ -1911,6 +1937,8 @@ public interface IWorkspaceUi
     Task<ApprovalDecision> ApprovalAsync(ApprovalRequest request);
     /// <summary>Explains a missing capability and offers its fix.</summary>
     Task<MissingChoice> ResolveMissingAsync(MissingCapability missing, IReadOnlyList<MissingCapability> all);
+    /// <summary>Every missing permission in one dialog, so a request does not open one dialog per capability. Falls back to the single dialog when the UI has no batch card.</summary>
+    Task<MissingBatchChoice> ResolveMissingBatchAsync(IReadOnlyList<MissingCapability> missing) => Task.FromResult(MissingBatchChoice.Unavailable);
     /// <summary>One approval card with a checkbox per recommended tool. Handled is false when the UI has no such card (the per-tool flow is used instead).</summary>
     Task<ChecklistAnswer> ChecklistAsync(string title, string detail, IReadOnlyList<ChecklistItem> items) => Task.FromResult(new ChecklistAnswer(false, false, []));
     /// <summary>The one install dialog: what, the exact link, the pin, the hash and what it may run. Declines when the UI has no such dialog.</summary>
@@ -1922,6 +1950,9 @@ public interface IWorkspaceUi
 }
 
 public enum MissingChoice { Fix, Continue, Cancel }
+
+/// <summary>Unavailable means the UI has no batch card and the caller asks one capability at a time.</summary>
+public enum MissingBatchChoice { Allow, Continue, Cancel, Unavailable }
 
 public sealed record ChecklistItem(string Id, string Label, string Detail, bool Checked = true);
 public sealed record ChecklistAnswer(bool Handled, bool Cancelled, IReadOnlyList<string> Selected);
