@@ -17,6 +17,7 @@
 - Activity page: each timeline line keeps its kind and the task it belongs to, lines are grouped by task, and the list starts collapsed past 20 entries.
 - Interface fixes: a rewind that could not restore files no longer reports success, the usage row cannot crash the window while a refresh lands, a sign-in that is never detected says so instead of reporting success, an undo that fails says so, Pause and Resume are reachable from the workspace panel, comparing checkpoints never compares one with itself, a refused SVG preview keeps the source it read, and recorded dictation audio is readable only by you.
 - A recovery checkpoint stops holding a request read-only once the task it was made for has finished, so the rest of a plan can be continued instead of staying blocked behind an inspection that was already resolved.
+- The agent that takes over a failed task receives the tail of what the failed attempt itself had written, redacted and marked where it was cut, so it continues from that and not from the files alone. The same failure said by several calls is reported once.
 
 ## 2.6.16
 

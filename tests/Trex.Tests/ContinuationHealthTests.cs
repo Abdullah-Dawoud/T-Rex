@@ -1,4 +1,7 @@
+using Trex.Core.Agents;
 using Trex.Core.Orchestration;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
 using Trex.Core.Sessions;
 
 namespace Trex.Tests;
@@ -79,5 +82,74 @@ public sealed class ContinuationHealthTests
 
         Assert.True(RequestEngine.CanResumePlan(session));
         Assert.Equal("t2", Assert.Single(RequestEngine.ResumableTasks(session)).Id);
+    }
+
+    [Fact]
+    public void The_tail_of_a_failed_attempt_is_redacted_bounded_and_marked_when_it_was_cut()
+    {
+        Assert.Equal("", RequestEngine.FailedAttemptText("   "));
+        Assert.Equal("short reply", RequestEngine.FailedAttemptText("short reply"));
+
+        var longText = new string('x', 900) + " END";
+        var tail = RequestEngine.FailedAttemptText(longText);
+        Assert.StartsWith("[earlier text cut; last 600 characters]", tail, StringComparison.Ordinal);
+        Assert.EndsWith("END", tail, StringComparison.Ordinal);
+        Assert.Equal(600, tail.Length - "[earlier text cut; last 600 characters] ".Length);
+
+        // The same redaction as the rest of the checkpoint: a token never reaches the next agent's prompt.
+        Assert.DoesNotContain("ghp_", RequestEngine.FailedAttemptText("wrote it with ghp_" + new string('a', 36)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_agent_that_takes_over_receives_what_the_failed_attempt_had_written()
+    {
+        using var box = new Sandbox("continuation-handoff-text");
+        const string plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"write","title":"Write A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]}]}""";
+        var calls = 0;
+        var first = new FixtureAdapter("first", box.Platform, (_, _) => Task.FromResult(Interlocked.Increment(ref calls) == 1
+            ? new AgentRunResult { Outcome = RunOutcome.Ok, Text = plan }
+            : new AgentRunResult
+            {
+                Outcome = RunOutcome.Failed, Reason = "The provider stopped mid-write.",
+                Text = "I started a.txt and wrote the first half; the rest needs b.txt next.",
+            }));
+        var next = new FixtureAdapter("next", box.Platform, (invocation, _) =>
+        {
+            File.WriteAllText(Path.Combine(invocation.WorkingDirectory, "a.txt"), "written");
+            return Task.FromResult(new AgentRunResult { Outcome = RunOutcome.Ok, Text = """{"result":"Wrote a.txt"}""" });
+        });
+        var leader = new TeamMember(first, null, null, true, PrivacyKind.Local);
+        var engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Write a.txt", Members = [leader, new TeamMember(next, null, null, true, PrivacyKind.Local)], Leader = leader,
+            AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1,
+        }, new AgentRegistry(box.Platform, [first, next]), new ScriptedHost());
+
+        var session = await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(90));
+
+        var handoff = Assert.Single(next.Calls).Prompt;
+        Assert.Contains("What the failed attempt had written", handoff, StringComparison.Ordinal);
+        Assert.Contains("I started a.txt and wrote the first half", handoff, StringComparison.Ordinal);
+        // The same text stays on the checkpoint, so a later resume carries it too.
+        Assert.Contains(session.RecoveryCheckpoints, checkpoint => checkpoint.FailedAttempt.Contains("first half", StringComparison.Ordinal));
+    }
+
+    private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, CancellationToken, Task<AgentRunResult>> reply)
+        : CliAgentAdapter(new ProcessRunner(platform), platform)
+    {
+        public List<AgentInvocation> Calls { get; } = [];
+        public override string Id => id;
+        public override string Name => id;
+        public override string Provider => "Fixture local";
+        public override string Description => "No model or network";
+        public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
+            { Capability.Planning, Capability.ReadFiles, Capability.WriteFiles, Capability.CodeReview };
+        protected override string[] CommandNames => [];
+        public override AgentSetupInfo Setup { get; } = new() { OfficialUrl = "https://example.invalid" };
+        public override string DataDestination(string? model) => "Local fixture";
+        public override AgentDetection Detect(IPlatformService platform) => new() { Id = id, Name = id, Status = AgentStatus.Supported };
+        public override PrivacyKind PrivacyFor(string? model) => PrivacyKind.Local;
+        public override Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
+        { lock (Calls) Calls.Add(invocation); return reply(invocation, cancellationToken); }
     }
 }

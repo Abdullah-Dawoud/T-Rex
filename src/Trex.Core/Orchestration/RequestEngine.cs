@@ -34,7 +34,11 @@ public sealed partial class RequestEngine
     private readonly Dictionary<string, int> _toolEvents = new();
     private readonly List<(string From, string To, string Purpose, bool Recovered)> _fallbacks = [];
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _failureQueue = new();
-    private IEnumerable<string> Failures => _failureQueue;
+    /// <summary>
+    /// The failure lines for the outcome, each said once: a provider that fails the same way on several calls must not put the same sentence
+    /// five times in the report the user reads.
+    /// </summary>
+    private IEnumerable<string> Failures => _failureQueue.Distinct();
     private readonly Dictionary<string, int> _runningPerAgent = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _pauseLock = new();
     private TaskCompletionSource _resume = CompletedSource();

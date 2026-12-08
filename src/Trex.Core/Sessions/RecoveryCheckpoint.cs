@@ -17,6 +17,12 @@ public sealed class RecoveryCheckpoint
     public List<string> FileObservations { get; set; } = [];
     public List<string> Evidence { get; set; } = [];
     public string RequiredCapabilities { get; set; } = "";
+    /// <summary>
+    /// The tail of what the failed call itself had written (redacted and bounded by <see cref="RequestEngine.FailedAttemptLimit"/>), so the agent
+    /// that continues it knows what that attempt did, not only which files exist. Marked when it was cut. Never a result: it is the words of a
+    /// call that did not finish.
+    /// </summary>
+    public string FailedAttempt { get; set; } = "";
     public bool WriteInspectionRequired { get; set; }
     /// <summary>
     /// The user (or T-Rex's stall guard) stopped the call. Files on disk and the recorded evidence are the state to resume from;
