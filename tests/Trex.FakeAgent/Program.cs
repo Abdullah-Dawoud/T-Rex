@@ -242,6 +242,15 @@ else if (mode == "production-director" && prompt.Contains("Template and user bri
     plan["bible"]!["story"] = "A text-only fake OpenCode director authored this structured story.";
     reply = plan.ToJsonString();
 }
+// FAKE_REVIEW_MODE=pass|fail: the fresh sensitive review gate replies with the verdict token the gate reads. The real reviewer prompt
+// opens with this sentence, so the fixture answers that call only and leaves every other call as it was.
+else if (prompt.StartsWith("You are a fresh, independent risk reviewer.", StringComparison.Ordinal)
+    && Environment.GetEnvironmentVariable("FAKE_REVIEW_MODE") is { Length: > 0 } reviewMode)
+{
+    reply = reviewMode == "pass"
+        ? """{"result":"DEPARTMENT_REVIEW_PASS\nOutline checked against the project sources."}"""
+        : """{"result":"DEPARTMENT_REVIEW_FAIL\nNo source evidence was checked."}""";
+}
 else if (isLeader)
 {
     var dir = Environment.GetEnvironmentVariable("FAKE_PLAN_DIR") ?? "";

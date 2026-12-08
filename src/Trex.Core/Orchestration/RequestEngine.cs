@@ -878,6 +878,12 @@ public sealed partial class RequestEngine
         var passed = call.Result.Success && ReviewPassed(call.Result.Text);
         var gate = GateFor(passed, independent);
         AddTimeline(gate == ReviewGate.Failed ? TimelineKind.Warning : TimelineKind.Info, "Fresh sensitive review gate: " + gate + ". " + Truncate(call.Result.Text, 1200));
+        // A gate that failed is recorded as a failed review: the badge must not stay empty while the timeline says the gate failed.
+        if (gate == ReviewGate.Failed)
+        {
+            _reviewStatus = "Review Failed";
+            _reviewDetail = $"The fresh sensitive review by {reviewer.Name} did not pass: {Truncate(call.Result.Text, 400)}";
+        }
         // A review by the agent that leads or did the work never counts as an independent pass. The work continues; the engine hands the
         // state on and the status layer owns how it is worded.
         if (gate == ReviewGate.SelfChecked)
