@@ -67,7 +67,6 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     internal static bool NeedsCheck(RequirementStatus item) =>
         item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && JobTeamService.IsUnchecked(item);
 
-    internal static string MissingLabel(int missing) => $"{missing} required item{(missing == 1 ? "" : "s")} missing";
 
     /// <summary>
     /// What the loudest button says it will set up. One missing item is named, because the person needs to know what the click does;

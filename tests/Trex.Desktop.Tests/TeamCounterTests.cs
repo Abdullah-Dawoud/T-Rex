@@ -40,7 +40,7 @@ public sealed class TeamCounterTests
     public void The_team_card_names_what_its_numbers_count()
     {
         Assert.Equal("3 of 7 requirements ready", TeamsPage.ReadinessCountLabel(3, 7));
-        Assert.Equal("1 required item missing", TeamsPage.MissingLabel(1));
-        Assert.Equal("4 required items missing", TeamsPage.MissingLabel(4));
+        Assert.Equal("1 item blocks this team", TeamsPage.ReadinessLine(1));
+        Assert.Equal("6 items block this team", TeamsPage.ReadinessLine(6));
     }
 }
