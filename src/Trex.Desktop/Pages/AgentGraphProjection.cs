@@ -87,12 +87,16 @@ public static class AgentGraphProjection
             }
             var task = tasks.FirstOrDefault(item => item.Id == start.TaskId);
             var active = terminal is null && live && SessionStatusText.IsActive(status);
-            var state = terminal?.State is { Length: > 0 } ended
-                ? Trex.Core.Sessions.RunOutcomeWords.For(ended)
-                : terminal?.Kind == RuntimeEventKind.Error ? "Failed"
+            // A node says how one agent ended, which is not the question the run-level table answers. RunOutcomeWords
+            // deliberately gives the run as a person reads it one word - "Stopped" for a run they stopped - and a graph
+            // that went through it would flatten every distinct terminal state into that word as the table grows, until a
+            // person looking at the graph could no longer tell what happened to an agent. The node keeps its own words.
+            var state = terminal?.State switch { "Cancelled" => "Cancelled", "Interrupted" => "Interrupted", "TimedOut" => "Timed out",
+                "Unavailable" => "Unavailable", "AuthRequired" => "Authentication required", "StartFailed" => "Could not start",
+                _ => terminal?.Kind == RuntimeEventKind.Error ? "Failed"
                 : terminal is not null ? "Finished"
                 : active && (last.Kind == RuntimeEventKind.ApprovalRequired || task?.State == TaskState.Waiting || status is SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput or SessionStatus.Paused or SessionStatus.Stopping) ? "Waiting"
-                : active ? "Working" : "No completion observed";
+                : active ? "Working" : "No completion observed" };
             var detail = terminal?.Detail.Length > 0 ? terminal.Detail : task?.Note ?? "";
             nodes.Add(new(actorKey, AgentGraphNodeKind.Agent,
                 start.Agent, start.Agent, state, task?.Label ?? (start.Title.Length > 0 ? start.Title : start.TaskId),
@@ -121,7 +125,10 @@ public static class AgentGraphProjection
         {
             if (nodes.Any(node => node.Kind == AgentGraphNodeKind.Agent && node.Agent == group.Key)) continue;
             var run = group.Last(); var task = tasks.FirstOrDefault(task => task.Id == run.TaskId);
-            var state = run.Outcome.Length > 0 ? Trex.Core.Sessions.RunOutcomeWords.For(run.Outcome) : "Run recorded";
+            // Same reason as the terminal state above: an agent's recorded run keeps its own word here.
+            var state = run.Outcome switch { "Ok" => "Finished", "Cancelled" => "Cancelled", "TimedOut" => "Timed out",
+                "Failed" => "Failed", "StartFailed" => "Could not start", "AuthRequired" => "Authentication required",
+                "Unavailable" => "Unavailable", "NoResult" => "No result", _ => "Run recorded" };
             var stableIdentity = group.Where(run => run.AgentId.Length > 0 && run.Provider.Length > 0)
                 .Select(run => (run.AgentId, run.Provider)).Distinct().Take(2).ToArray();
             var recordKey = stableIdentity.Length == 1 ? Key("agent-identity", stableIdentity[0].AgentId, stableIdentity[0].Provider)
