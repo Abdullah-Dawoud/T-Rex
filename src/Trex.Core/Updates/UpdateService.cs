@@ -345,8 +345,11 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
     /// T-Rex folder, with the installer that came in that package: this is the code that is running, so nothing new is trusted. Runs once per
     /// version; a failed attempt is reported and not repeated automatically.
     /// </summary>
-    public UpdateLaunch StartLegacyMigration(string legacyFolder)
+    public UpdateLaunch StartLegacyMigration(string legacyFolder, bool confirmed)
     {
+        if (!confirmed)
+            throw new InvalidOperationException("Moving an AGEX installation runs the installer script inside that folder, which T-Rex cannot verify. "
+                + "Nothing was started; confirm the move in T-Rex to do it.");
         var script = Path.Combine(legacyFolder, "install", InstallerName(platform.RuntimeId));
         if (!File.Exists(script)) throw new InvalidOperationException("The installer is missing from this copy of T-Rex.");
         var paths = platform.Paths;

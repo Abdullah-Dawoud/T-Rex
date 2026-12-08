@@ -301,4 +301,26 @@ public sealed class UpdaterTests
         File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"T-Rex\"}");
         Assert.False(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
     }
+
+    [Fact]
+    public void Moving_an_AGEX_installation_runs_nothing_without_the_users_answer()
+    {
+        using var sandbox = new Sandbox("update-legacy-consent");
+        var os = sandbox.Platform.Os;
+        if (os == OsKind.MacOS) return;
+        var folder = Directory.CreateDirectory(Path.Combine(sandbox.Root, "AGEX")).FullName;
+        File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"AGEX\", \"version\": \"" + TrexInfo.Version + "\"}");
+        File.WriteAllBytes(Path.Combine(folder, os == OsKind.Windows ? "AgexDesktop.exe" : "AgexDesktop"), [0]);
+        var installer = Path.Combine(folder, "install", os == OsKind.Windows ? "trex-install.ps1" : "trex-install.sh");
+        Directory.CreateDirectory(Path.GetDirectoryName(installer)!);
+        File.WriteAllText(installer, "#!/bin/sh\nexit 0\n");
+        Assert.True(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
+
+        var service = new UpdateService(sandbox.Platform, releaseUpdatesEnabled: false);
+        // The script in that folder is not covered by a signature T-Rex can check, so it never starts on its own.
+        var refused = Assert.Throws<InvalidOperationException>(() => service.StartLegacyMigration(folder, confirmed: false));
+        Assert.Contains("cannot verify", refused.Message);
+        Assert.False(File.Exists(UpdateHandoff.MigrationPath(sandbox.Platform.Paths)));
+        Assert.False(File.Exists(UpdateHandoff.ResultPath(sandbox.Platform.Paths)));
+    }
 }

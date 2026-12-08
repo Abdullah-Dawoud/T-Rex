@@ -492,18 +492,20 @@ public class RuntimeUxTests
         await using var server = LocalWebServer.Start(root);
         Assert.Equal("127.0.0.1", server.BaseUri.Host);
         using var http = new HttpClient();
-        var page = await http.GetAsync(server.BaseUri);
+        var page = await http.GetAsync(server.UrlFor("index.html"));
         Assert.True(page.IsSuccessStatusCode);
         Assert.Contains("module", await page.Content.ReadAsStringAsync());
-        var module = await http.GetAsync(new Uri(server.BaseUri, "src/game.js"));
+        var module = await http.GetAsync(server.UrlFor("src/game.js"));
         Assert.Equal("text/javascript", module.Content.Headers.ContentType!.MediaType);
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync(new Uri(server.BaseUri, ".env"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync(server.UrlFor(".env"))).StatusCode);
         Assert.Null(server.Resolve("/../outside.txt"));
         Assert.Null(server.Resolve("/%2e%2e/outside.txt"));
         Assert.Null(server.Resolve("/.env"));
         Assert.Null(server.Resolve("/C:/Windows/win.ini"));
         Assert.NotNull(server.Resolve("/src/game.js?v=2"));
-        Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, (await http.PostAsync(server.BaseUri, new StringContent("x"))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, (await http.PostAsync(server.UrlFor("index.html"), new StringContent("x"))).StatusCode);
+        // Project files live under this run's random route: a path without it is not served.
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync(new Uri(server.BaseUri, "index.html"))).StatusCode);
     }
 
     // -------------------------------------------------------- model settings

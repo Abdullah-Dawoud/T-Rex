@@ -69,9 +69,12 @@ public sealed class LocalWebServer : IAsyncDisposable
         return null;
     }
 
-    /// <summary>The address of a file inside the served folder.</summary>
+    /// <summary>
+    /// The address of a file inside the served folder. Project files live under this run's random route, like the media page: another site on
+    /// this computer cannot reach them by scanning ports, because the address is not guessable and every other path answers 404.
+    /// </summary>
     public Uri UrlFor(string relativePath) =>
-        new(BaseUri, string.Join('/', relativePath.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString)));
+        new(BaseUri, _route + "/" + string.Join('/', relativePath.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString)));
 
     private async Task AcceptLoopAsync()
     {
@@ -113,6 +116,13 @@ public sealed class LocalWebServer : IAsyncDisposable
                 if (parts.Length < 2) { await WriteAsync(stream, 400, "Bad Request", "text/plain", "Bad request"u8.ToArray(), true, timeout.Token).ConfigureAwait(false); return; }
                 var method = parts[0];
                 if (method is not ("GET" or "HEAD")) { await WriteAsync(stream, 405, "Method Not Allowed", "text/plain", "Only GET and HEAD are supported."u8.ToArray(), true, timeout.Token).ConfigureAwait(false); return; }
+                // Any page on this computer can reach a loopback port, and a name that resolves to 127.0.0.1 (DNS rebinding) makes the browser send
+                // that name instead of the address. Only the address this server was opened under is answered, before a single file is looked at.
+                if (!IsOwnHost(header))
+                {
+                    await WriteAsync(stream, 421, "Misdirected Request", "text/plain", "This server answers only 127.0.0.1."u8.ToArray(), method is not ("HEAD"), timeout.Token).ConfigureAwait(false);
+                    return;
+                }
                 if (_media is not null)
                 {
                     if (parts[1] == MediaPage.AbsolutePath)
@@ -122,7 +132,13 @@ public sealed class LocalWebServer : IAsyncDisposable
                     else await WriteAsync(stream, 404, "Not Found", "text/plain", [], false, timeout.Token).ConfigureAwait(false);
                     return;
                 }
-                var file = Resolve(parts[1]);
+                var prefix = "/" + _route + "/";
+                if (!parts[1].StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    await WriteAsync(stream, 404, "Not Found", "text/plain", "Not found"u8.ToArray(), method == "GET", timeout.Token).ConfigureAwait(false);
+                    return;
+                }
+                var file = Resolve(parts[1][prefix.Length..]);
                 if (file is null) { await WriteAsync(stream, 404, "Not Found", "text/plain", "Not found"u8.ToArray(), method == "GET", timeout.Token).ConfigureAwait(false); return; }
                 await WriteFileAsync(stream, file, method == "GET", timeout.Token).ConfigureAwait(false);
             }
@@ -213,6 +229,21 @@ public sealed class LocalWebServer : IAsyncDisposable
         // followed. The folder itself may be a link; the user chose it.
         if (Orchestration.OutsideReadPolicy.LinkBelow(_root, full) is not null) return null;
         return File.Exists(full) ? full : null;
+    }
+
+    /// <summary>
+    /// Whether the request names this server: the Host header must be 127.0.0.1 with this port, exactly. A request without Host, or one naming
+    /// another site, is not from a browser opening this address.
+    /// </summary>
+    internal bool IsOwnHost(string header)
+    {
+        foreach (var line in header.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (!trimmed.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) continue;
+            return trimmed["Host:".Length..].Trim().Equals($"127.0.0.1:{Port}", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
     }
 
     private static async Task<string?> ReadHeaderAsync(NetworkStream stream, CancellationToken cancellationToken)

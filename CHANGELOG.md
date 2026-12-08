@@ -2,6 +2,9 @@
 
 ## 2.6.17
 
+- The local preview server answers only the address it was opened under (127.0.0.1 with its port) and serves project files only under that run's random route, so a page on another site cannot read the project through a loopback port or a rebinding name.
+- The preview refuses a link inside the project that leads elsewhere, the same rule the preview server applies.
+- Moving an installation made by the AGEX installer runs the installer script in that folder only after you confirm it in the app: the script is not covered by a signature T-Rex can check, so start-up no longer runs it on its own.
 - The Unix installer adds its PATH line when the folder is only named in a comment or inside a longer path, writes a fish startup line for fish users instead of a file fish never reads, names the exact line to add for a shell it does not know, falls back to the friendly `T-Rex-*` download name, and escapes a tab in its result file so the app can read a failure message.
 - The macOS installer prints the unsigned-build warning only when the installed app carries no Developer ID signature.
 - A connected tool whose effect T-Rex cannot prove read-only is never assumed harmless. With External communication or Destructive actions off, a call to it still needs your approval, and approving it is recorded as an override of that switch for that call only.

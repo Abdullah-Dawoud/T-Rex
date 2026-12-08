@@ -57,7 +57,7 @@ public static class Program
                 StartupLog(activated ? "activation_acknowledged" : "activation_failed", activated ? "Existing window restored" : "Existing profile did not acknowledge a usable window; retry after closing that instance.");
                 return activated ? 0 : 2;
             }
-            if (!StartupSmokeTest && StartLegacyMigration()) return 0;
+            if (!StartupSmokeTest) LegacyMigrationFolder = PendingLegacyMigration();
             if (!StartupSmokeTest) EnsureCommandsOnPath();
             StartupLog("startup_begin", "Starting desktop lifetime");
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -118,14 +118,35 @@ public static class Program
         });
     }
 
-    private static bool StartLegacyMigration()
+    /// <summary>
+    /// The AGEX installation to move, when this copy was installed by the AGEX installer. Detected at start-up and moved only after the user
+    /// confirms it in the window: the installer script inside that folder is not covered by a signature T-Rex can check, so start-up never runs it
+    /// on its own.
+    /// </summary>
+    internal static string? LegacyMigrationFolder { get; set; }
+
+    private static string? PendingLegacyMigration()
     {
         try
         {
             var platform = PlatformFactory.Create();
             var folder = Trex.Core.Updates.UpdateService.InstallFolder(platform.Os, AppContext.BaseDirectory);
-            if (!Trex.Core.Updates.UpdateService.NeedsLegacyMigration(platform.Os, folder, platform.Paths)) return false;
-            var launch = new Trex.Core.Updates.UpdateService(platform, releaseUpdatesEnabled: false).StartLegacyMigration(folder);
+            return Trex.Core.Updates.UpdateService.NeedsLegacyMigration(platform.Os, folder, platform.Paths) ? folder : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            StartupLog("legacy_migration_failed", ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Starts the move the user confirmed. The installer waits for this process to exit and then starts T-Rex from its own folder.</summary>
+    internal static bool StartLegacyMigration(string legacyFolder)
+    {
+        try
+        {
+            var platform = PlatformFactory.Create();
+            var launch = new Trex.Core.Updates.UpdateService(platform, releaseUpdatesEnabled: false).StartLegacyMigration(legacyFolder, confirmed: true);
             StartupLog("legacy_migration_started", "Moving the AGEX installation to the T-Rex folder; log: " + launch.LogPath, platform.Paths);
             return true;
         }

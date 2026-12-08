@@ -39,8 +39,8 @@ public sealed class PreviewServerLinkTests : IDisposable
         Assert.Null(server.Resolve("/linked/"));
         Assert.NotNull(server.Resolve("/page.html"));
         using var http = new HttpClient();
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync(new Uri(server.BaseUri, "linked/private.txt"))).StatusCode);
-        var page = await http.GetAsync(new Uri(server.BaseUri, "page.html"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync(server.UrlFor("linked/private.txt"))).StatusCode);
+        var page = await http.GetAsync(server.UrlFor("page.html"));
         Assert.True(page.IsSuccessStatusCode);
         Assert.Contains("page", await page.Content.ReadAsStringAsync());
     }

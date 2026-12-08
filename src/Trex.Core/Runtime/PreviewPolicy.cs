@@ -28,8 +28,12 @@ public static class PreviewPolicy
         {
             if (root is null) return false;
             var path = Path.GetFullPath(uri.LocalPath);
-            var folder = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return path.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+            var full = Path.GetFullPath(root);
+            var folder = full.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return false;
+            // A path that only starts with the folder is not enough: a link inside the project can point at a protected file or anywhere else, so
+            // the same rule the preview server applies decides here too. A link below the folder is never followed.
+            return Orchestration.OutsideReadPolicy.LinkBelow(full, path) is null;
         }
         return (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && (uri.IsLoopback || uri.Host == "localhost");
     }

@@ -123,6 +123,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
     {
         _workspace = workspace;
         workspace.Ui = this;
+        Opened += async (_, _) =>
+        {
+            try { await OfferLegacyMigrationAsync(); }
+            catch (Exception ex) { Program.StartupLog("legacy_migration_failed", ex.Message); }
+        };
         workspace.Core.InstallPromptHandler = (model, _) => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => InstallApprovalAsync(model));
         Title = TrexInfo.DisplayName;
         Width = 1280; Height = 820; MinWidth = 720; MinHeight = 520;
@@ -810,6 +815,26 @@ public sealed class MainWindow : Window, IWorkspaceUi
         if (!visible) Toast(title, message, kind);
         if (IsActive) return;
         if (!_workspace.Core.Platform.Notify(title, message)) Flash();
+    }
+
+    /// <summary>
+    /// An installation made by the AGEX installer is moved only when the user says so: the installer script lives inside that folder and no
+    /// signature covers it, so start-up asks instead of running it on its own. Saying yes starts the move and closes this window; the installer
+    /// waits for this process and then starts T-Rex from its own folder.
+    /// </summary>
+    private async Task OfferLegacyMigrationAsync()
+    {
+        if (Program.LegacyMigrationFolder is not { } legacy) return;
+        Program.LegacyMigrationFolder = null;
+        var confirmed = await ConfirmAsync("Move the AGEX installation?",
+            $"T-Rex was installed by the AGEX installer in {legacy}.\n\nMoving it to the T-Rex folder runs the installer script inside that folder, which T-Rex cannot verify. Move it now?",
+            "Move it", "Not now");
+        if (!confirmed)
+        {
+            Program.StartupLog("legacy_migration_declined", "The user did not confirm the move of " + legacy);
+            return;
+        }
+        if (Program.StartLegacyMigration(legacy)) Close();
     }
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirm, string cancel) =>

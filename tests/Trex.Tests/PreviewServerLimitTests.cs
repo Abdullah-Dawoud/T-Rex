@@ -10,12 +10,14 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class PreviewServerLimitTests
 {
-    private static async Task<(string Head, byte[] Body)> RequestAsync(LocalWebServer server, string method, string path)
+    /// <summary>A raw request as a browser sends it: the address this server was opened under, and a path under this run's route.</summary>
+    private static async Task<(string Head, byte[] Body)> RequestAsync(LocalWebServer server, string method, string relativePath)
     {
         using var client = new TcpClient();
         await client.ConnectAsync("127.0.0.1", server.Port);
         var stream = client.GetStream();
-        await stream.WriteAsync(Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        var path = server.UrlFor(relativePath).PathAndQuery;
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\n\r\n"));
         using var all = new MemoryStream();
         await stream.CopyToAsync(all).WaitAsync(TimeSpan.FromSeconds(20));
         var bytes = all.ToArray();
@@ -34,17 +36,17 @@ public sealed class PreviewServerLimitTests
             File.WriteAllBytes(Path.Combine(root, "asset.bin"), data);
             await using var server = LocalWebServer.Start(root);
 
-            var (head, body) = await RequestAsync(server, "HEAD", "/asset.bin");
+            var (head, body) = await RequestAsync(server, "HEAD", "asset.bin");
             Assert.StartsWith("HTTP/1.1 200 OK", head, StringComparison.Ordinal);
             Assert.Contains($"Content-Length: {data.Length}", head, StringComparison.Ordinal);
             Assert.Empty(body);
 
-            var (getHead, content) = await RequestAsync(server, "GET", "/asset.bin");
+            var (getHead, content) = await RequestAsync(server, "GET", "asset.bin");
             Assert.StartsWith("HTTP/1.1 200 OK", getHead, StringComparison.Ordinal);
             Assert.Equal(data, content);
 
             server.MaxFileBytes = 1024 * 1024;
-            var (tooLarge, explanation) = await RequestAsync(server, "GET", "/asset.bin");
+            var (tooLarge, explanation) = await RequestAsync(server, "GET", "asset.bin");
             Assert.StartsWith("HTTP/1.1 413", tooLarge, StringComparison.Ordinal);
             Assert.Contains("The preview serves files up to 1 MB", Encoding.UTF8.GetString(explanation), StringComparison.Ordinal);
         }
@@ -70,7 +72,7 @@ public sealed class PreviewServerLimitTests
             Assert.Equal(2, server.ActiveClients);
 
             // A third request waits: it is not accepted while two handlers are busy, so no third handler exists.
-            var third = RequestAsync(server, "GET", "/index.html");
+            var third = RequestAsync(server, "GET", "index.html");
             await Task.Delay(500);
             Assert.False(third.IsCompleted);
             Assert.Equal(2, server.ActiveClients);
