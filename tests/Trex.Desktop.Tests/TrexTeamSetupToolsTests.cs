@@ -120,7 +120,7 @@ public sealed class TrexTeamSetupToolsTests
         {
             Assert.Equal(Trex.Core.Teams.AutoTeams.Id, workspace.Settings.ActiveJobTeam);
             var home = main.Page<HomePage>("home"); _ = home.View; Dispatcher.UIThread.RunJobs();
-            Assert.Contains(home.View.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Team · Auto");
+            Assert.Contains(home.View.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Team · " + Trex.Core.Teams.AutoTeams.Name);
             var teams = main.Page<TeamsPage>("teams"); _ = teams.View; Dispatcher.UIThread.RunJobs();
             Assert.Contains(teams.View.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "In use: " + Trex.Core.Teams.AutoTeams.Name);
             // The team picker shows the same answer for a project that has not chosen a team.
