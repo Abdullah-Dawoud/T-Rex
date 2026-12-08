@@ -8,6 +8,11 @@ name: Release
 # packages, and so does a manual dispatch with `unsigned` ticked; the publish
 # job never runs for either.
 #
+# Exception: while the repository variable TREX_UNSIGNED_RELEASE is 'true', a
+# version tag builds and publishes without Windows and macOS publisher
+# signatures, and the release notes say so. SHA256SUMS.txt is still signed.
+# Delete the variable to require publisher signatures again.
+#
 # Signing secrets (required for version tags):
 #   WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD      Authenticode signing (Windows)
 #   MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD,
@@ -97,7 +102,7 @@ jobs:
           APPLE_ID: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && secrets.APPLE_ID || '' }}
           APPLE_TEAM_ID: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && secrets.APPLE_TEAM_ID || '' }}
           APPLE_APP_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && secrets.APPLE_APP_PASSWORD || '' }}
-          REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned }}
+          REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && vars.TREX_UNSIGNED_RELEASE != 'true' }}
         run: |
           if ($env:REQUIRE_SIGNING -eq 'true' -and $IsWindows -and -not ($env:WINDOWS_CERT_PFX_BASE64 -and $env:WINDOWS_CERT_PASSWORD)) {
             throw 'A version-tag release requires Authenticode signing credentials (WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD).'
@@ -106,7 +111,7 @@ jobs:
               ($env:HAS_MAC_CERT -ne 'true' -or -not ($env:MACOS_SIGN_IDENTITY -and $env:APPLE_ID -and $env:APPLE_TEAM_ID -and $env:APPLE_APP_PASSWORD))) {
             throw 'A version-tag release requires Developer ID signing and notarization credentials (MACOS_CERT_P12_BASE64, MACOS_SIGN_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD).'
           }
-          # Only a signed build can publish; every other build says UNSIGNED in its output.
+          # A build without publisher signatures says UNSIGNED in its output.
           $unsigned = $env:REQUIRE_SIGNING -ne 'true'
           # On failure, repeat the end of the output as an annotation so it is visible without log access.
           $failed = $false
@@ -122,7 +127,7 @@ jobs:
       # named signer on Windows, a Developer ID signature with the expected Team ID and a notarized, stapled DMG on macOS.
       # The verified identity goes into the release notes. Linux packages have no code signature; their checksums are signed.
       - name: Verify publisher signatures
-        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux'
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux' && vars.TREX_UNSIGNED_RELEASE != 'true'
         shell: pwsh
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -133,7 +138,7 @@ jobs:
             ./tools/Test-PackageSignature.ps1 -Package $package.FullName -TeamId "$env:APPLE_TEAM_ID" -Report "signatures/${{ runner.os }}.md"
           }
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux'
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && runner.os != 'Linux' && vars.TREX_UNSIGNED_RELEASE != 'true'
         with:
           name: signatures-${{ runner.os }}
           path: signatures/
@@ -203,7 +208,7 @@ jobs:
           PACKAGE_SUFFIX: ${{ matrix.package }}
           # A version-tag build is signed, so its app must carry a Developer ID signature; codesign --verify alone also passes an
           # ad-hoc one. Other builds are unsigned development packages with an ad-hoc signature.
-          SIGNED_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned }}
+          SIGNED_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned && vars.TREX_UNSIGNED_RELEASE != 'true' }}
         run: |
           # Each check repeats its output as an annotation on failure (logs need sign-in to read).
           # GitHub runs bash with -e; turn it off so check() can report before exiting.
@@ -266,6 +271,7 @@ jobs:
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@v4
+        if: vars.TREX_UNSIGNED_RELEASE != 'true'
         with:
           pattern: signatures-*
           path: signatures
@@ -300,6 +306,7 @@ jobs:
           AGEX_RELEASE_SIGNING_KEY: ${{ secrets.AGEX_RELEASE_SIGNING_KEY }}
           RELEASE_TAG: ${{ github.ref_name }}
           STABLE: ${{ vars.AGEX_STABLE_RELEASE }}
+          UNSIGNED: ${{ vars.TREX_UNSIGNED_RELEASE }}
         run: |
           if [ -z "$AGEX_RELEASE_SIGNING_KEY" ]; then
             echo "Every release requires the checksum-signing key (secret AGEX_RELEASE_SIGNING_KEY). T-Rex installs only signed releases." >&2
@@ -308,15 +315,23 @@ jobs:
           cp install/trex-install.ps1 install/trex-install.sh src/Trex.Core/Skills/skills-catalog.json dist/
           notes="docs/release-notes/$RELEASE_TAG.md"
           if [ -f "$notes" ]; then cp "$notes" dist/release-notes.md; else cp CHANGELOG.md dist/release-notes.md; fi
-          # The publisher signatures the build jobs verified. Both reports must exist: a signed release without them is not published.
-          for os in Windows macOS; do
-            [ -s "signatures/$os.md" ] || { echo "No verified $os signature report; the release is not published." >&2; exit 1; }
-          done
-          {
-            printf '\n## Signatures\n\n'
-            cat signatures/Windows.md signatures/macOS.md
-            printf -- '- Linux packages are not code-signed. Every package is listed in `SHA256SUMS.txt`, which is signed (`SHA256SUMS.txt.sig`).\n'
-          } >> dist/release-notes.md
+          if [ "$UNSIGNED" = "true" ]; then
+            {
+              printf '\n## Signatures\n\n'
+              printf -- '- Windows and macOS packages in this release are not signed by a publisher certificate. Windows SmartScreen and macOS Gatekeeper warn before the first start.\n'
+              printf -- '- Every package is listed in `SHA256SUMS.txt`, which is signed (`SHA256SUMS.txt.sig`).\n'
+            } >> dist/release-notes.md
+          else
+            # The publisher signatures the build jobs verified. Both reports must exist: a signed release without them is not published.
+            for os in Windows macOS; do
+              [ -s "signatures/$os.md" ] || { echo "No verified $os signature report; the release is not published." >&2; exit 1; }
+            done
+            {
+              printf '\n## Signatures\n\n'
+              cat signatures/Windows.md signatures/macOS.md
+              printf -- '- Linux packages are not code-signed. Every package is listed in `SHA256SUMS.txt`, which is signed (`SHA256SUMS.txt.sig`).\n'
+            } >> dist/release-notes.md
+          fi
           cd dist
           # The manifest never lists itself or its signature (as tools/build-release.ps1); the file list is fixed
           # before the redirection creates SHA256SUMS.txt, so a rerun does not hash a stale or empty manifest.
