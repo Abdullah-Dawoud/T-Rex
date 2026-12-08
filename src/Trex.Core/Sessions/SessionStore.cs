@@ -221,6 +221,10 @@ public sealed class SessionStore
             var index = ReadIndex();
             // The index is not the only truth: a session file that reached the disk while the index write failed must still be listed.
             if (UnindexedFiles(index) is { Count: > 0 } missing) index = IndexFiles(index, missing);
+            // An entry whose file is gone is not a session: the history would show a chat that cannot be opened, and cleanup would keep its
+            // snapshot for a conversation that no longer exists. A file that is only out of reach for a moment (a share that is slow to mount)
+            // is added back by the scan above as soon as it is visible again, so dropping the entry loses nothing.
+            if (GoneFiles(index) is { Count: > 0 } gone) index = ForgetGone(index, gone);
             return index.Where(item => project is null || SamePath(item.Project, project)).OrderByDescending(item => item.CreatedAt).ToList();
         }
     }
@@ -269,6 +273,47 @@ public sealed class SessionStore
             catch (SessionIndexBusyException ex) { _log?.Error("session_index_repair_deferred", ex); }
         }
         return merged;
+    }
+
+    /// <summary>
+    /// Index entries whose session file is not on disk, or whose id cannot name a file at all. The whole check is skipped when the sessions
+    /// folder itself is missing, so a profile on a drive that is not mounted right now keeps its history instead of losing it.
+    /// Callers hold <see cref="_lock"/>.
+    /// </summary>
+    private List<string> GoneFiles(List<SessionSummary> index)
+    {
+        var gone = new List<string>();
+        try
+        {
+            if (!Directory.Exists(_root)) return gone;
+            foreach (var item in index)
+            {
+                string file;
+                try { file = FileFor(item.Id); }
+                catch (ArgumentException) { gone.Add(item.Id); continue; }
+                if (!File.Exists(file)) gone.Add(item.Id);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("session_scan_failed", ex); }
+        return gone;
+    }
+
+    /// <summary>
+    /// Drops the entries whose file is gone and records how many, so the history never quietly shrinks without a trace. The index is rewritten
+    /// when it can be; listing works either way, and the next listing retries the write. Callers hold <see cref="_lock"/>.
+    /// </summary>
+    private List<SessionSummary> ForgetGone(List<SessionSummary> index, List<string> gone)
+    {
+        var ids = gone.ToHashSet(StringComparer.Ordinal);
+        var kept = index.Where(item => !ids.Contains(item.Id)).ToList();
+        _log?.Write("session_index_dropped", new { count = gone.Count, sessions = gone.Take(20).ToArray() });
+        if (_holdingIndex) WriteIndex(kept);
+        else
+        {
+            try { using (LockIndex()) WriteIndex(kept); }
+            catch (SessionIndexBusyException ex) { _log?.Error("session_index_drop_deferred", ex); }
+        }
+        return kept;
     }
 
     /// <summary>Deletes a session on a worker thread, so a busy history index never blocks the window.</summary>
