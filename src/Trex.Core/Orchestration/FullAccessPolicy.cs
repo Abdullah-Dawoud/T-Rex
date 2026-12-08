@@ -1,3 +1,5 @@
+using Trex.Core.Settings;
+
 namespace Trex.Core.Orchestration;
 
 /// <summary>
@@ -36,6 +38,42 @@ public sealed record FullAccessPolicy(bool Granted)
     public static FullAccessPolicy Off { get; } = new(false);
     public static FullAccessPolicy On { get; } = new(true);
     public static FullAccessPolicy For(bool granted) => granted ? On : Off;
+
+    /// <summary>
+    /// What a Full Access grant gives, in the words every surface shows. The desktop confirmation and the terminal's printed grant read this
+    /// one string, so a wording change reaches both. It must match <see cref="Effects"/> and Trex.Core.Agents.NativeAccess.Effective: native
+    /// agents run at their Full level, and T-Rex's own confirmations cover only its own tools.
+    /// </summary>
+    public const string GrantConfirmation =
+        "Agents in this project may change files, run any command or script and use the network without asking, in every chat, question, plan and build. "
+        + "Codex, Claude Code, Gemini CLI and Antigravity run at their Full level, with their own sandbox or permission checks off. "
+        + "T-Rex's separate confirmations for payments, credentials and publishing cover only what goes through T-Rex's own tools; a command an agent runs in its own shell does not pass through them. "
+        + "Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their permissions until they stop.";
+
+    /// <summary>The one-line banner a run with the grant prints first, so the scrollback shows it.</summary>
+    public const string GrantBanner =
+        "Full Access: on for this run only. Agents may change files, run any command or script and use the network without asking; "
+        + "T-Rex's own confirmations still cover payments, credentials and publishing that go through its tools.";
+
+    /// <summary>
+    /// The grant text a terminal prints: the shared confirmation, plus the production tools this run adds when it adds any. Those grants widen
+    /// what the run may use, so the text names them, and they last for this run only.
+    /// </summary>
+    public static string GrantText(IReadOnlyList<string> productionTools) =>
+        productionTools.Count == 0 ? GrantConfirmation
+        : GrantConfirmation + "\n\nThis run may also use these production tools without a per-project grant: "
+            + string.Join(", ", productionTools) + ". That grant lasts for this run only and is not saved to the project.";
+
+    /// <summary>
+    /// Why Full Access cannot be given in this configuration, in plain words. Empty when it can. The desktop switch and the terminal read the
+    /// same reasons, so neither can grant what the other refuses.
+    /// </summary>
+    public static string BlockedReason(TrexSettings settings, bool safeMode, ProjectProfile? project) =>
+        safeMode ? "Safe mode is on. Restart T-Rex normally to use Full Access."
+        : settings.Approvals.Mode == ApprovalMode.AskEveryTime ? "Approvals are set to ask every time. Choose another approval option first."
+        : !settings.Permissions.WriteProject ? "Project file changes are turned off in Permissions. Turn on \"Write project files\" first."
+        : project is { AllowWrites: false } ? "This project is read-only. Allow file changes for the project first."
+        : "";
 
     /// <summary>The one-sentence explanation shown beside the switch.</summary>
     public const string Explanation = "Full Access lets your agents work at their full ability: project changes, any shell command, connected tools, the T-Rex control bridge, production tools and installs from T-Rex's own catalog, in every chat, question, plan and build. It never decides which team, skills or tools are used. Payments, credentials and publishing still ask when they go through T-Rex's own tools; a command an agent runs in its own shell does not.";

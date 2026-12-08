@@ -106,22 +106,13 @@ public sealed partial class Workspace
     }
 
     /// <summary>
-    /// What turning Full Access on does, in the words of its confirmation. It must match FullAccessPolicy and NativeAccess.Effective: native
-    /// agents run at their Full level, and T-Rex's separate confirmations cover only its own tools (NativeAccess.ManagedToolsOnly).
+    /// What turning Full Access on does, in the words of its confirmation. It is <see cref="FullAccessPolicy.GrantConfirmation"/> so the desktop
+    /// and the terminal read one string instead of two copies.
     /// </summary>
-    internal const string FullAccessConfirmation =
-        "Agents in this project may change files, run any command or script and use the network without asking, in every chat, question, plan and build. "
-        + "Codex, Claude Code, Gemini CLI and Antigravity run at their Full level, with their own sandbox or permission checks off. "
-        + "T-Rex's separate confirmations for payments, credentials and publishing cover only what goes through T-Rex's own tools; a command an agent runs in its own shell does not pass through them. "
-        + "Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their permissions until they stop.";
+    internal const string FullAccessConfirmation = FullAccessPolicy.GrantConfirmation;
 
     /// <summary>Why the Full Access switch cannot turn on, in plain words. Empty when it can.</summary>
-    public string FullAccessBlockedReason =>
-        Core.SafeMode ? "Safe mode is on. Restart T-Rex normally to use Full Access."
-        : Settings.Approvals.Mode == ApprovalMode.AskEveryTime ? "Approvals are set to ask every time. Choose another approval option first."
-        : !Settings.Permissions.WriteProject ? "Project file changes are turned off in Permissions. Turn on \"Write project files\" first."
-        : Project is { AllowWrites: false } ? "This project is read-only. Allow file changes for the project first."
-        : "";
+    public string FullAccessBlockedReason => FullAccessPolicy.BlockedReason(Settings, Core.SafeMode, Project);
 
     public void SetProjectWriteAccess(bool allow)
     {

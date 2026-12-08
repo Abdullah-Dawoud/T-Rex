@@ -65,6 +65,10 @@ Activity lists saved requests, messages and results. Open a previous request to 
 
 Usage details are collapsed and use only reported token/cost data. Missing usage is not estimated. Existing session undo, clone, retry and export capabilities remain available in request details.
 
+## Run a request in the terminal
+
+`trex run "<request>"` runs one request in the terminal. `--yes` answers routine approval prompts for that run and does not grant Full Access; Full Access needs its own `--full-access` flag, which prints the grant, asks once, records it in `access-grants.jsonl` and is never saved (`--accept-full-access`, or `TREX_FULL_ACCESS_ACCEPT=1`, accepts it where no terminal can ask).
+
 ## Review build
 
 Run `./scripts/launch-tirex-review.ps1 -Build` from the checkout in PowerShell. Add `-FirstRun` for onboarding or `-Semantic` to prepare the existing optional experimental model. The launcher uses a separate `TIREX_HOME` and does not replace the installed application. Exact local paths and the acceptance checklist are in the delivery report (local report `reports/tirex-product-delivery.md`, not in the repository).

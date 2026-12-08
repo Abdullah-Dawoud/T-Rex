@@ -100,6 +100,9 @@ public static class Program
           trex --safe-mode             Open the desktop app without skills
           trex run "<request>"         Run one request in this terminal
                [--project <folder>] [--team <id>] [--agents codex,antigravity] [--mode auto|ask|plan|build] [--attach <file>]... [--yes]
+               --yes answers routine approval prompts for this run only. It does not grant Full Access.
+               [--full-access]      Ask for Full Access for this run only: the grant is printed, confirmed once, recorded in access-grants.jsonl and never saved.
+                                    [--accept-full-access] is the second opt-in a run without a terminal needs (or set TREX_FULL_ACCESS_ACCEPT=1).
           trex --cli                   Type requests one after another in this terminal
           trex doctor                  Check T-Rex, agents, skills and storage
           trex agents                  List agents (install and sign-in state) and other tools
@@ -158,15 +161,18 @@ public static class Program
 
     // ------------------------------------------------------------ run
 
-    private sealed class ConsoleHost(bool assumeYes) : IEngineHost
+    private sealed class ConsoleHost(bool assumeYes, bool fullAccess) : IEngineHost
     {
         public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
         {
             Console.WriteLine();
             Console.WriteLine($"? {request.Title} {request.Detail}");
+            // The same rule the app's host applies: a run with Full Access allows routine work (reads and project writes) without asking.
+            if (fullAccess && Trex.Core.Orchestration.FullAccessPolicy.On.AutoApproves(request)) { Console.WriteLine("  Full Access: allowed."); return Task.FromResult(ApprovalDecision.Allow); }
             if (assumeYes && request.CoveredByBlanketAllowance) { Console.WriteLine("  --yes given: allowed."); return Task.FromResult(ApprovalDecision.Allow); }
-            // --yes answers routine prompts only. Sensitive, destructive, financial and external-write actions need their own answer.
-            if (assumeYes) Console.WriteLine($"  --yes does not cover {request.Risk.ToString().ToLowerInvariant()} actions; this one needs its own answer.");
+            // --yes answers routine prompts only. A sensitive, destructive, financial or external-write action is outside what it answers, and
+            // a run that already has Full Access does not say otherwise.
+            if (assumeYes && !fullAccess) Console.WriteLine($"  --yes does not cover {request.Risk.ToString().ToLowerInvariant()} actions: they are outside what --yes answers, so this one needs its own answer.");
             if (Console.IsInputRedirected) { Console.WriteLine(assumeYes ? "  No terminal to ask; not allowed." : "  No terminal to ask; not allowed. Use --yes to allow."); return Task.FromResult(ApprovalDecision.Deny); }
             Console.Write("  Allow? [y/N] ");
             var answer = Console.ReadLine()?.Trim().ToLowerInvariant();
@@ -207,18 +213,35 @@ public static class Program
         return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
     }
 
+    /// <summary>The options that take the next token as their value. A token they consume is never a flag.</summary>
+    private static readonly string[] ValueOptions = ["--project", "--team", "--agents", "--mode", "--attach"];
+
+    /// <summary>
+    /// True when one of <paramref name="names"/> is a flag of its own: a token no value-taking option consumed. A value such as
+    /// <c>--team -y</c> therefore never turns <c>-y</c> into a flag.
+    /// </summary>
+    private static bool Flag(string[] args, params string[] names)
+    {
+        for (var index = 0; index < args.Length; index++)
+        {
+            if (ValueOptions.Contains(args[index], StringComparer.OrdinalIgnoreCase)) { index++; continue; }
+            if (names.Contains(args[index], StringComparer.Ordinal)) return true;
+        }
+        return false;
+    }
+
     private static IEnumerable<string> CapabilityNotes(TrexCore core, IReadOnlyList<Trex.Core.Orchestration.TeamMember> members, Trex.Core.Orchestration.RequestIntent intent) =>
         Trex.Core.Orchestration.CapabilityRouting.Plan(intent, members, core.Settings.Permissions, core.ToolServers(), OperatingSystem.IsWindows()).Missing
             .Select(item => $"{item.Title}. {item.Detail} ({item.FixLabel})");
 
     private static async Task<int> RunAsync(string[] args)
     {
-        var flags = new[] { "--project", "--team", "--agents", "--mode", "--attach" };
+        var flags = ValueOptions;
         var words = new List<string>();
         for (var index = 0; index < args.Length; index++)
         {
             if (flags.Contains(args[index], StringComparer.OrdinalIgnoreCase)) { index++; continue; }
-            if (args[index] is "--yes" or "-y") continue;
+            if (args[index] is "--yes" or "-y" or FullAccessRequest.Flag or FullAccessRequest.AcceptFlag) continue;
             words.Add(args[index]);
         }
         var request = string.Join(' ', words).Trim();
@@ -227,28 +250,60 @@ public static class Program
         var mode = Trex.Core.Orchestration.ChatMode.Auto;
         if (Option(args, "--mode") is { } text && !Enum.TryParse(text, true, out mode)) { Console.Error.WriteLine("trex run: --mode is auto, ask, plan or build."); return 2; }
         var attach = new List<string>();
-        for (var index = 0; index < args.Length - 1; index++)
-            if (args[index].Equals("--attach", StringComparison.OrdinalIgnoreCase)) attach.Add(Path.GetFullPath(args[++index]));
+        for (var index = 0; index < args.Length; index++)
+            if (args[index].Equals("--attach", StringComparison.OrdinalIgnoreCase))
+            {
+                if (index + 1 >= args.Length) { Console.Error.WriteLine("trex run: --attach needs a file path."); return 2; }
+                attach.Add(Path.GetFullPath(args[++index]));
+            }
         var missing = attach.FirstOrDefault(path => !File.Exists(path));
         if (missing is not null) { Console.Error.WriteLine($"trex run: attachment not found: {missing}"); return 2; }
-        return await ExecuteAsync(request, Option(args, "--project"), Option(args, "--team"), Option(args, "--agents"), args.Contains("--yes") || args.Contains("-y"), mode, attach);
+        // Full Access is its own request with its own consent; --yes answers routine prompts and grants nothing.
+        return await ExecuteAsync(request, Option(args, "--project"), Option(args, "--team"), Option(args, "--agents"),
+            Flag(args, "--yes", "-y"), mode, attach, Flag(args, FullAccessRequest.Flag),
+            Flag(args, FullAccessRequest.AcceptFlag) || FullAccessRequest.AcceptedByEnvironment(Environment.GetEnvironmentVariable(FullAccessRequest.AcceptVariable)));
     }
 
-    private static async Task<int> ExecuteAsync(string request, string? projectOption, string? team, string? agents, bool yes, Trex.Core.Orchestration.ChatMode mode = Trex.Core.Orchestration.ChatMode.Auto, IReadOnlyList<string>? attachPaths = null)
+    private static async Task<int> ExecuteAsync(string request, string? projectOption, string? team, string? agents, bool yes,
+        Trex.Core.Orchestration.ChatMode mode = Trex.Core.Orchestration.ChatMode.Auto, IReadOnlyList<string>? attachPaths = null,
+        bool fullAccess = false, bool acceptFullAccess = false)
     {
         var core = Core();
         var projectPath = Path.GetFullPath(projectOption ?? (core.Settings.LastProject.Length > 0 ? core.Settings.LastProject : Directory.GetCurrentDirectory()));
         if (!Directory.Exists(projectPath)) { Console.Error.WriteLine($"Project folder not found: {projectPath}"); return 1; }
         var profile = core.SettingsStore.LoadProject(projectPath);
-        if (yes && core.Settings.Permissions.RunCommands)
+        // Full Access: printed, confirmed once and recorded before any agent starts, and never inferred from --yes.
+        var jobTeam = team is null ? null : Trex.Core.Teams.JobTeamCatalog.Get(team);
+        var productionTools = fullAccess ? Trex.Core.Connections.ProductionTools.RequiredFor(jobTeam, request).Select(tool => tool.Id).ToArray() : [];
+        var blocked = Trex.Core.Orchestration.FullAccessPolicy.BlockedReason(core.Settings, core.SafeMode, profile);
+        var interactive = !Console.IsInputRedirected;
+        var grant = FullAccessRequest.Decide(fullAccess, acceptFullAccess, blocked, interactive, answer: null);
+        if (grant.Outcome is FullAccessOutcome.Confirmed or FullAccessOutcome.NeedsConfirmation)
         {
-            // --yes is the terminal's answer to the desktop "Allow for this request" prompt: it covers production tools the request needs, for this run only (not saved).
-            var jobTeam = team is null ? null : Trex.Core.Teams.JobTeamCatalog.Get(team);
-            foreach (var tool in Trex.Core.Connections.ProductionTools.RequiredFor(jobTeam, request))
-                if (!profile.ProductionToolGrants.Contains(tool.Id)) profile.ProductionToolGrants.Add(tool.Id);
+            Console.WriteLine(Trex.Core.Orchestration.FullAccessPolicy.GrantText(productionTools));
+            if (grant.Outcome == FullAccessOutcome.NeedsConfirmation)
+            {
+                Console.Write(FullAccessRequest.ConfirmationPrompt);
+                grant = FullAccessRequest.Decide(fullAccess, acceptFullAccess, blocked, interactive, Console.ReadLine());
+            }
+        }
+        if (grant.Outcome is not (FullAccessOutcome.NotRequested or FullAccessOutcome.Confirmed))
+        {
+            Console.Error.WriteLine("trex run: " + grant.Message);
+            return 1;
+        }
+        if (grant.Granted)
+        {
+            Console.WriteLine(Trex.Core.Orchestration.FullAccessPolicy.GrantBanner);
+            // The production tools this request needs are granted for this run only: they are added in memory and never written to the project.
+            foreach (var tool in productionTools)
+                if (!profile.ProductionToolGrants.Contains(tool)) profile.ProductionToolGrants.Add(tool);
         }
         var members = core.BuildMembers(profile, team, agents?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (members.Count == 0) { Console.Error.WriteLine("No agent is ready. Run 'trex agents' to see what T-Rex found."); return 1; }
+        if (grant.Granted)
+            foreach (var record in FullAccessRequest.LedgerEvents(members.Select(member => member.Adapter.Id), DateTimeOffset.UtcNow))
+                core.AccessLedger.Record(record);
         var destinations = TrexCore.CloudDestinations(members);
         if (destinations.Count > 0) Console.WriteLine($"Note: your request and the files agents read go to {string.Join(", ", destinations)}.");
         var active = core.Skills.ForRequest(profile.Skills);
@@ -271,8 +326,8 @@ public static class Program
             && intent.Targets.All(target => target.Kind != Trex.Core.Orchestration.TargetKind.Loopback) && Trex.Core.Runtime.LocalWebServer.EntryPage(projectPath) is not null
             ? Trex.Core.Runtime.LocalWebServer.Start(projectPath) : null;
         var localUrl = web is null ? "" : web.UrlFor(Trex.Core.Runtime.LocalWebServer.EntryPage(projectPath)!).AbsoluteUri;
-        var engine = core.CreateRequest(projectPath, request, new ConsoleHost(yes), members, profile, active.Instructions, active.McpServers, attachments: attachments, mode: mode, localUrl: localUrl, intentOverride: attachPaths is { Count: > 0 } ? intent : null,
-            nativeWorkspaceAutonomy: yes ? () => true : null);
+        var engine = core.CreateRequest(projectPath, request, new ConsoleHost(yes, grant.Granted), members, profile, active.Instructions, active.McpServers, attachments: attachments, mode: mode, localUrl: localUrl, intentOverride: attachPaths is { Count: > 0 } ? intent : null,
+            nativeWorkspaceAutonomy: grant.Autonomy);
         Console.WriteLine($"Mode: {Trex.Core.Orchestration.RequestIntent.KindLabel(engine.Intent.Kind)} ({engine.Intent.Why})");
         foreach (var missing in engine.Intent.Kind == Trex.Core.Orchestration.RequestKind.Build ? CapabilityNotes(core, members, engine.Intent) : []) Console.WriteLine("Note: " + missing);
         using var cancel = new CancellationTokenSource();

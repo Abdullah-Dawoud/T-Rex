@@ -2,6 +2,7 @@
 
 ## 2.6.17
 
+- `trex run -y` no longer grants Full Access. `--yes` answers routine approval prompts only; Full Access needs the new `--full-access` flag, which prints what the grant gives, confirms it once and is never saved (`--accept-full-access`, or `TREX_FULL_ACCESS_ACCEPT=1`, where no terminal can answer). Scripts that relied on `-y` for shell, project writes, tool servers, network or Full Access must add `--full-access`.
 - A final answer that goes quiet is no longer stopped on the same ten-minute budget as a hung command. The answer, the reply and a repaired plan get their own, longer budget, keep the part already written, and the same agent finishes from it once. A call that may have run a command is still never replayed.
 - The live step list keeps the recovery steps the engine emits, so a call T-Rex already stopped no longer looks like one still hanging: a stopped call, a quiet provider and a resumed step each get one row with the agent and the elapsed time, repeated retries collapse into one row with the attempt count, and a copied conversation keeps the fallback and warning lines next to the event log.
 - A dispatch the request budget refuses is no longer counted as an attempt, so a task that never started is not reported as one that did.
