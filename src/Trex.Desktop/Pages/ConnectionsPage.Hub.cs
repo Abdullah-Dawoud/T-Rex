@@ -20,7 +20,7 @@ public sealed partial class ConnectionsPage
 {
     private IReadOnlyList<CapabilityEntry> _capabilities = [];
     private IReadOnlyList<ToolRow> _rows = [];
-    private readonly TextBox _search = new() { PlaceholderText = "Search skills, MCP servers, GitHub projects, programs and extensions" };
+    private readonly TextBox _search = new() { PlaceholderText = "Search for something T-Rex can do (a skill, a tool, a program)" };
     private readonly ResponsiveGrid _list = new() { MinCellWidth = 300, Gap = 12 };
     private readonly Dictionary<string, TextBlock> _jobLines = new(StringComparer.OrdinalIgnoreCase);
     private string _jobSignature = "";

@@ -20,7 +20,7 @@ public sealed partial class HomePage
         _composer.TextChanged += (_, _) => _slash.Update(_composer.Text, SkillEntries());
         _contextPill.Classes.Add("chip");
         AutomationProperties.SetName(_contextPill, "Context window");
-        ToolTip.SetTip(_contextPill, "How much of the model's context window this conversation uses. Click for the breakdown.");
+        ToolTip.SetTip(_contextPill, "How full this chat is. Click to see what is taking the space.");
         _contextPill.Click += async (_, _) => await ShowContextInspectorAsync();
         Workspace.SessionChanged += () => RefreshContextPill();
         RefreshContextPill(force: true);
@@ -168,7 +168,7 @@ public sealed partial class HomePage
         rows.Children.Add(free);
 
         var headline = Kit.Text(context.Headline, "subtitle");
-        var note = Kit.Text("Estimated from this conversation only (about four characters per token). Another conversation or Team has its own numbers."
+        var note = Kit.Text("Estimated from this chat only."
             + (context.NearLimit ? " This conversation is near its limit and will compact automatically on the next request." : ""), "caption", "Text3Brush");
         note.TextWrapping = TextWrapping.Wrap;
         var body = Kit.Column(10, headline, bar, rows, note);

@@ -16,7 +16,7 @@ public sealed partial class TeamsPage
         var attached = Workspace.Settings.TeamSkills.GetValueOrDefault(team.Id) ?? [];
         var installed = core.Skills.Installed().ToDictionary(skill => skill.Id);
         var reviewed = new List<(InstalledSkill Skill, McpServerSpec Spec, string Configuration)>();
-        var rows = Kit.Column(8, Kit.Text("MCP initialization and tool listing only. No tools or AI models are called. Remote services may apply their own connection quotas. At most four checks run concurrently, ten seconds each and thirty seconds overall. Cancel stops scheduling and requests termination.", "small"));
+        var rows = Kit.Column(8, Kit.Text("This only checks that the tool answers. It does not use the AI or your quota.", "small"));
         foreach (var id in team.Requirements.Where(requirement => requirement.Kind == RequirementKind.Skill).Select(requirement => requirement.Id).Distinct())
         {
             if (!installed.TryGetValue(id, out var skill) || skill.Manifest.Kind != SkillKind.Mcp) continue;

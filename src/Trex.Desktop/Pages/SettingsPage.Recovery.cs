@@ -28,18 +28,18 @@ public sealed partial class SettingsPage
             LimitRow("Execution timeout", ExecutionLimitSettings.Limit(limits.ExecutionSeconds,
                 S.MaximumExecutionMinutes != 30 ? S.MaximumExecutionMinutes : S.AgentTimeoutMinutes != 15 ? S.AgentTimeoutMinutes : 0), value => limits.ExecutionSeconds = value),
             LimitRow("Tool execution timeout", ExecutionLimitSettings.Limit(limits.ToolSeconds), value => limits.ToolSeconds = value),
-            Kit.SettingRow("Workspace I/O limit", "Maximum MiB per Workspace MCP hash, copy or move. Applies to new requests.", workspaceIo),
+            Kit.SettingRow("Workspace I/O limit", "Largest file T-Rex may copy or check for the AI (in MB).", workspaceIo),
             LimitRow("Review timeout", ExecutionLimitSettings.Limit(limits.ReviewSeconds, S.MaximumReviewMinutes, 2), value => limits.ReviewSeconds = value),
             Kit.SettingRow("Stop a silent call after (minutes)", "A call that reports nothing for this long (a hung render, a command waiting for input) is stopped and resumed from the saved files. 0 turns this off.", stall),
             Kit.SettingRow("Inactivity monitoring", "Report a quiet provider while leaving the request running.", Toggle(limits.MonitorInactivity, value => { limits.MonitorInactivity = value; Save(); })),
             Kit.SettingRow("Automatic recovery", "Retry eligible provider failures and use explicitly approved recovery grants.", Toggle(limits.AutomaticRecovery, value => { limits.AutomaticRecovery = value; Save(); })),
             Kit.SectionHeader("Agent recovery", "Preserve checkpoints and continue within your approved destinations and permissions."),
             Kit.SettingRow("Progress review rounds", "Maximum follow-up reviews after planning. Required sensitive-work checks still run.", reviews),
-            Kit.SettingRow("Agent calls per request", "Counts dispatches, including retries. Native agents can make multiple provider calls within one dispatch.", calls),
+            Kit.SettingRow("Agent calls per request", "How many times the AI may be asked in one request, including retries.", calls),
             Kit.SettingRow("When an agent becomes unavailable", "T-Rex can hand the work to another agent on your team, a limited number of times per agent. Ask before switching asks once per agent in a request; hand off without asking switches straight away. Every handoff is recorded with its reason in the request history.",
                 Kit.Combo(RecoveryChoices, S.Recovery.Mode,
                     value => { S.Recovery.Mode = value; Save(); })),
-            Kit.Text("Interrupted writes stop for source and side-effect inspection. A timeout is not proof of a crash. Missing usage is never quota exhaustion.", "small"));
+            Kit.Text("If a task is cut off while changing files, T-Rex checks the files before it continues.", "small"));
         return content;
     }
 

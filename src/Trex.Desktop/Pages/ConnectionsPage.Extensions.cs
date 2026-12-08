@@ -21,7 +21,7 @@ public sealed partial class ConnectionsPage
             var installed = extension.Installed;
             body.Children.Clear();
             body.Children.Add(Kit.Text("Graphify", "subtitle"));
-            body.Children.Add(Kit.Text("Optional local code index for project memory and agent MCP queries. Nexus still shows recorded work without Graphify.", "small"));
+            body.Children.Add(Kit.Text("Optional: let T-Rex index this project's code so the AI can search it. Everything else works without it.", "small"));
             var packageState = installed is null ? extension.HasInstallRecord ? "Missing files · reinstall available" : "Available"
                 : installed.Version == GraphifyExtension.Version ? $"Installed · {installed.Version}" : $"Update available · installed {installed.Version}";
             body.Children.Add(Kit.Text(packageState + (installed is not null && project is not null

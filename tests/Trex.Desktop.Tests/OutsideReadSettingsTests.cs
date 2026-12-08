@@ -22,10 +22,12 @@ public sealed class OutsideReadSettingsTests
     }
 
     [Fact]
-    public void The_folder_list_is_one_folder_per_line_and_the_page_says_T_Rex_enforces_it()
+    public void The_folder_list_is_one_folder_per_line_and_the_page_says_T_Rex_controls_outside_reads()
     {
         Assert.Equal(["C:\\Logs", "~/reports"], PermissionsView.OutsideFolderList("  C:\\Logs \r\n\r\n~/reports\nc:\\logs"));
-        Assert.Contains("T-Rex enforces these lists", PermissionsView.OutsideReadNote);
-        Assert.Contains("Codex", PermissionsView.OutsideReadNote);
+        Assert.Contains("T-Rex controls which outside files agents can see", PermissionsView.OutsideReadNote);
+        Assert.Contains("recorded in the task history", PermissionsView.OutsideReadNote);
+        // The note no longer explains how Codex and Claude Code behave in their own modes.
+        Assert.DoesNotContain("Codex", PermissionsView.OutsideReadNote);
     }
 }

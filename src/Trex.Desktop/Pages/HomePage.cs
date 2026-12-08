@@ -166,7 +166,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private Control BuildComposerFooter()
     {
         // One quiet row: + holds everything secondary; chips appear only when they say something.
-        var plus = Kit.IconButton(Icons.Plus, "Attach files and options", () => { });
+        var plus = Kit.IconButton(Icons.Plus, "Attach a file", () => { });
         plus.Classes.Add("round");
         plus.Click += (_, _) => ShowPlusMenu(plus);
         _modeButton = Chip("Mode", "Auto picks the route. Ask is read-only. Plan writes a plan. Build does the work.", ShowModeMenu);
@@ -220,7 +220,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         menu.Items.Add(new Separator());
         // Quick Full Access switch next to the approval options. Turning it on still shows the confirmation so the grant is explicit.
         var fullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
-        ToolTip.SetTip(fullAccess, "Let agents in this project change files, run any command and use the network without asking. T-Rex's confirmations cover only its own tools, not an agent's own shell.");
+        ToolTip.SetTip(fullAccess, "Let the AI work here without asking each time.");
         fullAccess.Click += async (_, _) =>
         {
             await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive);
@@ -283,7 +283,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var menu = new ContextMenu();
         foreach (var (mode, help) in new[]
         {
-            (Trex.Core.Orchestration.ChatMode.Auto, "Auto: T-Rex decides (chat, answer, plan or build)"),
+            (Trex.Core.Orchestration.ChatMode.Auto, "Auto: T-Rex decides whether to answer, plan or do the work"),
             (Trex.Core.Orchestration.ChatMode.Ask, "Ask: answers and explains, changes nothing"),
             (Trex.Core.Orchestration.ChatMode.Plan, "Plan: inspects and writes a plan, changes nothing"),
             (Trex.Core.Orchestration.ChatMode.Build, "Build: the team does the work"),
@@ -458,9 +458,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// does, not less.
     /// </summary>
     internal const string TrustBannerText =
-        "Trusting it turns on Full Access here: agents change files, run any command or script and use the network without asking. "
-        + "T-Rex's confirmations for payments, credentials and publishing cover only its own tools, not a command an agent runs in its own shell. "
-        + "Restricted mode keeps T-Rex's approvals.";
+        "Let the AI change files and run commands in this folder without asking each time?";
 
     private Control BuildTrustBanner()
     {
@@ -563,7 +561,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var queue = Kit.Button("Queue for after", () => { Workspace.QueueComposerMessage(_composer.Text, "busy"); HideSteerPrompt(); RefreshConnectionStatus(); }, "subtle");
         var discard = Kit.Button("Cancel", () => { HideSteerPrompt(); _composer.Focus(); }, "subtle");
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
-            Child = Kit.Column(6, Kit.Text("Steer the running task with this message?", "small"), preview, Kit.Row(6, steer, queue, discard)) };
+            Child = Kit.Column(6, Kit.Text("Send this to the task that is running?", "small"), preview, Kit.Row(6, steer, queue, discard)) };
         card.Classes.Add("panel");
         AutomationProperties.SetName(card, "Confirm steering");
         _steerPrompt.Content = card;
@@ -730,7 +728,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "busy" => "Message saved for later · Send to submit.",
             "connection" => "Message saved for later · Send when the provider is available.",
             "draft" => "Message remains in the composer.",
-            _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Previous task needs file inspection before retry.",
+            _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Check the files from the last task before running it again.",
             _ when !Workspace.IsRunning && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
             _ => "",
         });

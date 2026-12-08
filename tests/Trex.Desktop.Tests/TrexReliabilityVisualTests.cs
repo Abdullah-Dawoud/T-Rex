@@ -141,7 +141,7 @@ public sealed class TrexReliabilityVisualTests
             var started = await workspace.StartAsync("Improve this game's frame rate.", agentIds: ["must-not-run"], continueFrom: earlier, mode: ChatMode.Build);
             Assert.False(started);
             Assert.Contains(ui.Notices, notice => notice.Title == "Starting as a new task");
-            Assert.Contains(ui.Notices, notice => notice.Title == "No agent is ready");
+            Assert.Contains(ui.Notices, notice => notice.Title == "No AI is connected yet");
             Assert.DoesNotContain(ui.Notices, notice => notice.Title == "Inspect possible changes first");
             Assert.True(Assert.Single(earlier.RecoveryCheckpoints).WriteInspectionRequired);
         }

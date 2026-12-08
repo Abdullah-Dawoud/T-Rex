@@ -77,7 +77,7 @@ public partial class App : Application
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
                 _core.Log.Error("ui_error", e.Exception);
-                window.Toast("Something went wrong", e.Exception.Message + " (details are in the log).", ToastKind.Error);
+                window.Toast("That did not work", "Nothing was changed. Open the log for details.", ToastKind.Error);
                 e.Handled = true;
             };
             desktop.MainWindow = window;

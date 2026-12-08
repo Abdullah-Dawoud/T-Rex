@@ -34,13 +34,22 @@ public sealed class TrexFirstTaskTests
         var workspace = new Workspace(core, null); var main = new MainWindow(workspace); main.Show(); main.UpdateLayout();
         try
         {
-            var start = Assert.Single(main.GetVisualDescendants().OfType<Button>(), button => button.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Start with a first task"));
-            start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.UpdateLayout();
+            // The shortcut lives on the last setup step, so the welcome step's only way in is "Get started".
+            Click(main, "Get started");
+            for (var step = 0; step < 3; step++) Click(main, "Skip for now");
+            Click(main, "Start with a first task");
             Assert.True(core.Settings.FirstRunComplete);
             Assert.Null(workspace.Engine);
-            Assert.Contains("Do not change files", workspace.State.DraftRequest);
+            Assert.Contains("Don't change any files", workspace.State.DraftRequest);
             Assert.Contains(main.GetVisualDescendants().OfType<TextBox>(), box => box.Text == workspace.State.DraftRequest);
         }
         finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    private static void Click(MainWindow main, string label)
+    {
+        var button = Assert.Single(main.GetVisualDescendants().OfType<Button>(), item => item.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == label));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        main.UpdateLayout();
     }
 }

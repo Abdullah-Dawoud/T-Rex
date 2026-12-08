@@ -1161,7 +1161,7 @@ public sealed partial class Workspace : IEngineHost
         // One agent task per folder: a parked chat in this same folder is still working, so a second run here would edit the same files at the same time.
         if (!projectless && BackgroundRunInFolder(Project!.Path) is { } busy)
         {
-            Ui?.Toast("This folder is busy", $"\"{(string.IsNullOrWhiteSpace(busy.Title) ? "Another chat" : busy.Title)}\" is still working in this folder. Your message is kept. Send it when that chat finishes, or work in a different folder in parallel.", ToastKind.Info);
+            Ui?.Toast("Another chat is still working in this folder", "Your message is saved; press Send when that chat finishes.", ToastKind.Info);
             return false;
         }
         var classificationStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1187,7 +1187,7 @@ public sealed partial class Workspace : IEngineHost
         if (Project is not null && !Directory.Exists(Project.Path)) { Ui?.Toast("Project folder unavailable", "Choose an existing project folder.", ToastKind.Info); return false; }
         if (Project is { AllowWrites: false } && intent.Kind == RequestKind.Build && intent.Has(NeededCapability.EditProject))
         {
-            Ui?.Toast("Project is read-only", "Choose Project Write in Permissions before submitting a request that changes files.", ToastKind.Info);
+            Ui?.Toast("This project is read-only", "Allow file changes to run this.", ToastKind.Info);
             return false;
         }
         if (projectless) intent = RequestClassifier.WithoutProject(intent)!;
@@ -1228,7 +1228,7 @@ public sealed partial class Workspace : IEngineHost
         }
         if (members.Count == 0)
         {
-            Ui?.Toast("No agent is ready", jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? $"{jobTeam.Name} uses local models only. Start Ollama and turn it on in Agents." : "Open Agents to enable or install an agent.", ToastKind.Error);
+            Ui?.Toast("No AI is connected yet", jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? $"{jobTeam.Name} uses local models only. Start Ollama and turn it on in AI Team." : "Connect one to start.", ToastKind.Error);
             return false;
         }
         if (members.All(member => member.Privacy == PrivacyKind.Cloud) && !NetworkAvailable())

@@ -18,7 +18,7 @@ public sealed class GeneratedArtifactView : UserControl
     public GeneratedArtifactView(MainWindow window, Artifact artifact, Session? origin = null)
     {
         origin ??= window.Workspace.Session;
-        var status = Kit.Text("Opening saved artifact…", "caption");
+        var status = Kit.Text("Opening your file…", "caption");
         var details = Kit.Column(8, Kit.Text(artifact.MediaType + " · " + artifact.Operation, "small"),
             Kit.Selectable(artifact.Path, "small"), Kit.Text("SHA-256 · " + artifact.Sha256, "caption"),
             Kit.Text(artifact.Detail, "small"));

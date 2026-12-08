@@ -133,7 +133,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
                     Content = Kit.Selectable(Trex.Core.Runtime.Redactor.Redact("Goal: " + checkpoint.Objective + "\nFrom: " + checkpoint.FailedAgent + "\nNext: " + checkpoint.NextAgent
                         + "\n" + checkpoint.NextAction + "\nObserved files:\n" + string.Join("\n", checkpoint.FileObservations)
                         + "\nEvidence:\n" + string.Join("\n", checkpoint.Evidence)), "small") }));
-        if (uses.Length == 0 && calls.Length == 0) { _memory.Children.Add(Kit.Text("No memory was sent. Enable project memory and destination access in Memory > Overview.", "body")); return; }
+        if (uses.Length == 0 && calls.Length == 0) { _memory.Children.Add(Kit.Text("No memory was shared with the AI for this task.", "body")); return; }
         foreach (var use in uses.TakeLast(30))
         {
             var items = Kit.Column(6, Kit.Text($"{use.Agent} · {use.Provider} · {use.Task}", "subtitle"),

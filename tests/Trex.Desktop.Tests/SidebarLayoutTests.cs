@@ -56,7 +56,7 @@ public sealed class SidebarLayoutTests
             var names = main.GetVisualDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToList();
             Assert.Contains("Send", names);
             Assert.Contains("Dictate", names);
-            Assert.Contains("Attach files and options", names);
+            Assert.Contains("Attach a file", names);
             Assert.DoesNotContain("Conversation actions", names);
         }
         finally { main.Close(); workspace.Shutdown(); }

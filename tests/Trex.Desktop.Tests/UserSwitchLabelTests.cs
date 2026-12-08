@@ -3,28 +3,27 @@ using Xunit;
 
 namespace Trex.Desktop.Tests;
 
-/// <summary>Work order items 12 and 13: the switch rows say what the switch now does to the launched agents.</summary>
+/// <summary>Work order items 12 and 13, narrowed by the plain-wording pass: each switch row says what the switch does, without agent internals.</summary>
 public sealed class UserSwitchLabelTests
 {
     [Fact]
-    public void The_run_commands_row_names_the_agents_it_starts_refusing_commands()
+    public void The_run_commands_row_says_what_running_commands_means_and_what_off_does()
     {
         // This test used to pin the advisory OpenCode sentence ("advisory", "permission.bash"). The switch now reaches OpenCode's own
         // permission rules, so the row says the same thing for every agent that can enforce it.
         var help = Assert.Single(PermissionsView.Items, item => item.Label == "Run commands").Help;
-        Assert.Contains("refuse commands", help);
-        Assert.Contains("OpenCode", help);
-        Assert.DoesNotContain("advisory", help);
+        Assert.Contains("Agents may run programs such as tests, builds and local servers.", help);
+        Assert.Contains("Off: agents cannot run commands.", help);
+        Assert.DoesNotContain("permission.bash", help);
     }
 
     [Fact]
-    public void The_mcp_tools_row_says_which_servers_the_approval_covers_and_what_off_does_to_claude_code()
+    public void The_mcp_tools_row_says_which_tools_it_covers_and_what_off_does()
     {
-        // Work order item 119.
         var help = Assert.Single(PermissionsView.Items, item => item.Label == "MCP tools").Help;
-        Assert.Contains("asks about each call to a tool you connected in T-Rex", help);
-        Assert.Contains("follow that agent's own permissions", help);
-        Assert.Contains("Off: Claude Code is started without the servers set up in its own settings", help);
+        Assert.Contains("Agents may use the tools you connected.", help);
+        Assert.Contains("Off: no connected tools for any agent.", help);
+        Assert.DoesNotContain("Claude Code", help);
     }
 
     [Fact]

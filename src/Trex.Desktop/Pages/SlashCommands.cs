@@ -19,8 +19,8 @@ public static class SlashCommands
 {
     public static readonly IReadOnlyList<SlashEntry> BuiltIn =
     [
-        new("/compact", "Compress this conversation's context into a summary", "command"),
-        new("/context", "Open the context window breakdown", "command"),
+        new("/compact", "Summarise this chat to free up space", "command"),
+        new("/context", "Show what this chat is using", "command"),
         new("/clear", "Start a new conversation", "command"),
         new("/plan", "Switch to Plan mode (optionally followed by what to plan)", "command"),
         new("/status", "Show what the current request is doing", "command"),

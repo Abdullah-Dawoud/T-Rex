@@ -226,7 +226,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (checkSignIn)
             Add(Kit.Button("Check sign-in", () => _ = TestAsync(adapter), "subtle", Icons.Refresh));
         if (installed && adapter is ClaudeCodeAdapter claude)
-            Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Optional: sign in once with 'claude setup-token' and keep the token in T-Rex's secure store."));
+            Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Sign in once and stay signed in."));
         if (installed && !checkSignIn) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
@@ -241,12 +241,12 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         var setup = adapter.Setup;
         var body = Kit.Column(8,
             Kit.SettingRow("Agent", null, Kit.Text($"{adapter.Name} ({adapter.Provider})", "body")),
-            Kit.SettingRow("Source", null, Kit.Text($"npm package {setup.NpmPackage}, published by {adapter.Provider}", "body")),
+            Kit.SettingRow("Source", null, Kit.Text($"From {adapter.Provider}'s official package", "body")),
             Kit.SettingRow("What will be installed", null, Kit.Text(setup.WhatGetsInstalled, "small")),
             Kit.SettingRow("Size", null, Kit.Text(setup.SizeHint.Length > 0 ? setup.SizeHint : "not published", "small")),
             Kit.SettingRow("Administrator rights", null, Kit.Text(setup.AdminNote, "small")),
             Kit.SettingRow("Account and data", null, Kit.Text(setup.AccountNote, "small")),
-            Kit.Text(plan.Possible ? $"T-Rex will run: npm install --global {setup.NpmPackage}" : plan.Reason, "small"),
+            Kit.Text(plan.Possible ? "T-Rex will install it for you." : plan.Reason, "small"),
             Kit.Button("Official instructions", () => Workspace.Core.Platform.OpenUrl(new Uri(setup.OfficialUrl)), "link", Icons.External));
         if (!plan.Possible)
         {

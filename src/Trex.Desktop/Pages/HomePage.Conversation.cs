@@ -209,9 +209,9 @@ public sealed partial class HomePage
                 () => Window.WorkspacePanel.Open(artifact.Path), "link", Icons.File));
         }
         return Kit.Column(8, Kit.Card(Kit.Column(8,
-                Kit.Text(primary.Intermediate ? "Latest saved work" : "Primary deliverable", "caption"), image,
+                Kit.Text(primary.Intermediate ? "Latest saved work" : "Your file", "caption"), image,
                 Kit.Text(Path.GetFileName(primary.Path), "subtitle"), Kit.Text(Trex.Core.Attachments.ArtifactFormats.For(primary.Path).Label
-                    + (primary.Sha256.Length == 64 ? " · SHA-256 recorded" : " · Saved file"), "caption"),
+                    + (primary.Sha256.Length == 64 ? " · saved" : " · Saved file"), "caption"),
                 Window.WorkspacePanel.ArtifactActions(primary.Path)), 12),
             artifacts.Length > 1 ? new Expander { Header = $"Related files ({artifacts.Length - 1})", Content = all } : null);
     }

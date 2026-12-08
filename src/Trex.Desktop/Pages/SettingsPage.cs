@@ -107,7 +107,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private Control ProviderReadiness()
     {
-        var panel = Kit.Column(10, Kit.SectionHeader("Agents & Providers", "Check sign-in, model routes and execution evidence for the selected project."),
+        var panel = Kit.Column(10, Kit.SectionHeader("Agents & Providers", "Check that your AI accounts work for this project."),
             Kit.Button("Open agents", () => Window.Navigate("agents"), "subtle"));
         foreach (var member in Workspace.Members().DistinctBy(member => member.Id))
         {
@@ -137,8 +137,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             panel.Children.Add(Kit.Text(member.Name, "subtitle"));
             panel.Children.Add(Kit.Text(installation + " · " + auth, "small"));
             panel.Children.Add(Kit.Text(selectedModel, "small"));
-            panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Read unverified") + " · "
-                + (evidence.Write ? "Workspace write verified" : "Workspace write unverified"), "caption"));
+            panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Reading files: not tested yet") + " · "
+                + (evidence.Write ? "Workspace write verified" : "Changing files: not tested yet"), "caption"));
             panel.Children.Add(routeText);
             if (member.Adapter is AntigravityAdapter && AntigravityAdapter.CommandAutoUnsupportedOnWindows)
                 panel.Children.Add(Kit.Text(AntigravityAdapter.WindowsCompatibilityNote, "small", "WarningBrush"));
@@ -203,7 +203,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         var executable = Environment.ProcessPath ?? "";
         return Kit.Column(4,
-            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.Version} · local product review"),
+            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.Version}"),
             Kit.Text("Your projects, AI team, tools and knowledge in one workspace. Existing T-Rex data remains compatible.", "small"),
             Kit.SectionHeader("General"),
             Kit.SettingRow("Start T-Rex when you sign in", OperatingSystem.IsMacOS() ? "Adds a login item for your user only." : "Starts for your user only; no administrator rights.", Toggle(S.StartWithSystem, value =>
@@ -219,7 +219,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 Save();
             })),
             Kit.SettingRow("Start minimized", "Applies when you open T-Rex. Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
-            Kit.SettingRow("Automatically preview completed artifacts", "Opens the result in the workspace or offers a switch when a utility is in use.",
+            Kit.SettingRow("Open finished files automatically", "Opens the result in the workspace or offers a switch when a utility is in use.",
                 Toggle(S.AutoPreviewCompletedArtifacts, value => { S.AutoPreviewCompletedArtifacts = value; Save(); })),
             Kit.SettingRow("Run setup again", "Scan, choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
     }
@@ -247,15 +247,15 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         AgentAccess(),
         Kit.Divider(),
         Kit.SettingRow("Ask before changes that cannot be undone", "Smart approvals: asked once per request in projects without Git snapshots, unless you trusted the project.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
-        Kit.SettingRow("Save a Git snapshot before changes", "Lets you undo a request's changes from Sessions. Only for projects that use Git; your branches and staged files are not touched.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
+        Kit.SettingRow("Keep an undo point before the AI changes files", "Lets you undo a task's changes. Needs Git in this project.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
 
     private Control Privacy() => Kit.Column(10,
         Kit.SectionHeader("Privacy"),
-        Kit.Text("T-Rex itself sends no telemetry and has no account. Settings, sessions and logs stay on this computer.", "body"),
+        Kit.Text("T-Rex sends nothing about you anywhere and needs no account. Your settings, chats and logs stay on this computer.", "body"),
         Kit.Text("Cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown in Agents.", "small"),
         Kit.Text("T-Rex connects to sources for tools, models and skills you choose to check or download. Release update checks depend on the build and your settings.", "small"),
         Kit.SettingRow("Explain cloud use before the first request in a project", null, Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
-        Kit.SettingRow("Secure storage for tokens", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No system keyring was found: tokens are stored in a private file that is not encrypted.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
+        Kit.SettingRow("Where passwords and keys are kept", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No secure key store was found on this computer: keys are saved in an unencrypted file.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
 
     private Control SessionsSection()
     {
