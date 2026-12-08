@@ -35,8 +35,9 @@ public sealed class ApprovalScopeLabelTests
 
             // Finding 8 removed "Allow once and ask again next time": it allowed the request while reading like a refusal.
             Assert.DoesNotContain("Allow once and ask again next time", labels);
-            // Every choice in the picker allows; none may sound like asking instead of allowing or like refusing.
-            Assert.All(labels, label => Assert.Contains("allow", label, StringComparison.OrdinalIgnoreCase));
+            // The picker names a scope, not a verb: "Just this once", "For this task", "For this chat", "For this project",
+            // "For this provider, in this project". Each choice still has to say how long it lasts, and none may read as a refusal.
+            Assert.All(labels, label => Assert.True(label == "Just this once" || label.StartsWith("For this", StringComparison.Ordinal), label));
             Assert.DoesNotContain("Ask every time", labels);
             // Two buttons answer the card; the scope list is behind "More choices".
             Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Deny");

@@ -119,7 +119,7 @@ public sealed class SelfCertifiedReviewTests
 
         var timeline = string.Join("\n", result.Timeline.Select(entry => entry.Text));
         Assert.Equal("Review Failed", result.Outcome!.ReviewStatus);
-        Assert.Contains("Fresh sensitive review gate: Failed", timeline, StringComparison.Ordinal);
+        Assert.Contains("Review result: did not pass", timeline, StringComparison.Ordinal);
         Assert.NotEqual(SessionStatus.Complete, result.Status);
     }
 
