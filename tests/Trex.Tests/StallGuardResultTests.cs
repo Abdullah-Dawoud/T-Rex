@@ -241,6 +241,9 @@ public sealed class StallGuardResultTests
         Assert.Contains(session.Messages, message => message.Text == "The answer is on disk.");
         Assert.Contains(session.Events, item => item.NativeType == "provider_stalled");
         Assert.DoesNotContain(session.Timeline, entry => entry.Text.Contains("asked it to finish the answer", StringComparison.Ordinal));
+        // The answer is complete, so the user is not told the work was stopped or left unfinished.
+        Assert.DoesNotContain(session.Timeline, entry => entry.Text.Contains("went silent", StringComparison.Ordinal));
+        Assert.Contains(session.Timeline, entry => entry.Text.Contains("delivered the answer as it was written", StringComparison.Ordinal));
     }
 
     [Fact]

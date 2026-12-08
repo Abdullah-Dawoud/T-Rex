@@ -2636,10 +2636,14 @@ public sealed partial class RequestEngine
         // An answer that already ends like a finished answer is delivered as it is: the call was stopped because the program kept running
         // after the answer, not because the answer was missing, so re-asking would only repeat work that is done.
         if (partial.Length > 0 && LooksComplete(partial))
+        {
+            // The answer is delivered, so the saved partial is not left behind to mark the request as unfinished.
+            lock (Session) Session.PartialResponse = "";
             return new AgentCall(call.Member, call.Result with
             {
                 Outcome = RunOutcome.Ok, Text = partial, Reason = "", FallbackEligible = false, HostTermination = "answer_complete_quiet",
             });
+        }
         // Exactly one re-ask, whatever the transport budget is: a delivery call that stalls twice is reported, not replayed again.
         if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= 1 || TransportAttemptBudget < 1) return call;
         _deliveryStallRetries++;
@@ -3400,14 +3404,19 @@ public sealed partial class RequestEngine
                             + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
                     : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} (a command or render that never finished) and was stopped. "
                         + "Files already written are kept; the next attempt resumes from them with a faster approach." };
-            if (IsDeliveryPurpose(purpose)) _deliveryStalled = true;
+            // An answer that was already finished when the guard fired is not an unfinished delivery: it is delivered as written, so it
+            // does not mark the delivery as stalled and the user is not told the work is incomplete.
+            if (IsDeliveryPurpose(purpose) && !LooksComplete(publicText.ToString())) _deliveryStalled = true;
             // The guard fires on a timer and a request may stall more than once; the user hears about it once, with the elapsed time.
             if (!_stallWarned)
             {
                 _stallWarned = true;
-                AddTimeline(TimelineKind.Warning, result.SideEffectsPossible
-                    ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically."
-                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose}. T-Rex stopped the call and continues from what was already produced.", taskId);
+                var finished = IsDeliveryPurpose(purpose) && LooksComplete(publicText.ToString());
+                AddTimeline(finished ? TimelineKind.Info : TimelineKind.Warning, finished
+                    ? $"{member.Name} wrote the whole {purpose} and kept running. T-Rex stopped the call and delivered the answer as it was written."
+                    : result.SideEffectsPossible
+                        ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically."
+                        : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose}. T-Rex stopped the call and continues from what was already produced.", taskId);
             }
         }
         else if (!cancellationToken.IsCancellationRequested && invocationDeadline.IsCancellationRequested)
