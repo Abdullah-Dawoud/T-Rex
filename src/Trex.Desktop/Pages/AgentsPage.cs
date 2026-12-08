@@ -196,7 +196,15 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var detail = Kit.Column(10, top);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
             else if (item?.Detail is { Length: > 0 } reason && ShowsReasonLine(installed, status)) detail.Children.Add(Kit.Text(reason, "small"));
-            if (ShowsHealthRow(installed, health.Healthy)) detail.Children.Add(Kit.Row(8, Kit.Badge("Paused after errors", Tone.Warning), Kit.Text(health.Reason, "small"), Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link")));
+            if (ShowsHealthRow(installed, health.Healthy))
+            {
+                var tryAgain = Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link");
+                // The warning badge names what happened: only runs that failed pause the agent. A check that failed or a
+                // state the agent reported is a different claim, and the status word on the card already names it.
+                detail.Children.Add(HealthBadgeText(Workspace.Core.Registry.RecentlyFailed(id)) is { } badgeText
+                    ? Kit.Row(8, Kit.Badge(badgeText, Tone.Warning), Kit.Text(health.Reason, "small"), tryAgain)
+                    : Kit.Row(8, Kit.Text(health.Reason, "small"), tryAgain));
+            }
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
             // One status word on the card; the badges behind it stay one click away.
             if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
@@ -233,6 +241,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
 
     /// <summary>A tool that was never installed has no runs to have failed, so the card makes no health claim about it:
     /// the status line says not installed and the card offers Install. The warning row is for tools that ran.</summary>
+    /// <summary>The warning badge, or null when no run has failed. "Paused after errors" is a claim about runs, so a
+    /// tool that was only checked, or that reported a state, gets the reason and Try again without the badge.</summary>
+    internal static string? HealthBadgeText(bool runsFailed) => runsFailed ? "Paused after errors" : null;
+
     internal static bool ShowsHealthRow(bool installed, bool healthy) => installed && !healthy;
 
     internal static string? RecommendedBadge(string agentId) => agentId == RecommendedAgent ? "Recommended" : null;

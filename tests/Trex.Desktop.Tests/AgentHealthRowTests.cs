@@ -16,4 +16,11 @@ public sealed class AgentHealthRowTests
     [InlineData(true, true, false)]
     public void The_warning_row_needs_a_tool_that_ran(bool installed, bool healthy, bool expected) =>
         Assert.Equal(expected, AgentsPage.ShowsHealthRow(installed, healthy));
+
+    [Fact]
+    public void The_paused_badge_needs_a_run_that_failed()
+    {
+        Assert.Equal("Paused after errors", AgentsPage.HealthBadgeText(true));
+        Assert.Null(AgentsPage.HealthBadgeText(false));
+    }
 }
