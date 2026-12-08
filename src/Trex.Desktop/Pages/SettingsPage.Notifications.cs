@@ -6,6 +6,13 @@ namespace Trex.Desktop.Pages;
 
 public sealed partial class SettingsPage
 {
+    /// <summary>Why the sound switches below "Completion sound" cannot be changed. A switch can be on and still greyed out; the page says why.</summary>
+    internal static string SoundAvailability(bool audio, bool notificationsOn, bool completionSoundOn) =>
+        !audio ? "This system has no supported audio player."
+        : !notificationsOn ? "Turn on notifications to hear a chime after requests."
+        : !completionSoundOn ? "The two sound switches below stay greyed out while Completion sound is off. They keep their setting and apply again when you turn it on."
+        : "";
+
     private Control Notifications()
     {
         var settings = S.Notifications;
@@ -79,8 +86,7 @@ public sealed partial class SettingsPage
             approvalSound.IsEnabled = sounds.IsEnabled && settings.SoundEnabled;
             tone.IsEnabled = volume.IsEnabled = audio;
             preview.IsEnabled = audio && !previewing && settings.SoundVolume > 0;
-            availability.Text = !audio ? "This system has no supported audio player."
-                : !settings.Enabled ? "Turn on notifications to hear a chime after requests." : "";
+            availability.Text = SoundAvailability(audio, settings.Enabled, settings.SoundEnabled);
             availability.IsVisible = availability.Text.Length > 0;
         }
     }
