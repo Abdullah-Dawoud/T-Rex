@@ -75,6 +75,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _composer.Text = Workspace.State.DraftRequest;
         _composer.TextChanged += (_, _) =>
         {
+            // From the first keystroke the box belongs to the person. A draft arriving later must not touch it.
+            _composerTouched = true;
             Workspace.SaveDraft(_composer.Text ?? "");
             // Editing the message withdraws a pending Steer confirmation.
             if (_steerText.Length > 0 && (_composer.Text ?? "").Trim() != _steerText) HideSteerPrompt();
@@ -112,7 +114,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _connectionClock.Tick += (_, _) => RefreshConnectionStatus();
         composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
         composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
-        Workspace.ProjectChanged += () => { _composer.Text = Workspace.State.DraftRequest; _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); Refresh(); };
+        Workspace.ProjectChanged += () => { RestoreDraft(Workspace.State.DraftRequest); _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); Refresh(); };
         Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
         Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
         _clock.Tick += (_, _) => RefreshClock();
@@ -532,6 +534,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _composer.Focus();
     }
 
+    /// <summary>
+    /// Puts a saved draft back, and only while the box is still empty and untouched. The project finishes being read a moment after the window
+    /// opens, and this used to write the saved draft into the box whenever that happened: a person who started typing in that moment had their
+    /// sentence replaced mid-word and the draft dropped in at the caret, which is how one sentence came out as three interleaved copies.
+    /// </summary>
+    internal void RestoreDraft(string draft)
+    {
+        if (_composerTouched || !string.IsNullOrEmpty(_composer.Text)) return;
+        _composer.Text = draft;
+    }
+
     public void FocusComposer(bool clear = false)
     {
         if (clear && !Workspace.IsRunning) _composer.Text = "";
@@ -819,6 +832,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     };
 
     private HomeLiveView? _homeWork;
+    // True once the person has typed in the composer, so a late draft restore cannot overwrite or interleave what they wrote.
+    private bool _composerTouched;
     /// <summary>
     /// The one-second clock. Only the elapsed-time text depends on it, so only that text is updated;
     /// approvals, the roster, the plan list and the activity rows refresh from workspace events.
