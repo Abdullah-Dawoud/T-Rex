@@ -276,7 +276,7 @@ public sealed partial class ConnectionsPage
         var updates = Workspace.Core.Skills.AvailableUpdates().Count;
         if (updates > 0) _summary.Children.Add(Kit.Button($"Update {updates} skill{(updates == 1 ? "" : "s")}", () => _ = UpdateSkillsAsync(), "primary", Icons.Download));
         _summary.Children.Add(Kit.Button("Refresh", () => { if (Workspace.Core.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath(); Workspace.NotifyConnectionsChanged(); RefreshHub(); }, "subtle", Icons.Refresh));
-        _summary.Children.Add(Kit.Button("Saved approvals", () => _ = PermissionsView.ShowAsync(Window), "subtle"));
+        _summary.Children.Add(Kit.Button("Approvals and permissions", () => _ = PermissionsView.ShowAsync(Window), "subtle"));
     }
 
     private void BuildTabs()

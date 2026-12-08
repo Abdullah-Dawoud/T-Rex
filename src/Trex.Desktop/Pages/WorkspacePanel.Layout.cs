@@ -34,7 +34,7 @@ public sealed partial class WorkspacePanel
     /// <summary>The panel body: the main view and, when split, a second view below a draggable divider.</summary>
     private Control BuildBody()
     {
-        var picker = Kit.Button("Preview", () => { }, "subtle");
+        var picker = Kit.Button("Choose a view", () => { }, "subtle");
         picker.HorizontalAlignment = HorizontalAlignment.Stretch;
         picker.MinHeight = 26; picker.Padding = new Thickness(8, 1);
         AutomationProperties.SetName(picker, "Choose the lower view");

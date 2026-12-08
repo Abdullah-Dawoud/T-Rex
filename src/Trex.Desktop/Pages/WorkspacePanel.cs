@@ -304,7 +304,7 @@ public sealed partial class WorkspacePanel : UserControl
             var arrow = Kit.Icon(Icons.ChevronDown, 12);
             Grid.SetColumn(arrow, 2); content.Children.Add(arrow);
             _surfacePicker.Content = content;
-            ToolTip.SetTip(_surfacePicker, "More utilities: agents, memory, usage, graph, problems and tools");
+            ToolTip.SetTip(_surfacePicker, "More panels: agents, memory, usage, graph, problems and tools");
         }
         foreach (var pair in _quickButtons) pair.Value.Classes.Set("active", pair.Key == _selected);
         // "Preview live output" is a pointer to the preview. Inside the preview it only repeats the file name, so it gives its row back.
