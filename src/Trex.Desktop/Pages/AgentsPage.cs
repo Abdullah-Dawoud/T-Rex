@@ -149,8 +149,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             };
             var title = Kit.Column(2,
                 Kit.Row(8, Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Still in beta", Tone.Info) : null,
-                    Kit.Badge(busy ? "Checking..." : signInUnchecked ? "Installed · check sign-in"
-                        : readiness == AgentReadiness.InstalledReady ? "Connected" : AgentReadinessText.Label(readiness), busy ? Tone.Info : readinessTone)),
+                    Kit.Badge(busy ? "Checking" : StatusWord(readiness, installed, status), busy ? Tone.Info : readinessTone)),
                 Kit.Text($"{adapter.Provider}{(item?.Version is { Length: > 0 } version ? " · version " + version : "")} · {adapter.Description}", "small"));
             Grid.SetColumn(title, 1);
             top.Children.Add(title);
@@ -185,17 +184,32 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 !adapter.CanWriteFiles ? Kit.Badge("Text only - cannot open or edit files", Tone.Info)
                     : adapter is Trex.Core.Agents.OllamaAdapter ? Kit.Badge("Edits files with tool-capable models - no commands", Tone.Info) : null);
             var caps = Kit.Text("Can: " + string.Join(", ", adapter.Capabilities.Select(CapabilityText).Select(text => text.ToLowerInvariant())), "caption");
-            var detail = Kit.Column(10, top, facts);
+            var detail = Kit.Column(10, top);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
             else if (item?.Detail is { Length: > 0 } reason && status is not (AgentStatus.Supported or AgentStatus.Available)) detail.Children.Add(Kit.Text(reason, "small"));
             if (!health.Healthy) detail.Children.Add(Kit.Row(8, Kit.Badge("Paused after errors", Tone.Warning), Kit.Text(health.Reason, "small"), Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link")));
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
-            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, caps, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
+            // One status word on the card; the badges behind it stay one click away.
+            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
+            else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, caps)));
             _agents.Children.Add(Kit.Card(detail));
         }
         if (_optionalAgents.Children.Count > 0) _optionalAgents.Children.Insert(0, Kit.Text("Optional agent setup", "subtitle"));
         if (_agents.Children.Count == 0) _agents.Children.Add(Kit.Text("No AI found on this computer yet.", "caption"));
     }
+
+    /// <summary>
+    /// The one word a card leads with. Ready, Needs sign-in, Not installed and Not working mean the same thing on
+    /// every card and in every other surface; the detail lives behind the card's expander.
+    /// </summary>
+    internal static string StatusWord(AgentReadiness readiness, bool installed, AgentStatus status) => readiness switch
+    {
+        AgentReadiness.InstalledReady => "Ready",
+        AgentReadiness.InstalledAuthRequired => "Needs sign-in",
+        AgentReadiness.InstalledBroken => "Not working",
+        AgentReadiness.Checking => "Needs sign-in",
+        _ => status == AgentStatus.PlatformUnsupported ? "Not installed" : "Not installed",
+    };
 
     private static string ModelCountText(IAgentAdapter adapter, ModelDiscovery? discovery) => discovery?.Status switch
     {
