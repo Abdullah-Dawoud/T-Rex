@@ -29,7 +29,7 @@ public sealed class SessionRetentionTests
     {
         using var sandbox = new Sandbox("retention-count");
         var store = new SessionStore(sandbox.Platform.Paths.Sessions);
-        var running = new Session { Request = "running", Status = SessionStatus.Running };
+        var running = new Session { Request = "running", Status = SessionStatus.Running, OwnerPid = Environment.ProcessId };
         store.Save(running);
         for (var index = 0; index < 12; index++)
             store.Save(new Session { Request = "finished " + index, Status = SessionStatus.Complete });

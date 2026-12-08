@@ -11,7 +11,7 @@ public sealed class DeleteAllSessionsTests
         using var sandbox = new Sandbox("delete-all");
         var store = new SessionStore(sandbox.Platform.Paths.Sessions);
         var finished = new Session { Title = "Finished", Status = SessionStatus.Complete };
-        var running = new Session { Title = "Running", Status = SessionStatus.Running };
+        var running = new Session { Title = "Running", Status = SessionStatus.Running, OwnerPid = Environment.ProcessId };
         var parked = new Session { Title = "Parked in the background", Status = SessionStatus.Complete };
         foreach (var session in new[] { finished, running, parked }) Assert.True(store.Save(session));
 
