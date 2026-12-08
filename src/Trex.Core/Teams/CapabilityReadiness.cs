@@ -46,5 +46,5 @@ public static class CapabilityReadinessService
 
     public static TeamReadiness Aggregate(IReadOnlyList<RequirementStatus> statuses) => statuses.Any(item => item.Requirement.Level == RequirementLevel.Required && item.State != RequirementState.Ready)
         ? TeamReadiness.NeedsSetup : statuses.Any(item => item.Requirement.Level == RequirementLevel.Recommended && item.State != RequirementState.Ready) ? TeamReadiness.PartiallyReady : TeamReadiness.Ready;
-    public static string Label(TeamReadiness state) => state switch { TeamReadiness.NeedsSetup => "Needs setup", TeamReadiness.PartiallyReady => "Partially ready", _ => "Ready" };
+    public static string Label(TeamReadiness state) => state switch { TeamReadiness.NeedsSetup => "Needs setup", TeamReadiness.PartiallyReady => "Partly ready", _ => "Ready" };
 }
