@@ -24,18 +24,22 @@ public sealed partial class RequestEngine
             ActivityKind.ToolStarted => RuntimeEventKind.ToolStarted, ActivityKind.ToolFinished => RuntimeEventKind.ToolCompleted,
             _ => RuntimeEventKind.Status,
         });
+        // Provider output arrives with its terminal colour and cursor sequences. They are stripped here, at the one funnel where
+        // an agent's own output becomes an event, so no screen has to render an escape byte.
+        var text = Trex.Core.Runtime.Redactor.StripAnsi(activity.Text);
+        var detail = Trex.Core.Runtime.Redactor.StripAnsi(activity.Detail);
         Emit(new()
         {
             Kind = kind, Source = activity.Source, Agent = activity.ChildAgent.Length > 0 ? activity.ChildAgent : member.Name,
             Provider = member.Provider?.Name ?? member.Adapter.Provider, Model = member.Model ?? "Auto", TaskId = taskId, RunId = runId,
             ParentId = activity.ParentId.Length > 0 ? runId + "/" + activity.ParentId : runId,
-            NativeId = activity.Id, NativeType = activity.NativeType, Title = activity.Kind == ActivityKind.Output ? "Command output" : activity.Text,
-            Detail = activity.Kind == ActivityKind.Output ? activity.Text : activity.Detail, Path = activity.Path.Length > 0 ? activity.Path : activity.WorkingDirectory,
+            NativeId = activity.Id, NativeType = activity.NativeType, Title = activity.Kind == ActivityKind.Output ? "Command output" : text,
+            Detail = activity.Kind == ActivityKind.Output ? text : detail, Path = activity.Path.Length > 0 ? activity.Path : activity.WorkingDirectory,
             Url = RecordedBrowserUrl(activity.Url),
             ExitCode = activity.ExitCode,
             Command = activity.Command.Length > 0 ? activity.Command : activity.Surface == AgentSurface.Terminal && activity.Kind == ActivityKind.ToolStarted ? activity.Text : "",
             WorkingDirectory = activity.WorkingDirectory,
-            Stdout = activity.Stdout, Stderr = activity.Stderr, Seconds = activity.Seconds, State = activity.State,
+            Stdout = Trex.Core.Runtime.Redactor.StripAnsi(activity.Stdout), Stderr = Trex.Core.Runtime.Redactor.StripAnsi(activity.Stderr), Seconds = activity.Seconds, State = activity.State,
             Usage = activity.Usage,
         });
     }

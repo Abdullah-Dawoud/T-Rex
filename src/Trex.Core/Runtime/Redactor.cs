@@ -75,9 +75,20 @@ public static partial class Redactor
             ? $"{match.Groups["scheme"].Value}{match.Groups["user"].Value}:[REDACTED]@"
             : $"{match.Groups["separator"].Value}{match.Groups["name"].Value}=[REDACTED]";
 
+    /// <summary>
+    /// Terminal colour, cursor and title sequences. Provider output carries them, they are instructions to a terminal rather than
+    /// text, and a log that keeps them shows "[0m" glued to the next word and a box where the escape byte was.
+    /// </summary>
+    [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[ -/]*[0-~]")]
+    private static partial Regex AnsiPattern();
+
+    /// <summary>The same text with terminal sequences removed. Used wherever provider output becomes something a person reads.</summary>
+    public static string StripAnsi(string? text) => string.IsNullOrEmpty(text) ? text ?? string.Empty : AnsiPattern().Replace(text, "");
+
     public static string Redact(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
+        text = StripAnsi(text);
         // URLs first: their credentials are inside characters the token rules would only partly match.
         var withoutUrls = UrlSecretPattern().Replace(text, MaskUrlSecret);
         var withoutTokens = TokenPattern().Replace(withoutUrls, "[REDACTED]");

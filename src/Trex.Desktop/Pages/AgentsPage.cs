@@ -193,6 +193,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 !adapter.CanWriteFiles ? Kit.Badge("Text only - cannot open or edit files", Tone.Info)
                     : adapter is Trex.Core.Agents.OllamaAdapter ? Kit.Badge("Edits files with tool-capable models - no commands", Tone.Info) : null);
             var caps = Kit.Text("Can: " + string.Join(", ", adapter.Capabilities.Select(CapabilityText).Select(text => text.ToLowerInvariant())), "caption");
+            // What this agent can do lives here, on the agent, behind the card's own disclosure. It used to be pasted into
+            // the answer area as the detail of the run's first event, where it filled the space an answer should take.
+            var capabilityBlock = Kit.Column(6, Kit.Text("What this agent can do", "caption"),
+                Kit.Selectable(Trex.Core.Agents.AgentNativeCapabilities.For(adapter).Summary, "caption"));
             var detail = Kit.Column(10, top);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
             else if (item?.Detail is { Length: > 0 } reason && ShowsReasonLine(installed, status)) detail.Children.Add(Kit.Text(reason, "small"));
@@ -207,8 +211,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             }
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
             // One status word on the card; the badges behind it stay one click away.
-            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
-            else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, caps)));
+            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, capabilityBlock, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
+            else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, caps, capabilityBlock)));
             _agents.Children.Add(Kit.Card(detail));
         }
         if (_optionalAgents.Children.Count > 0)
