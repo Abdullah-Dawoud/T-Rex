@@ -37,11 +37,13 @@ public sealed class LiveHeaderTruthTests
     [Fact]
     public void The_quiet_line_says_what_the_agent_is_on_without_the_internal_label()
     {
-        Assert.Equal("Still working, nothing new yet. The agent is on: Editing HomeLiveView.cs.",
-            LiveActivityHeader.QuietLine(stalled: false, TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
-        Assert.Equal("No update for 06:00. The agent is on: Running the tests.",
-            LiveActivityHeader.QuietLine(stalled: true, TimeSpan.FromMinutes(6), "Running the tests"));
-        Assert.Equal("Still working, nothing new yet.", LiveActivityHeader.QuietLine(stalled: false, TimeSpan.FromSeconds(30), ""));
+        // The line reports the silence it measured and the last thing it heard. It does not say the agent is still working:
+        // with no event, "still working" is a claim the app has no evidence for.
+        Assert.Equal("No update for 01:04. Last heard: Editing HomeLiveView.cs.",
+            LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
+        Assert.Equal("No update for 06:00. Last heard: Running the tests.",
+            LiveActivityHeader.QuietLine(TimeSpan.FromMinutes(6), "Running the tests"));
+        Assert.Equal("No update for 00:30.", LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(30), ""));
     }
 
     [AvaloniaFact]

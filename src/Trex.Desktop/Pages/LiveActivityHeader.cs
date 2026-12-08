@@ -121,13 +121,13 @@ public sealed class LiveActivityHeader : Border
     internal static readonly TimeSpan QuietNoticeAfter = TimeSpan.FromSeconds(20);
 
     /// <summary>
-    /// The line under the state while nothing has arrived. It says what the agent is doing in plain words; a stalled
-    /// run says how long it has been quiet, and both name the step instead of the internal label behind it.
+    /// The line under the state while nothing has arrived. It reports what is measured, how long the app has heard
+    /// nothing, and names the last thing it did hear as the last thing, not as the current step. It never claims the
+    /// agent is still working: the only evidence for that is an event, and the whole point of this line is that none came.
     /// </summary>
-    internal static string QuietLine(bool stalled, TimeSpan quiet, string step) => (stalled
-            ? "No update for " + HomeLiveView.ClockText(quiet) + "."
-            : "Still working, nothing new yet.")
-        + (step.Length > 0 ? " The agent is on: " + step + "." : "");
+    internal static string QuietLine(TimeSpan quiet, string step) =>
+        "No update for " + HomeLiveView.ClockText(quiet) + "."
+        + (step.Length > 0 ? " Last heard: " + step + "." : "");
 
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
@@ -254,7 +254,7 @@ public sealed class LiveActivityHeader : Border
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         _team.IsVisible = !_simple && _team.Text.Length > 0;
         _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter;
-        _quiet.Text = _quiet.IsVisible ? QuietLine(stalled, quiet, step) : "";
+        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, step) : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled
