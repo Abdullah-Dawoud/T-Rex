@@ -79,7 +79,7 @@ public sealed class ConnectWizard(MainWindow window)
             Fact("Installs", runs),
             missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
                 ? Workspace.Core.Dependencies.Describe(tool.Id)
-                : tool.Label + " is needed; T-Rex opens its official download page."))) : null,
+                : tool.Label + " is also needed. T-Rex cannot install it, so it opens the official page; come back here once it is installed."))) : null,
             Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
             Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
             Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
@@ -328,7 +328,7 @@ public sealed class ConnectWizard(MainWindow window)
                 var command = Workspace.Core.CliConnections.LoginCommand(manifest);
                 if (command.Path is null)
                 {
-                    secret.Set(false, "Sign-in program is missing. Install its CLI, then try again.",
+                    secret.Set(false, "Sign-in needs a program that is not on this computer. Open the setup guide, install it, then try again.",
                         Kit.Button("Setup guide", () => Open(login.SetupUrl), "subtle", Icons.External));
                     return false;
                 }
@@ -363,7 +363,7 @@ public sealed class ConnectWizard(MainWindow window)
 
         if (skills.SpecFor(skills.Installed().First(skill => skill.Id == installed.Id)) is not { } spec)
         {
-            test.Set(false, "T-Rex could not build the connection (a setting is missing).");
+            test.Set(false, "T-Rex could not build the connection because a setting is missing.");
             return false;
         }
         test.Set(null, "Starting it and asking for its tools...");
