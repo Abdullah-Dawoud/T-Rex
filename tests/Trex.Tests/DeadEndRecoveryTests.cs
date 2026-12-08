@@ -52,4 +52,35 @@ public sealed class DeadEndRecoveryTests
         public override Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken) =>
             reply(this, invocation, cancellationToken);
     }
+
+    [Fact]
+    public async Task A_stop_says_it_is_stopping_and_a_resume_does_not_undo_it()
+    {
+        using var box = new Sandbox("stopping-state");
+        using var cancel = new CancellationTokenSource();
+        RequestEngine? engine = null;
+        SessionStatus duringStop = SessionStatus.Running, afterResume = SessionStatus.Running;
+        var adapter = new FixtureAdapter("first", box.Platform, async (_, _, token) =>
+        {
+            engine!.RequestStop();
+            duringStop = engine.Session.Status;
+            engine.Resume(); // a resume arriving after the stop must not put the request back to Running
+            afterResume = engine.Session.Status;
+            cancel.Cancel();
+            await Task.Delay(Timeout.Infinite, token);
+            return new() { Outcome = RunOutcome.Ok, Text = "{}" };
+        });
+        var leader = new TeamMember(adapter, "fixture", null, true, PrivacyKind.Local);
+        engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Do the thing.", Members = [leader], Leader = leader,
+            AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1, AutomaticRecovery = false,
+        }, new AgentRegistry(box.Platform, [adapter]), new ScriptedHost(ApprovalDecision.Allow));
+        var session = await engine.RunAsync(cancel.Token).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(SessionStatus.Stopping, duringStop);
+        Assert.Equal(SessionStatus.Stopping, afterResume);
+        Assert.Contains(session.Timeline, entry => entry.Text.Contains("nothing to resume", StringComparison.Ordinal));
+        Assert.Equal(SessionStatus.Cancelled, session.Status);
+    }
 }
