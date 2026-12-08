@@ -141,6 +141,8 @@ public sealed class SelfCertifiedReviewTests
         try { result = await engine.RunAsync(CancellationToken.None); }
         finally { Environment.SetEnvironmentVariable("FAKE_REVIEW_MODE", null); }
 
-        Assert.Equal("Self-certified review", result.Outcome!.ReviewStatus);
+        // The merged engine records this state as ReviewStatus.SelfChecked; the older path in this tree writes "Self-certified review".
+        // Both are the same outcome and both must reach the badge, and neither may read as a review that was recorded.
+        Assert.True(result.Outcome!.ReviewStatus is "SelfChecked" or "Self-certified review", result.Outcome!.ReviewStatus);
     }
 }
