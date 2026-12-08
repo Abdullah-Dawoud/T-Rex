@@ -55,6 +55,12 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
 
     public override void OnShown() => Refresh();
 
+    /// <summary>What the team card's progress bar counts, named the way the checklist names it.</summary>
+    internal static string ReadinessCountLabel(int ready, int total) => $"{ready} of {total} requirements ready";
+
+    /// <summary>The badge on a team card: the count keeps its noun, singular or plural.</summary>
+    internal static string MissingLabel(int missing) => $"{missing} required item{(missing == 1 ? "" : "s")} missing";
+
     /// <summary>
     /// Two different things were added into one number here, so "Hidden for this team (3)" could mean three hidden
     /// requirements, three declined services, or a mix. The label counts each on its own.
@@ -180,13 +186,15 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var notChecked = statuses.Count(JobTeamService.IsUnchecked);
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var progress = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, total), Value = ready, Height = 6, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(progress, $"{ready} of {total} tools ready");
+        // The bar counts requirements of every kind (programs, services, skills, connections), so it does not call them
+        // tools, and the badge beside it says what is missing rather than leaving the noun off.
+        AutomationProperties.SetName(progress, ReadinessCountLabel(ready, total));
         var body = Kit.Column(8,
             Kit.Row(8, Kit.Text(team.Name, "subtitle"), inUse ? Kit.Badge("In use", Tone.Accent) : null),
             Kit.Text(team.Summary, "small"),
             Kit.Text("Typical: " + string.Join(" · ", team.TypicalTasks.Take(3)), "caption"),
             Kit.Row(8, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "caption"),
-                missing > 0 ? Kit.Badge($"{missing} required missing", Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
+                missing > 0 ? Kit.Badge(MissingLabel(missing), Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
 
             Kit.Row(8,
                 Kit.Button(missing == 0 && ready == total ? "Details" : "Set up", () => OpenSetup(team.Id), missing == 0 ? "" : "primary", Icons.Tool),

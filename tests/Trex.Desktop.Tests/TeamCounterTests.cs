@@ -17,4 +17,12 @@ public sealed class TeamCounterTests
         Assert.Equal("2 declined", TeamsPage.HiddenAndDeclinedLabel(0, 2));
         Assert.Equal("none", TeamsPage.HiddenAndDeclinedLabel(0, 0));
     }
+
+    [Fact]
+    public void The_team_card_names_what_its_numbers_count()
+    {
+        Assert.Equal("3 of 7 requirements ready", TeamsPage.ReadinessCountLabel(3, 7));
+        Assert.Equal("1 required item missing", TeamsPage.MissingLabel(1));
+        Assert.Equal("4 required items missing", TeamsPage.MissingLabel(4));
+    }
 }

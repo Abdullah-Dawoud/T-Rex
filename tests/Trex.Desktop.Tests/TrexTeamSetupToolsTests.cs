@@ -73,7 +73,7 @@ public sealed class TrexTeamSetupToolsTests
             Click(Find(teams.View, "Not for me: ComfyUI")!);
             Assert.Contains("graphic-design-photo/comfyui", workspace.Settings.HiddenRequirements);
             Assert.Null(Find(teams.View, "Not for me: ComfyUI"));
-            Assert.Contains(teams.View.GetLogicalDescendants().OfType<Expander>(), item => item.Header?.ToString()?.StartsWith("Hidden for this team", StringComparison.Ordinal) == true);
+            Assert.Contains(teams.View.GetLogicalDescendants().OfType<Expander>(), item => item.Header?.ToString()?.StartsWith("Hidden or declined for this team", StringComparison.Ordinal) == true);
         }
         finally { main.Close(); workspace.Shutdown(); }
 
