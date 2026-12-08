@@ -572,6 +572,14 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     /// <summary>The optional count, named as optional so it can never be read as part of the required total.</summary>
     private static string OptionalTail(int optional) => optional > 0 ? $" · {optional} optional not set up" : "";
 
+    /// <summary>
+    /// What the suggestions block says when no project is open. The same voice as the Permissions reason line: name what is missing first,
+    /// then what the block would do. It used to describe the feature and leave a person to work out why nothing was there, which reads as a
+    /// control that cannot do its job.
+    /// </summary>
+    internal const string SuggestionsNeedProject =
+        "Open a project first. Suggestions read the project's files offline and never change your selection.";
+
     /// <summary>Free catalog skills that need no account and can be installed on this system.</summary>
     private List<SkillManifest> AutoInstallable(IReadOnlyList<RequirementStatus> statuses)
     {
@@ -601,7 +609,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     private Control BuildRecommendations()
     {
         var project = Workspace.Project;
-        if (project is null) return Kit.Text("Open a project for offline team suggestions. Suggestions never change your selection.", "caption");
+        if (project is null) return Kit.Text(SuggestionsNeedProject, "caption");
         var evidence = ProjectRecommendations.Inspect(project.Path, project.IgnoredFolders);
         var suggestions = ProjectRecommendations.Suggest(evidence, DepartmentCustomization.Resolve(Workspace.Settings, project)?.Efficiency == EfficiencyHint.LocalFirst, project.DismissedDepartmentSuggestions);
         var content = Kit.Column(6, Kit.Text("Project suggestions · offline evidence", "subtitle"));
