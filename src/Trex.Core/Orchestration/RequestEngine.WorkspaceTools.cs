@@ -19,11 +19,21 @@ public sealed partial class RequestEngine
 
     internal static bool ExplicitWorkspaceMcp(string request) => request.Contains("T-Rex workspace MCP", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// A refusal with two audiences: the agent gets a stable code and the next step it can take, and the person reading the activity
+    /// detail gets a sentence about the work. One place builds both, so a change cannot leave one of them saying the old thing.
+    /// </summary>
+    private sealed class WorkspaceRefusal(string code, string next, string person)
+        : UnauthorizedAccessException(code + ": " + next)
+    {
+        public string Person { get; } = person;
+    }
+
     private async Task<string> BlenderWorkspaceProblemAsync(CancellationToken cancellationToken)
     {
         if (!_options.Permissions.ReadFiles) return "T-Rex file reads are disabled.";
         if (!_options.Permissions.McpTools) return "T-Rex MCP tools are disabled.";
-        if (!MayWriteProject()) return "The current project has no effective write grant.";
+        if (!MayWriteProject()) return "T-Rex may not write files in this project.";
         if (!_options.AllowCommands) return "T-Rex local command execution is disabled for Blender.";
         var binding = WorkspaceMcpTransport.CheckAntigravityBinding(_options.Project);
         if (binding == AntigravityWorkspaceBinding.StaleRelay)
@@ -46,7 +56,7 @@ public sealed partial class RequestEngine
         if (!CanRead() || !member.CanReadFiles || _options.Projectless)
             return ModelSelection.ConfigurationError("T-Rex workspace MCP requires an open workspace, project read access and MCP permission.");
         if (!CapabilityRouting.CanConnectWorkspaceMcp(member.Adapter))
-            return ModelSelection.ConfigurationError("This provider has no T-Rex workspace MCP adapter. Select Codex or configure Antigravity's workspace MCP connection.");
+            return ModelSelection.ConfigurationError("This agent cannot use T-Rex's own file tools. Choose Codex, or set up Antigravity's connection.");
 
         var root = Path.GetFullPath(_options.Project);
         MemorySelectedFiles.DemandRegular(root);
@@ -129,7 +139,7 @@ public sealed partial class RequestEngine
         var missingWrite = task is not null && canWrite && canRun
             && task.AffectedFiles.Any(path => Path.GetExtension(path).Equals(".blend", StringComparison.OrdinalIgnoreCase)) && !verifiedBlender;
         if (result.Success && missingWrite)
-            result = result with { Outcome = RunOutcome.Failed, Reason = "The provider did not complete the required T-Rex workspace MCP operation. Check native MCP permissions and the tool audit.", FallbackEligible = false };
+            result = result with { Outcome = RunOutcome.Failed, Reason = "The agent did not finish the file step through T-Rex's tools. Check its tool permissions and the tool history in Activity.", FallbackEligible = false };
         if (result.Outcome == RunOutcome.Failed && nativeMcpDenial is not null)
             result = result with
             {
@@ -138,7 +148,7 @@ public sealed partial class RequestEngine
                 FallbackEligible = false,
             };
         if (used)
-            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "T-Rex workspace MCP verified for this invocation")
+            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "File tools checked for this call")
             { Source = RuntimeEventSource.Trex, NativeType = "workspace_mcp_verified", State = "Completed" });
         return result with { SideEffectsPossible = result.SideEffectsPossible || effects };
 
@@ -176,13 +186,14 @@ public sealed partial class RequestEngine
                     "execute_blender" when canRun => await ExecuteAsync(Resolve("script"), target, ct).ConfigureAwait(false),
                     "convert_audio" when ffmpeg is not null => await ConvertAudioAsync(Resolve("input"), target, ct).ConfigureAwait(false),
                     "run_script" when scriptRuntimes.Count > 0 => await RunScriptAsync(args, target, Resolve("cwd", true), ct).ConfigureAwait(false),
-                    _ => throw new UnauthorizedAccessException("Tool is outside the current invocation scope."),
+                    _ => throw new WorkspaceRefusal("tool_out_of_scope", "use a tool this request allows, or ask for this one to be added.",
+                        "This tool is not part of what this request may use."),
                 };
                 used = true;
                 state = "Completed";
                 return value;
             }
-            catch (UnauthorizedAccessException ex) { state = "Denied"; failure = ex.Message; throw; }
+            catch (UnauthorizedAccessException ex) { state = "Denied"; failure = ex is WorkspaceRefusal refusal ? refusal.Person : ex.Message; throw; }
             catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException)
             { failure = Runtime.Redactor.Redact(ex.Message); throw; }
             finally { invocation.OnActivity?.Invoke(Activity(ActivityKind.ToolFinished, state)); }
@@ -231,7 +242,8 @@ public sealed partial class RequestEngine
             var runtime = args.GetProperty("runtime").GetString() ?? "";
             if (ranScript || !CanRead() || !MayWriteProject() || !CanExecute() || !Directory.Exists(cwd)
                 || !scriptRuntimes.TryGetValue(runtime, out var executable))
-                throw new UnauthorizedAccessException("This task has no available script grant, or already attempted its script.");
+                throw new WorkspaceRefusal("script_not_allowed", "run the work without a script, or start a new request for it.",
+                    "This task may not run a script, or it already ran its one script.");
             var input = args.GetProperty("arguments");
             if (input.ValueKind != JsonValueKind.Array || input.GetArrayLength() > 16) throw new ArgumentException("Supply at most 16 arguments.");
             var literalArgs = input.EnumerateArray().Select(item => item.GetString() ?? "").ToArray();
@@ -370,7 +382,8 @@ public sealed partial class RequestEngine
         {
             if (!CanRead() || !MayWriteProject() || task is null || !task.AffectedFiles.Any(output =>
                 SessionStore.SamePath(Path.Combine(root, output), path)))
-                throw new UnauthorizedAccessException("A current workspace write grant and an exact declared task output are required.");
+                throw new WorkspaceRefusal("output_not_declared", "write only to files the task declared.",
+                    "T-Rex may not write this file: it is not one of the files this task declared.");
         }
         async Task<object> MutateAsync(string name, string path, JsonElement args, Func<string, bool, string> resolve, CancellationToken ct)
         {
@@ -381,7 +394,8 @@ public sealed partial class RequestEngine
             if (quarantined)
             {
                 DemandOutput(path);
-                if (!_options.Permissions.DestructiveActions) throw new UnauthorizedAccessException("Destructive operations are disabled.");
+                if (!_options.Permissions.DestructiveActions) throw new WorkspaceRefusal("destructive_actions_disabled", "ask the person to allow deleting and moving files, or do not delete.",
+                    "Deleting and moving files is turned off in Permissions.");
                 var request = new ApprovalRequest("Move this file to recovery?", relative + " · SHA-256 " + expectedSha, [member.Name])
                 { Risk = ApprovalRisk.Destructive, Target = path, ToolId = name, Provider = member.Id, TaskId = taskId };
                 if (!ApprovalCoordinator.Allows(await AwaitInvocationApprovalAsync(request, ct).ConfigureAwait(false)))
@@ -425,7 +439,7 @@ public sealed partial class RequestEngine
                         Detail = Path.GetRelativePath(root, recovery ?? destination) });
                 if (!quarantined)
                     Emit(new() { Kind = RuntimeEventKind.FileChanged, NativeType = "workspace_mcp_written", TaskId = taskId,
-                        Agent = member.Name, Path = destination, State = "Completed", Title = "Workspace file operation completed" });
+                        Agent = member.Name, Path = destination, State = "Completed", Title = "File written" });
                 return new { path = relative, destination = Path.GetRelativePath(root, destination), sha256 = sha,
                     recoveryPath = recovery is null ? null : Path.GetRelativePath(root, recovery) };
             }
@@ -439,14 +453,16 @@ public sealed partial class RequestEngine
                     throw new UnauthorizedAccessException("Create directories only as parents of declared task files.");
                 if (name == "create_directory")
                 {
-                    if (!CanRead() || !MayWriteProject()) throw new UnauthorizedAccessException("The workspace write grant is unavailable.");
+                    if (!CanRead() || !MayWriteProject()) throw new WorkspaceRefusal("project_write_not_allowed", "ask the person to allow writes in this project.",
+                        "T-Rex may not write files in this project.");
                     return;
                 }
                 if (name is "copy_file" or "move_file") _ = resolve("destination", false);
                 DemandOutput(destination);
                 if (name == "move_file") DemandOutput(path);
                 if (quarantined && !_options.Permissions.DestructiveActions)
-                    throw new UnauthorizedAccessException("Destructive operations are disabled.");
+                    throw new WorkspaceRefusal("destructive_actions_disabled", "ask the person to allow deleting and moving files, or do not delete.",
+                        "Deleting and moving files is turned off in Permissions.");
             }
         }
         async Task<object> ExecuteAsync(string script, string output, CancellationToken ct)
@@ -455,14 +471,15 @@ public sealed partial class RequestEngine
             if (!CanExecute()
                 || !Path.GetExtension(script).Equals(".py", StringComparison.OrdinalIgnoreCase)
                 || !Path.GetExtension(output).Equals(".blend", StringComparison.OrdinalIgnoreCase))
-                throw new UnauthorizedAccessException("Blender execution requires valid .py and .blend paths and an authorized execution grant.");
+                throw new WorkspaceRefusal("blender_needs_permission_or_paths", "use a .py script and a .blend output, with permission to run programs.",
+                    "Blender needs a .py script and a .blend output, and permission to run programs.");
             using var file = File.OpenRead(script);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false));
             var approval = new ApprovalRequest("Run this Blender script?", $"{Path.GetRelativePath(root, script)} · SHA-256 {hash}. Review the script before allowing Blender to run it with your OS permissions. Output: {Path.GetRelativePath(root, output)}.", [member.Name])
             {
                 Risk = ApprovalRisk.Sensitive, Target = script, ToolId = "execute_blender", Provider = member.Id, TaskId = taskId,
             };
-            const string approvalReason = "The workspace Blender grant covers the tool. This script and fingerprint require a separate execution decision.";
+            const string approvalReason = "Blender itself is allowed. This script is new, so it needs its own approval.";
             Emit(new() { Kind = RuntimeEventKind.ApprovalRequired, NativeId = approval.DecisionId, NativeType = "workspace_mcp_approval",
                 TaskId = taskId, Agent = member.Name, Title = approval.Title, Path = script, State = "Waiting",
                 Detail = approvalReason + " " + approval.Detail });
