@@ -106,7 +106,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         _body.Content = Kit.Column(16,
             Kit.PageHeader("Teams", "Choose one workflow or combine Teams. T-Rex assigns enabled agents to the work.",
                 Kit.Button("Choose a team", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
-            Kit.Card(Kit.Row(10, Kit.Icon(Icons.Team, 20, "AccentBrush"),
+            Kit.Card(InUseRow(Kit.Icon(Icons.Team, 20, "AccentBrush"),
                 Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "In use: general work (no team)" : $"In use: {active.Name}", "subtitle"),
                     Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to use one team for every request." : active is null ? "Requests use the agents you enabled, with no team rules. Pick a team below to use its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
                 choice.IsGeneral ? null : Kit.Button("Stop using this team", () => UseTeam(null), "subtle"))),
@@ -585,6 +585,18 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     }
 
     private JobTeam Configured(JobTeam team) => Workspace.Project?.Department == team.Id ? DepartmentCustomization.Apply(team, Workspace.Project.DepartmentOverride) : team;
+
+    /// <summary>The "In use" card: the text column takes the width left beside the icon and the button, so its sentences wrap instead of running past the card edge.</summary>
+    internal static Grid InUseRow(Control icon, Control text, Control? action)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10 };
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        row.Children.Add(icon);
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        if (action is not null) { action.VerticalAlignment = VerticalAlignment.Top; Grid.SetColumn(action, 2); row.Children.Add(action); }
+        return row;
+    }
 
     private Control BuildRecommendations()
     {
