@@ -1,0 +1,53 @@
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>
+/// Finding 218: one review outcome was written four ways - "Output Ready — Review Incomplete", "Output ready · optional
+/// review skipped", "Output ready · review failed" and "Review needed" - with mixed case and two separators. A person
+/// could not tell whether two of them described the same situation.
+/// </summary>
+public sealed class ReviewOutcomeReadsOneWayTests
+{
+    [Theory]
+    [InlineData("Review Skipped", "Done · Review skipped")]
+    [InlineData("Review Failed", "Done · Review failed")]
+    [InlineData("Review Off", "Done · Review off in Settings")]
+    [InlineData("SelfChecked", "Done · Checked by the agent that did the work")]
+    [InlineData("", "Done · Review incomplete")]
+    public void A_delivered_result_says_Done_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>
+        Assert.Equal(expected, SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus));
+
+    [Fact]
+    public void The_status_word_is_the_same_wherever_the_review_outcome_is_shown()
+    {
+        foreach (var status in new[] { "Review Skipped", "Review Failed", "Review Off", "SelfChecked", "" })
+            Assert.StartsWith("Done · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
+    }
+
+    [Fact]
+    public void The_activity_screen_says_the_same_thing()
+    {
+        Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete => \"Done · Review incomplete\"", Read("Pages", "ActivityProjection.cs"));
+        Assert.DoesNotContain("Output Ready — Review Incomplete", Read("Pages", "ActivityProjection.cs"));
+    }
+
+    [Fact]
+    public void Review_needed_is_left_alone_because_that_run_did_not_deliver()
+    {
+        // "Review needed" is a different state: the run did not produce a result to call done. Making it say "Done"
+        // would be the opposite mistake, so it keeps its own words.
+        Assert.Equal("Partly complete", SessionStatusText.Label(SessionStatus.Partial));
+        Assert.Contains("ActivityOutcome.ReviewNeeded => \"Review needed\"", Read("Pages", "ActivityProjection.cs"));
+    }
+
+    private static string Read(params string[] parts)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
+        Assert.NotNull(directory);
+        return File.ReadAllText(Path.Combine(new[] { directory.FullName, "src", "Trex.Desktop" }.Concat(parts).ToArray()));
+    }
+}

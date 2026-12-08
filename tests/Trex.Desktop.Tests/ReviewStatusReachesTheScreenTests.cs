@@ -5,17 +5,17 @@ namespace Trex.Desktop.Tests;
 
 /// <summary>
 /// Findings 229 and 234: the review outcome was built in the engine and never reached the screen, so every state fell
-/// back to "Output Ready — Review Incomplete", including a review the person had turned off in Settings.
+/// back to one unnamed sentence, including a review the person had turned off in Settings.
 /// </summary>
 public sealed class ReviewStatusReachesTheScreenTests
 {
     [Fact]
     public void Each_review_outcome_has_its_own_words()
     {
-        Assert.Equal("Output ready · review off in Settings", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off"));
-        Assert.Equal("Output ready · optional review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Output ready · review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Output Ready — Review Incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal("Done · Review off in Settings", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off"));
+        Assert.Equal("Done · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Done · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Done · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
     }
 
     [Fact]

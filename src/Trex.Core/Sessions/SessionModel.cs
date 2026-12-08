@@ -38,16 +38,24 @@ public static class SessionStatusText
         SessionStatus.Cancelled => "Cancelled",
         SessionStatus.Interrupted => "Interrupted",
         SessionStatus.ExecutionReview => "Needs a review",
-        SessionStatus.OutputReadyReviewIncomplete => reviewStatus switch
-        {
-            "Review Off" => "Output ready · review off in Settings",
-            "Review Failed" => "Output ready · review failed",
-            "Review Skipped" => "Output ready · optional review skipped",
-            // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
-            "SelfChecked" or "Self-certified review" => "Output ready · checked by the agent that did the work",
-            _ => "Output ready, review not finished",
-        },
+        // One status word for a delivered result, and the review outcome said once, as detail (finding 218). The four
+        // sentences this used to produce were one concept wearing four labels, in two cases and two separators.
+        SessionStatus.OutputReadyReviewIncomplete => "Done · " + ReviewDetail(reviewStatus),
         _ => status.ToString(),
+    };
+
+    /// <summary>
+    /// Which review outcome a delivered result had, as the detail beside the status word. The same words are used on
+    /// every surface, so "review failed" cannot be said one way in a list and another in the activity screen.
+    /// </summary>
+    public static string ReviewDetail(string reviewStatus) => reviewStatus switch
+    {
+        "Review Off" => "Review off in Settings",
+        "Review Failed" => "Review failed",
+        "Review Skipped" => "Review skipped",
+        // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
+        "SelfChecked" or "Self-certified review" => "Checked by the agent that did the work",
+        _ => "Review incomplete",
     };
 
     /// <summary>

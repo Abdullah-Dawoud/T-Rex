@@ -17,7 +17,7 @@ public sealed class ReviewStatusBadgeToneTests
         var incomplete = HomePage.StatusLook(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped");
         Assert.Equal(Tone.Warning, incomplete.Tone);
         Assert.Equal(Icons.Alert, incomplete.Icon);
-        Assert.Equal("Output ready · optional review skipped", incomplete.Text);
+        Assert.Equal("Done · Review skipped", incomplete.Text);
 
         var off = HomePage.StatusLook(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off");
         Assert.Equal(Tone.Warning, off.Tone);
