@@ -138,7 +138,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         {
             var items = Kit.Column(6, Kit.Text($"{use.Agent} · {use.Provider} · {use.Task}", "subtitle"),
                 Kit.Text($"{use.Context.Items.Count} memory items · about {use.Context.EstimatedTokens} tokens · {use.Context.StaleItems} need a source check", "caption"));
-            items.Children.Add(Kit.Text($"Purpose: {use.Context.Intent} · " +
+            items.Children.Add(Kit.Text($"Purpose: {RunWords.Intent(use.Context.Intent)} · " +
                 (use.Context.Submitted ? "sent to the agent; no confirmation came back" : "prepared, but the record does not say whether it was sent"), "caption"));
             if (use.Context.FallbackReason is { } fallback) items.Children.Add(Kit.Text(fallback, "small"));
             foreach (var group in use.Context.Evidence.GroupBy(e => e.Category))

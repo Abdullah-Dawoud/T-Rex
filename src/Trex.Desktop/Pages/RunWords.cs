@@ -20,6 +20,20 @@ internal static class RunWords
         _ => purpose,
     };
 
+    /// <summary>
+    /// What the memory search was looking for, in words. The store records the four it decides between plus general;
+    /// a value this does not know is shown as recorded.
+    /// </summary>
+    public static string Intent(string intent) => intent switch
+    {
+        "decision" => "looking up a decision",
+        "continuation" => "continuing earlier work",
+        "code" => "finding where something is in the code",
+        "preference" => "looking up a preference",
+        "general" => "answering the request",
+        _ => intent,
+    };
+
     /// <summary>The outcome a run records, in words. A value this does not know is shown as recorded.</summary>
     public static string Outcome(string outcome) => outcome switch
     {
