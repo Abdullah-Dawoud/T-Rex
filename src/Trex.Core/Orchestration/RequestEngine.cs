@@ -3772,7 +3772,10 @@ public sealed partial class RequestEngine
             if (options.Any(item => item.Kind == kind.ToString() && item.Argument == argument)) return;
             options.Add(new RecoveryOption { Kind = kind.ToString(), Label = label, Detail = detail, Argument = argument });
         }
-        var failed = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified;
+        // A stop and a review that did not pass are not failures of the work, but they are endings the person still needs a next step from:
+        // an ending with nothing to press is a dead end whether or not anything went wrong.
+        var failed = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
+            or SessionStatus.OutputReadyReviewIncomplete or SessionStatus.Cancelled;
         if (failed && Session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.PermissionBlocked)))
         {
             options.Clear();
