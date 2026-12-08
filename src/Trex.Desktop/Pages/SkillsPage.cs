@@ -522,7 +522,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         }
         var body = Kit.Column(10,
             Kit.Text(skill.Description, "body"),
-            Kit.Text("Install and globally enable in this T-Rex profile: " + Workspace.Core.Platform.Paths.Skills + ". This does not attach it to a team or grant project access. Permission choices below apply to this skill across the profile.", "small"),
+            Kit.Text("Install and globally enable in this T-Rex profile: " + Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.Skills) + ". This does not attach it to a team or grant project access. Permission choices below apply to this skill across the profile.", "small"),
             skill.Trust == SkillTrust.Community ? Kit.Badge("Community skill: reviewed less deeply than Official or T-Rex Curated skills. Risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null,
             Kit.Text($"From {skill.Author} ({SkillText.Trust(skill.Trust)}), licence {skill.License}. " + SourceText(skill), "small"),
             skill.Modes.Count > 0 ? Kit.Text(ModeText(skill), "small") : null,
