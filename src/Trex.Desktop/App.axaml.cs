@@ -73,6 +73,13 @@ public partial class App : Application
             var workspace = new Workspace(_core);
             var window = new MainWindow(workspace);
             RegisterWindow(window, workspace);
+            // Snapshot references a deleted session left behind are storage nobody needs. The sweep runs after the window is up, never before it,
+            // and a failure is logged rather than shown: it is cleanup, not something the user asked for.
+            _ = Task.Run(async () =>
+            {
+                try { await _core.SweepSnapshots(); }
+                catch (Exception ex) { _core.Log.Error("snapshot_sweep_failed", ex); }
+            });
             // A failing button handler (full disk, read-only folder, agent error) must not close the app.
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {

@@ -118,6 +118,13 @@ public sealed class TrexCore : IAgentStatistics
     public SessionStore Sessions { get; }
     public SkillManager Skills { get; }
     public GitService Git { get; }
+
+    /// <summary>
+    /// Removes snapshot references that belong to no session, over the projects the saved sessions know about. Called after the window is up:
+    /// it reads Git and must never hold the window back.
+    /// </summary>
+    public Task<(int Removed, int Kept)> SweepSnapshots(CancellationToken cancellationToken = default) =>
+        new SnapshotSweep(Sessions, Git, Log).RunAsync(cancellationToken);
     public Discovery Discovery { get; }
     public UpdateService Updates { get; }
     /// <summary>Model lists reported by each agent, cached.</summary>

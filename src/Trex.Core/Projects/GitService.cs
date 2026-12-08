@@ -173,6 +173,20 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         + (string.IsNullOrWhiteSpace(result.Stderr) ? ")." : ": " + result.Stderr.Trim() + ").");
 
     /// <summary>
+    /// Every snapshot reference in the repository, for the startup sweep. Empty when the list cannot be read, so a sweep that cannot see the
+    /// references removes none of them. Runs no configured program, like the snapshots it lists.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SnapshotRefsAsync(string project, CancellationToken cancellationToken = default)
+    {
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return [];
+        var list = await GitAsync(project, ["for-each-ref", "--format=%(refname)", "refs/agex/snapshots/"],
+            cancellationToken: cancellationToken, configuration: neutral).ConfigureAwait(false);
+        return list.Succeeded
+            ? list.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Length > 0).ToList()
+            : [];
+    }
+
+    /// <summary>
     /// Removes a snapshot reference whose session no longer needs it. This never takes work with it: the snapshot commit's parent is HEAD, so
     /// no commit the user made depends on it, and its tree is a copy of files that are still on disk. Only the snapshot's own objects become
     /// unreachable, and Git prunes those later. Only a reference T-Rex made is removed.
