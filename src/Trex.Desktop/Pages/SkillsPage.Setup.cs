@@ -113,7 +113,7 @@ public sealed partial class SkillsPage
             var selectedAction = 0;
             var body = Kit.Column(8,
                 Kit.Text(manifest.Description, "body"),
-                Kit.Text("Destination: this T-Rex profile, team " + teamName + " (" + teamId + "). " + Workspace.Core.Platform.Paths.Skills, "small"),
+                Kit.Text("Destination: this T-Rex profile, team " + teamName + ". " + Workspace.Core.Platform.Paths.Skills, "small"),
                 Kit.Text("Source: " + SourceText(manifest), "small"),
                 Kit.Text($"Installed: {(result.Installed ? "yes" : "no")} · Globally enabled: {(result.Enabled ? "yes" : "no")} · Attached to this team: {(result.Attached ? "yes" : "no")}", "small"),
                 Kit.Text(result.Detail, "body"),
