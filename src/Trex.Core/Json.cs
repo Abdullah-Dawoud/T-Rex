@@ -27,7 +27,9 @@ public static class Json
 
     /// <summary>
     /// Writes JSON atomically (temp file then replace), so a crash never leaves a half-written file. With <paramref name="ownerOnly"/> the file
-    /// is created readable only by the user on Unix (0600), for content such as transcripts.
+    /// is created readable only by the user on Unix (0600), for content such as transcripts. On Windows the flag does nothing: the file
+    /// inherits the ACL of its folder, which is the profile the app runs in (see docs/SECURITY.md). Narrowing that ACL needs a Windows-only
+    /// security package this build does not depend on, and a half-applied ACL can leave the folder unreadable by its owner.
     /// </summary>
     public static void WriteFile<T>(string path, T value, bool ownerOnly = false) =>
         WriteAtomic(path, stream => JsonSerializer.Serialize(stream, value, Options), ownerOnly);
