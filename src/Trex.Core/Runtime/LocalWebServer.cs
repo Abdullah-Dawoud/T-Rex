@@ -32,6 +32,14 @@ public sealed class LocalWebServer : IAsyncDisposable
     /// queue (which the system bounds) until a handler finishes; an idle handler ends after its 15-second request timeout.
     /// </summary>
     internal int MaxClients { get; set; } = 32;
+    /// <summary>
+    /// The most requests answered in one window. A page that keeps asking is refused with 429 instead of holding the server: the preview serves
+    /// one page and the files it loads, not a workload.
+    /// </summary>
+    internal int MaxRequestsPerWindow { get; set; } = 300;
+    internal TimeSpan RequestWindow { get; set; } = TimeSpan.FromSeconds(10);
+    private long _windowStarted = Environment.TickCount64;
+    private int _windowCount;
 
     private LocalWebServer(string root, string? media = null, Func<Uri, string>? document = null)
     {
@@ -45,6 +53,8 @@ public sealed class LocalWebServer : IAsyncDisposable
     }
 
     public int Port { get; }
+    /// <summary>The address the socket listens on. Loopback only: nothing outside this computer can reach the preview.</summary>
+    internal IPAddress BoundAddress => ((IPEndPoint)_listener.LocalEndpoint).Address;
     public string Root => _root.TrimEnd(Path.DirectorySeparatorChar);
     public Uri BaseUri => new($"http://127.0.0.1:{Port}/");
     public Uri MediaPage => new(BaseUri, _route + "/player");
@@ -121,6 +131,11 @@ public sealed class LocalWebServer : IAsyncDisposable
                 if (!IsOwnHost(header))
                 {
                     await WriteAsync(stream, 421, "Misdirected Request", "text/plain", "This server answers only 127.0.0.1."u8.ToArray(), method is not ("HEAD"), timeout.Token).ConfigureAwait(false);
+                    return;
+                }
+                if (!AllowRequest())
+                {
+                    await WriteAsync(stream, 429, "Too Many Requests", "text/plain", "Too many requests to the preview server. Wait a moment and reload."u8.ToArray(), method is not ("HEAD"), timeout.Token).ConfigureAwait(false);
                     return;
                 }
                 if (_media is not null)
@@ -206,6 +221,18 @@ public sealed class LocalWebServer : IAsyncDisposable
             await stream.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
             count -= read;
         }
+    }
+
+    /// <summary>Counts one request against the window; false once the window is used up.</summary>
+    internal bool AllowRequest()
+    {
+        var now = Environment.TickCount64;
+        if (now - Interlocked.Read(ref _windowStarted) >= (long)RequestWindow.TotalMilliseconds)
+        {
+            Interlocked.Exchange(ref _windowStarted, now);
+            Interlocked.Exchange(ref _windowCount, 0);
+        }
+        return Interlocked.Increment(ref _windowCount) <= MaxRequestsPerWindow;
     }
 
     /// <summary>Maps a request target to a file inside the folder, or null.</summary>
