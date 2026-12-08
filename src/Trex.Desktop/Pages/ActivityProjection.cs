@@ -110,6 +110,10 @@ public static class ActivityProjection
         };
     }
 
+    /// <summary>A row about an approval reads as waiting only while it still is one. A finished approval is not a wait.</summary>
+    public static string Category(RuntimeEvent item) =>
+        item.Kind == RuntimeEventKind.ApprovalRequired && item.State.Length > 0 && item.State != "Waiting" ? "Approval answered" : Category(item.Kind);
+
     public static string Category(RuntimeEventKind kind) => kind switch
     {
         RuntimeEventKind.RequestStarted => "Task",

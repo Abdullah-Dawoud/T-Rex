@@ -461,6 +461,11 @@ public sealed class SessionStore
             if (IsOwnerAlive(session)) continue;
             session.Status = SessionStatus.Interrupted;
             session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
+            // The approval that was open when T-Rex stopped can never be answered now. It is recorded as expired, so no row keeps claiming
+            // that someone is being waited on for a session that is already dead.
+            foreach (var open in session.Events.Where(item => item.Kind == RuntimeEventKind.ApprovalRequired && item.State == "Waiting").ToArray())
+                RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
+                    open.Title, open.TaskId, open.Provider);
             var dispatched = session.Dispatches.Select(dispatch => dispatch.TaskId).Concat(session.Runs.Select(run => run.TaskId))
                 .ToHashSet(StringComparer.Ordinal);
             foreach (var task in session.Tasks.Where(task => task.State is TaskState.Queued or TaskState.Waiting or TaskState.Starting or TaskState.Running or TaskState.Verifying))

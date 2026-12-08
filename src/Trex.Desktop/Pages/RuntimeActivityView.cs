@@ -214,7 +214,7 @@ public sealed class RuntimeActivityView : UserControl
         }).ToArray();
         if (_graph is not null && _graphSession == conversationRootId && _tab != "Graph")
             RuntimeGraph.Update(_graph, session, all, _workspace.SelectRuntimeEvent, _workspace.SelectedRuntimeEventId, _workspace.IsRunning, graphTurns);
-        _groups = _raw ? items.Select(item => new ActivityGroup(ActivityProjection.Category(item.Kind), item.Kind == RuntimeEventKind.TaskCompleted ? ActivityProjection.OutcomeLabel(item) + " · Result in Home" : item.Title, new[] { item })).ToArray() : ActivityProjection.Build(all.Where(MatchesTab).ToArray()).Where(group => group.Events.Any(MatchesSearch)).ToArray();
+        _groups = _raw ? items.Select(item => new ActivityGroup(ActivityProjection.Category(item), item.Kind == RuntimeEventKind.TaskCompleted ? ActivityProjection.OutcomeLabel(item) + " · Result in Home" : item.Title, new[] { item })).ToArray() : ActivityProjection.Build(all.Where(MatchesTab).ToArray()).Where(group => group.Events.Any(MatchesSearch)).ToArray();
         _summary.Text = WorkflowPhase.Label(session, all, _workspace.IsRunning)
             + (_disclosure == ActivityDisclosure.Simple && _tab == "Activity" ? "" : $" · {_groups.Count:N0} activity groups")
             + (session.DroppedEvents > 0 && _disclosure != ActivityDisclosure.Simple ? $" · {session.DroppedEvents:N0} earlier events omitted" : "")

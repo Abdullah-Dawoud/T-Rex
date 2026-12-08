@@ -116,6 +116,27 @@ public static class RuntimeEvents
         item.Title.Length + item.Detail.Length + item.Diagnostics.Length + item.Command.Length + item.Path.Length
         + item.Url.Length + item.WorkingDirectory.Length + (item.Stdout?.Length ?? 0) + (item.Stderr?.Length ?? 0);
     public static RuntimeEvent[] Snapshot(Session session) { lock (session) return session.Events.ToArray(); }
+
+    /// <summary>
+    /// Ends an approval wait on the row that started it: the row that said "Waiting" becomes the row that says how it ended, in place, so a
+    /// list that shows every recorded event can never keep claiming that someone is being waited on after the wait is over. When no waiting
+    /// row exists the ending is appended, so an outcome is never lost.
+    /// </summary>
+    public static void Resolve(Session session, string nativeId, string state, string detail,
+        string title = "", string taskId = "", string provider = "")
+    {
+        lock (session)
+        {
+            var index = session.Events.FindLastIndex(item => item.NativeType == "host_approval" && item.NativeId == nativeId && item.State == "Waiting");
+            if (index >= 0)
+            {
+                session.Events[index] = session.Events[index] with { Kind = RuntimeEventKind.ApprovalUsed, State = Clean(state, 120), Detail = Clean(detail, MaximumDetail) };
+                return;
+            }
+        }
+        Append(session, new() { Kind = RuntimeEventKind.ApprovalUsed, NativeType = "host_approval", NativeId = nativeId,
+            Title = title, TaskId = taskId, Provider = provider, State = state, Detail = detail });
+    }
     public static string SourceLabel(RuntimeEventSource source) => source switch
     {
         RuntimeEventSource.Provider => "Reported by provider", RuntimeEventSource.Agent => "Reported by agent",

@@ -50,7 +50,7 @@ internal sealed partial class RuntimeDetailsView : UserControl
             ItemTemplate = new FuncDataTemplate<RuntimeEvent>((item, _) =>
             {
                 if (item is null) return null;
-                var row = Kit.Column(4, Kit.Text(ActivityProjection.IsProtocol(item.Title) ? "Protocol evidence recorded" : item.Title.Length > 0 ? Redactor.Redact(item.Title) : ActivityProjection.Category(item.Kind), "small"),
+                var row = Kit.Column(4, Kit.Text(ActivityProjection.IsProtocol(item.Title) ? "Protocol evidence recorded" : item.Title.Length > 0 ? Redactor.Redact(item.Title) : ActivityProjection.Category(item), "small"),
                     item.Path.Length > 0 ? Kit.Selectable(Redactor.Redact(item.Path), "caption") : null);
                 if (item.Detail.Length > 0 || item.Diagnostics.Length > 0 || item.FailureStage.Length > 0)
                 {

@@ -411,11 +411,17 @@ public sealed partial class Workspace
     {
         if (LiveSession(pending.SessionId) is not { } session) return;
         var request = pending.Request;
-        RuntimeEvents.Append(session, new() { Kind = state == "Waiting" ? RuntimeEventKind.ApprovalRequired : RuntimeEventKind.ApprovalUsed,
-            NativeType = "host_approval", NativeId = pending.Id, TaskId = request.TaskId, Provider = request.Provider,
-            Title = request.Title, State = state, Detail = string.Join("\n", reason, "Risk: " + request.Risk,
-                "Tool: " + request.ToolId, "Capability: " + request.Capability, "Target: " + request.Target,
-                "Authorization scope: " + (request.SessionOnly ? "This chat only" : request.CanRemember ? "Request or saved scope" : "Request only"))
-                + (existingGrant is null ? "" : "\nExisting grant: " + existingGrant) });
+        var detail = string.Join("\n", reason, "Risk: " + request.Risk,
+            "Tool: " + request.ToolId, "Capability: " + request.Capability, "Target: " + request.Target,
+            "Authorization scope: " + (request.SessionOnly ? "Session only" : request.CanRemember ? "Request or saved scope" : "Request only"))
+            + (existingGrant is null ? "" : "\nExisting grant: " + existingGrant);
+        if (state == "Waiting")
+        {
+            RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalRequired, NativeType = "host_approval", NativeId = pending.Id,
+                TaskId = request.TaskId, Provider = request.Provider, Title = request.Title, State = state, Detail = detail });
+            return;
+        }
+        // An answered approval retires the row that said someone was being asked, so no list shows a wait that is over.
+        RuntimeEvents.Resolve(session, pending.Id, state, detail, request.Title, request.TaskId, request.Provider);
     }
 }
