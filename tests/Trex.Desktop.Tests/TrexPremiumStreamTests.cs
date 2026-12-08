@@ -96,19 +96,19 @@ public sealed class TrexPremiumStreamTests
             await Settle(main, 20);
             var firstOperation = ActivityRows().First();
             // A running row also carries the live clock, so the row reads "Running · 00:01" while it works.
-            Assert.StartsWith("Operation 0 · Running", AutomationProperties.GetName(firstOperation));
+            Assert.StartsWith("Calling Operation 0", AutomationProperties.GetName(firstOperation));
             for (var index = 10; index < 200; index++) adapter.Emit(new(ActivityKind.ToolStarted, "Operation " + index)
             { EventKind = RuntimeEventKind.ToolStarted, Id = "operation-" + index });
             await Settle(main, 25);
             // The realised window is bounded to the newest steps; older steps stay behind the "show all" affordance.
             Assert.Equal(HomeLiveView.RealisedRowLimit, ActivityRows().Count());
-            Assert.Equal(Enumerable.Range(200 - HomeLiveView.RealisedRowLimit, HomeLiveView.RealisedRowLimit).Select(index => $"Operation {index} · Running"),
+            Assert.Equal(Enumerable.Range(200 - HomeLiveView.RealisedRowLimit, HomeLiveView.RealisedRowLimit).Select(index => $"Calling Operation {index} · Running"),
                 ActivityRows().Select(AutomationProperties.GetName)
                     .Select(name => name is null ? null : string.Join(" · ", name.Split(" · ").Take(2))));
             var newestOperation = ActivityRows().Last();
             adapter.Emit(new(ActivityKind.ToolFinished, "Operation 199 finished")
             { EventKind = RuntimeEventKind.ToolCompleted, Id = "operation-199" });
-            await Until(main, () => AutomationProperties.GetName(newestOperation) == "Operation 199 · Recorded");
+            await Until(main, () => AutomationProperties.GetName(newestOperation) == "Called Operation 199 · Recorded");
             newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Settle(main);
             var timeline = Assert.IsAssignableFrom<Panel>(newestOperation.Parent);
@@ -119,6 +119,39 @@ public sealed class TrexPremiumStreamTests
             Assert.True(composer.IsFocused); Assert.Equal("Unsent mixed draft — مراجعة", composer.Text);
             Assert.InRange(follow.Scroll.Offset.Y, 149, 151); Assert.True(follow.JumpToLatestButton.IsVisible);
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(main);
+            // A capture is taken in the app's dark theme, the one a new install opens in. The send is backdated and the
+            // run carries the usage an agent reports, so the fixed column has real-shaped numbers to show; both are
+            // capture devices, not app behaviour, and are only applied when a capture is being written.
+            if (Environment.GetEnvironmentVariable("TREX_PREMIUM_VISUAL_OUTPUT") is { Length: > 0 })
+            {
+                Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+                // Mid-run the engine has not recorded a run yet, so the capture carries the usage the agent is reporting.
+                if (workspace.Session is { } captured && captured.Runs.Count == 0)
+                    captured.Runs.Add(new RunRecord { Agent = adapter.Name, Provider = adapter.Provider, Usage = adapter.ReportedUsage });
+                // A request that has really been running for over a minute, so the clock and the average in the capture sit
+                // where a long request puts them and the header and the column read the same elapsed time. The wait is a
+                // capture device: it only happens when a capture is being written.
+                if (Environment.GetEnvironmentVariable("TREX_PREMIUM_VISUAL_DUMP") is { Length: > 0 })
+                {
+                    var lines = new List<string>();
+                    foreach (var sprite in main.GetVisualDescendants().OfType<DinoSprite>().Where(item => item.IsVisible))
+                    {
+                        Visual? node = sprite;
+                        while (node is not null)
+                        {
+                            var control = node as Control;
+                            var matrix = node.TransformToVisual(main);
+                            lines.Add($"{node.GetType().Name} bounds={control?.Bounds} matrix={matrix} transform={(control?.RenderTransform as Transform)?.Value} clip={control?.ClipToBounds} opacity={control?.Opacity}");
+                            node = node.GetVisualParent();
+                        }
+                    }
+                    File.WriteAllLines("/tmp/dino-chain.txt", lines);
+                }
+                var seconds = int.TryParse(Environment.GetEnvironmentVariable("TREX_PREMIUM_VISUAL_HOLD"), out var asked) ? asked : 65;
+                var hold = DateTimeOffset.UtcNow;
+                while (workspace.IsRunning && DateTimeOffset.UtcNow - hold < TimeSpan.FromSeconds(seconds)) await Task.Delay(500);
+                await Settle(main);
+            }
             Capture(main, "home-long-running-working");
             follow.Scroll.Offset = new Vector(0, 150); await Settle(main);
             var approval = workspace.RequestApprovalAsync(new ApprovalRequest("Review local access", "Synthetic scope: local read-only fixture. No account or network access.", [adapter.Name]), CancellationToken.None);
@@ -155,7 +188,7 @@ public sealed class TrexPremiumStreamTests
             Assert.Contains(live.GetVisualDescendants().OfType<RuntimeDetailsView>(), item => item.IsVisible);
 
             IEnumerable<Button> ActivityRows() => live.GetVisualDescendants().OfType<Button>()
-                .Where(item => AutomationProperties.GetName(item)?.StartsWith("Operation ", StringComparison.Ordinal) == true);
+                .Where(item => AutomationProperties.GetName(item)?.Contains("Operation ", StringComparison.Ordinal) == true);
         }
         finally { adapter.Complete(); workspace.Cancel(); await Settle(main); main.Close(); workspace.Shutdown(); }
     }
@@ -224,7 +257,7 @@ public sealed class TrexPremiumStreamTests
             adapter.Emit(new(ActivityKind.ToolStarted, "dotnet test --no-restore") { EventKind = RuntimeEventKind.CommandStarted, Id = "command-one", Surface = AgentSurface.Terminal });
             var live = main.GetVisualDescendants().OfType<HomeLiveView>().Single();
             Button? CommandRow() => live.GetVisualDescendants().OfType<Button>().FirstOrDefault(item =>
-                AutomationProperties.GetName(item)?.StartsWith("dotnet test --no-restore", StringComparison.Ordinal) == true);
+                AutomationProperties.GetName(item)?.Contains("dotnet test --no-restore", StringComparison.Ordinal) == true);
             if (!live.DetailsOpen) live.ToggleDetails();
             await Until(main, () => CommandRow() is not null);
             var runningRow = Assert.IsType<Button>(CommandRow());
@@ -234,14 +267,15 @@ public sealed class TrexPremiumStreamTests
             var download = core.Downloads.RegisterExternalOperation("stream-fixture", "Fixture setup", "Test download activity",
                 "Test fixture", new Uri("https://example.invalid/fixture"), null, Path.Combine(core.Platform.Paths.DataRoot, "fixture"));
             Button? DownloadRow() => live.GetVisualDescendants().OfType<Button>().FirstOrDefault(item =>
-                AutomationProperties.GetName(item)?.StartsWith("App download · Fixture setup", StringComparison.Ordinal) == true);
+                AutomationProperties.GetName(item)?.Contains("App download · Fixture setup", StringComparison.Ordinal) == true);
             await Until(main, () => DownloadRow() is not null);
             var downloadRow = Assert.IsType<Button>(DownloadRow());
             Assert.EndsWith("Installing", AutomationProperties.GetName(downloadRow));
             download.Cancelled();
-            await Until(main, () => AutomationProperties.GetName(downloadRow) == "App download · Fixture setup · Cancelled");
+            await Until(main, () => AutomationProperties.GetName(downloadRow)?.EndsWith("· Fixture setup · Cancelled", StringComparison.Ordinal) == true);
             Assert.Same(downloadRow, DownloadRow());
-            var runningLabel = Assert.IsType<Grid>(runningRow.Content).Children.OfType<TextBlock>().Single(item => item.Text == "dotnet test --no-restore");
+            // The line's text carries its verb now, so the label is found by what it says rather than by child position.
+            var runningLabel = runningRow.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Text == "Running dotnet test --no-restore");
             if (TextShimmer.MotionEnabled)
             {
                 var brush = Assert.IsType<LinearGradientBrush>(runningLabel.Foreground);
@@ -319,6 +353,8 @@ public sealed class TrexPremiumStreamTests
     {
         private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public AgentInvocation? Invocation { get; private set; }
+        /// <summary>What this fixture reports as usage: the tokens and cost an agent claims, or null when it reports none.</summary>
+        public UsageReport? ReportedUsage { get; set; } = new() { InputTokens = 8120, OutputTokens = 4360, CostUsd = 0.42m, Source = "premium-fixture" };
         public override string Id => "premium-fixture";
         public override string Name => "Local review engineer";
         public override string Provider => "Deterministic local fixture";
@@ -336,7 +372,11 @@ public sealed class TrexPremiumStreamTests
         {
             Invocation = invocation;
             await _finish.Task.WaitAsync(cancellationToken);
-            return new() { Outcome = RunOutcome.Ok, Text = "Synthetic local demonstration complete. No AI provider ran.", ReportedModel = "synthetic-review-model", ExitCode = 0 };
+            return new()
+            {
+                Outcome = RunOutcome.Ok, Text = "Synthetic local demonstration complete. No AI provider ran.",
+                ReportedModel = "synthetic-review-model", ExitCode = 0, Usage = ReportedUsage,
+            };
         }
     }
 }

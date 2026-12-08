@@ -23,7 +23,7 @@ public sealed partial class SettingsPage
         Avalonia.Automation.AutomationProperties.SetName(stall, "Stop a silent call after minutes");
         stall.ValueChanged += (_, _) => { limits.StallMinutes = (int)(stall.Value ?? 10); Save(); };
         var content = Kit.Column(12,
-            Kit.SectionHeader("Time limits", "Limits are in seconds: 60 is a minute, 3600 is an hour."),
+            Kit.SectionHeader("Time limits", "A limit is a length of time. Leave one Unlimited and the call runs until it finishes on its own."),
             LimitRow("Planning timeout", ExecutionLimitSettings.Limit(limits.PlanningSeconds, S.MaximumPlanningMinutes, 5), value => limits.PlanningSeconds = value),
             LimitRow("Execution timeout", ExecutionLimitSettings.Limit(limits.ExecutionSeconds,
                 S.MaximumExecutionMinutes != 30 ? S.MaximumExecutionMinutes : S.AgentTimeoutMinutes != 15 ? S.AgentTimeoutMinutes : 0), value => limits.ExecutionSeconds = value),
@@ -51,20 +51,29 @@ public sealed partial class SettingsPage
         [(RecoveryMode.AskBeforeSwitching, "Ask before switching to another agent"), (RecoveryMode.Preapproved, "Hand off to another agent on your team without asking"),
          (RecoveryMode.StaySelected, "Stay with selected agent")];
 
+    /// <summary>A limit is a length of time a person sets, so it is set in minutes and stored in seconds.</summary>
+    internal static decimal Minutes(int seconds) => Math.Round(seconds / 60m, 2);
+
+    /// <summary>The seconds the engine stores for a limit the person set in minutes.</summary>
+    internal static int Seconds(decimal minutes) => (int)Math.Round(minutes * 60m);
+
     private Control LimitRow(string name, TimeSpan current, Action<int> accept)
     {
         var custom = current != Timeout.InfiniteTimeSpan;
-        var input = new NumericUpDown { Minimum = 1, Maximum = 86400, Value = custom ? (decimal)current.TotalSeconds : 300,
-            IsEnabled = custom, Width = 120, FormatString = "0" };
-        Avalonia.Automation.AutomationProperties.SetName(input, name + " in seconds");
+        var input = new NumericUpDown
+        {
+            Minimum = 0.1m, Maximum = 1440m, Increment = 1m, Value = custom ? Minutes((int)Math.Round(current.TotalSeconds)) : 5m,
+            IsEnabled = custom, Width = 110, FormatString = "0.##"
+        };
+        Avalonia.Automation.AutomationProperties.SetName(input, name + " in minutes");
         input.ValueChanged += (_, _) => { if (input.IsEnabled) Store(); };
         var mode = Kit.Combo([("unlimited", "Unlimited"), ("custom", "Custom")], custom ? "custom" : "unlimited", value =>
         {
             input.IsEnabled = value == "custom";
             Store();
         });
-        return Kit.SettingRow(name, null, Kit.Wrap(mode, input));
+        return Kit.SettingRow(name, null, Kit.Wrap(mode, input, Kit.Text("min", "caption")));
 
-        void Store() { accept(input.IsEnabled ? (int)(input.Value ?? 300) : 0); Save(); }
+        void Store() { accept(input.IsEnabled ? Seconds(input.Value ?? 5m) : 0); Save(); }
     }
 }

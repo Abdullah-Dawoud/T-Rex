@@ -50,6 +50,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
     private LiveActivityHeader? _liveHeader;
+    private RunStatsColumn? _stats;
+    /// <summary>The curtain opens by itself once, the first time a plan exists. After that the person controls it.</summary>
+    private bool _curtainOpened;
     private readonly ContentControl _steerPrompt = new();
     private readonly StackPanel _steerStream = new() { Spacing = 10 };
     private string _steerText = "", _steerKey = "";
@@ -136,8 +139,14 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _liveHeader = new LiveActivityHeader(Workspace);
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         view.Children.Add(Kit.Column(0, BuildTrustBanner(), _liveHeader, _planBar, AgentsHeader(), _agentRoster));
-        Grid.SetRow(_conversationFollow, 1);
-        view.Children.Add(_conversationFollow);
+        // The flow keeps the reading column; the request's totals sit in a fixed place at its right, outside the scroll.
+        _stats = new RunStatsColumn(Workspace);
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        body.Children.Add(_conversationFollow);
+        Grid.SetColumn(_stats, 1);
+        body.Children.Add(_stats);
+        Grid.SetRow(body, 1);
+        view.Children.Add(body);
         Grid.SetRow(composerHost, 2);
         view.Children.Add(composerHost);
         // The conversation list now lives in the always-open sidebar (MainWindow), so the page is just the chat.
@@ -793,6 +802,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         using var perfTiming = PerfDiagnostics.Time("home.clock");
         PerfDiagnostics.Mark("home.clock");
         _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
+        // A plan that appears for the first time opens the curtain on its own, so it is never missed. Only once: the
+        // person opens and closes it after that, and nothing about the plan ever forces the agent to make one.
+        if (!_curtainOpened && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
+        _stats?.Sync();
         _homeWork?.RefreshClock();
     }
 

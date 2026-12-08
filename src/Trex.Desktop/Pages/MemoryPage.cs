@@ -25,12 +25,15 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private readonly ComboBox _graphKind = new() { ItemsSource = new[] { "All evidence", "Memory", "Code", "Agents", "Conversations", "Git", "Tasks" }, SelectedIndex = 0, MinWidth = 150 };
     private CancellationTokenSource? _job;
     private bool _importing;
-    private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350 };
+    // Hidden until the project list has loaded and there is more than one to choose: a dropdown that is present and
+    // says nothing is worse than one that is not there yet.
+    private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350, IsVisible = false };
     private readonly TextBlock _projectNote = Kit.Text("", "small");
     private readonly TextBox _query = new() { PlaceholderText = "Search memory, work or imported history", MinWidth = 220 };
     private readonly TextBox _asOf = new() { PlaceholderText = "e.g. 2026-01-15T12:30:00Z", Width = 260, IsVisible = false, MaxLength = 40 };
-    private readonly TextBox _since = new() { PlaceholderText = "From YYYY-MM-DD", Width = 170 };
-    private readonly TextBox _until = new() { PlaceholderText = "Through YYYY-MM-DD", Width = 170 };
+    // A date filter takes a date the way a person writes one; no format is required.
+    private readonly TextBox _since = new() { PlaceholderText = "From (any date)", Width = 170 };
+    private readonly TextBox _until = new() { PlaceholderText = "Through (any date)", Width = 170 };
     private readonly ComboBox _eventKind = new() { ItemsSource = new[] { "All events", "recorded", "verified", "superseded", "archived", "agent_activity", "imported" }, SelectedIndex = 0, MinWidth = 150 };
     private Control? _timelineFilters;
     private readonly StackPanel _list = Kit.Column(8);
@@ -65,6 +68,26 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     /// <summary>Opens the "Activity &amp; Technical Details" tab (used by tests and by deep links to sources and attention items).</summary>
     internal void ShowTechnical() => _showTechnical?.Invoke();
     private double _pageWidth = 1200;
+    /// <summary>
+    /// Reads a day the way a person writes one: any date format the machine understands, so nobody has to be told a
+    /// pattern. An empty box means that end of the range is open.
+    /// </summary>
+    internal static DateTime? ParseDay(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return DateTime.TryParse(text, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out var day)
+            || DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)
+            ? day.Date : null;
+    }
+
+    /// <summary>
+    /// The span a picked pair of dates covers: from the start of the first day to the end of the last one, so choosing
+    /// the same day twice still includes that day.
+    /// </summary>
+    internal static (DateTimeOffset? Since, DateTimeOffset? Until) DateRange(DateTime? since, DateTime? until) =>
+        (since is { } start ? new DateTimeOffset(start.Date) : null,
+         until is { } end ? new DateTimeOffset(end.Date.AddDays(1)) : null);
+
     public override string Id => "memory";
     public override string Title => "Memory";
     public override string Icon => Icons.MemoryChip;
@@ -122,7 +145,6 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         grid.Children.Add(_list);
         _timelineFilters = Kit.Wrap(_since, _until, _eventKind);
-        Button Section(string id) => Kit.Button(MemorySectionNames.Label(id), () => _section.SelectedItem = id, "subtle");
         var advanced = new Expander { Header = "Advanced · search, graph and maintenance", HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = Kit.Column(8, Kit.Wrap(_mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
                 Kit.Button("Export a copy", () => _ = Guard(ExportAsync), "", null, "Saves a readable file of the memory in the section you chose. It cannot be restored from."),
@@ -132,7 +154,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Wrap(_query, Kit.Button("Add a memory", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
                 Kit.Button("Import AI history", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
-            Kit.Wrap(_section, Section("Projects"), Section("Sources"), Section("Timeline"), Section("Attention"), Section("Archived"), Section("Past state")),
+            // One control for the section: the picker. The six buttons that set the same picker were a second copy of it.
+            Kit.Wrap(Kit.Text("Section", "small", "Text2Brush"), _section),
             _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();
@@ -235,8 +258,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         _graphKind.IsVisible = section == "Knowledge Graph";
         var graphKind = _graphKind.SelectedItem as string ?? "All evidence";
         var projectRoot = SelectedProject?.Path ?? "";
-        DateTimeOffset? since = DateTime.TryParseExact(_since.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var start) ? new DateTimeOffset(start) : null;
-        DateTimeOffset? until = DateTime.TryParseExact(_until.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var end) ? new DateTimeOffset(end.AddDays(1)) : null;
+        var (since, until) = DateRange(ParseDay(_since.Text), ParseDay(_until.Text));
         var eventKind = _eventKind.SelectedIndex > 0 ? _eventKind.SelectedItem as string : null;
         var grant = Grant;
         if (!keepDetail) _detail.Content = null;

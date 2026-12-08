@@ -25,6 +25,19 @@ public sealed record HomeRunDetail(string Agent, string Provider, string Model, 
     public const string NotReported = "Not reported";
 }
 
+/// <summary>
+/// What one request has spent from the moment it was sent: every run's reported tokens added up, the lines the session
+/// changed, the time since the send, and the average that follows from the first and the last. A run that reported
+/// nothing adds nothing and makes the total partial, so a figure is never completed by a guess.
+/// </summary>
+public sealed record HomeRequestUsage(long Tokens, long InputTokens, long OutputTokens, decimal? Cost,
+    long Added, long Removed, TimeSpan Elapsed, double? TokensPerSecond, bool Partial)
+{
+    public static readonly HomeRequestUsage None = new(0, 0, 0, null, 0, 0, TimeSpan.Zero, null, false);
+    public string TokensText => Tokens > 0 ? Tokens.ToString("N0") : "";
+    public string RateText => TokensPerSecond is { } rate ? rate.ToString("0.0") : "";
+}
+
 public sealed record HomeWorkSnapshot(string State, string Headline, string Agent, string Model, bool Demo,
     HomeWorkStep[] Steps, HomeWorkStep[] Milestones, string CurrentId, int ActiveAgents = 0)
 {
@@ -33,6 +46,8 @@ public sealed record HomeWorkSnapshot(string State, string Headline, string Agen
     public HomeRunDetail[] Runs { get; init; } = [];
     /// <summary>The narration limitation this session recorded, if any.</summary>
     public string VoiceNotice { get; init; } = "";
+    /// <summary>What this request has spent so far, counted from the send.</summary>
+    public HomeRequestUsage Usage { get; init; } = HomeRequestUsage.None;
 }
 
 /// <summary>A bounded reading projection. All original events and source boundaries remain in Activity.</summary>
@@ -46,7 +61,7 @@ public static class HomeLiveProjection
     public static string VoiceNotice(IReadOnlyList<RuntimeEvent> events) => events.FirstOrDefault(item => item.Source == RuntimeEventSource.Trex
         && item.State == "production" && item.Title == "Voice fallback · Jordanian Arabic preset")?.Detail ?? "";
 
-    public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false)
+    public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false, DateTimeOffset? now = null)
     {
         var events = RuntimeEvents.Snapshot(session);
         var ended = events.Where(item => (item.NativeId.Length == 0 || item.NativeType == "provider_failure" && item.NativeId == item.RunId)
@@ -101,7 +116,40 @@ public static class HomeLiveProjection
         var milestones = steps.Where(item => item.Milestone && item.Id != current?.Id).TakeLast(2).ToArray();
         var activeNames = active.Select(item => item.Agent).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         return new(state, headline, agent, model, events.Any(item => item.Source == RuntimeEventSource.Synthetic), steps, milestones, current?.Id ?? "", activeNames.Length)
-            { ActiveAgentNames = activeNames, Runs = Runs(session, activeRuns), VoiceNotice = VoiceNotice(events) };
+            { ActiveAgentNames = activeNames, Runs = Runs(session, activeRuns), VoiceNotice = VoiceNotice(events), Usage = RequestUsage(session, now ?? DateTimeOffset.UtcNow) };
+    }
+
+    /// <summary>
+    /// What the request has spent since it was sent: the runs' reported tokens added up, the lines the session changed,
+    /// and the average over the elapsed time. A run that reported no usage leaves the total partial rather than counting
+    /// as zero, and no rate is shown until there is something to divide.
+    /// </summary>
+    internal static HomeRequestUsage RequestUsage(Session session, DateTimeOffset now)
+    {
+        lock (session)
+        {
+            long input = 0, output = 0, added = 0, removed = 0;
+            decimal? cost = null;
+            var partial = false;
+            foreach (var run in session.Runs)
+            {
+                if (run.Usage is not { } usage) { partial = true; continue; }
+                if (usage.IsPartialAggregate || usage.InputTokens is null && usage.OutputTokens is null) partial = true;
+                input += usage.InputTokens ?? 0;
+                output += usage.OutputTokens ?? 0;
+                if (usage.CostUsd is { } reported) cost = (cost ?? 0) + reported;
+            }
+            foreach (var change in session.Changes)
+            {
+                added += change.Added ?? 0;
+                removed += change.Removed ?? 0;
+            }
+            var elapsed = now - session.CreatedAt;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            var tokens = input + output;
+            var rate = tokens > 0 && elapsed.TotalSeconds >= 1 ? tokens / elapsed.TotalSeconds : (double?)null;
+            return new(tokens, input, output, cost, added, removed, elapsed, rate, partial);
+        }
     }
 
     /// <summary>
@@ -281,6 +329,9 @@ public sealed class LiveActivityClock
     public static TimeSpan StallAfter(int stallMinutes) =>
         stallMinutes <= 0 ? TimeSpan.MaxValue : TimeSpan.FromMinutes(Math.Clamp(stallMinutes, 1, 720));
 
+    /// <summary>When inactivity monitoring is off, nothing is ever declared stalled.</summary>
+    public bool MonitorInactivity { get; set; } = true;
+
     private DateTimeOffset? _since, _last;
 
     /// <summary>Elapsed time for the work in progress; zero while nothing runs.</summary>
@@ -300,7 +351,11 @@ public sealed class LiveActivityClock
         _last ??= now;
         Elapsed = now - _since.Value;
         QuietFor = now - _last.Value;
-        Stalled = QuietFor > QuietAfter;
+        // The setting decides, not the constant: a person who allowed ten minutes is never told at twenty seconds that
+        // the run has stalled, and with monitoring off it is never said at all.
+        // One threshold, the same property the settings path writes: a second copy of it is how a surface ends up judging
+        // quiet by a default nobody set.
+        Stalled = MonitorInactivity && QuietAfter != Timeout.InfiniteTimeSpan && QuietFor > QuietAfter;
     }
 
     /// <summary>An event arrived, so the run is not quiet any more. The elapsed clock keeps counting.</summary>
@@ -425,6 +480,7 @@ public sealed class HomeLiveView : UserControl
             _headline.Res(TextBlock.ForegroundProperty, headlineBrush);
         }
         _working = workspace.IsRunning && session.Status == SessionStatus.Running && snapshot.State is not ("Waiting" or "Paused" or "Queued");
+        SyncClockLimits();
         _liveClock.Work(_working, Clock.GetUtcNow());
         if (projectionChanged) _liveClock.Event(Clock.GetUtcNow());
         if (_working) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
@@ -463,6 +519,7 @@ public sealed class HomeLiveView : UserControl
     {
         if (_snapshot is not { } snapshot) return;
         if (!_working) { _tick.Stop(); RefreshHighlight(); return; }
+        SyncClockLimits();
         _liveClock.Work(_working, Clock.GetUtcNow());
         var changed = RefreshByline(snapshot);
         changed |= RefreshStatus(snapshot, projectionChanged: false);
@@ -613,10 +670,27 @@ public sealed class HomeLiveView : UserControl
                 controlIndex++;
             if (!_rows.TryGetValue(step.Id, out var row))
             {
-                var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*,Auto"), ColumnSpacing = 8 };
-                grid.Children.Add(StepIcon(step));
-                var label = Kit.Text("", "small", "TextBrush"); Grid.SetColumn(label, 1); grid.Children.Add(label);
-                var status = Kit.Text("", "caption"); Grid.SetColumn(status, 2); grid.Children.Add(status);
+                // The shape a coding agent's activity list has: a bullet in column one, then the verb and what it acted
+                // on, and nothing on the right. Output hangs under the line behind a tree connector.
+                var bullet = Kit.Text("\u2022", "small", "Text3Brush");
+                bullet.VerticalAlignment = VerticalAlignment.Center;
+                var label = Kit.Text("", "small", "TextBrush");
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                // The state is no longer a column; it lives in the line's own text. This block carries it for the
+                // automation name, so a screen reader still hears "subject · state".
+                var status = Kit.Text("", "caption");
+                // The last column is the running dinosaur's place, and only the last line opens it, so no other line
+                // gives up room to a sprite that is not on it.
+                var sprite = new DinoSprite();
+                var head = new Grid { ColumnDefinitions = new ColumnDefinitions("14,*,0"), ColumnSpacing = 6 };
+                head.Children.Add(bullet);
+                Grid.SetColumn(label, 1); head.Children.Add(label);
+                Grid.SetColumn(sprite, 2); head.Children.Add(sprite);
+                var output = Kit.Text("", "caption", "Text3Brush");
+                output.Margin = new Thickness(20, 0, 0, 2);
+                output.IsVisible = false;
+                output.TextTrimming = TextTrimming.CharacterEllipsis;
+                var grid = Kit.Column(1, head, output);
                 var button = new Button { Content = grid, Tag = step.Id, Padding = new Thickness(0, 6), HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 button.Classes.AddRange(["link", "activity-step"]); var id = step.Id;
                 button.Click += (_, _) =>
@@ -627,7 +701,8 @@ public sealed class HomeLiveView : UserControl
                     RefreshInlineEvidence();
                     _changed();
                 };
-                row = new TimelineRow(button, label, status, step.Milestone, step.Problem);
+                row = new TimelineRow(button, label, status, step.Milestone, step.Problem)
+                { Bullet = bullet, Output = output, Sprite = sprite, SpriteColumn = head.ColumnDefinitions[2] };
                 _rows.Add(id, row);
                 _timeline.Children.Insert(controlIndex, button);
             }
@@ -635,7 +710,8 @@ public sealed class HomeLiveView : UserControl
             var item = step.Group.Representative;
             if (row.Milestone != step.Milestone || row.Problem != step.Problem)
             {
-                ((Grid)row.Button.Content!).Children[0] = StepIcon(step);
+                // The bullet carries the state: quiet while a step is recorded, accent while it runs, danger when it failed.
+                row.Bullet.Res(TextBlock.ForegroundProperty, step.Problem ? "WarningBrush" : step.Active ? "AccentBrush" : "Text3Brush");
                 row.Milestone = step.Milestone;
                 row.Problem = step.Problem;
             }
@@ -656,9 +732,42 @@ public sealed class HomeLiveView : UserControl
             // The running clock belongs to agent work. A download or a scheduler wait reports its own state instead.
             row.Active = step.Active && item.Kind != RuntimeEventKind.DownloadChanged && item.NativeType != "scheduler_wait";
             row.StatusBase = statusText;
-            if (row.Label.Text != labelText) row.Label.Text = labelText;
+            // Present tense while it runs, past tense once it finished, the way an agent's own log reads. A parenthetical
+            // appears only when the state is not the ordinary finished one, so a normal line carries no status word.
+            var verb = Verb(step, labelText);
+            // A download already states its own word as the line's state, so it is not repeated in the text.
+            var aside = step.Problem ? " (failed)" : "";
+            var shown = verb + aside;
+            if (row.Label.Text != shown) row.Label.Text = shown;
+            var preview = OutputPreview(step);
+            if (row.Output.Text != preview) { row.Output.Text = preview; row.Output.IsVisible = preview.Length > 0; }
             SetStatus(row);
         }
+        // The dinosaur sits beside the last line of the flow, the one that is working now, and only there. It runs for
+        // exactly as long as the request does, so a glance at the flow says whether work is still moving, and the room it
+        // needs is taken from that line alone.
+        var last = SpriteLine(_working, steps);
+        foreach (var (id, row) in _rows)
+        {
+            var live = last.Length > 0 && last == id;
+            row.Sprite.IsVisible = live;
+            row.Sprite.Running = live;
+            var width = new GridLength(live ? 21 : 0);
+            if (row.SpriteColumn.Width != width) row.SpriteColumn.Width = width;
+        }
+    }
+
+    /// <summary>The line the dinosaur runs beside: the last line of the flow, and only while work is happening.</summary>
+    internal static string SpriteLine(bool working, IReadOnlyList<HomeWorkStep> steps) =>
+        working && steps.Count > 0 ? steps[^1].Id : "";
+
+    /// <summary>Reads the person's time limits, so the surface describes quiet and only judges it at their own limit.</summary>
+    private void SyncClockLimits()
+    {
+        var limits = _window.Workspace.Settings.TimeLimits;
+        _liveClock.MonitorInactivity = limits.MonitorInactivity;
+        _liveClock.QuietAfter = limits.MonitorInactivity && limits.StallMinutes > 0
+            ? TimeSpan.FromMinutes(Math.Clamp(limits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan;
     }
 
     /// <summary>Advances the running clock on the active rows without rebuilding any of them.</summary>
@@ -673,11 +782,44 @@ public sealed class HomeLiveView : UserControl
         return true;
     }
 
+    /// <summary>The verb a line reads as, in the tense of the step: "Running dotnet test" while it runs, "Ran dotnet test" once it finished.</summary>
+    private static string Verb(HomeWorkStep step, string labelText)
+    {
+        var first = step.Group.Events[0];
+        var kind = step.Group.Representative.Kind == RuntimeEventKind.CommandCompleted ? RuntimeEventKind.CommandStarted : first.Kind;
+        var (running, done) = kind switch
+        {
+            RuntimeEventKind.FileRead => ("Reading", "Read"),
+            RuntimeEventKind.FileChanged => ("Editing", "Edited"),
+            RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandOutput => ("Running", "Ran"),
+            RuntimeEventKind.TestStarted or RuntimeEventKind.TestCompleted => ("Testing", "Tested"),
+            RuntimeEventKind.ToolStarted or RuntimeEventKind.McpCall or RuntimeEventKind.ToolCompleted => ("Calling", "Called"),
+            RuntimeEventKind.PlanCreated => ("Planning", "Planned"),
+            RuntimeEventKind.Retry => ("Retrying", "Retried"),
+            RuntimeEventKind.DownloadChanged => ("Downloading", "Downloaded"),
+            RuntimeEventKind.AgentStarted or RuntimeEventKind.AgentCompleted => ("Working", "Worked"),
+            RuntimeEventKind.ReviewStarted or RuntimeEventKind.ReviewFinding => ("Reviewing", "Reviewed"),
+            RuntimeEventKind.Error => ("Failed", "Failed"),
+            _ => ("Working", "Done"),
+        };
+        return (step.Active ? running : done) + " " + labelText;
+    }
+
+    /// <summary>The first line a command printed, for the tree-connector line under it. Empty when it printed nothing.</summary>
+    private static string OutputPreview(HomeWorkStep step)
+    {
+        var line = step.Group.Events.Where(value => value.Kind == RuntimeEventKind.CommandOutput && value.Detail.Length > 0)
+            .SelectMany(value => value.Detail.Replace("\r", "").Split('\n'))
+            .Select(value => value.TrimEnd()).FirstOrDefault(value => value.Trim().Length > 0);
+        return line is null ? "" : "\u2514 " + line;
+    }
+
     /// <summary>Writes a row's status text, including the running clock, and only touches it when the text changes.</summary>
     private void SetStatus(TimelineRow row)
     {
-        // The running clock is only added while the run is reporting; a quiet run shows the quiet time instead.
-        var text = row.Active && _stepElapsed.Length > 0 && !_liveClock.Stalled ? row.StatusBase + " · " + _stepElapsed : row.StatusBase;
+        // The clock belongs to the request, not to a step: it lives in the status line and the column, so a row never
+        // repeats the request total time as if it were that step own duration.
+        var text = row.StatusBase;
         if (row.Status.Text == text) return;
         row.Status.Text = text;
         AutomationProperties.SetName(row.Button, text.Length > 0 ? row.Label.Text + " · " + text : row.Label.Text);
@@ -691,6 +833,14 @@ public sealed class HomeLiveView : UserControl
         public Button Button { get; } = button;
         public TextBlock Label { get; } = label;
         public TextBlock Status { get; } = status;
+        /// <summary>The bullet in column one, which carries the state by its colour.</summary>
+        public TextBlock Bullet { get; init; } = null!;
+        /// <summary>The tree-connector line under the entry, showing the first line of what it printed.</summary>
+        public TextBlock Output { get; init; } = null!;
+        /// <summary>The running dinosaur, shown on the line that is working now and nowhere else.</summary>
+        public DinoSprite Sprite { get; init; } = null!;
+        /// <summary>The column the dinosaur occupies, opened on the last line only.</summary>
+        public ColumnDefinition SpriteColumn { get; init; } = null!;
         public bool Milestone { get; set; } = milestone;
         public bool Problem { get; set; } = problem;
         public bool Active { get; set; }

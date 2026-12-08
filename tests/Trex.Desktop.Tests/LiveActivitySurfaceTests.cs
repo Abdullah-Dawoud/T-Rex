@@ -246,12 +246,12 @@ public sealed class LiveActivitySurfaceTests
         Assert.True(stalled.StopVisible);
         Assert.False(stalled.Animating);
 
-        var done = LiveHeaderState.From(running: false, stalled: false, "Finished", "2m 14s");
+        var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
         Assert.Equal("Done in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
 
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Finished", "").Label);
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Completed", "").Label);
         Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Working", "").Label);
     }
 
@@ -294,7 +294,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.Contains("The agent is on: Editing HomeLiveView.cs", header.QuietText);
             Assert.Equal(1, header.Pulse);
 
-            header.Apply(false, false, "Finished", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+            header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
             Assert.Equal("Done in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
             Assert.Equal("12 steps", header.CounterText);
@@ -400,5 +400,63 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal(after, view.FullRefreshes);
         }
         finally { main.Close(); }
+    }
+}
+
+/// <summary>The running dinosaur: the small signal that says work is still moving, and only while it moves.</summary>
+public sealed class DinoSpriteTests
+{
+    [AvaloniaFact]
+    public void The_dinosaur_steps_only_while_work_is_running_and_holds_still_when_it_stops()
+    {
+        var sprite = new DinoSprite();
+        Assert.False(sprite.IsVisible);
+        Assert.Equal(0, sprite.Frame);
+        Assert.True(DinoSprite.Step > TimeSpan.Zero && DinoSprite.Step < TimeSpan.FromSeconds(1),
+            "The sprite has to step fast enough to read as running and slow enough not to flicker.");
+        sprite.Running = true;
+        var seen = new HashSet<int>();
+        for (var index = 0; index < DinoSprite.FrameCount * 2; index++) { sprite.Advance(); seen.Add(sprite.Frame); }
+        Assert.Equal(DinoSprite.FrameCount, seen.Count);
+        sprite.Running = false;
+        Assert.Equal(0, sprite.Frame);
+        sprite.Advance();
+        Assert.Equal(0, sprite.Frame);
+    }
+
+    [Fact]
+    public void Every_frame_is_the_same_size_and_uses_one_block_character()
+    {
+        var frames = DinoSprite.FrameRows;
+        Assert.NotEmpty(frames);
+        var width = frames[0][0].Length;
+        Assert.True(width > 4, "A frame has to be wide enough to read as a shape.");
+        foreach (var frame in frames)
+        {
+            Assert.NotEmpty(frame);
+            foreach (var row in frame)
+            {
+                Assert.Equal(width, row.Length);
+                Assert.All(row, cell => Assert.True(cell is '.' or 'X', "A frame may only use a block or a gap."));
+            }
+            Assert.Contains(frame, row => row.Contains('X'));
+        }
+    }
+
+    [Fact]
+    public void The_dinosaur_runs_beside_the_last_line_and_nowhere_while_nothing_runs()
+    {
+        var session = new Session { Status = SessionStatus.Running, Request = "Sprite line" };
+        for (var index = 0; index < 3; index++)
+            RuntimeEvents.Append(session, new()
+            {
+                Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-" + index,
+                Title = "Step " + index, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
+            });
+        var steps = HomeLiveProjection.Build(session, false).Steps;
+        Assert.True(steps.Length >= 3);
+        Assert.Equal(steps[^1].Id, HomeLiveView.SpriteLine(true, steps));
+        Assert.Equal("", HomeLiveView.SpriteLine(false, steps));
+        Assert.Equal("", HomeLiveView.SpriteLine(true, []));
     }
 }

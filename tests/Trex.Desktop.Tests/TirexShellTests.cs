@@ -57,7 +57,8 @@ public sealed class TirexShellTests
         {
             var nav = main.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("nav")).ToList();
             // Query the logical tree before the window opens through the public navigation contract.
-            Assert.Equal(new[] { "home", "projects", "agents", "memory", "connections", "sessions", "settings", "downloads" }, MainWindow.PrimaryNavigation);
+            // Skills is reachable from the sidebar: a page with no way in is a page nobody finds.
+            Assert.Equal(new[] { "home", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" }, MainWindow.PrimaryNavigation);
             Assert.Equal("AI Team", main.Page<Trex.Desktop.Pages.AgentsPage>("agents").Title);
             Assert.Equal("Tools", main.Page<Trex.Desktop.Pages.ConnectionsPage>("connections").Title);
             Assert.Equal("Activity", main.Page<Trex.Desktop.Pages.SessionsPage>("sessions").Title);
