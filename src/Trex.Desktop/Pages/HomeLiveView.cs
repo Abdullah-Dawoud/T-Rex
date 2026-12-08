@@ -329,9 +329,6 @@ public sealed class LiveActivityClock
     public static TimeSpan StallAfter(int stallMinutes) =>
         stallMinutes <= 0 ? TimeSpan.MaxValue : TimeSpan.FromMinutes(Math.Clamp(stallMinutes, 1, 720));
 
-    /// <summary>The person's own stall limit, from Settings. Reached only then does a surface call the run stalled.</summary>
-    public TimeSpan QuietLimit { get; set; } = TimeSpan.FromMinutes(10);
-
     /// <summary>When inactivity monitoring is off, nothing is ever declared stalled.</summary>
     public bool MonitorInactivity { get; set; } = true;
 
@@ -356,7 +353,9 @@ public sealed class LiveActivityClock
         QuietFor = now - _last.Value;
         // The setting decides, not the constant: a person who allowed ten minutes is never told at twenty seconds that
         // the run has stalled, and with monitoring off it is never said at all.
-        Stalled = MonitorInactivity && QuietLimit != Timeout.InfiniteTimeSpan && QuietFor > QuietLimit;
+        // One threshold, the same property the settings path writes: a second copy of it is how a surface ends up judging
+        // quiet by a default nobody set.
+        Stalled = MonitorInactivity && QuietAfter != Timeout.InfiniteTimeSpan && QuietFor > QuietAfter;
     }
 
     /// <summary>An event arrived, so the run is not quiet any more. The elapsed clock keeps counting.</summary>
@@ -767,7 +766,7 @@ public sealed class HomeLiveView : UserControl
     {
         var limits = _window.Workspace.Settings.TimeLimits;
         _liveClock.MonitorInactivity = limits.MonitorInactivity;
-        _liveClock.QuietLimit = limits.MonitorInactivity && limits.StallMinutes > 0
+        _liveClock.QuietAfter = limits.MonitorInactivity && limits.StallMinutes > 0
             ? TimeSpan.FromMinutes(Math.Clamp(limits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan;
     }
 

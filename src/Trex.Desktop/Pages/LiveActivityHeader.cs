@@ -203,7 +203,7 @@ public sealed class LiveActivityHeader : Border
     {
         var limits = _workspace.Settings.TimeLimits;
         _live.MonitorInactivity = limits.MonitorInactivity;
-        _live.QuietLimit = limits.MonitorInactivity && limits.StallMinutes > 0
+        _live.QuietAfter = limits.MonitorInactivity && limits.StallMinutes > 0
             ? TimeSpan.FromMinutes(Math.Clamp(limits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan;
     }
 

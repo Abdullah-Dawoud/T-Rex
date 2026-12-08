@@ -246,12 +246,12 @@ public sealed class LiveActivitySurfaceTests
         Assert.True(stalled.StopVisible);
         Assert.False(stalled.Animating);
 
-        var done = LiveHeaderState.From(running: false, stalled: false, "Finished", "2m 14s");
+        var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
         Assert.Equal("Done in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
 
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Finished", "").Label);
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Completed", "").Label);
         Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Working", "").Label);
     }
 
@@ -294,7 +294,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.Contains("The agent is on: Editing HomeLiveView.cs", header.QuietText);
             Assert.Equal(1, header.Pulse);
 
-            header.Apply(false, false, "Finished", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+            header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
             Assert.Equal("Done in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
             Assert.Equal("12 steps", header.CounterText);

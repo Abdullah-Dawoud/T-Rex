@@ -81,7 +81,7 @@ public sealed class LiveRequestUsageTests
     [Fact]
     public void A_run_is_only_called_stalled_at_the_persons_own_limit()
     {
-        var clock = new LiveActivityClock { QuietLimit = TimeSpan.FromMinutes(10) };
+        var clock = new LiveActivityClock { QuietAfter = TimeSpan.FromMinutes(10) };
         var start = DateTimeOffset.UnixEpoch;
         clock.Work(true, start);
         clock.Work(true, start.AddSeconds(40));
@@ -106,7 +106,7 @@ public sealed class LiveRequestUsageTests
     [Fact]
     public void No_limit_at_all_means_no_stall_ever()
     {
-        var clock = new LiveActivityClock { QuietLimit = Timeout.InfiniteTimeSpan };
+        var clock = new LiveActivityClock { QuietAfter = Timeout.InfiniteTimeSpan };
         var start = DateTimeOffset.UnixEpoch;
         clock.Work(true, start);
         clock.Work(true, start.AddHours(5));
