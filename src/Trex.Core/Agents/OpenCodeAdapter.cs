@@ -401,6 +401,10 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     /// </summary>
     internal const string PermissionVariable = "OPENCODE_PERMISSION";
 
+    /// <summary>The configuration file an agent is pointed at, when one of its servers lives in a file T-Rex wrote for it.</summary>
+    internal static string? ConfigFrom(IEnumerable<McpServerSpec> servers) =>
+        servers.Select(server => server.ConfigFile).FirstOrDefault(path => path.Length > 0);
+
     /// <summary>
     /// The permission rules for a run that may not use the shell, or null when it may. OpenCode takes no command-line allow list, so a closed
     /// shell is a deny rule of its own shell tool: every command is refused, and only the exact commands the user approved for this request are
@@ -446,6 +450,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         string? sessionId = null;
         var environment = Platform.ChildEnvironment();
         if (PermissionEnvironment(invocation) is { } permission) environment[PermissionVariable] = permission;
+        // The control entry lives in T-Rex's own folder, so OpenCode is pointed at it instead of reading it from the project.
+        if (ConfigFrom(invocation.McpServers) is { } configFile) environment[Connections.ControlBridgeConfig.OpenCodeConfigVariable] = configFile;
         var run = await Runner.RunAsync(new ProcessRequest
         {
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).

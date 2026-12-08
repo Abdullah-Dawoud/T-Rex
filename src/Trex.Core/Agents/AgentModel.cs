@@ -125,6 +125,12 @@ public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<st
     public bool IsRemote => !string.IsNullOrEmpty(Url);
 
     /// <summary>
+    /// The configuration file that names this server, for an agent that reads its servers from a file it can be pointed at (OpenCode:
+    /// OPENCODE_CONFIG). Empty when the agent reads the server from its own configuration or from the project.
+    /// </summary>
+    public string ConfigFile { get; init; } = "";
+
+    /// <summary>
     /// The named headers a hosted server receives (for example X-API-Key), each mapped to the secret it carries: header name to the key
     /// in <see cref="SecretEnvironment"/>. Only headers whose secret is set are returned.
     /// </summary>

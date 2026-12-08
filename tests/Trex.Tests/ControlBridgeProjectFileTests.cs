@@ -7,13 +7,14 @@ namespace Trex.Tests;
 
 /// <summary>
 /// Work order item 36: the control bridge token was copied into opencode.json and .agents/mcp_config.json inside the project, so the
-/// secret that protects the local control pipe became project content. The token now lives in a file under T-Rex's data folder and
-/// the project entry names that file; the relay reads it from there.
+/// secret that protects the local control pipe became project content. The token now lives in a file under T-Rex's data folder.
+/// The OpenCode entry has since moved out of the project as well: OpenCode is pointed at a file in T-Rex's own folder
+/// (OPENCODE_CONFIG), so nothing of T-Rex's is written into a person's project at all.
 /// </summary>
 public sealed class ControlBridgeProjectFileTests
 {
     [Fact]
-    public async Task After_enabling_the_control_integration_the_project_tree_holds_no_token_and_the_bridge_still_authenticates()
+    public async Task The_project_holds_nothing_of_t_rex_and_the_bridge_still_authenticates()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-control-token-" + Guid.NewGuid().ToString("N"));
         var project = Path.Combine(root, "project");
@@ -27,18 +28,21 @@ public sealed class ControlBridgeProjectFileTests
             var spec = bridge.Spec;
             var token = spec.SecretEnvironment["TREX_CONTROL_TOKEN"];
 
-            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec, data));
-            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec, data));
-            foreach (var file in Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories))
-                Assert.DoesNotContain(token, File.ReadAllText(file), StringComparison.Ordinal);
+            var configFile = ControlBridgeConfig.OpenCodeConfig(project, spec, data);
 
-            var opencode = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement.GetProperty("mcp").GetProperty("trex_control").GetProperty("environment");
-            var antigravity = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json"))).RootElement.GetProperty("mcpServers").GetProperty("trex_control").GetProperty("env");
-            Assert.False(opencode.TryGetProperty("TREX_CONTROL_TOKEN", out _));
-            Assert.False(antigravity.TryGetProperty("TREX_CONTROL_TOKEN", out _));
-            var tokenFile = opencode.GetProperty("TREX_CONTROL_TOKEN_FILE").GetString()!;
+            Assert.NotNull(configFile);
+            // The person's project is untouched: no entry, no token, no file of T-Rex's at all.
+            Assert.Empty(Directory.EnumerateFileSystemEntries(project));
+            Assert.False(configFile!.StartsWith(Path.GetFullPath(project) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+            var entry = JsonDocument.Parse(File.ReadAllText(configFile)).RootElement.GetProperty("mcp").GetProperty("trex_control");
+            // The shape OpenCode 1 reads. OpenCode 2 normalises it into "mcp"."servers"."<name>" with "disabled": false.
+            Assert.True(entry.GetProperty("enabled").GetBoolean());
+            var environment = entry.GetProperty("environment");
+            Assert.False(environment.TryGetProperty("TREX_CONTROL_TOKEN", out _));
+            var tokenFile = environment.GetProperty("TREX_CONTROL_TOKEN_FILE").GetString()!;
             Assert.StartsWith(Path.GetFullPath(data), tokenFile, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(spec.SecretEnvironment["TREX_CONTROL_PIPE"], opencode.GetProperty("TREX_CONTROL_PIPE").GetString());
+            Assert.Equal(spec.SecretEnvironment["TREX_CONTROL_PIPE"], environment.GetProperty("TREX_CONTROL_PIPE").GetString());
 
             // The relay's token, read from the named file, is accepted by the bridge.
             var relayToken = TrexControlBridge.TokenFromFile(tokenFile);
@@ -64,10 +68,73 @@ public sealed class ControlBridgeProjectFileTests
         {
             var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"],
                 new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "tc-" + Guid.NewGuid().ToString("N"), ["TREX_CONTROL_TOKEN"] = new string('A', 64) });
-            Assert.False(ControlBridgeConfig.EnsureOpenCode(project, spec, Path.Combine(project, ".trex")));
-            Assert.False(File.Exists(Path.Combine(project, "opencode.json")));
+            Assert.Null(ControlBridgeConfig.OpenCodeConfig(project, spec, Path.Combine(project, ".trex")));
             Assert.Empty(Directory.EnumerateFileSystemEntries(project));
         }
         finally { Directory.Delete(project, true); }
+    }
+
+    [Fact]
+    public void The_entry_earlier_versions_wrote_into_a_project_is_removed_and_every_other_key_stays()
+    {
+        var project = Path.Combine(Path.GetTempPath(), "trex-control-leftover-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(project, ".agents"));
+        try
+        {
+            File.WriteAllText(Path.Combine(project, "opencode.json"), """
+            {
+              "model": "anthropic/claude-sonnet-5-5",
+              "mcp": {
+                "other": { "type": "local", "command": ["other-mcp"] },
+                "trex_control": { "type": "local", "command": ["dotnet", "T-Rex.dll", "--trex-control-relay"], "enabled": true }
+              }
+            }
+            """);
+            File.WriteAllText(Path.Combine(project, ".agents", "mcp_config.json"), """
+            { "mcpServers": { "trex_control": { "command": "T-Rex.exe", "args": ["--trex-control-relay"] } } }
+            """);
+
+            var changed = ControlBridgeConfig.RemoveProjectEntries(project);
+
+            Assert.Equal(2, changed.Count);
+            var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;
+            Assert.Equal("anthropic/claude-sonnet-5-5", root.GetProperty("model").GetString());
+            // The person's own server stays; only T-Rex's entry goes.
+            Assert.Equal("local", root.GetProperty("mcp").GetProperty("other").GetProperty("type").GetString());
+            Assert.False(root.GetProperty("mcp").TryGetProperty("trex_control", out _));
+            // That file held nothing but T-Rex's entry, so it is deleted rather than left empty.
+            Assert.False(File.Exists(Path.Combine(project, ".agents", "mcp_config.json")));
+        }
+        finally { Directory.Delete(project, true); }
+    }
+
+    [Fact]
+    public void A_file_that_held_only_the_entry_is_deleted_and_a_file_t_rex_cannot_read_is_left_alone()
+    {
+        var project = Path.Combine(Path.GetTempPath(), "trex-control-empty-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        try
+        {
+            File.WriteAllText(Path.Combine(project, "opencode.json"), """
+            { "mcp": { "trex_control": { "type": "local", "command": ["dotnet", "T-Rex.dll", "--trex-control-relay"], "enabled": true } } }
+            """);
+            Assert.Single(ControlBridgeConfig.RemoveProjectEntries(project));
+            Assert.False(File.Exists(Path.Combine(project, "opencode.json")));
+
+            // A file with comments cannot be read safely, so it is never rewritten.
+            File.WriteAllText(Path.Combine(project, "opencode.json"), "{ /* the person's comment */ \"mcp\": {} }");
+            Assert.Empty(ControlBridgeConfig.RemoveProjectEntries(project));
+            Assert.True(File.Exists(Path.Combine(project, "opencode.json")));
+        }
+        finally { Directory.Delete(project, true); }
+    }
+
+    [Fact]
+    public void The_agent_is_pointed_at_the_configuration_file_t_rex_wrote()
+    {
+        var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "dotnet", ["T-Rex.dll", "--trex-control-relay"],
+            new Dictionary<string, string>()) { ConfigFile = "/data/control/opencode-abc.json" };
+        Assert.Equal("/data/control/opencode-abc.json", Trex.Core.Agents.OpenCodeAdapter.ConfigFrom([spec]));
+        Assert.Null(Trex.Core.Agents.OpenCodeAdapter.ConfigFrom([]));
     }
 }

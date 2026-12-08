@@ -279,6 +279,8 @@ public sealed class TrexControlBridge : IAsyncDisposable
         try { await _accept.ConfigureAwait(false); }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
         _stop.Dispose();
+        // The bridge is gone, so its configuration files would only name a pipe that no longer exists.
+        ControlBridgeConfig.Forget();
     }
 
     /// <summary>The token kept in the file <paramref name="path"/> names: an absolute path to a small file, else null.</summary>

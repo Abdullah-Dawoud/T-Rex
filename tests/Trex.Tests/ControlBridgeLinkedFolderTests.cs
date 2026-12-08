@@ -47,9 +47,12 @@ public sealed class ControlBridgeLinkedFolderTests
             var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
             var reasons = new List<string>();
             Assert.True(ControlBridgeConfig.EnsureAntigravity(project, Spec(), Path.Combine(root, "data"), reasons.Add));
-            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, Spec(), Path.Combine(root, "data"), reasons.Add));
             Assert.True(File.Exists(Path.Combine(project, ".agents", "mcp_config.json")));
-            Assert.True(File.Exists(Path.Combine(project, "opencode.json")));
+            // OpenCode's entry lives in T-Rex's own folder, so the project gets no file from it at all.
+            var config = ControlBridgeConfig.OpenCodeConfig(project, Spec(), Path.Combine(root, "data"));
+            Assert.NotNull(config);
+            Assert.True(File.Exists(config));
+            Assert.False(File.Exists(Path.Combine(project, "opencode.json")));
             Assert.Empty(reasons);
         }
         finally { Directory.Delete(root, true); }

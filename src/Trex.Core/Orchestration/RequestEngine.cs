@@ -127,6 +127,7 @@ public sealed partial class RequestEngine
     /// <summary>Sender and addressee of each agent message left undelivered because the request used its mailbox turns.</summary>
     private readonly List<(string From, string To)> _overLimitMessages = [];
     private List<ProjectFile>? _before;
+    private int _wiringCleaned;
     private readonly long _submissionStamp;
     private readonly bool _resumedTiming;
 
@@ -1679,18 +1680,36 @@ public sealed partial class RequestEngine
     /// </summary>
     private McpServerSpec? ControlServerFor(TeamMember member, string taskId, bool evidenceOnly)
     {
-        if (_options.ControlBridge is not { } spec || evidenceOnly || _options.Projectless) return null;
+        if (_options.Projectless) return null;
+        // Once per run, whether or not the bridge is in use now: earlier versions wrote their entry into the project's own files.
+        CleanProjectWiring();
+        if (_options.ControlBridge is not { } spec || evidenceOnly) return null;
         // Under Full Access every call (chat, question, plan, review) gets the bridge, as a build task does.
         if (!Access.Allows(AccessEffect.SameToolsEveryCall) && (taskId.Length == 0 || Intent.Kind != RequestKind.Build)) return null;
         // The token goes to a file under T-Rex's data folder, never into the project file.
         var tokens = Path.Combine(_options.DataRoot.Length > 0 ? _options.DataRoot : Path.Combine(Path.GetTempPath(), "trex"), "control");
         void Refused(string reason) => AddTimeline(TimelineKind.Warning, reason, taskId);
-        // Only a build task may add the entry to the project's own files. A chat, question, plan or review call uses an entry already there
-        // and otherwise goes without the bridge, so a call the user expects only to read leaves the project unchanged.
+        // Only a build task may add the entry to a project's own files, and only Antigravity needs it there: OpenCode is pointed at a file in
+        // T-Rex's own folder. A chat, question, plan or review call uses an Antigravity entry already there and otherwise goes without the
+        // bridge, so a call the user expects only to read leaves the project unchanged.
         var acting = taskId.Length > 0 && Intent.Kind == RequestKind.Build;
-        if (member.Adapter is OpenCodeAdapter && !ControlBridgeConfig.EnsureOpenCode(_options.Project, spec, tokens, Refused, write: acting)) return null;
+        if (member.Adapter is OpenCodeAdapter)
+        {
+            if (ControlBridgeConfig.OpenCodeConfig(_options.Project, spec, tokens) is not { } configFile) return null;
+            spec = spec with { ConfigFile = configFile };
+        }
         if (member.Adapter is AntigravityAdapter && !ControlBridgeConfig.EnsureAntigravity(_options.Project, spec, tokens, Refused, write: acting)) return null;
         return member.Adapter is ClaudeCodeAdapter or CodexAdapter or OpenCodeAdapter or AntigravityAdapter ? spec : null;
+    }
+
+    /// <summary>
+    /// Removes the control entry earlier versions of T-Rex wrote into this project's own files: the entry is T-Rex's own wiring, not the
+    /// person's change, and it now lives in T-Rex's data folder.
+    /// </summary>
+    private void CleanProjectWiring()
+    {
+        if (Interlocked.Exchange(ref _wiringCleaned, 1) != 0) return;
+        ControlBridgeConfig.RemoveProjectEntries(_options.Project);
     }
 
     /// <summary>The user turned Full Access on for this project and this request started under that grant.</summary>

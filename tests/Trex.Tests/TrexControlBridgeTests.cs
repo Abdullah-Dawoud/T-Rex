@@ -190,25 +190,32 @@ public sealed class TrexControlBridgeTests
     }
 
     [Fact]
-    public void The_agent_config_files_keep_every_other_entry_and_a_file_with_comments_is_never_rewritten()
+    public void The_persons_own_opencode_file_is_never_touched_and_antigravity_keeps_every_other_entry()
     {
         var project = Path.Combine(Path.GetTempPath(), "trex-control-config-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(project);
         try
         {
             var spec = new Trex.Core.Agents.McpServerSpec("trex_control", "C:/T-Rex/T-Rex.exe", ["--trex-control-relay"], new Dictionary<string, string> { ["TREX_CONTROL_PIPE"] = "tc-" + Guid.NewGuid().ToString("N") });
+            // OpenCode is pointed at T-Rex's own file, so the person's file is not read and not rewritten, not even one byte.
             File.WriteAllText(Path.Combine(project, "opencode.json"), "{\"theme\":\"dark\",\"mcp\":{\"mine\":{\"type\":\"local\",\"command\":[\"x\"]}}}");
-            Assert.True(ControlBridgeConfig.EnsureOpenCode(project, spec, project + "-tokens"));
-            var opencode = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;
-            Assert.Equal("dark", opencode.GetProperty("theme").GetString());
-            Assert.True(opencode.GetProperty("mcp").TryGetProperty("mine", out _));
-            Assert.Equal("--trex-control-relay", opencode.GetProperty("mcp").GetProperty("trex_control").GetProperty("command")[1].GetString());
-            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec, project + "-tokens"));
-            Assert.True(JsonDocument.Parse(File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json"))).RootElement.GetProperty("mcpServers").TryGetProperty("trex_control", out _));
+            var theirs = File.ReadAllText(Path.Combine(project, "opencode.json"));
+            Assert.NotNull(ControlBridgeConfig.OpenCodeConfig(project, spec, project + "-tokens"));
+            Assert.Equal(theirs, File.ReadAllText(Path.Combine(project, "opencode.json")));
 
-            File.WriteAllText(Path.Combine(project, "opencode.json"), "{ // my notes\n \"theme\": \"dark\" }");
-            Assert.False(ControlBridgeConfig.EnsureOpenCode(project, spec, project + "-tokens"));
-            Assert.Contains("my notes", File.ReadAllText(Path.Combine(project, "opencode.json")));
+            // Antigravity has no equivalent override, so its entry is merged into the project's file and every other entry stays.
+            Directory.CreateDirectory(Path.Combine(project, ".agents"));
+            File.WriteAllText(Path.Combine(project, ".agents", "mcp_config.json"), "{\"theme\":\"dark\",\"mcpServers\":{\"mine\":{\"command\":\"x\"}}}");
+            Assert.True(ControlBridgeConfig.EnsureAntigravity(project, spec, project + "-tokens"));
+            var antigravity = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json"))).RootElement;
+            Assert.Equal("dark", antigravity.GetProperty("theme").GetString());
+            Assert.True(antigravity.GetProperty("mcpServers").TryGetProperty("mine", out _));
+            Assert.Equal("--trex-control-relay", antigravity.GetProperty("mcpServers").GetProperty("trex_control").GetProperty("args")[0].GetString());
+
+            // A file with comments cannot be read safely, so it is never rewritten.
+            File.WriteAllText(Path.Combine(project, ".agents", "mcp_config.json"), "{ // my notes\n \"mcpServers\": {} }");
+            Assert.False(ControlBridgeConfig.EnsureAntigravity(project, spec, project + "-tokens"));
+            Assert.Contains("my notes", File.ReadAllText(Path.Combine(project, ".agents", "mcp_config.json")));
         }
         finally { Directory.Delete(project, true); }
     }
