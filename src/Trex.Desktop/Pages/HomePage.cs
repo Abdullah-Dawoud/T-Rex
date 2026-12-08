@@ -571,13 +571,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _steerText = text;
         var preview = Kit.Text(text.Length > 220 ? text[..220] + "…" : text, "small");
         preview.TextWrapping = TextWrapping.Wrap;
-        var steer = Kit.Button("Steer", CommitSteer, "primary", Icons.Send, "Send this to the running task now. Nothing is stopped.");
-        var queue = Kit.Button("Queue for after", () => { Workspace.QueueComposerMessage(_composer.Text, "busy"); HideSteerPrompt(); RefreshConnectionStatus(); }, "subtle");
+        var steer = Kit.Button("Send it now", CommitSteer, "primary", Icons.Send, "Send this to the running task now. Nothing is stopped.");
+        var queue = Kit.Button("Send after it finishes", () => { Workspace.QueueComposerMessage(_composer.Text, "busy"); HideSteerPrompt(); RefreshConnectionStatus(); }, "subtle");
         var discard = Kit.Button("Cancel", () => { HideSteerPrompt(); _composer.Focus(); }, "subtle");
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
             Child = Kit.Column(6, Kit.Text("Send this to the task that is running?", "small"), preview, Kit.Row(6, steer, queue, discard)) };
         card.Classes.Add("panel");
-        AutomationProperties.SetName(card, "Confirm steering");
+        AutomationProperties.SetName(card, "Confirm sending while the task runs");
         _steerPrompt.Content = card;
         _steerPrompt.IsVisible = true;
     }
@@ -611,7 +611,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _steerStream.Children.Clear();
         foreach (var turn in Workspace.SteerTurns.Where(item => item.SessionId == current))
         {
-            var label = Kit.Text(turn.Kind == Trex.Core.Orchestration.SteerKind.Status ? "Status question" : "Steering", "caption");
+            var label = Kit.Text(turn.Kind == Trex.Core.Orchestration.SteerKind.Status ? "Status question" : "Sent while it was running", "caption");
             var text = Kit.Selectable(turn.Text, "body");
             text.TextWrapping = TextWrapping.Wrap;
             var bubble = new Border { Child = Kit.Column(2, label, text), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680 };
