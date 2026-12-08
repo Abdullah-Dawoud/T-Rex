@@ -325,7 +325,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 else
                 {
                     ToolButtons(buttons, entry, suggestion.Status == IntegrationStatus.Installing);
-                    buttons.Add(Kit.Button("Not for me", () => { Workspace.Core.Integrations.Decline(entry.Id); Refresh(); }, "subtle", tooltip: "Hide this suggestion for good. You can restore it from the Hidden list."));
+                    buttons.Add(Kit.Button(NeverAskLabel, () => { Workspace.Core.Integrations.Decline(entry.Id); Refresh(); }, "subtle", tooltip: "Stop suggesting this. You can restore it from the Hidden list."));
                 }
                 var wrap = Kit.Wrap(buttons.ToArray()); wrap.ItemSpacing = 8; wrap.LineSpacing = 6;
                 checklist.Children.Add(Kit.Panel(new Border { Padding = new Thickness(12, 8), Child = Kit.Column(4,
@@ -416,7 +416,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var kind = requirement.Kind switch { RequirementKind.Skill => "Skill", RequirementKind.Program => "Program", RequirementKind.Integration => "Connection", RequirementKind.LocalModel => "Local model", _ => "Agent" };
         var info = Kit.Column(2,
             Kit.Wrap(Kit.Text(requirement.Label, "body"), installJob is { Active: true } ? new BusySpinner(14) : null, Kit.Badge(text, tone),
-                skipped && status.State != RequirementState.Ready ? Kit.Badge("Not now", Tone.Neutral) : null),
+                skipped && status.State != RequirementState.Ready ? Kit.Badge("Skipped for now", Tone.Neutral) : null),
             Kit.Text($"{kind} · {requirement.Why}", "small"),
             installJob is { Active: true } ? Kit.Text(installJob.Message, "caption", "AccentBrush") : installJob is { State: InstallJobState.Failed } && status.State != RequirementState.Ready ? Kit.Text(installJob.Message, "caption", "DangerBrush")
                 : status.Detail.Length > 0 ? Kit.Text(status.Detail, "caption") : null,
@@ -501,8 +501,8 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         {
             var key = Key(team, requirement);
             var deferred = IsDeferred(key);
-            buttons.Add(Kit.Button(deferred ? "Restore suggestion" : "Not now", () => Mark(Workspace.Settings.DeferredRequirements, key, !deferred), "subtle", tooltip: "Put this off. It stays in the list and is remembered."));
-            buttons.Add(Named(Kit.Button("Not for me", () => Mark(Workspace.Settings.HiddenRequirements, key, true), "subtle", tooltip: "Hide this item for good. You can restore it from the Hidden list."), "Not for me: " + requirement.Label));
+            buttons.Add(Kit.Button(deferred ? "Restore suggestion" : SkipLabel, () => Mark(Workspace.Settings.DeferredRequirements, key, !deferred), "subtle", tooltip: "Skip this for now. It stays in the list and comes back."));
+            buttons.Add(Named(Kit.Button(NeverAskLabel, () => Mark(Workspace.Settings.HiddenRequirements, key, true), "subtle", tooltip: "Stop asking for this. You can restore it from the Hidden list."), NeverAskLabel + ": " + requirement.Label));
         }
         var panel = Kit.Column(6, buttons.ToArray());
         panel.HorizontalAlignment = HorizontalAlignment.Right;
@@ -597,6 +597,14 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     /// then what the block would do. It used to describe the feature and leave a person to work out why nothing was there, which reads as a
     /// control that cannot do its job.
     /// </summary>
+    /// <summary>
+    /// The two answers a checklist row offers besides Install, in words that say which is which. "Not now" and "Not for me" sat side by side with
+    /// nothing on screen distinguishing them, and one of them was permanent, so a permanent decision could be taken from a button that read as
+    /// temporary. The temporary one says it comes back; the permanent one says what it does.
+    /// </summary>
+    internal const string SkipLabel = "Skip for now";
+    internal const string NeverAskLabel = "Don't ask for this again";
+
     internal const string SuggestionsNeedProject =
         "Open a project first. Suggestions read the project's files offline and never change your selection.";
 
