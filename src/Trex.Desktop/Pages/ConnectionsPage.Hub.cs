@@ -46,6 +46,7 @@ public sealed partial class ConnectionsPage
     private readonly Dictionary<string, Control> _panelCache = new(StringComparer.Ordinal);
     private string _tab = "Installed";
     private bool _tabChosen;
+    private bool _filtersOpen;
     private string _type = "All types", _source = "All sources", _team = "Any team";
     private string? _expanded;
     private int _limit = 40;
@@ -269,6 +270,13 @@ public sealed partial class ConnectionsPage
 
     private void SelectTab(string tab) { _tab = tab; _tabChosen = true; _limit = 40; _expanded = null; _focusId = null; RenderList(); }
 
+    /// <summary>How many of the three filters are narrowing the list, so the button can say so.</summary>
+    internal static int ActiveFilters(string type, string source, string team) =>
+        (type != "All types" ? 1 : 0) + (source != "All sources" ? 1 : 0) + (team != "Any team" ? 1 : 0);
+
+    /// <summary>The filters button's own words.</summary>
+    internal static string FiltersLabel(int active) => active > 0 ? $"Filters ({active})" : "Filters";
+
     /// <summary>The tab the hub opens on: Discover until something is installed.</summary>
     internal static string DefaultTab(bool anythingInstalled) => anythingInstalled ? "Installed" : "Discover";
 
@@ -319,7 +327,15 @@ public sealed partial class ConnectionsPage
             Kit.Combo(sources, _source, value => { _source = value; _limit = 40; RenderList(); }, 165),
             Kit.Combo(teams, _team, value => { _team = value; _limit = 40; RenderList(); }, 150));
         selectors.ItemSpacing = 8; selectors.LineSpacing = 8;
-        return Kit.Column(8, _search, selectors);
+        // Three dropdowns sat above the first card, so searching meant choosing among types, sources and teams first.
+        var active = ActiveFilters(_type, _source, _team);
+        selectors.IsVisible = _filtersOpen || active > 0;
+        var filters = Kit.Button(FiltersLabel(active), () => { _filtersOpen = !_filtersOpen; RenderList(); }, "subtle");
+        AutomationProperties.SetName(filters, "Tools: Filters");
+        var row = active > 0
+            ? Kit.Row(8, filters, Kit.Button("Clear filters", () => { _type = "All types"; _source = "All sources"; _team = "Any team"; _limit = 40; _filtersOpen = false; RenderList(); }, "subtle"))
+            : Kit.Row(8, filters);
+        return Kit.Column(8, _search, row, selectors);
     }
 
     private Control? TabExtras()
