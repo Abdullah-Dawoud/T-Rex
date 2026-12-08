@@ -586,18 +586,6 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         return Kit.Card(content);
     }
 
-    /// <summary>The permission levels in words a person reads. The stored value stays the enum.</summary>
-    private static string ApprovalLevelText(ApprovalLevel level) => level switch
-    {
-        ApprovalLevel.ReadOnly => "Read only",
-        ApprovalLevel.ProjectWrite => "Write in the project",
-        ApprovalLevel.BrowserActions => "Browser actions",
-        ApprovalLevel.ComputerControl => "Computer control",
-        ApprovalLevel.ExternalCommunication => "External communication",
-        ApprovalLevel.Sensitive => "Sensitive actions",
-        _ => level.ToString(),
-    };
-
     private async Task ConfigureAsync(JobTeam team)
     {
         var destinationProject = Workspace.Project;
@@ -614,7 +602,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var approval = new ComboBox
         {
             ItemsSource = Enum.GetValues<ApprovalLevel>(), SelectedItem = previous.Approval ?? team.Approval,
-            ItemTemplate = new FuncDataTemplate<ApprovalLevel>((level, _) => Kit.Text(ApprovalLevelText(level), "body")),
+            ItemTemplate = new FuncDataTemplate<ApprovalLevel>((level, _) => Kit.Text(JobTeamCatalog.ApprovalLabel(level), "body")),
         };
         var body = Kit.Column(8, Kit.Text(profileOnly ? "Saved in this profile. Effective permissions still come from request approvals." : "Saved for " + destinationProject!.Name + ". This destination remains bound while the dialog is open.", "small"), Kit.Text("Name", "caption"), name,
             Kit.Text("Team instructions", "caption"), instructions, knowledge,

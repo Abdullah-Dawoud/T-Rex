@@ -450,6 +450,17 @@ public static class JobTeamCatalog
 
     public static JobTeam? Get(string? id) => All.FirstOrDefault(team => team.Id == id);
 
+    /// <summary>The level's own name, for a list where the full sentence is too long. It matches the opening of <see cref="ApprovalText"/>.</summary>
+    public static string ApprovalLabel(ApprovalLevel level) => level switch
+    {
+        ApprovalLevel.ReadOnly => "Read only",
+        ApprovalLevel.ProjectWrite => "Project write",
+        ApprovalLevel.BrowserActions => "Browser actions",
+        ApprovalLevel.ComputerControl => "Computer control",
+        ApprovalLevel.ExternalCommunication => "External communication",
+        _ => "Sensitive actions",
+    };
+
     public static string ApprovalText(ApprovalLevel level) => level switch
     {
         ApprovalLevel.ReadOnly => "Read only: agents may read the project but not change it",
