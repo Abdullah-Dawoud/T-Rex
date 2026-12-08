@@ -324,11 +324,14 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         // documented permission flags (NativeAccess); only a switch the user turned off (project writes, Run commands) moves a call to a
         // permission mode that does not pre-approve what was switched off. Print mode cannot ask, so Claude Code then refuses it.
         var access = invocation.NativeAccess;
+        // Least privilege below Full Access: a call that may not write gets a mode that does not pre-approve edits, the same as a user switch
+        // that turned project writes off. Full Access narrows nothing, because the user granted everything explicitly.
+        var readOnly = !invocation.AllowWrites && access != NativeAccessLevel.Full;
         if (access == NativeAccessLevel.Full && !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff)
             args.AddRange(["--permission-mode", "bypassPermissions"]);
         else
         {
-            args.AddRange(["--permission-mode", invocation.WritesSwitchedOff ? "default" : "acceptEdits"]);
+            args.AddRange(["--permission-mode", invocation.WritesSwitchedOff || readOnly ? "default" : "acceptEdits"]);
             // These rules pre-approve commands; they add permission and never take any away. Extended pre-approves every command, Standard
             // the shared list (CommandPolicy) and the commands the user approved. With project writes switched off only the shared list and
             // the approved commands are pre-approved; with Run commands switched off none is.

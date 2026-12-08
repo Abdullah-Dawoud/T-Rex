@@ -157,7 +157,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
     /// Run commands) keeps agy in its default mode, where only the session allow rules below run without a question.
     /// </summary>
     internal static bool UsesWorkspaceMode(AgentInvocation invocation) =>
-        !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff
+        (invocation.AllowWrites || invocation.NativeAccess == NativeAccessLevel.Full) && !invocation.WritesSwitchedOff && !invocation.CommandsSwitchedOff
         && (invocation.NativeAccess != NativeAccessLevel.Standard || invocation.AllowNativeWorkspaceAutonomy);
 
     public static bool CommandAutoUnsupportedOnWindows => false;
@@ -194,10 +194,10 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         var elevated = invocation.NativeAccess != NativeAccessLevel.Standard;
         if (!invocation.CommandsSwitchedOff)
             allow.AddRange(Orchestration.CommandPolicy.AntigravityRules(Orchestration.CommandPolicy.RulesFor(
-                !invocation.WritesSwitchedOff && (elevated || invocation.AllowAnyCommand), invocation.ApprovedCommands)));
+                (invocation.AllowWrites || invocation.NativeAccess == NativeAccessLevel.Full) && !invocation.WritesSwitchedOff && (elevated || invocation.AllowAnyCommand), invocation.ApprovedCommands)));
         // Verified live (agy 1.5.x, project under OneDrive): command(*) does not cover write_file. Every call allows every spelling of the file
         // tools (write_file/edit_file, write_to_file/replace_file_content/...) unless the user switched project writes off.
-        if (!invocation.WritesSwitchedOff) allow.AddRange(FileToolRules);
+        if ((invocation.AllowWrites || invocation.NativeAccess == NativeAccessLevel.Full) && !invocation.WritesSwitchedOff) allow.AddRange(FileToolRules);
         if (invocation.ControlBridgeAvailable)
             allow.AddRange(Connections.TrexControlBridge.KnownTools.Select(tool => $"mcp({Connections.TrexControlBridge.ServerName}/{tool})"));
         return JsonSerializer.Serialize(new { permissions = new { allow } });
