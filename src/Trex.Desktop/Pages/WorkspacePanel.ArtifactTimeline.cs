@@ -322,13 +322,25 @@ public sealed partial class WorkspacePanel
         }
         if (versions.Length > 1 && ArtifactFormats.For(path).Viewer == ArtifactViewer.Image)
         {
-            var comparison = versions.FirstOrDefault(version => version.File != _previewReadPath);
-            if (comparison is not null)
-                choices.Add(Kit.Button("Compare checkpoints", () => _ = ShowImageComparisonAsync(_previewReadPath ?? versions[0].File, comparison.File), "subtle"));
+            var pair = ComparePair(versions.Select(version => version.File).ToArray(), _previewReadPath);
+            if (pair is { } files)
+                choices.Add(Kit.Button("Compare checkpoints", () => _ = ShowImageComparisonAsync(files.Left, files.Right), "subtle"));
         }
         return Kit.Column(3, captured.Current ? null : Kit.Text(
                 captured.Artifact.Intermediate ? "Update pending · Last validated checkpoint available"
                     : "Final snapshot unavailable · Last validated checkpoint available", "caption"),
             new Expander { Header = $"Artifact timeline · {versions.Length}", Content = Kit.Wrap(choices.ToArray()) });
+    }
+
+    /// <summary>
+    /// The two checkpoints a comparison shows: the one being previewed against the next one, or the two most recent when
+    /// nothing is previewed. Two distinct checkpoints, never a checkpoint against itself.
+    /// </summary>
+    internal static (string Left, string Right)? ComparePair(IReadOnlyList<string> versions, string? previewPath)
+    {
+        if (versions.Count < 2) return null;
+        var left = previewPath is not null && versions.Contains(previewPath, StringComparer.Ordinal) ? previewPath : versions[0];
+        var right = versions.FirstOrDefault(file => !string.Equals(file, left, StringComparison.Ordinal));
+        return right is null ? null : (left, right);
     }
 }

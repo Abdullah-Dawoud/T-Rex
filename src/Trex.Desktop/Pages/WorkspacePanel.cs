@@ -63,9 +63,13 @@ public sealed partial class WorkspacePanel : UserControl
     private DockPanel? _webPage;
     private bool _pending;
     private readonly Button _expandButton;
+    private readonly Button _runControl;
     private WorkspaceSurface? _headerSurface;
     private bool _headerLive;
     private string _lastIndicators = "";
+
+    /// <summary>The panel's Pause/Resume control, so a test can pin it to the workspace's own run controls.</summary>
+    internal Button RunControl => _runControl;
 
     public event Action? CollapseRequested;
     public event Action? PopOutRequested;
@@ -124,6 +128,8 @@ public sealed partial class WorkspacePanel : UserControl
         _idePill.Click += (_, _) => ShowIdeMenu(_idePill);
         UpdateIdePill();
         _splitButton = Kit.IconButton(Icons.Diff, "Split view: show two views at once", () => SetSplit(!_split));
+        _runControl = Kit.IconButton(Icons.Pause, "Pause the running request", ToggleRun);
+        _runControl.IsVisible = false;
         var detach = Kit.IconButton(Icons.Computer, "Detach this view into its own window", DetachSelected);
         SizeChanged += (_, args) =>
         {
@@ -131,7 +137,7 @@ public sealed partial class WorkspacePanel : UserControl
             // Narrow panels keep the utility selector wide enough; split and detach return with room.
             _splitButton.IsVisible = detach.IsVisible = args.NewSize.Width >= 420;
         };
-        var actions = Kit.Row(0, _idePill, _splitButton, detach, Kit.IconButton(Icons.Chevron, "Hide the workspace", () => CollapseRequested?.Invoke(), Kit.ShortcutText("J")));
+        var actions = Kit.Row(0, _runControl, _idePill, _splitButton, detach, Kit.IconButton(Icons.Chevron, "Hide the workspace", () => CollapseRequested?.Invoke(), Kit.ShortcutText("J")));
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
         var divider = new Border { Height = 1 };
@@ -282,6 +288,7 @@ public sealed partial class WorkspacePanel : UserControl
     /// <summary>The header has one selected utility. Counts stay discoverable inside the grouped selector.</summary>
     private void BuildStrip()
     {
+        SyncRunControl();
         var live = _workspace.IsRunning && _selected is WorkspaceSurface.Preview or WorkspaceSurface.Browser;
         if (_headerSurface != _selected || _headerLive != live)
         {
@@ -312,6 +319,29 @@ public sealed partial class WorkspacePanel : UserControl
         SyncSecondary();
         var indicators = string.Join(",", Indicators().Select(item => $"{item.Surface}:{item.Count}"));
         if (_lastIndicators != indicators) { _lastIndicators = indicators; IndicatorsChanged?.Invoke(); }
+    }
+
+    /// <summary>
+    /// Pause and Resume while a request runs. These are the run controls the panel offers, wired to the workspace's own
+    /// pause and resume; a paused request shows Resume so the same control puts it back.
+    /// </summary>
+    private void SyncRunControl()
+    {
+        var running = _workspace.IsRunning;
+        _runControl.IsVisible = running;
+        if (!running) return;
+        var paused = _workspace.Session?.Status == SessionStatus.Paused;
+        _runControl.Content = Kit.Icon(paused ? Icons.Play : Icons.Pause, 16);
+        var name = paused ? "Resume the running request" : "Pause the running request";
+        ToolTip.SetTip(_runControl, name);
+        Avalonia.Automation.AutomationProperties.SetName(_runControl, name);
+    }
+
+    private void ToggleRun()
+    {
+        if (!_workspace.IsRunning) return;
+        if (_workspace.Session?.Status == SessionStatus.Paused) _workspace.Resume(); else _workspace.Pause();
+        SyncRunControl();
     }
 
     private static string SurfaceIcon(WorkspaceSurface surface) => surface switch

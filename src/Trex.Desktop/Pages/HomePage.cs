@@ -667,7 +667,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var built = new List<Control>();
         if (Workspace.IsRunning)
         {
-            // Running: one Stop. Pause and Take control live in the workspace panel.
+            // Running: one Stop. Pause and Resume are the workspace panel's run control, beside the view selector.
             var stop = Kit.Button("", async () =>
             {
                 if (Workspace.Session is { Mode: "build" } && !await Window.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running")) return;

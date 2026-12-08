@@ -308,13 +308,32 @@ internal sealed class FfmpegWhisperDictation : IDictation
 
     public void Start()
     {
-        Directory.CreateDirectory(_folder);
+        CreatePrivateFolder(_folder);
         StartSegment();
+    }
+
+    /// <summary>
+    /// Recorded audio is private. The folder is created for this account only, so a predictable temp path is never readable by
+    /// another account on a shared machine; Windows keeps the user's own ACL instead of a POSIX mode.
+    /// </summary>
+    internal static void CreatePrivateFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    /// <summary>Creates a segment file 0600 before the recorder writes to it, so the audio is never briefly world-readable.</summary>
+    internal static void CreatePrivateFile(string file)
+    {
+        using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) stream.SetLength(0);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
     private void StartSegment()
     {
         var file = Path.Combine(_folder, $"part{_segment++}.wav");
+        CreatePrivateFile(file);
         _segments.Add(file);
         var info = new ProcessStartInfo(_ffmpeg) { RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var argument in new[] { "-hide_banner", "-loglevel", "error", "-y" }.Concat(InputArguments()).Concat(["-ac", "1", "-ar", "16000", file])) info.ArgumentList.Add(argument);

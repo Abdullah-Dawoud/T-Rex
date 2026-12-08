@@ -290,12 +290,34 @@ public sealed partial class WorkspacePanel
             }
             else if (result.Supported && (result.Kind == AttachmentKind.Image || svg))
             {
-                var image = svg ? await ImagePreview.LoadSvgAsync(readPath, token) : await ImagePreview.LoadAsync(readPath, token);
-                if (svg) image.Height = 340;
-                if (token.IsCancellationRequested) { image.Dispose(); return; }
-                _previewImages.Add(image); body = svg ? Kit.Column(10, image,
-                    new Expander { Header = "View SVG source", Content = new ScrollViewer { MaxHeight = 260, Content = Kit.Selectable(result.Text, "mono") } },
-                    Kit.Button("Export PNG", () => _ = ExportSvgAsync(readPath, Path.GetFileNameWithoutExtension(path)), "subtle")) : image;
+                if (svg)
+                {
+                    try
+                    {
+                        var vector = await ImagePreview.LoadSvgAsync(readPath, token);
+                        vector.Height = 340;
+                        if (token.IsCancellationRequested) { vector.Dispose(); return; }
+                        _previewImages.Add(vector);
+                        body = Kit.Column(10, vector,
+                            new Expander { Header = "View SVG source", Content = new ScrollViewer { MaxHeight = 260, Content = Kit.Selectable(result.Text, "mono") } },
+                            Kit.Button("Export PNG", () => _ = ExportSvgAsync(readPath, Path.GetFileNameWithoutExtension(path)), "subtle"));
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
+                        or InvalidOperationException or NotSupportedException or FormatException or System.Xml.XmlException or PlatformNotSupportedException)
+                    {
+                        // The source was read and validated to get here: a renderer refusal shows that source, not a dead end.
+                        _workspace.Core.Log.Write("svg_preview_unavailable", new { error = ex.GetType().Name });
+                        var fallback = SvgSourceFallback(result.Text, ex.Message);
+                        var source = Kit.Selectable(fallback.Source, "mono"); source.TextWrapping = TextWrapping.Wrap;
+                        body = Kit.Column(8, Kit.Text(fallback.Note, "caption"), new ScrollViewer { Content = source, MaxHeight = 420 });
+                    }
+                }
+                else
+                {
+                    var image = await ImagePreview.LoadAsync(readPath, token);
+                    if (token.IsCancellationRequested) { image.Dispose(); return; }
+                    _previewImages.Add(image); body = image;
+                }
             }
             else
             {
@@ -320,6 +342,13 @@ public sealed partial class WorkspacePanel
             if (!token.IsCancellationRequested) _preview.Content = Kit.Column(8, PreviewHeader(path), Kit.Selectable("Preview unavailable: " + ex.Message, "small"));
         }
     }
+
+    /// <summary>
+    /// What the preview shows when the vector renderer refuses a file whose text was already read: that source, with the
+    /// failure named above it. The source is never replaced by a one-line error.
+    /// </summary>
+    internal static (string Note, string Source) SvgSourceFallback(string source, string problem) =>
+        ($"The vector preview could not be rendered ({Trex.Core.Runtime.Redactor.Redact(problem)}). Showing the source that was read instead.", source);
 
     private async Task ExportSvgAsync(string path, string name)
     {
