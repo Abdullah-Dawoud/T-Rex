@@ -27,6 +27,22 @@ public sealed class ConnectWizard(MainWindow window)
 {
     private Workspace Workspace => window.Workspace;
 
+    /// <summary>
+    /// The actions under a failed step: exactly one primary, the next thing the sentence asks the person to do, and the
+    /// rest secondary. A row of equally weighted options does not tell anyone what to do next.
+    /// </summary>
+    internal static Control[] FailureActions(Control primary, params Control[] rest)
+    {
+        primary.Classes.Remove("subtle");
+        if (!primary.Classes.Contains("primary")) primary.Classes.Add("primary");
+        foreach (var action in rest)
+        {
+            action.Classes.Remove("primary");
+            if (!action.Classes.Contains("subtle")) action.Classes.Add("subtle");
+        }
+        return [primary, .. rest];
+    }
+
     private sealed class Step
     {
         public required string Title { get; init; }
@@ -249,8 +265,8 @@ public sealed class ConnectWizard(MainWindow window)
             if (!DependencyInstaller.CanInstall(tool.Id))
             {
                 prerequisites.Set(false, $"Needs {tool.Label}, which T-Rex cannot install itself. Install it from the official page, then press Check again.",
-                    Kit.Button("Get " + tool.Label, () => Open(tool.InstallUrl), "primary", Icons.External),
-                    Kit.Button("Check again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "subtle", Icons.Refresh));
+                    FailureActions(Kit.Button("Get " + tool.Label, () => Open(tool.InstallUrl), "primary", Icons.External),
+                        Kit.Button("Check again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "subtle", Icons.Refresh)));
                 return false;
             }
             prerequisites.Set(null, $"Installing {tool.Label} (official download, checksum verified)...");
@@ -263,8 +279,8 @@ public sealed class ConnectWizard(MainWindow window)
             catch (Exception ex) when (ex is InstallFailedException or ChecksumMismatchException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 prerequisites.Set(false, $"{tool.Label} was not installed: {Redactor.Redact(ex.Message)} Nothing was changed.",
-                    Kit.Button("Try again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "primary", Icons.Refresh),
-                    Kit.Button("Official download", () => Open(tool.InstallUrl), "subtle", Icons.External));
+                    FailureActions(Kit.Button("Try again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "primary", Icons.Refresh),
+                        Kit.Button("Official download", () => Open(tool.InstallUrl), "subtle", Icons.External)));
                 return false;
             }
         }
@@ -343,7 +359,8 @@ public sealed class ConnectWizard(MainWindow window)
                 if (command.Path is null)
                 {
                     secret.Set(false, "Sign-in needs a program that is not on this computer. Open the setup guide, install it, then try again.",
-                        Kit.Button("Setup guide", () => Open(login.SetupUrl), "subtle", Icons.External));
+                        FailureActions(Kit.Button("Setup guide", () => Open(login.SetupUrl), "subtle", Icons.External),
+                            Kit.Button("Try again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "subtle", Icons.Refresh)));
                     return false;
                 }
                 var folder = Workspace.Project?.Path ?? Workspace.Core.Platform.Paths.DataRoot;
@@ -360,8 +377,8 @@ public sealed class ConnectWizard(MainWindow window)
                 if (!signedIn)
                 {
                     secret.Set(false, "Sign-in still needed. T-Rex has not connected this service.",
-                        Kit.Button("Try sign-in again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "subtle", Icons.Refresh),
-                        Kit.Button("Setup guide", () => Open(login.SetupUrl), "subtle", Icons.External));
+                        FailureActions(Kit.Button("Try sign-in again", () => _ = RunStepsAsync(manifest, keyValue, prerequisites, install, secret, connect, test, agents, update), "subtle", Icons.Refresh),
+                            Kit.Button("Setup guide", () => Open(login.SetupUrl), "subtle", Icons.External)));
                     return false;
                 }
             }
