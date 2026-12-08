@@ -26,12 +26,9 @@ public sealed partial class Workspace : IEngineHost
     /// <summary>Cancelled when the workspace shuts down, so background waits (a sign-in poll) never outlive it.</summary>
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _signInWatch;
-<<<<<<< HEAD
     /// <summary>The run task of the front request and of every parked one, by session id, so closing can wait for their last write.</summary>
     private readonly Dictionary<string, Task> _runTasks = new(StringComparer.Ordinal);
     private bool _shutdown;
-=======
->>>>>>> fix(desktop): stop reporting success for work that did not happen
     private readonly object _modelRefreshLock = new();
     private readonly Dictionary<string, ModelRefreshOperation> _modelRefreshes = new(StringComparer.OrdinalIgnoreCase);
     private bool _restoringDraftAttachments;
@@ -1013,7 +1010,6 @@ public sealed partial class Workspace : IEngineHost
             Interlocked.CompareExchange(ref _signInWatch, null, watch);
             watch.Dispose();
         }
-<<<<<<< HEAD
     }
 
     /// <summary>
@@ -1038,32 +1034,6 @@ public sealed partial class Workspace : IEngineHost
         return null;
     }
 
-=======
-    }
-
-    /// <summary>
-    /// Waits for a passive sign-in to be detected by the agent's own check. Returns the signed-in check, or null when the
-    /// attempts run out or the wait is cancelled. Exhausting the attempts is a failure the caller reports, never a success.
-    /// </summary>
-    internal static async Task<AuthCheck?> WaitForSignInAsync(Func<CancellationToken, Task<AuthCheck>> check, TimeSpan interval, int attempts, CancellationToken token)
-    {
-        for (var attempt = 0; attempt < attempts; attempt++)
-        {
-            try { await Task.Delay(interval, token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return null; }
-            if (token.IsCancellationRequested) return null;
-            try
-            {
-                var auth = await check(token).ConfigureAwait(false);
-                if (auth.State == AuthState.SignedIn) return auth;
-            }
-            catch (OperationCanceledException) { return null; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { /* the next attempt is the retry */ }
-        }
-        return null;
-    }
-
->>>>>>> fix(desktop): stop reporting success for work that did not happen
     /// <summary>Stops waiting for a passive sign-in to be detected (the user cancelled or started another sign-in).</summary>
     public void CancelSignInWatch() => _signInWatch?.Cancel();
 
@@ -1942,12 +1912,9 @@ public sealed partial class Workspace : IEngineHost
         StopGraphWatch();
         _lifetime.Cancel();
         CancelSignInWatch();
-<<<<<<< HEAD
         // Closing is not the user cancelling: the run is told why, so the state it saves reads Interrupted rather than Cancelled.
         Engine?.MarkClosing();
         foreach (var run in _parked.Values.ToArray()) run.Engine.MarkClosing();
-=======
->>>>>>> fix(desktop): stop reporting success for work that did not happen
         _cancel?.Cancel();
         CancelParked();
         CancellationTokenSource[] modelRefreshes;

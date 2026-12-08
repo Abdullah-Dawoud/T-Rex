@@ -285,7 +285,6 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         catch (Exception ex) when (ex is not OutOfMemoryException) { report(ex); }
     }
 
-<<<<<<< HEAD
     /// <summary>Puts back the files this request changed, and only those. Always asks first.</summary>
     public async Task UndoAsync(Session session)
     {
@@ -315,28 +314,5 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Window.Toast("Some files could not be restored",
                 report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count) + " put back. Could not restore: "
                 + Trex.Core.Runtime.Redactor.Redact(string.Join("; ", report.Failed.Take(3))), ToastKind.Error);
-=======
-    /// <summary>Restores the Git snapshot taken before agents changed files. Always asks first.</summary>
-    public async Task UndoAsync(Session session)
-    {
-        if (session.SnapshotRef.Length == 0 || !Directory.Exists(session.Project)) return;
-        try
-        {
-            var changed = await Workspace.Core.Git.ChangedSinceAsync(session.Project, session.SnapshotRef);
-            var body = Kit.Column(8,
-                Kit.Text("These files will be put back to how they were before this request. Files created since then will be deleted. Changes you made yourself after the request are also undone.", "body"),
-                Kit.Selectable(string.Join("\n", changed.Take(60)) + (changed.Count > 60 ? $"\n... and {changed.Count - 60} more" : ""), "mono"));
-            if (changed.Count == 0) { await Window.Dialogs.MessageAsync("Nothing to undo", "The project already matches the snapshot."); return; }
-            if (await Window.Dialogs.ShowAsync($"Undo {changed.Count} changes?", body, ["Undo changes", "Cancel"], defaultIndex: 1, cancelIndex: 1) != 0) return;
-            var ok = await Workspace.Core.Git.RestoreAsync(session.Project, session.SnapshotRef);
-            Window.Toast(ok ? "Changes undone" : "Some files could not be restored", ok ? "The project matches the snapshot again." : "Check the files listed in Git status.", ok ? ToastKind.Success : ToastKind.Error);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            Workspace.Core.Log.Error("undo_failed", ex, new { session = session.Id });
-            Window.Toast("Undo failed", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error);
-        }
->>>>>>> fix(desktop): stop reporting success for work that did not happen
     }
 }
