@@ -35,7 +35,7 @@ public static class AgentStatusDot
             AgentReadiness.NotInstalled => new(AgentDotState.Unavailable, "DangerBrush", "Not installed."),
             AgentReadiness.PlatformUnsupported => new(AgentDotState.Unavailable, "DangerBrush", "Not available on this operating system."),
             AgentReadiness.DetectedUnsupported => new(AgentDotState.Unavailable, "DangerBrush", "Installed version is not supported. Update the agent."),
-            AgentReadiness.InstalledBroken => new(AgentDotState.Failed, "DangerBrush", "Installed but does not start. Open Agents to repair it."),
+            AgentReadiness.InstalledBroken => new(AgentDotState.Failed, "DangerBrush", "Installed but does not start. Open AI Team to repair it."),
             AgentReadiness.InstalledUnverified => new(AgentDotState.Unverified, "WarningBrush", "Installed; version or sign-in could not be confirmed yet."),
             _ when routeProblem.Length > 0 => new(AgentDotState.Failed, "DangerBrush", "Selected model is unavailable: " + routeProblem),
             _ when evidence.Write => new(AgentDotState.Ready, "SuccessBrush", "Connected and verified: T-Rex saw this agent write files in a real run."),

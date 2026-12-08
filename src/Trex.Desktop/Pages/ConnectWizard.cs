@@ -125,7 +125,7 @@ public sealed class ConnectWizard(MainWindow window)
     /// Installs a runtime T-Rex can install itself (Node.js, uv) after showing where it comes from, then
     /// continues with the connection that needed it.
     /// </summary>
-    internal const string SafeModeInstallText = "T-Rex is in safe mode, which installs nothing. Restart normally (Settings, Advanced, Restart normally), then install again.";
+    internal const string SafeModeInstallText = "T-Rex is in safe mode, which installs nothing. Restart normally (Settings > Performance > Restart normally), then install again.";
 
     public async Task<bool> InstallDependencyAsync(string toolId, string? thenConnect)
     {
@@ -373,7 +373,7 @@ public sealed class ConnectWizard(MainWindow window)
         connect.Set(true, agents.Count > 0
             ? "T-Rex hands it to " + string.Join(" and ", agents) + " whenever a request needs it. Nothing is written into their own settings."
             : "Installed. Enable an agent to use it.",
-            agents.Count > 0 ? [] : [Kit.Button("Open Agents", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "subtle", Icons.Agent)]);
+            agents.Count > 0 ? [] : [Kit.Button("Open AI Team", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "subtle", Icons.Agent)]);
 
         if (skills.SpecFor(skills.Installed().First(skill => skill.Id == installed.Id)) is not { } spec)
         {
@@ -405,7 +405,7 @@ public sealed class ConnectWizard(MainWindow window)
         if (agent is null)
         {
             step.Set(false, "Enable an agent, then test again.",
-                Kit.Button("Open Agents", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "primary", Icons.Agent));
+                Kit.Button("Open AI Team", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "primary", Icons.Agent));
             return false;
         }
         step.Set(null, $"{agent.Name} gets this connection and calls one tool that only reads (about a minute)...");
@@ -427,7 +427,7 @@ public sealed class ConnectWizard(MainWindow window)
         var intro = Wrapped($"The agent receives only {skill.Manifest.Name}, in an empty folder, with no file changes and no commands, and calls one tool that only reads.", "small");
         var ok = false;
         var body = Kit.Column(12, intro, usable.Count > 0 ? choice : null, step.View());
-        if (usable.Count == 0) step.Set(false, "Enable an agent to test this connection.", Kit.Button("Open Agents", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "primary", Icons.Agent));
+        if (usable.Count == 0) step.Set(false, "Enable an agent to test this connection.", Kit.Button("Open AI Team", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "primary", Icons.Agent));
         else step.Set(null, "Not tested yet.", Kit.Button("Test", () => _ = Run(), "primary", Icons.Play));
         async Task Run() => ok = await AgentStepAsync(skillId, step, chosen);
         await window.Dialogs.ShowAsync($"Test {skill.Manifest.Name} with an agent", body, ["Close"]);

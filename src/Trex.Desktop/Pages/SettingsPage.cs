@@ -407,7 +407,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Safe mode", safeMode ? "Safe mode is active. Restart normally to use third-party skills again."
                 : "Start once with third-party skills off and only built-in adapters. Your preferences are kept.", restart),
             Kit.SettingRow("Agent routing and limits", "Manage model selection, request timeouts and parallel work.",
-                Kit.Button("Open Agents", () => Window.Navigate("agents"), "subtle", Icons.External)));
+                Kit.Button("Open AI Team", () => Window.Navigate("agents"), "subtle", Icons.External)));
     }
 
     private void RestartWithMode(bool safeMode)

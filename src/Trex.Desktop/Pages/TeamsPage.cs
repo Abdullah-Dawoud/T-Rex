@@ -444,12 +444,12 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 break;
             case (RequirementKind.LocalModel, _):
                 buttons.Add(status.TurnOnInAgents
-                    ? Kit.Button("Open Agents", () => Window.Navigate("agents"), "primary", Icons.Agent)
+                    ? Kit.Button("Open AI Team", () => Window.Navigate("agents"), "primary", Icons.Agent)
                     : Kit.Button("Get Ollama", () => OpenUrl(status.ActionUrl ?? "https://ollama.com/download"), "", Icons.External));
                 break;
             case (RequirementKind.Agent, _):
             case (RequirementKind.EditingAgent, _):
-                buttons.Add(Kit.Button("Open Agents", () => Window.Navigate("agents"), "primary", Icons.Agent));
+                buttons.Add(Kit.Button("Open AI Team", () => Window.Navigate("agents"), "primary", Icons.Agent));
                 break;
         }
         if (requirement.Kind == RequirementKind.Program && ProductionTools.FindDefinition(requirement.Id) is { } program && status.State != RequirementState.NotOnThisSystem)

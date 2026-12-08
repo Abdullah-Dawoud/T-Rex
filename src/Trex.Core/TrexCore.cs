@@ -525,7 +525,7 @@ public sealed class TrexCore : IAgentStatistics
             if (allowed.Count == 0) throw new InvalidOperationException("Read-only recovery needs an adapter that enforces read-only execution. Select an available read-only model endpoint, Ollama, or a sandboxed adapter; Files and Changes remain available. Prompt-only restrictions do not qualify.");
         }
         if (allowed.Count == 0)
-            throw new InvalidOperationException(preset == RoutingPreset.LocalOnly ? "Local only is selected, but no local agent (Ollama) is ready." : "No agent is ready. Open Agents to enable or install one.");
+            throw new InvalidOperationException(preset == RoutingPreset.LocalOnly ? "Local only is selected, but no local agent (Ollama) is ready." : "No agent is ready. Open AI Team to enable or install one.");
         // Backup roles are not chosen as the starting Leader automatically while another planner exists:
         // the Backup Leader waits for promotion and the Backup Worker never leads.
         var reserved = OrchestrationRoles.EffectiveBackupWorkers(Settings).Prepend(OrchestrationRoles.EffectiveBackupLeader(Settings))
