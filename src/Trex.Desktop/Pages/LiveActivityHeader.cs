@@ -15,23 +15,28 @@ namespace Trex.Desktop.Pages;
 public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVisible, bool Animating)
 {
     /// <summary>
-    /// The header for the current run: Working while it moves, Stalled only once the engine's own silence limit has
-    /// passed, "Finished in …" once it delivered a result, and "Stopped after …" when it did not, which then stays put.
+    /// The header for the current run, read from the run's own status: Working while the run is live, Stalled once the
+    /// engine's own silence limit has passed, "Finished in …" when it delivered a result, and "Stopped after …" when it
+    /// ended without one. A status this does not know says nothing rather than saying the run stopped, because a header
+    /// that guesses "Stopped" over a run that is queued or working is the worst thing it can say.
     /// </summary>
-    /// <param name="delivered">Whether the run delivered a result. The run's own status says so; the header no longer reads a sentence to find out.</param>
+    /// <param name="status">The run's status. The header no longer infers an ending from a sentence or a flag.</param>
     /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
-    public static LiveHeaderState From(bool running, bool stalled, bool delivered, string doneIn, bool reviewClean = false)
+    public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false)
     {
-        if (running && stalled) return new("Stalled", "DangerBrush", StopVisible: true, Animating: false);
-        if (running) return new("Working", "AccentBrush", StopVisible: true, Animating: true);
-        // A run that is not working has ended, and whether it delivered a result decides the label and the colour.
-        // That fact comes from the run's own status. It used to come from matching the phase sentence against a list of
-        // words, which meant a sentence this file did not recognise - a review variant, or a run that saved a file and
-        // finished with its review incomplete - read as "Stopped after" on a run that had finished. Green stays for a
-        // result whose review also finished.
-        if (doneIn.Length > 0)
-            return new((delivered ? "Finished in " : "Stopped after ") + doneIn,
-                delivered && reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+        if (status is not { } value) return new("", "Text3Brush", StopVisible: false, Animating: false);
+        if (SessionStatusText.IsActive(value))
+            return stalled ? new("Stalled", "DangerBrush", StopVisible: true, Animating: false)
+                           : new("Working", "AccentBrush", StopVisible: true, Animating: true);
+        if (SessionStatusText.IsSuccessful(value))
+            return new((doneIn.Length > 0 ? "Finished in " : "Finished") + doneIn,
+                reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+        // Every status that ends a run without a delivered result, named one by one. No arm below stands for "anything
+        // else stopped": a state added later has to be given a word here before the header will claim it ended.
+        if (value is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
+            or SessionStatus.Cancelled or SessionStatus.Interrupted or SessionStatus.ExecutionReview)
+            return new((doneIn.Length > 0 ? "Stopped after " : "Stopped") + doneIn,
+                "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }
@@ -51,7 +56,7 @@ public sealed class LiveActivityHeader : Border
     private readonly Button _stop;
     private readonly LiveActivityClock _live = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private LiveHeaderState _state = LiveHeaderState.From(false, false, false, "");
+    private LiveHeaderState _state = LiveHeaderState.From(null, false, "");
     private bool _working;
     private bool _simple;
     private double _pulse = 1;
@@ -171,7 +176,7 @@ public sealed class LiveActivityHeader : Border
         }
         var live = _workspace.IsRunning;
         var phase = session is null ? "" : HomeLiveProjection.Build(session, live).State;
-        var running = live && session is { Status: SessionStatus.Running } && phase is not ("Waiting" or "Paused" or "Queued");
+        var running = live && session is { Status: SessionStatus.Running } && phase is not ("Waiting" or "Paused");
         if (_working && !running && _doneIn.Length == 0)
             _doneIn = TaskContributionProjection.Duration(_workspace.Engine?.LiveElapsedSeconds ?? _live.Elapsed.TotalSeconds);
         if (!_working) _doneIn = running ? "" : _doneIn;
@@ -211,11 +216,10 @@ public sealed class LiveActivityHeader : Border
 
     private void Apply(Session? session)
     {
-        var delivered = session is not null && SessionStatusText.IsSuccessful(session.Status);
         var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        Apply(_working, _live.Stalled, delivered, _doneIn, step, snapshot?.Steps.Length ?? 0,
+        Apply(_working, _live.Stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, _live.QuietFor,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback);
@@ -225,9 +229,9 @@ public sealed class LiveActivityHeader : Border
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, bool delivered, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
     {
-        var state = LiveHeaderState.From(working, stalled, delivered, doneIn, reviewClean);
+        var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean);
         _state = state;
         IsVisible = state.Label.Length > 0;
         if (!IsVisible) return;

@@ -237,26 +237,27 @@ public sealed class LiveActivitySurfaceTests
     [Fact]
     public void The_live_header_reads_working_stalled_done_and_nothing_else()
     {
-        var working = LiveHeaderState.From(running: true, stalled: false, delivered: false, "");
+        var working = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Running, stalled: false, "");
         Assert.Equal(("Working", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
 
-        var stalled = LiveHeaderState.From(running: true, stalled: true, delivered: false, "");
+        var stalled = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Running, stalled: true, "");
         Assert.Equal("Stalled", stalled.Label);
         Assert.Equal("DangerBrush", stalled.DotBrush);
         Assert.True(stalled.StopVisible);
         Assert.False(stalled.Animating);
 
-        var done = LiveHeaderState.From(running: false, stalled: false, delivered: true, "2m 14s", reviewClean: true);
+        var done = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s", reviewClean: true);
         Assert.Equal("Finished in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
         // The colour reads the review, not the phase word: a finished run whose review was skipped or failed keeps the label and warns.
-        var unreviewed = LiveHeaderState.From(running: false, stalled: false, delivered: true, "2m 14s");
+        var unreviewed = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s");
         Assert.Equal("Finished in 2m 14s", unreviewed.Label);
         Assert.Equal("WarningBrush", unreviewed.DotBrush);
 
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, delivered: true, "").Label);
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, delivered: false, "").Label);
+        // A delivered run with no measured time says it finished: the header used to show nothing at all there.
+        Assert.Equal("Finished", LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "").Label);
+        Assert.Equal("", LiveHeaderState.From(null, false, "").Label);
     }
 
     [Fact]
@@ -281,7 +282,7 @@ public sealed class LiveActivitySurfaceTests
         var header = new LiveActivityHeader(workspace);
         try
         {
-            header.Apply(true, false, false, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
+            header.Apply(true, false, Trex.Core.Sessions.SessionStatus.Running, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
             Assert.True(header.IsVisible);
             Assert.Equal("Working", header.StateText);
             Assert.Equal("Editing HomeLiveView.cs", header.StepText);
@@ -292,13 +293,13 @@ public sealed class LiveActivitySurfaceTests
             Assert.NotEqual(1, header.Pulse);
             Assert.Equal("", header.QuietText);
 
-            header.Apply(true, true, false, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
+            header.Apply(true, true, Trex.Core.Sessions.SessionStatus.Running, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
             Assert.Equal("Stalled", header.StateText);
             Assert.Contains("No update for 01:04", header.QuietText);
             Assert.Contains("Last heard: Editing HomeLiveView.cs", header.QuietText);
             Assert.Equal(1, header.Pulse);
 
-            header.Apply(false, false, true, "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+            header.Apply(false, false, Trex.Core.Sessions.SessionStatus.Complete, "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
             Assert.Equal("Finished in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
             Assert.Equal("12 steps", header.CounterText);
