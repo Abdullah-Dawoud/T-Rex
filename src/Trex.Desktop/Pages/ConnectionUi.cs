@@ -156,7 +156,7 @@ public sealed class ConnectionUi(MainWindow window)
                     break;
                 case ConnectionActionKind.ConnectBridge:
                 case ConnectionActionKind.LearnMore when action.Argument == "bridge":
-                    // Install & Connect, Connect, Test and Settings all open the bridge wizard, which shows each program's state.
+                    // Install and connect, Connect, Test and Settings all open the bridge wizard, which shows each program's state.
                     await new ConnectWizard(window).BridgeAsync();
                     break;
                 case ConnectionActionKind.InstallDependency when DependencyInstaller.CanInstall(action.Argument):

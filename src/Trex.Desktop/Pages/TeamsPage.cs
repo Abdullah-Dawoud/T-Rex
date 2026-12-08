@@ -438,7 +438,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 buttons.Add(Kit.Button("Connect Revit/AutoCAD", () => _ = new ConnectWizard(Window).BridgeAsync(), "primary", Icons.Tool));
                 break;
             case (RequirementKind.Integration, _) when requirement.Id == AutodeskBridge.SkillId:
-                buttons.Add(Kit.Button("Install & Connect", () => _ = new ConnectWizard(Window).BridgeAsync(), "primary", Icons.Tool));
+                buttons.Add(Kit.Button("Install and connect", () => _ = new ConnectWizard(Window).BridgeAsync(), "primary", Icons.Tool));
                 break;
             case (RequirementKind.LocalModel, _):
                 buttons.Add(status.TurnOnInAgents

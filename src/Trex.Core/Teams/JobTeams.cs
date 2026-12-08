@@ -583,7 +583,7 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
                     if (platform.Os != OsKind.Windows) { list.Add(new(requirement, RequirementState.NotOnThisSystem, "Revit and the bridge run on Windows only.", null)); break; }
                     var connected = installed.GetValueOrDefault(AutodeskBridge.SkillId) is { Enabled: true };
                     list.Add(AutodeskBridge.HostPath() is null
-                        ? new(requirement, RequirementState.NotInstalled, "The Autodesk AI Bridge is not installed. T-Rex can install it for you (Install & Connect).", null)
+                        ? new(requirement, RequirementState.NotInstalled, "The Autodesk AI Bridge is not installed. T-Rex can install it for you (Install and connect).", null)
                         : !connected ? new(requirement, RequirementState.Missing, "Installed, not connected to T-Rex yet", null)
                         : agents.Select(registry.Get).Any(adapter => adapter is not null)
                             ? new(requirement, RequirementState.NeedsCheck, "Installed and configured. Run a safe connection check with the target program open.", null)

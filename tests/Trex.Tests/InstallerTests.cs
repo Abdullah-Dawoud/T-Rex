@@ -226,7 +226,7 @@ public class InstallerTests
         if (item.State == ConnectionState.NotInstalled)
         {
             Assert.Equal(ConnectionActionKind.Connect, item.Actions[0].Kind);
-            Assert.Contains(item.Actions, action => action.Label == "Install & Connect");
+            Assert.Contains(item.Actions, action => action.Label == "Install and connect");
         }
     }
 

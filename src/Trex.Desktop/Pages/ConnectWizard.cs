@@ -80,10 +80,10 @@ public sealed class ConnectWizard(MainWindow window)
             missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
                 ? Workspace.Core.Dependencies.Describe(tool.Id)
                 : tool.Label + " is needed; T-Rex opens its official download page."))) : null,
-            Fact("It may", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
+            Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
             Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
             Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
-            Fact("Trust boundary", ToolCatalogPresentation.For(manifest).Trust + " Local packages run with your user's permissions; the private install folder is not a sandbox. Connection tests with an AI may consume that AI's quota."),
+            Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."),
             Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
             Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote),
             manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null);
@@ -97,7 +97,7 @@ public sealed class ConnectWizard(MainWindow window)
             if (key.SetupUrl is { Length: > 0 } setup) review.Children.Add(Kit.Button("Get a key", () => Open(setup), "link", Icons.External));
         }
         var installedAlready = Installed(skillId) is not null && (package is null || Workspace.Core.Packages.Installed(skillId)?.Version == package.Version);
-        if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install & Connect", "Cancel"]) != 0) return false;
+        if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install and connect", "Cancel"]) != 0) return false;
         var keyValue = keyBox?.Text?.Trim() ?? "";
         return await ShowStepsAsync(manifest, keyValue, enabled, update: false);
     }
@@ -414,7 +414,7 @@ public sealed class ConnectWizard(MainWindow window)
         var ok = false;
         var body = Kit.Column(12, intro, usable.Count > 0 ? choice : null, step.View());
         if (usable.Count == 0) step.Set(false, "Enable an agent to test this connection.", Kit.Button("Open Agents", () => { window.Dialogs.Close(-1); window.Navigate("agents"); }, "primary", Icons.Agent));
-        else step.Set(null, "Press Test to start.", Kit.Button("Test", () => _ = Run(), "primary", Icons.Play));
+        else step.Set(null, "Not tested yet.", Kit.Button("Test", () => _ = Run(), "primary", Icons.Play));
         async Task Run() => ok = await AgentStepAsync(skillId, step, chosen);
         await window.Dialogs.ShowAsync($"Test {skill.Manifest.Name} with an agent", body, ["Close"]);
         Workspace.NotifyConnectionsChanged();

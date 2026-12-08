@@ -247,7 +247,7 @@ public sealed class ConnectionService(IPlatformService platform, SkillManager sk
                     return ready with { Actions = ready.Actions.Select(action => action.Kind == ConnectionActionKind.Configure ? new ConnectionAction(ConnectionActionKind.ConnectBridge, "Settings", "status") : action).ToList() };
                 }
                 return AutodeskBridge.HostPath() is null
-                    ? baseItem with { State = ConnectionState.NotInstalled, Detail = "Found on this computer. T-Rex installs the Autodesk AI Bridge and its " + definition.Name + " plug-in for you (no administrator rights).", Actions = [new(ConnectionActionKind.ConnectBridge, "Install & Connect", "install")] }
+                    ? baseItem with { State = ConnectionState.NotInstalled, Detail = "Found on this computer. T-Rex installs the Autodesk AI Bridge and its " + definition.Name + " plug-in for you (no administrator rights).", Actions = [new(ConnectionActionKind.ConnectBridge, "Install and connect", "install")] }
                     : baseItem with { State = ConnectionState.InstalledNotConnected, Detail = "The Autodesk AI Bridge is installed. Connect it so agents can use " + definition.Name + ".", Actions = [new(ConnectionActionKind.ConnectBridge, "Connect", "connect")] };
             }
             case ConnectionMethod.Mcp or ConnectionMethod.FilesOnly or ConnectionMethod.Cli when definition.SkillIds is { Length: > 0 } ids:
@@ -340,7 +340,7 @@ public sealed class ConnectionService(IPlatformService platform, SkillManager sk
             },
             SkillReadiness.Disabled => item with { State = ConnectionState.InstalledNotConnected, Detail = "Installed but switched off.", Actions = [new(ConnectionActionKind.Enable, "Connect", manifest.Id)] },
             SkillReadiness.Broken => item with { State = ConnectionState.DependencyMissing, Detail = state.Detail, Actions = [new(ConnectionActionKind.Connect, "Repair", manifest.Id)] },
-            _ => item with { State = ConnectionState.NotInstalled, Detail = how + (manifest.RequiresAccount ? " Needs an account." : ""), Actions = [new(ConnectionActionKind.Connect, "Install & Connect", manifest.Id)] },
+            _ => item with { State = ConnectionState.NotInstalled, Detail = how + (manifest.RequiresAccount ? " Needs an account." : ""), Actions = [new(ConnectionActionKind.Connect, "Install and connect", manifest.Id)] },
         };
     }
 
