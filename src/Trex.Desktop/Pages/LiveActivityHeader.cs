@@ -155,7 +155,8 @@ public sealed class LiveActivityHeader : Border
         _step.IsVisible = _step.Text.Length > 0;
         _clock.Text = working ? HomeLiveView.ClockText(elapsed) : "";
         _clock.IsVisible = _clock.Text.Length > 0;
-        _counter.Text = count > 0 ? count + (count == 1 ? " step" : " steps") : "";
+        // A running count with no total reads as progress and is not one, so it is only shown once the run has settled.
+        _counter.Text = !working && count > 0 ? count + (count == 1 ? " step" : " steps") : "";
         _counter.IsVisible = _counter.Text.Length > 0;
         _stop.IsVisible = state.StopVisible;
         _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";

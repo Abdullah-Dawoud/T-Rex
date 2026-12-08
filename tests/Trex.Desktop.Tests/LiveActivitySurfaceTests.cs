@@ -282,7 +282,8 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal("Working", header.StateText);
             Assert.Equal("Editing HomeLiveView.cs", header.StepText);
             Assert.Equal("01:42", header.ClockText);
-            Assert.Equal("12 steps", header.CounterText);
+            // No counter while it runs: a number with no total reads as progress and is not one.
+            Assert.Equal("", header.CounterText);
             Assert.True(header.StopVisible);
             Assert.NotEqual(1, header.Pulse);
             Assert.Equal("", header.QuietText);
@@ -296,6 +297,8 @@ public sealed class LiveActivitySurfaceTests
             header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
             Assert.Equal("Done in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
+            Assert.Equal("12 steps", header.CounterText);
+            Assert.Equal("", header.QuietText);
             Assert.Equal("", header.ClockText);
             Assert.False(header.StopVisible);
             Assert.Equal(1, header.Pulse);

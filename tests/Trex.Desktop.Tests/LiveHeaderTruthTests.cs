@@ -1,4 +1,5 @@
 using Trex.Desktop.Pages;
+using Avalonia.Headless.XUnit;
 using Xunit;
 
 namespace Trex.Desktop.Tests;
@@ -41,5 +42,18 @@ public sealed class LiveHeaderTruthTests
         Assert.Equal("No update for 06:00. The agent is on: Running the tests.",
             LiveActivityHeader.QuietLine(stalled: true, TimeSpan.FromMinutes(6), "Running the tests"));
         Assert.Equal("Still working, nothing new yet.", LiveActivityHeader.QuietLine(stalled: false, TimeSpan.FromSeconds(30), ""));
+    }
+
+    [AvaloniaFact]
+    public void The_step_counter_is_kept_for_a_finished_run_and_not_used_as_progress()
+    {
+        var workspace = new Workspace(new Trex.Core.TrexCore(Trex.Core.Platform.PlatformFactory.Create(
+            Path.Combine(Path.GetTempPath(), "live-counter-" + Guid.NewGuid().ToString("N")))), null);
+        var header = new LiveActivityHeader(workspace);
+        header.Apply(true, false, "Working", "", "Reading files", 12, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1));
+        Assert.Equal("", header.CounterText);
+        header.Apply(false, false, "Completed", "1m 02s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
+        Assert.Equal("12 steps", header.CounterText);
+        workspace.Shutdown();
     }
 }
