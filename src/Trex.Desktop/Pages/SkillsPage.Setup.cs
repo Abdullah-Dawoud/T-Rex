@@ -147,13 +147,18 @@ public sealed partial class SkillsPage
         var installed = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id);
         var removals = new Dictionary<string, CheckBox>();
         var body = Kit.Column(8, Kit.Text("Detach only attachments added by this setup. Existing installations and provider accounts are retained. Select removal only for a new unused installation; removing it also removes its local credentials and managed package through the existing installer. Shared, changed or pre-existing installations are retained even if selected. Undo is recoverable per item; it is not an atomic installer transaction.", "small"));
+        var installedNames = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        var catalogNames = Workspace.Core.Skills.Catalog().Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        string CapabilityName(string id) => installedNames.GetValueOrDefault(id)?.Manifest.Name ?? catalogNames.GetValueOrDefault(id)?.Name ?? id;
+        string TeamLabel(string id) => JobTeamCatalog.Get(id)?.Name ?? id;
+        string AgentLabel(string id) => Workspace.Core.Registry.Get(id)?.Name ?? id;
         foreach (var item in job.Items)
         {
-            body.Children.Add(Kit.Text(item.SkillId + (item.WasAttached ? " · prior attachment retained" : item.AddedAttachment ? " · remove setup attachment" : " · no recorded setup attachment"), "small"));
+            body.Children.Add(Kit.Text(CapabilityName(item.SkillId) + (item.WasAttached ? " · prior attachment retained" : item.AddedAttachment ? " · remove setup attachment" : " · no recorded setup attachment"), "small"));
             if (item.WasInstalled || !installed.ContainsKey(item.SkillId)) continue;
-            var consumers = Workspace.Settings.TeamSkills.Where(pair => pair.Key != job.TeamId && pair.Value.Contains(item.SkillId)).Select(pair => pair.Key)
-                .Concat(Workspace.Settings.AgentSkills.Where(pair => pair.Value.Contains(item.SkillId)).Select(pair => "agent " + pair.Key)).ToArray();
-            var check = new CheckBox { Content = "Remove new installation: " + item.SkillId + (consumers.Length > 0 ? " · used by " + string.Join(", ", consumers) : " · no other saved consumers"), IsChecked = false, IsEnabled = consumers.Length == 0 };
+            var consumers = Workspace.Settings.TeamSkills.Where(pair => pair.Key != job.TeamId && pair.Value.Contains(item.SkillId)).Select(pair => TeamLabel(pair.Key))
+                .Concat(Workspace.Settings.AgentSkills.Where(pair => pair.Value.Contains(item.SkillId)).Select(pair => AgentLabel(pair.Key))).ToArray();
+            var check = new CheckBox { Content = "Remove new installation: " + CapabilityName(item.SkillId) + (consumers.Length > 0 ? " · used by " + string.Join(", ", consumers) : " · no other saved consumers"), IsChecked = false, IsEnabled = consumers.Length == 0 };
             removals[item.SkillId] = check; body.Children.Add(check);
         }
         if (await Window.Dialogs.ShowAsync("Review setup undo", new ScrollViewer { Content = body, MaxHeight = 440 }, ["Undo selected setup changes", "Cancel"]) != 0) return;
@@ -234,7 +239,7 @@ public sealed partial class SkillsPage
     private string RelationshipText(string skillId)
     {
         var teams = Workspace.Settings.TeamSkills.Where(pair => pair.Value.Contains(skillId)).Select(pair => JobTeamCatalog.Get(pair.Key)?.Name ?? pair.Key);
-        var agents = Workspace.Settings.AgentSkills.Where(pair => pair.Value.Contains(skillId)).Select(pair => pair.Key);
+        var agents = Workspace.Settings.AgentSkills.Where(pair => pair.Value.Contains(skillId)).Select(pair => Workspace.Core.Registry.Get(pair.Key)?.Name ?? pair.Key);
         return "Teams: " + string.Join(", ", teams.DefaultIfEmpty("none attached")) + ". Agent assignments: " + string.Join(", ", agents.DefaultIfEmpty("none pinned")) + ".";
     }
 
