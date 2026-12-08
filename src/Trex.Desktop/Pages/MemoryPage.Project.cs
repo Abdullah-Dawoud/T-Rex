@@ -139,13 +139,14 @@ public sealed partial class MemoryPage
         MemoryUse[] uses; MemoryToolUse[] tools;
         lock (session) { uses = session.MemoryUses.TakeLast(12).ToArray(); tools = session.MemoryToolUses.TakeLast(6).ToArray(); }
         var panel = Kit.Column(6, Kit.Text("This shows what was sent to the agent, not what it did with it. \"Supplied\" means the request went out; the source reference shows why it was picked.", "caption"));
+        var chat = session.Title.Length > 0 ? "Chat: " + session.Title : "This chat";
         foreach (var use in uses)
         {
             var context = use.Context;
             panel.Children.Add(Kit.Button($"{use.Agent} · {use.Provider} · {(context.Submitted ? "Supplied to invocation" : "Selected; dispatch not recorded")} · {context.EstimatedTokens} estimated tokens", () =>
             {
                 var detail = Kit.Column(6, Kit.Text("Recorded context · " + use.Agent, "subtitle"),
-                    Kit.Text($"Session {session.Id} · task {use.Task} · destination {use.Provider} · {(context.Submitted ? "supplied to invocation" : "selection only")} · {context.Text.Length} characters", "caption"));
+                    Kit.Text($"{chat} · task {use.Task} · destination {use.Provider} · {(context.Submitted ? "supplied to invocation" : "selection only")} · {context.Text.Length} characters", "caption"));
                 foreach (var evidence in context.Evidence.Take(40))
                     detail.Children.Add(Kit.Selectable($"{evidence.Category} · {evidence.State}\nID: {evidence.Id}\nSource: {evidence.Source}\n{evidence.Reason} · {evidence.Characters} characters", "small"));
                 detail.Children.Add(new Expander { Header = "Exact recorded context payload", Content = Kit.Selectable(context.Text, "small") });
@@ -155,7 +156,7 @@ public sealed partial class MemoryPage
         foreach (var use in tools)
             panel.Children.Add(Kit.Button($"{use.Agent} · {use.Operation} · tool result · {use.At.ToLocalTime():g}", () =>
                 _detail.Content = Kit.Card(Kit.Column(6, Kit.Text("Observed memory tool result", "subtitle"),
-                    Kit.Text($"Session {session.Id} · destination {use.Provider} · operation {use.Operation}", "caption"), Kit.Selectable(use.Text, "small"))), "subtle"));
+                    Kit.Text($"{chat} · destination {use.Provider} · operation {use.Operation}", "caption"), Kit.Selectable(use.Text, "small"))), "subtle"));
         if (uses.Length == 0 && tools.Length == 0) panel.Children.Add(Kit.Text("No memory context or tool result recorded in the open chat.", "caption"));
         _list.Children.Add(new Expander { Header = "Context supplied in the open chat", Content = panel });
     }
