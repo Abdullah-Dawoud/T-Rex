@@ -3517,7 +3517,10 @@ public sealed partial class RequestEngine
     internal static SessionStatus DecideStatus(bool cancelled, string leaderStatus, bool leaderSucceeded, string reviewStatus, bool recovered,
         bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted, bool partialAnswer = false) =>
         cancelled ? SessionStatus.Cancelled
-        : leaderStatus == "COMPLETE" && productionEvidence && reviewStatus is "Review Failed" or "Review Skipped" ? SessionStatus.OutputReadyReviewIncomplete
+        // A failed review never reads as complete: the outputs may be ready, but the gate that was meant to check them failed, and the
+        // user is told both. A skipped optional review keeps the older rule and needs production evidence to hold completion back.
+        : leaderStatus == "COMPLETE" && reviewStatus == "Review Failed" ? SessionStatus.OutputReadyReviewIncomplete
+        : leaderStatus == "COMPLETE" && productionEvidence && reviewStatus == "Review Skipped" ? SessionStatus.OutputReadyReviewIncomplete
         : leaderStatus == "COMPLETE" ? (recovered ? SessionStatus.CompleteWithFallback : SessionStatus.Complete)
         : !leaderSucceeded && taskCount == 0 && !providerStarted && !partialAnswer ? SessionStatus.StartFailed
         : (done > 0 || productionEvidence) && unfinished > 0 ? SessionStatus.Partial

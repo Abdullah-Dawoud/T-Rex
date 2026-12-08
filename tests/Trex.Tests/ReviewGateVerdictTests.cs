@@ -1,4 +1,5 @@
 using Trex.Core.Orchestration;
+using Trex.Core.Sessions;
 
 namespace Trex.Tests;
 
@@ -24,4 +25,27 @@ public sealed class ReviewGateVerdictTests
     [InlineData("DEPARTMENT_REVIEW_PASS\nDEPARTMENT_REVIEW_FAIL: missing tests")]
     [InlineData("")]
     public void A_hedged_or_malformed_verdict_does_not_pass(string reply) => Assert.False(RequestEngine.ReviewPassed(reply));
+
+    [Fact]
+    public void A_failed_review_is_never_reported_as_complete_even_without_saved_outputs()
+    {
+        // The gate that was meant to check the work failed, so the request is not complete: the outputs are ready and the review failed.
+        Assert.Equal(SessionStatus.OutputReadyReviewIncomplete,
+            RequestEngine.DecideStatus(cancelled: false, "COMPLETE", leaderSucceeded: true, "Review Failed", recovered: false,
+                productionEvidence: false, taskCount: 0, done: 0, unfinished: 0, providerStarted: true));
+        Assert.Equal(SessionStatus.OutputReadyReviewIncomplete,
+            RequestEngine.DecideStatus(cancelled: false, "COMPLETE", leaderSucceeded: true, "Review Failed", recovered: false,
+                productionEvidence: true, taskCount: 1, done: 1, unfinished: 0, providerStarted: true));
+    }
+
+    [Fact]
+    public void A_skipped_optional_review_still_needs_saved_outputs_to_hold_completion_back()
+    {
+        Assert.Equal(SessionStatus.Complete,
+            RequestEngine.DecideStatus(cancelled: false, "COMPLETE", leaderSucceeded: true, "Review Skipped", recovered: false,
+                productionEvidence: false, taskCount: 0, done: 0, unfinished: 0, providerStarted: true));
+        Assert.Equal(SessionStatus.OutputReadyReviewIncomplete,
+            RequestEngine.DecideStatus(cancelled: false, "COMPLETE", leaderSucceeded: true, "Review Skipped", recovered: false,
+                productionEvidence: true, taskCount: 1, done: 1, unfinished: 0, providerStarted: true));
+    }
 }
