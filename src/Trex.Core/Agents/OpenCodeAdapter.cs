@@ -350,6 +350,19 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     }
 
     /// <summary>
+    /// Usage from 'session export', which the adapter reads through a capped pipe: a long session can come back cut at that cap. The
+    /// numbers in a cut read are real but they are not the whole bill, so the report is marked partial and its source says why, instead
+    /// of passing a smaller number off as the complete one.
+    /// </summary>
+    internal static UsageReport? UsageFromExport(ProcessResult export)
+    {
+        if (!export.Succeeded || ParseSessionExportUsage(export.Stdout) is not { } usage) return null;
+        return export.OutputTruncated
+            ? usage with { IsPartialAggregate = true, Source = usage.Source + " - export was cut at the output limit" }
+            : usage;
+    }
+
+    /// <summary>
     /// Live OpenCode 2.0.10 quota refusal: {"type":"provider.quota","status":429,"message":"Free usage limit reached..."}.
     /// </summary>
     internal static ProviderFailure? StructuredFailure(string? type, long? status) => type switch
@@ -516,7 +529,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         if (usage is null && sessionId is { Length: > 0 } && run.Pid > 0)
         {
             var export = await RunQuietAsync(detection, ["session", "export", sessionId], "session usage", CancellationToken.None, 5, invocation.WorkingDirectory).ConfigureAwait(false);
-            if (export.Succeeded) usage = ParseSessionExportUsage(export.Stdout);
+            usage = UsageFromExport(export);
         }
         var answer = text.ToString().Trim();
         if (error is null && answer.Length > 0 && run.Outcome == ProcessOutcome.Ok)

@@ -1,4 +1,5 @@
 using Trex.Core.Agents;
+using Trex.Core.Runtime;
 using Trex.Core.Orchestration;
 using Trex.Core.Sessions;
 
@@ -77,6 +78,25 @@ public sealed class AgentContractTests
         Assert.True(AntigravityAdapter.IsFilePermissionDenial(denied));
         Assert.False(AntigravityAdapter.IsFilePermissionDenial("permission check failed for unsandboxed \"dir\": user denied permission to run command:\ndir"));
         Assert.False(AntigravityAdapter.IsFilePermissionDenial("file not found"));
+    }
+
+    [Fact]
+    public void OpenCode_usage_from_a_cut_export_is_reported_as_partial_not_as_the_whole_number()
+    {
+        // The export read is capped, so a long session can come back cut at the limit. The numbers in a cut read are real but incomplete,
+        // and a smaller number presented as the whole one is the same lie as no number at all, only quieter.
+        var json = "{\"info\":{\"id\":\"ses_1\",\"cost\":0,\"tokens\":{\"input\":18825,\"output\":3}}}";
+        var complete = OpenCodeAdapter.UsageFromExport(new ProcessResult { Outcome = ProcessOutcome.Ok, Stdout = json });
+        Assert.NotNull(complete);
+        Assert.Equal(18825, complete!.InputTokens);
+        Assert.False(complete.IsPartialAggregate);
+        Assert.DoesNotContain("cut", complete.Source, StringComparison.OrdinalIgnoreCase);
+
+        var cut = OpenCodeAdapter.UsageFromExport(new ProcessResult { Outcome = ProcessOutcome.Ok, Stdout = json, OutputTruncated = true });
+        Assert.NotNull(cut);
+        Assert.Equal(18825, cut!.InputTokens);
+        Assert.True(cut.IsPartialAggregate);
+        Assert.Contains("cut", cut.Source, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
