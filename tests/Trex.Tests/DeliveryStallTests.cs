@@ -31,7 +31,8 @@ public sealed class DeliveryStallTests
         var adapter = new FixtureAdapter("first", box.Platform, async (invocation, token) =>
         {
             if (Interlocked.Increment(ref calls) > 1) return new() { Outcome = RunOutcome.Ok, Text = "The rest of the answer." };
-            invocation.OnResponseText?.Invoke("Half of the answer.");
+            // Mid-sentence on purpose: a text that looks finished is delivered as it is (no re-ask), which is a different case.
+            invocation.OnResponseText?.Invoke("Half of the answer");
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             catch (OperationCanceledException) { }
             return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
@@ -47,7 +48,7 @@ public sealed class DeliveryStallTests
         // Deliberate behaviour change, not a test bent to match a random edit: the re-ask now comes from the single delivery path
         // (DeliverAsync), which asks the agent to finish the answer from the text it already wrote instead of the older second path.
         Assert.Contains("FINISH THE ANSWER", retry, StringComparison.Ordinal);
-        Assert.Contains("Half of the answer.", retry, StringComparison.Ordinal);
+        Assert.Contains("Half of the answer", retry, StringComparison.Ordinal);
         Assert.Contains("Continue from that text and return the whole answer; do not start over and do not repeat what is already written.", retry, StringComparison.Ordinal);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Single(session.Events, item => item.NativeType == "provider_stalled");
