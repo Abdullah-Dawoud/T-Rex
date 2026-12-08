@@ -79,7 +79,9 @@ public sealed class TrexPremiumStreamTests
             await Settle(main, 20);
             var page = main.Page<HomePage>("home");
             var live = page.View.GetVisualDescendants().OfType<HomeLiveView>().Single();
-            if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen);
+            if (!live.DetailsOpen) live.ToggleDetails();
+            await Settle(main, 5);
+            Assert.True(live.DetailsOpen);
             // The newest step shows its detail inline; older steps stay one line, so there is exactly one detail block.
             Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             var follow = page.View.GetVisualDescendants().OfType<FollowScrollView>().Single(item => item.Name == "ConversationFollow");

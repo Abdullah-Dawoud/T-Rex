@@ -349,7 +349,7 @@ public sealed class HomeLiveView : UserControl
         AutomationProperties.SetName(this, "Live work");
         _headline.FontWeight = FontWeight.SemiBold;
         AutomationProperties.SetName(_voiceNotice, "Narration voice limitation");
-        _toggle = Kit.Button("Simple progress", ToggleDetails, "link");
+        _toggle = Kit.Button(DetailedLabel(false), ToggleDetails, "link");
         _more = Kit.Button("", ToggleShowAll, "link");
         _moreText = (TextBlock)_more.Content!;
         _more.IsVisible = false;
@@ -372,11 +372,14 @@ public sealed class HomeLiveView : UserControl
         ActualThemeVariantChanged += (_, _) => RefreshHighlight();
     }
 
+    /// <summary>The control's own words: which view is on now, not which one a click would get.</summary>
+    internal static string DetailedLabel(bool open) => open ? "Detailed activity: on" : "Detailed activity: off";
+
     public void ToggleDetails()
     {
         _timeline.IsVisible = !_timeline.IsVisible;
         if (_sessionId is { } id) DisclosureChanged?.Invoke(id, DetailsOpen);
-        _toggle.Content = DetailsOpen ? "Simple progress" : "Detailed activity";
+        _toggle.Content = DetailedLabel(DetailsOpen);
         UpdateRows(); RefreshInlineEvidence(); RefreshHighlight(); _changed();
     }
 
@@ -391,9 +394,10 @@ public sealed class HomeLiveView : UserControl
             _inlineEvidence.Content = null;
             _rows.Clear();
             _timeline.Children.Clear();
-            // Open by default while agents work, so live progress is in view without a click. Each new message starts open again.
+            // The detailed view is what a chat opens on: the tree lines are the thing the person asked to see. The
+            // toggle still says which view is on, and simple mode is theirs to choose.
             _timeline.IsVisible = true;
-            _toggle.Content = "Simple progress";
+            _toggle.Content = DetailedLabel(true);
         }
         IsVisible = true;
         // Approvals are counted for this chat only: an approval from another chat is not something to look for under this one.

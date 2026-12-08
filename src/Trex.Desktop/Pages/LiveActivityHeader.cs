@@ -48,6 +48,7 @@ public sealed class LiveActivityHeader : Border
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private LiveHeaderState _state = LiveHeaderState.From(false, false, "", "");
     private bool _working;
+    private bool _simple;
     private double _pulse = 1;
     private string _doneIn = "", _sessionId = "";
 
@@ -75,6 +76,17 @@ public sealed class LiveActivityHeader : Border
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
         IsVisible = false;
+    }
+
+    /// <summary>
+    /// The simple view shows the state and the stop control, nothing else. The step name, the clock, the counter and
+    /// the quiet line belong to the detailed view; hiding them leaves the same header, only quieter.
+    /// </summary>
+    public void SetSimple(bool simple)
+    {
+        if (_simple == simple) return;
+        _simple = simple;
+        Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
     }
 
     /// <summary>Stops the run through the same confirmation the rest of the app uses.</summary>
@@ -162,16 +174,16 @@ public sealed class LiveActivityHeader : Border
         _label.Res(TextBlock.ForegroundProperty, state.Label == "Stalled" ? "DangerBrush" : "TextBrush");
         _dot.Res(Border.BackgroundProperty, state.DotBrush);
         _step.Text = working ? step : "";
-        _step.IsVisible = _step.Text.Length > 0;
+        _step.IsVisible = !_simple && _step.Text.Length > 0;
         _clock.Text = working ? HomeLiveView.ClockText(elapsed) : "";
-        _clock.IsVisible = _clock.Text.Length > 0;
+        _clock.IsVisible = !_simple && _clock.Text.Length > 0;
         // A running count with no total reads as progress and is not one, so it is only shown once the run has settled.
         _counter.Text = !working && count > 0 ? count + (count == 1 ? " step" : " steps") : "";
-        _counter.IsVisible = _counter.Text.Length > 0;
+        _counter.IsVisible = !_simple && _counter.Text.Length > 0;
         _stop.IsVisible = state.StopVisible;
         _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";
-        _team.IsVisible = _team.Text.Length > 0;
-        _quiet.IsVisible = working && quiet >= QuietNoticeAfter;
+        _team.IsVisible = !_simple && _team.Text.Length > 0;
+        _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter;
         _quiet.Text = _quiet.IsVisible ? QuietLine(stalled, quiet, step) : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.

@@ -818,6 +818,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (_homeWork is null)
         {
             _homeWork = new HomeLiveView(Window, () => _conversationFollow?.ContentChanged());
+            // The header belongs to the same view: simple means state only.
+            _liveHeader?.SetSimple(!_homeWork.DetailsOpen);
+            _homeWork.DisclosureChanged += (_, open) => _liveHeader?.SetSimple(!open);
         }
         _homeWork.Refresh();
         _live.Content = ActivityHost(Workspace.Session);
