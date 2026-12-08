@@ -294,7 +294,7 @@ public sealed class SessionStore
     }
 
     /// <summary>
-    /// Deletes every session except running ones: a session whose recorded status is active, or one the caller knows is
+    /// Deletes every session except running ones: a session that is running with a live process, or one the caller knows is
     /// running (in this window or parked in the background). Returns how many were deleted and how many were kept because they run.
     /// </summary>
     public (int Deleted, int Skipped) DeleteAllExceptRunning(IReadOnlyCollection<string> running)
@@ -302,7 +302,7 @@ public sealed class SessionStore
         int deleted = 0, skipped = 0;
         foreach (var item in List())
         {
-            if (SessionStatusText.IsActive(item.Status) || running.Contains(item.Id)) { skipped++; continue; }
+            if (IsActive(item) || running.Contains(item.Id)) { skipped++; continue; }
             Delete(item.Id);
             deleted++;
         }

@@ -149,4 +149,26 @@ public sealed class SessionPersistenceRaceTests
         process.WaitForExit();
         return process.Id;
     }
+
+    [Fact]
+    public void Clearing_history_keeps_a_running_session_with_a_live_process_and_removes_a_stale_one()
+    {
+        using var box = new Sandbox("clear-history");
+        var store = Store(box);
+        Assert.True(store.Save(new Session { Id = "done", Request = "done", Project = box.Project, Status = SessionStatus.Complete }));
+        // Marked running by a window that is gone: nothing is running it, so clearing history removes it.
+        Assert.True(store.Save(new Session { Id = "stale", Request = "left running", Project = box.Project }));
+        Assert.True(store.Save(new Session
+        {
+            Id = "live", Request = "running now", Project = box.Project,
+            Status = SessionStatus.Running, OwnerPid = Environment.ProcessId,
+        }));
+
+        var (deleted, skipped) = store.DeleteAllExceptRunning([]);
+
+        Assert.Equal(2, deleted);
+        Assert.Equal(1, skipped);
+        Assert.NotNull(store.Load("live"));
+        Assert.Null(store.Load("stale"));
+    }
 }
