@@ -76,7 +76,7 @@ public sealed record FullAccessPolicy(bool Granted)
         : "";
 
     /// <summary>The one-sentence explanation shown beside the switch.</summary>
-    public const string Explanation = "Full Access: the AI can change files, run commands and use the internet here without asking. Payments, passwords and publishing still ask when they go through T-Rex's own tools.";
+    public const string Explanation = "Full Access: the AI can change files, run commands and use the internet here without asking, and it turns on connected tools, the T-Rex control bridge, production tools and installs from T-Rex's own catalog. It never decides which team, skills or tools are chosen. Payments, passwords and publishing still ask when they go through T-Rex's own tools.";
 
     public static IReadOnlyList<AccessEffect> Effects { get; } = Enum.GetValues<AccessEffect>();
 
@@ -103,7 +103,7 @@ public enum SelectionAuthority { User, System }
 
 public sealed record AccessAxes(bool Auto, bool FullAccess)
 {
-    public const string AutoExplanation = "Who works on this request: T-Rex picks the right team each time.";
+    public const string AutoExplanation = "Who works on this request: Auto lets T-Rex choose the team, skills and tools; Manual leaves those choices to you. It never widens what agents may do.";
 
     /// <summary>Who decides the team, the skills and the tools. Depends on Auto only.</summary>
     public SelectionAuthority Selection => Auto ? SelectionAuthority.System : SelectionAuthority.User;
