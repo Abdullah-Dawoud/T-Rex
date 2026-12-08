@@ -194,8 +194,9 @@ public sealed class TrexCore : IAgentStatistics
         var interrupted = Sessions.MarkInterrupted();
         if (interrupted.Count > 0)
         {
+            // The chat is named on the screen it lands on, with what happened to its files and a way to open it
+            // (finding 237), so no generic startup line repeats the same event without naming anything.
             state.UnfinishedSession = interrupted[0];
-            StartupNotices.Add("T-Rex stopped while a request was running. It was marked as interrupted and was not restarted.");
         }
         // A run that was going when T-Rex stopped is found from the sessions themselves (above), so no separate clean-exit flag is kept.
         SettingsStore.SaveState(state);
