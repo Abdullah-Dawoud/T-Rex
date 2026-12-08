@@ -583,11 +583,13 @@ public sealed partial class RequestEngine
                 leaderStatus = plan.Status.ToString().ToUpperInvariant();
                 if (plan.Status == GoalStatus.Complete)
                 {
-                    if (Tasks().FirstOrDefault(task => task is not ({ State: TaskState.Done }
-                        or { State: TaskState.Skipped, OptionalReview: true })) is { } unfinished)
+                    var open = Tasks().Where(task => task is not ({ State: TaskState.Done }
+                        or { State: TaskState.Skipped, OptionalReview: true })).ToList();
+                    if (open.FirstOrDefault() is { } unfinished)
                     {
+                        // Name what is still open: the final result says which steps did not finish, not only that something did not.
                         reason = unfinished.State == TaskState.Skipped && unfinished.Error.Length > 0 ? unfinished.Error
-                            : "The leader claimed completion while some tasks were unfinished or unrepaired.";
+                            : $"The leader claimed completion while {open.Count} of {Tasks().Count} tasks are not done: {string.Join(", ", open.Take(4).Select(task => $"{Number(task.Id)} is {task.State}"))}.";
                         leaderStatus = "REJECTED";
                         AddTimeline(TimelineKind.Warning, reason);
                         break;
@@ -2527,6 +2529,12 @@ public sealed partial class RequestEngine
 
     private int _noProjectReadsNoted;
 
+    /// <summary>
+    /// How many times one call is tried again when the provider reports no capacity. Each retry is written to the timeline with its number,
+    /// so the last try is visible instead of the same line repeating without a count.
+    /// </summary>
+    internal const int CapacityRetryLimit = 2;
+
     private const string NoProjectFilesNotice =
         "PROJECT FILES: not available. The user turned Read files off for this request, so do not open, list or change any project file; work only from this message.";
 
@@ -2773,16 +2781,17 @@ public sealed partial class RequestEngine
                 && IsFinalDelivery(purpose, direct) && delivery.Reported && !result.SideEffectsPossible && deliveryRetries < 1)
             {
                 deliveryRetries++;
-                AddTimeline(TimelineKind.Warning, $"{member.Name} was stopped while delivering {DeliveryStep(purpose)}. T-Rex finishes the answer from the part it already produced.", taskId);
+                AddTimeline(TimelineKind.Warning, $"{member.Name} was stopped while delivering {DeliveryStep(purpose)}. T-Rex finishes the answer from the part it already produced (retry 1 of 1).", taskId);
                 handoff += StallContinuation(delivery.Partial, purpose);
                 sameAgentRetry += " (finish the stalled delivery)";
                 continue;
             }
-            if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !allowWrites && !result.SideEffectsPossible && capacityRetries < 2
+            if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !allowWrites && !result.SideEffectsPossible && capacityRetries < CapacityRetryLimit
                 && purpose is not ("single bounded media production" or "video evidence review"))
             {
-                var delay = TimeSpan.FromSeconds(1 << capacityRetries++) + TimeSpan.FromMilliseconds(Random.Shared.Next(50, 300));
-                AddTimeline(TimelineKind.Warning, $"{member.Name} has no provider capacity. Retrying in {delay.TotalSeconds:0}s.", taskId);
+                var delay = TimeSpan.FromSeconds(1 << capacityRetries) + TimeSpan.FromMilliseconds(Random.Shared.Next(50, 300));
+                capacityRetries++;
+                AddTimeline(TimelineKind.Warning, $"{member.Name} has no provider capacity. Retrying in {delay.TotalSeconds:0}s (retry {capacityRetries} of {CapacityRetryLimit}).", taskId);
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -2794,7 +2803,7 @@ public sealed partial class RequestEngine
                 && result.Outcome is RunOutcome.Failed or RunOutcome.NoResult or RunOutcome.StartFailed
                 && antigravityRetried.Add(member.Id) && !cancellationToken.IsCancellationRequested)
             {
-                AddTimeline(TimelineKind.Warning, $"{member.Name} stopped before tool work. Checking its process and retrying once.", taskId);
+                AddTimeline(TimelineKind.Warning, $"{member.Name} stopped before tool work. Checking its process and retrying once (retry 1 of 1).", taskId);
                 var recovered = await _registry.CheckHealthAsync(member.Id, cancellationToken).ConfigureAwait(false);
                 if (recovered.Status == AgentStatus.Supported) { sameAgentRetry += " (early-stop retry)"; continue; }
             }
@@ -2819,7 +2828,7 @@ public sealed partial class RequestEngine
                 && member with { Model = replacementModel, Effort = null } is var replacementMember && ConfigurationFailure(replacementMember) is null
                 && backupModelUsed.Add(member.Id))
             {
-                AddTimeline(TimelineKind.Fallback, $"{member.Name} could not use {member.Model ?? "its main model"} for {purpose}. Retrying on the backup model {replacementModel}.", taskId);
+                AddTimeline(TimelineKind.Fallback, $"{member.Name} could not use {member.Model ?? "its main model"} for {purpose}. Retrying on the backup model {replacementModel} (retry 1 of 1).", taskId);
                 _workingModels[member.Id] = replacementModel;
                 member = replacementMember;
                 capacityRetries = 0;
@@ -2843,7 +2852,7 @@ public sealed partial class RequestEngine
                 var backupMember = member with { Model = backupModel, Effort = null };
                 if (ConfigurationFailure(backupMember) is null)
                 {
-                    AddTimeline(TimelineKind.Fallback, $"{member.Name} could not run {purpose} on {member.Model ?? "its main model"}. Retrying on the backup model {backupModel}.", taskId);
+                    AddTimeline(TimelineKind.Fallback, $"{member.Name} could not run {purpose} on {member.Model ?? "its main model"}. Retrying on the backup model {backupModel} (retry 1 of 1).", taskId);
                     member = backupMember;
                     capacityRetries = 0;
                     transportAttempts = 0;
@@ -2872,7 +2881,7 @@ public sealed partial class RequestEngine
                 ContinueWith(next, checkpoint);
             }
             // Direct replies switch quietly (Activity only); task work also tells the team why.
-            if (!direct) AddMessage("Trex", next.Name, MessageType.System, $"{member.Name} could not run {purpose} ({result.Reason}). {next.Name} takes over.", taskId);
+            if (!direct) AddMessage("Trex", next.Name, MessageType.System, $"{member.Name} could not run {purpose} ({result.Reason}). {next.Name} takes over (try {fallbacksUsed + 2} of {limit + 1}).", taskId);
             lock (_fallbacks) _fallbacks.Add((member.Name, next.Name, purpose, false));
             if (IsBackupWorker(next) && !member.Id.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase)) BackupWorkerActivated = true;
             member = next;
@@ -3469,13 +3478,15 @@ public sealed partial class RequestEngine
         lock (Session) if (!SessionStatusText.IsSuccessful(status) && Session.PartialResponse.Length == 0
             && Session.RecoveryCheckpoints.LastOrDefault(item => item.Resumable && item.PartialResponse.Length > 0) is { } partial)
             Session.PartialResponse = partial.PartialResponse;
+        // A partial result names what did not finish, so the one line the user reads is not just a count.
+        var openTasks = string.Join(", ", tasks.Where(task => task.State != TaskState.Done).Take(4).Select(task => $"{Number(task.Id)} ({task.State})"));
         var headline = status switch
         {
             SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output Ready",
             SessionStatus.Complete => "Request completed.",
             SessionStatus.CompleteWithFallback => "Request completed (recovered with another agent).",
             SessionStatus.OutputReadyReviewIncomplete => SessionStatusText.Label(status),
-            SessionStatus.Partial => $"Request partly completed: {done} of {tasks.Count} tasks done.",
+            SessionStatus.Partial => $"Request partly completed: {done} of {tasks.Count} tasks done" + (openTasks.Length > 0 ? $"; {openTasks} did not finish." : "."),
             SessionStatus.Failed => "Request could not be completed.",
             SessionStatus.StartFailed => "Request could not start.",
             SessionStatus.Cancelled => "Request cancelled.",
