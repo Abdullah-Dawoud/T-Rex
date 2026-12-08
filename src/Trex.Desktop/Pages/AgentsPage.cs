@@ -16,6 +16,12 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     private readonly StackPanel _optionalAgents = new() { Spacing = 6 };
     private readonly SectionExpansion _sections = new();
     private static readonly string[] FeaturedAgents = ["claude-code", "codex", "antigravity", "opencode"];
+
+    /// <summary>The one agent a first-time user is pointed at when none is installed yet.</summary>
+    internal const string RecommendedAgent = "claude-code";
+
+    /// <summary>One line above the install cards, so "four identical Install buttons" reads as a choice, not a checklist.</summary>
+    internal const string InstallOneLine = "Install one to start. You can add more later.";
     private readonly StackPanel _routing = new() { Spacing = 8 };
     private readonly StackPanel _teams = new() { Spacing = 8 };
     private readonly StackPanel _detected = new() { Spacing = 8 };
@@ -120,7 +126,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                         ? Kit.Button("Official setup", () => _ = ManualInstallAsync(adapter), "subtle", Icons.External) : null
                     : Kit.Button("Check availability", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh);
                 _optionalAgents.Children.Add(Kit.Card(Kit.Row(10, Kit.Avatar(adapter.Name, 28),
-                    Kit.Column(3, Kit.Text(adapter.Name, "body"), Kit.Text(Look(status).Item1, "caption")), action), 10));
+                    Kit.Column(3, Kit.Row(8, Kit.Text(adapter.Name, "body"),
+                            RecommendedBadge(adapter.Id) is { } recommended ? Kit.Badge(recommended, Tone.Info) : null),
+                        Kit.Text(Look(status).Item1, "caption")), action), 10));
                 continue;
             }
             var provenReady = readiness == AgentReadiness.InstalledReady && Workspace.Core.Registry.HasSuccessfulRun(adapter.Id);
@@ -194,7 +202,11 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, caps)));
             _agents.Children.Add(Kit.Card(detail));
         }
-        if (_optionalAgents.Children.Count > 0) _optionalAgents.Children.Insert(0, Kit.Text("Optional agent setup", "subtitle"));
+        if (_optionalAgents.Children.Count > 0)
+        {
+            _optionalAgents.Children.Insert(0, Kit.Text(InstallOneLine, "small"));
+            _optionalAgents.Children.Insert(0, Kit.Text("Optional agent setup", "subtitle"));
+        }
         if (_agents.Children.Count == 0) _agents.Children.Add(Kit.Text("No AI found on this computer yet.", "caption"));
     }
 
@@ -210,6 +222,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.Checking => "Needs sign-in",
         _ => status == AgentStatus.PlatformUnsupported ? "Not installed" : "Not installed",
     };
+
+    /// <summary>"Recommended" on the one agent we point a first-time user at, and nothing on the rest.</summary>
+    internal static string? RecommendedBadge(string agentId) => agentId == RecommendedAgent ? "Recommended" : null;
 
     private static string ModelCountText(IAgentAdapter adapter, ModelDiscovery? discovery) => discovery?.Status switch
     {
