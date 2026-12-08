@@ -24,7 +24,7 @@ public sealed class GeneratedArtifactView : UserControl
             Kit.Text(artifact.Detail, "small"));
         Content = Kit.Card(Kit.Column(12, Kit.Text(artifact.Name, "subtitle"), _picture, status,
             Kit.Text($"{artifact.Width} × {artifact.Height}" + (artifact.Bytes is { } bytes ? $" · {bytes:N0} bytes" : "") + (artifact.DurationSeconds is { } duration ? $" · {duration:0.##} seconds" : ""), "small"),
-            Kit.Wrap(Kit.Button("Open in Preview", () => window.WorkspacePanel.Open(artifact.Path), "subtle"),
+            Kit.Wrap(Kit.Button("Open Preview", () => window.WorkspacePanel.Open(artifact.Path), "subtle"),
                 Kit.Button("Open in Files", () => window.ShowSurface(WorkspaceSurface.Files), "subtle"),
                 window.WorkspacePanel.ArtifactActions(artifact.Path, includePreview: false),
                 ImageAction(),
@@ -35,7 +35,7 @@ public sealed class GeneratedArtifactView : UserControl
         Completion = LoadAsync();
         Button ImageAction()
         {
-            var button = Kit.Button("Full-resolution image", () => _ = OpenImageAsync(), "subtle");
+            var button = Kit.Button("View full size", () => _ = OpenImageAsync(), "subtle");
             button.IsVisible = artifact.MediaType.StartsWith("image/", StringComparison.Ordinal); return button;
         }
         async Task RegenerateAsync()
