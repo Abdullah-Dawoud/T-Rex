@@ -19,6 +19,18 @@ public sealed partial class InstallDocTests
         Assert.Empty(Version().Matches(page).Select(match => match.Value));
     }
 
+    /// <summary>
+    /// The README is the first page a visitor reads, and the rule that keeps docs/INSTALL.md honest applies to it too: no hand-written
+    /// version, and one executable name per platform. The review package's Trex.exe belongs in docs/DEVELOPMENT.md.
+    /// </summary>
+    [Fact]
+    public void The_readme_pins_no_version_and_names_no_second_executable()
+    {
+        var page = File.ReadAllText(Path.Combine(Root, "README.md"));
+        Assert.Empty(Version().Matches(page).Select(match => match.Value));
+        Assert.DoesNotContain("trex.exe", page, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Every_relative_link_on_the_install_page_resolves_to_a_file_and_heading()
     {
