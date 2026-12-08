@@ -104,15 +104,7 @@ public sealed class LivePlanBar : Border
         plan.Phases.SelectMany(phase => phase.Tasks).FirstOrDefault(view => view.Status == PlanStatus.Running)
         ?? plan.Phases.SelectMany(phase => phase.Tasks).FirstOrDefault(view => view.Status == PlanStatus.AwaitingVerification);
 
-    public static string StatusWord(PlanStatus status) => status switch
-    {
-        PlanStatus.Completed => "Finished",
-        PlanStatus.Running or PlanStatus.AwaitingVerification => "Running",
-        PlanStatus.Failed => "Failed",
-        PlanStatus.Blocked => "Blocked",
-        PlanStatus.Cancelled or PlanStatus.Skipped => "Skipped",
-        _ => "Pending",
-    };
+    public static string StatusWord(PlanStatus status) => PlanStatusWords.Look(status).Text;
 
     /// <summary>Shows the bar for a session that has a plan and unfinished work or is still running.</summary>
     public void Refresh(Session? session, bool running)
@@ -128,8 +120,11 @@ public sealed class LivePlanBar : Border
         _progress.Maximum = Math.Max(1, plan.Total);
         _progress.Value = plan.Completed;
         var active = ActiveTask(plan);
-        _active.Text = active is null ? (running ? "Planning the next step…" : "Paused")
-            : $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}";
+        // A run that has ended has no next step to plan, so the line goes rather than guessing "Planning…" or "Paused":
+        // the summary above it already says how many steps are done and how many are left.
+        _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}"
+            : running ? "Planning the next step…" : "";
+        _active.IsVisible = _active.Text.Length > 0;
         // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.
         _pendingPlan = plan;
         if (_expanded) BuildList(plan);
@@ -146,18 +141,14 @@ public sealed class LivePlanBar : Border
         foreach (var view in plan.Phases.SelectMany(phase => phase.Tasks))
         {
             number++;
-            var tone = view.Status switch
-            {
-                PlanStatus.Completed => Tone.Success, PlanStatus.Running or PlanStatus.AwaitingVerification => Tone.Accent,
-                PlanStatus.Failed => Tone.Danger, PlanStatus.Blocked => Tone.Warning, _ => Tone.Neutral,
-            };
+            var (word, tone) = PlanStatusWords.Look(view.Status);
             var title = Kit.Text($"{number}. {Redactor.Redact(view.Task.Label)}", "small");
             title.TextWrapping = TextWrapping.Wrap;
             title.VerticalAlignment = VerticalAlignment.Center;
             var agent = view.Task.Agent.Length > 0 ? _agentName(view.Task.Agent) : "";
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
             row.Children.Add(Kit.Column(0, title, agent.Length > 0 ? Kit.Text(agent, "caption", "Text3Brush") : null));
-            var badge = Kit.Badge(StatusWord(view.Status), tone);
+            var badge = Kit.Badge(word, tone);
             Grid.SetColumn(badge, 1);
             row.Children.Add(badge);
             _list.Children.Add(row);

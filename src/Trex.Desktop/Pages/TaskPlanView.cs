@@ -13,18 +13,7 @@ namespace Trex.Desktop.Pages;
 /// </summary>
 public static class TaskPlanView
 {
-    public static (string Text, Tone Tone) Look(PlanStatus status) => status switch
-    {
-        PlanStatus.Completed => ("Completed", Tone.Success),
-        PlanStatus.Running => ("Running", Tone.Accent),
-        PlanStatus.Waiting => ("Waiting", Tone.Info),
-        PlanStatus.AwaitingVerification => ("Awaiting verification", Tone.Info),
-        PlanStatus.Pending => ("Pending", Tone.Neutral),
-        PlanStatus.Failed => ("Failed", Tone.Danger),
-        PlanStatus.Blocked => ("Blocked", Tone.Warning),
-        PlanStatus.Cancelled => ("Cancelled", Tone.Neutral),
-        _ => ("Skipped", Tone.Neutral),
-    };
+    public static (string Text, Tone Tone) Look(PlanStatus status) => PlanStatusWords.Look(status);
 
     public static Control Build(PlanSnapshot plan, Func<string, string> agentName, Action? continueWork = null, Action? retryBlocked = null)
     {
