@@ -243,6 +243,13 @@ public sealed class ExecutionLimitSettings
     /// </summary>
     public int StallMinutes { get; set; } = 10;
 
+    /// <summary>
+    /// The per-call agent timeout: the user's execution limit when they set one, otherwise the legacy minutes or the default. A limit the
+    /// user set has to narrow the call; it must never remove it.
+    /// </summary>
+    public static TimeSpan AgentTimeout(int? executionSeconds, int legacyMinutes = 15) =>
+        executionSeconds is > 0 ? TimeSpan.FromSeconds(Math.Clamp(executionSeconds.Value, 1, 86400)) : Limit(null, legacyMinutes, 15);
+
     public static TimeSpan Limit(int? seconds, int legacyMinutes = 0, int legacyDefault = 0) =>
         seconds is > 0 ? TimeSpan.FromSeconds(Math.Clamp(seconds.Value, 1, 86400))
         : seconds is null && legacyMinutes > 0 && legacyMinutes != legacyDefault

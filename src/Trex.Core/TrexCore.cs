@@ -740,7 +740,7 @@ public sealed class TrexCore : IAgentStatistics
                 MaximumPlanning = ExecutionLimitSettings.Limit(Settings.TimeLimits.PlanningSeconds, Settings.MaximumPlanningMinutes, 5),
                 MaximumReview = ExecutionLimitSettings.Limit(Settings.TimeLimits.ReviewSeconds, Settings.MaximumReviewMinutes, 2),
             },
-            AgentTimeout = ExecutionLimitSettings.Limit(Settings.TimeLimits.ExecutionSeconds is null ? null : 0, Settings.AgentTimeoutMinutes, 15),
+            AgentTimeout = ExecutionLimitSettings.AgentTimeout(Settings.TimeLimits.ExecutionSeconds, Settings.AgentTimeoutMinutes),
             ToolTimeout = ExecutionLimitSettings.Limit(Settings.TimeLimits.ToolSeconds),
             MonitorInactivity = Settings.TimeLimits.MonitorInactivity, AutomaticRecovery = Settings.TimeLimits.AutomaticRecovery,
             StallLimit = StallLimitOverride ?? (Settings.TimeLimits.StallMinutes > 0 ? TimeSpan.FromMinutes(Math.Clamp(Settings.TimeLimits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan),
