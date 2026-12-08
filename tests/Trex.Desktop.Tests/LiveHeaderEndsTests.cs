@@ -5,33 +5,25 @@ namespace Trex.Desktop.Tests;
 
 /// <summary>
 /// Finding 217: the live header vanished when a run finished with its review skipped or failed, because the label came
-/// from an allow-list of phase names that did not include the review variants. The header always says how the run ended.
+/// from an allow-list of phase names. The header now reads whether the run delivered a result, from the run's own status,
+/// so a sentence it has never seen cannot turn a finished run into a stopped one. Finding 235: a run that did not deliver
+/// says "Stopped after", never "Done".
 /// </summary>
 public sealed class LiveHeaderEndsTests
 {
-    [Theory]
-    [InlineData("Review needed")]
-    [InlineData("Review Failed")]
-    [InlineData("Failed")]
-    public void A_finished_run_always_says_how_it_ended(string phase)
+    [Fact]
+    public void A_finished_run_that_delivered_nothing_says_so_and_is_not_green()
     {
-        var state = LiveHeaderState.From(running: false, stalled: false, phase: phase, doneIn: "3m 12s");
-        // Finding 235: a run that did not deliver a result says "Stopped after", never "Done".
+        var state = LiveHeaderState.From(running: false, stalled: false, delivered: false, doneIn: "3m 12s");
         Assert.Equal("Stopped after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
         Assert.False(state.StopVisible);
     }
 
-    [Theory]
-    [InlineData("Finished")]
-    [InlineData("Completed")]
-    [InlineData("Output Ready")]
-    [InlineData("Finished · Review skipped")]
-    [InlineData("Finished · Review failed")]
-    [InlineData("Finished · Review incomplete")]
-    public void A_delivered_result_is_finished_and_green(string phase)
+    [Fact]
+    public void A_delivered_result_is_finished_and_green()
     {
-        var state = LiveHeaderState.From(false, false, phase, "3m 12s", reviewClean: true);
+        var state = LiveHeaderState.From(false, false, true, "3m 12s", reviewClean: true);
         Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("SuccessBrush", state.DotBrush);
     }
@@ -40,7 +32,7 @@ public sealed class LiveHeaderEndsTests
     public void A_delivered_result_whose_review_did_not_pass_is_not_green()
     {
         // The colour reads what the review did, not the word: a delivered result with a failed review is not a clean finish.
-        var state = LiveHeaderState.From(false, false, "Finished · Review failed", "3m 12s", reviewClean: false);
+        var state = LiveHeaderState.From(false, false, true, "3m 12s", reviewClean: false);
         Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
     }
@@ -48,8 +40,8 @@ public sealed class LiveHeaderEndsTests
     [Fact]
     public void A_run_still_working_and_a_run_with_no_ending_are_unchanged()
     {
-        Assert.Equal("Working", LiveHeaderState.From(true, false, "", "").Label);
-        Assert.Equal("Stalled", LiveHeaderState.From(true, true, "", "").Label);
-        Assert.Equal("", LiveHeaderState.From(false, false, "Idle", "").Label);
+        Assert.Equal("Working", LiveHeaderState.From(true, false, false, "").Label);
+        Assert.Equal("Stalled", LiveHeaderState.From(true, true, false, "").Label);
+        Assert.Equal("", LiveHeaderState.From(false, false, false, "").Label);
     }
 }

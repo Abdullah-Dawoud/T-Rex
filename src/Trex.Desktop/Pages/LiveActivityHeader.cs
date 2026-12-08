@@ -18,28 +18,20 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     /// The header for the current run: Working while it moves, Stalled only once the engine's own silence limit has
     /// passed, "Finished in …" once it delivered a result, and "Stopped after …" when it did not, which then stays put.
     /// </summary>
-    /// <summary>
-    /// Whether the phase names a result that was delivered. The word the app shows is "Finished" since the vocabulary
-    /// work; "Completed" and "Output Ready" are the older names, kept so a session saved before the rename still
-    /// reads as delivered rather than as stopped.
-    /// </summary>
-    /// A delivered result whose review was skipped or failed reads "Finished · <review outcome>", so it is delivered too.
-    private static bool Delivered(string phase) => phase is "Finished" or "Completed" or "Output Ready"
-        || phase.StartsWith("Finished · ", StringComparison.Ordinal);
-
+    /// <param name="delivered">Whether the run delivered a result. The run's own status says so; the header no longer reads a sentence to find out.</param>
     /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
-    public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn, bool reviewClean = false)
+    public static LiveHeaderState From(bool running, bool stalled, bool delivered, string doneIn, bool reviewClean = false)
     {
         if (running && stalled) return new("Stalled", "DangerBrush", StopVisible: true, Animating: false);
         if (running) return new("Working", "AccentBrush", StopVisible: true, Animating: true);
-        // Any phase that is not running has finished, whatever the run called it. The old allow-list of phase names
-        // missed the review variants, so the label came back empty and the header hid itself exactly when the review
-        // was skipped or failed (finding 217). Green is kept for a result whose review also finished.
-        // "Done" is a word for success, so a run that did not deliver says "Stopped after" instead (finding 235).
-        // Output Ready is a delivered result - the review outcome is carried separately - so it keeps "Done in".
+        // A run that is not working has ended, and whether it delivered a result decides the label and the colour.
+        // That fact comes from the run's own status. It used to come from matching the phase sentence against a list of
+        // words, which meant a sentence this file did not recognise - a review variant, or a run that saved a file and
+        // finished with its review incomplete - read as "Stopped after" on a run that had finished. Green stays for a
+        // result whose review also finished.
         if (doneIn.Length > 0)
-            return new((Delivered(phase) ? "Finished in " : "Stopped after ") + doneIn,
-                Delivered(phase) && reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+            return new((delivered ? "Finished in " : "Stopped after ") + doneIn,
+                delivered && reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }
@@ -59,7 +51,7 @@ public sealed class LiveActivityHeader : Border
     private readonly Button _stop;
     private readonly LiveActivityClock _live = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private LiveHeaderState _state = LiveHeaderState.From(false, false, "", "");
+    private LiveHeaderState _state = LiveHeaderState.From(false, false, false, "");
     private bool _working;
     private bool _simple;
     private double _pulse = 1;
@@ -99,7 +91,7 @@ public sealed class LiveActivityHeader : Border
     {
         if (_simple == simple) return;
         _simple = simple;
-        Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
+        Apply(_workspace.Session);
     }
 
     /// <summary>Stops the run through the same confirmation the rest of the app uses.</summary>
@@ -186,7 +178,7 @@ public sealed class LiveActivityHeader : Border
         _working = running;
         SyncLimits();
         _live.Work(running, DateTimeOffset.UtcNow);
-        Apply(session, phase);
+        Apply(session);
         if (running) { if (!_tick.IsEnabled) _tick.Start(); }
         else _tick.Stop();
     }
@@ -196,7 +188,7 @@ public sealed class LiveActivityHeader : Border
         if (!_working) { _tick.Stop(); return; }
         SyncLimits();
         _live.Work(true, DateTimeOffset.UtcNow);
-        Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
+        Apply(_workspace.Session);
     }
 
     /// <summary>A length of time in words, so a duration never reads as a time of day.</summary>
@@ -217,12 +209,13 @@ public sealed class LiveActivityHeader : Border
             ? TimeSpan.FromMinutes(Math.Clamp(limits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan;
     }
 
-    private void Apply(Session? session, string phase)
+    private void Apply(Session? session)
     {
+        var delivered = session is not null && SessionStatusText.IsSuccessful(session.Status);
         var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0,
+        Apply(_working, _live.Stalled, delivered, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, _live.QuietFor,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback);
@@ -232,9 +225,9 @@ public sealed class LiveActivityHeader : Border
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
+    internal void Apply(bool working, bool stalled, bool delivered, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
     {
-        var state = LiveHeaderState.From(working, stalled, phase, doneIn, reviewClean);
+        var state = LiveHeaderState.From(working, stalled, delivered, doneIn, reviewClean);
         _state = state;
         IsVisible = state.Label.Length > 0;
         if (!IsVisible) return;
