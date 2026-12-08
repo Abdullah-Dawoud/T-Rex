@@ -28,7 +28,7 @@ namespace Trex.Desktop;
 /// </summary>
 public sealed class MainWindow : Window, IWorkspaceUi
 {
-    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "projects", "agents", "memory", "connections", "sessions", "settings", "downloads" });
+    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" });
     private readonly Workspace _workspace;
     private readonly Grid _root = new();
     private readonly Grid _shell = new();
@@ -765,7 +765,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
         Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
         Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); }, "Open the terminal");
-        var keys = new[] { Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8 };
+        var keys = new[] { Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9 };
         var ids = PrimaryNavigation;
         var pages = Math.Min(keys.Length, ids.Count);
         for (var index = 0; index < pages; index++)
