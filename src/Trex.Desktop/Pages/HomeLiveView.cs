@@ -388,7 +388,10 @@ public sealed class HomeLiveView : UserControl
             _toggle.Content = "Simple progress";
         }
         IsVisible = true;
-        var awaitingAction = workspace.Question is not null || workspace.PendingApprovals.Count > 0;
+        // Approvals are counted for this chat only: an approval from another chat is not something to look for under this one.
+        var mine = workspace.PendingApprovals.Count(item => item.SessionId == session.Id);
+        var elsewhere = workspace.PendingApprovals.Count - mine;
+        var awaitingAction = workspace.Question is not null || mine > 0;
         var key = (session, session.EventSequence, session.Status, workspace.IsRunning, awaitingAction);
         var projectionChanged = key != _projectionKey;
         if (projectionChanged)
@@ -413,8 +416,7 @@ public sealed class HomeLiveView : UserControl
         RefreshByline(snapshot);
         RefreshStatus(snapshot, projectionChanged);
         _demo.IsVisible = snapshot.Demo;
-        var warning = workspace.PendingApprovals.Count > 0 ? "Needs your approval"
-            : workspace.Question is not null ? "Reply to the question below to continue." : "";
+        var warning = ApprovalLine(mine, elsewhere, workspace.Question is not null);
         if ((_attention.Content as TextBlock)?.Text != warning)
             _attention.Content = warning.Length > 0 ? Kit.Selectable(warning, "small") : null;
         _attention.IsVisible = warning.Length > 0;
@@ -427,6 +429,16 @@ public sealed class HomeLiveView : UserControl
         RefreshHighlight();
         _changed();
     }
+
+    /// <summary>
+    /// The one line that asks for something. An approval waiting in another chat is named as such instead of being
+    /// counted here, where there is nothing to find.
+    /// </summary>
+    internal static string ApprovalLine(int mine, int elsewhere, bool question) =>
+        mine > 0 ? "Needs your approval"
+        : elsewhere > 0 ? "Needs your approval in another chat"
+        : question ? "Reply to the question below to continue."
+        : "";
 
     /// <summary>
     /// The independent 250 ms tick. Elapsed time, the current step clock, the stall reading and the running highlight
