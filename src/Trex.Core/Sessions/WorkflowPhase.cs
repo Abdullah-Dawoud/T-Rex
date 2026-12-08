@@ -37,8 +37,8 @@ public static class WorkflowPhase
             if (!live || session.Status != SessionStatus.Running)
                 return session.Status switch
                 {
-                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true
-                        ? (WorkflowStage.OutputReady, OutputReady) : (WorkflowStage.Completed, Finished),
+                    // A clean pass is Finished whether or not it produced files: what it saved is said by the headline and the result card.
+                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => (WorkflowStage.Completed, Finished),
                     SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput => (WorkflowStage.Waiting, Waiting),
                     SessionStatus.Partial or SessionStatus.Unverified => (WorkflowStage.ReviewNeeded, NeedsReview),
                     // A stop the app is still confirming is its own phase, not an ordinary running row.

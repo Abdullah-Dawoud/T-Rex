@@ -31,9 +31,18 @@ public sealed class LiveHeaderEndsTests
     [InlineData("Finished · Review incomplete")]
     public void A_delivered_result_is_finished_and_green(string phase)
     {
-        var state = LiveHeaderState.From(false, false, phase, "3m 12s");
+        var state = LiveHeaderState.From(false, false, phase, "3m 12s", reviewClean: true);
         Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("SuccessBrush", state.DotBrush);
+    }
+
+    [Fact]
+    public void A_delivered_result_whose_review_did_not_pass_is_not_green()
+    {
+        // The colour reads what the review did, not the word: a delivered result with a failed review is not a clean finish.
+        var state = LiveHeaderState.From(false, false, "Finished · Review failed", "3m 12s", reviewClean: false);
+        Assert.Equal("Finished in 3m 12s", state.Label);
+        Assert.Equal("WarningBrush", state.DotBrush);
     }
 
     [Fact]

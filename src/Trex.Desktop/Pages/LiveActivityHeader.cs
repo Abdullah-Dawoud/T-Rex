@@ -27,7 +27,8 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     private static bool Delivered(string phase) => phase is "Finished" or "Completed" or "Output Ready"
         || phase.StartsWith("Finished · ", StringComparison.Ordinal);
 
-    public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn)
+    /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
+    public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn, bool reviewClean = false)
     {
         if (running && stalled) return new("Stalled", "DangerBrush", StopVisible: true, Animating: false);
         if (running) return new("Working", "AccentBrush", StopVisible: true, Animating: true);
@@ -38,7 +39,7 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
         // Output Ready is a delivered result - the review outcome is carried separately - so it keeps "Done in".
         if (doneIn.Length > 0)
             return new((Delivered(phase) ? "Finished in " : "Stopped after ") + doneIn,
-                Delivered(phase) ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+                Delivered(phase) && reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }
@@ -223,16 +224,17 @@ public sealed class LiveActivityHeader : Border
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
         Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, _live.QuietFor,
-            WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session));
+            WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
+            reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "")
+    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
     {
-        var state = LiveHeaderState.From(working, stalled, phase, doneIn);
+        var state = LiveHeaderState.From(working, stalled, phase, doneIn, reviewClean);
         _state = state;
         IsVisible = state.Label.Length > 0;
         if (!IsVisible) return;
