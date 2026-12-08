@@ -253,11 +253,11 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private Control Privacy() => Kit.Column(10,
         Kit.SectionHeader("Privacy"),
-        Kit.Text("T-Rex sends nothing about you anywhere and needs no account. Your settings, chats and logs stay on this computer.", "body"),
-        Kit.Text("Cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown in Agents.", "small"),
+        Kit.Text("T-Rex itself sends nothing about you anywhere and needs no account. Your settings, chats and logs stay on this computer.", "body"),
+        Kit.Text("What you connect to it is different: cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown on the AI Team page.", "small"),
         Kit.Text("T-Rex connects to sources for tools, models and skills you choose to check or download. Release update checks depend on the build and your settings.", "small"),
-        Kit.SettingRow("Explain cloud use before the first request in a project", null, Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
-        Kit.SettingRow("Where passwords and keys are kept", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No secure key store was found on this computer: keys are saved in an unencrypted file.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
+        Kit.SettingRow("Explain cloud use before the first request in a project", "On, T-Rex explains which cloud services receive this project's data before the first request. Off, it goes ahead without that explanation. No agent is switched off and nothing is sent differently.", Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
+        Kit.SettingRow("Where passwords and keys are kept", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No secure key store was found on this computer, so keys are saved in a private file that is not encrypted. Anyone who can use this computer can read them.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
 
     private Control SessionsSection()
     {
