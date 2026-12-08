@@ -34,13 +34,16 @@ public sealed class LiveActivitySurfaceTests
             if (tick == 12) Assert.Equal("00:03", HomeLiveView.ClockText(clock.Elapsed));
         }
         Assert.Equal("01:00", HomeLiveView.ClockText(clock.Elapsed));
+        // A minute of silence is normal for a thinking model; the engine's own silence limit decides when it is a stall.
+        Assert.False(clock.Stalled);
+        for (var tick = 241; tick <= 2640; tick++) clock.Work(true, Start.AddMilliseconds(250 * tick));
         Assert.True(clock.Stalled);
     }
 
     [Fact]
     public void An_event_clears_the_stall_reading_without_restarting_the_clock()
     {
-        var clock = new LiveActivityClock();
+        var clock = new LiveActivityClock { QuietAfter = TimeSpan.FromSeconds(20) };
         clock.Work(true, Start);
         clock.Work(true, Start.AddSeconds(25));
         Assert.True(clock.Stalled);
@@ -255,7 +258,7 @@ public sealed class LiveActivitySurfaceTests
     [Fact]
     public void The_clock_reports_how_long_the_run_has_been_quiet()
     {
-        var clock = new LiveActivityClock();
+        var clock = new LiveActivityClock { QuietAfter = TimeSpan.FromSeconds(20) };
         clock.Work(true, Start);
         clock.Work(true, Start.AddSeconds(24));
         Assert.Equal(TimeSpan.FromSeconds(24), clock.QuietFor);

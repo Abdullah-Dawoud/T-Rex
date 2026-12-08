@@ -14,12 +14,9 @@ namespace Trex.Desktop.Pages;
 /// </summary>
 public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVisible, bool Animating)
 {
-    /// <summary>Quiet for longer than this reads as stalled, with the last thing that happened instead of a clock.</summary>
-    public static readonly TimeSpan QuietAfter = TimeSpan.FromSeconds(20);
-
     /// <summary>
-    /// The header for the current run: Working while it moves, Stalled when nothing has arrived for a while, and
-    /// "Done in …" once it finished, which then stays put.
+    /// The header for the current run: Working while it moves, Stalled only once the engine's own silence limit has
+    /// passed, and "Done in …" once it finished, which then stays put.
     /// </summary>
     public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn)
     {
@@ -54,6 +51,8 @@ public sealed class LiveActivityHeader : Border
     public LiveActivityHeader(Workspace workspace)
     {
         _workspace = workspace;
+        // One threshold for the header and the engine: silence is only a stall when the engine would stop the call.
+        _live.QuietAfter = LiveActivityClock.StallAfter(workspace.Settings.TimeLimits.StallMinutes);
         Classes.Add("panel");
         Margin = new Thickness(Kit.Space4, 4, Kit.Space4, 4);
         Padding = new Thickness(12, 8);
@@ -82,6 +81,9 @@ public sealed class LiveActivityHeader : Border
     public string CounterText => _counter.Text ?? "";
     public string QuietText => _quiet.IsVisible ? _quiet.Text ?? "" : "";
     public string TeamText => _team.IsVisible ? _team.Text ?? "" : "";
+
+    /// <summary>Quiet for this long is worth a line, in normal colour. Red is kept for a real stall.</summary>
+    internal static readonly TimeSpan QuietNoticeAfter = TimeSpan.FromSeconds(20);
 
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
@@ -149,10 +151,11 @@ public sealed class LiveActivityHeader : Border
         _stop.IsVisible = state.StopVisible;
         _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";
         _team.IsVisible = _team.Text.Length > 0;
-        _quiet.IsVisible = working && stalled;
+        _quiet.IsVisible = working && quiet >= QuietNoticeAfter;
         _quiet.Text = _quiet.IsVisible
             ? "Nothing new for " + HomeLiveView.ClockText(quiet) + (step.Length > 0 ? " · last: " + step : "")
             : "";
+        _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled
             ? 0.45 + 0.55 * (Math.Cos(Environment.TickCount64 / 1000.0 * Math.PI) + 1) / 2

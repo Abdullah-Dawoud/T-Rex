@@ -268,8 +268,15 @@ public static class HomeLiveProjection
 /// </summary>
 public sealed class LiveActivityClock
 {
-    /// <summary>Quiet for longer than this reads as stalled.</summary>
-    public static readonly TimeSpan QuietAfter = TimeSpan.FromSeconds(20);
+    /// <summary>Quiet for longer than this reads as stalled. Defaults to the engine's own silence limit.</summary>
+    public TimeSpan QuietAfter { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The threshold for a settings value, clamped the way the engine clamps it. Zero means the person turned the
+    /// silence limit off, so nothing is ever reported as stalled.
+    /// </summary>
+    public static TimeSpan StallAfter(int stallMinutes) =>
+        stallMinutes <= 0 ? TimeSpan.MaxValue : TimeSpan.FromMinutes(Math.Clamp(stallMinutes, 1, 720));
 
     private DateTimeOffset? _since, _last;
 
