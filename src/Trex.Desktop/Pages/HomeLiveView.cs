@@ -75,17 +75,17 @@ public static class HomeLiveProjection
         var headline = awaitingAction && active.Length > 0 && state == "Working" ? "An approval is pending while other work continues"
             : state == "Working" && production is not null ? production.Title : state switch
         {
-            "Waiting" => "Your attention is needed",
+            WorkflowPhase.Waiting => "Your attention is needed",
             "Paused" => "Work is paused",
-            "Completed" => "Review the result below",
+            WorkflowPhase.Finished => "Review the result below",
             "Failed" => "This task needs attention",
             "Interrupted" => "Work stopped before completion",
             "Cancelled" => "Work cancelled",
-            "Reviewing" => "Checking the saved result",
-            "Output Ready" => "Saved files are available",
-            "Output Ready · Reviewing" => "Saved files are available while review runs",
-            "Output Ready — Review Incomplete" => "Saved files are available; review is incomplete",
-            "Review needed" => "Review the task outcome",
+            WorkflowPhase.Reviewing => "Checking the saved result",
+            WorkflowPhase.OutputReady => "Saved files are available",
+            WorkflowPhase.OutputReadyReviewing => "Saved files are available while review runs",
+            WorkflowPhase.OutputSavedChecking => "Saved files are available while the rest is checked",
+            WorkflowPhase.NeedsReview => "Review the task outcome",
             _ => current?.Title ?? (live ? "Preparing the next step" : "Task activity"),
         };
         var actor = current?.Group.Representative;

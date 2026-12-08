@@ -256,7 +256,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 if (hits.Length == 0) _list.Children.Add(Kit.Text("Nothing saved then matched.", "body"));
                 foreach (var hit in hits)
                     _list.Children.Add(Kit.Card(Kit.Column(5, Kit.Text(hit.Record.Content, "body"),
-                        Kit.Text($"{hit.Record.Kind} · {hit.Record.Source.Label} · {hit.Record.Source.Reference}", "small"),
+                        Kit.Text($"{KindText(hit.Record.Kind)} · {hit.Record.Source.Label} · {hit.Record.Source.Reference}", "small"),
                         Kit.Text($"Recorded {hit.Record.CreatedAt.ToLocalTime():g} · {hit.Reason}", "caption"))));
                 return;
             }

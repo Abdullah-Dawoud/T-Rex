@@ -140,7 +140,11 @@ public static class AgentGraphProjection
             var evidence = retained.Where(item => ids.Contains(item.TaskId)).ToArray();
             var last = evidence.LastOrDefault(item => item.Kind is not (RuntimeEventKind.UsageUpdated or RuntimeEventKind.CommandOutput));
             var state = task.State switch { TaskState.Done when group.Count() > 1 || task.Note.StartsWith("Recovered output.", StringComparison.Ordinal) => "Recovered",
-                TaskState.Done => "Completed", TaskState.RepairRequired => "Repair required", _ => task.State.ToString() };
+                TaskState.Done => "Finished", TaskState.RepairRequired => "Repair required",
+                TaskState.Queued => "Waiting to start", TaskState.Waiting => "Waiting for another task",
+                TaskState.Starting => "Starting", TaskState.Running => "Running", TaskState.Verifying => "Checking the result",
+                TaskState.Failed => "Failed", TaskState.Cancelled => "Cancelled", TaskState.Skipped => "Skipped",
+                TaskState.Blocked => "Blocked", _ => "No state recorded" };
             if (!live && task.State is TaskState.Starting or TaskState.Running or TaskState.Verifying) state = "No completion observed";
             var attempts = records.Where(run => ids.Contains(run.TaskId)).Select(run =>
                 $"{run.TaskId} · {run.Agent} · {run.Outcome}{(run.Reason.Length > 0 ? ": " + run.Reason : "")}").TakeLast(20);
