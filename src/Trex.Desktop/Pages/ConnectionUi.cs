@@ -312,7 +312,7 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
             var box = new TextBox { PlaceholderText = setting.Description.Length > 0 ? setting.Description : setting.Name, MinWidth = 320 };
             if (setting.Secret) box.PasswordChar = '•';
             AutomationProperties.SetName(box, setting.Name);
-            list.Children.Add(Kit.Column(2, Kit.Text(setting.Name + (setting.Secret ? " (kept in your system key store)" : ""), "small"), box));
+            list.Children.Add(Kit.Column(2, Kit.Text(setting.Name + (setting.Secret ? Trex.Core.Platform.SecureStoreWording.Label(window.Workspace.Core.Platform.SecureStore.IsOsProtected) : ""), "small"), box));
             fields.Add((setting, box));
         }
         var intro = Kit.Text($"{server.DisplayName} is a community server that T-Rex has not reviewed. It will run {(server.Transport == "http" ? "at " + server.Url : "as: " + server.Command + " " + string.Join(' ', server.Args))} whenever an agent uses it. T-Rex will ask you before each use.", "body");

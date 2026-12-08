@@ -84,10 +84,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     /// one that has none and keeps the keys in a private file it cannot encrypt, so the page made a security promise its own settings page
     /// contradicted. The second form says which is true here and does not soften it.
     /// </summary>
-    internal static string KeyStoreSentence(bool osProtected) =>
-        osProtected
-            ? "Account keys are kept in the system's secure key store."
-            : "Account keys are kept in T-Rex's private store, and on this computer that store is not encrypted because no system keyring was found.";
+    internal static string KeyStoreSentence(bool osProtected) => Trex.Core.Platform.SecureStoreWording.Sentence(osProtected);
 
     /// <summary>The Skills page intro, with the key-store sentence this machine's store state earns.</summary>
     internal static string Intro(bool osProtected) =>

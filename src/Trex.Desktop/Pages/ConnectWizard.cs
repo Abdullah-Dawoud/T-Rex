@@ -111,7 +111,7 @@ public sealed class ConnectWizard(MainWindow window)
         {
             keyBox = new TextBox { PasswordChar = '•', PlaceholderText = key.Label, MinWidth = 300 };
             AutomationProperties.SetName(keyBox, key.Label);
-            review.Children.Add(Kit.SettingRow(key.Label, key.Note.Length > 0 ? key.Note : "Stored in your system key store; never shown again.", keyBox));
+            review.Children.Add(Kit.SettingRow(key.Label, key.Note.Length > 0 ? key.Note : Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected), keyBox));
             if (!Workspace.Core.Platform.SecureStore.IsOsProtected)
                 review.Children.Add(Kit.Badge("No system keyring: this key would be stored in a private, unencrypted file.", Tone.Warning, Icons.Alert));
             if (key.SetupUrl is { Length: > 0 } setup) review.Children.Add(Kit.Button("Get a key", () => Open(setup), "link", Icons.External));
