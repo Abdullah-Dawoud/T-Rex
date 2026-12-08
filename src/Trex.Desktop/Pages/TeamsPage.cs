@@ -223,16 +223,29 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var notChecked = statuses.Count(JobTeamService.IsUnchecked);
         var inUse = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project)?.Id == team.Id;
         var autoInstall = AutoInstallable(statuses);
+        // The gap in the same words the badge uses: required and not ready, leaving out what the person set aside on purpose.
+        var gap = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional
+            && !IsHidden(Key(team, item.Requirement))).ToList();
+        var optionalGap = statuses.Count(item => item.State != RequirementState.Ready && item.Requirement.Level == RequirementLevel.Optional
+            && !IsHidden(Key(team, item.Requirement)));
+        // The loudest button on this page closes the gap and says which gap. "Use this team" stays quiet while something required is missing,
+        // and becomes the primary once nothing is: a page must not make its most prominent action select something it has just called incomplete.
+        Control headerAction = inUse ? Kit.Badge("In use", Tone.Accent)
+            : gap.Count > 0 && autoInstall.Count > 0
+                ? Kit.Button(gap.Count == 1 ? "Set up " + gap[0].Requirement.Label : $"Set up {gap.Count} required items",
+                    () => _ = SetUpEverythingAsync(team, autoInstall), "primary", Icons.Download)
+                : Kit.Button("Use this team", () => UseTeam(team), gap.Count == 0 ? "primary" : "", Icons.Check);
         var header = Kit.PageHeader(team.Name, team.Summary, Kit.Row(8,
-            Kit.Button("All teams", () => { _open = null; Refresh(); }, "subtle", Icons.Undo),
-            inUse ? Kit.Badge("In use", Tone.Accent) : Kit.Button("Use this team", () => UseTeam(team), "primary", Icons.Check)));
+            Kit.Button("All teams", () => { _open = null; Refresh(); }, "subtle", Icons.Undo), headerAction));
 
         var progress = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, total), Value = ready, Height = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
         var summary = Kit.Card(Kit.Column(10,
             Kit.Row(10, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "subtitle"),
-                missing > 0 ? Kit.Badge($"{missing} required item{(missing == 1 ? "" : "s")} missing", Tone.Warning)
+                // Two counts, two levels, one line: "1 required item missing" beside "To set up (6)" read as a contradiction when the 6 were
+                // optional. Both numbers are named now, so neither looks like the other's mistake.
+                missing > 0 ? Kit.Badge($"{missing} required item{(missing == 1 ? "" : "s")} missing" + OptionalTail(optionalGap), Tone.Warning)
                     : notChecked > 0 ? Kit.Badge($"{notChecked} item{(notChecked == 1 ? "" : "s")} not checked yet", Tone.Neutral)
-                    : Kit.Badge("Everything required is ready", Tone.Success)),
+                    : Kit.Badge("Everything required is ready" + OptionalTail(optionalGap), Tone.Success)),
 
             Kit.Wrap(
                 Kit.Button(_busy ? "Setting up..." : "Set up recommended", () => _ = SetUpEverythingAsync(team, autoInstall), "primary", Icons.Download, "Prepares recommended skills and shows remaining connection steps."),
@@ -245,7 +258,8 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var readyItems = statuses.Where(item => item.State == RequirementState.Ready).ToList();
         var todo = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
         var optional = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level == RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
-        foreach (var (title, items) in new[] { ($"Ready ({readyItems.Count})", readyItems), ($"To set up ({todo.Count})", todo), ($"Optional ({optional.Count})", optional) })
+        // The level is in every heading: "Ready (1)" beside "To set up (6)" invited a reader to add them up and get seven.
+        foreach (var (title, items) in new[] { ($"Required · ready ({readyItems.Count})", readyItems), ($"Required · to set up ({todo.Count})", todo), ($"Optional · not set up ({optional.Count})", optional) })
         {
             if (items.Count == 0) continue;
             checklist.Children.Add(Kit.Text(title, "caption"));
@@ -554,6 +568,9 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     {
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps) Workspace.Core.Platform.OpenUrl(uri);
     }
+
+    /// <summary>The optional count, named as optional so it can never be read as part of the required total.</summary>
+    private static string OptionalTail(int optional) => optional > 0 ? $" · {optional} optional not set up" : "";
 
     /// <summary>Free catalog skills that need no account and can be installed on this system.</summary>
     private List<SkillManifest> AutoInstallable(IReadOnlyList<RequirementStatus> statuses)
