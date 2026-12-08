@@ -3600,7 +3600,7 @@ public sealed partial class RequestEngine
             SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output Ready",
             SessionStatus.Complete => "Request completed.",
             SessionStatus.CompleteWithFallback => "Request completed (recovered with another agent).",
-            SessionStatus.OutputReadyReviewIncomplete => SessionStatusText.Label(status),
+            SessionStatus.OutputReadyReviewIncomplete => SessionStatusText.Label(status, reviewStatus: _reviewStatus),
             SessionStatus.Partial => $"Request partly completed: {done} of {tasks.Count} tasks done" + (openTasks.Length > 0 ? $"; {openTasks} did not finish." : "."),
             SessionStatus.Failed => "Request could not be completed.",
             SessionStatus.StartFailed => "Request could not start.",

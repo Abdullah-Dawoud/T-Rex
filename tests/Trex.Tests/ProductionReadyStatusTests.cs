@@ -31,7 +31,9 @@ public sealed class ProductionReadyStatusTests
     [Fact]
     public void Without_a_verified_deliverable_nothing_changes()
     {
-        Assert.Equal(SessionStatus.Complete, Decide("Review Failed", evidence: false));
+        // Intentional behaviour change: a failed review is never complete, with or without saved output. The outputs may be ready, but the
+        // gate that was meant to check them failed, so the request says both instead of reporting a clean completion.
+        Assert.Equal(SessionStatus.OutputReadyReviewIncomplete, Decide("Review Failed", evidence: false));
         Assert.Equal(SessionStatus.Failed, Decide("", evidence: false, done: 0, unfinished: 1, leader: "BLOCKED"));
         Assert.Equal(SessionStatus.Partial, Decide("", evidence: true, done: 0, unfinished: 1, leader: "BLOCKED"));
     }

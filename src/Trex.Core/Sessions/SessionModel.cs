@@ -17,7 +17,11 @@ public static class SessionStatusText
     public static bool IsActive(SessionStatus status) => status is SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused;
     public static bool IsSuccessful(SessionStatus status) => status is SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete;
 
-    public static string Label(SessionStatus status, bool productionReady = false) => status switch
+    /// <summary>
+    /// The name of a state in the user's words. A finished request whose review did not complete names which review outcome happened,
+    /// so a failed review is never shown as the same thing as an optional review that was skipped.
+    /// </summary>
+    public static string Label(SessionStatus status, bool productionReady = false, string reviewStatus = "") => status switch
     {
         SessionStatus.Running => "Running",
         SessionStatus.WaitingForInput => "Needs your answer",
@@ -34,7 +38,12 @@ public static class SessionStatusText
         SessionStatus.Cancelled => "Cancelled",
         SessionStatus.Interrupted => "Interrupted",
         SessionStatus.ExecutionReview => "Execution needs review",
-        SessionStatus.OutputReadyReviewIncomplete => "Output Ready — Review Incomplete",
+        SessionStatus.OutputReadyReviewIncomplete => reviewStatus switch
+        {
+            "Review Failed" => "Output ready · review failed",
+            "Review Skipped" => "Output ready · optional review skipped",
+            _ => "Output Ready — Review Incomplete",
+        },
         _ => status.ToString(),
     };
 

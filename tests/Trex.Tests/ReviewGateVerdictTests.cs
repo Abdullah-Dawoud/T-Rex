@@ -48,4 +48,13 @@ public sealed class ReviewGateVerdictTests
             RequestEngine.DecideStatus(cancelled: false, "COMPLETE", leaderSucceeded: true, "Review Skipped", recovered: false,
                 productionEvidence: true, taskCount: 1, done: 1, unfinished: 0, providerStarted: true));
     }
+
+    [Fact]
+    public void A_finished_request_names_which_review_outcome_happened()
+    {
+        // One state, three different situations: the user reads which one it was, not a shared "incomplete" for all of them.
+        Assert.Equal("Output ready · review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Output ready · optional review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Output Ready — Review Incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+    }
 }
