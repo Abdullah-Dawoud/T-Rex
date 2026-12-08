@@ -4,6 +4,7 @@ using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
 using Trex.Desktop.Pages;
+using Trex.Desktop.Ui;
 using Xunit;
 
 namespace Trex.Desktop.Tests;
@@ -158,6 +159,74 @@ public sealed class LiveActivitySurfaceTests
 
         Assert.Equal(("two lines", 0), RuntimeDetailsView.Fold("two lines", expanded: false));
         Assert.Equal(("", 0), RuntimeDetailsView.Fold("", expanded: false));
+    }
+
+    private static ActivityGroup Group(params RuntimeEvent[] events) => new("Tools", "Step", events);
+
+    private static RuntimeEvent Event(RuntimeEventKind kind, string title, string native = "", string path = "", string detail = "") =>
+        new() { Kind = kind, Title = title, NativeId = native, NativeType = native.Length > 0 ? "tool" : "", Path = path, Detail = detail, Agent = "Builder", RunId = "run-1" };
+
+    [Fact]
+    public void A_failed_group_carries_failed_and_warning_badges_and_a_finished_one_says_done()
+    {
+        var failed = Group(Event(RuntimeEventKind.Error, "Provider failed"), Event(RuntimeEventKind.Error, "Retry failed"),
+            Event(RuntimeEventKind.Retry, "Retrying"), Event(RuntimeEventKind.ToolCompleted, "Read"));
+        var badges = RuntimeDetailsView.Badges(failed);
+        Assert.Contains(("Failed", Tone.Danger, 2), badges);
+        Assert.Contains(("Warning", Tone.Warning, 1), badges);
+        Assert.DoesNotContain(badges, badge => badge.Text == "Done");
+
+        var finished = Group(new RuntimeEvent { Kind = RuntimeEventKind.CommandCompleted, Title = "npm test", ExitCode = 0 });
+        var done = Assert.Single(RuntimeDetailsView.Badges(finished));
+        Assert.Equal(("Done", Tone.Success, 0), done);
+    }
+
+    [Fact]
+    public void A_fallback_step_is_labelled_and_a_failed_one_is_not_called_done()
+    {
+        var fallback = Group(new RuntimeEvent { Kind = RuntimeEventKind.SubAgentStarted, Title = "Local fallback fixture" },
+            new RuntimeEvent { Kind = RuntimeEventKind.Error, Title = "Provider failed" });
+        var badges = RuntimeDetailsView.Badges(fallback);
+        Assert.Contains(("Fallback", Tone.Warning, 1), badges);
+        Assert.Contains(("Failed", Tone.Danger, 1), badges);
+        Assert.DoesNotContain(badges, badge => badge.Text == "Done");
+    }
+
+    [Fact]
+    public void A_started_call_and_its_completion_are_one_tool_call()
+    {
+        var group = Group(Event(RuntimeEventKind.ToolStarted, "read_file", "call-1", "src/Live.cs"),
+            Event(RuntimeEventKind.ToolCompleted, "read_file", "call-1", "src/Live.cs"),
+            Event(RuntimeEventKind.ToolStarted, "grep", "call-2", "", "\"TimelineGroups\" · 2 matches"),
+            Event(RuntimeEventKind.ToolStarted, "apply_patch", "call-3", "", "+38 −6 lines"));
+        var calls = RuntimeDetailsView.ToolCalls(group);
+        Assert.Equal(3, calls.Length);
+        Assert.Equal(("read_file", "src/Live.cs"), calls[0]);
+        Assert.Equal("grep", calls[1].Name);
+        Assert.Contains("2 matches", calls[1].Detail);
+        Assert.Equal("read_file · grep · apply_patch", RuntimeDetailsView.ToolSummary(group));
+    }
+
+    [Fact]
+    public void A_long_tool_block_says_how_many_calls_it_does_not_show()
+    {
+        var group = Group(Enumerable.Range(1, 5).Select(index => Event(RuntimeEventKind.ToolStarted, "tool-" + index, "call-" + index)).ToArray());
+        Assert.Equal("tool-1 · tool-2 · tool-3 · +2 more", RuntimeDetailsView.ToolSummary(group));
+    }
+
+    [Fact]
+    public void Changed_files_carry_the_counts_the_session_recorded_and_never_a_guess()
+    {
+        var group = Group(Event(RuntimeEventKind.FileChanged, "Changed HomeLiveView.cs", path: "src/Trex.Desktop/Pages/HomeLiveView.cs"),
+            Event(RuntimeEventKind.FileChanged, "Changed untracked.cs", path: "src/untracked.cs"));
+        var changes = new List<FileChange>
+        {
+            new() { Path = "src/Trex.Desktop/Pages/HomeLiveView.cs", Kind = "modified", Added = 38, Removed = 6 },
+            new() { Path = "src/Other.cs", Kind = "modified", Added = 2, Removed = 1 },
+        };
+        var file = Assert.Single(RuntimeDetailsView.ChangedFiles(changes, group));
+        Assert.Equal(38, file.Added);
+        Assert.Equal(6, file.Removed);
     }
 
     [AvaloniaFact]

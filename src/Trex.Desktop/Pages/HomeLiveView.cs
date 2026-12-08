@@ -660,12 +660,13 @@ public sealed class HomeLiveView : UserControl
             _timeline.Children.Insert(_timeline.Children.IndexOf(row.Button) + 1, _inlineEvidence);
         }
         var item = group.Events.FirstOrDefault(value => value.Id == _inspectedEvent) ?? group.Representative;
-        if (_inlineEvidence.Content is RuntimeDetailsView view) view.Update(group, item);
+        var changes = _window.Workspace.Session?.Changes;
+        if (_inlineEvidence.Content is RuntimeDetailsView view) { view.Changes = changes ?? []; view.Update(group, item); }
         else _inlineEvidence.Content = new RuntimeDetailsView(group, item, compact: true, select: id =>
         {
             _inspectedEvent = id;
             RefreshInlineEvidence();
-        }, showEvidence: true);
+        }, showEvidence: true, changes: changes);
     }
 
 }

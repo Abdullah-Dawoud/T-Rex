@@ -416,7 +416,8 @@ public sealed class RuntimeActivityView : UserControl
         var key = session!.Id + "|" + group.Events[0].Id + "|" + _disclosure;
         if (_detailView is null || key != _detailKey)
         {
-            _detailKey = key; _detailView = new RuntimeDetailsView(group, selected, _compact, _workspace.SelectRuntimeEvent, OpenRecordedOperation, _disclosure != ActivityDisclosure.Simple);
+            _detailKey = key; _detailView = new RuntimeDetailsView(group, selected, _compact, _workspace.SelectRuntimeEvent, OpenRecordedOperation, _disclosure != ActivityDisclosure.Simple,
+                _workspace.Session?.Changes);
             _details.Content = Inspector(_detailView, ActivityProjection.DisplayTitle(group));
         }
         else _detailView.Update(group, selected);
@@ -462,8 +463,9 @@ public sealed class RuntimeActivityView : UserControl
     }
 
     /// <summary>Only populated fields are rendered; source and execution status never get inferred from prose.</summary>
-    public static Control BuildDetails(ActivityGroup group, RuntimeEvent selected, bool compact = false, Action<string>? select = null)
-        => new RuntimeDetailsView(group, selected, compact, select);
+    public static Control BuildDetails(ActivityGroup group, RuntimeEvent selected, bool compact = false, Action<string>? select = null,
+        IReadOnlyList<FileChange>? changes = null)
+        => new RuntimeDetailsView(group, selected, compact, select, changes: changes);
 
     private int _usageScope;
     private readonly HashSet<string> _expandedUsage = [];

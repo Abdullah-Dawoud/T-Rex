@@ -13,7 +13,7 @@ using Trex.Core.Runtime;
 namespace Trex.Desktop.Pages;
 
 /// <summary>Retains reading, selection and disclosure state while evidence arrives.</summary>
-internal sealed class RuntimeDetailsView : UserControl
+internal sealed partial class RuntimeDetailsView : UserControl
 {
     private readonly ObservableCollection<RuntimeEvent> _items = [];
     private readonly Dictionary<string, bool> _expanded = new(StringComparer.Ordinal);
@@ -38,9 +38,11 @@ internal sealed class RuntimeDetailsView : UserControl
     private string _selected = "";
     private bool _updating;
 
-    public RuntimeDetailsView(ActivityGroup group, RuntimeEvent selected, bool compact, Action<string>? select, Action<RuntimeEvent>? open = null, bool showEvidence = false)
+    public RuntimeDetailsView(ActivityGroup group, RuntimeEvent selected, bool compact, Action<string>? select, Action<RuntimeEvent>? open = null, bool showEvidence = false,
+        IReadOnlyList<FileChange>? changes = null)
     {
         _open = open; _showEvidence = showEvidence;
+        Changes = changes ?? [];
         _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text);
         _metadata = new Expander { Header = "Source metadata", Content = _metadataText };
         _evidence = new ListBox { MaxHeight = compact ? 160 : 240, ItemsSource = _items,
@@ -71,8 +73,10 @@ internal sealed class RuntimeDetailsView : UserControl
             _evidenceLayer.Children.Add(_evidenceFollow);
         };
         _evidenceLayer.Children.Add(_evidence);
-        _category.IsVisible = false; _detail.Children.Add(_category); _detail.Children.Add(_source); _detail.Children.Add(_evidenceLayer);
-        _detail.Children.Add(_single); _detail.Children.Add(_operation); _detail.Children.Add(_actions); _detail.Children.Add(_result); _detail.Children.Add(_usage);
+        _category.IsVisible = false; _detail.Children.Add(_category); _detail.Children.Add(_source); _detail.Children.Add(_badges); _detail.Children.Add(_evidenceLayer);
+        _detail.Children.Add(_tools); _detail.Children.Add(_single); _detail.Children.Add(_operation); _detail.Children.Add(_changed);
+        _detail.Children.Add(_actions); _detail.Children.Add(_result); _detail.Children.Add(_usage);
+        _badges.IsVisible = false; _tools.IsVisible = false; _changed.IsVisible = false;
         var scroll = new ScrollViewer { MaxHeight = compact ? 300 : 420, Content = _detail, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         // The inspector retains its reading position. Only the bounded event list follows appended evidence.
         Content = scroll;
@@ -97,7 +101,10 @@ internal sealed class RuntimeDetailsView : UserControl
         finally { _updating = false; }
         var terminal = group.Events.Any(item => item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted or RuntimeEventKind.TestStarted or RuntimeEventKind.TestCompleted);
         var advanced = selected.Diagnostics.Length > 0 || ActivityProjection.IsInitialization(selected) || selected.Kind == RuntimeEventKind.Error || ActivityProjection.IsProtocol(selected.Detail) || ActivityProjection.IsProtocol(selected.Title);
-        _evidenceLayer.IsVisible = group.Events.Count > 1 && (!terminal || _showEvidence); _single.IsVisible = !_evidenceLayer.IsVisible && !terminal;
+        // A grouped block replaces the flat evidence list it summarises: one row of tool calls, or one row of changed files.
+        var grouped = ToolCalls(group).Length >= 2 || ChangedFiles(Changes, group).Length > 0;
+        _evidenceLayer.IsVisible = group.Events.Count > 1 && !grouped && (!terminal || _showEvidence);
+        _single.IsVisible = !_evidenceLayer.IsVisible && !terminal && !grouped;
         Set(_title, Redactor.Redact(selected.Title), selected.Title != group.Category && !ActivityProjection.IsProtocol(selected.Title));
         var address = string.Join('\n', new[] { selected.Path, selected.Url }.Where(value => value.Length > 0).Distinct());
         Set(_path, Redactor.Redact(address), address != selected.Title);
@@ -125,6 +132,7 @@ internal sealed class RuntimeDetailsView : UserControl
         else if (metadata.Length == 0) _detail.Children.Remove(_metadata);
         var retained = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var id in _expanded.Keys.Where(id => !retained.Contains(id)).ToArray()) _expanded.Remove(id);
+        UpdateBlocks(group);
         _evidenceFollow?.ContentChanged();
     }
 
@@ -141,10 +149,13 @@ internal sealed class RuntimeDetailsView : UserControl
         // Output is folded after a bounded number of lines and says how many it is holding back.
         var expanded = _expandedOutput.Contains(group.Id);
         var (shown, hidden) = Fold(output, expanded);
-        var commandText = Kit.Selectable(command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
+        var commandText = Kit.Selectable("$ " + command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
         var outputText = Kit.Selectable(shown.Length > 0 ? shown : "No output was recorded.", "mono"); outputText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
+        var outcome = Kit.Row(8,
+            finish?.ExitCode is { } exit ? Kit.Badge("Exit " + exit, exit == 0 ? Tone.Success : Tone.Danger) : null,
+            finish?.Seconds is { } seconds && double.IsFinite(seconds) && seconds >= 0 ? Kit.Text(TaskContributionProjection.Precise(seconds), "caption", "Text3Brush") : null);
         var terminal = new Border { Padding = new Thickness(0, 4), Child = Kit.Column(6,
-            Kit.Text("Read-only command record", "caption"), commandText,
+            Kit.Row(8, Kit.Text("Read-only command record", "caption"), outcome), commandText,
             Kit.Text(directory is null ? "Working directory not reported" : "Working directory: " + Redactor.Redact(directory), "caption"),
             Kit.Text(streams.Length > 0 ? "Reported output" : "Output (stream not reported)", "caption"),
             group.Events.Any(item => item.OutputTruncated) ? Kit.Text("Retained output was truncated.", "caption") : null,
