@@ -26,6 +26,11 @@ public sealed partial class Workspace
         var restoreRequested = restoreFiles && Project is not null;
         if (!result.Ok)
         {
+            // The files are the reason it stopped, and removing the messages is still the person's decision: offer the same undo without
+            // touching the files, with what stays behind said plainly in the question and again on the button.
+            if (restoreFiles && result.FilesBlocked && Ui is { } ui
+                && await ui.ConfirmAsync(UndoWithoutFiles.Title, UndoWithoutFiles.Message(result.Problem), UndoWithoutFiles.Confirm, UndoWithoutFiles.Cancel).ConfigureAwait(true))
+                return await RewindAsync(turnId, keepTarget, restoreFiles: false).ConfigureAwait(true);
             Ui?.Toast("Could not change the conversation", result.Problem, ToastKind.Error);
             return (false, null);
         }
@@ -55,4 +60,20 @@ public sealed partial class Workspace
             return (title, turns + ". Project files were not restored: open Activity and choose Undo, or check the files in Git before you continue.", ToastKind.Error);
         return (title, turns + (filesRestored ? "; project files restored." : "."), ToastKind.Success);
     }
+}
+
+/// <summary>
+/// The question asked when an undo's files cannot be put back. It never answers for the person: it says the files are what stopped the
+/// undo, offers removing the messages without them, and puts the consequence in the sentence and on the button rather than in a tooltip.
+/// </summary>
+internal static class UndoWithoutFiles
+{
+    internal const string Title = "Files cannot be put back";
+    internal const string Confirm = "Remove the messages without restoring the files";
+    internal const string Cancel = "Cancel";
+
+    internal static string Message(string problem) =>
+        problem.TrimEnd() + "\n\n"
+        + "Your project files stay exactly as they are now, including any change those turns made; only the messages are removed. "
+        + "You can put the files back yourself afterwards.";
 }

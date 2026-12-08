@@ -2,9 +2,13 @@ using Trex.Core.Projects;
 
 namespace Trex.Core.Sessions;
 
-/// <summary>What a rewind removed and what it kept, for the caller to show.</summary>
+/// <summary>
+/// What a rewind removed and what it kept, for the caller to show. <paramref name="FilesBlocked"/> marks the one refusal the person can
+/// overrule: the messages could be removed, but the project files could not be put back, so nothing was removed. The caller offers the
+/// same undo without the files instead of deciding for them.
+/// </summary>
 public sealed record RewindResult(bool Ok, IReadOnlyList<Session> Kept, IReadOnlyList<Session> Removed, bool FilesRestored, string Problem = "",
-    IReadOnlyList<string>? FilesPutBack = null, IReadOnlyList<string>? FilesNotPutBack = null);
+    IReadOnlyList<string>? FilesPutBack = null, IReadOnlyList<string>? FilesNotPutBack = null, bool FilesBlocked = false);
 
 /// <summary>
 /// Rolls a conversation back to a chosen message. This is a real backend rollback, not a view change:
@@ -91,11 +95,11 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
                     {
                         if ((await git.ChangedSinceAsync(groupProject, recorded, cancellationToken).ConfigureAwait(false)).Count > 0)
                             return new(false, turns, [], false, "These turns did not record which files they changed, so T-Rex cannot tell their edits from your own. "
-                                + "Nothing was removed.");
+                                + "Nothing was removed.", FilesBlocked: true);
                     }
                     catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
-                        return new(false, turns, [], false, "Project files could not be checked: " + ex.Message + " Nothing was removed.");
+                        return new(false, turns, [], false, "Project files could not be checked: " + ex.Message + " Nothing was removed.", FilesBlocked: true);
                     }
                     continue;
                 }
@@ -104,21 +108,23 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
                     // No snapshot to go back to (a project without Git, or one saved before snapshots existed): the files stay as the agent left
                     // them, so the turns that changed them stay too. Removing them would claim a rollback that did not happen.
                     return new(false, turns, [], false, "These turns changed " + paths.Count + " file" + (paths.Count == 1 ? "" : "s")
-                        + ", but there is no saved snapshot to put back, so nothing was removed. Undo restores files only in a project with Git.");
+                        + ", but there is no saved snapshot to put back, so nothing was removed. Undo restores files only in a project with Git.",
+                        FilesBlocked: true);
                 }
                 GitRestoreReport report;
                 try { report = await git.RestoreAsync(groupProject, snapshot, paths, cancellationToken).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
-                    // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
-                    return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
+                    // Nothing is removed when the files cannot be put back: the turns stay, and the caller offers the undo without them.
+                    return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.",
+                        FilesBlocked: true);
                 }
                 if (!report.Ok)
                     // A path failed part way through: the tree is partly restored, so say exactly which paths came back and which did not, and keep the turns.
                     return new(false, turns, [], false, report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count)
                         + " changed files were put back, so nothing was removed from this conversation. Could not restore: "
                         + string.Join("; ", report.Failed.Take(5)) + (report.Failed.Count > 5 ? "; and " + (report.Failed.Count - 5) + " more" : "") + ".",
-                        report.Restored, report.Failed);
+                        report.Restored, report.Failed, FilesBlocked: true);
                 putBack = [.. putBack, .. report.Restored];
                 restored |= report.Restored.Count > 0;
             }
