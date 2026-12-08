@@ -195,7 +195,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var detail = Kit.Column(10, top);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
             else if (item?.Detail is { Length: > 0 } reason && ShowsReasonLine(installed, status)) detail.Children.Add(Kit.Text(reason, "small"));
-            if (!health.Healthy) detail.Children.Add(Kit.Row(8, Kit.Badge("Paused after errors", Tone.Warning), Kit.Text(health.Reason, "small"), Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link")));
+            if (ShowsHealthRow(installed, health.Healthy)) detail.Children.Add(Kit.Row(8, Kit.Badge("Paused after errors", Tone.Warning), Kit.Text(health.Reason, "small"), Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link")));
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
             // One status word on the card; the badges behind it stay one click away.
             if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
@@ -228,6 +228,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     /// underneath repeating it is the same fact twice. The reason line is kept for states that name an action.</summary>
     internal static bool ShowsReasonLine(bool installed, AgentStatus status) =>
         installed && status is not (AgentStatus.Supported or AgentStatus.Available);
+
+    /// <summary>A tool that was never installed has no runs to have failed, so the card makes no health claim about it:
+    /// the status line says not installed and the card offers Install. The warning row is for tools that ran.</summary>
+    internal static bool ShowsHealthRow(bool installed, bool healthy) => installed && !healthy;
 
     internal static string? RecommendedBadge(string agentId) => agentId == RecommendedAgent ? "Recommended" : null;
 
