@@ -428,6 +428,14 @@ public sealed class LiveActivitySurfaceTests
     }
 
     [Fact]
+    public void A_wall_of_detail_folds_and_a_line_does_not()
+    {
+        Assert.False(RuntimeDetailsView.DetailFolds("Editing HomeLiveView.cs"));
+        Assert.False(RuntimeDetailsView.DetailFolds("Two lines\nare still a line"));
+        Assert.True(RuntimeDetailsView.DetailFolds(string.Join('\n', Enumerable.Repeat("Capability: yes, but T-Rex cannot see it happen.", 14))));
+    }
+
+    [Fact]
     public void A_finished_run_with_no_text_says_so_instead_of_leaving_the_area_blank()
     {
         Assert.Equal("This run finished without an answer. The agent reported 9,454 tokens over 12 steps, so it did run.",

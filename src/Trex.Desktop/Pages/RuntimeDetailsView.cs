@@ -20,6 +20,8 @@ internal sealed partial class RuntimeDetailsView : UserControl
     private readonly HashSet<string> _expandedOutput = new(StringComparer.Ordinal);
     /// <summary>Command output longer than this folds, so a chatty command does not bury the rest of the detail.</summary>
     private const int OutputLinesShown = 20;
+    /// <summary>A detail of more than three lines is a wall, not a line: it folds behind a closed disclosure.</summary>
+    internal static bool DetailFolds(string detail) => detail.Count(character => character == '\n') >= 3;
     private readonly StackPanel _detail = Kit.Column(8);
     private readonly TextBlock _category = Kit.Text("", "subtitle"), _source = Kit.Text("", "caption"),
         _result = Kit.Text("", "small"), _usage = Kit.Text("", "small");
@@ -29,6 +31,8 @@ internal sealed partial class RuntimeDetailsView : UserControl
     private readonly ListBox _evidence;
     private readonly Grid _evidenceLayer = new();
     private readonly Expander _metadata;
+    /// <summary>A detail long enough to be a wall folds behind this, closed, so the run itself stays on the screen.</summary>
+    private readonly Expander _longDetail = new() { IsExpanded = false, IsVisible = false };
     private readonly ContentControl _operation = new();
     private readonly ContentControl _actions = new();
     private readonly Action<RuntimeEvent>? _open;
@@ -43,7 +47,7 @@ internal sealed partial class RuntimeDetailsView : UserControl
     {
         _open = open; _showEvidence = showEvidence;
         Changes = changes ?? [];
-        _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text);
+        _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text); _single.Children.Add(_longDetail);
         _metadata = new Expander { Header = "Source metadata", Content = _metadataText };
         _evidence = new ListBox { MaxHeight = compact ? 160 : 240, ItemsSource = _items,
             AutoScrollToSelectedItem = !showEvidence,
@@ -108,7 +112,17 @@ internal sealed partial class RuntimeDetailsView : UserControl
         Set(_title, Redactor.Redact(selected.Title), selected.Title != group.Category && !ActivityProjection.IsProtocol(selected.Title));
         var address = string.Join('\n', new[] { selected.Path, selected.Url }.Where(value => value.Length > 0).Distinct());
         Set(_path, Redactor.Redact(address), address != selected.Title);
-        Set(_text, Redactor.Redact(selected.Detail), selected.Detail != selected.Title && !advanced);
+        var detail = Redactor.Redact(selected.Detail);
+        var folds = selected.Detail != selected.Title && !advanced && DetailFolds(detail);
+        // The newest step's detail is shown without a click, which is right for a line and wrong for a wall: a report of
+        // fourteen lines pushes the run it describes off the screen. The first line stays, the rest opens on a click.
+        Set(_text, folds ? detail.Split('\n')[0] : detail, selected.Detail != selected.Title && !advanced);
+        _longDetail.IsVisible = folds;
+        if (folds)
+        {
+            _longDetail.Header = Kit.Text("Details", "caption");
+            _longDetail.Content = Kit.Selectable(detail, "small");
+        }
         _diagnostics.IsVisible = advanced || group.Events.Any(item => item.Diagnostics.Length > 0 || item.FailureStage.Length > 0 || item.Kind == RuntimeEventKind.Error);
         if (_diagnostics.IsVisible) _diagnostics.Content = Kit.Selectable(Redactor.Redact(string.Join("\n\n", group.Events.Select(item => string.Join('\n', new[] { item.Title, item.FailureStage.Length > 0 ? "Stage: " + item.FailureStage : "", item.Detail, item.Diagnostics }.Where(value => value.Length > 0).Distinct())))), "mono");
         if (_diagnostics.IsVisible && !_detail.Children.Contains(_diagnostics)) _detail.Children.Add(_diagnostics);
