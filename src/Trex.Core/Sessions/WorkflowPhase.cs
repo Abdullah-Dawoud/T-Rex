@@ -1,5 +1,16 @@
 namespace Trex.Core.Sessions;
 
+/// <summary>
+/// The phase of a request, as a value and as the words a person reads. Screens decide on <see cref="WorkflowStage"/>, never on the words:
+/// a comparison against a label is silent when the label changes, and the screen then simply stops warning. <see cref="Unknown"/> is the
+/// one stage nobody taught a screen about, and it is meant to be rendered as unknown rather than as an ordinary state.
+/// </summary>
+public enum WorkflowStage
+{
+    Unknown, SavedWork, Working, Waiting, Stopping, Queued, Reviewing, ReviewNeeded, Completed, OutputReady, OutputReadyReviewing,
+    OutputSavedChecking, Failed, Paused, Cancelled, Interrupted, StartFailed,
+}
+
 /// <summary>User-facing phase derived from persisted execution state and evidence.</summary>
 public static class WorkflowPhase
 {
@@ -17,30 +28,54 @@ public static class WorkflowPhase
     public const string SavedWork = "Saved work";
     public const string Stopping = "Stopping";
 
-    public static string Label(Session session, IReadOnlyList<RuntimeEvent> events, bool live)
+    /// <summary>The stage and the words for it, decided once, in one place.</summary>
+    public static (WorkflowStage Stage, string Label) Describe(Session session, IReadOnlyList<RuntimeEvent> events, bool live)
     {
         lock (session)
         {
-            if (!live && SessionStatusText.IsActive(session.Status)) return SavedWork;
+            if (!live && SessionStatusText.IsActive(session.Status)) return (WorkflowStage.SavedWork, SavedWork);
             if (!live || session.Status != SessionStatus.Running)
                 return session.Status switch
                 {
-                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true ? OutputReady : Finished,
-                    SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput => Waiting,
-                    SessionStatus.Partial or SessionStatus.Unverified => NeedsReview,
-                    SessionStatus.Stopping => Stopping,
-                    _ => SessionStatusText.Label(session.Status),
+                    SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true
+                        ? (WorkflowStage.OutputReady, OutputReady) : (WorkflowStage.Completed, Finished),
+                    SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput => (WorkflowStage.Waiting, Waiting),
+                    SessionStatus.Partial or SessionStatus.Unverified => (WorkflowStage.ReviewNeeded, NeedsReview),
+                    // A stop the app is still confirming is its own phase, not an ordinary running row.
+                    SessionStatus.Stopping => (WorkflowStage.Stopping, Stopping),
+                    SessionStatus.Failed => (WorkflowStage.Failed, SessionStatusText.Label(session.Status)),
+                    SessionStatus.Paused => (WorkflowStage.Paused, SessionStatusText.Label(session.Status)),
+                    SessionStatus.Cancelled => (WorkflowStage.Cancelled, SessionStatusText.Label(session.Status)),
+                    SessionStatus.Interrupted => (WorkflowStage.Interrupted, SessionStatusText.Label(session.Status)),
+                    SessionStatus.StartFailed => (WorkflowStage.StartFailed, SessionStatusText.Label(session.Status)),
+                    // A delivered result whose review did not finish is still a delivered result (finding 218): the review outcome is detail.
+                    SessionStatus.OutputReadyReviewIncomplete => (WorkflowStage.OutputReady, SessionStatusText.Label(session.Status)),
+                    SessionStatus.ExecutionReview => (WorkflowStage.ReviewNeeded, SessionStatusText.Label(session.Status)),
+                    _ => (WorkflowStage.Unknown, SessionStatusText.Label(session.Status)),
                 };
             var latest = events.LastOrDefault(item => item.Kind is RuntimeEventKind.ReviewStarted or RuntimeEventKind.OutputReady
                 || item.Kind == RuntimeEventKind.AgentStarted && item.TaskId.Length > 0);
             return latest?.Kind switch
             {
                 RuntimeEventKind.ReviewStarted => events.Any(item => item.Kind == RuntimeEventKind.OutputReady && item.TaskId.Length == 0)
-                    ? OutputReadyReviewing : Reviewing,
-                RuntimeEventKind.OutputReady => latest.TaskId.Length == 0 ? OutputReady : OutputSavedChecking,
-                _ when session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Queued) => Queued,
-                _ => Working,
+                    ? (WorkflowStage.OutputReadyReviewing, OutputReadyReviewing) : (WorkflowStage.Reviewing, Reviewing),
+                RuntimeEventKind.OutputReady => latest.TaskId.Length == 0
+                    ? (WorkflowStage.OutputReady, OutputReady) : (WorkflowStage.OutputSavedChecking, OutputSavedChecking),
+                _ when session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Queued) => (WorkflowStage.Queued, Queued),
+                _ => (WorkflowStage.Working, Working),
             };
         }
     }
+
+    /// <summary>The words alone, for the screens that only print them.</summary>
+    public static string Label(Session session, IReadOnlyList<RuntimeEvent> events, bool live) => Describe(session, events, live).Label;
+
+    /// <summary>A phase that needs the person's attention: the run failed or its result needs a review.</summary>
+    public static bool IsFailure(WorkflowStage stage) => stage is WorkflowStage.Failed or WorkflowStage.ReviewNeeded;
+
+    /// <summary>A phase where the work is waiting on the person rather than on the provider.</summary>
+    public static bool IsWaiting(WorkflowStage stage) => stage is WorkflowStage.Waiting;
+
+    /// <summary>The words shown for a phase nobody taught the screen about. It must not read as an ordinary state.</summary>
+    public const string Unrecognised = "Unrecognised phase";
 }

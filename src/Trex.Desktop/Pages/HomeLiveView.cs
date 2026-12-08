@@ -41,6 +41,9 @@ public sealed record HomeRequestUsage(long Tokens, long InputTokens, long Output
 public sealed record HomeWorkSnapshot(string State, string Headline, string Agent, string Model, bool Demo,
     HomeWorkStep[] Steps, HomeWorkStep[] Milestones, string CurrentId, int ActiveAgents = 0)
 {
+    /// <summary>The phase as a value. Screens decide on this, never on <see cref="State"/>: a comparison against a label goes silent when the
+    /// label changes, and the screen then simply stops warning. <see cref="WorkflowStage.Unknown"/> is rendered as unknown, not as ordinary.</summary>
+    public WorkflowStage Stage { get; init; } = WorkflowStage.Unknown;
     public string[] ActiveAgentNames { get; init; } = [];
     /// <summary>The runs behind this surface, newest last: who ran, on what, for how long, and what it reported.</summary>
     public HomeRunDetail[] Runs { get; init; } = [];
@@ -72,7 +75,9 @@ public static class HomeLiveProjection
             .Where(group => group.Last().State == "Waiting").Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         var active = live ? events.Where(item => item.Kind == RuntimeEventKind.AgentStarted && item.RunId.Length > 0
             && !ended.Contains((item.RunId, item.Agent)) && !awaitingToolApproval.Contains(item.RunId)).ToArray() : [];
-        var state = awaitingAction && live && active.Length == 0 ? "Waiting" : WorkflowPhase.Label(session, events, live);
+        var (stage, state) = awaitingAction && live && active.Length == 0
+            ? (WorkflowStage.Waiting, "Waiting")
+            : WorkflowPhase.Describe(session, events, live);
         var animating = live && session.Status == SessionStatus.Running && state is not ("Waiting" or "Paused" or "Queued");
         var activeRuns = active.Select(item => item.RunId).ToHashSet(StringComparer.Ordinal);
         var steps = TimelineGroups(events)
@@ -114,10 +119,12 @@ public static class HomeLiveProjection
             if (run is not null) model = run.Model;
         }
         if (production is not null && start is null) { agent = "T-Rex local production"; model = "Local narration and illustrated scenes"; }
+        // A phase nobody taught this screen about says so, instead of borrowing the headline of the last step and reading as fine.
+        if (stage == WorkflowStage.Unknown) headline = WorkflowPhase.Unrecognised;
         var milestones = steps.Where(item => item.Milestone && item.Id != current?.Id).TakeLast(2).ToArray();
         var activeNames = active.Select(item => item.Agent).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         return new(state, headline, agent, model, events.Any(item => item.Source == RuntimeEventSource.Synthetic), steps, milestones, current?.Id ?? "", activeNames.Length)
-            { ActiveAgentNames = activeNames, Runs = Runs(session, activeRuns), VoiceNotice = VoiceNotice(events), Usage = RequestUsage(session, now ?? DateTimeOffset.UtcNow) };
+            { Stage = stage, ActiveAgentNames = activeNames, Runs = Runs(session, activeRuns), VoiceNotice = VoiceNotice(events), Usage = RequestUsage(session, now ?? DateTimeOffset.UtcNow) };
     }
 
     /// <summary>
@@ -477,7 +484,9 @@ public sealed class HomeLiveView : UserControl
         }
         var snapshot = _snapshot!;
         _headline.Text = snapshot.State + " · " + snapshot.Headline;
-        var headlineBrush = snapshot.State is "Failed" or "Review needed" ? "WarningBrush" : "TextBrush";
+        // Finding 20: decided on the stage, not on the words. The fallback used to be the ordinary brush, so a failed run whose phase word
+        // changed lost its warning and the screen simply stopped warning. An unrecognised phase is warned about too.
+        var headlineBrush = WorkflowPhase.IsFailure(snapshot.Stage) || snapshot.Stage == WorkflowStage.Unknown ? "WarningBrush" : "TextBrush";
         if (_headlineBrush != headlineBrush)
         {
             _headlineBrush = headlineBrush;
