@@ -2903,6 +2903,8 @@ public sealed partial class RequestEngine
                         // The same member continues the same task, told what it already did and the text it had produced, so nothing repeats.
                         // The attempt budget and the window carry over: a provider that answers a health check but drops every stream stays
                         // bounded, and only a different member or model starts a new episode.
+                        // The text this attempt had already produced travels with the note, or the retry is asked the same question from nothing.
+                        lock (Session) checkpoint.PartialResponse = PartialText(result);
                         transportNote = ContinuationNote(checkpoint);
                         sameAgentRetry += " (reconnect)";
                         continue;

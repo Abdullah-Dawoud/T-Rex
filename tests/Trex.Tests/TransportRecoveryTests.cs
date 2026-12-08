@@ -196,4 +196,27 @@ public sealed class TransportRecoveryTests
         Assert.Equal(SessionStatus.Cancelled, session.Status);
         Assert.True(stopped.Elapsed < TimeSpan.FromSeconds(1), $"cancellation took {stopped.Elapsed.TotalMilliseconds:0} ms");
     }
+
+    [Fact]
+    public async Task The_retry_carries_the_text_already_produced_and_is_not_the_same_call_again()
+    {
+        // A call that dies mid-answer leaves half a reply. The retry must hand that text back to the agent instead of asking the
+        // same question from nothing, which would either lose the answer or make the agent start over.
+        using var box = new Sandbox("transport-partial-prompt");
+        var prompts = new List<string>();
+        var calls = 0;
+        var lead = FixtureAdapter.Member(box.Platform, "lead", true, run: Planner("worker"));
+        var worker = FixtureAdapter.Member(box.Platform, "worker", true, run: invocation =>
+        {
+            if (!invocation.Prompt.Contains(TaskMarker, StringComparison.Ordinal)) return Ok("""{"result":"done"}""");
+            prompts.Add(invocation.Prompt);
+            return ++calls == 1 ? Transport("stream_interrupted", "Half the answer") : Ok("""{"result":"finished"}""");
+        });
+        var engine = Engine(box, [lead, worker], lead, new ScriptedHost());
+        await engine.RunAsync(default);
+
+        Assert.Equal(2, prompts.Count);
+        Assert.Contains("Half the answer", prompts[1], StringComparison.Ordinal);
+        Assert.NotEqual(prompts[0], prompts[1]);
+    }
 }
