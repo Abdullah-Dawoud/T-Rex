@@ -21,6 +21,9 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     private readonly StackPanel _sections = new() { Spacing = 2 };
     private readonly ContentControl _body = new();
     private string _section = "general";
+
+    /// <summary>The section on screen, so a test can check that a link landed where it promised.</summary>
+    internal string CurrentSection => _section;
     private UpdateInfo? _update;
 
     public override string Id => "settings";

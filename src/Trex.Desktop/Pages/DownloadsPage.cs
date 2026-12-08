@@ -15,6 +15,8 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
     private string _installSignature = "";
     private readonly Dictionary<string, Action> _installLive = new(StringComparer.Ordinal);
     private readonly TextBlock _status = Kit.Text("", "small");
+    // The empty page used to name a place to authorize a download and offer no way to get there.
+    private readonly Button _emptyAction = Kit.Button("Open Updates", () => { }, "primary", Icons.Download);
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action> _liveUpdates = new(StringComparer.Ordinal);
     private string? _layoutSignature;
@@ -26,8 +28,10 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
 
     protected override Control Build()
     {
+        AutomationProperties.SetName(_emptyAction, "Open Updates");
+        _emptyAction.Click += (_, _) => { Window.Navigate("settings"); Window.Page<SettingsPage>("settings").ShowSection("updates"); };
         var content = Kit.Column(16, Kit.Text("Downloads", "title"),
-            _status, _installs, _items);
+            _status, _emptyAction, _installs, _items);
         AutomationProperties.SetName(content, "Download manager");
         content.AttachedToVisualTree += (_, _) => { Workspace.Core.Downloads.Changed += Changed; Workspace.Core.Integrations.Jobs.Changed += Changed; Refresh(); };
         content.DetachedFromVisualTree += (_, _) => { Workspace.Core.Downloads.Changed -= Changed; Workspace.Core.Integrations.Jobs.Changed -= Changed; };
@@ -46,7 +50,9 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         var downloads = Workspace.Core.Downloads.GetAll();
         var jobs = Workspace.Core.Integrations.Jobs.All();
         RefreshInstalls(jobs);
-        _status.Text = downloads.Count == 0 && jobs.Count == 0 ? "No downloads yet. Downloads you authorize in setup or updates appear here." :
+        var empty = downloads.Count == 0 && jobs.Count == 0;
+        _emptyAction.IsVisible = empty;
+        _status.Text = empty ? "No downloads yet. Downloads you authorize in setup or updates appear here." :
             $"{downloads.Count(item => IsActive(item.State)) + jobs.Count(job => job.Active)} active · {downloads.Count + jobs.Count} recorded";
         var signature = string.Join("\n", downloads.OrderBy(item => item.Id, StringComparer.Ordinal).Select(LayoutPart));
         if (signature == _layoutSignature)
