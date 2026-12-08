@@ -56,5 +56,8 @@ public sealed class ReviewGateVerdictTests
         Assert.Equal("Output ready · review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
         Assert.Equal("Output ready · optional review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
         Assert.Equal("Output Ready — Review Incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        // The agent that did the work checked it: the text says so and never reads as an independent review.
+        Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
+        Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
     }
 }

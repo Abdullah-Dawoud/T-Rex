@@ -42,6 +42,8 @@ public static class SessionStatusText
         {
             "Review Failed" => "Output ready · review failed",
             "Review Skipped" => "Output ready · optional review skipped",
+            // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
+            "SelfChecked" or "Self-certified review" => "Output ready · checked by the agent that did the work",
             _ => "Output Ready — Review Incomplete",
         },
         _ => status.ToString(),
