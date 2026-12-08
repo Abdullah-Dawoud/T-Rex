@@ -16,7 +16,7 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
         var configuration = ""; var scope = ConnectionCheckNames.DiagnosticScope;
         ConnectionCheck Finish(bool connected, string message, string next, bool verified = false, string tool = "")
         {
-            var check = new ConnectionCheck { SkillId = skillId, Agent = "T-Rex local diagnostic", Ok = connected,
+            var check = new ConnectionCheck { SkillId = skillId, Agent = ConnectionCheckNames.LocalDiagnostic, Ok = connected,
                 Message = message, NextAction = next, ToolVerified = verified, Tool = tool, Scope = scope,
                 Configuration = configuration, DurationMs = watch.Elapsed.TotalMilliseconds };
             store.RecordDiagnostic(check); return check;
