@@ -130,7 +130,34 @@ public sealed class TirexOnboardingTests
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }
 
-    private static (Workspace Workspace, MainWindow Main) Create()
+    [AvaloniaFact]
+    public void The_ai_step_waits_for_the_check_and_reports_an_empty_result()
+    {
+        var (unscanned, mainA) = Create(saveScan: false);
+        var hostA = new Window { Content = new OnboardingView(mainA, () => { }), Width = 900, Height = 800 }; hostA.Show();
+        try
+        {
+            Click(hostA, "Get started"); Click(hostA, "Skip for now");
+            AssertText(hostA, "Connect AI");
+            Assert.False(AssertButton(hostA, "Continue").IsEnabled);
+            AssertButton(hostA, "Find installed agents");
+            AssertText(hostA, "Continue unlocks when this check finishes.");
+            Assert.False(OnboardingView.AgentStepCanContinue(scanning: true, scan: null));
+        }
+        finally { hostA.Close(); mainA.Close(); unscanned.Shutdown(); }
+
+        var (scanned, mainB) = Create(saveScan: true, scanItems: []);
+        var hostB = new Window { Content = new OnboardingView(mainB, () => { }), Width = 900, Height = 800 }; hostB.Show();
+        try
+        {
+            Click(hostB, "Get started"); Click(hostB, "Skip for now");
+            Assert.True(AssertButton(hostB, "Continue").IsEnabled);
+            AssertText(hostB, "Checked this computer and found no AI agents. You can connect one later in AI Team.");
+        }
+        finally { hostB.Close(); mainB.Close(); scanned.Shutdown(); }
+    }
+
+    private static (Workspace Workspace, MainWindow Main) Create(bool saveScan = true, DiscoveredItem[]? scanItems = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "tirex-onboarding-" + Guid.NewGuid().ToString("N"));
         var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
@@ -138,13 +165,18 @@ public sealed class TirexOnboardingTests
         core.Settings.FirstRunComplete = true;
         core.Settings.EnabledAgents = ["existing-agent"];
         core.Settings.ActiveJobTeam = "research-lab";
-        core.Discovery.Save(new DiscoveryResult(DateTimeOffset.UtcNow,
-            [new DiscoveredItem { Id = "codex", Name = "Codex", Kind = DiscoveredKind.Agent, HasAdapter = true, Status = AgentStatus.Supported }]));
+        if (saveScan)
+            core.Discovery.Save(new DiscoveryResult(DateTimeOffset.UtcNow, scanItems ??
+                [new DiscoveredItem { Id = "codex", Name = "Codex", Kind = DiscoveredKind.Agent, HasAdapter = true, Status = AgentStatus.Supported }]));
         var workspace = new Workspace(core, project);
         return (workspace, new MainWindow(workspace));
     }
 
     private static Button AssertButton(Window host, string text) => Assert.Single(host.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == text);
     private static void Click(Window host, string text) { AssertButton(host, text).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout(); }
-    private static void AssertText(Window host, string text) => Assert.Contains(host.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == text);
+    private static void AssertText(Window host, string text)
+    {
+        var texts = host.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+        Assert.True(texts.Contains(text), "missing text: " + text + "\nvisible text: " + string.Join(" | ", texts));
+    }
 }

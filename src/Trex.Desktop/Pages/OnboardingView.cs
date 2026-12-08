@@ -66,9 +66,14 @@ public sealed class OnboardingView : UserControl
         };
     }
 
-    private Control Nav(string next, Action? onNext = null, bool canGoBack = true, bool skip = false)
+    private Control Nav(string next, Action? onNext = null, bool canGoBack = true, bool skip = false, string? blockedReason = null)
     {
         var nextButton = Kit.Button(next, onNext ?? (() => Go(_step + 1)), "primary");
+        if (blockedReason is not null)
+        {
+            nextButton.IsEnabled = false;
+            ToolTip.SetTip(nextButton, blockedReason);
+        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
         if (canGoBack) row.Children.Add(Kit.Button("Back", () => Go(_step - 1), "subtle"));
         var actions = Kit.Row(8, skip ? Kit.Button("Skip for now", () => Go(_step + 1), "subtle") : null, nextButton);
@@ -100,10 +105,17 @@ public sealed class OnboardingView : UserControl
         if (!_finished && _step == 1) Show();
     }
 
+    /// <summary>
+    /// The AI step only continues once the background check has finished: continuing mid-scan saved an empty
+    /// agent list, so the reader never learned whether anything had been found.
+    /// </summary>
+    internal static bool AgentStepCanContinue(bool scanning, DiscoveryResult? scan) => !scanning && scan is not null;
+
     private Control ChooseAgents()
     {
         var list = Kit.Column(8);
-        if (Workspace.Scanning || Workspace.Scan is null)
+        var canContinue = AgentStepCanContinue(Workspace.Scanning, Workspace.Scan);
+        if (!canContinue)
         {
             _waitingForScan = true;
             list.Children.Add(Kit.Text("Check known install locations for available AI agents. Your history and private files are not scanned.", "small"));
@@ -130,8 +142,9 @@ public sealed class OnboardingView : UserControl
                 AutomationProperties.SetName(box, item.Name);
                 list.Children.Add(box);
             }
-            if (ready.Count == 0) list.Children.Add(Kit.Text("No agent is ready yet. You can connect one later in AI Team.", "small"));
+            if (ready.Count == 0) list.Children.Add(Kit.Text("Checked this computer and found no AI agents. You can connect one later in AI Team.", "small"));
         }
+        if (!canContinue) list.Children.Add(Kit.Text("Continue unlocks when this check finishes.", "caption"));
         return Kit.Column(16,
             Kit.Text("Connect AI", "title"),
             Kit.Text("Choose agents already on this computer. Nothing is installed and no sign-in starts automatically.", "small"), list,
@@ -140,7 +153,7 @@ public sealed class OnboardingView : UserControl
                 Workspace.Settings.EnabledAgents = _chosenAgents.ToList();
                 Workspace.SaveSettings();
                 Go(3);
-            }, skip: true));
+            }, skip: true, blockedReason: canContinue ? null : "The check for installed AI agents is still running."));
     }
 
     private Control OptionalSetup() => Kit.Column(16,
