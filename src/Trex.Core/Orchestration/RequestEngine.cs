@@ -35,10 +35,35 @@ public sealed partial class RequestEngine
     private readonly List<(string From, string To, string Purpose, bool Recovered)> _fallbacks = [];
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _failureQueue = new();
     /// <summary>
+    /// The unit each failure line belongs to: a task, or one dispatch of a task. A later attempt that succeeds on the same unit marks its
+    /// lines recovered, so the result reports what is still wrong instead of the first thing that went wrong.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _failureUnit = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _recoveredFailures = new();
+    /// <summary>
     /// The failure lines for the outcome, each said once: a provider that fails the same way on several calls must not put the same sentence
     /// five times in the report the user reads.
     /// </summary>
     private IEnumerable<string> Failures => _failureQueue.Distinct();
+    /// <summary>The failures no later attempt recovered: what the result reports as the standing problem.</summary>
+    internal IReadOnlyList<string> StandingFailures => _failureQueue.Distinct().Where(text => !_recoveredFailures.Contains(text)).ToList();
+    /// <summary>The failures a later attempt recovered from, so a finished result can say it succeeded after a failed attempt.</summary>
+    internal IReadOnlyList<string> RecoveredFailures => _recoveredFailures.Distinct().ToList();
+    private void Fail(string text, string unit = "")
+    {
+        if (text.Length == 0) return;
+        _failureQueue.Enqueue(text);
+        if (unit.Length > 0) _failureUnit[text] = unit;
+    }
+    /// <summary>A later attempt on <paramref name="unit"/> succeeded: its earlier failure lines are recovered, not standing.</summary>
+    private void Recovered(string unit)
+    {
+        if (unit.Length == 0) return;
+        foreach (var text in _failureQueue.Distinct().Where(text => _failureUnit.TryGetValue(text, out var owner) && owner == unit).ToList())
+            _recoveredFailures.Enqueue(text);
+    }
+    private static string TaskUnit(string taskId) => taskId.Length > 0 ? "task:" + taskId : "";
+    private static string DispatchUnit(string taskId, string purpose) => taskId.Length > 0 || purpose.Length > 0 ? $"dispatch:{taskId}:{purpose}" : "";
     private readonly Dictionary<string, int> _runningPerAgent = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _pauseLock = new();
     private TaskCompletionSource _resume = CompletedSource();
@@ -380,7 +405,7 @@ public sealed partial class RequestEngine
                     + "No compatible agent has permission to edit project files. Repair the model selection or enable file changes for a compatible agent in Agents.";
             if (toolProblem.Length > 0)
             {
-                _failureQueue.Enqueue(toolProblem);
+                Fail(toolProblem);
                 await CompleteAsync(toolProblem, "BLOCKED", false, "", false, started);
                 return Session;
             }
@@ -415,7 +440,7 @@ public sealed partial class RequestEngine
             {
                 _log?.Error("request_engine_error", ex, new { session = Session.Id });
                 direct = ("", "T-Rex hit an internal error: " + ex.Message, "", false);
-                _failureQueue.Enqueue(direct.Item2);
+                Fail(direct.Item2);
             }
             finally { foreach (var member in _options.Members) SetAgent(member, AgentWorkState.Idle, "", ""); }
             await CompleteAsync(direct.Item2, direct.Item1, direct.Item4, direct.Item3, cancellationToken.IsCancellationRequested, started);
@@ -686,7 +711,7 @@ public sealed partial class RequestEngine
             // An engine bug must end the request cleanly, not crash the app.
             _log?.Error("request_engine_error", ex, new { session = Session.Id });
             reason = "T-Rex hit an internal error: " + ex.Message;
-            _failureQueue.Enqueue(reason);
+            Fail(reason);
         }
         finally
         {
@@ -1824,7 +1849,7 @@ public sealed partial class RequestEngine
         if (await ProductionToolProblemAsync(task.AffectedFiles, cancellationToken, objective: task.NeedsWrite ? task.Objective : "").ConfigureAwait(false) is { Length: > 0 } toolProblem)
         {
             UpdateTask(task, TaskState.Blocked, error: toolProblem);
-            _failureQueue.Enqueue(toolProblem);
+            Fail(toolProblem, TaskUnit(task.Id));
             AddTimeline(TimelineKind.Warning, toolProblem, task.Id);
             return false;
         }
@@ -1853,7 +1878,7 @@ public sealed partial class RequestEngine
             return true;
         }
         UpdateTask(task, TaskState.Blocked, error: $"Not started. {why}. No compatible authorized agent is available.");
-        _failureQueue.Enqueue(task.Error);
+        Fail(task.Error, TaskUnit(task.Id));
         AddTimeline(TimelineKind.Failed, $"Not started: {task.Label}. {why}.", task.Id);
         return false;
     }
@@ -2069,7 +2094,7 @@ public sealed partial class RequestEngine
                 lock (Session) task.QueuedAtInterruption = true;
                 lock (Session) task.Remedy = ("Continue resumes this task from the saved checkpoint. " + task.Remedy).Trim();
             }
-            _failureQueue.Enqueue($"{member.Name}: {task.Error}");
+            Fail($"{member.Name}: {task.Error}", TaskUnit(task.Id));
             AddMessage("Trex", _leader.Name, MessageType.System, $"{Number(task.Id)} failed: {task.Error}", task.Id);
             AddTimeline(TimelineKind.Failed, $"{member.Name} failed {Number(task.Id)}: {task.Error}", task.Id);
             SetAgent(member, AgentWorkState.Failed, task.Id, task.Error);
@@ -2078,7 +2103,7 @@ public sealed partial class RequestEngine
         {
             // The agent answered but said it did not do the work: a failed task, not a finished one.
             UpdateTask(task, TaskState.Failed, error: verification.Reason);
-            _failureQueue.Enqueue($"{member.Name}: {verification.Reason}");
+            Fail($"{member.Name}: {verification.Reason}", TaskUnit(task.Id));
             AddMessage(member.Name, _leader.Name, MessageType.Result, ExecutorReply.ResultText(task.Result), task.Id);
             AddMessage("Trex", _leader.Name, MessageType.System, $"{Number(task.Id)} failed: {verification.Reason}", task.Id);
             AddTimeline(TimelineKind.Failed, $"{member.Name} did not do {Number(task.Id)}: {verification.Reason}", task.Id);
@@ -2573,7 +2598,7 @@ public sealed partial class RequestEngine
         member = WithWorkingModel(member);
         if (CheckRequestBudget() is { Length: > 0 } budgetProblem)
         {
-            _failureQueue.Enqueue(budgetProblem);
+            Fail(budgetProblem, DispatchUnit(taskId, purpose));
             return new(member, BlockedDispatch(budgetProblem));
         }
         if (IsPinnedDestination(member))
@@ -2632,7 +2657,7 @@ public sealed partial class RequestEngine
             if (other is not null && !await ApproveFallbackAsync(member, other, purpose, cancellationToken, operation, unavailable.Reason).ConfigureAwait(false)) other = null;
             if (other is null)
             {
-                _failureQueue.Enqueue(unavailable.Reason);
+                Fail(unavailable.Reason, DispatchUnit(taskId, purpose));
                 return new AgentCall(member, unavailable);
             }
             AddTimeline(TimelineKind.Fallback, $"{unavailable.Reason} {other.Name} handles {purpose}.", taskId);
@@ -2656,7 +2681,7 @@ public sealed partial class RequestEngine
             var result = await RunOnceAsync(member, dispatchPrompt + handoff + transportNote + resumedNote, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct, delivery).ConfigureAwait(false);
             if (result.DispatchBudgetBlocked)
             {
-                _failureQueue.Enqueue(result.Reason);
+                Fail(result.Reason, DispatchUnit(taskId, purpose));
                 return new(member, result);
             }
             // The agent's CLI refused the user's access level and ran one level lower: say so with the CLI's own reason.
@@ -2734,7 +2759,7 @@ public sealed partial class RequestEngine
                     || result.SideEffectsPossible && !quotaStop), writeScope, handoffFiles: boundedHandoff || stopped, userStopped: stopped);
                 if (checkpoint.WriteInspectionRequired)
                 {
-                    _failureQueue.Enqueue(member.Name + ": interrupted write requires source and side-effect inspection before continuation.");
+                    Fail(member.Name + ": interrupted write requires source and side-effect inspection before continuation.", DispatchUnit(taskId, purpose));
                     return new(member, result);
                 }
                 if (ProviderConnectionStatus.RequiresExplicitContinuation(result.Failure) && !boundedHandoff)
@@ -2744,7 +2769,7 @@ public sealed partial class RequestEngine
                     // Automatic recovery off, or a cancelled call: stop and ask, exactly as before. The loop never fights the token.
                     if (!_options.AutomaticRecovery || budget == 0 || cancellationToken.IsCancellationRequested || result.Outcome == RunOutcome.Cancelled)
                     {
-                        _failureQueue.Enqueue($"{member.Name} ({purpose}): {result.Reason}");
+                        Fail($"{member.Name} ({purpose}): {result.Reason}", DispatchUnit(taskId, purpose));
                         AddTimeline(TimelineKind.Warning, "Provider connection interrupted. Saved work is available for explicit continuation.", taskId);
                         return new(member, result);
                     }
@@ -2816,9 +2841,11 @@ public sealed partial class RequestEngine
                             if (_fallbacks[index].To == member.Name && _fallbacks[index].Purpose == purpose) _fallbacks[index] = _fallbacks[index] with { Recovered = true };
                     AddTimeline(TimelineKind.Done, $"Recovered using {member.Name}.", taskId);
                 }
+                // This dispatch succeeded, so whatever it said when it failed is history, not the state of the request.
+                Recovered(DispatchUnit(taskId, purpose));
                 return new AgentCall(member, result);
             }
-            _failureQueue.Enqueue($"{member.Name} ({purpose}): {result.Reason}");
+            Fail($"{member.Name} ({purpose}): {result.Reason}", DispatchUnit(taskId, purpose));
             if (direct && result.Outcome == RunOutcome.TimedOut) _registry.RegisterResult(member.Id, false, result.Reason);
             // A model the provider rejects (removed, renamed, not in the catalog) is a problem of that model only:
             // the same agent's configured backup model is tried before the request gives up or moves to another agent.
@@ -3502,9 +3529,12 @@ public sealed partial class RequestEngine
             ProductionReady = productionReady,
             Seconds = timing.TotalElapsedSeconds ?? 0,
             ElapsedSource = timing.TimestampEstimate ? "Measured phases with estimated retained gap" : "Monotonic request",
-            PrimaryFailure = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial ? Failures.FirstOrDefault() ?? "" : "",
+            PrimaryFailure = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial ? StandingFailures.FirstOrDefault() ?? "" : "",
         };
         outcome.Recovery = RecoveryFor(status, reason + " " + outcome.PrimaryFailure + " " + string.Join(" ", Failures));
+        // A request that finished after a failed attempt says so once, without repeating the old error as the current state.
+        if (SessionStatusText.IsSuccessful(status) && RecoveredFailures.Count > 0)
+            outcome.WhatHappened.Add("An earlier attempt failed and was recovered. The result below is the final state.");
         foreach (var item in _fallbacks)
             outcome.WhatHappened.Add($"{item.From} could not run {item.Purpose}. Continued with {item.To} ({(item.Recovered ? "recovered" : "did not recover")}).");
         lock (Session) if (MailboxLimitNote(_overLimitMessages) is { Length: > 0 } mailboxNote) outcome.WhatHappened.Add(mailboxNote);
@@ -3676,6 +3706,12 @@ public sealed partial class RequestEngine
             // A task that finished resolves the checkpoints made for it: what they were unsure about is the verified result now, so they must
             // not keep the conversation read-only or hide the remaining tasks from a resume.
             if (state == TaskState.Done) ResolveCheckpoints(Session, task.Id);
+            // A finished task stands: its own failures and the failures of the tasks it repaired are no longer the standing problem.
+            if (state == TaskState.Done)
+            {
+                Recovered(TaskUnit(task.Id));
+                foreach (var repaired in task.RepairFor) Recovered(TaskUnit(repaired));
+            }
             if (state is TaskState.Done or TaskState.Failed && task.Agent.Length > 0 && _ledgerKeys.Add($"end:{task.Id}:{task.Attempts}:{task.Agent}"))
                 _options.Ledger?.Finished(task.Agent, state == TaskState.Done, task.Started is { } began ? ((task.Ended ?? DateTimeOffset.UtcNow) - began).TotalSeconds : 0);
             if (task.Contract is { } contract)
