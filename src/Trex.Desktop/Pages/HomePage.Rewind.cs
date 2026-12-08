@@ -37,10 +37,15 @@ public sealed partial class HomePage
         return index < 0 ? 0 : turns.Count - index - (includeTurn ? 0 : 1);
     }
 
-    private string Consequence(Session turn, int removed, bool hasSnapshot) =>
+    /// <summary>The warning follows the choice: keeping the files must not read as if they were about to be removed.</summary>
+    internal static string ConsequenceText(int removed, bool restoreFiles, bool keepFiles) =>
         $"{removed} turn{(removed == 1 ? "" : "s")} will be deleted from this computer. The next answer is built only from what remains. "
-        + (hasSnapshot ? "Project files go back to how they were before those turns (files created since are removed, including changes you made yourself in that time). " : "")
+        + (restoreFiles
+            ? "Project files go back to how they were before those turns (files created since are removed, including changes you made yourself in that time). "
+            : keepFiles ? "Project files stay as they are now, including changes you made yourself. " : "")
         + "This cannot be undone.";
+
+    private string Consequence(Session turn, int removed, bool hasSnapshot) => ConsequenceText(removed, hasSnapshot, keepFiles: false);
 
     private bool WillRestoreFiles(Session turn, bool keepTarget)
     {
@@ -52,9 +57,18 @@ public sealed partial class HomePage
     private async Task UndoFromAsync(Session turn)
     {
         var files = WillRestoreFiles(turn, keepTarget: false);
-        if (!await Window.ConfirmAsync("Undo from this message?", Consequence(turn, LaterTurns(turn, true), files), "Undo", "Cancel")) return;
+        var removed = LaterTurns(turn, true);
+        // Undo used to restore the project files without offering a choice, which could delete work the reader did in them.
+        var keep = new CheckBox { Content = "Keep my file changes", IsChecked = true };
+        AutomationProperties.SetName(keep, "Keep my file changes");
+        var warning = Kit.Text(ConsequenceText(removed, restoreFiles: false, keepFiles: files), "caption");
+        warning.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        keep.IsCheckedChanged += (_, _) => warning.Text = ConsequenceText(removed, restoreFiles: false, keepFiles: files);
+        var body = Kit.Column(10, warning, files ? keep : null);
+        if (await Window.Dialogs.ShowAsync("Undo from this message?", body, ["Undo", "Cancel"], 0, 1) != 0) return;
         var text = turn.Request;
-        if ((await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: true)).Ok) SetRequest(text);
+        var restoreFiles = files && keep.IsChecked != true;
+        if ((await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: restoreFiles)).Ok) SetRequest(text);
     }
 
     private async Task EditMessageAsync(Session turn)
