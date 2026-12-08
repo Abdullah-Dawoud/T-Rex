@@ -194,7 +194,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var caps = Kit.Text("Can: " + string.Join(", ", adapter.Capabilities.Select(CapabilityText).Select(text => text.ToLowerInvariant())), "caption");
             var detail = Kit.Column(10, top);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
-            else if (item?.Detail is { Length: > 0 } reason && status is not (AgentStatus.Supported or AgentStatus.Available)) detail.Children.Add(Kit.Text(reason, "small"));
+            else if (item?.Detail is { Length: > 0 } reason && ShowsReasonLine(installed, status)) detail.Children.Add(Kit.Text(reason, "small"));
             if (!health.Healthy) detail.Children.Add(Kit.Row(8, Kit.Badge("Paused after errors", Tone.Warning), Kit.Text(health.Reason, "small"), Kit.Button("Try again", () => { Workspace.Core.Registry.ResetHealth(id); Refresh(); }, "link")));
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
             // One status word on the card; the badges behind it stay one click away.
@@ -224,6 +224,11 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     };
 
     /// <summary>"Recommended" on the one agent we point a first-time user at, and nothing on the rest.</summary>
+    /// <summary>An adapter that is not installed already says so on the status line and offers Install, so a sentence
+    /// underneath repeating it is the same fact twice. The reason line is kept for states that name an action.</summary>
+    internal static bool ShowsReasonLine(bool installed, AgentStatus status) =>
+        installed && status is not (AgentStatus.Supported or AgentStatus.Available);
+
     internal static string? RecommendedBadge(string agentId) => agentId == RecommendedAgent ? "Recommended" : null;
 
     private static string ModelCountText(IAgentAdapter adapter, ModelDiscovery? discovery) => discovery?.Status switch
