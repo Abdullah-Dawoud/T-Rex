@@ -104,6 +104,32 @@ public sealed class TirexOnboardingTests
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }
 
+    [AvaloniaFact]
+    public void The_welcome_step_has_one_way_in_and_the_first_task_is_a_link_on_the_last_step()
+    {
+        var (workspace, main) = Create();
+        var view = new OnboardingView(main, () => { });
+        var host = new Window { Content = view, Width = 900, Height = 800 }; host.Show();
+        try
+        {
+            var primary = Assert.Single(host.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("primary"));
+            Assert.Equal("Get started", AutomationProperties.GetName(primary));
+            Assert.DoesNotContain(host.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Start with a first task");
+
+            Click(host, "Get started"); Click(host, "Skip for now"); Click(host, "Skip for now"); Click(host, "Skip for now");
+            AssertText(host, "Ready to ask T-Rex");
+            var shortcut = AssertButton(host, "Start with a first task");
+            Assert.False(shortcut.Classes.Contains("primary"));
+            Assert.Single(host.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("primary"));
+
+            Click(host, "Start with a first task");
+            Assert.Equal(OnboardingView.FirstTaskRequest, workspace.State.DraftRequest);
+            Assert.DoesNotContain("explain its structure", workspace.State.DraftRequest);
+            Assert.DoesNotContain("existing checks", workspace.State.DraftRequest);
+        }
+        finally { host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
     private static (Workspace Workspace, MainWindow Main) Create()
     {
         var root = Path.Combine(Path.GetTempPath(), "tirex-onboarding-" + Guid.NewGuid().ToString("N"));

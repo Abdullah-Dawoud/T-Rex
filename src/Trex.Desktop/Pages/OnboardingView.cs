@@ -77,12 +77,14 @@ public sealed class OnboardingView : UserControl
         return row;
     }
 
+    /// <summary>The optional first task on the last step, in words a non-technical reader can act on.</summary>
+    internal const string FirstTaskRequest = "Look through the folder I open. Explain how it is organised and how it gets checked. Don't change any files.";
+
     private Control Welcome() => Kit.Column(16,
         new BrandMark(72) { HorizontalAlignment = HorizontalAlignment.Left },
         Kit.Text("Welcome to T-Rex", "display"),
         Kit.Text("A shared workspace for you and your AI agents.", "subtitle"),
         Kit.Text("Start with a useful question. Projects, agents and tools can be connected when you need them.", "body"),
-        Kit.Button("Start with a first task", () => PrepareFirstTask("Help me understand my next project: explain its structure and existing checks after I choose a folder. Do not change files."), "primary"),
         Nav("Get started", () => Go(1), canGoBack: false));
 
     private Control ChooseProject() => Kit.Column(16,
@@ -152,6 +154,7 @@ public sealed class OnboardingView : UserControl
         Kit.Text("Ready to ask T-Rex", "display"),
         Kit.Text("Describe what you want to do. T-Rex helps plan the work, coordinates your selected agents and shows their results.", "subtitle"),
         Kit.Text("You stay in control of permissions, project files and memory. Setup remains available in Projects, AI Team, Tools and Memory.", "small"),
+        Kit.Button("Start with a first task", () => PrepareFirstTask(FirstTaskRequest), "link"),
         Nav("Ask T-Rex", Finish));
 
     private void PrepareFirstTask(string request)
