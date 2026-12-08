@@ -28,7 +28,41 @@ namespace Trex.Desktop;
 /// </summary>
 public sealed class MainWindow : Window, IWorkspaceUi
 {
-    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" });
+    // A page's digit belongs to the page, not to its place in the sidebar: adding a page never renumbers the others.
+    // Live work takes the digit Settings gave up; Settings itself keeps "," as its only key.
+    private static readonly Dictionary<string, Key> NavDigits = new()
+    {
+        ["home"] = Key.D1,
+        ["projects"] = Key.D2,
+        ["agents"] = Key.D3,
+        ["skills"] = Key.D4,
+        ["memory"] = Key.D5,
+        ["connections"] = Key.D6,
+        ["sessions"] = Key.D7,
+        ["room"] = Key.D8,
+        ["downloads"] = Key.D9,
+    };
+
+    /// <summary>
+    /// The digit that opens a page, read by both the key handler and the number printed beside the sidebar entry, so
+    /// the printed number is the key that actually opens it.
+    /// </summary>
+    internal static Key? NavShortcutKey(string id) => NavDigits.TryGetValue(id, out var key) ? key : null;
+
+    /// <summary>
+    /// The number printed beside a sidebar entry. A digit opens a page on its own, so it is printed on its own: the
+    /// Ctrl+ form belongs to chords and used to sit beside a key nobody presses that way.
+    /// </summary>
+    internal static string? NavDigitLabel(string id) =>
+        NavShortcutKey(id) is { } key ? ((int)key - (int)Key.D1 + 1).ToString() : null;
+
+    /// <summary>The sidebar's own entries, so a test can read the number the app prints beside each one.</summary>
+    internal IReadOnlyDictionary<string, Button> NavigationButtons => _navButtons;
+
+    /// <summary>The page on screen, for tests that press a key and check where they landed.</summary>
+    internal string CurrentPageId => _current?.Id ?? "";
+
+    public static IReadOnlyList<string> PrimaryNavigation { get; } = Array.AsReadOnly(new[] { "home", "room", "projects", "agents", "skills", "memory", "connections", "sessions", "settings", "downloads" });
     private readonly Workspace _workspace;
     private readonly Grid _root = new();
     private readonly Grid _shell = new();
@@ -336,7 +370,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
             button.Classes.Add("nav");
             _navItemButtons.Add(button);
             button.Click += (_, _) => Navigate(id);
-            ToolTip.SetTip(button, $"{page.Title}  ({Kit.ShortcutText(index.ToString())})");
+            ToolTip.SetTip(button, NavDigitLabel(id) is { } navDigit ? $"{page.Title}  ({navDigit})" : page.Title);
             AutomationProperties.SetName(button, page.Title);
             _navButtons[id] = button;
             // Settings is pinned to the foot of the sidebar; everything else is the top navigation.
@@ -459,7 +493,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         if (active > 0) name += $", {active} active operation{(active == 1 ? "" : "s")}";
         if (failed > 0) name += $", {failed} need attention";
         AutomationProperties.SetName(button, name);
-        ToolTip.SetTip(button, $"{name}  ({Kit.ShortcutText((PrimaryNavigation.Count).ToString())})");
+        ToolTip.SetTip(button, NavDigitLabel("downloads") is { } downloadsDigit ? $"{name}  ({downloadsDigit})" : name);
     }
 
     /// <summary>The collapsed workspace: open it, or go straight to a surface ("Changes 3", "Browser 1").</summary>
@@ -765,16 +799,15 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
         Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
         Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); }, "Open the terminal");
-        var keys = new[] { Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9 };
-        var ids = PrimaryNavigation;
-        var pages = Math.Min(keys.Length, ids.Count);
-        for (var index = 0; index < pages; index++)
+        var bound = new List<Key>();
+        foreach (var id in PrimaryNavigation)
         {
-            var id = ids[index];
-            Bind(Kit.Gesture(keys[index]), () => Navigate(id));
+            if (NavShortcutKey(id) is not { } key) continue;
+            Bind(Kit.Gesture(key), () => Navigate(id));
+            bound.Add(key);
         }
-        if (pages > 0)
-            _shortcutHelp.Add((Kit.ShortcutText(KeyText(keys[0])) + " ... " + Kit.ShortcutText(KeyText(keys[pages - 1])), "Go to a page, in the order of the sidebar"));
+        if (bound.Count > 0)
+            _shortcutHelp.Add((Kit.ShortcutText(KeyText(bound[0])) + " ... " + Kit.ShortcutText(KeyText(bound[^1])), "Go to a page, in the order of the sidebar"));
     }
 
     public IReadOnlyList<PaletteCommand> Commands() =>
