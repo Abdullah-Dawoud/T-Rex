@@ -8,6 +8,7 @@ using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -39,10 +40,24 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     protected override Control Build()
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), ColumnSpacing = 24 };
-        grid.Children.Add(_sections);
-        Grid.SetColumn(_body, 1);
-        grid.Children.Add(_body);
-        var view = Kit.Page(Kit.Column(0, Kit.PageHeader("Settings"), grid), 1100);
+        // Wide: the title and the section list stay in place and only the section's own content scrolls, so a person
+        // always sees where they are. Narrow: the whole page scrolls, because the list sits above the content.
+        var sectionList = new ScrollViewer { Content = _sections, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var bodyScroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        grid.Children.Add(sectionList);
+        Grid.SetColumn(bodyScroll, 1);
+        grid.Children.Add(bodyScroll);
+        var header = Kit.PageHeader("Settings");
+        var page = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        page.Children.Add(header);
+        Grid.SetRow(grid, 1);
+        page.Children.Add(grid);
+        var view = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
+        };
         bool? wasNarrow = null;
         view.SizeChanged += (_, e) =>
         {
@@ -50,10 +65,12 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             // Only crossing the breakpoint changes the layout; a drag does not rebuild it per pixel.
             if (wasNarrow == narrow) return;
             wasNarrow = narrow;
+            view.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            page.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto,*");
             grid.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
             grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("*");
-            Grid.SetColumn(_body, narrow ? 0 : 1);
-            Grid.SetRow(_body, narrow ? 1 : 0);
+            Grid.SetColumn(bodyScroll, narrow ? 0 : 1);
+            Grid.SetRow(bodyScroll, narrow ? 1 : 0);
             grid.RowSpacing = 16;
         };
         Show();
