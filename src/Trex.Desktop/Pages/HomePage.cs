@@ -768,7 +768,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _actions.Children.Clear();
         _actions.IsVisible = true;
         foreach (var control in built) _actions.Children.Add(control);
-        if (!Workspace.IsRunning && ProviderConnectionStatus.IsTransportInterruption(Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode))
+        if (ConnectionInterruptionIsCurrent(Workspace.IsRunning, Workspace.Session?.Status ?? SessionStatus.Failed, Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode))
             _actions.Children.Add(Kit.Button("Save for later", () =>
             {
                 if (string.IsNullOrWhiteSpace(_composer.Text)) return;
@@ -776,6 +776,14 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 RefreshConnectionStatus();
             }, "subtle"));
     }
+
+    /// <summary>
+    /// Whether a transport interruption is still the state of the screen. A provider can drop mid-run and the run can go on
+    /// to finish, and the failure code stays on the run as a record of what happened; the warning and the Save for later
+    /// button belong to the interruption, not to the record, so a run that succeeded never carries them.
+    /// </summary>
+    internal static bool ConnectionInterruptionIsCurrent(bool running, SessionStatus status, string? failureCode) =>
+        !running && !SessionStatusText.IsSuccessful(status) && ProviderConnectionStatus.IsTransportInterruption(failureCode);
 
     private void RefreshConnectionStatus()
     {
@@ -794,7 +802,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "connection" => "Message saved for later · Send when the provider is available.",
             "draft" => "Message remains in the composer.",
             _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Check the files from the last task before running it again.",
-            _ when !Workspace.IsRunning && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
+            _ when ConnectionInterruptionIsCurrent(Workspace.IsRunning, Workspace.Session?.Status ?? SessionStatus.Failed, Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode)
+                && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
             _ => "",
         });
         if (_connection.Text == status) return;
