@@ -164,6 +164,7 @@ public sealed class LiveActivityHeader : Border
         {
             _sessionId = session?.Id ?? "";
             _doneIn = "";
+            SyncLimits();
             _live.Work(false, DateTimeOffset.UtcNow);
         }
         var live = _workspace.IsRunning;
@@ -173,6 +174,7 @@ public sealed class LiveActivityHeader : Border
             _doneIn = TaskContributionProjection.Duration(_workspace.Engine?.LiveElapsedSeconds ?? _live.Elapsed.TotalSeconds);
         if (!_working) _doneIn = running ? "" : _doneIn;
         _working = running;
+        SyncLimits();
         _live.Work(running, DateTimeOffset.UtcNow);
         Apply(session, phase);
         if (running) { if (!_tick.IsEnabled) _tick.Start(); }
@@ -182,8 +184,18 @@ public sealed class LiveActivityHeader : Border
     internal void Tick()
     {
         if (!_working) { _tick.Stop(); return; }
+        SyncLimits();
         _live.Work(true, DateTimeOffset.UtcNow);
         Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
+    }
+
+    /// <summary>The person's own time limits decide when quiet becomes a stall, not a constant in this file.</summary>
+    private void SyncLimits()
+    {
+        var limits = _workspace.Settings.TimeLimits;
+        _live.MonitorInactivity = limits.MonitorInactivity;
+        _live.QuietLimit = limits.MonitorInactivity && limits.StallMinutes > 0
+            ? TimeSpan.FromMinutes(Math.Clamp(limits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan;
     }
 
     private void Apply(Session? session, string phase)
@@ -191,7 +203,8 @@ public sealed class LiveActivityHeader : Border
         var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0, _live.Elapsed, _live.QuietFor,
+        Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0,
+            _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, _live.QuietFor,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session));
     }
 

@@ -402,3 +402,42 @@ public sealed class LiveActivitySurfaceTests
         finally { main.Close(); }
     }
 }
+
+/// <summary>The running dinosaur: the small signal that says work is still moving, and only while it moves.</summary>
+public sealed class DinoSpriteTests
+{
+    [AvaloniaFact]
+    public void The_dinosaur_steps_only_while_work_is_running_and_holds_still_when_it_stops()
+    {
+        var sprite = new DinoSprite();
+        Assert.False(sprite.IsVisible);
+        Assert.Equal(0, sprite.Frame);
+        Assert.True(DinoSprite.Step > TimeSpan.Zero && DinoSprite.Step < TimeSpan.FromSeconds(1),
+            "The sprite has to step fast enough to read as running and slow enough not to flicker.");
+        sprite.Running = true;
+        var seen = new HashSet<int>();
+        for (var index = 0; index < DinoSprite.FrameCount * 2; index++) { sprite.Advance(); seen.Add(sprite.Frame); }
+        Assert.Equal(DinoSprite.FrameCount, seen.Count);
+        sprite.Running = false;
+        Assert.Equal(0, sprite.Frame);
+        sprite.Advance();
+        Assert.Equal(0, sprite.Frame);
+    }
+
+    [Fact]
+    public void The_dinosaur_runs_beside_the_last_line_and_nowhere_while_nothing_runs()
+    {
+        var session = new Session { Status = SessionStatus.Running, Request = "Sprite line" };
+        for (var index = 0; index < 3; index++)
+            RuntimeEvents.Append(session, new()
+            {
+                Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-" + index,
+                Title = "Step " + index, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
+            });
+        var steps = HomeLiveProjection.Build(session, false).Steps;
+        Assert.True(steps.Length >= 3);
+        Assert.Equal(steps[^1].Id, HomeLiveView.SpriteLine(true, steps));
+        Assert.Equal("", HomeLiveView.SpriteLine(false, steps));
+        Assert.Equal("", HomeLiveView.SpriteLine(true, []));
+    }
+}
