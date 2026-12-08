@@ -723,16 +723,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 AutomationProperties.SetName(close, "Stop waiting and close this");
                 built.Add(close);
             }
-            else
-            {
-                var stop = Kit.Button("", async () =>
-                {
-                    if (Workspace.Session is { Mode: "build" } && !await Window.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running")) return;
-                    Workspace.Cancel();
-                }, "round", Icons.Stop, "Stop");
-                AutomationProperties.SetName(stop, "Stop");
-                built.Add(stop);
-            }
+            // No second Stop here: the one Stop lives in the header and asks first (finding 228), and the composer offers Pause.
         }
         // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.
         Control voice;
