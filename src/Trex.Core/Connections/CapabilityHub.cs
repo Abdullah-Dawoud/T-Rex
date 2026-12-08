@@ -41,6 +41,18 @@ public sealed record CapabilityEntry(string Id, string Name, string Purpose, Cap
 
 public static class CapabilityHub
 {
+    /// <summary>What the checks established, in words. It says what was checked, never that anything is verified.</summary>
+    internal static string ReadinessText(bool installed, bool configured, bool connected, bool toolChecked, bool agentChecked)
+    {
+        var setup = installed ? configured ? "Installed and configured." : "Installed; its settings are incomplete." : "Not installed.";
+        var connection = connected ? "A check confirmed the connection." : "No check has confirmed the connection.";
+        var tests = toolChecked && agentChecked ? "A tool call has been checked and an agent test has run."
+            : toolChecked ? "A tool call has been checked; no agent test has run."
+            : agentChecked ? "No tool call has been checked, but an agent test has run."
+            : "No tool call has been checked and no agent test has run.";
+        return setup + " " + connection + " " + tests;
+    }
+
     public static IReadOnlyList<CapabilityEntry> Build(TrexCore core, IReadOnlyList<ConnectionItem> connections,
         IEnumerable<string>? projectFiles = null, JobTeam? team = null, bool localOnly = false, bool useProfileTeam = true)
     {
@@ -134,7 +146,7 @@ public static class CapabilityHub
             { ReviewIdentity = Identity(manifest, skill, core), Diagnostic = diagnosticEvidence, Failed = failed,
                 OutcomeTags = Outcomes(manifest.Id), Publisher = manifest.Author,
                 NeedsConfiguration = skill is null || next is not (CapabilityNextAction.Use or CapabilityNextAction.Attach),
-                Readiness = manifest.Kind != SkillKind.Mcp ? "" : $"Installed: {(skill is null ? "no" : "yes")} · Configured: {(skill is not null && core.Skills.SpecFor(skill) is not null ? "yes" : "no")} · Connected: {(connected ? "verified" : "unverified")} · Tool verified: {(toolVerified ? "yes" : "no")} · Agent verified: {(agentVerified ? "yes" : "no")}" });
+                Readiness = manifest.Kind != SkillKind.Mcp ? "" : ReadinessText(skill is not null, skill is not null && core.Skills.SpecFor(skill) is not null, connected, toolVerified, agentVerified) });
         }
         // Native integrations without a catalog package stay visible, without duplicating package cards.
         foreach (var item in connections.Where(item => item.SkillId.Length == 0
