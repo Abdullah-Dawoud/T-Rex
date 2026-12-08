@@ -54,7 +54,9 @@ public sealed partial class HomePage
         }
         NewRow();
         Cell("Total", 0, bold: true); Cell(Tokens(summary.TotalTokens), 1, bold: true, right: true); Cell(TaskContributionProjection.Precise(summary.TotalSeconds), 2, bold: true, right: true);
-        var files = summary.Files.Count == 0 ? "Files changed: none"
+        // "none" claimed what happened; this says what was recorded. On a run that failed with its writes uncertain, the
+        // recovery text two lines below says some files may have changed, and both were read off different facts.
+        var files = summary.Files.Count == 0 ? "Files changed: none recorded"
             : $"Files changed ({summary.Files.Count}): " + string.Join(", ", summary.Files.Take(6).Select(Path.GetFileName)) + (summary.Files.Count > 6 ? $" and {summary.Files.Count - 6} more" : "");
         var filesLine = Kit.Selectable(files, "small");
         filesLine.TextWrapping = TextWrapping.Wrap;
