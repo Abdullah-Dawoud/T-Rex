@@ -800,7 +800,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         foreach (var (box, label) in new[] { (name, "Tool name"), (command, "Command"), (args, "Arguments"), (secretName, "Secret variable name"), (secretValue, "Secret value") }) AutomationProperties.SetName(box, label);
         var mcp = Kit.Card(Kit.Column(8,
             Kit.Text("Add a connected tool", "subtitle"),
-            Kit.Text("For advanced users. The server runs with your account when an authorized agent uses it through native MCP or the T-Rex gateway. Pin a version in the arguments.", "small"),
+            Kit.Text("For advanced users. The server runs with your account when an authorized agent uses it through a connected tool or the T-Rex gateway. Pin a version in the arguments.", "small"),
             name, command, args, secretName, secretValue,
             Kit.Button("Add server", async () =>
             {

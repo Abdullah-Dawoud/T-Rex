@@ -96,13 +96,13 @@ public sealed partial class Workspace
         }
         if (binding == AntigravityWorkspaceBinding.Conflicting)
         {
-            Ui.Toast("Workspace MCP configuration conflicts", "Review the trex_workspace entry and trex-workspace agent under this project's .agents folder, then recheck in Settings.", ToastKind.Error);
+            Ui.Toast("Workspace tool settings conflict", "Review the trex_workspace entry and trex-workspace agent under this project's .agents folder, then recheck in Settings.", ToastKind.Error);
             return false;
         }
         var repair = binding == AntigravityWorkspaceBinding.StaleRelay;
         var title = repair ? "Repair the Antigravity workspace relay?" : "Connect Antigravity to this project?";
         var detail = repair
-            ? "Project permissions are enabled. The Workspace MCP relay points to a previous T-Rex executable. Update only that relay path for this project."
+            ? "Project permissions are enabled. The workspace tool connection points to a previous T-Rex version. Update only that relay path for this project."
             : "Project permissions are enabled. The Workspace MCP binding is missing. Add its relay and custom agent to this project.";
         if (!await Ui.ConfirmAsync(title, detail + " Antigravity's native permission rules still apply.",
             repair ? "Repair relay" : "Connect workspace", "Cancel") || !ReferenceEquals(Project, project) || IsRunning

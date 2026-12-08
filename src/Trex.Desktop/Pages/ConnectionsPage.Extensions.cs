@@ -29,10 +29,10 @@ public sealed partial class ConnectionsPage
             body.Children.Add(Kit.Text("Source · Graphify Labs / PyPI · Requires uv and Python", "caption"));
             var allowed = !Workspace.Core.Skills.SafeMode && Workspace.Settings.Permissions.ReadFiles;
             if (installed is not null && project is { GraphifyEnabled: true })
-                body.Children.Add(Kit.Text(!allowed || !Workspace.Settings.Permissions.McpTools ? "Agent access blocked by file or MCP permissions."
+                body.Children.Add(Kit.Text(!allowed || !Workspace.Settings.Permissions.McpTools ? "Agent access blocked by file or tool permissions."
                     : !project.GraphifyAgentAccess ? "Agent access is off for this project."
-                    : extension.ServerFor(project) is null ? "Agent access enabled. Build the project index and check the MCP installation."
-                    : "Project index and MCP command found. Agent calls still require a working connection.", "small"));
+                    : extension.ServerFor(project) is null ? "Agent access enabled. Build the project index and check the tool installation."
+                    : "Project index and tool command found. Agent calls still require a working connection.", "small"));
             var actions = Kit.Wrap();
             async Task RunAsync(Func<Task> action)
             {
@@ -100,7 +100,7 @@ public sealed partial class ConnectionsPage
                         }, "subtle");
                         open.IsEnabled = index is GraphifyIndexState.Ready or GraphifyIndexState.TooLarge;
                         actions.Children.Add(open);
-                        var agentAccess = new CheckBox { Content = "Allow project agents to query this graph through MCP", IsChecked = project.GraphifyAgentAccess };
+                        var agentAccess = new CheckBox { Content = "Allow project agents to query this graph through a connected tool", IsChecked = project.GraphifyAgentAccess };
                         agentAccess.IsCheckedChanged += (_, _) =>
                         {
                             project.GraphifyAgentAccess = agentAccess.IsChecked == true;
@@ -112,7 +112,7 @@ public sealed partial class ConnectionsPage
                             project.GraphifyAutoIndex = automatic.IsChecked == true;
                             Workspace.SaveProject(project);
                         };
-                        body.Children.Add(sections.Build(project.Path, "Project and MCP settings", Kit.Column(6, automatic, agentAccess,
+                        body.Children.Add(sections.Build(project.Path, "Project and tool settings", Kit.Column(6, automatic, agentAccess,
                             Kit.Text("Agents may send graph results to their selected provider.", "caption"))));
                     }
                 }

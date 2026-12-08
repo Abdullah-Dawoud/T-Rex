@@ -150,18 +150,18 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 panel.Children.Add(Kit.Text($"T-Rex · {grant} · {writes}", "caption"));
                 panel.Children.Add(Kit.Text(binding switch
                 {
-                    AntigravityWorkspaceBinding.Ready => "Workspace MCP · Relay configured. Native authorization is checked during use.",
-                    AntigravityWorkspaceBinding.StaleRelay => "Workspace MCP · Relay points to a previous T-Rex executable.",
-                    AntigravityWorkspaceBinding.Missing => "Workspace MCP · Project binding missing.",
-                    _ => "Workspace MCP · Review conflicting entries in the project's .agents folder.",
+                    AntigravityWorkspaceBinding.Ready => "Workspace tools · Connection set up. Authorization is checked during use.",
+                    AntigravityWorkspaceBinding.StaleRelay => "Workspace tools · Connection points to a previous T-Rex version.",
+                    AntigravityWorkspaceBinding.Missing => "Workspace tools · This project is not set up yet.",
+                    _ => "Workspace tools · Review the conflicting entries in the project's .agents folder.",
                 }, "caption"));
                 if (installation == "Installed" && !Workspace.IsRunning)
                     panel.Children.Add(Kit.Button(binding switch
                     {
-                        AntigravityWorkspaceBinding.Ready => "Recheck workspace MCP",
-                        AntigravityWorkspaceBinding.StaleRelay => "Repair workspace MCP",
+                        AntigravityWorkspaceBinding.Ready => "Recheck workspace tools",
+                        AntigravityWorkspaceBinding.StaleRelay => "Repair workspace tools",
                         AntigravityWorkspaceBinding.Conflicting => "Recheck workspace setup",
-                        _ => "Set up workspace MCP",
+                        _ => "Set up workspace tools",
                     }, () => _ = ConfigureWorkspaceMcpAsync(workspace, member.Id), "subtle"));
             }
             if (state == AgentReadiness.InstalledAuthRequired && member.Adapter.Setup.CanSignIn)
