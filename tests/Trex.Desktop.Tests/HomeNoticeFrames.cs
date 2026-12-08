@@ -45,7 +45,7 @@ public sealed class HomeNoticeFrames
         var written = new List<object>();
         try
         {
-            foreach (var (width, height) in new[] { (1200, 820), (900, 700) })
+            foreach (var (width, height) in new[] { (1200, 820), (900, 700), (720, 700) })
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
                 Application.Current.RequestedThemeVariant = theme;
