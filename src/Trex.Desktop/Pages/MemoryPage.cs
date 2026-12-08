@@ -173,6 +173,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         AutomationProperties.SetName(rememberTab, "What T-Rex remembers"); AutomationProperties.SetName(detailsTab, "Sources and records");
         ShowTab(true);
         _showTechnical = () => ShowTab(false);
+        // A conflict the person can see on their own tab leads to the tab that can act on it.
+        _facts.Review = () => { _section.SelectedItem = "Attention"; _showTechnical(); };
         var page = Kit.Page(Kit.Column(14,
             Kit.PageHeader("Memory", "What T-Rex remembers about you and your projects. You are in control: add, edit, pin or delete anything."),
             _project, _projectNote, Kit.Row(6, rememberTab, detailsTab), host), 1400);

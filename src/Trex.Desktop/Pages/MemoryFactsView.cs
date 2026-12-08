@@ -24,6 +24,9 @@ internal sealed class MemoryFactsView
     private readonly TextBox _add = new() { PlaceholderText = AddPlaceholder, MaxLength = 400, AcceptsReturn = false };
     private readonly TextBlock _empty = Kit.Text("", "body");
     private int _revision;
+    private List<MemoryRecord> _records = [];
+    private IReadOnlyList<MemoryConflict> _conflicts = [];
+    private IReadOnlyDictionary<string, string> _states = new Dictionary<string, string>();
 
     public MemoryFactsView(MainWindow window, Func<MemoryStore> store, Func<MemoryGrant> grant)
     {
@@ -31,6 +34,9 @@ internal sealed class MemoryFactsView
     }
 
     public const string PinTag = "pinned";
+
+    /// <summary>Where "Review both records" goes: the page opens the pair on the tab that can act on it.</summary>
+    public Action? Review { get; set; }
 
     public Control Build()
     {
@@ -92,13 +98,23 @@ internal sealed class MemoryFactsView
         }
         try
         {
-            var records = await Task.Run(() => _store().Search(grant with { ReadGlobal = false }, "", 100).Select(hit => hit.Record).Where(IsFact)
-                .OrderByDescending(item => item.Tags.Contains(PinTag)).ThenByDescending(item => item.UpdatedAt).ToList());
+            var projectRoot = _window.Workspace.Project?.Path ?? "";
+            // The tab asks for the two facts it needs to stay honest, instead of being handed one and not the other: a
+            // record that disagrees with another record is not the same thing as a record whose source has moved on.
+            var facts = await Task.Run(() =>
+            {
+                var store = _store();
+                var records = store.Search(grant with { ReadGlobal = false }, "", 100).Select(hit => hit.Record).Where(IsFact)
+                    .OrderByDescending(item => item.Tags.Contains(PinTag)).ThenByDescending(item => item.UpdatedAt).ToList();
+                var guard = new MemorySourceGuard(store, grant, projectRoot);
+                return (Records: records, Conflicts: store.Conflicts(grant, ""),
+                    States: (IReadOnlyDictionary<string, string>)records.ToDictionary(record => record.Id, record => guard.Check(record).State));
+            });
             if (revision != _revision) return;
-            _cards.Children.Clear();
-            _empty.IsVisible = records.Count == 0;
-            _empty.Text = "Nothing yet. As you work, T-Rex notes things like the company, the target format and the main results here. You can also add your own.";
-            foreach (var record in records) _cards.Children.Add(Card(record));
+            _records = facts.Records;
+            _conflicts = facts.Conflicts;
+            _states = facts.States;
+            RenderCards();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
@@ -107,19 +123,41 @@ internal sealed class MemoryFactsView
         }
     }
 
+    private void RenderCards()
+    {
+        _cards.Children.Clear();
+        _empty.IsVisible = _records.Count == 0;
+        _empty.Text = "Nothing yet. As you work, T-Rex notes things like the company, the target format and the main results here. You can also add your own.";
+        foreach (var record in _records) _cards.Children.Add(Card(record));
+    }
+
     private Control Card(MemoryRecord record)
     {
         var pinned = record.Tags.Contains(PinTag);
         var text = Kit.Selectable(record.Content, "body");
         text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var meta = Kit.Row(8, pinned ? Kit.Badge("Pinned", Tone.Accent, Icons.Check) : null, Kit.Badge(Label(record), Tone.Neutral),
-            Kit.Text(Origin(record) + " · " + Stamp(record.UpdatedAt), "caption", "Text3Brush"));
+        var marks = new List<Control>();
+        var conflict = _conflicts.FirstOrDefault(pair => pair.A.Id == record.Id || pair.B.Id == record.Id);
+        if (conflict is not null)
+        {
+            var other = conflict.A.Id == record.Id ? conflict.B : conflict.A;
+            var badge = Kit.Badge("Contradicts another saved record", Tone.Warning);
+            ToolTip.SetTip(badge, "Also saved: " + Kit.Excerpt(other.Content, 160));
+            marks.Add(badge);
+        }
+        var state = _states.GetValueOrDefault(record.Id);
+        if (state is "source-changed") marks.Add(Kit.Badge("Source changed since saved", Tone.Warning));
+        else if (state is "source-unavailable") marks.Add(Kit.Badge("Source missing", Tone.Warning));
+        var meta = Kit.Row(8, [pinned ? Kit.Badge("Pinned", Tone.Accent, Icons.Check) : null, .. marks,
+            Kit.Badge(Label(record), Tone.Neutral),
+            Kit.Text(Origin(record) + " · " + Stamp(record.UpdatedAt), "caption", "Text3Brush")]);
         var edit = Kit.Button("Edit", () => _ = EditAsync(record), "subtle");
         var pin = Kit.Button(pinned ? "Unpin" : "Pin", () => _ = PinAsync(record), "subtle");
         var delete = Kit.Button("Delete", () => _ = DeleteAsync(record), "subtle");
         foreach (var (button, verb) in new[] { (edit, "Edit"), (pin, pinned ? "Unpin" : "Pin"), (delete, "Delete") })
             AutomationProperties.SetName(button, verb + " memory: " + (record.Content.Length > 40 ? record.Content[..40] : record.Content));
         var actions = Kit.Row(4, edit, pin, delete);
+        if (conflict is not null) actions.Children.Add(Kit.Button("Review both records", () => Review?.Invoke(), "subtle"));
         var card = Kit.Card(Kit.Column(6, text, meta, actions), 14);
         AutomationProperties.SetName(card, "Memory: " + record.Content);
         return card;

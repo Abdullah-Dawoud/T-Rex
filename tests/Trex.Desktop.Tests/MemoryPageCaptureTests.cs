@@ -32,12 +32,12 @@ public sealed class MemoryPageCaptureTests
         var grant = MemoryGrant.User(core.Memory.Project(project).Id);
         core.Memory.Record(grant, new()
         {
-            Content = "Deploys go out on Friday after the release review, never during it.",
+            Content = "deploy.day = Friday, after the release review",
             Kind = MemoryKind.Decision, Source = new("user", "release-review", "Release review"),
         });
         core.Memory.Record(grant, new()
         {
-            Content = "Deploys never go out on Friday; they wait for Monday morning.",
+            Content = "deploy.day = Monday morning",
             Kind = MemoryKind.Decision, Source = new("user", "monday-review", "Monday review"),
         });
         var workspace = new Workspace(core, project);
@@ -61,6 +61,14 @@ public sealed class MemoryPageCaptureTests
                 await Task.Delay(50);
             }
             main.UpdateLayout();
+            // The tab a person reads has to say that two saved records disagree, not only the tab that lists sources.
+            var facts = main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
+            Assert.Contains(facts, text => text == "Contradicts another saved record");
+            // The other record is readable without leaving the tab: the badge carries it as a tooltip.
+            Assert.Contains(main.GetVisualDescendants().OfType<Border>()
+                .Select(border => ToolTip.GetTip(border) as string ?? "")
+                .Where(tip => tip.StartsWith("Also saved: ", StringComparison.Ordinal))
+                .Select(tip => tip), tip => tip.Contains("Monday morning", StringComparison.Ordinal));
             Save(main, Path.Combine(output, "memory-remember.png"));
             var technical = main.GetVisualDescendants().OfType<Button>()
                 .FirstOrDefault(button => AutomationProperties.GetName(button) == "Sources and records");
