@@ -19,7 +19,7 @@ public sealed class GeneratedArtifactView : UserControl
     {
         origin ??= window.Workspace.Session;
         var status = Kit.Text("Opening your file…", "caption");
-        var details = Kit.Column(8, Kit.Text(artifact.MediaType + " · " + artifact.Operation, "small"),
+        var details = Kit.Column(8, Kit.Text(artifact.MediaType + (artifact.Operation.Length > 0 ? " · " + OperationWords(artifact.Operation) : ""), "small"),
             Kit.Selectable(artifact.Path, "small"), Kit.Text("SHA-256 · " + artifact.Sha256, "caption"),
             Kit.Text(artifact.Detail, "small"));
         Content = Kit.Card(Kit.Column(12, Kit.Text(artifact.Name, "subtitle"), _picture, status,
@@ -125,4 +125,14 @@ public sealed class GeneratedArtifactView : UserControl
             .GroupBy(item => item.PreviewPath.Length > 0 ? item.PreviewPath : item.Path).Select(group => group.First()).Take(8).ToArray();
         return artifacts.Length == 0 ? null : Kit.Column(16, artifacts.Select(item => (Control)new GeneratedArtifactView(window, item, session)).ToArray());
     }
+
+    /// <summary>A stored operation value in words. A value this does not know is shown as stored.</summary>
+    private static string OperationWords(string operation) => operation switch
+    {
+        "deleted" => "Deleted",
+        "created" => "Created",
+        "modified" => "Changed",
+        "updated" => "Changed",
+        _ => operation,
+    };
 }
