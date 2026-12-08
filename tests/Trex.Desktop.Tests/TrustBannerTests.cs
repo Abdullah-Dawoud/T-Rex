@@ -16,7 +16,21 @@ public sealed class TrustBannerTests
         // The detail did not disappear with the plain wording: it says what the grant does and where it stops.
         Assert.Contains("run any command or script", HomePage.TrustBannerDetail);
         Assert.Contains("own shell", HomePage.TrustBannerDetail);
-        Assert.Contains("Restricted mode keeps T-Rex's approvals", HomePage.TrustBannerDetail);
+        Assert.Contains("Asking each time keeps T-Rex's approvals", HomePage.TrustBannerDetail);
+        // One name for the state everywhere: the term the person never chose is gone from the interface.
+        Assert.DoesNotContain("Restricted mode", HomePage.TrustBannerDetail);
+    }
+
+    [Fact]
+    public void The_two_answers_are_two_answers_to_one_question()
+    {
+        // Finding 6: the banner offered the grant or "Restricted mode", which names the absence of the grant. What the app does in that mode is
+        // ask first, so both buttons now answer the same question: this folder, trusted; or this folder, with T-Rex asking each time.
+        Assert.Contains("Trust", HomePage.TrustBannerTrustLabel);
+        Assert.Contains("asks", HomePage.TrustBannerRestrictedLabel);
+        Assert.DoesNotContain("Restricted", HomePage.TrustBannerRestrictedLabel);
+        // The middle the app already has is named where the person can act on it.
+        Assert.Contains("Permissions page", HomePage.TrustBannerRestrictedHint);
     }
 
     [Fact]

@@ -474,10 +474,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     internal const string TrustBannerDetail =
         "Trusting it turns on Full Access here: agents change files, run any command or script and use the network without asking. "
         + "T-Rex's confirmations for payments, credentials and publishing cover only its own tools, not a command an agent runs in its own shell. "
-        + "Restricted mode keeps T-Rex's approvals.";
+        + "Asking each time keeps T-Rex's approvals.";
 
     internal const string TrustBannerText =
         "Let the AI change files and run commands in this folder without asking each time?";
+
+    /// <summary>
+    /// The two answers, in words that make them two answers to one question rather than a yes and a no. "Restricted mode" described the absence
+    /// of the grant; what the app actually does in that mode is ask first, which is a thing, not the lack of one.
+    /// </summary>
+    internal const string TrustBannerTrustLabel = "Trust this folder";
+    internal const string TrustBannerRestrictedLabel = "T-Rex asks each time";
+    internal const string TrustBannerRestrictedHint = "T-Rex asks before it writes or runs anything. Change what it allows on the Permissions page.";
 
     private Control BuildTrustBanner()
     {
@@ -490,8 +498,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var more = new Expander { Header = "What this means", Content = explained, IsExpanded = false };
         AutomationProperties.SetName(more, "What this means");
         // Neither answer is the app's default: trusting the folder and staying restricted carry the same weight.
-        var trust = Kit.Button("Trust folder", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "subtle", Icons.Check);
-        var restricted = Kit.Button("Restricted mode", () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle");
+        var trust = Kit.Button(TrustBannerTrustLabel, () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "subtle", Icons.Check);
+        var restricted = Kit.Button(TrustBannerRestrictedLabel, () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle", tooltip: TrustBannerRestrictedHint);
         AutomationProperties.SetName(trust, "Trust this folder for routine file access");
         AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
         _trustBanner.Child = Kit.Column(8, title, detail, more, Kit.Row(8, trust, restricted));
