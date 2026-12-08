@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.16
+
+- The app is the same as 2.6.15. A test that could fail at random on Windows build machines is fixed.
+
 ## 2.6.15
 
 - Ollama models with tool support can now list, read and edit files in the project, with the same write switches, approvals, snapshot and change list as other agents. They cannot run commands or delete files. Another agent still plans and takes over from failed work when the team has one.
