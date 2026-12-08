@@ -71,4 +71,25 @@ public sealed class ReviewGateVerdictTests
     [InlineData("Authorised scope covers the project.", false)]
     public void Only_a_real_sign_in_failure_offers_signing_in_again(string failureText, bool expected) =>
         Assert.Equal(expected, RequestEngine.NeedsSignIn(failureText));
+
+    [Fact]
+    public void A_result_prints_the_steps_the_user_can_take_and_no_bare_dash()
+    {
+        var outcome = new Outcome
+        {
+            Headline = "",
+            Reason = "It failed.",
+            Recovery =
+            {
+                new RecoveryOption { Label = "Retry", Detail = "Run the same request again." },
+                new RecoveryOption { Label = "Use another agent", Detail = "Run the same request with a different agent." },
+            },
+        };
+        var lines = SessionStatusText.ResultLines(SessionStatus.Failed, outcome);
+
+        Assert.StartsWith("RESULT: ", lines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(" - ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(2, lines.Count(line => line.StartsWith("Next: ", StringComparison.Ordinal)));
+        Assert.Contains("Next: Retry - Run the same request again.", lines);
+    }
 }

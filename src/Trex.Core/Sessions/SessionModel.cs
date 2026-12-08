@@ -49,6 +49,24 @@ public static class SessionStatusText
         _ => status.ToString(),
     };
 
+    /// <summary>
+    /// The lines a finished request prints: the status, what happened, and the steps the user can take. A missing headline prints the code
+    /// alone instead of a bare dash, and every recovery option prints in the order the engine ranked it, so a terminal is never left with a
+    /// problem and no next step.
+    /// </summary>
+    public static IReadOnlyList<string> ResultLines(SessionStatus status, Outcome? outcome)
+    {
+        var headline = outcome?.Headline ?? "";
+        var lines = new List<string> { headline.Length > 0 ? $"RESULT: {Code(status)} - {headline}" : $"RESULT: {Code(status)}" };
+        if (outcome is null) return lines;
+        if (outcome.Reason.Length > 0) lines.Add(outcome.Reason);
+        if (outcome.Verification.Length > 0) lines.Add("Checked: " + outcome.Verification);
+        lines.AddRange(outcome.WhatHappened.Select(line => "- " + line));
+        if (outcome.PrimaryFailure.Length > 0) lines.Add("Problem: " + outcome.PrimaryFailure);
+        lines.AddRange(outcome.Recovery.Select(option => option.Detail.Length > 0 ? $"Next: {option.Label} - {option.Detail}" : "Next: " + option.Label));
+        return lines;
+    }
+
     public static string Code(SessionStatus status) => status switch
     {
         SessionStatus.CompleteWithFallback => "COMPLETE_WITH_FALLBACK",

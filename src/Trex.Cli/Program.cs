@@ -341,14 +341,7 @@ public static class Program
         Console.WriteLine($"T-Rex {TrexInfo.Version}: {members.Count} agent(s) in {profile.Name}. Leader: {engine.Session.Leader}. Ctrl+C cancels.");
         var session = await engine.RunAsync(cancel.Token);
         Console.WriteLine();
-        Console.WriteLine($"RESULT: {SessionStatusText.Code(session.Status)} - {session.Outcome?.Headline}");
-        if (session.Outcome is { } outcome)
-        {
-            if (outcome.Reason.Length > 0) Console.WriteLine(outcome.Reason);
-            if (outcome.Verification.Length > 0) Console.WriteLine("Checked: " + outcome.Verification);
-            foreach (var line in outcome.WhatHappened) Console.WriteLine("- " + line);
-            if (outcome.PrimaryFailure.Length > 0) Console.WriteLine("Problem: " + outcome.PrimaryFailure);
-        }
+        foreach (var line in SessionStatusText.ResultLines(session.Status, session.Outcome)) Console.WriteLine(line);
         foreach (var change in session.Changes.Take(30)) Console.WriteLine($"  {change.Kind,-8} {change.Path}");
         Console.WriteLine($"Session {session.Id} saved. Open the desktop app to see the Agent Room.");
         return session.Status switch
