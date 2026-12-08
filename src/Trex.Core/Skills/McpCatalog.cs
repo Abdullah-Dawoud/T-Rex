@@ -166,20 +166,14 @@ public static partial class McpCatalog
             if (found.Count == 0 && valid.All(other => other.Id != entry.Id)) valid.Add(entry);
             else problems.Add(entry.Id + ": " + string.Join(" ", found));
         }
-        var ids = valid.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
-        // A program keeps only servers that are in this build, so a dropped entry cannot leave an empty heading behind.
-        var programs = file.Programs
-            .Select(program => new McpCatalogProgram
-            {
-                Id = program.Id, Name = program.Name, Group = program.Group, Keywords = program.Keywords, Note = program.Note,
-                Servers = program.Servers.Where(id => ids.Contains(id) || id == BridgeServerId).ToList(),
-            })
-            .Where(program => program.Servers.Count > 0).ToList();
         skipped = problems;
+        // The program index spans both catalogs, so a heading may name a server this file does not carry because the skill catalog does.
+        // Which headings the page shows is decided by ProgramsWith, against every server this build can actually offer. Pruning here would
+        // throw a heading away before the other catalog had a chance to satisfy it, which is what emptied GitHub, Notion and the rest.
         return new McpCatalogFile
         {
             Format = file.Format, FormatVersion = file.FormatVersion, Updated = file.Updated, Source = file.Source,
-            Groups = file.Groups, Programs = programs, Servers = valid,
+            Groups = file.Groups, Programs = file.Programs, Servers = valid,
         };
     }
 

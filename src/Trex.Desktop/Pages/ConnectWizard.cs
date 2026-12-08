@@ -142,11 +142,28 @@ public sealed class ConnectWizard(MainWindow window)
         }
         var installedAlready = Installed(skillId) is not null && (package is null || Workspace.Core.Packages.Installed(skillId)?.Version == package.Version);
         if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install and connect", "Cancel"]) != 0) return false;
+        var written = new List<string>();
         foreach (var (name, box) in secretFields)
-            if (!string.IsNullOrWhiteSpace(box.Text)) skills.SetSecret(manifest.Id, name, box.Text.Trim());
+            if (!string.IsNullOrWhiteSpace(box.Text)) { skills.SetSecret(manifest.Id, name, box.Text.Trim()); written.Add(name); }
+        // Every setting the server declares is checked, not only the account key: a server that needs an address and a token has to say which
+        // one is missing here, rather than send the person to a test that fails in the server's own words about a setting they cannot see.
+        var stillNeeded = (manifest.Mcp?.SecretEnv ?? []).Where(name => !skills.HasSecret(manifest.Id, name))
+            .Select(name => manifest.Mcp!.SecretLabels.GetValueOrDefault(name, name)).ToArray();
+        if (stillNeeded.Length > 0)
+        {
+            await window.Dialogs.MessageAsync(manifest.Name, stillNeeded.Length == 1
+                ? stillNeeded[0] + " is still needed before this can be tested."
+                : string.Join(", ", stillNeeded) + " are still needed before this can be tested.");
+            return false;
+        }
         var keyValue = manifest.Auth is { Type: SkillAuthType.ApiKey } primary
             ? secretFields.FirstOrDefault(field => field.Name == primary.Secret).Box?.Text?.Trim() ?? "" : "";
-        return await ShowStepsAsync(manifest, keyValue, enabled, update: false);
+        var connected = await ShowStepsAsync(manifest, keyValue, enabled, update: false);
+        // The review dialog's cancel stores nothing, and neither does a connection that never installed: a token typed for a server the person
+        // did not end up with is removed, rather than kept against a promise the dialog made.
+        if (!connected && Installed(manifest.Id) is null)
+            foreach (var name in written) skills.ForgetSecret(manifest.Id, name);
+        return connected;
     }
 
     /// <summary>Installs the newer pinned version of a connected tool, then tests it.</summary>
