@@ -306,7 +306,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         var body = Kit.Column(8,
             Kit.Text("These files will be put back to how they were before this request, and files the request created will be deleted. Files it never touched are left alone.", "body"),
             Kit.Selectable(string.Join("\n", paths.Take(60)) + (paths.Count > 60 ? $"\n... and {paths.Count - 60} more" : ""), "mono"));
-        if (await Window.Dialogs.ShowAsync($"Undo {paths.Count} changes?", body, ["Undo changes", "Cancel"], defaultIndex: 1, cancelIndex: 1) != 0) return;
+        if (await Window.Dialogs.ShowAsync($"Undo {paths.Count} changes?", body, ["Undo", "Cancel"], defaultIndex: 1, cancelIndex: 1) != 0) return;
         Trex.Core.Projects.GitRestoreReport report;
         try { report = await Workspace.Core.Git.RestoreAsync(session.Project, session.SnapshotRef, paths); }
         catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)

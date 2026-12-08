@@ -39,7 +39,7 @@ public sealed partial class SkillManager
         var permission = skill.Manifest.Permissions.All(p => skill.PermissionChoices.GetValueOrDefault(p, PermissionChoice.AskEachTime) == PermissionChoice.AlwaysAllow);
         var integrity = IntegrityProblem(skill);
         var available = !SafeMode && compatible && state.Readiness == SkillReadiness.Ready && permission && integrity is null;
-        var detail = !compatible ? "This agent cannot run this skill. Either the skill names which agents may run it, or this agent does not read skill instructions."
+        var detail = !compatible ? "This agent cannot run this skill. Either the skill is restricted by its manifest to other agents, or this agent does not read skill instructions."
             : SafeMode ? "Safe mode stops skills from running."
             : integrity is not null ? integrity
             : state.Readiness != SkillReadiness.Ready ? state.Detail.Length > 0 ? state.Detail : SkillText.Readiness(state.Readiness)

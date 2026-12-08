@@ -85,7 +85,7 @@ public sealed class OnboardingView : UserControl
 
     private Control Nav(string next, Action? onNext = null, bool canGoBack = true, bool skip = false, string? blockedReason = null)
     {
-        var nextButton = Kit.Button(next, onNext ?? (() => Go(_step + 1)), "primary");
+        var nextButton = Kit.Button(next, onNext ?? (() => Go(_step + 1)), _slowScan && skip ? "subtle" : "primary");
         if (blockedReason is not null)
         {
             nextButton.IsEnabled = false;
