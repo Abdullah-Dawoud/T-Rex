@@ -349,11 +349,10 @@ public sealed partial class HomePage
         // Measured beside the user's number; it never replaces it.
         var counters = Workspace.Core.Ledger.Counters(id);
         var quota = Workspace.Core.Ledger.QuotaUsedPercent(id);
-        panel.Children.Add(Kit.Text("Measured success rate: " + (counters.SuccessRate is { } rate ? $"{rate:P0} of {counters.Finished} finished tasks" : "no finished task yet")
-            + $"\nTasks: {counters.Assigned} assigned, {counters.Completed} completed, {counters.Failed} failed, {counters.Retried} retried"
-            + (counters.AverageSeconds is { } seconds ? $", {seconds:F0} s on average" : "")
-            + "\nQuota used: " + (quota is { } used ? $"{used:F0}% (reported by the provider)" : "unknown (the provider reports none)")
-            + (counters.TokensUsed > 0 ? $"\nTokens used: {counters.TokensUsed:N0}" : ""), "caption", "Text3Brush"));
+        panel.Children.Add(Kit.Text(AgentUsageText.Tasks(counters, quota), "caption", "Text3Brush"));
+        // Cost is a separate fact from work, so it gets its own line rather than sitting in the task block.
+        if (AgentUsageText.Tokens(counters.TokensUsed) is { Length: > 0 } tokensText)
+            panel.Children.Add(Kit.Text(tokensText, "caption", "Text3Brush"));
         panel.Children.Add(SubagentSection(member, options));
         panel.Width = 280;
         var tune = new Button { Content = Kit.Icon(Icons.Settings, 13, "Text3Brush"), Name = "TuneButton" };
