@@ -3205,10 +3205,9 @@ public sealed partial class RequestEngine
             AllowNetwork = _options.Capabilities.AllowNetwork || Access.Allows(AccessEffect.SameToolsEveryCall),
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
-            // The user's own switches reach the launched CLI, and so does the call's own permission: a planning, chat or review call is sent with
-            // allowWrites false, and it must not run in an edits-allowed mode where it could change files while the engine keeps no snapshot.
-            // Full Access is the exception: it grants workspace autonomy per request, so every call of that request keeps the mode it was given.
-            WritesSwitchedOff = !MayWriteProject() || NoProjectReads || !allowWrites && !execution.NativeAutonomy || member.Adapter.CanWriteFiles && !member.CanWrite,
+            // The user's own switches reach the launched CLI. AllowWrites and AllowCommands are also false for ordinary calls that have nothing
+            // to change or run; only a switch the user turned off narrows the agent.
+            WritesSwitchedOff = !MayWriteProject() || NoProjectReads || member.Adapter.CanWriteFiles && !member.CanWrite,
             CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
             McpSwitchedOff = !_options.Permissions.McpTools,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
