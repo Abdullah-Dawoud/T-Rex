@@ -179,7 +179,7 @@ public sealed partial class RequestEngine
         SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval when _timingRuns.Count == 0 => TaskTimingPhase.Waiting,
         _ when _approvals.PendingInvocation > 0 && _approvals.PendingInvocation >= _timingRuns.Count => TaskTimingPhase.Waiting,
         _ when _approvals.PendingDispatch > 0 && _timingRuns.Count == 0 && _timingLocalProduction == 0 => TaskTimingPhase.Waiting,
-        SessionStatus.Paused => TaskTimingPhase.Paused,
+        SessionStatus.Paused or SessionStatus.Stopping => TaskTimingPhase.Paused,
         _ when _timingRuns.Count > 0 || _timingLocalProduction > 0 => TaskTimingPhase.Active,
         _ when _timingRecovery => TaskTimingPhase.Recovery,
         _ when _timingQueued > 0 => TaskTimingPhase.Queue,

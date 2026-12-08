@@ -91,7 +91,7 @@ public static class AgentGraphProjection
                 "Unavailable" => "Unavailable", "AuthRequired" => "Authentication required", "StartFailed" => "Could not start",
                 _ => terminal?.Kind == RuntimeEventKind.Error ? "Failed"
                 : terminal is not null ? "Finished"
-                : active && (last.Kind == RuntimeEventKind.ApprovalRequired || task?.State == TaskState.Waiting || status is SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput or SessionStatus.Paused) ? "Waiting"
+                : active && (last.Kind == RuntimeEventKind.ApprovalRequired || task?.State == TaskState.Waiting || status is SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput or SessionStatus.Paused or SessionStatus.Stopping) ? "Waiting"
                 : active ? "Working" : "No completion observed" };
             var detail = terminal?.Detail.Length > 0 ? terminal.Detail : task?.Note ?? "";
             nodes.Add(new(actorKey, AgentGraphNodeKind.Agent,

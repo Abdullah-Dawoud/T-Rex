@@ -5,6 +5,8 @@ namespace Trex.Core.Sessions;
 public enum SessionStatus
 {
     Running, WaitingForInput, WaitingForApproval, Paused,
+    /// <summary>The person pressed stop and the request has not confirmed yet. It is still in flight, and the screen says so.</summary>
+    Stopping,
     Complete, CompleteWithFallback, Partial, Failed, StartFailed, Unverified, Cancelled,
     /// <summary>T-Rex stopped (crash, power loss, or the app was closed) while the session was running.</summary>
     Interrupted,
@@ -14,7 +16,7 @@ public enum SessionStatus
 
 public static class SessionStatusText
 {
-    public static bool IsActive(SessionStatus status) => status is SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused;
+    public static bool IsActive(SessionStatus status) => status is SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused or SessionStatus.Stopping;
     public static bool IsSuccessful(SessionStatus status) => status is SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete;
 
     /// <summary>
@@ -27,6 +29,7 @@ public static class SessionStatusText
         SessionStatus.WaitingForInput => "Needs your answer",
         SessionStatus.WaitingForApproval => "Needs your approval",
         SessionStatus.Paused => "Paused",
+        SessionStatus.Stopping => "Stopping. Waiting for the agent to confirm.",
         SessionStatus.Complete when productionReady => "Output ready",
         SessionStatus.CompleteWithFallback when productionReady => "Output ready",
         SessionStatus.Complete => "Finished",

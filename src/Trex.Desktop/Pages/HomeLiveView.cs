@@ -61,7 +61,7 @@ public static class HomeLiveProjection
     public static string VoiceNotice(IReadOnlyList<RuntimeEvent> events) => events.FirstOrDefault(item => item.Source == RuntimeEventSource.Trex
         && item.State == "production" && item.Title == "Voice fallback · Jordanian Arabic preset")?.Detail ?? "";
 
-    public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false, DateTimeOffset? now = null)
+    public static HomeWorkSnapshot Build(Session session, bool live, bool awaitingAction = false, bool stopUnconfirmed = false, DateTimeOffset? now = null)
     {
         var events = RuntimeEvents.Snapshot(session);
         var ended = events.Where(item => (item.NativeId.Length == 0 || item.NativeType == "provider_failure" && item.NativeId == item.RunId)
@@ -93,6 +93,7 @@ public static class HomeLiveProjection
             WorkflowPhase.Waiting => "Your attention is needed",
             "Paused" => "Work is paused",
             WorkflowPhase.Finished => "Review the result below",
+            "Stopping" => stopUnconfirmed ? "Still stopping. The agent has not confirmed, and its process may still be finishing." : "Stopping. Waiting for the agent to confirm.",
             "Failed" => "This task needs attention",
             "Interrupted" => "Work stopped before completion",
             "Cancelled" => "Work cancelled",
@@ -441,6 +442,9 @@ public sealed class HomeLiveView : UserControl
         UpdateRows(); RefreshInlineEvidence(); RefreshHighlight(); _changed();
     }
 
+    /// <summary>Set before a refresh: the stop has gone unconfirmed past the window, so the words change and nothing is closed on the person's behalf.</summary>
+    public bool StopUnconfirmed { get; set; }
+
     public void Refresh()
     {
         var workspace = _window.Workspace;
@@ -467,8 +471,8 @@ public sealed class HomeLiveView : UserControl
         if (projectionChanged)
         {
             _projectionKey = key;
-            _snapshot = HomeLiveProjection.Build(session, workspace.IsRunning, awaitingAction);
-            _voiceNotice.Text = _snapshot!.VoiceNotice;
+            _snapshot = HomeLiveProjection.Build(session, workspace.IsRunning, awaitingAction, StopUnconfirmed);
+            _voiceNotice.Text = HomeLiveProjection.VoiceNotice(session);
             _voiceNotice.IsVisible = _voiceNotice.Text.Length > 0;
         }
         var snapshot = _snapshot!;

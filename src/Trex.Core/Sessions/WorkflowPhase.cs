@@ -15,6 +15,7 @@ public static class WorkflowPhase
     public const string OutputReadyReviewing = "Output ready · reviewing";
     public const string OutputSavedChecking = "Output saved · checking the rest";
     public const string SavedWork = "Saved work";
+    public const string Stopping = "Stopping";
 
     public static string Label(Session session, IReadOnlyList<RuntimeEvent> events, bool live)
     {
@@ -27,6 +28,7 @@ public static class WorkflowPhase
                     SessionStatus.Complete or SessionStatus.CompleteWithFallback => session.Outcome?.ProductionReady == true ? OutputReady : Finished,
                     SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput => Waiting,
                     SessionStatus.Partial or SessionStatus.Unverified => NeedsReview,
+                    SessionStatus.Stopping => Stopping,
                     _ => SessionStatusText.Label(session.Status),
                 };
             var latest = events.LastOrDefault(item => item.Kind is RuntimeEventKind.ReviewStarted or RuntimeEventKind.OutputReady

@@ -259,8 +259,37 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Info, "Paused. Running agents finish their current step; nothing new starts.");
     }
 
+    /// <summary>
+    /// The person pressed stop. The status says so before the token is cancelled, so the screen never keeps claiming that work is
+    /// happening while a stop it cannot confirm is in progress. Nothing is marked finished here: only the run itself may do that.
+    /// </summary>
+    public void RequestStop()
+    {
+        if (Session.Status is not (SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused)) return;
+        SetStatus(SessionStatus.Stopping);
+        AddTimeline(TimelineKind.Info, "Stopping. Waiting for the agent to confirm.");
+    }
+
+    /// <summary>
+    /// The person chose to stop waiting for a stop the agent never confirmed. This is the only place an in-flight request becomes
+    /// Cancelled without the agent saying so, and the note says plainly that the process may still be finishing.
+    /// </summary>
+    public void AbandonStop(string note)
+    {
+        SetStatus(SessionStatus.Cancelled);
+        AddTimeline(TimelineKind.Warning, note);
+        lock (Session) Session.CompletedAt = DateTimeOffset.UtcNow;
+        Save(now: true);
+    }
+
     public void Resume()
     {
+        // A request that is stopping is not paused. Resuming it would set it back to Running and hide a stop that is still in flight.
+        if (Session.Status == SessionStatus.Stopping)
+        {
+            AddTimeline(TimelineKind.Info, "The request is stopping; there is nothing to resume.");
+            return;
+        }
         lock (_pauseLock)
         {
             if (!IsPaused) return;

@@ -1636,11 +1636,12 @@ public sealed partial class Workspace : IEngineHost
         _cancel?.Dispose();
         _cancel = null;
         Question = session.Question;
+        _stopRequestedAt = null;
         State.UnfinishedSession = "";
         SaveState();
         using (PerfDiagnostics.Time("ev.SessionChanged")) SessionChanged?.Invoke();
         // A run that ended partly or failed late (a QA step hit a quota) can still have produced the deliverable, so the panel hears about every finished run.
-        if (ReferenceEquals(session, engine.Session) && session.Status is not (SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused)
+        if (ReferenceEquals(session, engine.Session) && session.Status is not (SessionStatus.Running or SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval or SessionStatus.Paused or SessionStatus.Stopping)
             && (session.CompletedAt is not null || session.Status is SessionStatus.Partial or SessionStatus.Failed or SessionStatus.Unverified)
             && (!ReferenceEquals(previousOutcome, session.Outcome) || !SessionStatusText.IsSuccessful(session.Status)))
             RequestFinished?.Invoke(session);
@@ -1744,9 +1745,36 @@ public sealed partial class Workspace : IEngineHost
 
     public void Cancel()
     {
+        // Say that a stop is in progress before the token is cancelled: the screen must not keep claiming work is happening.
+        Engine?.RequestStop();
+        _stopRequestedAt = DateTimeOffset.UtcNow;
         _answer?.TrySetResult(null);
         _cancel?.Cancel();
         CancelSignInWatch();
+    }
+
+    private DateTimeOffset? _stopRequestedAt;
+
+    /// <summary>How long a stop may go unconfirmed before the screen says so and offers the person a choice.</summary>
+    public static readonly TimeSpan StopConfirmWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>True once a stop has gone unconfirmed past the window. The request is still not called stopped: nobody knows yet.</summary>
+    public static bool StopUnconfirmedAfter(DateTimeOffset? requestedAt, DateTimeOffset now) =>
+        requestedAt is { } at && now - at >= StopConfirmWindow;
+
+    public bool StopUnconfirmed => StopUnconfirmedAfter(_stopRequestedAt, DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// The person chose to stop waiting. This is the only place a stop becomes Cancelled without the agent confirming it, and the words say
+    /// that the process may still be finishing rather than pretending it ended.
+    /// </summary>
+    public void CloseStopped()
+    {
+        if (Engine is not { } engine) return;
+        var session = engine.Session;
+        engine.AbandonStop("Stopped. The agent did not confirm; its process may still be finishing in the background.");
+        _stopRequestedAt = null;
+        Finish(engine, session, session.Outcome, DateTimeOffset.UtcNow);
     }
 
     /// <summary>The editor the user chose on the Agents page, when the scan still finds it.</summary>

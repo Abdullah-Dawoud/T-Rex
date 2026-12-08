@@ -70,14 +70,14 @@ public static class ModelOrbProjection
                     if (end is null && live)
                     {
                         var waiting = tasks.Any(item => item.Id == start.TaskId && item.State == TaskState.Waiting)
-                            || session?.Status == SessionStatus.Paused
+                            || session?.Status is SessionStatus.Paused or SessionStatus.Stopping
                             || workspace.Question?.From == start.Agent
                             || last.Kind == RuntimeEventKind.McpCall && last.Source == RuntimeEventSource.Trex
                             || workspace.PendingApprovals.Any(item => item.Request.Agents.Contains(id) || item.Request.Agents.Contains(start.Agent));
                         state = waiting ? ModelOrbState.Waiting : ModelOrbState.Running;
                         if (waiting) blocker = workspace.Question?.From == start.Agent ? workspace.Question.Question
                             : workspace.PendingApprovals.FirstOrDefault(item => item.Request.Agents.Contains(id) || item.Request.Agents.Contains(start.Agent))?.Request.Title
-                                ?? (session?.Status == SessionStatus.Paused ? "Task paused" : last.Kind == RuntimeEventKind.McpCall ? "Awaiting " + last.Title
+                                ?? (session?.Status == SessionStatus.Paused ? "Task paused" : session?.Status == SessionStatus.Stopping ? "Stopping" : last.Kind == RuntimeEventKind.McpCall ? "Awaiting " + last.Title
                                     : tasks.FirstOrDefault(item => item.Id == start.TaskId)?.Note ?? "");
                     }
                     else if (end?.Kind == RuntimeEventKind.AgentCompleted && now >= end.At && now - end.At < TimeSpan.FromSeconds(6)) state = ModelOrbState.Completed;

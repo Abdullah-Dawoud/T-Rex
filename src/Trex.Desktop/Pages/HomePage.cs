@@ -60,6 +60,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly ContentControl _result = new();
     private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal };
     private readonly Avalonia.Threading.DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    /// <summary>The last stop-window answer shown, so the clock only rebuilds the actions when the answer changes.</summary>
+    private bool _stopUnconfirmed;
 
     public override string Id => "home";
     public override string Title => "Home";
@@ -712,6 +714,25 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 "round", paused ? Icons.Play : Icons.Pause, paused ? "Resume" : "Pause");
             AutomationProperties.SetName(pause, paused ? "Resume this run" : "Pause this run");
             built.Add(pause);
+            // A stop that the agent has not confirmed yet offers one way out: stop waiting and close.
+            if (Workspace.StopUnconfirmed)
+            {
+                // The stop has not been confirmed. Nothing is closed on the person's behalf: they choose to stop waiting, and the words say
+                // the process may still be finishing.
+                var close = Kit.Button("Stop waiting and close this", () => Workspace.CloseStopped(), "subtle", Icons.Stop);
+                AutomationProperties.SetName(close, "Stop waiting and close this");
+                built.Add(close);
+            }
+            else
+            {
+                var stop = Kit.Button("", async () =>
+                {
+                    if (Workspace.Session is { Mode: "build" } && !await Window.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running")) return;
+                    Workspace.Cancel();
+                }, "round", Icons.Stop, "Stop");
+                AutomationProperties.SetName(stop, "Stop");
+                built.Add(stop);
+            }
         }
         // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.
         Control voice;
@@ -781,6 +802,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         SessionStatus.Running => ("Working", Tone.Accent, Icons.Refresh),
         SessionStatus.Paused => ("Paused", Tone.Warning, Icons.Pause),
+        SessionStatus.Stopping => ("Stopping", Tone.Warning, Icons.Pause),
         SessionStatus.WaitingForInput => ("Needs your answer", Tone.Warning, Icons.Question),
         SessionStatus.WaitingForApproval => ("Needs your approval", Tone.Warning, Icons.Lock),
         SessionStatus.ExecutionReview => ("Needs a review", Tone.Warning, Icons.Lock),
@@ -807,6 +829,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (!_curtainOpened && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
         _stats?.Sync();
         _homeWork?.RefreshClock();
+        // The stop window can expire with no event of any kind, so the clock is what turns it into words and a choice.
+        if (_stopUnconfirmed != Workspace.StopUnconfirmed)
+        {
+            _stopUnconfirmed = Workspace.StopUnconfirmed;
+            RefreshActions();
+            RefreshLiveSoon();
+        }
     }
 
     private void RefreshLive()
@@ -841,6 +870,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             _liveHeader?.SetSimple(!_homeWork.DetailsOpen);
             _homeWork.DisclosureChanged += (_, open) => _liveHeader?.SetSimple(!open);
         }
+        _homeWork.StopUnconfirmed = Workspace.StopUnconfirmed;
         _homeWork.Refresh();
         _live.Content = ActivityHost(Workspace.Session);
         _live.IsVisible = true;
