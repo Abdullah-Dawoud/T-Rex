@@ -565,19 +565,12 @@ public sealed class TrexCore : IAgentStatistics
             skills = []; mcpServers = []; capabilities = null;
         }
         var localFirst = !inspectionOnly && department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst;
-        // Request-local restriction only: do not rewrite the user's global permission settings.
-        static PermissionSettings LocalOnly(PermissionSettings user) => new()
-        {
-            ReadFiles = user.ReadFiles, WriteProject = user.WriteProject,
-            ReadOutsideProject = user.ReadOutsideProject, OutsideFolders = [.. user.OutsideFolders],
-            ReadWholeComputer = user.ReadWholeComputer,
-            RunCommands = user.RunCommands, McpTools = user.McpTools,
-            Network = false, Browser = false, ComputerControl = false, ExternalCommunication = false,
-            DestructiveActions = user.DestructiveActions,
-        };
+        // The Local only preset makes the same promise as a local-first department: nothing leaves this computer. Request-local restriction only;
+        // the user's global permission settings are never rewritten.
+        var localOnlyRouting = !inspectionOnly && Settings.Routing == Trex.Core.Settings.RoutingPreset.LocalOnly;
         if (localFirst)
         {
-            effectivePermissions = LocalOnly(Settings.Permissions);
+            effectivePermissions = LocalOnlyPolicy.Narrow(Settings.Permissions);
             var localSkills = Skills.Installed().Where(skill => !skill.Manifest.Permissions.Contains(SkillPermission.Network)
                 && !skill.Manifest.Permissions.Contains(SkillPermission.Github) && !skill.Manifest.Permissions.Contains(SkillPermission.Browser)).Select(skill => skill.Id).ToHashSet();
             skills = skills.Where(skill => localSkills.Contains(skill.Id)).ToArray();
@@ -594,11 +587,18 @@ public sealed class TrexCore : IAgentStatistics
         bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
         var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
         if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
+        // Full Access grants network, so the Local only promise is applied after it: the request keeps its other grants and loses every way out.
+        if (localOnlyRouting)
+        {
+            effectivePermissions = LocalOnlyPolicy.Narrow(effectivePermissions);
+            mcpServers = [.. LocalOnlyPolicy.LocalServers(mcpServers)];
+            capabilities = null;
+        }
         // The same rule read again at each connected-tool call: a switch turned off, or Full Access revoked, during the request reaches its next call.
         var inspectionPermissions = effectivePermissions;
         PermissionSettings LivePermissions() =>
             inspectionOnly ? inspectionPermissions
-            : localFirst ? LocalOnly(Settings.Permissions)
+            : localFirst || localOnlyRouting ? LocalOnlyPolicy.Narrow(Settings.Permissions)
             : FullAccessNow() ? Settings.Permissions.WithFullAccess() : Settings.Permissions;
         if (!projectless && !effectivePermissions.ReadFiles)
         {
