@@ -138,8 +138,11 @@ public static class PermissionsView
         enforced.TextWrapping = TextWrapping.Wrap;
         switches.Children.Add(Kit.SettingRow("Folders outside the project agents may read", "Read only. T-Rex gives agents read-only copies of these files.", folders));
         switches.Children.Add(enforced);
-        var always = Kit.Text(AlwaysConfirmedNote, "caption");
-        always.TextWrapping = TextWrapping.Wrap;
+        // The exception to the promise is read first, on its own line; the longer explanation of the promise follows it.
+        var exception = Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Exception, "small", "TextBrush");
+        exception.FontWeight = FontWeight.SemiBold;
+        var always = Kit.Column(4, Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Headline, "small"), exception,
+            Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Detail, "caption"));
         return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite), profileReason,
             Kit.Text("Approval mode", "subtitle"), modes,
             Kit.SettingRow("Full Access for this folder", "Let the AI work here without asking each time. Payments, passwords and publishing still ask when they go through T-Rex's own tools.", fullAccess),
