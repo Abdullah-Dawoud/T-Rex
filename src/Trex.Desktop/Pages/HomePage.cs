@@ -884,7 +884,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             headlineText,
             Kit.Wrap(Kit.Badge(text, tone, icon, selectable: true),
                 hasOutputs && !outcome.ProductionReady ? Kit.Badge("Saved files", Tone.Info, selectable: true) : null,
-                outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null),
+                outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null,
+                // A review that did not run because of a setting is worth a way to change that setting (finding 234).
+                // A way in, not a nag: the link goes to the row itself and nothing is turned on for them.
+                ReviewSettingLink(outcome.ReviewStatus)),
             Who(session, outcome),
             BuildExecutionSummary(session),
             ChangesTable(session),
@@ -991,6 +994,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         return Kit.Column(16, Bubble(session.Request, ConversationAttachments(session.InputAttachments), session),
             Kit.Column(10, header, text, PartialResponse(session), DeliverableActions(session), PersistenceWarning(session), BuildExecutionSummary(session)));
     }
+
+    /// <summary>Whether the review outcome is one the person's own setting caused, so the setting is worth reaching.</summary>
+    internal static bool ShowsReviewSetting(string reviewStatus) => reviewStatus is "Review Off" or "Review Skipped";
+
+    private Control? ReviewSettingLink(string reviewStatus) => ShowsReviewSetting(reviewStatus)
+        ? Kit.Button("Change in Settings", () =>
+        {
+            Window.Navigate("settings");
+            Window.Page<SettingsPage>("settings").ShowSection("recovery");
+        }, "link", Icons.Chevron)
+        : null;
 
     private Control? PartialResponse(Session session) => string.IsNullOrWhiteSpace(session.PartialResponse)
         ? null : Kit.Column(6, Wrapped("Incomplete provider response", "caption"), ConversationMarkdown(session.PartialResponse, session));
