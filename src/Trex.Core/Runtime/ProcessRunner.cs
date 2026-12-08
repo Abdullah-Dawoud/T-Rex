@@ -229,7 +229,14 @@ public sealed class ProcessRunner
                 // A drain deadline cannot change an exit already observed from the child.
                 try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(10), linked.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException)
-                { streamsIncomplete = true; }
+                {
+                    streamsIncomplete = true;
+                    // The program exited but something it started still holds its output open (a background child, a wrapper that
+                    // returned before its own children). Nothing reads that pipe again, so the remaining tree is closed here and the
+                    // run records that the program did not close cleanly, instead of leaving a process behind without a trace.
+                    handle.RecordHostTermination("leftover_kill");
+                    handle.Kill();
+                }
             }
             catch (OperationCanceledException)
             {

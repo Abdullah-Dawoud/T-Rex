@@ -101,6 +101,26 @@ public sealed class TruncatedStreamTests
         finally { Environment.SetEnvironmentVariable("FAKE_HOLD_STDOUT", null); }
     }
 
+    [Fact]
+    public async Task A_program_that_exits_leaving_a_process_behind_is_closed_and_the_run_says_so()
+    {
+        // The shell exits cleanly, but the child it started in the background inherits its stdout and keeps the pipe open, so the drain
+        // can never finish. POSIX only: the inheritance is what keeps the pipe open, and there is no equivalent worth a second branch.
+        if (OperatingSystem.IsWindows()) return;
+        using var box = new Sandbox("leftover-close");
+        var result = await new ProcessRunner(box.Platform).RunAsync(new ProcessRequest
+        {
+            FileName = "/bin/sh", WorkingDirectory = box.Project, Environment = box.Platform.ChildEnvironment(),
+            Timeout = TimeSpan.FromSeconds(60), SilenceLimit = TimeSpan.FromSeconds(60), Arguments = ["-c", "sleep 25 &"],
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+
+        // The exit was observed, so the run is not a failure. What it could not do is close cleanly, and the run now says so instead of
+        // leaving the leftover tree behind without a trace.
+        Assert.Equal(ProcessOutcome.Ok, result.Outcome);
+        Assert.Equal("leftover_kill", result.HostTermination);
+        Assert.True(result.StreamsIncomplete);
+    }
+
     // ------------------------------------------------------------------ the engine tells the user, and still delivers the reply
 
     [Fact]
