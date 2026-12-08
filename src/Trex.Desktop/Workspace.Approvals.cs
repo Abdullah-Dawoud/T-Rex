@@ -4,7 +4,11 @@ using Trex.Core.Settings;
 
 namespace Trex.Desktop;
 
-public sealed record PendingRuntimeApproval(string Id, ApprovalRequest Request, string Project, string SessionId);
+public sealed record PendingRuntimeApproval(string Id, ApprovalRequest Request, string Project, string SessionId)
+{
+    /// <summary>When the person started being waited on, so the card can say how long it has been.</summary>
+    public DateTimeOffset Since { get; init; } = DateTimeOffset.UtcNow;
+}
 
 public sealed partial class Workspace
 {

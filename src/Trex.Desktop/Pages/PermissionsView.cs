@@ -210,6 +210,7 @@ public static class PermissionsView
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
             approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,
             project,
+            Kit.Text(WaitCaption(approval), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
             Kit.Text(approval.Request.CanRemember ? "Applies to this action only." : "T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"));
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
@@ -231,6 +232,13 @@ public static class PermissionsView
         content.Classes.Add("inline-detail");
         return content;
     }
+
+    /// <summary>
+    /// The wait as the person sees it: since when, in their own clock. Shown from the first minute, before any limit can fire, so an
+    /// approval that is about to expire never surprises someone who was looking at the card the whole time.
+    /// </summary>
+    public static string WaitCaption(PendingRuntimeApproval approval) =>
+        "Waiting for you since " + approval.Since.ToLocalTime().ToString("HH:mm");
 
     /// <summary>
     /// One checklist card for routine pending requests of the chat. Every row shows its risk. "Approve all" allows only routine
