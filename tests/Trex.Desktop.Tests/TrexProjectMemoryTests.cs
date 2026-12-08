@@ -135,7 +135,7 @@ public sealed class TrexProjectMemoryTests
                 && host.GetVisualDescendants().OfType<Button>().Any(button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction")), 700);
             var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
             Assert.Contains(labels, label => label.StartsWith("No verified facts in this view."));
-            Assert.Contains(labels, label => label.Contains("source-changed"));
+            Assert.Contains(labels, label => label.Contains("Source changed"));
             Assert.Contains(host.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction"));
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }

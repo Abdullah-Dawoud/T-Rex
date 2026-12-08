@@ -132,7 +132,7 @@ public sealed class TrexFailureActivityTests
             var buttons = main.GetVisualDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToArray();
             Assert.DoesNotContain("Retry", buttons); Assert.DoesNotContain("Retry safely", buttons);
             Assert.Contains("Inspect changes", buttons);
-            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("review before"));
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("needs a look before another AI carries on"));
         });
     }
 
