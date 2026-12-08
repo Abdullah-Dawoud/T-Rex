@@ -4,6 +4,7 @@ using Trex.Desktop.Ui;
 using Avalonia.Automation;
 using Avalonia.Controls.Templates;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Layout;
 
 namespace Trex.Desktop.Pages;
@@ -20,6 +21,7 @@ internal sealed class ModelPicker
     private readonly TextBox _search = new() { PlaceholderText = "Search models" };
     private readonly ListBox _models = new() { MaxHeight = 255, MinHeight = 84, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _status = Kit.Text("", "small");
+    private Button? _tryAgain;
     private readonly TextBlock _selection = Kit.Text("", "body");
     private readonly StackPanel _provider = Kit.Column(4);
     private readonly StackPanel _effort = Kit.Column(4);
@@ -153,11 +155,16 @@ internal sealed class ModelPicker
             LoadIfMissing();
         }, 250);
         AutomationProperties.SetName(agentPicker, "Agent");
+        // The provider's own words are the information here, so the line they sit on wraps instead of being cut off,
+        // and the next step sits beside it rather than in a toast that disappears.
+        _status.TextWrapping = TextWrapping.Wrap;
+        _tryAgain = Kit.Button("Try again", () => _ = RefreshAsync(force: true), "subtle");
+        AutomationProperties.SetName(_tryAgain, "Try again");
         RefreshView();
         return Kit.Column(10,
             _agents.Count > 1 ? Kit.SettingRow("Agent", null, agentPicker) : Kit.Text(_agent.Name, "subtitle"),
             _provider,
-            Kit.Wrap(_status, _refresh),
+            Kit.Wrap(_status, _tryAgain, _refresh),
             Kit.Text("Model", "subtitle"),
             _search,
             _models,
@@ -234,6 +241,12 @@ internal sealed class ModelPicker
             _status.Text = projectCatalog && discovery is null && !loading
                 ? "Load models from this project's OpenCode configuration. OpenCode may initialize its configured plugins."
                 : StatusText(discovery, loading, _workspace.Auth.GetValueOrDefault(_agent.Id), ProviderId.Length > 0, count);
+            if (_tryAgain is not null)
+                _tryAgain.IsVisible = discovery is
+                {
+                    Status: ModelDiscoveryStatus.Failed or ModelDiscoveryStatus.Offline or ModelDiscoveryStatus.AuthenticationRequired
+                        or ModelDiscoveryStatus.NotReady or ModelDiscoveryStatus.Unavailable,
+                };
             _refresh.Content = loading ? "Cancel model refresh" : projectCatalog && discovery is null ? "Load project models" : "Refresh models";
             AutomationProperties.SetName(_refresh, _refresh.Content.ToString());
             var endpoint = _workspace.Settings.Providers.FirstOrDefault(provider => provider.Id == ProviderId);
