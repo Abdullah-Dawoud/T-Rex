@@ -23,6 +23,9 @@ public sealed record LiveWorkEvent(DateTimeOffset At, string Agent, AgentActivit
 public sealed partial class Workspace : IEngineHost
 {
     private CancellationTokenSource? _cancel;
+    /// <summary>Cancelled when the workspace shuts down, so background waits (a sign-in poll) never outlive it.</summary>
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _signInWatch;
     private readonly object _modelRefreshLock = new();
     private readonly Dictionary<string, ModelRefreshOperation> _modelRefreshes = new(StringComparer.OrdinalIgnoreCase);
     private bool _restoringDraftAttachments;
@@ -793,17 +796,38 @@ public sealed partial class Workspace : IEngineHost
     }
 
     /// <summary>Account usage per agent, as the agents reported it (memory only).</summary>
-    public Dictionary<string, AccountUsage> AccountUsage { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <remarks>
+    /// A reader gets one complete snapshot, so a refresh that lands mid-render can never change the map under an enumeration.
+    /// A refresh replaces the published dictionary instead of writing into it.
+    /// </remarks>
+    public IReadOnlyDictionary<string, AccountUsage> AccountUsage
+    {
+        get { lock (_accountUsageGate) return _accountUsage; }
+    }
+    private readonly object _accountUsageGate = new();
+    private Dictionary<string, AccountUsage> _accountUsage = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Publishes a new usage snapshot atomically; a dictionary a reader already holds is never written again.</summary>
+    internal void SetAccountUsage(string id, AccountUsage usage)
+    {
+        lock (_accountUsageGate)
+            _accountUsage = new Dictionary<string, AccountUsage>(_accountUsage, StringComparer.OrdinalIgnoreCase) { [id] = usage };
+    }
 
     public async Task RefreshAccountUsageAsync(string id)
     {
         if (Core.Registry.Get(id) is not IAccountUsageSource source) return;
         var detection = Core.Registry.DetectionForRun(id);
-        try { AccountUsage[id] = await source.GetAccountUsageAsync(detection, CancellationToken.None); Core.Ledger.SetQuota(id, AccountUsage[id]); }
+        try
+        {
+            var usage = await source.GetAccountUsageAsync(detection, CancellationToken.None);
+            SetAccountUsage(id, usage);
+            Core.Ledger.SetQuota(id, usage);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Core.Log.Error("account_usage_failed", ex, new { agent = id });
-            AccountUsage[id] = Trex.Core.Agents.AccountUsage.NotReported("Could not read usage: " + Trex.Core.Runtime.Redactor.Redact(ex.Message));
+            SetAccountUsage(id, Trex.Core.Agents.AccountUsage.NotReported("Could not read usage: " + Trex.Core.Runtime.Redactor.Redact(ex.Message)));
         }
     }
 
@@ -956,11 +980,17 @@ public sealed partial class Workspace : IEngineHost
         }
         Core.Log.Write("agent_sign_in_started", new { agent = adapter.Id });
         if (!adapter.PassiveAuthCheck) return true; // the user presses "Check sign-in" when done
-        for (var attempt = 0; attempt < 60; attempt++)
+        var watch = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        Interlocked.Exchange(ref _signInWatch, watch)?.Cancel();
+        try
         {
-            await Task.Delay(TimeSpan.FromSeconds(5));
-            var auth = await adapter.CheckAuthAsync(detection, CancellationToken.None);
-            if (auth.State != AuthState.SignedIn) continue;
+            var auth = await WaitForSignInAsync(token => adapter.CheckAuthAsync(detection, token), TimeSpan.FromSeconds(5), 60, watch.Token);
+            if (auth is null)
+            {
+                if (!watch.IsCancellationRequested)
+                    Ui?.Toast("Sign-in was not detected", $"{adapter.Name} did not report a signed-in account after 5 minutes. Finish signing in in the terminal, then press Check sign-in.", ToastKind.Error);
+                return false;
+            }
             Auth[adapter.Id] = auth;
             Core.Registry.ResetHealth(adapter.Id);
             Ui?.Toast("Signed in", $"{adapter.Name} account ready.", ToastKind.Success);
@@ -968,8 +998,37 @@ public sealed partial class Workspace : IEngineHost
             await CheckAgentAsync(adapter.Id, true);
             return true;
         }
-        return true;
+        finally
+        {
+            Interlocked.CompareExchange(ref _signInWatch, null, watch);
+            watch.Dispose();
+        }
     }
+
+    /// <summary>
+    /// Waits for a passive sign-in to be detected by the agent's own check. Returns the signed-in check, or null when the
+    /// attempts run out or the wait is cancelled. Exhausting the attempts is a failure the caller reports, never a success.
+    /// </summary>
+    internal static async Task<AuthCheck?> WaitForSignInAsync(Func<CancellationToken, Task<AuthCheck>> check, TimeSpan interval, int attempts, CancellationToken token)
+    {
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            try { await Task.Delay(interval, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return null; }
+            if (token.IsCancellationRequested) return null;
+            try
+            {
+                var auth = await check(token).ConfigureAwait(false);
+                if (auth.State == AuthState.SignedIn) return auth;
+            }
+            catch (OperationCanceledException) { return null; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { /* the next attempt is the retry */ }
+        }
+        return null;
+    }
+
+    /// <summary>Stops waiting for a passive sign-in to be detected (the user cancelled or started another sign-in).</summary>
+    public void CancelSignInWatch() => _signInWatch?.Cancel();
 
     /// <summary>The login command in the terminal ended: look at the account once and, when it is signed in, show Ready.</summary>
     private async Task AfterSignInCommandAsync(IAgentAdapter adapter, AgentDetection detection)
@@ -1610,6 +1669,7 @@ public sealed partial class Workspace : IEngineHost
     {
         _answer?.TrySetResult(null);
         _cancel?.Cancel();
+        CancelSignInWatch();
     }
 
     /// <summary>The editor the user chose on the Agents page, when the scan still finds it.</summary>
@@ -1800,6 +1860,8 @@ public sealed partial class Workspace : IEngineHost
     {
         StopDownloadActivity();
         StopGraphWatch();
+        _lifetime.Cancel();
+        CancelSignInWatch();
         _cancel?.Cancel();
         CancelParked();
         CancellationTokenSource[] modelRefreshes;
