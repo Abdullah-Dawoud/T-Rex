@@ -174,7 +174,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 
     /// <summary>
     /// Puts the given project-relative paths back to their snapshot content and removes the ones the snapshot did not have.
-    /// A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files
+    /// A rename is put back under its old name and the new one is removed. A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files
     /// survive an undo of agent work. Callers must confirm with the user first.
     /// </summary>
     public async Task<bool> RestoreAsync(string project, string snapshotRef, IReadOnlyCollection<string>? paths = null, CancellationToken cancellationToken = default)
@@ -191,10 +191,20 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
             var parts = line.Split('\t');
             if (parts.Length < 2 || !ProjectScanner.IsInside(project, parts[^1])) continue;
             var path = parts[^1];
-            if (wanted is not null && !wanted.Contains(NormalizePath(path))) continue;
-            if (parts[0].StartsWith('A'))
+            // A rename or a copy reports both names, and the turn recorded whichever of them it knew about.
+            var old = parts.Length >= 3 ? parts[1] : "";
+            if (wanted is not null && !new[] { path, old }.Any(name => name.Length > 0 && wanted.Contains(NormalizePath(name)))) continue;
+            if (parts[0].StartsWith('R') && old.Length > 0)
             {
-                // Added after the snapshot: remove it.
+                // Renamed after the snapshot: the new name goes, and the old one comes back under its own name with its snapshot content.
+                var renamed = Path.Combine(project, path);
+                try { if (File.Exists(renamed)) File.Delete(renamed); } catch (IOException) { ok = false; }
+                var put = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", old], cancellationToken: cancellationToken).ConfigureAwait(false);
+                ok &= put.Succeeded;
+            }
+            else if (parts[0].StartsWith('A') || parts[0].StartsWith('C'))
+            {
+                // Added or copied after the snapshot: it was not there, so it is removed.
                 var full = Path.Combine(project, path);
                 try { if (File.Exists(full)) File.Delete(full); } catch (IOException) { ok = false; }
             }

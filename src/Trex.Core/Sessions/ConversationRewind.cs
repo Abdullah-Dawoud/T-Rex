@@ -30,10 +30,12 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
     public static string? EarliestSnapshot(IEnumerable<Session> removed) =>
         removed.OrderBy(turn => turn.CreatedAt).Select(turn => turn.SnapshotRef).FirstOrDefault(reference => reference.Length > 0);
 
-    /// <summary>The project-relative paths the removed turns changed: only these are put back by an undo.</summary>
+    /// <summary>
+    /// The project-relative paths the removed turns changed, including the old name of a renamed file: only these are put back by an undo.
+    /// </summary>
     public static IReadOnlyList<string> ChangedPaths(IEnumerable<Session> removed) =>
         removed.SelectMany(turn => turn.Changes)
-            .Select(change => change.Path)
+            .SelectMany(change => change.OldPath.Length > 0 ? new[] { change.OldPath, change.Path } : [change.Path])
             .Where(path => path.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

@@ -8,7 +8,7 @@ namespace Trex.Tests;
 
 /// <summary>
 /// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
-/// the agent never touched.
+/// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed.
 /// </summary>
 public sealed class RewindUndoScopeTests
 {
@@ -69,5 +69,32 @@ public sealed class RewindUndoScopeTests
         Assert.True(result.FilesRestored);
         Assert.Equal("first\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
         Assert.Equal("mine\n", File.ReadAllText(Path.Combine(box.Project, "b.cs")));
+    }
+
+    [ToolFact("git")]
+    public async Task Undo_brings_a_renamed_file_back_under_its_old_name()
+    {
+        using var box = new Sandbox("rewind-rename");
+        var lines = string.Join('\n', Enumerable.Range(1, 20).Select(number => "line " + number)) + "\n";
+        await InitAsync(box, ("a.cs", lines));
+        var git = Git(box);
+        var snapshot = (await git.SnapshotAsync(box.Project, "undo-rename"))!;
+
+        // The turn renames a.cs to b.cs and edits one line: git reports it as a rename, not as a delete plus an add.
+        File.Move(Path.Combine(box.Project, "a.cs"), Path.Combine(box.Project, "b.cs"));
+        File.WriteAllText(Path.Combine(box.Project, "b.cs"), lines.Replace("line 2\n", "line two\n"));
+
+        var store = Store(box);
+        var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-2), "");
+        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), snapshot,
+            new FileChange { Path = "b.cs", Kind = "renamed", OldPath = "a.cs" });
+        Assert.True(store.Save(kept));
+        Assert.True(store.Save(undone));
+
+        var result = await new ConversationRewind(store, git).RewindAsync([kept, undone], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+        Assert.True(result.Ok, result.Problem);
+        Assert.False(File.Exists(Path.Combine(box.Project, "b.cs")), "The new name should be gone.");
+        Assert.Equal(lines, File.ReadAllText(Path.Combine(box.Project, "a.cs")));
     }
 }
