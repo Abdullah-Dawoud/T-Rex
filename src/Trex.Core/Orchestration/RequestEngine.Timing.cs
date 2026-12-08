@@ -83,12 +83,11 @@ public sealed partial class RequestEngine
     /// <summary>
     /// Stops a call that has gone completely silent. A render that never finishes or a command waiting on input shows up as
     /// no events at all; waiting forever costs hours and tokens. The caller turns the stop into a failed, fallback-eligible
-    /// call so recovery continues from the files already on disk. A call that never reported anything is stopped on
-    /// <paramref name="general"/>; one that had started producing its answer is stopped on the longer <paramref name="budget"/>.
+    /// call so recovery continues from the files already on disk. The budget is read on every tick: a final delivery call that has started
+    /// answering gets the delivery budget, and a call that never reported anything keeps the general stall limit.
     /// </summary>
     private async Task StopOnStallAsync(PeriodicTimer timer, string agent, string taskId, string runId,
-        Func<long> lastActivity, Action<TimeSpan> stalled, CancellationTokenSource stop, CancellationToken token,
-        TimeSpan general, TimeSpan budget, Func<bool> outputStarted)
+        Func<long> lastActivity, Action<TimeSpan> stalled, Func<TimeSpan> budget, CancellationTokenSource stop, CancellationToken token)
     {
         try
         {
@@ -97,9 +96,7 @@ public sealed partial class RequestEngine
                 lock (Session)
                     if (Session.Status != SessionStatus.Running || _approvals.PendingInvocation > 0) continue;
                 var quiet = System.Diagnostics.Stopwatch.GetElapsedTime(lastActivity());
-                // A call that never reported anything is a hung command or a render waiting on input, and keeps the general budget. One that
-                // had started producing its answer runs on the longer delivery budget, because a long synthesis is expected there.
-                if (quiet < (outputStarted() ? budget : general)) continue;
+                if (quiet < budget()) continue;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId, State = "Failed",
                     Title = "Stopped a stalled call", NativeType = "provider_stalled", Seconds = quiet.TotalSeconds,
                     Detail = $"{agent} reported nothing for {quiet.TotalMinutes:0} minutes. T-Rex stopped the call; files already written are kept." });

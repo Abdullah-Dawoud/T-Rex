@@ -426,6 +426,8 @@ public sealed class TrexCore : IAgentStatistics
     /// <summary>Installed browser and computer-control tools, with the MCP server T-Rex would hand to agents.</summary>
     /// <summary>Tests shorten the silent-call limit; settings only allow whole minutes.</summary>
     internal TimeSpan? StallLimitOverride { get; set; }
+    /// <summary>Tests shorten the delivery stall limit too; settings scale it from the silent-call limit (ten minutes becomes twenty-five).</summary>
+    internal TimeSpan? DeliveryStallLimitOverride { get; set; }
 
     public IReadOnlyList<ToolServer> ToolServers() =>
         Skills.Installed().Where(skill => CapabilityRouting.KnownTools.ContainsKey(skill.Id)).Select(skill => new ToolServer(
@@ -742,6 +744,7 @@ public sealed class TrexCore : IAgentStatistics
             ToolTimeout = ExecutionLimitSettings.Limit(Settings.TimeLimits.ToolSeconds),
             MonitorInactivity = Settings.TimeLimits.MonitorInactivity, AutomaticRecovery = Settings.TimeLimits.AutomaticRecovery,
             StallLimit = StallLimitOverride ?? (Settings.TimeLimits.StallMinutes > 0 ? TimeSpan.FromMinutes(Math.Clamp(Settings.TimeLimits.StallMinutes, 1, 720)) : Timeout.InfiniteTimeSpan),
+            DeliveryStallLimit = DeliveryStallLimitOverride ?? (Settings.TimeLimits.StallMinutes > 0 ? TimeSpan.FromMinutes(Math.Clamp(Settings.TimeLimits.StallMinutes * 2.5, 2, 720)) : Timeout.InfiniteTimeSpan),
             PreviousContext = previousContext, ContinuedFrom = continuedFrom, ClonedFrom = clonedFrom,
             MaxAutoFallbacks = Settings.AutoFailover ? 2 : 0,
             // A request with narrower request-local permissions (inspection, local-first) never gets the bridge: the bridge reads only the user's settings.

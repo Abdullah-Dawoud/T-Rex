@@ -98,6 +98,12 @@ public sealed partial class RequestEngine
     private IReadOnlyList<string>? _plannerTeams;
     private bool _snapshotTaken;
     private int _mailboxTurns;
+    /// <summary>How many delivery calls this request has re-asked after one went quiet mid-answer.</summary>
+    private int _deliveryStallRetries;
+    /// <summary>One stall warning per request: the guard fires on a timer and a request may stall more than once.</summary>
+    private bool _stallWarned;
+    /// <summary>A delivery call (the answer, the reply, the plan) was stopped for going silent.</summary>
+    private bool _deliveryStalled;
     internal const int MailboxTurnLimit = 8;
     /// <summary>Sender and addressee of each agent message left undelivered because the request used its mailbox turns.</summary>
     private readonly List<(string From, string To)> _overLimitMessages = [];
@@ -875,7 +881,7 @@ public sealed partial class RequestEngine
         builder.AppendLine(Trex.Core.Attachments.AttachmentService.PromptSection(AttachmentsFor(_leader), !_leader.NeedsFilesInPrompt));
         builder.AppendLine(ContextPack(new TaskItem { Objective = _options.Request }));
         builder.AppendLine("REQUEST:").AppendLine(_options.Request);
-        var call = await CallAgentAsync(_leader, builder.ToString(), "the answer", "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken).ConfigureAwait(false);
+        var call = await DeliverAsync(_leader, builder.ToString(), "the answer", direct: false, cancellationToken).ConfigureAwait(false);
         if (!call.Result.Success)
         {
             var reason = $"No agent could answer. {call.Result.Reason}";
@@ -923,7 +929,7 @@ public sealed partial class RequestEngine
         SetAgent(responder, kind == RequestKind.Plan ? AgentWorkState.Planning : AgentWorkState.Answering, "", kind == RequestKind.Plan ? "Writing the plan" : "Answering");
         var prompt = BuildDirectPrompt(kind, responder);
         var replyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-        var call = await CallAgentAsync(responder, prompt, label, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct: true).ConfigureAwait(false);
+        var call = await DeliverAsync(responder, prompt, label, direct: true, cancellationToken).ConfigureAwait(false);
         if (kind == RequestKind.Chat && call.Result.Success)
             _registry.RecordReplySeconds(call.Member.Id, System.Diagnostics.Stopwatch.GetElapsedTime(replyStarted).TotalSeconds);
         if (!call.Result.Success)
@@ -2586,6 +2592,31 @@ public sealed partial class RequestEngine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The purposes that deliver the answer itself, rather than a step towards it.</summary>
+    private static bool IsDeliveryPurpose(string purpose) => purpose is "the answer" or "the reply" or "the plan" or "plan repair";
+
+    /// <summary>The continuation for a delivery call that went quiet after it had written part of the answer.</summary>
+    private static string FinishTheAnswer(string prompt, string partial) =>
+        prompt + "\n\nFINISH THE ANSWER: the previous attempt was stopped because it went quiet after it had written the text below. "
+        + "Continue from that text and return the whole answer; do not start over and do not repeat what is already written.\n" + partial;
+
+    /// <summary>
+    /// A final delivery call. A call that goes quiet after it started answering is stopped on the delivery budget, and then gets one more
+    /// attempt on the same agent, seeded with the text it had already produced. A call that may have run a command is never repeated, and
+    /// nothing is re-asked when automatic recovery is off.
+    /// </summary>
+    private async Task<AgentCall> DeliverAsync(TeamMember member, string prompt, string purpose, bool direct, CancellationToken cancellationToken)
+    {
+        var call = await CallAgentAsync(member, prompt, purpose, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
+        if (call.Result.Success || call.Result.HostTermination != "stalled" || call.Result.SideEffectsPossible) return call;
+        string partial;
+        lock (Session) partial = call.Result.PartialText.Length > 0 ? call.Result.PartialText : Session.PartialResponse;
+        if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= Math.Max(1, TransportAttemptBudget)) return call;
+        _deliveryStallRetries++;
+        AddTimeline(TimelineKind.Info, $"{call.Member.Name} went quiet while writing {purpose}. T-Rex asked it to finish the answer from the text it had already written.", "");
+        return await CallAgentAsync(call.Member, FinishTheAnswer(prompt, partial), purpose, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);
+    }
+
     private async Task<AgentCall> CallAgentAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowFallback, bool needsWrite, bool allowWrites, bool requirePlanning, CancellationToken cancellationToken, bool direct = false,
         Func<TeamMember, string>? fallbackPrompt = null)
     {
@@ -3057,14 +3088,22 @@ public sealed partial class RequestEngine
         // Set as soon as the call reports anything at all: text, a tool call or a command. The stall guard reads it to tell a call that hung
         // before doing anything from one that was halfway through its answer.
         var outputStarted = 0;
+        var publicText = new System.Text.StringBuilder();
+        var lastResponseSave = 0L;
         using var inactivityTimer = _options.MonitorInactivity ? new PeriodicTimer(TimeSpan.FromSeconds(15)) : null;
         if (inactivityTimer is not null)
             Runtime.Background.FireAndLog(() => ObserveInactivityAsync(inactivityTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), invocationToken), "inactivity_monitor", _log);
         TimeSpan? stalledFor = null;
-        var stallBudget = StallBudget(purpose, direct);
-        using var stallTimer = _options.StallLimit == Timeout.InfiniteTimeSpan ? null : new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(_options.StallLimit.TotalSeconds / 4, 0.25, 15)));
+        // A final delivery call that has already started answering gets the longer delivery budget: a long synthesis is expected there, and
+        // one that goes quiet after it wrote part of the answer is continued instead of lost. A call that never reported anything keeps the
+        // general stall limit, because a hung command or a render waiting on input looks the same on a delivery call as anywhere else.
+        var deliveryPurpose = IsDeliveryPurpose(purpose);
+        TimeSpan StallBudget() => deliveryPurpose && publicText.Length > 0 ? _options.DeliveryStallLimit : _options.StallLimit;
+        var tick = deliveryPurpose && _options.DeliveryStallLimit != Timeout.InfiniteTimeSpan
+            && (_options.StallLimit == Timeout.InfiniteTimeSpan || _options.DeliveryStallLimit < _options.StallLimit) ? _options.DeliveryStallLimit : _options.StallLimit;
+        using var stallTimer = tick == Timeout.InfiniteTimeSpan ? null : new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(tick.TotalSeconds / 4, 0.25, 15)));
         if (stallTimer is not null)
-            Runtime.Background.FireAndLog(() => StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, invocationDeadline, invocationToken, _options.StallLimit, stallBudget, () => Volatile.Read(ref outputStarted) == 1), "stall_monitor", _log);
+            Runtime.Background.FireAndLog(() => StopOnStallAsync(stallTimer, member.Name, taskId, runId, () => Volatile.Read(ref lastActivity), quiet => stalledFor = quiet, StallBudget, invocationDeadline, invocationToken), "stall_monitor", _log);
         // Browser and computer tool servers are connected tools too: the MCP tools switch applies to them at dispatch and before every call.
         var everyCall = Access.Allows(AccessEffect.SameToolsEveryCall);
         var tools = (taskId.Length > 0 || everyCall) && (_options.Permissions.McpTools || everyCall) ? UsesTools(member).Select(tool => tool.Spec!).ToList() : [];
@@ -3076,8 +3115,6 @@ public sealed partial class RequestEngine
         var nativeConversationId = nativeChat && _options.PreviousNativeConversation is { } previous
             && previous.AgentId == member.Id && previous.NativeConversationModel == member.Model
             ? previous.NativeConversationId : null;
-        var publicText = new System.Text.StringBuilder();
-        var lastResponseSave = 0L;
         if (nativeConversationId.HasValue)
             Emit(new() { Kind = RuntimeEventKind.Status, Agent = member.Name, RunId = runId,
                 Title = "Continuing the Antigravity conversation" });
@@ -3328,15 +3365,19 @@ public sealed partial class RequestEngine
             // Only a call that did nothing may move to another agent. One that had started work keeps it, and nothing replays it.
             if (!result.Success) result = result with { Outcome = RunOutcome.Failed, FallbackEligible = !result.SideEffectsPossible, HostTermination = "stalled",
                 Reason = result.SideEffectsPossible
-                    ? $"{member.Name} went silent for {silent.TotalMinutes:0} minutes and was stopped after it had started work (a command, tool call or file change). "
+                    ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} and was stopped after it had started work (a command, tool call or file change). "
                         + "That work may have run. Files already written are kept, and the work is not repeated automatically."
-                    : delivery is { Reported: true } && IsFinalDelivery(purpose, direct)
-                        ? $"{member.Name} went silent for {silent.TotalMinutes:0} minutes while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
-                            + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
-                    : $"{member.Name} went silent for {silent.TotalMinutes:0} minutes (a command or render that never finished) and was stopped. "
+                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} and was stopped. "
                         + "Files already written are kept; the next attempt resumes from them with a faster approach." };
-            if (!result.Success && result.SideEffectsPossible)
-                AddTimeline(TimelineKind.Warning, $"{member.Name} went silent after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically.", taskId);
+            if (IsDeliveryPurpose(purpose)) _deliveryStalled = true;
+            // The guard fires on a timer and a request may stall more than once; the user hears about it once, with the elapsed time.
+            if (!_stallWarned)
+            {
+                _stallWarned = true;
+                AddTimeline(TimelineKind.Warning, result.SideEffectsPossible
+                    ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically."
+                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose}. T-Rex stopped the call and continues from what was already produced.", taskId);
+            }
         }
         else if (!cancellationToken.IsCancellationRequested && invocationDeadline.IsCancellationRequested)
             result = result with { Outcome = stageStop is not null || ExecutionRemaining <= TimeSpan.Zero ? RunOutcome.TimedOut : RunOutcome.Failed, Reason = stageStop
@@ -3426,12 +3467,13 @@ public sealed partial class RequestEngine
     /// or was skipped is OutputReadyReviewIncomplete, and a request whose tasks did not all finish is Partial rather than Failed.
     /// </summary>
     internal static SessionStatus DecideStatus(bool cancelled, string leaderStatus, bool leaderSucceeded, string reviewStatus, bool recovered,
-        bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted) =>
+        bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted, bool partialAnswer = false) =>
         cancelled ? SessionStatus.Cancelled
         : leaderStatus == "COMPLETE" && productionEvidence && reviewStatus is "Review Failed" or "Review Skipped" ? SessionStatus.OutputReadyReviewIncomplete
         : leaderStatus == "COMPLETE" ? (recovered ? SessionStatus.CompleteWithFallback : SessionStatus.Complete)
-        : !leaderSucceeded && taskCount == 0 && !providerStarted ? SessionStatus.StartFailed
+        : !leaderSucceeded && taskCount == 0 && !providerStarted && !partialAnswer ? SessionStatus.StartFailed
         : (done > 0 || productionEvidence) && unfinished > 0 ? SessionStatus.Partial
+        : done == 0 && partialAnswer ? SessionStatus.OutputReadyReviewIncomplete
         : done == 0 ? SessionStatus.Failed
         : SessionStatus.Unverified;
 
@@ -3488,7 +3530,7 @@ public sealed partial class RequestEngine
         var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
         var productionEvidence = HasVerifiedDeliverable(Session);
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
-            Session.Events.Any(item => item.NativeType == "provider_initialization"));
+            Session.Events.Any(item => item.NativeType == "provider_initialization"), _deliveryStalled && Session.PartialResponse.Length > 0);
         // The app was closed, not the request cancelled: the saved state says so, so reopening does not report a cancel the user never asked for.
         if (cancelled && _closing) status = SessionStatus.Interrupted;
         // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial

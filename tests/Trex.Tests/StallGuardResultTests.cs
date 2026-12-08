@@ -9,6 +9,7 @@ namespace Trex.Tests;
 /// <summary>
 /// Work order item 45: the stall guard stops a call that stays silent. A call that still returns a real result as the guard fires keeps that
 /// result. A stalled call that had started work (a command) is not offered to another agent, and the timeline says the work may have run.
+/// The final delivery call has its own, longer budget, and one that goes quiet after it started answering is finished from its own text.
 /// </summary>
 public sealed class StallGuardResultTests
 {
@@ -71,6 +72,116 @@ public sealed class StallGuardResultTests
         Assert.Contains("may have run", run.Reason, StringComparison.Ordinal);
         Assert.Contains(session.Timeline, entry => entry.TaskId == task.Id && entry.Text.Contains("may have run", StringComparison.Ordinal));
         Assert.DoesNotContain(next.Calls, call => call.Prompt.Contains("Write a.txt", StringComparison.Ordinal));
+    }
+
+    // ------------------------------------------------------------ the final delivery call
+
+    private static RequestEngine DeliveryEngine(Sandbox box, FixtureAdapter only, TimeSpan stall, TimeSpan delivery, bool automaticRecovery = true)
+    {
+        var leader = new TeamMember(only, null, null, true, PrivacyKind.Local);
+        return new RequestEngine(new()
+        {
+            Project = box.Project, Request = "What does this project do?", Members = [leader], Leader = leader, ChosenMode = ChatMode.Ask,
+            AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1, AutomaticRecovery = automaticRecovery,
+            StallLimit = stall, DeliveryStallLimit = delivery,
+        }, new AgentRegistry(box.Platform, [only]), new ScriptedHost());
+    }
+
+    /// <summary>Writes part of an answer, then goes quiet; the re-asked call finishes it.</summary>
+    private static Func<AgentInvocation, CancellationToken, Task<AgentRunResult>> QuietAfterText(string text, string then) => async (invocation, token) =>
+    {
+        if (invocation.Prompt.Contains("FINISH THE ANSWER", StringComparison.Ordinal)) return new() { Outcome = RunOutcome.Ok, Text = then };
+        invocation.OnResponseText?.Invoke(text);
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+        catch (OperationCanceledException) { }
+        return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+    };
+
+    [Fact]
+    public async Task A_delivery_call_that_goes_quiet_after_it_started_answering_is_finished_on_the_delivery_budget()
+    {
+        using var box = new Sandbox("delivery-stall");
+        var only = new FixtureAdapter("first", box.Platform, QuietAfterText("Half an answer about the project", "The whole answer."));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+        clock.Stop();
+
+        Assert.Equal(2, only.Calls.Count);
+        Assert.Contains("Half an answer about the project", only.Calls[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("FINISH THE ANSWER", only.Calls[1].Prompt, StringComparison.Ordinal);
+        Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(2.5), $"the general budget stopped the call after {clock.Elapsed.TotalSeconds:0.#}s");
+        Assert.Contains(session.Events, item => item.NativeType == "provider_stalled");
+        Assert.Contains(session.Messages, message => message.Text == "The whole answer.");
+    }
+
+    [Fact]
+    public async Task A_delivery_call_that_never_reports_anything_keeps_the_general_stall_budget()
+    {
+        using var box = new Sandbox("delivery-silent");
+        var stops = new List<TimeSpan>();
+        var only = new FixtureAdapter("first", box.Platform, async (_, token) =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            catch (OperationCanceledException) { }
+            lock (stops) stops.Add(clock.Elapsed);
+            return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+        });
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.NotEmpty(stops);
+        Assert.True(stops[0] < TimeSpan.FromSeconds(2.5), $"a silent call was given the delivery budget: {stops[0].TotalSeconds:0.#}s");
+        Assert.DoesNotContain(only.Calls, call => call.Prompt.Contains("FINISH THE ANSWER", StringComparison.Ordinal));
+        Assert.Equal("", session.PartialResponse);
+    }
+
+    [Fact]
+    public async Task A_delivery_call_that_started_work_is_never_repeated()
+    {
+        using var box = new Sandbox("delivery-command");
+        var only = new FixtureAdapter("first", box.Platform, async (invocation, token) =>
+        {
+            invocation.OnResponseText?.Invoke("Half an answer about the project");
+            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, "npm test")
+                { EventKind = RuntimeEventKind.CommandStarted, Id = "command-1", Surface = AgentSurface.Terminal, Command = "npm test" });
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            catch (OperationCanceledException) { }
+            return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+        });
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Single(only.Calls);
+        Assert.Contains(session.Timeline, entry => entry.Kind == TimelineKind.Warning && entry.Text.Contains("may have run", StringComparison.Ordinal));
+        Assert.Contains(session.Runs, run => run.HostTermination == "stalled" && run.SideEffectsPossible);
+    }
+
+    [Fact]
+    public async Task Two_stalls_in_a_row_leave_one_warning_and_the_partial_answer()
+    {
+        using var box = new Sandbox("delivery-twice");
+        var only = new FixtureAdapter("first", box.Platform, async (invocation, token) =>
+        {
+            invocation.OnResponseText?.Invoke("Half an answer about the project");
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            catch (OperationCanceledException) { }
+            return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+        });
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(2, only.Calls.Count);
+        Assert.Single(session.Timeline, entry => entry.Kind == TimelineKind.Warning && entry.Text.Contains("went silent", StringComparison.Ordinal));
+        Assert.Equal(SessionStatus.OutputReadyReviewIncomplete, session.Status);
+        Assert.Contains("Half an answer about the project", session.PartialResponse, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_quiet_delivery_call_is_not_re_asked_when_automatic_recovery_is_off()
+    {
+        using var box = new Sandbox("delivery-manual");
+        var only = new FixtureAdapter("first", box.Platform, QuietAfterText("Half an answer about the project", "The whole answer."));
+        await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), automaticRecovery: false).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Single(only.Calls);
     }
 
     private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, CancellationToken, Task<AgentRunResult>> reply)
