@@ -733,6 +733,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         using var perfTiming = PerfDiagnostics.Time("home.connection");
         var liveConnection = Workspace.IsRunning ? Workspace.LiveEvents.LastOrDefault(item =>
             item.Activity.NativeType is "provider_reconnecting" or "provider_connection_restored")?.Activity.Text : null;
+        // The saved message was queued because the network was down: say once that it can be sent now, instead of only changing a line.
+        if (liveConnection is null && Workspace.TakeNetworkRestoredNotice())
+            Window.Toast("Network available", "Your saved message can be sent now.", ToastKind.Success);
         var status = liveConnection ?? (Workspace.DraftQueueReason switch
         {
             "network" when !Workspace.NetworkAvailable() => "Offline · Message saved. Send when connected.",

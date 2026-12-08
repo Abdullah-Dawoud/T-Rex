@@ -11,33 +11,101 @@ public sealed partial class Workspace
     internal Func<bool> NetworkAvailable { get; set; } = CachedNetwork.IsAvailable;
 
     /// <summary>
-    /// NetworkInterface.GetIsNetworkAvailable enumerates every adapter (measured ~220 ms) and was called on the UI thread
-    /// every 3 seconds. The answer is now kept up to date by the operating system's change notifications.
+    /// Network availability answered from a cache. <see cref="NetworkInterface.GetIsNetworkAvailable"/> enumerates every adapter
+    /// (measured ~220 ms) and was called on the UI thread every 3 seconds. The answer now comes from the operating system's change
+    /// notifications, a periodic recheck for the changes that arrive as no event at all, and one real probe while the answer is still
+    /// unknown: an unknown network is never reported as online.
     /// </summary>
+    internal sealed class NetworkCache(Func<bool> probe, TimeSpan fresh)
+    {
+        private int _state = -1; // -1 unknown, 0 offline, 1 online
+        private int _probing;
+        private long _answeredAtTicks;
+
+        /// <summary>True only when the last answer said the network is up.</summary>
+        public bool IsAvailable()
+        {
+            var state = Volatile.Read(ref _state);
+            if (state >= 0 && DateTime.UtcNow.Ticks - Volatile.Read(ref _answeredAtTicks) < fresh.Ticks) return state == 1;
+            if (state < 0)
+            {
+                // Nothing is known yet: one probe answers, so the first answer is real rather than an optimistic guess.
+                Recheck();
+                return Volatile.Read(ref _state) == 1;
+            }
+            // Stale: answer from the cache now and correct it in the background, so the caller never waits on an adapter scan.
+            _ = Task.Run(Recheck);
+            return state == 1;
+        }
+
+        /// <summary>Asks the operating system now. A probe already in flight makes this a no-op.</summary>
+        public void Recheck()
+        {
+            if (Interlocked.Exchange(ref _probing, 1) != 0) return;
+            try
+            {
+                bool available;
+                try { available = probe(); }
+                catch (Exception exception) when (exception is NetworkInformationException or PlatformNotSupportedException or InvalidOperationException)
+                { available = false; }
+                Set(available);
+            }
+            finally { Volatile.Write(ref _probing, 0); }
+        }
+
+        /// <summary>Records an answer the operating system already gave.</summary>
+        public void Set(bool available)
+        {
+            Volatile.Write(ref _answeredAtTicks, DateTime.UtcNow.Ticks);
+            Volatile.Write(ref _state, available ? 1 : 0);
+        }
+    }
+
+    /// <summary>The process-wide cache the workspace reads, kept current by the operating system and a one-minute recheck.</summary>
     internal static class CachedNetwork
     {
-        private static int _state = -1; // -1 unknown, 0 offline, 1 online
+        private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(60);
+        private static readonly NetworkCache Cache = new(ProbeNow, TimeSpan.FromSeconds(30));
+        private static Timer? _recheck;
         private static int _subscribed;
 
         public static bool IsAvailable()
         {
-            if (Interlocked.Exchange(ref _subscribed, 1) == 0)
-            {
-                NetworkChange.NetworkAvailabilityChanged += (_, e) => Volatile.Write(ref _state, e.IsAvailable ? 1 : 0);
-                NetworkChange.NetworkAddressChanged += (_, _) => _ = Task.Run(Probe);
-                _ = Task.Run(Probe);
-            }
-            var state = Volatile.Read(ref _state);
-            return state != 0; // unknown counts as online until the first background probe answers
+            Subscribe();
+            return Cache.IsAvailable();
         }
 
-        private static void Probe()
+        private static void Subscribe()
         {
-            try { Volatile.Write(ref _state, NetworkInterface.GetIsNetworkAvailable() ? 1 : 0); }
-            catch (NetworkInformationException) { }
+            if (Interlocked.Exchange(ref _subscribed, 1) != 0) return;
+            NetworkChange.NetworkAvailabilityChanged += (_, e) => Cache.Set(e.IsAvailable);
+            NetworkChange.NetworkAddressChanged += (_, _) => _ = Task.Run(Cache.Recheck);
+            // A change that arrives as no event at all (a tunnel, a proxy, a sleeping adapter) would leave the answer stale forever.
+            _recheck = new Timer(_ => Cache.Recheck(), null, RecheckInterval, RecheckInterval);
+        }
+
+        private static bool ProbeNow()
+        {
+            try { return NetworkInterface.GetIsNetworkAvailable(); }
+            catch (NetworkInformationException) { return false; }
         }
     }
+
     internal string DraftQueueReason => Project?.DraftQueueReason ?? State.DraftQueueReason;
+
+    private bool _networkRestoredNoticed;
+
+    /// <summary>
+    /// True once per offline stretch, when a message was saved because the network was down and the network is back: the caller shows
+    /// the deferred notice. The saved message is never sent on its own, and a change of reason starts a new stretch.
+    /// </summary>
+    internal bool TakeNetworkRestoredNotice()
+    {
+        if (DraftQueueReason != "network" || !NetworkAvailable()) { _networkRestoredNoticed = false; return false; }
+        if (_networkRestoredNoticed) return false;
+        _networkRestoredNoticed = true;
+        return true;
+    }
 
     private void SetDraftQueueReason(string reason)
     {

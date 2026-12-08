@@ -74,4 +74,32 @@ public sealed class TrexChatRecoveryTests
         }
         finally { next.Shutdown(); }
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void The_deferred_offline_message_is_announced_once_when_the_network_returns()
+    {
+        var root = Directory.CreateTempSubdirectory("trex-network-notice-");
+        var project = root.CreateSubdirectory("Project");
+        var core = new TrexCore(PlatformFactory.Create(root.CreateSubdirectory("Profile").FullName), releaseUpdatesEnabled: false);
+        var online = false;
+        var workspace = new Workspace(core, project.FullName) { NetworkAvailable = () => online };
+        try
+        {
+            workspace.QueueComposerMessage("Explain the fixture.", "network");
+            Assert.False(workspace.TakeNetworkRestoredNotice()); // offline: nothing to say yet
+
+            online = true;
+            Assert.True(workspace.TakeNetworkRestoredNotice());
+            Assert.False(workspace.TakeNetworkRestoredNotice()); // said once, not every three seconds
+
+            online = false;
+            Assert.False(workspace.TakeNetworkRestoredNotice());
+            online = true;
+            Assert.True(workspace.TakeNetworkRestoredNotice()); // a new offline stretch is a new notice
+
+            workspace.QueueComposerMessage("Another one.", "busy");
+            Assert.False(workspace.TakeNetworkRestoredNotice()); // saved for another reason, not the network
+        }
+        finally { workspace.Shutdown(); }
+    }
 }
