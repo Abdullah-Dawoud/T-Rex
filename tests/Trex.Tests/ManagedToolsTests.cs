@@ -125,7 +125,7 @@ public sealed class ManagedToolsTests
         Assert.Null(core.Integrations.Recheck(entry));
         core.Skills.AddMcpServer("Demo linked", "C:/tools/demo-linked-server.exe", [], new Dictionary<string, string>());
         var found = core.Integrations.Recheck(entry);
-        Assert.Contains("MCP list", found);
+        Assert.Contains("connected tools", found);
         Assert.Equal(IntegrationStatus.Installed, core.Integrations.View(entry).Status);
     }
 

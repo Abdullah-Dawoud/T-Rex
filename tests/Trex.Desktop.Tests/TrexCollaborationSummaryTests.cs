@@ -31,7 +31,7 @@ public sealed class TrexCollaborationSummaryTests
         {
             main.Width = width; main.ShowSurface(WorkspaceSurface.Activity); main.UpdateLayout();
             var panelStart = main.WorkspacePanel.TranslatePoint(default, main)!.Value.X;
-            foreach (var name in new[] { "Team", "Persistent skills for this project or conversation" })
+            foreach (var name in new[] { "Team", "Persistent skills for this project or chat" })
             {
                 var button = main.GetVisualDescendants().OfType<Button>().Single(item => AutomationProperties.GetName(item) == name);
                 var right = button.TranslatePoint(new Point(button.Bounds.Width, 0), main)!.Value.X;
@@ -84,9 +84,9 @@ public sealed class TrexCollaborationSummaryTests
         {
             var page = main.Page<HomePage>("home"); page.SetRequest("Keep this draft · مراجعة"); main.UpdateLayout();
             var team = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Team");
-            var skills = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Persistent skills for this project or conversation");
+            var skills = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Persistent skills for this project or chat");
             Assert.True(team.IsVisible); Assert.True(skills.IsVisible);
-            Assert.Contains(team.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Team · Auto");
+            Assert.Contains(team.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Team · " + Trex.Core.Teams.AutoTeams.Name);
             Assert.Contains(skills.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Skills");
             Assert.Contains(main.GetVisualDescendants().OfType<TextBox>(), box => box.Text == "Keep this draft · مراجعة");
         });
