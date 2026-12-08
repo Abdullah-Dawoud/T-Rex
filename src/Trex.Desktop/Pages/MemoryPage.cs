@@ -25,7 +25,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private readonly ComboBox _graphKind = new() { ItemsSource = new[] { "All evidence", "Memory", "Code", "Agents", "Conversations", "Git", "Tasks" }, SelectedIndex = 0, MinWidth = 150 };
     private CancellationTokenSource? _job;
     private bool _importing;
-    private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350 };
+    // Hidden until the project list has loaded and there is more than one to choose: a dropdown that is present and
+    // says nothing is worse than one that is not there yet.
+    private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350, IsVisible = false };
     private readonly TextBlock _projectNote = Kit.Text("", "small");
     private readonly TextBox _query = new() { PlaceholderText = "Search memory, work or imported history", MinWidth = 220 };
     private readonly TextBox _asOf = new() { PlaceholderText = "e.g. 2026-01-15T12:30:00Z", Width = 260, IsVisible = false, MaxLength = 40 };
