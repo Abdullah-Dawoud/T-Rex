@@ -73,3 +73,6 @@ reports/memory-ui/
 reports/tirex-ui/
 reports/tirex-professional-ui/
 reports/.bench-*/
+
+# Runtime lock left behind by a test run
+.trex-runtime/
