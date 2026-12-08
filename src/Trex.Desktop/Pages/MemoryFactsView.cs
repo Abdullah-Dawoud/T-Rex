@@ -18,7 +18,10 @@ internal sealed class MemoryFactsView
     private readonly Func<MemoryStore> _store;
     private readonly Func<MemoryGrant> _grant;
     private readonly StackPanel _cards = Kit.Column(8);
-    private readonly TextBox _add = new() { PlaceholderText = "Add something to remember…", MaxLength = 400, AcceptsReturn = false };
+    private Button? _addButton;
+    internal const string AddPlaceholder = "Add something to remember…";
+    internal const string AddNeedsProject = "Open a project to add a memory";
+    private readonly TextBox _add = new() { PlaceholderText = AddPlaceholder, MaxLength = 400, AcceptsReturn = false };
     private readonly TextBlock _empty = Kit.Text("", "body");
     private int _revision;
 
@@ -33,7 +36,7 @@ internal sealed class MemoryFactsView
     {
         AutomationProperties.SetName(_add, "Add a memory");
         _add.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) _ = AddAsync(); };
-        var add = Kit.Button("+ Add Memory", () => _ = AddAsync(), "primary");
+        var add = _addButton = Kit.Button("+ Add Memory", () => _ = AddAsync(), "primary");
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
         bar.Children.Add(_add);
         Grid.SetColumn(add, 1); bar.Children.Add(add);
@@ -75,11 +78,16 @@ internal sealed class MemoryFactsView
     {
         var revision = ++_revision;
         var grant = _grant();
-        if (grant.ProjectId.Length == 0)
+        // With no project there is nowhere to save, so the input and its button are off and say why; the page's one
+        // statement about it is the note at the top.
+        var canAdd = grant.ProjectId.Length > 0;
+        _add.IsEnabled = canAdd;
+        _add.PlaceholderText = canAdd ? AddPlaceholder : AddNeedsProject;
+        if (_addButton is not null) _addButton.IsEnabled = canAdd;
+        if (!canAdd)
         {
             _cards.Children.Clear();
-            _empty.Text = "Open a project and T-Rex will start remembering what matters about it.";
-            _empty.IsVisible = true;
+            _empty.IsVisible = false;
             return;
         }
         try

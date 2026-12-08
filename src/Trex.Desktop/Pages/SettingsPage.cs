@@ -43,6 +43,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         // Wide: the title and the section list stay in place and only the section's own content scrolls, so a person
         // always sees where they are. Narrow: the whole page scrolls, because the list sits above the content.
         var sectionList = new ScrollViewer { Content = _sections, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        _body.VerticalAlignment = VerticalAlignment.Top;
         var bodyScroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         grid.Children.Add(sectionList);
         Grid.SetColumn(bodyScroll, 1);
