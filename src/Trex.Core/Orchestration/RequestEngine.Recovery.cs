@@ -307,7 +307,7 @@ public sealed partial class RequestEngine
                 : handoffFiles ? "The previous agent may have written some of the files listed under Current files. Inspect them, keep what is correct, and finish only the files this task owns."
                 : result.Failure?.Code == "native_command_permission_denied"
                     ? "Review the blocked command in Activity. Check the provider's workspace permissions, then choose how to continue."
-                    : "Continue only after destination, capability, privacy and invocation-budget authorization.",
+                    : DefaultNextAction,
         };
         lock (Session)
         {

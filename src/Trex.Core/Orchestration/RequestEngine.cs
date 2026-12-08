@@ -825,6 +825,13 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Warning, $"No independent reviewer is configured. The fresh review of this sensitive work will be given by {reviewer.Name}, which leads, planned or did the work, so it is self-certified, not independent. Pin a risk-review agent in the department to get an independent review.");
     }
 
+    /// <summary>
+    /// The one step a user can take after an ordinary failure, where the failure itself says nothing the user can act on. The old text
+    /// listed internal policy ("destination, capability, privacy and invocation-budget authorization"), which is not something a person
+    /// can do, so the checkpoint now names the action and says what will not happen on its own.
+    /// </summary>
+    internal const string DefaultNextAction = "Retry the request. Nothing is replayed automatically.";
+
     private bool _selfCertifiedNoted;
 
     /// <summary>Whether what a delivery call has written so far ends like a finished answer rather than mid-sentence.</summary>
