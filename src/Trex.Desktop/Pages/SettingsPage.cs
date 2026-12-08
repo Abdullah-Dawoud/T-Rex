@@ -217,7 +217,10 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 S.StartWithSystem = value;
                 Save();
             })),
-            Kit.SettingRow("Start minimized", "Applies when you open T-Rex. Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
+            // The scope belongs in the label, not in a caption doing the control's work: the switch governs opening T-Rex, and a sign-in
+            // launch minimises on its own flag whatever this is set to (App.axaml.cs:110). A caption under a switch that says what the switch
+            // does not do leaves the person believing the switch promised more.
+            Kit.SettingRow("Start minimized when I open T-Rex", "Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
             Kit.SettingRow("Open finished files automatically", "Opens the result in the workspace or offers a switch when a utility is in use.",
                 Toggle(S.AutoPreviewCompletedArtifacts, value => { S.AutoPreviewCompletedArtifacts = value; Save(); })),
             Kit.SettingRow("Setup", "Scan this computer, then choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
