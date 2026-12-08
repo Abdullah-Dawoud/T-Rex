@@ -29,7 +29,7 @@ public sealed class OnboardingView : UserControl
         _window = window;
         _done = done;
         _chosenAgents = new(Workspace.Settings.EnabledAgents, StringComparer.OrdinalIgnoreCase);
-        var skip = Kit.Button("Skip setup", Finish, "link");
+        var skip = Kit.Button("Skip all setup", Finish, "link");
         skip.HorizontalAlignment = HorizontalAlignment.Right;
         Content = new ScrollViewer
         {

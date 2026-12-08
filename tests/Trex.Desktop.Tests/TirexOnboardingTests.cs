@@ -95,7 +95,7 @@ public sealed class TirexOnboardingTests
         var host = new Window { Content = new OnboardingView(main, () => completed++), Width = 900, Height = 800 }; host.Show();
         try
         {
-            Click(host, "Skip setup");
+            Click(host, "Skip all setup");
             Assert.Equal(1, completed);
             Assert.Same(project, workspace.Project);
             Assert.Equal(new[] { "existing-agent" }, workspace.Settings.EnabledAgents);
