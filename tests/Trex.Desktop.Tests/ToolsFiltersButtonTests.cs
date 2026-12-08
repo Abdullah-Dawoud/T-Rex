@@ -1,3 +1,6 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Trex.Desktop.Pages;
 using Xunit;
 
@@ -18,6 +21,20 @@ public sealed class ToolsFiltersButtonTests
         Assert.Equal("Filters (1)", ConnectionsPage.FiltersLabel(1));
         Assert.Equal(3, ConnectionsPage.ActiveFilters("Skill", "Skills folder", "Research"));
         Assert.Equal("Filters (3)", ConnectionsPage.FiltersLabel(3));
+    }
+
+    [AvaloniaFact]
+    public void The_filters_control_looks_like_a_button_that_opens_something()
+    {
+        var closed = ConnectionsPage.FiltersButton(0, false, () => { });
+        Assert.Contains("outline", closed.Classes);
+        Assert.DoesNotContain("subtle", closed.Classes);
+        var row = Assert.IsAssignableFrom<Panel>(closed.Content);
+        Assert.Equal("Filters", Assert.IsType<TextBlock>(row.Children[0]).Text);
+        Assert.Equal(2, row.Children.Count);
+        var open = ConnectionsPage.FiltersButton(2, true, () => { });
+        Assert.Equal("Filters (2)", Assert.IsType<TextBlock>(Assert.IsAssignableFrom<Panel>(open.Content).Children[0]).Text);
+        Assert.NotSame(((Panel)closed.Content!).Children[1], ((Panel)open.Content!).Children[1]);
     }
 
     [Fact]

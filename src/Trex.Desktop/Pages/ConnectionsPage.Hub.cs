@@ -275,6 +275,15 @@ public sealed partial class ConnectionsPage
         (type != "All types" ? 1 : 0) + (source != "All sources" ? 1 : 0) + (team != "Any team" ? 1 : 0);
 
     /// <summary>The filters button's own words.</summary>
+    /// <summary>The Filters control is a button, so it has an outline and a chevron that says it opens something.</summary>
+    internal static Button FiltersButton(int active, bool open, Action click)
+    {
+        var button = Kit.Button(FiltersLabel(active), click, "outline");
+        button.Content = null;
+        button.Content = Kit.Row(6, new TextBlock { Text = FiltersLabel(active), VerticalAlignment = VerticalAlignment.Center }, Kit.Icon(open ? Icons.ChevronUp : Icons.ChevronDown, 14, "Text2Brush"));
+        return button;
+    }
+
     internal static string FiltersLabel(int active) => active > 0 ? $"Filters ({active})" : "Filters";
 
     /// <summary>The tab the hub opens on: Discover until something is installed.</summary>
@@ -330,7 +339,7 @@ public sealed partial class ConnectionsPage
         // Three dropdowns sat above the first card, so searching meant choosing among types, sources and teams first.
         var active = ActiveFilters(_type, _source, _team);
         selectors.IsVisible = _filtersOpen || active > 0;
-        var filters = Kit.Button(FiltersLabel(active), () => { _filtersOpen = !_filtersOpen; RenderList(); }, "subtle");
+        var filters = FiltersButton(active, _filtersOpen || active > 0, () => { _filtersOpen = !_filtersOpen; RenderList(); });
         AutomationProperties.SetName(filters, "Tools: Filters");
         var row = active > 0
             ? Kit.Row(8, filters, Kit.Button("Clear filters", () => { _type = "All types"; _source = "All sources"; _team = "Any team"; _limit = 40; _filtersOpen = false; RenderList(); }, "subtle"))
