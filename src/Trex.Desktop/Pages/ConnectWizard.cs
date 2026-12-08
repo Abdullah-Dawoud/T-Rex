@@ -5,6 +5,7 @@ using Trex.Core.Runtime;
 using Trex.Core.Skills;
 using Trex.Core.Teams;
 using Trex.Desktop.Ui;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -72,8 +73,11 @@ public sealed class ConnectWizard(MainWindow window)
             : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])} (on this computer, started only while an agent uses it)";
         var missing = skills.MissingTools(manifest);
         TextBox? keyBox = null;
+        // Finding 24: what the tool does is the point of this card, so it is its own paragraph above the facts rather
+        // than the first of ten grey rows. Its weight is the design lane's to set; its position is this patch.
+        var description = new Border { Child = Wrapped(manifest.Description, "body"), Margin = new Thickness(0, 0, 0, 10) };
         var review = Kit.Column(8,
-            Wrapped(manifest.Description, "body"),
+            description,
             Fact("Source", $"{manifest.Author}, {SkillText.Trust(manifest.Trust)}, licence {manifest.License}. {manifest.Homepage}"),
             Fact("Version", manifest.Version),
             Fact("Installs", runs),
