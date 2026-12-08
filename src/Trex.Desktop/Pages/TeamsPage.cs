@@ -7,6 +7,7 @@ using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -585,6 +586,18 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         return Kit.Card(content);
     }
 
+    /// <summary>The permission levels in words a person reads. The stored value stays the enum.</summary>
+    private static string ApprovalLevelText(ApprovalLevel level) => level switch
+    {
+        ApprovalLevel.ReadOnly => "Read only",
+        ApprovalLevel.ProjectWrite => "Write in the project",
+        ApprovalLevel.BrowserActions => "Browser actions",
+        ApprovalLevel.ComputerControl => "Computer control",
+        ApprovalLevel.ExternalCommunication => "External communication",
+        ApprovalLevel.Sensitive => "Sensitive actions",
+        _ => level.ToString(),
+    };
+
     private async Task ConfigureAsync(JobTeam team)
     {
         var destinationProject = Workspace.Project;
@@ -598,7 +611,11 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var instructions = new TextBox { Text = previous.Instructions, AcceptsReturn = true, MinHeight = 70, MaxHeight = 180 };
         var knowledge = new TextBox { Text = string.Join(", ", previous.KnowledgePriorities), PlaceholderText = "Retrieval priorities, comma separated" };
         var limit = new NumericUpDown { Minimum = 0, Maximum = 100, Value = previous.MaximumInvocations ?? 0, FormatString = "0" };
-        var approval = new ComboBox { ItemsSource = Enum.GetValues<ApprovalLevel>(), SelectedItem = previous.Approval ?? team.Approval };
+        var approval = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<ApprovalLevel>(), SelectedItem = previous.Approval ?? team.Approval,
+            ItemTemplate = new FuncDataTemplate<ApprovalLevel>((level, _) => Kit.Text(ApprovalLevelText(level), "body")),
+        };
         var body = Kit.Column(8, Kit.Text(profileOnly ? "Saved in this profile. Effective permissions still come from request approvals." : "Saved for " + destinationProject!.Name + ". This destination remains bound while the dialog is open.", "small"), Kit.Text("Name", "caption"), name,
             Kit.Text("Team instructions", "caption"), instructions, knowledge,
             Kit.SettingRow("Agent calls per request", "Zero inherits the application limit. Team limits can only reduce it.", limit),
