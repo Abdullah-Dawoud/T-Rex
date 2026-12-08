@@ -161,7 +161,9 @@ public sealed partial class MemoryPage
                 var detail = Kit.Column(6, Kit.Text("Recorded context · " + use.Agent, "subtitle"),
                     Kit.Text($"{chat} · task {use.Task} · destination {use.Provider} · {(context.Submitted ? "supplied to invocation" : "selection only")} · {context.Text.Length} characters", "caption"));
                 foreach (var evidence in context.Evidence.Take(40))
-                    detail.Children.Add(Kit.Selectable($"{evidence.Category} · {evidence.State}\nID: {evidence.Id}\nSource: {evidence.Source}\n{evidence.Reason} · {evidence.Characters} characters", "small"));
+                    detail.Children.Add(Kit.Text(string.Join(" · ", new[] { evidence.Category, evidence.State, evidence.Reason, evidence.Characters + " characters" }.Where(part => part.Length > 0)), "small"));
+                if (context.Evidence.Count > 0)
+                    detail.Children.Add(new Expander { Header = "Evidence identifiers", Content = Kit.Selectable(string.Join("\n\n", context.Evidence.Take(40).Select(evidence => $"{evidence.Category}: {evidence.Id}\nSource: {evidence.Source}")), "caption") });
                 detail.Children.Add(new Expander { Header = "Exact recorded context payload", Content = Kit.Selectable(context.Text, "small") });
                 _detail.Content = Kit.Card(detail);
             }, "subtle"));
