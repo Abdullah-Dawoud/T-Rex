@@ -150,26 +150,36 @@ public sealed class ConnectWizard(MainWindow window)
         if (await window.Dialogs.ShowAsync($"Install {tool.Label}?", body, ["Install", "Cancel"]) != 0) return false;
         var step = new Step { Title = "Install " + tool.Label };
         var ok = false;
-        var work = RunDependencyAsync(toolId, step, value => ok = value);
-        await window.Dialogs.ShowAsync("Installing " + tool.Label, Kit.Column(12, step.View()), ["Close"]);
+        using var install = new CancellationTokenSource();
+        var work = RunDependencyAsync(toolId, step, value => ok = value, install.Token);
+        // Finding 25: this dialog offered Close while the install was still running, so its only control read like a
+        // way out of a state the person was in and did nothing. The installer already takes a token, so the button is
+        // now a real stop: it cancels the install and the wizard says what happened.
+        var answered = await window.Dialogs.ShowAsync("Installing " + tool.Label, Kit.Column(12, step.View()), ["Stop"]);
+        if (answered == 0) install.Cancel();
         await work;
         Workspace.NotifyConnectionsChanged();
         if (ok && then is not null && Installed(then.Id) is null) return await RunAsync(then.Id);
         return ok;
     }
 
-    private async Task RunDependencyAsync(string toolId, Step step, Action<bool> done)
+    private async Task RunDependencyAsync(string toolId, Step step, Action<bool> done, CancellationToken cancel = default)
     {
         var tool = SkillManager.Tool(toolId);
         var progress = new Progress<string>(text => step.Set(null, text + "..."));
         step.Set(null, "Starting...");
         try
         {
-            var folder = await Task.Run(() => Workspace.Core.Dependencies.InstallAsync(toolId, progress, CancellationToken.None));
+            var folder = await Task.Run(() => Workspace.Core.Dependencies.InstallAsync(toolId, progress, cancel), cancel);
             step.Set(true, $"{tool.Label} is available in {Redactor.RedactPaths(folder)}. Close this window to continue.");
             done(true);
         }
-        catch (OperationCanceledException) { step.Set(false, "Installation cancelled."); done(false); }
+        catch (OperationCanceledException)
+        {
+            step.Set(false, "Installation cancelled. Nothing was changed.");
+            done(false);
+            if (cancel.IsCancellationRequested) window.Toast("Install cancelled", $"{tool.Label} was not installed. Nothing was changed.", ToastKind.Info);
+        }
         catch (Exception ex) when (ex is InstallFailedException or ChecksumMismatchException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             step.Set(false, "Not installed: " + Redactor.Redact(ex.Message) + " Nothing was changed.",
