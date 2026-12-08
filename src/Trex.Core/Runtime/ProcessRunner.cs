@@ -41,7 +41,12 @@ public sealed class ProcessHandle(Process process, Func<bool>? terminateContainm
     internal void RecordHostTermination(string reason) => Interlocked.CompareExchange(ref _hostTermination, reason, null);
     public int Pid => process.Id;
     public void CloseStdin() { try { process.StandardInput.Close(); } catch (Exception) { } }
-    public bool HasExited { get { try { return process.HasExited; } catch (Exception) { return true; } } }
+    /// <summary>
+    /// Whether the process has exited. A handle T-Rex cannot ask about is not evidence of an exit: answering "exited" when the answer is
+    /// unknown skipped the kill, and a stuck child then kept running where nobody could see or stop it. The unknown answer is false, so
+    /// the caller tries the kill, which is wrapped and harmless when there is nothing left to stop.
+    /// </summary>
+    public bool HasExited { get { try { return process.HasExited; } catch (Exception) { return false; } } }
     /// <summary>
     /// Stops the process and its descendants. A contained process is stopped by closing its kill-on-close job, which ends
     /// the whole tree at once; Process.Kill(entireProcessTree) would instead walk every process on the machine (hundreds of

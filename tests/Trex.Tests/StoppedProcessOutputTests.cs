@@ -75,6 +75,15 @@ public sealed class StoppedProcessOutputTests
         Assert.Contains("later", result.Stdout);
     }
 
+    [Fact]
+    public void A_process_handle_that_cannot_be_asked_is_not_reported_as_exited()
+    {
+        // "Do not know" must never read as "exited": that answer skips the kill, and a stuck child then runs where nobody can see it.
+        using var neverStarted = new System.Diagnostics.Process();
+        var handle = new ProcessHandle(neverStarted);
+        Assert.False(handle.HasExited);
+    }
+
     private const string Plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"build","title":"Build A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]}]}""";
 
     [Fact]
