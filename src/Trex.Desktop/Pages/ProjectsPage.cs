@@ -92,26 +92,39 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         _detail.Content = Detail(selected);
     }
 
+    /// <summary>Asks for the project's folder and keeps every setting when the person picks it.</summary>
+    private async Task FindFolderAsync(ProjectProfile profile)
+    {
+        if (await Window.PickFolderAsync("Find the project's folder") is not { } path) return;
+        if (!Workspace.RepointProject(profile, path)) return;
+        _selected = path;
+        Refresh();
+    }
+
     private Control Detail(ProjectProfile profile)
     {
         var exists = Directory.Exists(profile.Path);
         void Save() { Workspace.SaveProject(profile); }
         var header = Kit.Column(4, Kit.Text(profile.Name, "title"), Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(profile.Path), "small"));
-        var open = Kit.Wrap(
-            Workspace.Project?.Path == profile.Path ? null : Kit.Button("Open project", () => Workspace.OpenProject(profile.Path), "primary", Icons.Folder),
-            Workspace.Project?.Path == profile.Path || !exists ? null : Kit.Button("Open in a new window", () => Workspace.OpenProjectInNewWindow(profile.Path), "", Icons.External),
-            Kit.Button($"Show in {Workspace.Core.Platform.FileManagerName}", () => Workspace.Core.Platform.RevealInFileManager(profile.Path), "", Icons.External),
-            Workspace.Project?.Path == profile.Path
-                ? Kit.Button("Open terminal here", () => { Window.SetPanelOpen(true); Window.WorkspacePanel.OpenTerminal(); }, "", Icons.Keyboard)
-                : Kit.Button("Open project for terminal", () => Workspace.OpenProject(profile.Path), "", Icons.Keyboard),
-            OpenInIde(profile.Path),
-            Kit.Button("Remove from T-Rex", async () =>
-            {
-                if (!await Window.ConfirmAsync($"Remove {System.IO.Path.GetFileName(profile.Path)} from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;
-                Workspace.Core.SettingsStore.RemoveProject(profile.Path);
-                _selected = null;
-                Refresh();
-            }, "subtle danger", Icons.Trash));
+        var remove = Kit.Button("Remove from list", async () =>
+        {
+            if (!await Window.ConfirmAsync($"Remove {System.IO.Path.GetFileName(profile.Path)} from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;
+            Workspace.Core.SettingsStore.RemoveProject(profile.Path);
+            _selected = null;
+            Refresh();
+        }, "subtle danger", Icons.Trash);
+        // A folder that moved or was deleted leaves nothing to open, so the only useful action is pointing T-Rex at it again.
+        var open = !exists
+            ? Kit.Wrap(Kit.Button("Find this folder again...", () => _ = FindFolderAsync(profile), "primary", Icons.Folder), remove)
+            : Kit.Wrap(
+                Workspace.Project?.Path == profile.Path ? null : Kit.Button("Open project", () => Workspace.OpenProject(profile.Path), "primary", Icons.Folder),
+                Workspace.Project?.Path == profile.Path ? null : Kit.Button("Open in a new window", () => Workspace.OpenProjectInNewWindow(profile.Path), "", Icons.External),
+                Kit.Button($"Show in {Workspace.Core.Platform.FileManagerName}", () => Workspace.Core.Platform.RevealInFileManager(profile.Path), "", Icons.External),
+                Workspace.Project?.Path == profile.Path
+                    ? Kit.Button("Open terminal here", () => { Window.SetPanelOpen(true); Window.WorkspacePanel.OpenTerminal(); }, "", Icons.Keyboard)
+                    : Kit.Button("Open project for terminal", () => Workspace.OpenProject(profile.Path), "", Icons.Keyboard),
+                OpenInIde(profile.Path),
+                remove);
 
         var teams = new List<(string, string)> { ("", "Use the global choice") };
         teams.AddRange(Workspace.Settings.Teams.Select(team => (team.Id, team.Name)));

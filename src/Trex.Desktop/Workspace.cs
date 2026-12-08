@@ -402,7 +402,7 @@ public sealed partial class Workspace : IEngineHost
     /// </summary>
     public void OpenProject(string path)
     {
-        if (!Directory.Exists(path)) { Ui?.Toast("Folder not found", path, ToastKind.Error); return; }
+        if (!Directory.Exists(path)) { Ui?.Toast("Folder not found", "This project's folder is not where it was. On the Projects page, choose \"Find this folder again...\" to point T-Rex at it.", ToastKind.Error); return; }
         if (IsRunning && Project?.Path != path) { Ui?.Toast("A request is running", "Open the other project in a new window.", ToastKind.Info); return; }
         SaveState(); // Save the outgoing project's or projectless draft before replacing its owner.
         var profile = Core.SettingsStore.LoadProject(path);
@@ -422,6 +422,26 @@ public sealed partial class Workspace : IEngineHost
         State.Project = profile.Path;
         SaveState();
         using (PerfDiagnostics.Time("ev.ProjectChanged")) ProjectChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Points an existing project at a new folder and keeps every setting it has. Used when the folder was moved or
+    /// renamed and the stored path no longer exists; without it the only route is deleting the project and rebuilding it.
+    /// </summary>
+    public bool RepointProject(ProjectProfile profile, string newPath)
+    {
+        if (!Directory.Exists(newPath)) { Ui?.Toast("Folder not found", "Choose the folder that holds this project now.", ToastKind.Error); return false; }
+        var oldPath = profile.Path;
+        var wasOpen = Project is { } open && Trex.Core.Sessions.SessionStore.SamePath(open.Path, oldPath);
+        profile.Path = newPath;
+        Core.SettingsStore.SaveProject(profile);
+        Core.SettingsStore.AddRecentProject(Core.Settings, newPath);
+        Core.SaveSettings(Core.Settings);
+        // Switching writes the outgoing project's profile again, so the old file is removed after the switch, not before.
+        if (wasOpen) OpenProject(newPath);
+        if (!Trex.Core.Sessions.SessionStore.SamePath(oldPath, newPath)) Core.SettingsStore.RemoveProject(oldPath);
+        using (PerfDiagnostics.Time("ev.ProjectChanged")) ProjectChanged?.Invoke();
+        return true;
     }
 
     /// <summary>Opens a project in its own window and leaves this one on the project it already has.</summary>

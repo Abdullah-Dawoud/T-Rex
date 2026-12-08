@@ -667,6 +667,13 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     // -------------------------------------------------------------- projects
 
+    /// <summary>Asks for a folder and hands back its path, without opening it as a project.</summary>
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public async Task PickProjectAsync()
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a project folder", AllowMultiple = false });
