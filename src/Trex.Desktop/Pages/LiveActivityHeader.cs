@@ -18,6 +18,13 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     /// The header for the current run: Working while it moves, Stalled only once the engine's own silence limit has
     /// passed, and "Done in …" once it finished, which then stays put.
     /// </summary>
+    /// <summary>
+    /// Whether the phase names a result that was delivered. The word the app shows is "Finished" since the vocabulary
+    /// work; "Completed" and "Output Ready" are the older names, kept so a session saved before the rename still
+    /// reads as delivered rather than as stopped.
+    /// </summary>
+    private static bool Delivered(string phase) => phase is "Finished" or "Completed" or "Output Ready";
+
     public static LiveHeaderState From(bool running, bool stalled, string phase, string doneIn)
     {
         if (running && stalled) return new("Stalled", "DangerBrush", StopVisible: true, Animating: false);
@@ -28,8 +35,8 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
         // "Done" is a word for success, so a run that did not deliver says "Stopped after" instead (finding 235).
         // Output Ready is a delivered result - the review outcome is carried separately - so it keeps "Done in".
         if (doneIn.Length > 0)
-            return new((phase is "Completed" or "Output Ready" ? "Done in " : "Stopped after ") + doneIn,
-                phase is "Completed" or "Output Ready" ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+            return new((Delivered(phase) ? "Done in " : "Stopped after ") + doneIn,
+                Delivered(phase) ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }
