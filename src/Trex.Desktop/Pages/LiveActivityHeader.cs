@@ -25,8 +25,11 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
         // Any phase that is not running has finished, whatever the run called it. The old allow-list of phase names
         // missed the review variants, so the label came back empty and the header hid itself exactly when the review
         // was skipped or failed (finding 217). Green is kept for a result whose review also finished.
+        // "Done" is a word for success, so a run that did not deliver says "Stopped after" instead (finding 235).
+        // Output Ready is a delivered result - the review outcome is carried separately - so it keeps "Done in".
         if (doneIn.Length > 0)
-            return new("Done in " + doneIn, phase is "Completed" or "Output Ready" ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+            return new((phase is "Completed" or "Output Ready" ? "Done in " : "Stopped after ") + doneIn,
+                phase is "Completed" or "Output Ready" ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }

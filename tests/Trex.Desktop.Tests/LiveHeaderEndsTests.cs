@@ -19,7 +19,8 @@ public sealed class LiveHeaderEndsTests
     public void A_finished_run_always_says_how_it_ended(string phase)
     {
         var state = LiveHeaderState.From(running: false, stalled: false, phase: phase, doneIn: "3m 12s");
-        Assert.Equal("Done in 3m 12s", state.Label);
+        // Finding 235: a run that did not deliver a result says "Stopped after", never "Done".
+        Assert.Equal("Stopped after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
         Assert.False(state.StopVisible);
     }
@@ -27,7 +28,7 @@ public sealed class LiveHeaderEndsTests
     [Theory]
     [InlineData("Completed")]
     [InlineData("Output Ready")]
-    public void A_finished_run_with_its_review_done_is_green(string phase)
+    public void A_delivered_result_is_done_and_green(string phase)
     {
         var state = LiveHeaderState.From(false, false, phase, "3m 12s");
         Assert.Equal("Done in 3m 12s", state.Label);
