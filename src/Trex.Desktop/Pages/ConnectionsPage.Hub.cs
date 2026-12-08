@@ -746,9 +746,9 @@ public sealed partial class ConnectionsPage
         if (item is null) return;
         if (item.NextAction is CapabilityNextAction.Profile or CapabilityNextAction.Permissions or CapabilityNextAction.Enable or CapabilityNextAction.Repair)
         { await Window.Dialogs.MessageAsync("Review setup first", item.Access + " " + item.Status); return; }
-        var read = new CheckBox { Content = "Authorize one harmless read of a listed resource or reviewed diagnostic operation", IsChecked = false };
+        var read = new CheckBox { Content = "Allow one harmless read of a listed resource, or of a check we have reviewed", IsChecked = false };
         var body = Kit.Column(10, Kit.Text("Starts this configured local server, validates initialization and tool schemas, then stops it. No AI call or paid provider usage. Remote account checks stay separate.", "body"),
-            read, Kit.Text("A read may inspect the document exposed by this server or browser tab metadata. Tool names alone do not authorize arbitrary operations. No diagnostic output is sent to an agent.", "small"));
+            read, Kit.Text("A read may look at the document this server exposes, or at browser tab details. The name of a tool is not permission to run anything else. No check output is sent to an agent.", "small"));
         if (await Window.Dialogs.ShowAsync("Local connection diagnostic", body, ["Run check", "Cancel"]) != 0) return;
         using var cancellation = new CancellationTokenSource();
         _diagnosticCancellation = cancellation;
@@ -809,12 +809,12 @@ public sealed partial class ConnectionsPage
                 RefreshHub();
                 var current = _capabilities.FirstOrDefault(row => row.Id == id);
                 if (current is null || current.NextAction != item.NextAction || current.Access != item.Access || current.ReviewIdentity != item.ReviewIdentity)
-                    await Window.Dialogs.MessageAsync("Capability status changed", "Permissions, connection state or setup changed while this review was open. Review the current next action before continuing.");
+                    await Window.Dialogs.MessageAsync("Tool status changed", "Permissions, connection state or setup changed while this review was open. Review the current next action before continuing.");
                 else await ApplyCapabilityActionAsync(current);
             }
         }
         catch (Exception ex) when (ex is SkillException or IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
-        { await Window.Dialogs.MessageAsync("Capability needs attention", "Part of this did not finish. Review setup or retry from here; completed installations remain available.\n\n" + Trex.Core.Runtime.Redactor.Redact(ex.Message)); }
+        { await Window.Dialogs.MessageAsync("Tool needs attention", "Part of this did not finish. Review setup or retry from here; completed installations remain available.\n\n" + Trex.Core.Runtime.Redactor.Redact(ex.Message)); }
         finally { _capabilityBusy = false; Refresh(); }
     }
 
@@ -833,9 +833,9 @@ public sealed partial class ConnectionsPage
                 var commandPolicy = new CheckBox { Content = "Allow commands under the approval policy", IsChecked = Workspace.Settings.Approvals.AllowCommands };
                 commandPolicy.IsCheckedChanged += (_, _) => { Workspace.Settings.Approvals.AllowCommands = commandPolicy.IsChecked == true; Workspace.SaveSettings(); };
                 var policy = Kit.Column(10, Kit.Text(item.Access, "body"),
-                    Kit.Text("These limits belong to the profile and current privacy policy, not this capability's permission choices. Safe mode needs a normal restart. Local/private routing stays authoritative.", "small"),
+                    Kit.Text("These limits come from your profile and the current privacy policy, not from this tool's permission choices. Safe mode needs a normal restart. Local and private routing still win.", "small"),
                     PermissionsView.Build(Workspace), commandPolicy);
-                if (await Window.Dialogs.ShowAsync("Profile limits", new ScrollViewer { Content = policy, MaxHeight = 450 }, ["Back to capability", "Routing settings"]) == 1) Window.Navigate("agents");
+                if (await Window.Dialogs.ShowAsync("Profile limits", new ScrollViewer { Content = policy, MaxHeight = 450 }, ["Back to the tool", "Routing settings"]) == 1) Window.Navigate("agents");
                 break;
             case CapabilityNextAction.Account: await skills.ConnectByIdAsync(item.Id); break;
             case CapabilityNextAction.Check: await skills.CheckServerByIdAsync(item.Id); break;
@@ -846,7 +846,7 @@ public sealed partial class ConnectionsPage
                     var teams = DepartmentCustomization.All(Workspace.Settings);
                     var selected = teams.First().Id;
                     var picker = Kit.Combo(teams.Select(value => (value.Id, value.Name)), selected, value => selected = value);
-                    if (await Window.Dialogs.ShowAsync("Attach to a team", Kit.Column(10, Kit.Text("Choose the team for your next task and make this capability available to it. This does not grant new permissions or start a task.", "small"), picker), ["Attach", "Cancel"]) != 0) break;
+                    if (await Window.Dialogs.ShowAsync("Attach to a team", Kit.Column(10, Kit.Text("Choose the team for your next task and make this tool available to it. This does not give new permissions or start a task.", "small"), picker), ["Attach", "Cancel"]) != 0) break;
                     team = selected;
                     Workspace.Settings.ActiveJobTeam = team;
                     Workspace.SaveSettings();

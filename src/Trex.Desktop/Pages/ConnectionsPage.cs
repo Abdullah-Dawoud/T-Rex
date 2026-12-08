@@ -82,7 +82,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             var actions = Kit.Wrap(
                 reviewed is not null
                     ? Kit.Button("Use the reviewed version", () => _ = UseReviewedAsync(captured, reviewed.Id), "primary", Icons.Shield, "Installs T-Rex's reviewed entry instead of copying this configuration")
-                    : Kit.Button("Import into T-Rex", () => _ = ImportAsync(captured), "primary", Icons.Download, "T-Rex provides it to enabled agents through its capability gateway"),
+                    : Kit.Button("Import into T-Rex", () => _ = ImportAsync(captured), "primary", Icons.Download, "T-Rex provides it to the agents you have enabled"),
                 reviewed is not null ? Kit.Button("Import as found", () => _ = ImportAsync(captured), "subtle", Icons.Download, "Copies this configuration exactly as it is on your computer") : null,
                 Kit.Button("Leave it where it is", () => UseAsIs(captured), "subtle", tooltip: $"Keeps it in {server.Source} only and stops showing it here"),
                 Kit.Button("View details", () => _ = DetailsAsync(captured), "subtle"));

@@ -27,7 +27,7 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
             && skill.Manifest.Permissions.All(Enum.IsDefined)
             && skill.PermissionChoices.All(pair => Enum.IsDefined(pair.Key) && Enum.IsDefined(pair.Value) && pair.Value != PermissionChoice.Deny);
         var installed = Current();
-        if (installed is null) return Finish(false, "This capability is not installed.", "Review and install this capability.");
+        if (installed is null) return Finish(false, "This tool is not installed.", "Review it and install it.");
         var spec = skills.SpecFor(installed);
         configuration = ConnectionTester.Configuration(installed, spec);
         if (!Allowed(installed)) return Finish(false, "Access is blocked, disabled or package validation failed.", "Review enablement and permissions; repair package integrity if needed.");
@@ -57,7 +57,7 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
             bool StillAuthorized() => Current() is { } current && Allowed(current)
                 && ConnectionTester.Configuration(current, skills.SpecFor(current)) == configuration;
             if (!StillAuthorized()) return Finish(false, "Configuration or permissions changed during this check.", "Review the current configuration and retry.");
-            if (!authorizeRead) return Finish(true, $"Connected; {session.Tools.Count} tool schemas checked. No tool or resource was called.", "Authorize a harmless read to verify an operation, or test through an agent separately.");
+            if (!authorizeRead) return Finish(true, $"Connected; {session.Tools.Count} tool schemas checked. No tool or resource was called.", "Allow one harmless read to check that it works, or test it through an agent separately.");
             // Only reviewed, fixed argument calls are allowed. Generic read/get/list names are insufficient.
             var reviewed = installed.Manifest.Trust is SkillTrust.Curated or SkillTrust.Verified
                 && skills.Catalog().Skills.FirstOrDefault(item => item.Id == skillId) is { } catalog
@@ -81,9 +81,9 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
                 await session.ReadResourceAsync(resource.Uri, limit.Token).ConfigureAwait(false);
                 operation = "resources/read";
             }
-            else return Finish(true, "Connected; schemas checked. No reviewed harmless diagnostic operation is available.", "Use an explicitly reviewed task to test the required operation; agent access remains unverified.");
+            else return Finish(true, "Connected, and its tool descriptions checked. There is no harmless read to try on this one.", "Test it with a task you have reviewed; whether an agent can use it is still unchecked.");
             if (!StillAuthorized()) return Finish(false, "Configuration or permissions changed before the check completed.", "Review the current configuration and retry.");
-            return Finish(true, "Harmless read completed. This proves only the named operation; agent access remains unverified.", "Attach to a compatible agent; an agent test is separate and may consume provider quota.", true, operation);
+            return Finish(true, "The harmless read worked. That proves only that one read; whether an agent can use it is still unchecked.", "Attach to a compatible agent; an agent test is separate and may consume provider quota.", true, operation);
         }
         catch (OperationCanceledException)
         {

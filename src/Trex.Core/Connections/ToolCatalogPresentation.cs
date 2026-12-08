@@ -13,9 +13,9 @@ public static class ToolCatalogPresentation
         {
             "repomix" => "Local processing · no external API quota. Optional remote Git hosts may impose limits.",
             "playwright-mcp" or "chrome-devtools-mcp" => "Local browser · no T-Rex credits. Websites and external services may impose limits.",
-            "github-mcp" => "Open-source adapter · GitHub account and API limits apply.",
-            "context7" => "Open-source adapter · documentation service limits apply; higher limits may require an account.",
-            "aws-docs" => "Open-source adapter · public documentation service limits may apply; no paid API key required.",
+            "github-mcp" => "Open source · GitHub account and API limits apply.",
+            "context7" => "Open source · documentation service limits apply; higher limits may need an account.",
+            "aws-docs" => "Open source · public documentation service limits may apply; no paid API key needed.",
             _ when manifest.Cost is "paid" or "free-tier" || manifest.RequiresAccount => "External service · account, pricing and quotas apply. Check the provider's terms.",
             _ when manifest.Kind == SkillKind.Instructions => "Local instructions · the selected AI's own limits apply.",
             _ => "Unknown service limits · verify upstream terms before connecting. T-Rex adds no usage credits."

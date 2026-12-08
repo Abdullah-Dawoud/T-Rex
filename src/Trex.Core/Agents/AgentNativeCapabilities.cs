@@ -59,17 +59,17 @@ public static class AgentNativeCapabilities
         var nativeMcp = adapter.Id is "codex" or "claude-code";
         return new(new NativeCapability[]
         {
-            new("File inspection", adapter.Capabilities.Contains(Capability.ReadFiles), false, "Declared adapter capabilities; project permissions still apply."),
-            new("File editing", adapter.CanWriteFiles, adapter.Id == "codex", "Native adapter write controls retained."),
+            new("File inspection", adapter.Capabilities.Contains(Capability.ReadFiles), false, "What this agent says it can do. Your project permissions still apply."),
+            new("File editing", adapter.CanWriteFiles, adapter.Id == "codex", "The agent keeps its own write controls."),
             new("Terminal", adapter.Capabilities.Contains(Capability.RunCommands), adapter.Id == "codex", "Native tools retain existing permission controls."),
             new("Browser", adapter.Capabilities.Contains(Capability.Browser), false, "Available only with the approved native or connected tool."),
-            new("Image input", adapter.ModelSettings.SupportsVision, false, "Adapter model settings; image input does not imply image generation or editing."),
+            new("Image input", adapter.ModelSettings.SupportsVision, false, "From the agent's own model settings. Accepting an image does not mean it can make or edit one."),
             new("MCP", adapter.Capabilities.Contains(Capability.Mcp), nativeMcp, "Native path when permitted; enforced gateway for constrained calls."),
-            new("Planning", adapter.Capabilities.Contains(Capability.Planning), false, "Declared adapter capabilities."),
-            new("Model selection", adapter.ModelSettings.SupportsModelSelection, false, "Adapter model settings."),
-            new("Streaming activity", streaming, streaming, "Only public operational events are parsed."),
+            new("Planning", adapter.Capabilities.Contains(Capability.Planning), false, "What this agent says it can do."),
+            new("Model selection", adapter.ModelSettings.SupportsModelSelection, false, "From the agent's own model settings."),
+            new("Streaming activity", streaming, streaming, "Only the progress events the agent makes public are read."),
             new("Sub-agents", null, adapter.Id is "codex" or "claude-code", "Sub-agent details not exposed by provider unless explicit native events arrive."),
-            new("Usage", null, true, "Nullable provider-reported fields; no estimates."),
+            new("Usage", null, true, "Only what the provider reports. Nothing is estimated."),
             new("Session resume", null, false, "Not verified for this execution path. T-Rex supplies a compact handoff."),
             new("Context usage", null, false, "Not reported by provider unless explicitly supplied."),
         });

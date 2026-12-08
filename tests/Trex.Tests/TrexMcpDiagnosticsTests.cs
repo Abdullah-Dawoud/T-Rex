@@ -34,7 +34,7 @@ public sealed class TrexMcpDiagnosticsTests
     }
 
     [Theory]
-    [InlineData("tools-only", true, "No reviewed")]
+    [InlineData("tools-only", true, "Connected, and its tool descriptions checked. There is no harmless read to try on this one.")]
     [InlineData("invalid-schema", false, "invalid input schema")]
     [InlineData("crash", false, "failed")]
     [InlineData("invalid-resource", false, "invalid contents")]
