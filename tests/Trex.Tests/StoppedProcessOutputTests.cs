@@ -38,6 +38,25 @@ public sealed class StoppedProcessOutputTests
         Assert.False(result.StreamsIncomplete);
     }
 
+    [Fact]
+    public async Task A_background_child_holding_the_pipe_does_not_delay_the_answer()
+    {
+        // The program prints its answer and exits 0, but a child it started still holds stdout open. The answer is complete, and waiting
+        // for an end that will not come makes every reply from an agent that starts a server arrive seconds late for no visible reason.
+        using var box = new Sandbox("leftover-pipe");
+        var request = OperatingSystem.IsWindows()
+            ? new ProcessRequest { FileName = PowerShell, WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
+                Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded("Write-Output 'done'; Start-Sleep -Seconds 20")] }
+            : new ProcessRequest { FileName = "/bin/sh", WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
+                Arguments = ["-c", "sleep 20 & printf 'done\\n'"] };
+        var result = await new ProcessRunner(box.Platform).RunAsync(request).WaitAsync(TimeSpan.FromSeconds(40));
+
+        Assert.Equal(ProcessOutcome.Ok, result.Outcome);
+        Assert.Contains("done", result.Stdout);
+        Assert.True(result.StreamsIncomplete);
+        Assert.True(result.Duration < TimeSpan.FromSeconds(5), $"The answer waited {result.Duration.TotalSeconds:0.0}s for a pipe a background child still holds.");
+    }
+
     private const string Plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"build","title":"Build A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]}]}""";
 
     [Fact]

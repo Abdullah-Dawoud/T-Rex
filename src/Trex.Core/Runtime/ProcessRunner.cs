@@ -226,8 +226,11 @@ public sealed class ProcessRunner
                 outcome = handle.HostTermination == "runner_shutdown" ? ProcessOutcome.Cancelled
                     : process.ExitCode == 0 ? ProcessOutcome.Ok : ProcessOutcome.ExitNonZero;
                 containment?.Dispose(); // A successful wrapper must not leave its owned servers behind.
-                // A drain deadline cannot change an exit already observed from the child.
-                try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(10), linked.Token).ConfigureAwait(false); }
+                // A drain deadline cannot change an exit already observed from the child. A program that has exited has already written its
+                // answer, so what is buffered is read in milliseconds; the only thing that keeps this pipe open for longer is a child it
+                // started and left behind. Two seconds covers the read, and waiting ten made every reply from an agent that starts a server
+                // or runs a dev command arrive late for no reason the person could see.
+                try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(2), linked.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException)
                 {
                     streamsIncomplete = true;
