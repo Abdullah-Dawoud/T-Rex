@@ -58,13 +58,13 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
         _terminal.ProcessExited += (_, e) =>
         {
             if (_disposed || e.SessionId != _terminal.SessionId) return;
-            SetStatus("Shell exited · code " + e.ExitCode, e.ExitCode != 0);
+            SetStatus("The shell stopped · exit code " + e.ExitCode, e.ExitCode != 0);
             _window.Workspace.Core.Log.Write("user_native_terminal_exited", new { origin = "user", exit = e.ExitCode });
         };
         _terminal.PropertyChanged += (_, e) => { if (e.Property == TerminalControl.CurrentDirectoryProperty) UpdateDirectory(); };
         var actions = Kit.Row(2,
             Kit.IconButton(Icons.Copy, "Copy terminal selection", () => _ = _terminal.CopyAsync()),
-            Kit.IconButton(Icons.Stop, "Interrupt foreground program", () => _ = InterruptAsync(), "Ctrl+C"),
+            Kit.IconButton(Icons.Stop, "Stop the running program", () => _ = InterruptAsync(), "Ctrl+C"),
             Kit.IconButton(Icons.Refresh, "Restart shell", () => _ = RestartAsync()),
             Kit.IconButton(Icons.External, "Open current folder in external terminal", OpenExternally));
         var options = Kit.IconButton(Icons.Settings, "Terminal options", () => { });
@@ -91,7 +91,7 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
         viewport.Res(Border.BorderBrushProperty, "BorderBrush");
         viewport.Res(Border.BackgroundProperty, "TerminalSurfaceBrush");
         Grid.SetRow(viewport, 2); layout.Children.Add(viewport);
-        var recovery = _recovery = Kit.Column(6, _error, Kit.Button("Use compatibility shell", _fallback, "subtle"));
+        var recovery = _recovery = Kit.Column(6, _error, Kit.Button("Use the simple terminal", _fallback, "subtle"));
         recovery.IsVisible = false; Grid.SetRow(recovery, 3); layout.Children.Add(recovery);
         Content = layout;
         Loaded += async (_, _) =>
@@ -110,8 +110,8 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
             catch (Exception ex)
             {
                 if (_disposed) return;
-                SetStatus("Could not start", true);
-                _error.Text = "Native terminal unavailable: " + Redactor.Redact(ex.Message);
+                SetStatus("The terminal did not start", true);
+                _error.Text = "The terminal could not start: " + Redactor.Redact(ex.Message);
                 recovery.IsVisible = true;
                 _window.Workspace.Core.Log.Write("user_native_terminal_start_failed", new { origin = "user", error = ex.GetType().Name });
             }
@@ -254,13 +254,13 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
         for (var attempt = 0; attempt < 200 && !IsRunning && !_disposed; attempt++) await Task.Delay(50);
         if (!IsRunning) { SetStatus("Shell not ready", true); return; }
         try { await _terminal.SendInputAsync(command + "\r"); }
-        catch (Exception ex) { SetStatus("Input failed", true); _error.Text = Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
+        catch (Exception ex) { SetStatus("The input was not sent", true); _error.Text = "The program did not receive that input. " + Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
     }
 
     public async Task InterruptAsync()
     {
         try { if (IsRunning) await _terminal.SendInputAsync("\u0003"); }
-        catch (Exception ex) { SetStatus("Input failed", true); _error.Text = Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
+        catch (Exception ex) { SetStatus("The input was not sent", true); _error.Text = "The program did not receive that input. " + Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
     }
 
     /// <summary>An explicit, local text snapshot for accessibility and selection.</summary>
@@ -316,7 +316,7 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
             }
             Stop(); await StartAsync();
         }
-        catch (Exception ex) { SetStatus("Restart failed", true); _error.Text = Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
+        catch (Exception ex) { SetStatus("The terminal did not restart", true); _error.Text = "The terminal did not restart. " + Redactor.Redact(ex.Message); _recovery.IsVisible = true; }
         finally { _changing = false; FocusInput(); }
     }
 
