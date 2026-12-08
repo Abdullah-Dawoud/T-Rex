@@ -168,7 +168,7 @@ public sealed partial class ConnectionsPage
             var neighbors = graph.Neighbors(symbol);
             foreach (var link in neighbors.Take(40))
             {
-                var title = link.Incoming ? $"↑ {link.Symbol.Label}" : $"↓ {link.Symbol.Label}";
+                var title = $"{link.Symbol.Label} ({(link.Incoming ? "in" : "out")})";
                 graphView.Children.Add(Kit.Card(Kit.Column(3, Kit.Button(title, () => ShowSymbol(graph, link.Symbol), "link"),
                     Kit.Text($"{link.Relation} · {link.Confidence} · {link.Source}", "caption"))));
             }

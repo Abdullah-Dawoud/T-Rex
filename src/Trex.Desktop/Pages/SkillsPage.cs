@@ -707,7 +707,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Refresh();
         }, "primary", Icons.Download));
         foreach (var (installed, available) in updates)
-            _updates.Children.Add(Kit.Card(Kit.Column(4, Kit.Text($"{available.Name}: {installed.Manifest.Version} → {available.Version}", "body"), Kit.Text(available.ReleaseNotes, "small")), 12));
+            _updates.Children.Add(Kit.Card(Kit.Column(4, Kit.Text($"{available.Name}: {installed.Manifest.Version} -> {available.Version}", "body"), Kit.Text(available.ReleaseNotes, "small")), 12));
     }
 
     /// <summary>
@@ -729,7 +729,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             var to = available.Version;
             var notes = Kit.Text(available.ReleaseNotes.Length > 0 ? available.ReleaseNotes : "No release notes were published.", "small", "Text2Brush");
             notes.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-            list.Children.Add(Kit.Card(Kit.Column(4, box, Kit.Text($"Now {from}  →  New {to}", "caption"), notes), 12));
+            list.Children.Add(Kit.Card(Kit.Column(4, box, Kit.Text($"Now {from}  ->  New {to}", "caption"), notes), 12));
         }
         var body = Kit.Column(10, Kit.Text("Choose the skills to update. Your enabled state and permissions are kept. Nothing is downloaded until you confirm.", "small"),
             new ScrollViewer { Content = list, MaxHeight = 420 });

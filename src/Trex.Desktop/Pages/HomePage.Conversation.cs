@@ -164,7 +164,7 @@ public sealed partial class HomePage
             foreach (var message in session.Messages)
             {
                 if (message.Type == MessageType.Assignment && message.From == "User" && message.Text == session.Request) continue;
-                entries.Add((message.At, message.Seq, $"{message.From} → {message.To} · {message.Type}\n{message.Text}"));
+                entries.Add((message.At, message.Seq, $"{message.From} -> {message.To} · {message.Type}\n{message.Text}"));
             }
             foreach (var item in session.Events.Where(item => item.Kind is RuntimeEventKind.CommandOutput or RuntimeEventKind.CommandCompleted
                          or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall or RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding))

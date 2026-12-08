@@ -109,7 +109,7 @@ public sealed class MiddleAutoScroll
     private void ShowMarker()
     {
         if (_window.Content is not Panel host) return;
-        var glyph = new TextBlock { Text = "⬍", FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var glyph = new TextBlock { Text = "", FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         glyph.Res(TextBlock.ForegroundProperty, "AccentBrush");
         var marker = new Border
         {

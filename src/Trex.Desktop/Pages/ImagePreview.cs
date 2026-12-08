@@ -43,7 +43,7 @@ public sealed class ImagePreview : UserControl, IDisposable
         _scroll = new ScrollViewer { Content = _image, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 160 };
         _scale = Kit.Text("Fit", "caption");
         var header = Kit.Column(4, Kit.Text(Dimensions, "caption"), Kit.Wrap(
-            Kit.Button("−", () => SetZoom(_zoom / 1.25), "subtle"),
+            Kit.Button("-", () => SetZoom(_zoom / 1.25), "subtle"),
             Kit.Button("+", () => SetZoom(_zoom * 1.25), "subtle"),
             Kit.Button("Fit", Fit, "subtle"),
             Kit.Button("100%", () => SetZoom(1), "subtle"), _scale));

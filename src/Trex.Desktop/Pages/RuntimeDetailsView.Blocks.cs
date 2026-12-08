@@ -124,11 +124,11 @@ internal sealed partial class RuntimeDetailsView
         var name = file.Path.Length > 0 ? file.Path : file.OldPath;
         var row = Kit.Row(8, Kit.Text(Path.GetFileName(name), "caption"));
         if (file.Added is { } added) row.Children.Add(Count("+" + added, "SuccessBrush"));
-        if (file.Removed is { } removed) row.Children.Add(Count("−" + removed, "DangerBrush"));
+        if (file.Removed is { } removed) row.Children.Add(Count("-" + removed, "DangerBrush"));
         var border = new Border { Child = row, Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center };
         border.Res(Border.BackgroundProperty, "Surface2Brush");
         AutomationProperties.SetName(border, name
-            + (file.Added is { } a ? " +" + a : "") + (file.Removed is { } r ? " −" + r : ""));
+            + (file.Added is { } a ? " +" + a : "") + (file.Removed is { } r ? "-" + r : ""));
         return border;
     }
 

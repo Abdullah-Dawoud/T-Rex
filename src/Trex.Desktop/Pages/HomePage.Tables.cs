@@ -91,8 +91,8 @@ public sealed partial class HomePage
                 "renamed" => ("Renamed", Tone.Info),
                 _ => ("Modified", Tone.Warning),
             };
-            var path = change.Kind == "renamed" && change.OldPath.Length > 0 ? change.OldPath + " → " + change.Path : change.Path;
-            var lines = change.Added is null ? "binary" : $"+{change.Added} −{change.Removed ?? 0}";
+            var path = change.Kind == "renamed" && change.OldPath.Length > 0 ? change.OldPath + " -> " + change.Path : change.Path;
+            var lines = change.Added is null ? "binary" : $"+{change.Added} -{change.Removed ?? 0}";
             return new ChangeRow(path, status, tone, lines, change.Path);
         }).ToArray();
 
@@ -155,7 +155,7 @@ public sealed partial class HomePage
         }
         var added = session.Changes.Sum(change => change.Added ?? 0);
         var removed = session.Changes.Sum(change => change.Removed ?? 0);
-        heading.Children.Add(Kit.Text($"{rows.Count} file{(rows.Count == 1 ? "" : "s")} · +{added:N0} −{removed:N0}", "caption", "Text2Brush"));
+        heading.Children.Add(Kit.Text($"{rows.Count} file{(rows.Count == 1 ? "" : "s")} · +{added:N0} -{removed:N0}", "caption", "Text2Brush"));
         heading.Children.Add(Kit.Button("Open in Changes", () => Window.ShowChanges(), "link"));
         var table = Kit.Column(0, TableLine(TableGrid(ChangeColumns, [Cell("File", "caption", "Text2Brush"), Cell("Status", "caption", "Text2Brush"), Cell("Lines", "caption", "Text2Brush")], header: true), header: true));
         table.Name = "ChangesTable";

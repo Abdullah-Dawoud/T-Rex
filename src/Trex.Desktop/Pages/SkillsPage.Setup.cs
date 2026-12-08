@@ -186,7 +186,7 @@ public sealed partial class SkillsPage
         var update = Workspace.Core.Skills.AvailableUpdates().FirstOrDefault(item => item.Installed.Id == installed.Id);
         if (update.Available is null) return;
         if (!await Window.ConfirmAsync("Update " + installed.Manifest.Name + "?",
-            $"{installed.Manifest.Version} → {update.Available.Version}. {SourceText(update.Available)} Existing permission choices are retained; newly requested permissions require approval. Other skills are unchanged.", "Update", "Cancel")) return;
+            $"{installed.Manifest.Version} -> {update.Available.Version}. {SourceText(update.Available)} Existing permission choices are retained; newly requested permissions require approval. Other skills are unchanged.", "Update", "Cancel")) return;
         var choices = update.Available.Permissions.ToDictionary(permission => permission,
             permission => installed.PermissionChoices.GetValueOrDefault(permission, PermissionChoice.AskEachTime));
         await Workspace.Core.Skills.InstallAsync(update.Available, choices, null, CancellationToken.None, ReviewSkillSecurityAsync);

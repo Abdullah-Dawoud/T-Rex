@@ -30,7 +30,7 @@ public sealed class TerminalTab : UserControl
     private readonly TextBlock _status = Kit.Text("Ready", "caption");
     private readonly TextBlock _directory = Kit.Text("", "caption");
     private readonly TextBlock _shell = Kit.Text("Terminal", "small");
-    private readonly TextBlock _prompt = Kit.Text("❯", "mono", "AccentBrush");
+    private readonly TextBlock _prompt = Kit.Text(">", "mono", "AccentBrush");
     private readonly TextBlock _hint = Kit.Text("Enter to run · Shift+Enter for a new line", "caption");
     private readonly SelectableTextBlock _output = Kit.Selectable("", "mono");
     private readonly ScrollViewer _outputScroll;
@@ -189,10 +189,10 @@ public sealed class TerminalTab : UserControl
         if (_session is { IsRunning: false }) _status.Text = "Stopped";
         else if (_session?.IsCommandRunning == true) _status.Text = "Running";
         else _status.Text = "Ready";
-        _prompt.Text = ProgramInput ? "›" : "❯";
+        _prompt.Text = ">";
         _command.PlaceholderText = ProgramInput ? "Program input…" : "Type a command…";
         _hint.Text = ProgramInput ? "Input goes to the active program · Ctrl+C stops the shell"
-            : "Enter to run · Shift+Enter for a new line · " + (_rememberInput ? "↑↓ history" : "History off · enable in options");
+            : "Enter to run · Shift+Enter for a new line · " + (_rememberInput ? "up/down arrows for history" : "History off · enable in options");
     }
 
     private void StartSession()
@@ -221,7 +221,7 @@ public sealed class TerminalTab : UserControl
         {
             if (!_started) StartSession();
             if (_session is not { IsRunning: true } session) throw new InvalidOperationException("Shell stopped.");
-            Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " ❯ " + Redactor.Redact(text) + "\n");
+            Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
             await session.SendCommandAsync(text);
             RefreshPrompt();
         }
@@ -243,7 +243,7 @@ public sealed class TerminalTab : UserControl
             if (programInput) await session.SendLineAsync(text);
             else
             {
-                Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " ❯ " + Redactor.Redact(text) + "\n");
+                Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
                 var sending = session.SendCommandAsync(text);
                 // Show the running-input state before yielding to the UI. Otherwise
                 // the cleared prompt briefly still claims it is ready for history.
