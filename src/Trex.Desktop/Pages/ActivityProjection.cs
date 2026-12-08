@@ -12,7 +12,8 @@ public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<
     public string Id => Events[0].Id;
     public RuntimeEvent Representative => Events.FirstOrDefault(item => item.Kind == RuntimeEventKind.Error && item.NativeType == "provider_failure" && item.Diagnostics.Length > 0)
         ?? Events.LastOrDefault(item => item.Kind != RuntimeEventKind.CommandOutput) ?? Events[^1];
-    public string State => Representative.ExitCode is { } code ? (code == 0 ? "Exit 0" : $"Exit {code}") : Representative.State;
+    // A step's state says what happened, not which number the program returned (finding 222).
+    public string State => Representative.ExitCode is { } code && code != 0 ? "The command failed" : Representative.State;
 }
 
 public static class ActivityProjection

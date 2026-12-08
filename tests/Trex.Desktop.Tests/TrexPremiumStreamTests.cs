@@ -258,7 +258,9 @@ public sealed class TrexPremiumStreamTests
             adapter.Emit(new(ActivityKind.ToolStarted, "Verify retained-event presentation") { EventKind = RuntimeEventKind.TestStarted, Id = "test-one" });
             await Settle(main, 20);
             Assert.Same(runningRow, CommandRow());
-            Assert.EndsWith("Finished", AutomationProperties.GetName(runningRow));
+            // Finding 222: a successful command has no exit code on screen; the row says what happened instead.
+            Assert.EndsWith("Recorded", AutomationProperties.GetName(runningRow));
+            Assert.DoesNotContain("Exit", AutomationProperties.GetName(runningRow));
             Assert.IsNotType<LinearGradientBrush>(runningLabel.Foreground);
             Capture(main, "home-running");
             var session = Assert.IsType<Session>(workspace.Session);
