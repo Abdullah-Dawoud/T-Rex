@@ -14,14 +14,14 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
     private TrexCore Core => window.Workspace.Core;
     public async Task AddAsync()
     {
-        var provider = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (Limited; fixture coverage)", "Claude Code official SDK helper (Limited; version unverified)", "Gemini CLI project history (Limited; text subset)", "Cloud export / selected file", "Antigravity (limited; schema unavailable)" }, SelectedIndex = 0 };
+        var provider = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (limited: tested with sample sessions only)", "Claude Code (limited: version not checked)", "Gemini CLI project history (limited: text only)", "Cloud export / selected file", "Antigravity (limited: format not documented)" }, SelectedIndex = 0 };
         AutomationProperties.SetName(provider, "Memory source provider");
         if (await window.Dialogs.ShowAsync("Add memory source", Kit.Column(10, Kit.Text("Destination: " + destination.Name, "subtitle"), provider,
-            Kit.Text("Choose the history source explicitly. Local processes may perform their own runtime bookkeeping. History requests do not resume sessions or generate AI output. Nothing is installed or changed in global provider configuration.", "small")), ["Continue", "Cancel"]) != 0) return;
+            Kit.Text("Choose where the history comes from. A program running on this computer may keep its own records while it works. Asking for history does not resume a chat and does not use an AI. Nothing is installed, and no other tool's settings are changed.", "small")), ["Continue", "Cancel"]) != 0) return;
         if (provider.SelectedIndex == 4) { await new MemoryImportWizard(window, destination).ChooseAsync(); return; }
         if (provider.SelectedIndex == 5)
         {
-            await window.Dialogs.MessageAsync("Antigravity · limited integration", "Official hooks expose transcript paths, but do not establish a stable transcript row schema. No validated version is enabled in this build. Use Capture from AI with a user-assisted snapshot. T-Rex does not install hooks or inspect private stores."); return;
+            await window.Dialogs.MessageAsync("Antigravity · limited integration", "Antigravity's official hooks give file paths but not a stable format for each line, so no version of it is enabled here. Use Capture from AI and pick the text yourself. T-Rex does not install hooks or read private stores."); return;
         }
         var selected = await SelectContextAsync(provider.SelectedIndex);
         if (selected is null) return;
@@ -33,14 +33,14 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
         var provider = initialProvider ?? 0;
         if (initialProvider is null)
         {
-            var choices = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (Limited; fixture coverage)", "Claude Code official SDK helper (Limited; version unverified)", "Gemini CLI project history (Limited; text subset)" }, SelectedIndex = 0 };
+            var choices = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (limited: tested with sample sessions only)", "Claude Code (limited: version not checked)", "Gemini CLI project history (limited: text only)" }, SelectedIndex = 0 };
             AutomationProperties.SetName(choices, "External session provider");
-            if (await window.Dialogs.ShowAsync("Choose accessible external context", Kit.Column(10, choices, Kit.Text("Only a selected supported local session is accessible. This cannot read a separate ChatGPT, Claude or Gemini web conversation.", "small")), ["Continue", "Cancel"]) != 0) return null;
+            if (await window.Dialogs.ShowAsync("Choose accessible external context", Kit.Column(10, choices, Kit.Text("Only the local session you pick can be read. This cannot read a conversation from ChatGPT, Claude or Gemini on the web.", "small")), ["Continue", "Cancel"]) != 0) return null;
             provider = choices.SelectedIndex;
         }
         var id = provider switch { 0 => "codex", 1 => "opencode", 2 => "claude-code", _ => "gemini" };
         var executable = provider == 3 ? "" : provider == 2 ? Core.Platform.FindExecutable("node") : Core.Registry.DetectionForRun(id).Path;
-        if (executable is null) throw new InvalidOperationException("The required installed executable was not found. Use the existing Agents setup or a selected export; this flow installs nothing.");
+        if (executable is null) throw new InvalidOperationException("The program this source needs is not installed. Use the setup on the AI Team page, or pick an export file instead; this flow installs nothing.");
         var location = _projectPath;
         if (provider == 0)
         {
