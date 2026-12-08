@@ -54,6 +54,7 @@ public static class TaskTiming
             }
             ledger.CompletedAt = null;
             ledger.LastObservedAt = at;
+            session.CurrentRequestStartedAt = at;
             ledger.Phase = TaskTimingPhase.Orchestration;
             ledger.RunningStamp = timestamp ?? Stopwatch.GetTimestamp();
         }
