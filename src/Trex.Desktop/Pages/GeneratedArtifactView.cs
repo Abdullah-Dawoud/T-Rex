@@ -29,7 +29,7 @@ public sealed class GeneratedArtifactView : UserControl
                 window.WorkspacePanel.ArtifactActions(artifact.Path, includePreview: false),
                 ImageAction(),
                 Kit.Button("Regenerate", () => _ = RegenerateAsync(), "subtle")),
-            new Expander { Header = "Identity and provenance", Content = details }), 16);
+            new Expander { Header = "Identity and origin", Content = details }), 16);
         DetachedFromVisualTree += (_, _) => { _cancel.Cancel(); _image?.Dispose(); _video?.Dispose(); };
         Avalonia.Automation.AutomationProperties.SetName(this, "Generated artifact " + artifact.Name);
         Completion = LoadAsync();
@@ -40,7 +40,7 @@ public sealed class GeneratedArtifactView : UserControl
         }
         async Task RegenerateAsync()
         {
-            if (origin is null || window.Workspace.IsRunning) { window.Toast("Artifact", "Wait for the current request before running it again.", ToastKind.Info); return; }
+            if (origin is null || window.Workspace.IsRunning) { window.Toast("A request is running", "Run it again when the request finishes.", ToastKind.Info); return; }
             try { await window.Workspace.StartAsync(origin.Request, continueFrom: origin, mode: Trex.Core.Orchestration.ChatMode.Build); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { window.Toast("Regenerate failed", ex.Message, ToastKind.Error); }
         }
@@ -97,14 +97,14 @@ public sealed class GeneratedArtifactView : UserControl
                 {
                     _video = new InlineVideoPlayer(window, artifact.Path, artifact.Sha256);
                     _picture.Content = _video; await _video.Completion;
-                    status.Text = "Saved media · playback status appears in the player"; return;
+                    status.Text = "Saved. The player shows whether it plays."; return;
                 }
                 if (path.Length == 0) { status.Text = "Saved media file. Open in Files to inspect the original."; return; }
                 var picture = snapshot.picture ?? throw new InvalidDataException("Preview identity is missing. Open the original in Files.");
                 if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)) picture = await Task.Run(() => StaticSvgRenderer.Render(System.Text.Encoding.UTF8.GetString(picture), _cancel.Token), _cancel.Token);
                 _image = await ImagePreview.LoadBytesAsync(picture, _cancel.Token);
                 if (_cancel.IsCancellationRequested) { _image.Dispose(); return; }
-                _image.Height = 300; _picture.Content = _image; status.Text = "Preview decoded · content review is separate";
+                _image.Height = 300; _picture.Content = _image; status.Text = "Preview shown. This does not check what the file contains.";
                 if (artifact.MediaType == "image/svg+xml")
                 {
                     if (snapshot.original is null || snapshot.original.Length > Trex.Core.Attachments.PreviewLimits.MaxSvgCharacters * 4L) throw new InvalidDataException("SVG source exceeds its disclosure bound.");
