@@ -167,7 +167,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         Grid.SetColumn(statusBadge, 1);
         titleRow.Children.Add(statusBadge);
         var header = Kit.Column(6, titleRow,
-            Kit.Text($"{session.CreatedAt.ToLocalTime():d MMM yyyy HH:mm} · agents: {string.Join(", ", session.Agents)}" + (session.Agents.Count > 1 && session.Leader.Length > 0 ? $" · {session.Leader} leads" : ""), "small"));
+            Kit.Text($"{session.CreatedAt.ToLocalTime():d MMM yyyy HH:mm} · AI team: {string.Join(", ", session.Agents)}" + (session.Agents.Count > 1 && session.Leader.Length > 0 ? $" · led by {session.Leader}" : ""), "small"));
         var actions = Kit.Wrap(
             Kit.Button("Show in Live work", () => { Workspace.ShowSession(session); Window.Navigate("room"); }, "", Icons.Room),
             Kit.Button("Open in Home", () => { Workspace.ShowSession(session); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(clear: true); }, "", Icons.Send, "Open this chat in Home, where you can continue it"),
