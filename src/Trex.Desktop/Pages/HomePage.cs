@@ -35,7 +35,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly StackPanel _thread = new() { Spacing = 16 };
     private readonly StackPanel _tips = new();
     private readonly Button _skillsButton = new();
-    private readonly Button _fullAccess = new() { Content = "● Full Access on", IsVisible = false };
+    private readonly Button _fullAccess = new() { Content = "Full Access is on · turn off", IsVisible = false };
     /// <summary>Shown while any agent's CLI has an access level above Standard (Settings, Agent access).</summary>
     private readonly Button _agentAccess = new() { IsVisible = false };
     private ConnectionUi? _connectionUi;
@@ -218,17 +218,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         menu.Items.Add(Item("Attach files...", () => _ = PickAttachmentsAsync()));
         menu.Items.Add(Item("Skills...", () => _ = new SkillPicker(Window).ShowAsync()));
         menu.Items.Add(new Separator());
-        // Quick Full Access switch next to the approval options. Turning it on still shows the confirmation so the grant is explicit.
-        var fullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
-        ToolTip.SetTip(fullAccess, "Let the AI work here without asking each time.");
-        fullAccess.Click += async (_, _) =>
-        {
-            await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive);
-            _fullAccess.IsVisible = Workspace.FullAccessActive;
-            SyncPickers();
-        };
-        menu.Items.Add(fullAccess);
-        menu.Items.Add(new Separator());
         var team = new MenuItem { Header = "Team" };
         var teamChoice = Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project);
         team.Items.Add(Choice(Trex.Core.Teams.AutoTeams.Name, teamChoice.IsAuto, () => PickTeam(Trex.Core.Teams.AutoTeams.Id)));
@@ -260,7 +249,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             approvals.Items.Add(item);
         }
         approvals.Items.Add(new Separator());
-        var approvalsFullAccess = new MenuItem { Header = "Full Access", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
+        var approvalsFullAccess = new MenuItem { Header = "Full Access for this folder", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
+        ToolTip.SetTip(approvalsFullAccess, "Let the AI work here without asking each time.");
         approvalsFullAccess.Click += async (_, _) => { await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive); _fullAccess.IsVisible = Workspace.FullAccessActive; SyncPickers(); };
         approvals.Items.Add(approvalsFullAccess);
         approvals.Items.Add(Item("What agents may do...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
@@ -457,6 +447,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// The folder-trust question. A trusted folder turns Full Access on for it (Workspace.FullAccessActive), so the text says what Full Access
     /// does, not less.
     /// </summary>
+    /// <summary>The technical detail behind "What this means": what the grant does and what it does not cover.</summary>
+    internal const string TrustBannerDetail =
+        "Trusting it turns on Full Access here: agents change files, run any command or script and use the network without asking. "
+        + "T-Rex's confirmations for payments, credentials and publishing cover only its own tools, not a command an agent runs in its own shell. "
+        + "Restricted mode keeps T-Rex's approvals.";
+
     internal const string TrustBannerText =
         "Let the AI change files and run commands in this folder without asking each time?";
 
@@ -465,11 +461,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var title = Kit.Text("Do you trust this folder?", "subtitle");
         var detail = Kit.Text(TrustBannerText, "small");
         detail.TextWrapping = TextWrapping.Wrap;
-        var trust = Kit.Button("Trust folder", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "primary", Icons.Check);
+        // The technical detail stays available but no longer stands between the question and the answer.
+        var explained = Kit.Text(TrustBannerDetail, "caption");
+        explained.TextWrapping = TextWrapping.Wrap;
+        var more = new Expander { Header = "What this means", Content = explained, IsExpanded = false };
+        AutomationProperties.SetName(more, "What this means");
+        // Neither answer is the app's default: trusting the folder and staying restricted carry the same weight.
+        var trust = Kit.Button("Trust folder", () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "subtle", Icons.Check);
         var restricted = Kit.Button("Restricted mode", () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle");
         AutomationProperties.SetName(trust, "Trust this folder for routine file access");
         AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
-        _trustBanner.Child = Kit.Column(8, title, detail, Kit.Row(8, trust, restricted));
+        _trustBanner.Child = Kit.Column(8, title, detail, more, Kit.Row(8, trust, restricted));
         _trustBanner.Res(Border.BackgroundProperty, "SurfaceBrush");
         _trustBanner.Res(Border.BorderBrushProperty, "AccentBrush");
         AutomationProperties.SetName(_trustBanner, "Folder trust");

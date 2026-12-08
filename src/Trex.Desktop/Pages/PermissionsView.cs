@@ -67,11 +67,11 @@ public static class PermissionsView
             projectWrite.IsEnabled = canChoose && workspace.Project!.AllowWrites == false && workspace.Settings.Permissions.WriteProject;
             projectProfile.Text = workspace.Project is null ? "Open a project to choose an execution profile."
                 : workspace.Core.SafeMode ? "Project profiles are unavailable in Safe Mode."
-                : workspace.FullAccessActive ? "Active · Project Full Access"
+                : workspace.FullAccessActive ? "Active · Full Access for this folder"
                 : canWrite ? "Active · Project Write"
                 : workspace.Settings.Permissions.WriteProject ? "Active · Read Only"
                 : "This project is read-only.";
-            fullAccess.Content = workspace.FullAccessActive ? "Turn off Full Access" : "Enable Full Access";
+            fullAccess.Content = workspace.FullAccessActive ? "Turn off Full Access" : "Turn on Full Access";
             fullAccess.IsEnabled = canWrite
                 && workspace.Settings.Approvals.Mode != ApprovalMode.AskEveryTime;
         }
