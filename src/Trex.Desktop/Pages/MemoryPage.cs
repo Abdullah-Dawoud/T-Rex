@@ -533,7 +533,11 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var scope = old?.Scope ?? (_section.SelectedItem as string == "Global" ? MemoryScope.Global : MemoryScope.Project);
         if (grant.ProjectId.Length == 0 && scope != MemoryScope.Global) throw new InvalidOperationException("Open a project first.");
         var text = new TextBox { Text = old?.Content ?? "", AcceptsReturn = true, MinHeight = 110, MaxLength = 8000, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var kind = new ComboBox { ItemsSource = Enum.GetValues<MemoryKind>(), SelectedItem = old?.Kind ?? MemoryKind.Architecture };
+        var kind = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<MemoryKind>(), SelectedItem = old?.Kind ?? MemoryKind.Architecture,
+            ItemTemplate = new FuncDataTemplate<MemoryKind>((value, _) => Kit.Text(KindText(value), "body")),
+        };
         var source = new TextBox { PlaceholderText = "Optional relative source file (empty = your statement)" };
         AutomationProperties.SetName(text, "Memory statement"); AutomationProperties.SetName(kind, "Memory type"); AutomationProperties.SetName(source, "Source file");
         if (await Window.Dialogs.ShowAsync(old is null ? "Record useful knowledge" : "Supersede memory", Kit.Column(10, text, kind, source,
