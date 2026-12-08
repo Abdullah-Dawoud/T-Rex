@@ -138,10 +138,14 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         }
     }
 
-    /// <summary>Files that differ between a snapshot and the working tree.</summary>
+    /// <summary>
+    /// Files that differ between a snapshot and the working tree. A check that cannot run throws <see cref="GitChangeCheckException"/>:
+    /// an empty list means the two are identical, so a failure must never look like "nothing changed".
+    /// </summary>
     public async Task<IReadOnlyList<string>> ChangedSinceAsync(string project, string snapshotRef, CancellationToken cancellationToken = default) =>
         await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is { } neutral
-            ? await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false) : [];
+            ? await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false)
+            : throw new GitChangeCheckException("Git is not available or its configuration cannot be neutralized, so the change check did not run.");
 
     /// <summary>The comparison runs no configured program, like the snapshot it compares with.</summary>
     private async Task<IReadOnlyList<string>> ChangedSinceAsync(string project, string snapshotRef, IReadOnlyList<string> neutral, CancellationToken cancellationToken)
@@ -150,16 +154,23 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         try
         {
             var env = new Dictionary<string, string?> { ["GIT_INDEX_FILE"] = tempIndex };
-            await GitAsync(project, ["read-tree", snapshotRef], env, cancellationToken, neutral).ConfigureAwait(false);
-            await GitAsync(project, ["add", "-A", "--", "."], env, cancellationToken, neutral).ConfigureAwait(false);
+            var read = await GitAsync(project, ["read-tree", snapshotRef], env, cancellationToken, neutral).ConfigureAwait(false);
+            if (!read.Succeeded) throw new GitChangeCheckException(Reason("The snapshot could not be read", read));
+            var add = await GitAsync(project, ["add", "-A", "--", "."], env, cancellationToken, neutral).ConfigureAwait(false);
+            if (!add.Succeeded) throw new GitChangeCheckException(Reason("The working tree could not be staged for comparison", add));
             var diff = await GitAsync(project, ["diff", "--cached", "--name-status", "--no-ext-diff", "--no-textconv", snapshotRef], env, cancellationToken, neutral).ConfigureAwait(false);
-            return diff.Succeeded ? diff.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : [];
+            if (!diff.Succeeded) throw new GitChangeCheckException(Reason("The comparison could not be read", diff));
+            return diff.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
         }
         finally
         {
             try { File.Delete(tempIndex); } catch (IOException) { }
         }
     }
+
+    private static string Reason(string what, ProcessResult result) =>
+        what + " (git exited with code " + (result.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none")
+        + (string.IsNullOrWhiteSpace(result.Stderr) ? ")." : ": " + result.Stderr.Trim() + ").");
 
     /// <summary>
     /// Restores files changed since the snapshot to their snapshot content and
@@ -194,9 +205,14 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     }
 }
 
+/// <summary>
+/// The comparison between a snapshot and the working tree could not run. It is thrown instead of returning an empty list, because an empty
+/// list means the files are identical and would tell the user there is nothing to undo when the check itself failed.
+/// </summary>
+public sealed class GitChangeCheckException(string message) : Exception(message);
+
 internal static class TempDirectoryExtensions
-{
-    public static string EnsureTempDirectory(this string path)
+{    public static string EnsureTempDirectory(this string path)
     {
         Directory.CreateDirectory(path);
         return path;

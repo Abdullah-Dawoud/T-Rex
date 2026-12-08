@@ -1,3 +1,4 @@
+using Trex.Core.Projects;
 using Trex.Core.Sessions;
 using Trex.Desktop.Ui;
 using Avalonia;

@@ -37,7 +37,17 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         if (removed.Count == 0) return new(true, kept, removed, false);
         var restored = false;
         if (restoreFiles && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
-            restored = await git.RestoreAsync(project, snapshot, cancellationToken).ConfigureAwait(false);
+        {
+            try { restored = await git.RestoreAsync(project, snapshot, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
+                return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
+            }
+            if (!restored)
+                return new(false, turns, [], false, "Project files could not be put back, so nothing was removed from this conversation. "
+                    + "Check the project folder and Git, then try again.");
+        }
         foreach (var turn in removed) sessions.Delete(turn.Id);
         if (kept.Count > 0)
         {
