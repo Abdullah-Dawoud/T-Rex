@@ -39,7 +39,7 @@ public sealed partial class ConnectionsPage
                 if (inGroup.Count == 0) continue;
                 shown += inGroup.Count;
                 foreach (var item in inGroup) foreach (var row in item.Rows) servers.Add(row.Id);
-                var grid = new ResponsiveGrid { MinCellWidth = 340, Gap = 12 };
+                var grid = new ResponsiveGrid { MinCellWidth = 340, Gap = 12, Masonry = true };
                 foreach (var (program, rows) in inGroup) grid.Children.Add(ProgramCard(program, rows));
                 body.Children.Add(Kit.Column(10, Kit.SectionHeader(group.Name, group.Summary), grid));
             }
