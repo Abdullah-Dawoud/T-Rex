@@ -41,4 +41,16 @@ public sealed class StoppingStateTests
         Assert.True(Workspace.StopUnconfirmedAfter(now.AddSeconds(-10), now));
         Assert.Equal(TimeSpan.FromSeconds(10), Workspace.StopConfirmWindow);
     }
+
+    [Fact]
+    public void An_unanswered_approval_expires_after_thirty_minutes_with_a_reason_that_says_nothing_ran()
+    {
+        // An approval nobody answers is invisible to the stall watchdog and to the elapsed budget, so this limit is the only thing that stops
+        // a request waiting forever. The words say what did not happen and what to do next.
+        Assert.Equal(TimeSpan.FromMinutes(30), Workspace.ApprovalWaitLimit);
+        var reason = Workspace.ApprovalExpiredReason;
+        Assert.Contains("30 minutes", reason, StringComparison.Ordinal);
+        Assert.Contains("Nothing ran", reason, StringComparison.Ordinal);
+        Assert.Contains("Ask again", reason, StringComparison.Ordinal);
+    }
 }
