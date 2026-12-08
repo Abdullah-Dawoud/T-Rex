@@ -405,13 +405,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var refused = new List<string>();
         foreach (var path in paths)
         {
-            if (Directory.Exists(path)) { refused.Add($"{Path.GetFileName(path)} is a folder"); continue; }
+            if (Directory.Exists(path)) { refused.Add($"{Path.GetFileName(path)} is a folder, so it cannot be attached"); continue; }
             if (!File.Exists(path) || Workspace.PendingAttachments.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-            if (AttachmentService.Classify(path) == AttachmentKind.Unsupported) { refused.Add($"{Path.GetFileName(path)} (this file type is not supported)"); continue; }
-            if (Workspace.PendingAttachments.Count >= 20) { refused.Add($"{Path.GetFileName(path)} (at most 20 files)"); continue; }
+            if (AttachmentService.Classify(path) == AttachmentKind.Unsupported) { refused.Add($"{Path.GetFileName(path)}: this file type cannot be attached"); continue; }
+            if (Workspace.PendingAttachments.Count >= 20) { refused.Add($"{Path.GetFileName(path)}: only 20 files can be attached at once"); continue; }
             Workspace.PendingAttachments.Add(path);
         }
-        if (refused.Count > 0) Window.Toast("Not attached", string.Join("; ", refused), ToastKind.Info);
+        if (refused.Count > 0) Window.Toast(refused.Count == 1 ? "1 file not attached" : $"{refused.Count} files not attached", string.Join("; ", refused), ToastKind.Info);
     }
 
     private readonly Dictionary<string, AttachmentPreviewCard> _attachmentCards = new(StringComparer.OrdinalIgnoreCase);
