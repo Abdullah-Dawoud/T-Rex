@@ -135,13 +135,13 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
                 () => Window.Navigate(destination), "subtle"));
         }
         if (Workspace.Core.Downloads.CanRemoveDownloadedGroup(group.Id))
-            actions.Children.Add(Kit.Button("Delete group files…", () => _ = DeleteGroupFilesAsync(group.Id, group.Title), "danger"));
+            actions.Children.Add(Kit.Button("Delete these files…", () => _ = DeleteGroupFilesAsync(group.Id, group.Title), "danger"));
         if (members.All(item => !IsActive(item.State)))
-            actions.Children.Add(Kit.Button("Remove group history", () => _ = RemoveGroupHistoryAsync(group.Title, members), "subtle"));
+            actions.Children.Add(Kit.Button("Remove from history", () => _ = RemoveGroupHistoryAsync(group.Title, members), "subtle"));
         var fileRows = Kit.Column(8);
         if (owner.IsExternal) fileRows.Children.Add(DetailRow(owner));
         foreach (var item in children) fileRows.Children.Add(DetailRow(item));
-        if (fileRows.Children.Count == 0) fileRows.Children.Add(Kit.Text("No separate files recorded for this package operation.", "caption"));
+        if (fileRows.Children.Count == 0) fileRows.Children.Add(Kit.Text("No separate files were recorded for this install.", "caption"));
         var details = new Expander { Header = children.Length == 0 ? "Package details · source and location" : $"{children.Length} file{(children.Length == 1 ? "" : "s")} · source, location and license", Content = fileRows,
             IsExpanded = _expanded.Contains("group:" + group.Id) };
         TrackExpansion(details, "group:" + group.Id);
@@ -201,9 +201,9 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         if (showActions && item.State == DownloadState.Ready && File.Exists(item.Destination))
             actions.Children.Add(Kit.Button("Open location", () => Workspace.Core.Platform.RevealInFileManager(item.Destination), "subtle", Icons.External));
         if (showActions && item.CanRemoveDownloadedFile(Workspace.Core.Downloads))
-            actions.Children.Add(Kit.Button("Delete downloaded file…", () => _ = DeleteDownloadedAsync(item), "danger"));
+            actions.Children.Add(Kit.Button("Delete the file…", () => _ = DeleteDownloadedAsync(item), "danger"));
         if (showActions && !IsActive(item.State))
-            actions.Children.Add(Kit.Button("Remove history…", () => _ = RemoveHistoryAsync(item), "subtle"));
+            actions.Children.Add(Kit.Button("Remove from history…", () => _ = RemoveHistoryAsync(item), "subtle"));
         return Kit.Card(Kit.Column(6, Kit.Text(item.Name + " · " + Label(item.State), "small"),
             progress, metrics,
             string.IsNullOrWhiteSpace(item.Detail) ? null : Kit.Text(item.Detail, "caption"),
@@ -225,14 +225,14 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         if (item.State == DownloadState.Ready && File.Exists(item.Destination))
             actions.Children.Add(Kit.Button("Open location", () => Workspace.Core.Platform.RevealInFileManager(item.Destination), "subtle", Icons.External));
         if (item.CanRemoveDownloadedFile(Workspace.Core.Downloads))
-            actions.Children.Add(Kit.Button("Delete downloaded file…", () => _ = DeleteDownloadedAsync(item), "danger"));
-        if (!IsActive(item.State)) actions.Children.Add(Kit.Button("Remove history…", () => _ = RemoveHistoryAsync(item), "subtle"));
+            actions.Children.Add(Kit.Button("Delete the file…", () => _ = DeleteDownloadedAsync(item), "danger"));
+        if (!IsActive(item.State)) actions.Children.Add(Kit.Button("Remove from history…", () => _ = RemoveHistoryAsync(item), "subtle"));
         return actions;
     }
 
     private async Task DeleteDownloadedAsync(DownloadSnapshot item)
     {
-        if (!await Window.ConfirmAsync("Delete downloaded file?", $"This deletes this ready file from its recorded profile-owned location. The action cannot be undone. It does not remove installed or shared files.\n\n{item.Destination}", "Delete", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Delete the file?", $"This deletes this ready file from its recorded profile-owned location. The action cannot be undone. It does not remove installed or shared files.\n\n{item.Destination}", "Delete", "Cancel")) return;
         var removed = Workspace.Core.Downloads.RemoveDownloadedFile(item.Id);
         Refresh();
         if (!removed) _status.Text = "File was kept. It is missing, shared, linked, or no longer eligible for deletion.";
@@ -240,14 +240,14 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
 
     private async Task RemoveHistoryAsync(DownloadSnapshot item)
     {
-        if (!await Window.ConfirmAsync("Remove download history?", "This removes the record only. Downloaded files stay in place.", "Remove history", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Remove from history?", "This removes the record only. Downloaded files stay in place.", "Remove history", "Cancel")) return;
         Workspace.Core.Downloads.RemoveHistory(item.Id);
         Refresh();
     }
 
     private async Task RemoveGroupHistoryAsync(string title, DownloadSnapshot[] members)
     {
-        if (!await Window.ConfirmAsync("Remove group history?", $"This removes {members.Length} terminal records for {title}. Files stay in place.", "Remove history", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Remove from history?", $"This removes {members.Length} terminal records for {title}. Files stay in place.", "Remove history", "Cancel")) return;
         var removed = members.OrderBy(item => item.Group?.IsOwner == true).Count(item => Workspace.Core.Downloads.RemoveHistory(item.Id));
         Refresh();
         if (removed != members.Length) _status.Text = "Some group history stayed because a file is still referenced by another record.";
@@ -256,7 +256,7 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
     private async Task DeleteGroupFilesAsync(string groupId, string title)
     {
         var files = Workspace.Core.Downloads.GetAll().Where(item => item.Group is { IsOwner: false } group && group.Id == groupId).ToArray();
-        if (!await Window.ConfirmAsync("Delete group files?", $"Delete {files.Length} ready files owned by {title}? Installed, shared, linked, and unowned files are protected. This action cannot be undone.", "Delete files", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Delete these files?", $"Delete {files.Length} ready files owned by {title}? Installed, shared, linked, and unowned files are protected. This action cannot be undone.", "Delete files", "Cancel")) return;
         var removed = Workspace.Core.Downloads.RemoveDownloadedGroup(groupId);
         Refresh();
         if (!removed) _status.Text = "Group deletion was incomplete. Some files may have been deleted; review each file status before retrying.";
