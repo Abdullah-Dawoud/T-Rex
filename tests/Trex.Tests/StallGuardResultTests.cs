@@ -236,8 +236,11 @@ public sealed class StallGuardResultTests
         clock.Stop();
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the call was stopped after {clock.Elapsed.TotalSeconds:0.#}s");
+        // The answer was finished, so it is delivered as written and the call is not re-asked.
+        Assert.Single(only.Calls);
         Assert.Contains(session.Messages, message => message.Text == "The answer is on disk.");
         Assert.Contains(session.Events, item => item.NativeType == "provider_stalled");
+        Assert.DoesNotContain(session.Timeline, entry => entry.Text.Contains("asked it to finish the answer", StringComparison.Ordinal));
     }
 
     [Fact]

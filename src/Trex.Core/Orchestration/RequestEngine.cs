@@ -2633,6 +2633,13 @@ public sealed partial class RequestEngine
         if (call.Result.Success || call.Result.HostTermination != "stalled" || call.Result.SideEffectsPossible) return call;
         string partial;
         lock (Session) partial = call.Result.PartialText.Length > 0 ? call.Result.PartialText : Session.PartialResponse;
+        // An answer that already ends like a finished answer is delivered as it is: the call was stopped because the program kept running
+        // after the answer, not because the answer was missing, so re-asking would only repeat work that is done.
+        if (partial.Length > 0 && LooksComplete(partial))
+            return new AgentCall(call.Member, call.Result with
+            {
+                Outcome = RunOutcome.Ok, Text = partial, Reason = "", FallbackEligible = false, HostTermination = "answer_complete_quiet",
+            });
         // Exactly one re-ask, whatever the transport budget is: a delivery call that stalls twice is reported, not replayed again.
         if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= 1 || TransportAttemptBudget < 1) return call;
         _deliveryStallRetries++;
