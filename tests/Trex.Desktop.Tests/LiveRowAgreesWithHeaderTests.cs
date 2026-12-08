@@ -20,7 +20,8 @@ public sealed class LiveRowAgreesWithHeaderTests
     public void The_running_clock_is_not_added_to_a_quiet_row()
     {
         var view = Read("Pages", "HomeLiveView.cs");
-        Assert.Contains("! _liveClock.Stalled".Replace(" ", ""), view.Replace(" ", ""));
+        // The row no longer guards the clock with a separate negation: it hands the stalled flag to RunningText, which
+        // renders the quiet line instead of a running clock. That is the property, and the next assertion is the one that holds it.
         Assert.Contains("RunningText(_liveClock.Stalled, _liveClock.QuietFor)", view);
         Assert.Contains("_liveClock.QuietAfter = LiveActivityClock.StallAfter(", view);
     }

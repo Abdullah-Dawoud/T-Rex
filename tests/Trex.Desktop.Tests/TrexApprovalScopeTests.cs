@@ -393,7 +393,7 @@ public sealed class TrexApprovalScopeTests
         Assert.Equal(ApprovalDecision.Deny, await first);
         fixture.Main.UpdateLayout();
         var home = fixture.Main.Page<Trex.Desktop.Pages.HomePage>("home");
-        var allow = Assert.Single(home.View.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Continue");
+        var allow = Assert.Single(home.View.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Allow once");
         allow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(ApprovalDecision.Allow, await second);
         Assert.Empty(fixture.Workspace.PendingApprovals);
