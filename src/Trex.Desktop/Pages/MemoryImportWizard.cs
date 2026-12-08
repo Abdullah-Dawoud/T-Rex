@@ -43,7 +43,7 @@ public sealed partial class MemoryImportWizard(MainWindow window, MemoryProject 
             if (archiveEntry is null)
             {
                 var choice = new ComboBox { ItemsSource = entries.Select(entry => entry.Name).ToArray(), SelectedIndex = 0 };
-                if (await window.Dialogs.ShowAsync("Choose history inside export", Kit.Column(8, Kit.Text("Only supported JSON is read. Attachments, scripts and unrelated account data are not extracted.", "body"), choice), ["Preview selected entry", "Cancel"]) != 0) return false;
+                if (await window.Dialogs.ShowAsync("Choose AI history from the export", Kit.Column(8, Kit.Text("Only supported JSON is read. Attachments, scripts and unrelated account data are not extracted.", "body"), choice), ["Preview selected entry", "Cancel"]) != 0) return false;
                 archiveEntry = entries[choice.SelectedIndex].Name;
             }
             return await ReviewStreamingAsync(file, archiveEntry);
@@ -73,9 +73,9 @@ public sealed partial class MemoryImportWizard(MainWindow window, MemoryProject 
         rows.Children.Add(retainRaw); rows.Children.Add(register);
         rows.Children.Add(Kit.Text("A conversation is suggested for a project only when it names that project's exact folder path. Anything less certain stays out of memory unless you assign all of it to this project. Imported text is not checked, so it stays marked as unverified.", "small"));
         foreach (var item in preview.Conversations.Take(8)) rows.Children.Add(Kit.Text("• " + Redactor.Redact(item.Conversation.Title), "caption"));
-        if (await window.Dialogs.ShowAsync("Review import", new ScrollViewer { Content = rows, MaxHeight = 420 }, ["Import selected", "Cancel"]) != 0) return false;
+        if (await window.Dialogs.ShowAsync("Review what was found", new ScrollViewer { Content = rows, MaxHeight = 420 }, ["Import selected", "Cancel"]) != 0) return false;
         var onlySuggested = assignment.SelectedIndex == 0;
-        if (onlySuggested && suggested == 0) { await window.Dialogs.MessageAsync("Nothing assigned", "No exact matches for this project. Choose the export again and explicitly assign all if it belongs here."); return false; }
+        if (onlySuggested && suggested == 0) { await window.Dialogs.MessageAsync("Nothing was imported", "No conversation in this export names this project's exact folder, so none was assigned and nothing was imported. If the export belongs here, choose it again and assign all of it to this project."); return false; }
         var status = Kit.Text("Importing…", "body");
         var progress = new Progress<ImportProgress>(p => status.Text = $"Saved {p.Completed} conversations to {destination.Name}");
         var import = MemoryImportReview.ImportAsync(preview, Store, MemoryGrant.User(destination.Id), onlySuggested, progress, cancellation.Token, retainRaw.IsChecked == true);
@@ -88,7 +88,7 @@ public sealed partial class MemoryImportWizard(MainWindow window, MemoryProject 
         window.Dialogs.Close(-1); await running;
         var result = await import;
         if (register.IsChecked == true && result.Imported > 0) await Task.Run(() => new MemorySourceRegistry(Store).Register(MemoryGrant.User(destination.Id), preview.Provider, System.IO.Path.GetFileName(file), file, "Selected file; manual reviewed sync only; format limitations retained in source metadata"));
-        var review = await window.Dialogs.ShowAsync("History imported", Kit.Column(8,
+        var review = await window.Dialogs.ShowAsync("AI history imported", Kit.Column(8,
             Kit.Text($"Saved {result.Imported} records, including ones that were already here", "subtitle"), Kit.Text($"Assigned to {destination.Name}: {result.Imported}"),
             Kit.Text($"Left outside memory: {result.LeftOut} · Knowledge suggestions: {result.Candidates}"),
             Kit.Text("Suggestions need review before becoming project knowledge. Imported history is not current truth.", "small")), ["Done", "Review suggestions"]);
