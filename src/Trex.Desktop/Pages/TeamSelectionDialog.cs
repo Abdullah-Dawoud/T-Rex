@@ -125,7 +125,7 @@ internal static class TeamSelectionDialog
             name.IsVisible = selected.Count > 1;
             if (auto.IsChecked == true) { summary.Text = "T-Rex reads each request and picks the teams it needs. You can still choose a team instead."; return; }
             if (general.IsChecked == true) { summary.Text = "General work: no team roles or instructions. The agents you enabled still apply."; return; }
-            if (selected.Count == 0) { summary.Text = "Choose a team, or choose General work to work without one."; return; }
+            if (selected.Count == 0) { summary.Text = "Pick a team, or choose General work to work without one."; return; }
             var roles = selected.SelectMany(team => team.Roles).Where(role => role.Enabled).DistinctBy(role => role.Id, StringComparer.OrdinalIgnoreCase).Select(role => role.Name).Take(6);
             var tools = selected.SelectMany(team => team.Requirements).Where(item => item.Kind is not (RequirementKind.Agent or RequirementKind.EditingAgent))
                 .DistinctBy(item => (item.Kind, item.Id.ToLowerInvariant())).Select(item => item.Label).Take(8);
@@ -169,8 +169,8 @@ internal static class TeamSelectionDialog
         list.ScrollChanged += (_, _) => ShowMore();
         ShowMore();
         foreach (var row in list.GetLogicalDescendants().OfType<ToggleButton>()) row.Height = 32;
-        var shown = dialog.ShowAsync("Choose a team", Kit.Column(10,
-            Kit.Text("Choose a team, or several. The mark says which one leads. Or work without a team, or let T-Rex choose for each request.", "small"), chips,
+        var shown = dialog.ShowAsync("Pick a team", Kit.Column(10,
+            Kit.Text("Pick a team, or several. The mark says which one leads. Or work without a team, or let T-Rex choose for each request.", "small"), chips,
             list, more, summary, name), ["Use this team", "Cancel"]);
         use = dialog.ActionButtons[0];
         Refresh();

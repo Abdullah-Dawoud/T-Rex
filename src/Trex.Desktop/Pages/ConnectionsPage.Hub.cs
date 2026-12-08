@@ -846,7 +846,7 @@ public sealed partial class ConnectionsPage
                     var teams = DepartmentCustomization.All(Workspace.Settings);
                     var selected = teams.First().Id;
                     var picker = Kit.Combo(teams.Select(value => (value.Id, value.Name)), selected, value => selected = value);
-                    if (await Window.Dialogs.ShowAsync("Choose a team", Kit.Column(10, Kit.Text("Choose the team for your next task and make this capability available to it. This does not grant new permissions or start a task.", "small"), picker), ["Attach", "Cancel"]) != 0) break;
+                    if (await Window.Dialogs.ShowAsync("Attach to a team", Kit.Column(10, Kit.Text("Choose the team for your next task and make this capability available to it. This does not grant new permissions or start a task.", "small"), picker), ["Attach", "Cancel"]) != 0) break;
                     team = selected;
                     Workspace.Settings.ActiveJobTeam = team;
                     Workspace.SaveSettings();

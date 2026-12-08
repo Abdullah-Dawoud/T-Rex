@@ -39,7 +39,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         _scan = Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "", Icons.Refresh, "Look for newly installed agents and check them");
         var page = Kit.Column(24,
             Kit.PageHeader("AI Team", "Connect an AI, then ask T-Rex to work. Installation and account sign-in always need your approval.",
-                Kit.Wrap(_scan, Kit.Button("Choose a team", () => Window.Navigate("teams"), "primary", Icons.Team))),
+                Kit.Wrap(_scan, Kit.Button("Open the Teams page", () => Window.Navigate("teams"), "primary", Icons.Team))),
             Kit.Card(Kit.Column(8, Kit.Text("Teams", "subtitle"),
                 Kit.Text("A team bundles the rules, checks, tools and memory priorities for one kind of work. Software engineering, UI/UX design, research and nine specialist teams each come with their own. The Teams page shows what is ready on this computer.", "small")), 16),
             ProfessionalReviewExamples.Build(Workspace.Core),

@@ -83,10 +83,10 @@ public sealed class TeamPickerExitTests
                 var top = row.TranslatePoint(default, list)!.Value.Y;
                 Assert.False(top < edge - 0.5 && top + row.Bounds.Height > edge + 0.5, $"row '{row.Content}' is cut by the list edge");
             }
-            var helper = dialogHost.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text?.StartsWith("Choose a team, or choose", StringComparison.Ordinal) == true || text.Text?.StartsWith("T-Rex reads", StringComparison.Ordinal) == true || text.Text?.StartsWith("Roles:", StringComparison.Ordinal) == true);
+            var helper = dialogHost.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text?.StartsWith("Pick a team, or choose", StringComparison.Ordinal) == true || text.Text?.StartsWith("T-Rex reads", StringComparison.Ordinal) == true || text.Text?.StartsWith("Roles:", StringComparison.Ordinal) == true);
             Assert.True(helper.TranslatePoint(default, dialogHost)!.Value.Y - (list.TranslatePoint(default, dialogHost)!.Value.Y + list.Bounds.Height) >= 8);
             // The sentence and the control agree: teams are checkboxes, the alternatives are radios.
-            Assert.Contains(labels, label => label.StartsWith("Choose a team, or several", StringComparison.Ordinal));
+            Assert.Contains(labels, label => label.StartsWith("Pick a team, or several", StringComparison.Ordinal));
             Assert.All(list.GetVisualDescendants().OfType<CheckBox>(), box => Assert.Equal(4, ((Avalonia.CornerRadius)box.Resources["ControlCornerRadius"]!).TopLeft));
             // More teams than rows: the list says so, with the real count.
             var teamRows = list.GetVisualDescendants().OfType<ToggleButton>().Count();

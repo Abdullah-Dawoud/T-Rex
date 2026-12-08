@@ -14,7 +14,7 @@ public sealed class OneTeamButtonTests
         while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Trex.slnx"))) repository = repository.Parent;
         Assert.NotNull(repository);
         var page = File.ReadAllText(Path.Combine(repository.FullName, "src", "Trex.Desktop", "Pages", "AgentsPage.cs"));
-        Assert.Contains("Kit.Button(\"Choose a team\"", page);
+        Assert.Contains("Kit.Button(\"Open the Teams page\"", page);
         Assert.DoesNotContain("Professional teams", page);
         Assert.DoesNotContain("Choose team and check setup", page);
         Assert.Single(page.Split("Navigate(\"teams\")").Skip(1));

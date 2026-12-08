@@ -123,7 +123,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         foreach (var team in DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project)) categories.Children.Add(TeamCard(team));
         _body.Content = Kit.Column(16,
             Kit.PageHeader("Teams", "Choose one workflow or combine Teams. T-Rex assigns enabled agents to the work.",
-                Kit.Button("Choose a team", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
+                Kit.Button("Pick a team", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
             Kit.Card(InUseRow(Kit.Icon(Icons.Team, 20, "AccentBrush"),
                 Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "In use: general work (no team)" : $"In use: {active.Name}", "subtitle"),
                     Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to use one team for every request." : active is null ? "Requests use the agents you enabled, with no team rules. Pick a team below to use its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
