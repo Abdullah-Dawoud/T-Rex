@@ -59,13 +59,17 @@ public sealed class TrexProviderEventsTests
         var profile = core.SettingsStore.LoadProject(box.Project);
         var session = await core.CreateRequest(box.Project, "Inspect the fixture", new ScriptedHost(),
             core.BuildMembers(profile, agentIds: ["opencode"]), profile, [], [], mode: Trex.Core.Orchestration.ChatMode.Plan).RunAsync(default);
-        var run = Assert.Single(session.Runs);
+        var run = session.Runs[0];
         Assert.DoesNotContain("--standalone", run.CommandLine); // a private server would hide the user's configured providers
         Assert.Equal("ExitNonZero", run.ProcessOutcome);
         Assert.Equal("session.interrupted", run.ProviderFailureCode);
         Assert.Equal(1, run.ExitCode);
         Assert.Null(run.HostTermination);
-        Assert.Equal(inspect, Assert.Single(session.RecoveryCheckpoints).WriteInspectionRequired);
+        // A dropped connection before any side effect is waited out and the same call is made again, bounded by
+        // RequestOptions.TransportRecoveryAttempts (3 by default). One that may already have run a command is not repeated.
+        Assert.All(session.Runs, item => Assert.Equal("session.interrupted", item.ProviderFailureCode));
+        Assert.Equal(inspect ? 1 : 1 + 3, session.Runs.Count);
+        Assert.Equal(inspect, session.RecoveryCheckpoints[0].WriteInspectionRequired);
         Assert.Equal(inspect, session.Events.Any(item => item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode == 0));
     }
 

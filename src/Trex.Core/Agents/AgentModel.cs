@@ -291,6 +291,11 @@ public sealed record AgentRunResult
     /// <summary>Shell commands the agent wanted but its command rules denied. T-Rex asks the user about each and may run the call again.</summary>
     public IReadOnlyList<string> DeniedCommands { get; init; } = [];
     public string Text { get; init; } = "";
+    /// <summary>
+    /// The text this call had already streamed when it stopped, successful or not. Empty when the agent produced none. A recovery
+    /// checkpoint keeps it so a continuation goes on from the half-written answer instead of starting over.
+    /// </summary>
+    public string PartialText { get; init; } = "";
     public string Reason { get; init; } = "";
     /// <summary>Set when the agent's CLI refused the user's access level and the run moved down a level; shown to the user with the CLI's reason.</summary>
     public string AccessNotice { get; init; } = "";

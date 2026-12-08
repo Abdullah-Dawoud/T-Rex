@@ -426,7 +426,7 @@ public sealed partial class RequestEngine
             if (_resumeInterrupted)
             {
                 SetStatus(SessionStatus.Running);
-                foreach (var task in Tasks().Where(task => task.QueuedAtInterruption && task.State is TaskState.Cancelled or TaskState.Blocked))
+                foreach (var task in Tasks().Where(task => task.QueuedAtInterruption && task.State is TaskState.Cancelled or TaskState.Blocked or TaskState.Failed))
                 {
                     task.QueuedAtInterruption = false;
                     UpdateTask(task, TaskState.Queued, error: "");
@@ -2006,6 +2006,12 @@ public sealed partial class RequestEngine
                     task.Remedy = "The provider timed out. Existing outputs are kept; continue to re-check them before any rerun.";
             }
             UpdateTask(task, configurationFailure || permissionBlocked ? TaskState.Blocked : TaskState.Failed, error: task.Error);
+            // The chain ran out for this task: keep its place so Continue resumes it from the checkpoint instead of a fresh prompt.
+            if (TaskResumable(task.Id))
+            {
+                lock (Session) task.QueuedAtInterruption = true;
+                lock (Session) task.Remedy = ("Continue resumes this task from the saved checkpoint. " + task.Remedy).Trim();
+            }
             _failureQueue.Enqueue($"{member.Name}: {task.Error}");
             AddMessage("Trex", _leader.Name, MessageType.System, $"{Number(task.Id)} failed: {task.Error}", task.Id);
             AddTimeline(TimelineKind.Failed, $"{member.Name} failed {Number(task.Id)}: {task.Error}", task.Id);
@@ -2527,6 +2533,11 @@ public sealed partial class RequestEngine
         }
         var fallbacksUsed = 0;
         var capacityRetries = 0;
+        // Transport recovery: the reconnects this episode has used, when its wait budget runs out, and the note a resumed task starts with.
+        var transportAttempts = 0;
+        var transportWindowEnds = DateTimeOffset.MaxValue;
+        var transportNote = "";
+        var resumedNote = ResumedTaskNote(taskId);
         // Why the same agent runs this call again (backup model, early-stop retry): part of the dispatch key, so a deliberate retry is told
         // apart from an accidental replay, which the replay guard still refuses.
         var sameAgentRetry = "";
@@ -2579,7 +2590,7 @@ public sealed partial class RequestEngine
             var dispatchPrompt = fallbacksUsed > 0 && fallbackPrompt is not null ? fallbackPrompt(member) : prompt;
             var dispatchedAt = DateTimeOffset.UtcNow;
             var delivery = new StalledDelivery();
-            var result = await RunOnceAsync(member, dispatchPrompt + handoff, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct, delivery).ConfigureAwait(false);
+            var result = await RunOnceAsync(member, dispatchPrompt + handoff + transportNote + resumedNote, dispatchPurpose, taskId, allowWrites && member.CanWrite, cancellationToken, direct, delivery).ConfigureAwait(false);
             if (result.DispatchBudgetBlocked)
             {
                 _failureQueue.Enqueue(result.Reason);
@@ -2665,9 +2676,39 @@ public sealed partial class RequestEngine
                 }
                 if (ProviderConnectionStatus.RequiresExplicitContinuation(result.Failure) && !boundedHandoff)
                 {
-                    _failureQueue.Enqueue($"{member.Name} ({purpose}): {result.Reason}");
-                    AddTimeline(TimelineKind.Warning, "Provider connection interrupted. Saved work is available for explicit continuation.", taskId);
-                    return new(member, result);
+                    var transportCode = result.Failure?.Code ?? "stream_interrupted";
+                    var budget = TransportAttemptBudget;
+                    // Automatic recovery off, or a cancelled call: stop and ask, exactly as before. The loop never fights the token.
+                    if (!_options.AutomaticRecovery || budget == 0 || cancellationToken.IsCancellationRequested || result.Outcome == RunOutcome.Cancelled)
+                    {
+                        _failureQueue.Enqueue($"{member.Name} ({purpose}): {result.Reason}");
+                        AddTimeline(TimelineKind.Warning, "Provider connection interrupted. Saved work is available for explicit continuation.", taskId);
+                        return new(member, result);
+                    }
+                    // Bounded reconnect on the same member: wait with capped backoff, probe the agent's own reachability, then continue
+                    // the same task from the checkpoint. A dead network never spends a full invocation on every attempt.
+                    if (transportWindowEnds == DateTimeOffset.MaxValue) transportWindowEnds = DateTimeOffset.UtcNow + _options.TransportRecoveryWindow;
+                    var reconnected = false;
+                    while (!reconnected && transportAttempts < budget && DateTimeOffset.UtcNow < transportWindowEnds)
+                    {
+                        transportAttempts++;
+                        // One line for the episode, not one per attempt, in the words that match the cause.
+                        if (transportAttempts == 1)
+                            AddTimeline(TimelineKind.Fallback, $"{TransportDiagnosis(transportCode)}. {member.Name} keeps {purpose}: reconnecting from the saved checkpoint (attempt {transportAttempts} of {budget}).", taskId);
+                        await Task.Delay(TransportWait(transportAttempts - 1, _options.TransportRecoveryDelay), cancellationToken).ConfigureAwait(false);
+                        reconnected = await TransportReachableAsync(member, cancellationToken).ConfigureAwait(false);
+                    }
+                    if (reconnected)
+                    {
+                        // The same member continues the same task, told what it already did and the text it had produced, so nothing repeats.
+                        // The attempt budget and the window carry over: a provider that answers a health check but drops every stream stays
+                        // bounded, and only a different member or model starts a new episode.
+                        transportNote = ContinuationNote(checkpoint);
+                        sameAgentRetry += " (reconnect)";
+                        continue;
+                    }
+                    // Out of attempts: name the state once, then let the existing chain below take the task over.
+                    AddTimeline(TimelineKind.Warning, $"Provider unreachable after {transportAttempts} attempts (last error: {transportCode}).", taskId);
                 }
             }
             // A final-delivery call that stalled after it had already produced part of the answer is finished by the same agent, seeded with
@@ -2727,6 +2768,8 @@ public sealed partial class RequestEngine
                 _workingModels[member.Id] = replacementModel;
                 member = replacementMember;
                 capacityRetries = 0;
+                transportAttempts = 0;
+                transportWindowEnds = DateTimeOffset.MaxValue;
                 sameAgentRetry += $" (backup model {replacementModel})";
                 continue;
             }
@@ -2748,15 +2791,24 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Fallback, $"{member.Name} could not run {purpose} on {member.Model ?? "its main model"}. Retrying on the backup model {backupModel}.", taskId);
                     member = backupMember;
                     capacityRetries = 0;
+                    transportAttempts = 0;
+                    transportWindowEnds = DateTimeOffset.MaxValue;
                     sameAgentRetry += $" (backup model {backupModel})";
                     continue;
                 }
             }
             var next = FallbackFor(member, needsWrite, requirePlanning, tried, requireCommands);
-            if (next is not null && !await ApproveFallbackAsync(member, next, purpose, cancellationToken, operation).ConfigureAwait(false)) next = null;
+            var declined = default(TeamMember);
+            if (next is not null && !await ApproveFallbackAsync(member, next, purpose, cancellationToken, operation).ConfigureAwait(false))
+            {
+                // A no from the user keeps the switch on the table; a limit hit is not the user's answer.
+                declined = SwitchDeclined(next) ? next : null;
+                next = null;
+            }
             if (next is null)
             {
-                AddTimeline(TimelineKind.Failed, $"{member.Name} could not run {purpose}, and no other agent can take it over.", taskId);
+                // Nothing can take the work over: end on a state the user can continue from, not a dead end that needs a fresh prompt.
+                LeaveResumable(member, taskId, purpose, result, checkpoint, declined);
                 return new AgentCall(member, result);
             }
             AddTimeline(TimelineKind.Fallback, $"{member.Name} could not run {purpose}. Authorized continuation with {next.Name}.", taskId);
@@ -2770,6 +2822,9 @@ public sealed partial class RequestEngine
             if (IsBackupWorker(next) && !member.Id.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase)) BackupWorkerActivated = true;
             member = next;
             capacityRetries = 0;
+            transportAttempts = 0;
+            transportWindowEnds = DateTimeOffset.MaxValue;
+            transportNote = "";
             sameAgentRetry = "";
             tried.Add(member.Id);
             fallbacksUsed++;
@@ -2972,19 +3027,21 @@ public sealed partial class RequestEngine
             McpSwitchedOff = !_options.Permissions.McpTools,
             NativeAccess = NativeAccess.Effective(_options.NativeAccess.GetValueOrDefault(member.Adapter.Id), Access.Allows(AccessEffect.SameToolsEveryCall)),
             NativeConversationId = clarificationConversation ?? nativeConversationId,
-            OnResponseText = direct || IsFinalDelivery(purpose, false) ? chunk =>
+            OnResponseText = chunk =>
             {
                 lock (invocationCallbackGate)
                 {
                     if (invocationFinished || publicText.Length >= 16_384) return;
                     Volatile.Write(ref outputStarted, 1);
                     publicText.Append(chunk.AsSpan(0, Math.Min(chunk.Length, 16_384 - publicText.Length)));
+                    // The text a call had produced is kept for a continuation, for a task as well as a direct reply: a half-written answer
+                    // is never thrown away.
                     lock (Session) Session.PartialResponse = Redactor.Redact(publicText.ToString());
                     if (lastResponseSave != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastResponseSave) < TimeSpan.FromMilliseconds(750)) return;
                     lastResponseSave = System.Diagnostics.Stopwatch.GetTimestamp();
                     Save();
                 }
-            } : null,
+            },
             Model = member.Model,
             Effort = EffortFor(member),
             SubagentsEnabled = _options.SubagentPolicies.GetValueOrDefault(member.Id)?.Enabled ?? true,
@@ -3170,7 +3227,7 @@ public sealed partial class RequestEngine
         // The side-effect guard, read once no more activity can arrive. A tool may have changed an external system even when local file
         // writes were disabled. Missing completion or failed provider output must never authorize replay of that side effect.
         result = result with { SideEffectsPossible = result.SideEffectsPossible || observedPotentialSideEffect || pendingCommands.Count > 0
-            || result.StreamsIncomplete };
+            || result.StreamsIncomplete, PartialText = result.PartialText.Length > 0 ? result.PartialText : Redactor.Redact(publicText.ToString()) };
         // A real result wins over the stall guard: a call that finished as the guard fired keeps its answer.
         if (!cancellationToken.IsCancellationRequested && stalledFor is { } silent)
         {
@@ -3200,7 +3257,7 @@ public sealed partial class RequestEngine
                 ?? (Session.BudgetExceededReason.Length > 0 ? Session.BudgetExceededReason : "Request elapsed-time budget exhausted."), FallbackEligible = false };
         lock (Session)
         {
-            if (result.Success && (direct || IsFinalDelivery(purpose, false))) Session.PartialResponse = "";
+            if (result.Success) Session.PartialResponse = "";
             dispatch.EndedAt = DateTimeOffset.UtcNow;
             dispatch.State = "Terminal";
             dispatch.Outcome = result.Outcome.ToString();
@@ -3346,6 +3403,11 @@ public sealed partial class RequestEngine
         // rather than Failed. The reason above names the agent, the minutes and the step that stalled.
         if (status == SessionStatus.Failed && _stalledDelivery.Length > 0) status = SessionStatus.Partial;
         var productionReady = SessionStatusText.IsSuccessful(status) && productionEvidence;
+        // A request that did not succeed keeps the text its last stopped call had produced, so a half-written answer is never lost to a
+        // later call that succeeded.
+        lock (Session) if (!SessionStatusText.IsSuccessful(status) && Session.PartialResponse.Length == 0
+            && Session.RecoveryCheckpoints.LastOrDefault(item => item.Resumable && item.PartialResponse.Length > 0) is { } partial)
+            Session.PartialResponse = partial.PartialResponse;
         var headline = status switch
         {
             SessionStatus.Complete or SessionStatus.CompleteWithFallback when productionReady => "Output Ready",

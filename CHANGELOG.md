@@ -10,6 +10,8 @@
 - A final answer that goes quiet is no longer stopped on the same ten-minute budget as a hung command. The answer, the reply and a repaired plan get their own, longer budget, keep the part already written, and the same agent finishes from it once. A call that may have run a command is still never replayed.
 - The live step list keeps the recovery steps the engine emits, so a call T-Rex already stopped no longer looks like one still hanging: a stopped call, a quiet provider and a resumed step each get one row with the agent and the elapsed time, repeated retries collapse into one row with the attempt count, and a copied conversation keeps the fallback and warning lines next to the event log.
 - A dispatch the request budget refuses is no longer counted as an attempt, so a task that never started is not reported as one that did.
+- A dropped provider connection is now waited out instead of ending the request: the same task reconnects on the same agent from its saved checkpoint, with capped backoff, a reachability check and a bounded attempt and wait budget, and then falls through to the existing chain. A request that still cannot finish ends Partial, with one Continue that resumes from the checkpoint rather than a manual Retry.
+- When no agent can take a failed task over, the request keeps that task's checkpoint and the text the agent had already produced, and one Continue resumes the task from it. A switch you declined is offered again from Continue and does not use up the handoff budget.
 
 ## 2.6.16
 

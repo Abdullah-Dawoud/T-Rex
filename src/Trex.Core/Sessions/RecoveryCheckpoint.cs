@@ -34,4 +34,22 @@ public sealed class RecoveryCheckpoint
     public bool BlocksWrites => WriteInspectionRequired && !UserStopped
         && (StateRecorded || !Reason.Contains("cancelled", StringComparison.OrdinalIgnoreCase) && !Reason.StartsWith("Stopped", StringComparison.Ordinal));
     public string NextAction { get; set; } = "";
+
+    /// <summary>
+    /// The task kept its place: the fallback chain ran out (or the user declined the switch), so this checkpoint is the state a
+    /// continuation starts from instead of a fresh prompt.
+    /// </summary>
+    public bool Resumable { get; set; }
+
+    /// <summary>
+    /// The text the agent had already produced when the call stopped, redacted the same way the session stores it. A continuation
+    /// is told to go on from it instead of starting over, so a half-written answer is never thrown away.
+    /// </summary>
+    public string PartialResponse { get; set; } = "";
+
+    /// <summary>
+    /// The agent the user declined to switch to. Kept so the same switch is offered again from Continue: declining once does not
+    /// use up the option.
+    /// </summary>
+    public string DeclinedNextAgent { get; set; } = "";
 }

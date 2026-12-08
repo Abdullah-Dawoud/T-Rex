@@ -193,6 +193,19 @@ public sealed class RequestOptions
     /// </summary>
     public TimeSpan DeliveryStallLimit { get; init; } = TimeSpan.FromMinutes(25);
     public bool AutomaticRecovery { get; init; } = true;
+    /// <summary>
+    /// How many times one request reconnects to the same agent after a transport interruption (a dropped stream, a DNS or network
+    /// failure, an unreachable or unresponsive endpoint) before the existing chain takes over. Capped by
+    /// <see cref="MaximumAutomaticHandoffs"/>: a reconnect is a handoff to the same agent.
+    /// </summary>
+    public int TransportRecoveryAttempts { get; init; } = 3;
+    /// <summary>Total time one request may spend waiting for the provider to come back before it stops reconnecting.</summary>
+    public TimeSpan TransportRecoveryWindow { get; init; } = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// The first wait before a reconnect attempt; it doubles per attempt up to a minute. Production keeps 2 s; tests shorten it so a
+    /// reconnect can be asserted without waiting.
+    /// </summary>
+    internal TimeSpan TransportRecoveryDelay { get; init; } = TimeSpan.FromSeconds(2);
     /// <summary>How many automatic handoffs one request may make to the same agent.</summary>
     public int MaximumAutomaticHandoffs { get; init; } = 3;
     public int MaxRounds { get; init; } = 6;

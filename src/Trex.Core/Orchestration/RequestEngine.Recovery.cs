@@ -97,7 +97,9 @@ public sealed partial class RequestEngine
             .SelectMany(item => session.Tasks.Where(task => task.Id == item.TaskId).SelectMany(task => task.AffectedFiles))
             .Select(file => file.Replace('\\', '/')).ToHashSet(comparer);
         return session.Tasks.Where(task =>
-            (task.State == TaskState.Queued || task is { State: TaskState.Blocked, BlockKind: "dependency", Attempts: 0 })
+            (task.State == TaskState.Queued || task is { State: TaskState.Blocked, BlockKind: "dependency", Attempts: 0 }
+                // A task the engine left a checkpoint for: the chain ran out, so Continue resumes it from that checkpoint.
+                || task.QueuedAtInterruption && task.State is TaskState.Blocked or TaskState.Failed or TaskState.Cancelled)
             && task.Dependencies.All(id => session.Tasks.FirstOrDefault(prior => prior.Id == id) is { } prior && !Stopped(prior.State))
             && !task.AffectedFiles.Any(file => uninspected.Contains(file.Replace('\\', '/')))).ToList();
     }
