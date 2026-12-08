@@ -159,7 +159,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
     {
         "Project" => "this project",
         "Global" => "all projects",
-        "NeedsVerification" => "needs review",
+        "NeedsVerification" => "needs verification",
         "Current" => "current",
         "Superseded" => "replaced",
         "Historical" => "old",
