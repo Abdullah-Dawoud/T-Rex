@@ -614,7 +614,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private async Task DeleteProjectAsync()
     {
         var grant = Grant;
-        if (!await ConfirmAsync("Delete this project's memory?", "All project memory, imported sources, agent activity and graph links are removed. Global memory, sessions and source code are unchanged.", "Delete")) return;
+        if (!await ConfirmAsync($"Delete the memory of {System.IO.Path.GetFileName(grant.ProjectId)}?", "All project memory, imported sources, agent activity and graph links are removed. Global memory, sessions and source code are unchanged.", "Delete")) return;
         await Task.Run(() => Store.DeleteProject(grant)); Refresh();
     }
     private async Task Guard(Func<Task> action)

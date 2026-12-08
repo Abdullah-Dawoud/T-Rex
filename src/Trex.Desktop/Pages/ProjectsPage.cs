@@ -106,7 +106,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             OpenInIde(profile.Path),
             Kit.Button("Remove from T-Rex", async () =>
             {
-                if (!await Window.ConfirmAsync("Remove this project from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;
+                if (!await Window.ConfirmAsync($"Remove {System.IO.Path.GetFileName(profile.Path)} from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;
                 Workspace.Core.SettingsStore.RemoveProject(profile.Path);
                 _selected = null;
                 Refresh();
