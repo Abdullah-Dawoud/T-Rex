@@ -780,7 +780,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 var folders = await Window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a skill folder" });
                 if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
                 try { var skill = await Workspace.Core.Skills.AddFromFolderAsync(path, CancellationToken.None, ReviewSkillSecurityAsync); Window.Toast("Skill added", skill.Manifest.Name, ToastKind.Success); Refresh(); changed?.Invoke(); }
-                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The skill was not added", ex.Message); }
+                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The skill was not added", "Nothing was added to your skills.\n\n" + ex.Message); }
             }, "", Icons.Folder)));
         var fromZip = Kit.Card(Kit.Column(8,
             Kit.Text("Import a skill package (.zip)", "subtitle"),
@@ -790,7 +790,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose a skill package", FileTypeFilter = [new FilePickerFileType("Skill package") { Patterns = ["*.zip"] }] });
                 if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
                 try { var skill = await Workspace.Core.Skills.ImportPackageAsync(path, CancellationToken.None, ReviewSkillSecurityAsync); Window.Toast("Skill added", skill.Manifest.Name, ToastKind.Success); Refresh(); changed?.Invoke(); }
-                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The package was not imported", ex.Message); }
+                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The package was not imported", "Nothing was imported.\n\n" + ex.Message); }
             }, "", Icons.Download)));
         var name = new TextBox { PlaceholderText = "Name" };
         var command = new TextBox { PlaceholderText = "Command, e.g. npx" };
@@ -813,7 +813,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                     Window.Toast("MCP server added", skill.Manifest.Name + " (asks before each use)", ToastKind.Success);
                     Refresh(); changed?.Invoke();
                 }
-                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The tool was not added", ex.Message); }
+                catch (SkillException ex) { await Window.Dialogs.MessageAsync("The tool was not added", "Nothing was added to your tools.\n\n" + ex.Message); }
             }, "primary", Icons.Plus)));
         var sources = Kit.Column(6, Kit.Text("Reviewed source references", "subtitle"),
             Kit.Text("These links identify legitimate publishers and a format specification. They do not authorize installation, execution or account access. Review the selected folder before importing.", "small"));

@@ -194,7 +194,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             Workspace.SaveSettings();
             Window.Toast($"{server.Name} imported", "Find it under Connected tools. Agents get it with each request.", ToastKind.Success);
         }
-        catch (Trex.Core.Skills.SkillException ex) { await Window.Dialogs.MessageAsync("Not imported", ex.Message); }
+        catch (Trex.Core.Skills.SkillException ex) { await Window.Dialogs.MessageAsync("Not imported", "Nothing was imported from this tool, and nothing on your computer changed.\n\n" + ex.Message); }
         Workspace.NotifyConnectionsChanged();
     }
 }

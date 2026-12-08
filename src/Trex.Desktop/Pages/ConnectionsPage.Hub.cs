@@ -501,7 +501,7 @@ public sealed partial class ConnectionsPage
         _capabilityBusy = true;
         try { await work(); }
         catch (Exception ex) when (ex is SkillException or IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
-        { await Window.Dialogs.MessageAsync("This needs attention", Trex.Core.Runtime.Redactor.Redact(ex.Message) + " Completed installations remain available."); }
+        { await Window.Dialogs.MessageAsync("This needs attention", "Part of the setup did not finish. Completed installations remain available.\n\n" + Trex.Core.Runtime.Redactor.Redact(ex.Message)); }
         finally { _capabilityBusy = false; Refresh(); }
     }
 
@@ -661,7 +661,7 @@ public sealed partial class ConnectionsPage
                 Window.Toast("Skill registered", skill.Manifest.Name + " is installed. It is off until you make it available to a team.", ToastKind.Success);
                 Workspace.NotifyConnectionsChanged();
             }
-            catch (SkillException ex) { await Window.Dialogs.MessageAsync("The skill was not registered", ex.Message); }
+            catch (SkillException ex) { await Window.Dialogs.MessageAsync("The skill was not registered", "Nothing was registered.\n\n" + ex.Message); }
         });
     }
 
@@ -767,7 +767,7 @@ public sealed partial class ConnectionsPage
             }
         }
         catch (Exception ex) when (ex is SkillException or IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
-        { await Window.Dialogs.MessageAsync("Capability needs attention", Trex.Core.Runtime.Redactor.Redact(ex.Message) + " Review setup or retry from this capability; completed installations remain available."); }
+        { await Window.Dialogs.MessageAsync("Capability needs attention", "Part of this did not finish. Review setup or retry from here; completed installations remain available.\n\n" + Trex.Core.Runtime.Redactor.Redact(ex.Message)); }
         finally { _capabilityBusy = false; Refresh(); }
     }
 

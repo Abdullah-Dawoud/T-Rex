@@ -620,7 +620,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private async Task Guard(Func<Task> action)
     {
         try { await action(); }
-        catch (Exception ex) { await Window.Dialogs.MessageAsync("Memory action could not finish", Trex.Core.Runtime.Redactor.Redact(ex.Message), "Close"); }
+        catch (Exception ex) { await Window.Dialogs.MessageAsync("Memory action could not finish", "Nothing was changed.\n\n" + Trex.Core.Runtime.Redactor.Redact(ex.Message), "Close"); }
     }
     private Task<bool> ConfirmAsync(string title, string message, string confirm) => Window.ConfirmAsync(title, message, confirm, "Cancel");
 }

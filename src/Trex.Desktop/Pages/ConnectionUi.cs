@@ -334,6 +334,6 @@ public sealed class AddConnectionDialog(MainWindow window, ConnectionUi ui)
             window.Toast($"{server.DisplayName} added", "It appears under Tools > Connected tools. T-Rex asks before each use.", ToastKind.Success);
             Workspace.NotifyConnectionsChanged();
         }
-        catch (Trex.Core.Skills.SkillException ex) { await window.Dialogs.MessageAsync("Not added", ex.Message); }
+        catch (Trex.Core.Skills.SkillException ex) { await window.Dialogs.MessageAsync("Not added", "Nothing was added.\n\n" + ex.Message); }
     }
 }

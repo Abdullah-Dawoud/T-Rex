@@ -318,7 +318,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
                 status.Text = _update.Message;
-                await Window.Dialogs.MessageAsync("Update not installed", ex.Message + "\nNothing was changed. You can download T-Rex by hand: " + (_update.ManualDownloadUrl.Length > 0 ? _update.ManualDownloadUrl : Trex.Core.Updates.ReleaseRuntimes.ManualDownloadPage("")));
+                await Window.Dialogs.MessageAsync("Update not installed", "T-Rex kept the version you have.\n\n" + ex.Message + "\n\nYou can download T-Rex by hand: " + (_update.ManualDownloadUrl.Length > 0 ? _update.ManualDownloadUrl : Trex.Core.Updates.ReleaseRuntimes.ManualDownloadPage("")));
             }
             finally { progress.IsVisible = false; }
         }, "primary", Icons.Download);
@@ -386,7 +386,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                         await Window.Dialogs.MessageAsync("Settings imported", "A backup of your previous settings was saved first." + (missing.Count > 0 ? $"\nThe export also lists skills you do not have yet: {string.Join(", ", missing)}. Install them from Skills." : ""));
                         Show();
                     }
-                    catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException) { await Window.Dialogs.MessageAsync("Import failed", ex.Message); }
+                    catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException) { await Window.Dialogs.MessageAsync("Import failed", "Nothing was imported; your settings are unchanged.\n\n" + ex.Message); }
                 }, "", Icons.External),
                 Kit.Button("Back up now", () =>
                 {
