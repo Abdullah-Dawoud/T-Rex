@@ -95,7 +95,7 @@ public sealed class OnboardingView : UserControl
         }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
         if (canGoBack) row.Children.Add(Kit.Button("Back", () => Go(_step - 1), "subtle"));
-        var actions = Kit.Row(8, skip ? Kit.Button("Skip for now", SkipStep, _slowScan ? "primary" : "subtle") : null, nextButton);
+        var actions = Kit.Row(8, skip ? Kit.Button("Skip this step", SkipStep, _slowScan ? "primary" : "subtle") : null, nextButton);
         Grid.SetColumn(actions, 2);
         row.Children.Add(actions);
         return row;
