@@ -19,4 +19,18 @@ internal static class RunWords
         "a message" => "answering a message",
         _ => purpose,
     };
+
+    /// <summary>The outcome a run records, in words. A value this does not know is shown as recorded.</summary>
+    public static string Outcome(string outcome) => outcome switch
+    {
+        "Ok" => "Finished",
+        "NoResult" => "No result",
+        "StartFailed" => "Could not start",
+        "TimedOut" => "Timed out",
+        "AuthRequired" => "Needs sign-in",
+        "Failed" => "Failed",
+        "Cancelled" => "Cancelled",
+        "Unavailable" => "Unavailable",
+        _ => outcome,
+    };
 }

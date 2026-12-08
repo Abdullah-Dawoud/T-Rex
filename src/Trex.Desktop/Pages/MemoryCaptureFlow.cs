@@ -81,7 +81,7 @@ public sealed class MemoryCaptureFlow(MainWindow window, MemoryProject destinati
                     finally { try { Directory.Delete(temporary, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
                 });
                 if (result is null) return;
-                if (!result.Success) throw new InvalidOperationException("Summary was not saved: " + result.Outcome + " · " + Redactor.Redact(result.Reason));
+                if (!result.Success) throw new InvalidOperationException("Summary was not saved: " + RunWords.Outcome(result.Outcome.ToString()) + " · " + Redactor.Redact(result.Reason));
                 initial = result.Text; authoritativeAgent = adapter.Id + "/" + (model ?? "configured-default");
             }
             else return;

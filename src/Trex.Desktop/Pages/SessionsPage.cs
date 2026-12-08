@@ -207,9 +207,9 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         var runs = Kit.Column(4);
         foreach (var run in session.Runs.TakeLast(40))
         {
-            var outcome = RunOutcomeWords(run.Outcome);
+            var outcomeWords = RunWords.Outcome(run.Outcome);
             var exit = run.ExitCode is { } code ? "exit " + code : "no exit code";
-            var head = string.Join(" · ", new[] { run.At.ToLocalTime().ToString("HH:mm:ss"), run.Agent, RunWords.Purpose(run.Purpose), outcome }
+            var head = string.Join(" · ", new[] { run.At.ToLocalTime().ToString("HH:mm:ss"), run.Agent, RunWords.Purpose(run.Purpose), outcomeWords }
                 .Where(part => part.Length > 0)) + $" in {TaskContributionProjection.Precise(run.Seconds)}, {exit}";
             runs.Children.Add(Kit.Selectable(head + (run.Reason.Length > 0 ? ": " + run.Reason : "") + "\n    " + run.CommandLine, "mono"));
         }
@@ -267,20 +267,6 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         }
         return groups.Select(group => (group.Task, (IReadOnlyList<TimelineEntry>)group.Entries)).ToArray();
     }
-
-    /// <summary>The outcome a run record holds, in words. The record keeps its value; only the line a person reads changes.</summary>
-    internal static string RunOutcomeWords(string outcome) => outcome switch
-    {
-        "Ok" => "Finished",
-        "NoResult" => "No result",
-        "StartFailed" => "Could not start",
-        "TimedOut" => "Timed out",
-        "AuthRequired" => "Needs sign-in",
-        "Failed" => "Failed",
-        "Cancelled" => "Cancelled",
-        "Unavailable" => "Unavailable",
-        _ => outcome,
-    };
 
     /// <summary>Failed, Warning and Fallback stand apart from Info and Done with the existing tones.</summary>
     internal static Tone TimelineTone(TimelineKind kind) => kind switch
