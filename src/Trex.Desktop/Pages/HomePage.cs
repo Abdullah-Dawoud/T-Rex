@@ -834,7 +834,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
     public static (string Text, Tone Tone) TaskLook(TaskState state) => state switch
     {
-        TaskState.Done => ("Done", Tone.Success),
+        TaskState.Done => ("Finished", Tone.Success),
         TaskState.Running or TaskState.Starting => ("Working", Tone.Accent),
         TaskState.Verifying => ("Checking", Tone.Info),
         TaskState.Queued => ("Queued", Tone.Neutral),

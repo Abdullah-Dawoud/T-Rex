@@ -128,7 +128,7 @@ public static class TaskContributionView
         }
         var verification = session.Outcome?.Verification is { Length: > 0 } text ? text : "";
         var total = Cells(Cell("Total", "small", "TextBrush", bold: true), Cell(verification.Length > 0 ? "Verification: " + verification : "", "caption", "Text2Brush"),
-            Cell(timing.CompletedAt is { } completed ? "Done " + completed.ToLocalTime().ToString("g") : "", "caption", "Text2Brush"),
+            Cell(timing.CompletedAt is { } completed ? "Finished " + completed.ToLocalTime().ToString("g") : "", "caption", "Text2Brush"),
             Cell(elapsedText, "small", "TextBrush", bold: true), Cell(tokensText, "small", "TextBrush", bold: true), Cell(phaseText, "caption", "Text2Brush"));
         table.Children.Add(Line(total, header: false, total: true));
         var frame = new Border { Child = table, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), ClipToBounds = true };
