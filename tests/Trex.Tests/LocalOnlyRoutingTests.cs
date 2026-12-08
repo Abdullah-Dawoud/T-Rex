@@ -26,11 +26,35 @@ public sealed class LocalOnlyRoutingTests
         Assert.False(narrowed.Browser);
         Assert.False(narrowed.ComputerControl);
         Assert.False(narrowed.ExternalCommunication);
+        // A shell command can send any file anywhere, so the mode that promises nothing leaves keeps the shell off too.
+        Assert.False(narrowed.RunCommands);
+        Assert.False(narrowed.ReadWholeComputer);
         Assert.True(narrowed.ReadFiles);
         Assert.True(narrowed.WriteProject);
-        Assert.True(narrowed.RunCommands);
         Assert.True(narrowed.McpTools);
         Assert.True(narrowed.DestructiveActions);
+    }
+
+    [Fact]
+    public void The_local_only_promise_is_backed_by_the_policy_and_names_what_it_keeps_off()
+    {
+        var narrowed = LocalOnlyPolicy.Narrow(Everything());
+        // Every switch that can move data off this computer is off, which is what the promise says.
+        Assert.All(new[] { narrowed.Network, narrowed.Browser, narrowed.ComputerControl, narrowed.ExternalCommunication, narrowed.RunCommands },
+            Assert.False);
+        Assert.Contains("nothing leaves this computer", LocalOnlyPolicy.Promise);
+        Assert.Contains("Commands and whole-computer reads stay off", LocalOnlyPolicy.LockNote);
+        // The team card shows the promise from this one source, so the words on screen cannot drift from what the policy does.
+        var page = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Trex.Desktop", "Pages", "TeamsPage.cs"));
+        Assert.Contains("LocalOnlyPolicy.Promise", page);
+        Assert.DoesNotContain("Local only: nothing leaves this computer", page);
+    }
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
     [Fact]
