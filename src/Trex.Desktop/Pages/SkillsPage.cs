@@ -200,7 +200,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 Kit.Text("Routing & Providers", "subtitle"),
                 Kit.Text("Routers and model providers are model connections. Add one on the Agents page and select it for T-Rex Models or another compatible adapter. Nothing is routed through it until selected.", "small"),
                 lines,
-                Kit.Button("Open Routing & Providers", () => Window.Navigate("agents"), "primary", Icons.Agent)));
+                Kit.Button("Open on the Agents page", () => Window.Navigate("agents"), "primary", Icons.Agent)));
             ((TextBlock)((StackPanel)info.Child!).Children[1]).TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             info.Width = 692;
             info.Margin = new Thickness(0, 0, 12, 12);
