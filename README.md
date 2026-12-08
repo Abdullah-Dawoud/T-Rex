@@ -10,10 +10,14 @@ Download the archive for your system from the [latest release](https://github.co
 
 | System | File |
 | --- | --- |
-| Windows 10 or later (64-bit) | `T-Rex-win-x64.zip` |
+| Windows 10 or later (x64) | `T-Rex-win-x64.zip` |
+| Windows 10 or later (ARM64) | `trex-<version>-win-arm64.zip` |
 | macOS on Apple silicon (M1 and later) | `T-Rex-macos-arm64.tar.gz` |
 | macOS on Intel | `T-Rex-macos-x64.tar.gz` |
-| Linux (64-bit) | `T-Rex-linux-x64.tar.gz` |
+| Linux (x64) | `T-Rex-linux-x64.tar.gz` |
+| Linux on ARM64 | `trex-<version>-linux-arm64.tar.gz` |
+
+The two ARM64 archives are published under the release's own name, with the version in the file name; take it from the release page. Every archive is listed in `SHA256SUMS.txt`.
 
 **Windows.** Extract the zip to a folder you own, for example `C:\Apps\T-Rex`, and run `T-Rex.exe`. If SmartScreen warns about an unsigned app, choose *More info*, then *Run anyway*.
 
@@ -29,26 +33,6 @@ tar -xzf T-Rex-linux-x64.tar.gz
 Verify a download against `SHA256SUMS.txt`, which is attached to each release, and check that file's signature (`SHA256SUMS.txt.sig`): `openssl dgst -sha256 -verify release-key.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt`, with the public key from [docs/INSTALL.md](docs/INSTALL.md). A checksum file alone does not prove who published the package. The one-command installers do both checks for you.
 
 **Dictation.** The microphone button uses a local speech model (English and Arabic). The first time you use it, T-Rex downloads the multilingual `ggml-base.bin` model (about 142 MB) once into its data folder (`runtimes/whisper`). Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager).
-
-This checkout is T-Rex 2.6.16.
-
-## Try the isolated review
-
-If you have the portable RC package, open `Trex.exe`. No .NET SDK or PowerShell installation is required. Data is kept in the sibling `T-Rex Data` folder. The optional lifecycle scripts require a PowerShell host whose existing execution policy permits local scripts; T-Rex does not change that policy.
-
-To build from this checkout using the existing developer SDK, run from PowerShell:
-
-```powershell
-& '.\scripts\package-trex-rc.ps1'
-& '.\.tmp\trex-rc\package\Trex-Install-RC.ps1' `
-  -InstallRoot "$PWD\.tmp\trex-rc\installed" `
-  -ProfileRoot "$PWD\.tmp\trex-rc\profile"
-& '.\.tmp\trex-rc\installed\Trex-Launch-RC.ps1'
-```
-
-The package is self-contained for Windows x64. It uses an existing .NET SDK to build and never installs an SDK. The portable installation scripts verify every payload file, preserve the separate profile on upgrade and uninstall, and do not change registry, PATH, shortcuts or installed applications. This is a portable package, not a registered Windows installer. No model, voice dataset or agent CLI is bundled.
-
-After copying the package elsewhere, run `Trex.exe` to use a sibling `T-Rex Data` folder, or install it with explicit separate application and profile folders. `TREX_PORTABLE_HOME` is the only profile override accepted by portable builds; inherited installed-app profile variables are ignored. Run `Trex-Uninstall-RC.ps1` with the same two folders to remove the verified application payload while retaining user data.
 
 ## Find your work
 
@@ -72,12 +56,10 @@ Supported history formats are ChatGPT conversations.json, the verified Codex rol
 
 Current source and tests outrank remembered or imported claims. Semantic retrieval is optional and falls back to lexical retrieval. No private AI history or authenticated browser session is silently imported.
 
-See [usage](docs/USAGE.md), [memory](docs/MEMORY.md), [security](docs/SECURITY.md), and [the T-Rex delivery report](reports/tirex-product-delivery.md).
-
-This checkout is an unreleased local review. Public release readiness blockers are tracked in [the recovery report](reports/trex-product-recovery-release-readiness.md).
+See [usage](docs/USAGE.md), [memory](docs/MEMORY.md) and [security](docs/SECURITY.md), or browse [all documentation](docs/README.md).
 
 ## Development and existing installations
 
-Build the existing `Trex.slnx` solution with the existing .NET SDK. Namespaces remain `T-Rex.*`. Nonportable builds accept `TREX_HOME`, then `TIREX_HOME`, then `TREX_HOME`; the established data folder remains the default for compatibility. Portable RC builds use the isolation policy described above.
+Build the existing `Trex.slnx` solution with the existing .NET SDK. Namespaces remain `T-Rex.*`. Nonportable builds accept `TREX_HOME`, then `TIREX_HOME`, then `TREX_HOME`; the established data folder remains the default for compatibility. Portable review builds for Windows are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#portable-review-package).
 
 The repository is `Abdullah-Dawoud/T-rex` (renamed from `Agex`; old links redirect). Settings > Updates checks GitHub Releases, verifies the release signature, and offers "Restart to update": T-Rex closes, the release's own installer replaces it, and the new version starts. If the update fails, the previous version is put back and started, and T-Rex shows which step failed and where the log is (see docs/SECURITY.md, Updates). Releases are published only when a `v*` tag is pushed: `.github/workflows/release.yml` then builds, smoke-tests and publishes the archives.

@@ -3,7 +3,7 @@
 Thanks for helping. Please:
 
 1. Open an issue first for larger changes.
-2. Keep changes focused. Build and run the tests described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (.NET 10 SDK) before you open a pull request.
+2. Keep changes focused. Build and run the tests described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (.NET 10 SDK) before you open a pull request. For a portable Windows review package, see [the portable review package](docs/DEVELOPMENT.md#portable-review-package).
 3. Add runtime dependencies only with a clear reason and a compatible open-source licence, and list them in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Never copy GPL or AGPL code.
 4. Keep `Trex.Core` platform-independent; OS differences go behind `IPlatformService`.
 5. Never commit secrets, tokens, logs, session files, machine paths or build output (`bin/`, `obj/`, `dist/`).

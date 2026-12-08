@@ -46,6 +46,24 @@ After a signed build, `tools/Test-PackageSignature.ps1` checks the packages them
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Notarization and stapling of the DMG | Apple ID with an app-specific password. |
 | `AGEX_RELEASE_SIGNING_KEY` | ECDSA P-256 signature of `SHA256SUMS.txt` (`SHA256SUMS.txt.sig`) | `dotnet run tools/sign-release.cs -- new-key private.pem`; store the private key as the secret, delete the file, and paste the printed public key into `UpdateService.ReleasePublicKeyPem`. From then on T-Rex refuses unsigned updates. |
 
+## Portable review package
+
+`scripts/package-trex-rc.ps1` builds a portable Windows x64 package for a local review. It uses the .NET SDK already on the machine to build and never installs one. Data is kept in the sibling `T-Rex Data` folder. The optional lifecycle scripts need a PowerShell host whose existing execution policy permits local scripts; T-Rex does not change that policy.
+
+Run from PowerShell:
+
+```powershell
+& '.\scripts\package-trex-rc.ps1'
+& '.\.tmp\trex-rc\package\Trex-Install-RC.ps1' `
+  -InstallRoot "$PWD\.tmp\trex-rc\installed" `
+  -ProfileRoot "$PWD\.tmp\trex-rc\profile"
+& '.\.tmp\trex-rc\installed\Trex-Launch-RC.ps1'
+```
+
+The package is self-contained for Windows x64. The portable installation scripts verify every payload file, keep the separate profile on upgrade and uninstall, and do not change the registry, PATH, shortcuts or installed applications. This is a portable package, not a registered Windows installer. No model, voice dataset or agent CLI is bundled.
+
+The review package's entry point is `T-Rex.exe`, the same apphost the published Windows build ships. After copying the package elsewhere, run it to use a sibling `T-Rex Data` folder, or install it with explicit separate application and profile folders. `TREX_PORTABLE_HOME` is the only profile override accepted by portable builds; inherited installed-app profile variables are ignored. Run `Trex-Uninstall-RC.ps1` with the same two folders to remove the verified application payload while retaining user data.
+
 ## Skill catalog
 
 `src/Trex.Core/Skills/skills-catalog.json` is embedded in T-Rex. Regenerate it with `tools/update-skill-catalog.ps1` (clones the sources, pins commits, hashes files) and review the diff. The online test verifies every hash against GitHub. Criteria for what belongs in the catalog: [reports/skills-research.md](../reports/skills-research.md).
