@@ -99,7 +99,7 @@ public sealed partial class RequestEngine
                 if (quiet < budget()) continue;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId, State = "Failed",
                     Title = "Stopped a stalled call", NativeType = "provider_stalled", Seconds = quiet.TotalSeconds,
-                    Detail = $"{agent} reported nothing for {QuietSpan(quiet)}. T-Rex stopped the call; files already written are kept." });
+                    Detail = $"{agent} reported nothing for {Format(quiet)}. T-Rex stopped the call; files already written are kept." });
                 stalled(quiet);
                 await stop.CancelAsync().ConfigureAwait(false);
                 return;

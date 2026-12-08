@@ -76,7 +76,7 @@ public sealed class DeliveryStallTests
         // One warning per episode, however many times the monitor ticked before the limit.
         Assert.Single(session.Events, item => item.NativeType == "provider_stalled");
         var run = Assert.Single(session.Runs, item => item.AgentId == "first");
-        Assert.Contains("a command or render that never finished", run.Reason, StringComparison.Ordinal);
+        Assert.Contains("and was stopped. Files already written are kept", run.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain(session.Timeline, entry => entry.Text.Contains("finishes the answer", StringComparison.Ordinal));
     }
 
