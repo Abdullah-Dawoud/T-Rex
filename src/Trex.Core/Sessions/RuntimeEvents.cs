@@ -52,6 +52,11 @@ public static class RuntimeEvents
 {
     public const int MaximumEvents = 2000;
     public const int MaximumDetail = 8000;
+    /// <summary>
+    /// Weight budget for the retained events. A cap on the count alone let two thousand events of eight kilobytes each hold tens of megabytes
+    /// of command output in the session model, and that text is written out again on every save. The oldest events go first.
+    /// </summary>
+    public const int MaximumRetainedCharacters = 8_000_000;
 
     /// <summary>
     /// A status event that carries a recovery meaning: the call was stopped, the provider went quiet, or the engine reconnected and resumed it.
@@ -79,14 +84,37 @@ public static class RuntimeEvents
                 Id = Clean(item.Id, 200), RunId = Clean(item.RunId, 200), TaskId = Clean(item.TaskId, 200), ParentId = Clean(item.ParentId, 400), NativeId = Clean(item.NativeId, 200),
             };
             session.Events.Add(next);
-            if (session.Events.Count > MaximumEvents)
-            {
-                var removed = session.Events.Count - MaximumEvents;
-                session.Events.RemoveRange(0, removed); session.DroppedEvents += removed;
-            }
+            Trim(session);
             return next;
         }
     }
+
+    /// <summary>Drops the oldest events until the count and the total text are both inside their caps.</summary>
+    private static void Trim(Session session)
+    {
+        var total = RetainedCharacters(session.Events);
+        var removed = 0;
+        while (session.Events.Count - removed > 1 && (session.Events.Count - removed > MaximumEvents || total > MaximumRetainedCharacters))
+        {
+            total -= Weight(session.Events[removed]);
+            removed++;
+        }
+        if (removed == 0) return;
+        session.Events.RemoveRange(0, removed);
+        session.DroppedEvents += removed;
+    }
+
+    /// <summary>Characters of event text the session holds: the fields a verbose command fills.</summary>
+    public static long RetainedCharacters(IReadOnlyList<RuntimeEvent> events)
+    {
+        long total = 0;
+        foreach (var item in events) total += Weight(item);
+        return total;
+    }
+
+    private static int Weight(RuntimeEvent item) =>
+        item.Title.Length + item.Detail.Length + item.Diagnostics.Length + item.Command.Length + item.Path.Length
+        + item.Url.Length + item.WorkingDirectory.Length + (item.Stdout?.Length ?? 0) + (item.Stderr?.Length ?? 0);
     public static RuntimeEvent[] Snapshot(Session session) { lock (session) return session.Events.ToArray(); }
     public static string SourceLabel(RuntimeEventSource source) => source switch
     {
