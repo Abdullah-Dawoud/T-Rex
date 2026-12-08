@@ -150,6 +150,13 @@ public sealed class MainWindow : Window, IWorkspaceUi
         workspace.Core.Downloads.Changed += QueueDownloadNavigationRefresh;
         workspace.Core.Integrations.Jobs.Changed += QueueDownloadNavigationRefresh;
         workspace.Core.Integrations.Jobs.Changed += QueueInstallToasts;
+        Closing += (_, e) =>
+        {
+            // Closing the window stops a running request, so it is asked about once, like a restart for an update.
+            if (!ShouldAskBeforeClosing(workspace.IsRunning, _closeConfirmed)) return;
+            e.Cancel = true;
+            _ = ConfirmCloseWhileRunningAsync();
+        };
         Closed += (_, _) => { workspace.Core.ControlBridge = null; _ = _controlBridge.DisposeAsync().AsTask(); workspace.Core.Downloads.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueInstallToasts; };
         RefreshDownloadNavigation();
         _root.Children.Add(_shell);
@@ -615,6 +622,21 @@ public sealed class MainWindow : Window, IWorkspaceUi
         };
         _panelWindow.Show(this);
         UpdateLayoutForWidth();
+    }
+
+    private bool _closeConfirmed;
+
+    /// <summary>A running request is stopped by closing the window, so the reader is asked once before it happens.</summary>
+    internal static bool ShouldAskBeforeClosing(bool running, bool closeConfirmed) => running && !closeConfirmed;
+
+    private async Task ConfirmCloseWhileRunningAsync()
+    {
+        if (_closeConfirmed) return;
+        if (!await ConfirmAsync("Close T-Rex while a request is running?",
+                "Closing stops the request. Files it already changed stay changed, and the chat is kept so you can pick it up again.",
+                "Close and stop", "Keep working")) return;
+        _closeConfirmed = true;
+        Close();
     }
 
     public void Navigate(string id)
