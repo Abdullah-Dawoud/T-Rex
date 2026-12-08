@@ -546,7 +546,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// </summary>
     private void BuildTrustBanner()
     {
-        var question = Kit.Text("Do you trust this folder?", "body");
+        // The same label level as the run header's own state, so the two strips speak once each instead of competing; the
+        // answers below it are the only thing at body size, which is where the action belongs.
+        var question = Kit.Text("Do you trust this folder?", "small", "TextBrush");
         question.FontWeight = FontWeight.SemiBold;
         question.VerticalAlignment = VerticalAlignment.Center;
         // Neither answer is the app's default: trusting the folder and staying restricted carry the same weight.

@@ -69,7 +69,7 @@ public sealed class LiveActivityHeader : Border
         _live.QuietAfter = LiveActivityClock.StallAfter(workspace.Settings.TimeLimits.StallMinutes);
         Classes.Add("panel");
         Margin = new Thickness(Kit.Space4, 4, Kit.Space4, 4);
-        Padding = new Thickness(12, 8);
+        Padding = new Thickness(12, 6, 8, 6);
         _stop = Kit.Button("Stop", () => _ = StopAsync(), "subtle", Icons.Stop, "Stop this run");
         _stop.IsVisible = false;
         _label.FontWeight = FontWeight.SemiBold;
