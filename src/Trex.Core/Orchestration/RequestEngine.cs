@@ -869,6 +869,13 @@ public sealed partial class RequestEngine
     /// </summary>
     internal const string DefaultNextAction = "Retry the request. Nothing is replayed automatically.";
 
+    /// <summary>
+    /// The one step a user can take after an ordinary failure, where the failure itself says nothing the user can act on. The old text
+    /// listed internal policy ("destination, capability, privacy and invocation-budget authorization"), which is not something a person
+    /// can do, so the checkpoint now names the action and says what will not happen on its own.
+    /// </summary>
+    internal const string DefaultNextAction = "Retry the request. Nothing is replayed automatically.";
+
     private bool _selfCertifiedNoted;
 
     /// <summary>Whether what a delivery call has written so far ends like a finished answer rather than mid-sentence.</summary>

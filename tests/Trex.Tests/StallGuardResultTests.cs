@@ -311,4 +311,26 @@ public sealed class StallGuardResultTests
         var checkpoint = Assert.Single(session.RecoveryCheckpoints);
         Assert.DoesNotContain("authorization", checkpoint.NextAction, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task An_ordinary_failure_names_one_step_the_user_can_take()
+    {
+        // The checkpoint used to tell the user to continue "after destination, capability, privacy and invocation-budget authorization",
+        // which is internal policy and nothing a person can do. It now names the step.
+        using var box = new Sandbox("next-action");
+        var only = new FixtureAdapter("first", box.Platform, async (_, token) =>
+        {
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            catch (OperationCanceledException) { }
+            return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+        });
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        // The default step is a sentence a person can act on, not the policy list the checkpoint used to carry.
+        Assert.Contains("Retry the request", RequestEngine.DefaultNextAction, StringComparison.Ordinal);
+        Assert.DoesNotContain("authorization", RequestEngine.DefaultNextAction, StringComparison.OrdinalIgnoreCase);
+        // A real failure writes a concrete step too, whichever branch of the checkpoint it lands in.
+        var checkpoint = Assert.Single(session.RecoveryCheckpoints);
+        Assert.DoesNotContain("authorization", checkpoint.NextAction, StringComparison.OrdinalIgnoreCase);
+    }
 }
