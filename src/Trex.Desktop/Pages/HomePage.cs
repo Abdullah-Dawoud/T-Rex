@@ -253,7 +253,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         ToolTip.SetTip(approvalsFullAccess, "Let the AI work here without asking each time.");
         approvalsFullAccess.Click += async (_, _) => { await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive); _fullAccess.IsVisible = Workspace.FullAccessActive; SyncPickers(); };
         approvals.Items.Add(approvalsFullAccess);
-        approvals.Items.Add(Item("What agents may do...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
+        approvals.Items.Add(Item("Approvals and permissions...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
         menu.Items.Add(approvals);
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Open project folder...", () => _ = Window.PickProjectAsync()));

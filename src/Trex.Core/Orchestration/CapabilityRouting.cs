@@ -29,8 +29,8 @@ public static class ApprovalRules
     {
         ApprovalMode.AskEveryTime => "Ask every time",
         ApprovalMode.TrustSession => "Allow enabled actions for this session",
-        ApprovalMode.AlwaysApproveSafeWorkspace => "Always Approve Safe Workspace Actions",
-        _ => "Custom Rules",
+        ApprovalMode.AlwaysApproveSafeWorkspace => "Approve safe workspace changes automatically",
+        _ => "Custom rules",
     };
 
     public static string ModeDescription(ApprovalMode mode) => mode switch

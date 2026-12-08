@@ -129,7 +129,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Team", "Which agents work on this project.", Kit.Combo(teams, profile.Team, value => { profile.Team = value; Save(); })),
             Kit.SettingRow("How work is shared", "Overrides the routing preset for this project.", Kit.Combo(routing, profile.Routing, value => { profile.Routing = value; Save(); })),
             Kit.SettingRow("Let agents change files", "Off = agents can read and advise, but not edit.", Toggle(profile.AllowWrites ?? true, value => { profile.AllowWrites = value; Save(); })),
-            Kit.SettingRow("Auto-approve workspace writes", "Applies when Always Approve Safe Workspace Actions is selected. Commands and external actions keep their approval rules.",
+            Kit.SettingRow("Auto-approve workspace writes", "Applies when \"Approve safe workspace changes automatically\" is chosen in Approvals and permissions. Commands and external actions keep their approval rules.",
                 Toggle(profile.AlwaysApproveSafeWorkspace, value => { profile.AlwaysApproveSafeWorkspace = value; Save(); })),
             Kit.SettingRow("Trusted project", "Agents in this folder read, write and run commands without asking each time. A Git snapshot is still taken first.", Toggle(profile.Trusted, value => { profile.Trusted = value; Save(); })),
             Kit.SettingRow("Told about cloud services", "Whether T-Rex has told you which cloud services receive this project's data.", Toggle(profile.CloudUseAcknowledged, value => { profile.CloudUseAcknowledged = value; Save(); })),

@@ -168,15 +168,15 @@ public static class PermissionsView
 
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
-        var choices = new List<(string Label, ApprovalScope Scope)> { ("Allow once", ApprovalScope.Once) };
+        var choices = new List<(string Label, ApprovalScope Scope)> { ("Just this once", ApprovalScope.Once) };
         if (approval.Request.CanRemember && approval.Project.Length > 0)
         {
-            if (approval.Request.TaskId.Length > 0) choices.Add(("Allow for this task", ApprovalScope.Task));
-            choices.Add(("Allow for this session", ApprovalScope.Session));
+            if (approval.Request.TaskId.Length > 0) choices.Add(("For this task", ApprovalScope.Task));
+            choices.Add(("For this session", ApprovalScope.Session));
             if (!approval.Request.SessionOnly)
             {
-                choices.Add(("Allow for this project", ApprovalScope.Project));
-                if (approval.Request.Provider.Length > 0) choices.Add(("Always allow this action for this provider", ApprovalScope.ProviderInProject));
+                choices.Add(("For this project", ApprovalScope.Project));
+                if (approval.Request.Provider.Length > 0) choices.Add(("For this provider, in this project", ApprovalScope.ProviderInProject));
             }
         }
         var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
@@ -195,7 +195,7 @@ public static class PermissionsView
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
             approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
-            Kit.Selectable("Risk · " + approval.Request.Risk, "caption"),
+            Kit.Selectable("Risk · " + RiskText(approval.Request.Risk), "caption"),
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
             approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,
             Kit.Text("Project · " + (approval.Project.Length > 0 ? approval.Project : "No project; one-time approval only"), "caption"),
@@ -205,7 +205,7 @@ public static class PermissionsView
             Kit.Wrap(Kit.Button("Allow once", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Once), "primary"),
                 Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "subtle"),
                 moreChoices));
-        var longer = Kit.Column(6, picker, scopeHelp, Kit.Wrap(Kit.Button("Continue", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary")));
+        var longer = Kit.Column(6, picker, scopeHelp, Kit.Wrap(Kit.Button("Apply this choice", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary")));
         longer.IsVisible = false;
         moreChoices.Click += (_, _) => { longer.IsVisible = true; moreChoices.IsVisible = false; };
         content.Children.Add(longer);
@@ -224,7 +224,7 @@ public static class PermissionsView
         {
             var request = approval.Request;
             var detail = string.Join(" · ", new[] { request.CapabilityLabel, request.Target }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            rows.Children.Add(Kit.Row(8, Kit.Text("Risk · " + request.Risk, "caption", request.Routine ? "Text3Brush" : "WarningBrush"),
+            rows.Children.Add(Kit.Row(8, Kit.Text("Risk · " + RiskText(request.Risk), "caption", request.Routine ? "Text3Brush" : "WarningBrush"),
                 Kit.Text(request.Title + (detail.Length > 0 ? " — " + detail : ""), "small")));
         }
         var routine = approvals.Where(item => item.Request.Routine).Select(item => item.Id).ToArray();
@@ -242,6 +242,20 @@ public static class PermissionsView
         content.Classes.Add("inline-detail");
         return content;
     }
+
+    /// <summary>The stored risk is a classification name. The card says what the action can do instead.</summary>
+    public static string RiskText(ApprovalRisk risk) => risk switch
+    {
+        ApprovalRisk.ReadOnly => "reads only",
+        ApprovalRisk.WorkspaceWrite => "changes files in this folder",
+        ApprovalRisk.LocalExecution => "runs a program on this computer",
+        ApprovalRisk.Network => "uses the internet",
+        ApprovalRisk.ExternalWrite => "changes something outside this folder",
+        ApprovalRisk.Sensitive => "touches private or account data",
+        ApprovalRisk.Destructive => "deletes or overwrites data",
+        ApprovalRisk.Financial => "spends money",
+        _ => "not classified yet",
+    };
 
     private static string ScopeLabel(ApprovalScope scope) => scope switch
     {
