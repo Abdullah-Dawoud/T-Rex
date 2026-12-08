@@ -797,19 +797,23 @@ public sealed class SessionStore
     {
         var text = File.ReadAllText(path);
         var session = JsonSerializer.Deserialize<Session>(text, Json.Options);
-        if (session is null || RecordsStatus(text)) return session;
-        session.Status = SessionStatus.Interrupted;
+        if (session is null) return session;
+        if (!Records(text, "status")) session.Status = SessionStatus.Interrupted;
+        // The timestamps are initialized to "now" for a session being created. Read back, that initializer would claim the file was written
+        // at the moment it was read, so a session with no recorded time is given no time rather than an invented one.
+        if (!Records(text, "created_at")) session.CreatedAt = default;
+        if (!Records(text, "updated_at")) session.UpdatedAt = default;
         return session;
     }
 
-    /// <summary>Whether the file says which stage the session reached. A file that is not readable JSON is left to the caller to report.</summary>
-    private static bool RecordsStatus(string text)
+    /// <summary>Whether the file records a field. A file that is not readable JSON is left to the caller to report.</summary>
+    private static bool Records(string text, string field)
     {
         try
         {
             using var document = JsonDocument.Parse(text);
             return document.RootElement.ValueKind != JsonValueKind.Object
-                || document.RootElement.EnumerateObject().Any(property => string.Equals(property.Name, "status", StringComparison.OrdinalIgnoreCase));
+                || document.RootElement.EnumerateObject().Any(property => string.Equals(property.Name, field, StringComparison.OrdinalIgnoreCase));
         }
         catch (JsonException) { return true; }
     }

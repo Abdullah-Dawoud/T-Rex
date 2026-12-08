@@ -42,10 +42,31 @@ public sealed class RestoredSessionStageTests : IDisposable
         Assert.Equal(SessionStatus.Interrupted, summary.Status);
     }
 
-    private void Write(string id, Session session, bool dropStatus = false)
+    [Fact]
+    public void A_file_that_records_no_creation_time_does_not_restore_as_now()
+    {
+        var written = DateTimeOffset.UtcNow.AddDays(-30);
+        Write("no-time", new Session { Id = "no-time", Title = "Saved work", Status = SessionStatus.Complete, CreatedAt = written }, drop: ["created_at", "updated_at"]);
+        var restored = new SessionStore(_root).Load("no-time");
+        Assert.Equal(default, restored!.CreatedAt);
+        Assert.Equal(default, restored.UpdatedAt);
+    }
+
+    [Fact]
+    public void A_recorded_creation_time_is_the_one_that_comes_back()
+    {
+        var written = DateTimeOffset.UtcNow.AddDays(-30);
+        Write("with-time", new Session { Id = "with-time", Title = "Saved work", Status = SessionStatus.Complete, CreatedAt = written, UpdatedAt = written });
+        var restored = new SessionStore(_root).Load("with-time");
+        Assert.Equal(written, restored!.CreatedAt);
+        Assert.Equal(written, restored.UpdatedAt);
+    }
+
+    private void Write(string id, Session session, bool dropStatus = false, string[]? drop = null)
     {
         var node = JsonNode.Parse(JsonSerializer.Serialize(session, Json.Options))!.AsObject();
         if (dropStatus) node.Remove("status");
+        foreach (var field in drop ?? []) node.Remove(field);
         File.WriteAllText(Path.Combine(_root, id + ".json"), node.ToJsonString());
     }
 }
