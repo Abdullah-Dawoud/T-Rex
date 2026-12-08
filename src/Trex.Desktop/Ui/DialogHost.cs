@@ -37,6 +37,9 @@ public sealed class DialogHost : Grid
     public bool IsOpen => IsVisible;
 
     /// <summary>Shows a dialog and returns the index of the pressed button (or the cancel index on Esc).</summary>
+    /// <summary>The buttons of the dialog now showing, in the order they were given, so a caller can keep one in step with its form.</summary>
+    public IReadOnlyList<Button> ActionButtons { get; private set; } = [];
+
     public Task<int> ShowAsync(string title, Control body, string[] buttons, int defaultIndex = 0, int cancelIndex = -1, double maxWidth = 560)
     {
         _pending?.TrySetResult(_cancelIndex);
@@ -52,6 +55,7 @@ public sealed class DialogHost : Grid
             if (index == defaultIndex) _defaultButton = button;
             actions.Children.Add(button);
         }
+        ActionButtons = [.. actions.Children.OfType<Button>()];
         var heading = Kit.Text(title, "subtitle");
         AutomationProperties.SetName(_frame, title);
         // The body scrolls; its height follows the window so the buttons stay visible on short screens.
