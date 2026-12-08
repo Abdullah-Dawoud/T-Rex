@@ -99,6 +99,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         var header = Kit.Column(4, Kit.Text(profile.Name, "title"), Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(profile.Path), "small"));
         var open = Kit.Wrap(
             Workspace.Project?.Path == profile.Path ? null : Kit.Button("Open project", () => Workspace.OpenProject(profile.Path), "primary", Icons.Folder),
+            Workspace.Project?.Path == profile.Path || !exists ? null : Kit.Button("Open in a new window", () => Workspace.OpenProjectInNewWindow(profile.Path), "", Icons.External),
             Kit.Button($"Show in {Workspace.Core.Platform.FileManagerName}", () => Workspace.Core.Platform.RevealInFileManager(profile.Path), "", Icons.External),
             Workspace.Project?.Path == profile.Path
                 ? Kit.Button("Open terminal here", () => { Window.SetPanelOpen(true); Window.WorkspacePanel.OpenTerminal(); }, "", Icons.Keyboard)

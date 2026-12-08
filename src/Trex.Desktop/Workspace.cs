@@ -396,14 +396,13 @@ public sealed partial class Workspace : IEngineHost
 
     // ------------------------------------------------------------ projects
 
+    /// <summary>
+    /// Switches this window to <paramref name="path"/>, in place. A second window is only opened when the user asks
+    /// for one (<see cref="OpenProjectInNewWindow"/>); opening a project must not spawn one silently.
+    /// </summary>
     public void OpenProject(string path)
     {
         if (!Directory.Exists(path)) { Ui?.Toast("Folder not found", path, ToastKind.Error); return; }
-        if (Project is { } open && !Trex.Core.Sessions.SessionStore.SamePath(open.Path, path) && Ui is MainWindow)
-        {
-            App.OpenProjectWindow(path);
-            return;
-        }
         if (IsRunning && Project?.Path != path) { Ui?.Toast("A request is running", "Open the other project in a new window.", ToastKind.Info); return; }
         SaveState(); // Save the outgoing project's or projectless draft before replacing its owner.
         var profile = Core.SettingsStore.LoadProject(path);
@@ -423,6 +422,13 @@ public sealed partial class Workspace : IEngineHost
         State.Project = profile.Path;
         SaveState();
         using (PerfDiagnostics.Time("ev.ProjectChanged")) ProjectChanged?.Invoke();
+    }
+
+    /// <summary>Opens a project in its own window and leaves this one on the project it already has.</summary>
+    public void OpenProjectInNewWindow(string path)
+    {
+        if (!Directory.Exists(path)) { Ui?.Toast("Folder not found", path, ToastKind.Error); return; }
+        App.OpenProjectWindow(path);
     }
 
     public void ClearProject()
