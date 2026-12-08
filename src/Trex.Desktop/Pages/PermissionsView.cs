@@ -293,5 +293,5 @@ public static class PermissionsView
     }
 
     public static async Task ShowAsync(MainWindow window, Action? changed = null) =>
-        await window.Dialogs.ShowAsync("Approvals and permissions", new ScrollViewer { Content = Build(window.Workspace, changed), MaxHeight = 480 }, ["Done"], maxWidth: 640);
+        await window.Dialogs.ShowAsync("Permissions", new ScrollViewer { Content = Build(window.Workspace, changed), MaxHeight = 480 }, ["Done"], maxWidth: 640);
 }

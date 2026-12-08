@@ -26,9 +26,15 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     public override string Title => "Settings";
     public override string Icon => Icons.Gear;
 
-    private static readonly (string Id, string Title)[] Sections =
+    // Sections are settings only. A row that just leaves Settings for a page already in the sidebar is not a setting.
+    internal static readonly (string Id, string Title)[] Sections =
     [
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
+        ("safety", "Permissions"), ("recovery", "Execution & Time Limits"), ("notifications", "Notifications & Sounds"),
+        ("tools", "Tools & MCP"), ("advanced", "Performance"),
+        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
+        ("sessions", "Sessions"), ("backup", "Backup and import"),
+    ];
         ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
         ("memory", "Memory"), ("tools", "Tools"), ("teams", "AI Teams"), ("advanced", "Performance"),
         ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
@@ -86,9 +92,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             "models" => Kit.Column(10, Kit.SectionHeader("Models & Reasoning", "Choose a model and its supported reasoning effort."),
                 Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
                     Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary")),
-            "memory" => SettingsLink("Memory", "Review stored evidence and manage project memory.", "Open memory", "memory"),
             "tools" => SettingsLink("Tools", "Manage installed tools, connections and their permissions.", "Open tools", "connections"),
-            "teams" => SettingsLink("AI Teams", "Configure agents and roles for each team.", "Open teams", "teams"),
             "safety" => Safety(),
             "privacy" => Privacy(),
             "sessions" => SessionsSection(),
@@ -241,7 +245,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     }
 
     private Control Safety() => Kit.Column(4,
-        Kit.SectionHeader("Approvals and permissions", "How often T-Rex asks, and what agents may do. Also in Home, under the Approvals button."),
+        Kit.SectionHeader("Permissions", "How often T-Rex asks, and what agents may do. Also in Home, under the Approvals button."),
         PermissionsView.Build(Workspace),
         Kit.Divider(),
         AgentAccess(),
