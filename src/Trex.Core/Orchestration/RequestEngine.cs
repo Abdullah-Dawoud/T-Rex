@@ -2660,7 +2660,6 @@ public sealed partial class RequestEngine
         var continuations = 0;
         // One same-agent retry for a final delivery that stalled after it had produced output. It is the first use of the automatic-recovery
         // budget (TransportRecoveryAttempts, default 3), so one retry stays well inside it.
-        var deliveryRetries = 0;
         var antigravityRetried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var backupModelUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { member.Id };
@@ -2826,18 +2825,8 @@ public sealed partial class RequestEngine
                     AddTimeline(TimelineKind.Warning, $"Provider unreachable after {transportAttempts} attempts (last error: {transportCode}).", taskId);
                 }
             }
-            // A final-delivery call that stalled after it had already produced part of the answer is finished by the same agent, seeded with
-            // what it produced. A call that may have produced a side effect is never replayed, and a call that reported nothing keeps the
-            // behavior it had: it is not retried here.
-            if (_options.AutomaticRecovery && !cancellationToken.IsCancellationRequested && !result.Success && result.HostTermination == "stalled"
-                && IsFinalDelivery(purpose, direct) && delivery.Reported && !result.SideEffectsPossible && deliveryRetries < 1)
-            {
-                deliveryRetries++;
-                AddTimeline(TimelineKind.Warning, $"{member.Name} was stopped while delivering {DeliveryStep(purpose)}. T-Rex finishes the answer from the part it already produced (retry 1 of 1).", taskId);
-                handoff += StallContinuation(delivery.Partial, purpose);
-                sameAgentRetry += " (finish the stalled delivery)";
-                continue;
-            }
+            // The single re-ask for a stalled delivery lives in DeliverAsync, which is the only path that carries the delivery budget, seeds
+            // the text already written and skips the repeat when a side effect was possible. Nothing here re-asks a delivery call again.
             if (_options.AutomaticRecovery && !result.Success && result.Failure?.Code == "http_503" && !allowWrites && !result.SideEffectsPossible && capacityRetries < CapacityRetryLimit
                 && purpose is not ("single bounded media production" or "video evidence review"))
             {
@@ -3368,7 +3357,10 @@ public sealed partial class RequestEngine
                 Reason = result.SideEffectsPossible
                     ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} and was stopped after it had started work (a command, tool call or file change). "
                         + "That work may have run. Files already written are kept, and the work is not repeated automatically."
-                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} and was stopped. "
+                    : delivery is { Reported: true } && IsFinalDelivery(purpose, direct)
+                        ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
+                            + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
+                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} (a command or render that never finished) and was stopped. "
                         + "Files already written are kept; the next attempt resumes from them with a faster approach." };
             if (IsDeliveryPurpose(purpose)) _deliveryStalled = true;
             // The guard fires on a timer and a request may stall more than once; the user hears about it once, with the elapsed time.
