@@ -1,3 +1,4 @@
+using Trex.Core.Agents;
 using Trex.Core.Connections;
 
 namespace Trex.Tests;
@@ -58,5 +59,26 @@ public sealed class ComputerControlGuardTests
         Assert.Equal(0, await guard.ReleaseAsync("hotkey"));
         Assert.Equal(0, stops);
         Assert.True(guard.Released);
+    }
+
+    [Fact]
+    public async Task A_computer_control_call_is_refused_while_control_is_released()
+    {
+        var windows = new McpServerSpec("windows-mcp", "/usr/bin/windows-mcp", [], new Dictionary<string, string>(), SkillId: "windows-mcp");
+        var notes = new McpServerSpec("notes", "/usr/bin/notes", [], new Dictionary<string, string>(), SkillId: "notes-mcp");
+        var guard = new ComputerControlGuard();
+
+        Assert.True(ComputerControlGuard.IsComputerControl(windows));
+        Assert.False(ComputerControlGuard.IsComputerControl(notes));
+        Assert.Null(ComputerControlGuard.RefusalFor(windows, guard));
+        Assert.Null(ComputerControlGuard.RefusalFor(windows, null));
+
+        await guard.ReleaseAsync("hotkey");
+        Assert.Equal(ComputerControlGuard.Refusal, ComputerControlGuard.RefusalFor(windows, guard));
+        // Every other connected server keeps working: the release is about the mouse and keyboard, not about the agent.
+        Assert.Null(ComputerControlGuard.RefusalFor(notes, guard));
+
+        guard.Resume();
+        Assert.Null(ComputerControlGuard.RefusalFor(windows, guard));
     }
 }

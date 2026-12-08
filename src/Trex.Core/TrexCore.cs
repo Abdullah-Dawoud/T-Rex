@@ -103,6 +103,12 @@ public sealed class TrexCore : IAgentStatistics
     private Trex.Core.Connections.McpProbe? _probe;
     /// <summary>Tests MCP servers with the MCP handshake (no tool is called).</summary>
     public Trex.Core.Connections.McpProbe McpProbe => _probe ??= new(Platform, Runner, Log);
+    private Trex.Core.Connections.ComputerControlGuard? _computerControl;
+    /// <summary>
+    /// Stops the agents' hold on the mouse and keyboard. The take-over hotkey, Stop and turning Computer control off release it; a released guard
+    /// ends the computer-control server's process tree and refuses further calls until the switch is turned back on.
+    /// </summary>
+    public Trex.Core.Connections.ComputerControlGuard ComputerControl => _computerControl ??= new(Log);
 
     /// <summary>Last "Test with agent" result per connection.</summary>
     public Trex.Core.Connections.ConnectionCheckStore ConnectionChecks { get; private set; } = null!;
@@ -745,7 +751,7 @@ public sealed class TrexCore : IAgentStatistics
             SkillProviderAgents = Skills.Installed().ToDictionary(skill => skill.Id,
                 skill => (IReadOnlySet<string>)allowed.Where(member => skill.DisabledReason.Length == 0
                     && Trex.Core.Skills.SkillManager.ProviderCompatible(skill.Manifest, member.Adapter)).Select(member => member.Id).ToHashSet()),
-            Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
+            Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ComputerControl = ComputerControl, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
             AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && commandsApproved, InspectionOnly = inspectionOnly,
             CanWriteArtifacts = () => profile.AllowWrites != false && (FullAccessNow() || Settings.Permissions.WriteProject) && workspaceWriteAllowed?.Invoke() != false,
             CanUseWorkspaceMcp = () => !SafeMode && (FullAccessNow() || Settings.Permissions.McpTools && Settings.Permissions.ReadFiles),

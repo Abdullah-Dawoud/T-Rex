@@ -157,6 +157,8 @@ public sealed class RequestOptions
     /// </summary>
     public IReadOnlyList<Trex.Core.Connections.TrustedMcpServer> TrustedReadOnlyServers { get; init; } = [];
     public Trex.Core.Connections.McpProbe? McpProbe { get; init; }
+    /// <summary>The guard that ends the agents' hold on the mouse and keyboard; a released guard refuses computer-control calls for this request.</summary>
+    public Trex.Core.Connections.ComputerControlGuard? ComputerControl { get; init; }
     /// <summary>Skills pinned to particular agents (skill id to agent ids). A skill not listed goes to every compatible agent.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
     public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillProviderAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();

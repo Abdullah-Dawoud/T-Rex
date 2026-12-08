@@ -9,7 +9,7 @@ namespace Trex.Core.Connections;
 /// T-Rex's connection adapter for agents without a per-run MCP configuration format.
 /// Tool calls stay in T-Rex; the agent receives only schemas and tool results.
 /// </summary>
-public sealed class AgentCapabilityGateway(McpProbe probe)
+public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard? guard = null)
 {
     private const string CallPrefix = "TREX_TOOL_CALL ";
 
@@ -54,6 +54,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
             return await adapter.RunAsync(detection, Streaming(Copy(invocation, prompt.ToString(), nativeServers)), cancellationToken).ConfigureAwait(false);
 
         var sessions = new List<McpSession>();
+        var controls = new List<IDisposable>();
         try
         {
             // Synthetic marks T-Rex's own resource tools; a server tool with the same name is never treated as one.
@@ -76,6 +77,10 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                     continue;
                 }
                 sessions.Add(session);
+                // A computer-control server is the only thing here that moves the mouse and types, so it is registered with the guard: the take-over
+                // hotkey, Stop and turning the switch off end this session's process tree, which is the only way T-Rex can give the pointer back.
+                if (guard is not null && ComputerControlGuard.IsComputerControl(server))
+                    controls.Add(guard.Track(server.Name, _ => session.DisposeAsync()));
                 foreach (var tool in session.Tools)
                     tools[server.Name + "/" + tool.Name] = (session, tool, server.Name, server, false);
                 if (session.Resources.Count > 0 || session.ResourceTemplates.Count > 0)
@@ -163,6 +168,12 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 if (!tools.TryGetValue(serverName + "/" + toolName, out var selected))
                 {
                     prompt.AppendLine().AppendLine("T-Rex TOOL ERROR: This tool is not listed. Choose a listed tool.");
+                    continue;
+                }
+                if (ComputerControlGuard.RefusalFor(selected.Spec, guard) is { } released)
+                {
+                    Audit("Connected tool call refused: computer control was stopped: " + serverName + "/" + toolName);
+                    prompt.AppendLine().AppendLine("T-Rex TOOL ERROR: " + released);
                     continue;
                 }
                 if (invocation.FixedMcpArguments?.TryGetValue(serverName + "/" + toolName, out var fixedArguments) == true)
@@ -263,7 +274,11 @@ public sealed class AgentCapabilityGateway(McpProbe probe)
                 return Account(new AgentRunResult { Outcome = RunOutcome.Failed, Reason = "Connected operation failed: " + Redactor.Redact(ex.Message) });
             }
         }
-        finally { foreach (var session in sessions) await session.DisposeAsync(); }
+        finally
+        {
+            foreach (var control in controls) control.Dispose();
+            foreach (var session in sessions) await session.DisposeAsync();
+        }
     }
 
     private static bool TryCall(string text, out string server, out string tool, out JsonElement arguments)

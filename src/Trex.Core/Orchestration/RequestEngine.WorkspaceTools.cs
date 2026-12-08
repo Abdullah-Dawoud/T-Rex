@@ -122,7 +122,7 @@ public sealed partial class RequestEngine
         // Through the capability gateway like every other route: connected servers get the same exact-call approval and ValidateMcpCall
         // checks, and only T-Rex's own workspace server is always handed to the agent natively.
         var result = _options.McpProbe is { } probe
-            ? await new AgentCapabilityGateway(probe).RunAsync(member.Adapter, detection, workspaceInvocation, token, hostedServer: transport.Spec).ConfigureAwait(false)
+            ? await new AgentCapabilityGateway(probe, _options.ComputerControl).RunAsync(member.Adapter, detection, workspaceInvocation, token, hostedServer: transport.Spec).ConfigureAwait(false)
             : await member.Adapter.RunAsync(detection, workspaceInvocation, token).ConfigureAwait(false);
         await transport.DisposeAsync().ConfigureAwait(false);
         // The agent may also write with its own tools, so only a declared .blend output still needs the MCP's verified Blender run.

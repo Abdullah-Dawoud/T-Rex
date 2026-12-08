@@ -1,3 +1,4 @@
+using Trex.Core.Agents;
 using Trex.Core.Runtime;
 
 namespace Trex.Core.Connections;
@@ -19,6 +20,14 @@ public sealed class ComputerControlGuard(TrexLog? log = null)
     /// <summary>What a computer-control call is told while control is released.</summary>
     public const string Refusal =
         "Computer control was stopped, so T-Rex did not touch the mouse or keyboard. Turn Computer control off and on again in Permissions to allow it, and say so in your reply.";
+
+    /// <summary>True for a connected server that injects input into this computer: T-Rex's reviewed computer-control tools.</summary>
+    public static bool IsComputerControl(McpServerSpec server) =>
+        Orchestration.CapabilityRouting.KnownTools.TryGetValue(server.SkillId, out var kind) && kind == Orchestration.ToolServerKind.Computer;
+
+    /// <summary>The line a call gets instead of running while control is released, or null when the call may run.</summary>
+    public static string? RefusalFor(McpServerSpec server, ComputerControlGuard? guard) =>
+        guard is { Released: true } && IsComputerControl(server) ? Refusal : null;
 
     /// <summary>Registers a running tool server whose process injects input. Disposing the result stops tracking it.</summary>
     public IDisposable Track(string server, Func<CancellationToken, ValueTask> stop)

@@ -3442,7 +3442,7 @@ public sealed partial class RequestEngine
             if (WorkspaceMcpRequested)
                 result = await RunWorkspaceMcpAsync(member, detection, invocation, taskId, allowWrites, invocationToken).ConfigureAwait(false);
             else result = _options.McpProbe is { } probe
-                ? await new AgentCapabilityGateway(probe).RunAsync(member.Adapter, detection, invocation, invocationToken).ConfigureAwait(false)
+                ? await new AgentCapabilityGateway(probe, _options.ComputerControl).RunAsync(member.Adapter, detection, invocation, invocationToken).ConfigureAwait(false)
                 : await member.Adapter.RunAsync(detection, invocation, invocationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { result = new AgentRunResult { Outcome = RunOutcome.Cancelled, Reason = "Cancelled by you." }; }
