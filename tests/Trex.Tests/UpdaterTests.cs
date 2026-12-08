@@ -349,6 +349,26 @@ public sealed class UpdaterTests
     }
 
     [Fact]
+    public void The_previous_version_the_mac_and_linux_installer_left_behind_is_removed_on_a_later_start()
+    {
+        using var sandbox = new Sandbox("update-shell-leftovers");
+        var programs = Directory.CreateDirectory(Path.Combine(sandbox.Root, "Programs")).FullName;
+        var install = Directory.CreateDirectory(Path.Combine(programs, "T-Rex")).FullName;
+        // What install/trex-install.sh leaves when the previous version cannot be removed: the swap folder keeps it in "previous".
+        var swap = Directory.CreateDirectory(Path.Combine(programs, ".trex-install.abc123")).FullName;
+        var previous = Directory.CreateDirectory(Path.Combine(swap, "previous")).FullName;
+        File.WriteAllText(Path.Combine(previous, "install.json"), "{\"product\": \"T-Rex\"}");
+        // A swap folder that is still installing holds the new files, not a previous version: it must be left alone.
+        var running = Directory.CreateDirectory(Path.Combine(programs, ".trex-install.live01")).FullName;
+        var payload = Directory.CreateDirectory(Path.Combine(running, "payload")).FullName;
+        File.WriteAllText(Path.Combine(payload, "install.json"), "{\"product\": \"T-Rex\"}");
+
+        Assert.Equal(1, UpdateHandoff.CleanLeftovers(install));
+        Assert.False(Directory.Exists(swap));
+        Assert.True(Directory.Exists(running));
+    }
+
+    [Fact]
     public void An_AGEX_installation_of_the_compatibility_package_is_migrated_once_per_version()
     {
         using var sandbox = new Sandbox("update-legacy");

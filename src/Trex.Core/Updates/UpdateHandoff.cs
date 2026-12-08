@@ -168,8 +168,10 @@ public static class UpdateHandoff
     }
 
     /// <summary>
-    /// Removes folders an earlier install left next to <paramref name="installFolder"/> (".trex-old-*", ".trex-failed-*", ".trex-new-*"), only
-    /// when they carry a T-Rex or AGEX install record. Never throws; returns how many were removed.
+    /// Removes folders an earlier install left next to <paramref name="installFolder"/>: the Windows updater's ".trex-old-*",
+    /// ".trex-failed-*" and ".trex-new-*", and the macOS and Linux installer's ".trex-install.*" swap folder, which holds the previous
+    /// version in "previous/" when it could not be removed. Only folders that carry a T-Rex or AGEX install record are touched. Never throws;
+    /// returns how many were removed.
     /// </summary>
     public static int CleanLeftovers(string installFolder, TrexLog? log = null)
     {
@@ -181,8 +183,8 @@ public static class UpdateHandoff
             foreach (var folder in Directory.EnumerateDirectories(parent, ".trex-*"))
             {
                 var name = Path.GetFileName(folder);
-                if (!(name.StartsWith(".trex-old-", StringComparison.Ordinal) || name.StartsWith(".trex-failed-", StringComparison.Ordinal) || name.StartsWith(".trex-new-", StringComparison.Ordinal))) continue;
-                if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint) || !IsOwnedFolder(folder)) continue;
+                if (!IsLeftover(name)) continue;
+                if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint) || !IsOwnedLeftover(folder)) continue;
                 try { Directory.Delete(folder, recursive: true); removed++; log?.Write("update_leftover_removed", new { folder = name }); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Write("update_leftover_kept", new { folder = name, error = ex.GetType().Name }); }
             }
@@ -190,6 +192,18 @@ public static class UpdateHandoff
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("update_leftover_scan_failed", ex); }
         return removed;
     }
+
+    /// <summary>True for the folder names an installer leaves behind when it keeps the version it replaced.</summary>
+    private static bool IsLeftover(string name) =>
+        name.StartsWith(".trex-old-", StringComparison.Ordinal) || name.StartsWith(".trex-failed-", StringComparison.Ordinal)
+        || name.StartsWith(".trex-new-", StringComparison.Ordinal) || name.StartsWith(".trex-install.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// True when a leftover holds a T-Rex install record: directly (the Windows updater's folders) or in "previous", which is where the macOS
+    /// and Linux installer puts the version it replaced. A swap folder that is still installing has neither.
+    /// </summary>
+    private static bool IsOwnedLeftover(string folder) =>
+        IsOwnedFolder(folder) || IsOwnedFolder(Path.Combine(folder, "previous"));
 
     /// <summary>True when the folder holds an install.json written by the T-Rex or AGEX installer.</summary>
     public static bool IsOwnedFolder(string folder) => ProductOf(Path.Combine(folder, InstallMarker.FileName)) is { } product &&
