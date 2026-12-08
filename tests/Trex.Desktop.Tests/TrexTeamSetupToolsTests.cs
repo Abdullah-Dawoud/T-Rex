@@ -70,9 +70,9 @@ public sealed class TrexTeamSetupToolsTests
         {
             var teams = main.Page<TeamsPage>("teams"); _ = teams.View;
             teams.OpenSetup("graphic-design-photo"); Dispatcher.UIThread.RunJobs();
-            Click(Find(teams.View, "Not for me: ComfyUI")!);
+            Click(Find(teams.View, TeamsPage.NeverAskLabel + ": ComfyUI")!);
             Assert.Contains("graphic-design-photo/comfyui", workspace.Settings.HiddenRequirements);
-            Assert.Null(Find(teams.View, "Not for me: ComfyUI"));
+            Assert.Null(Find(teams.View, TeamsPage.NeverAskLabel + ": ComfyUI"));
             Assert.Contains(teams.View.GetLogicalDescendants().OfType<Expander>(), item => item.Header?.ToString()?.StartsWith("Hidden or declined for this team", StringComparison.Ordinal) == true);
         }
         finally { main.Close(); workspace.Shutdown(); }
@@ -84,7 +84,7 @@ public sealed class TrexTeamSetupToolsTests
             Assert.Contains("graphic-design-photo/comfyui", core2.SettingsStore.Load().HiddenRequirements);
             var teams = main2.Page<TeamsPage>("teams"); _ = teams.View;
             teams.OpenSetup("graphic-design-photo"); Dispatcher.UIThread.RunJobs();
-            Assert.Null(Find(teams.View, "Not for me: ComfyUI"));
+            Assert.Null(Find(teams.View, TeamsPage.NeverAskLabel + ": ComfyUI"));
         }
         finally { main2.Close(); workspace2.Shutdown(); }
     }
