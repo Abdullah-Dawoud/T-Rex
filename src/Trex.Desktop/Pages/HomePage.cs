@@ -46,7 +46,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly Avalonia.Threading.DispatcherTimer _connectionClock = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly ContentControl _question = new();
     private readonly StackPanel _approvalCards = Kit.Column(8);
-    private readonly Border _trustBanner = new() { IsVisible = false, Margin = new Thickness(Kit.Space3, Kit.Space2, Kit.Space3, Kit.Space1), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+    private readonly Border _trustBanner = new() { IsVisible = false };
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
     private LiveActivityHeader? _liveHeader;
@@ -494,24 +494,35 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     internal const string TrustBannerRestrictedLabel = "T-Rex asks each time";
     internal const string TrustBannerRestrictedHint = "T-Rex asks before it writes or runs anything. Change what it allows on the Permissions page.";
 
+    /// <summary>
+    /// The folder-trust question, asked once per folder: one line with the question on the left and its two answers on the
+    /// right, and the detail behind the same disclosure arrow the rest of Home uses. It is a strip the height of the run
+    /// header, not a card above the work, so a notice never pushes the run down the page.
+    /// </summary>
     private Control BuildTrustBanner()
     {
-        var title = Kit.Text("Do you trust this folder?", "subtitle");
-        var detail = Kit.Text(TrustBannerText, "small");
-        detail.TextWrapping = TextWrapping.Wrap;
-        // The technical detail stays available but no longer stands between the question and the answer.
-        var explained = Kit.Text(TrustBannerDetail, "caption");
-        explained.TextWrapping = TextWrapping.Wrap;
-        var more = new Expander { Header = "What this means", Content = explained, IsExpanded = false };
-        AutomationProperties.SetName(more, "What this means");
+        var question = Kit.Text("Do you trust this folder?", "body");
+        question.FontWeight = FontWeight.SemiBold;
+        question.VerticalAlignment = VerticalAlignment.Center;
         // Neither answer is the app's default: trusting the folder and staying restricted carry the same weight.
         var trust = Kit.Button(TrustBannerTrustLabel, () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "subtle", Icons.Check);
         var restricted = Kit.Button(TrustBannerRestrictedLabel, () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle", tooltip: TrustBannerRestrictedHint);
         AutomationProperties.SetName(trust, "Trust this folder for routine file access");
         AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
-        _trustBanner.Child = Kit.Column(8, title, detail, more, Kit.Row(8, trust, restricted));
-        _trustBanner.Res(Border.BackgroundProperty, "SurfaceBrush");
-        _trustBanner.Res(Border.BorderBrushProperty, "AccentBrush");
+        var answers = Kit.Row(2, trust, restricted);
+        answers.VerticalAlignment = VerticalAlignment.Center;
+        answers.Margin = new Thickness(Kit.Space3, 0, Kit.Space1, 0);
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        line.Children.Add(question);
+        Grid.SetColumn(answers, 1);
+        line.Children.Add(answers);
+        // The sentence and the technical detail stay together behind one arrow: the line says what is asked and what each
+        // answer does, and the explanation is one click away rather than three sentences above the work.
+        var detail = Kit.Column(6, Kit.Text(TrustBannerText, "small"), Kit.Text(TrustBannerDetail, "caption"));
+        _trustBanner.Classes.Add("panel");
+        _trustBanner.Margin = new Thickness(Kit.Space4, Kit.Space1, Kit.Space4, Kit.Space1);
+        _trustBanner.Padding = new Thickness(Kit.Space3, 6, Kit.Space2, 6);
+        _trustBanner.Child = Ui.Disclosure.Create(line, detail, "what trusting this folder means");
         AutomationProperties.SetName(_trustBanner, "Folder trust");
         RefreshTrustBanner();
         return _trustBanner;
