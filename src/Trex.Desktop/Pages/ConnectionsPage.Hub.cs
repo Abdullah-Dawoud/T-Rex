@@ -591,7 +591,7 @@ public sealed partial class ConnectionsPage
         Line(entry.Access);
         Line("Requirements: " + entry.Requirements);
         if (entry.NeedsConfiguration) Line("Needs configuration. The external runtime has not been verified.", "caption", "WarningBrush");
-        Line(entry.Manifest is { } manifest ? "Trust: " + SkillText.Trust(manifest.Trust) + ". " + SkillText.TrustExplanation(manifest.Trust) : "Built-in integration. No installation is implied.", "caption");
+        Line(entry.Manifest is { } manifest ? "Trust: " + SkillText.Trust(manifest.Trust) + ". " + SkillText.TrustExplanation(manifest.Trust) : "Built in. Nothing is installed for this one.", "caption");
         if (entry.Providers.Count > 0)
             column.Children.Add(new Expander { Header = "Which agents can use it", HorizontalAlignment = HorizontalAlignment.Stretch,
                 Content = Kit.Column(3, entry.Providers.Select(line => (Control)Kit.Text(line, "caption")).ToArray()) });

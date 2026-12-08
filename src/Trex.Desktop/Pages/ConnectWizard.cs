@@ -579,13 +579,13 @@ public sealed class ConnectWizard(MainWindow window)
             bridgeReady = probe.Ok && connected is { Count: > 0 } && documents is { Count: > 0 };
             var restart = installer.Status(connected, documents).Products.Any(item => item.Running && item.Connected != true && runningDuringInstall.Contains(item.Product.Product));
             test.Set(bridgeReady, probe.Ok
-                ? probe.Message + (connected!.Count > 0 ? documents!.Count > 0 ? " Application and document ready." : " Application connected; open a document. T-Rex will detect it automatically." : restart ? " Close and reopen the application to load the new integration. T-Rex will detect it automatically." : " Open Revit or AutoCAD. T-Rex will detect it automatically.")
+                ? probe.Message + (connected!.Count > 0 ? documents!.Count > 0 ? " Application and document ready." : " Application connected; open a document. T-Rex will detect it automatically." : restart ? " Close and reopen the application to load the new plug-in. T-Rex will detect it automatically." : " Open Revit or AutoCAD. T-Rex will detect it automatically.")
                 : probe.Message, Kit.Button("Test again", () => _ = TestBridgeAsync(skill), "subtle", Icons.Refresh));
             ShowPrograms(connected, documents);
             // The host answering is not enough: an agent must receive the bridge and call its read-only tool.
             result = bridgeReady && await AgentStepAsync(skill.Id, agentTest);
             if (probe.Ok && (connected is not { Count: > 0 } || documents is not { Count: > 0 })) agentTest.Set(false, connected is not { Count: > 0 }
-                ? restart ? "Restart the application to load the newly installed integration. T-Rex is watching for it." : "Open Revit or AutoCAD. T-Rex is watching for it."
+                ? restart ? "Restart the application to load the newly installed plug-in. T-Rex is watching for it." : "Open Revit or AutoCAD. T-Rex is watching for it."
                 : "Open a document. T-Rex is watching for it.");
             }
             catch (OperationCanceledException) when (monitorCancellation.IsCancellationRequested) { }

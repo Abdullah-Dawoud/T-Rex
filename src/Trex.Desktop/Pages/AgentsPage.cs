@@ -794,7 +794,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             {
                 var learnMore = NotYetIntegrated[item.Id].LearnMore;
                 actions.Children.Add(Kit.Button("Learn more", () => OpenHttps(learnMore), "subtle", Icons.External));
-                actions.Children.Add(Kit.Button("Request integration", () => OpenHttps($"https://github.com/{Trex.Core.TrexInfo.Repository}/issues/new?title=" + Uri.EscapeDataString($"Integration request: {captured.Name}")), "subtle", Icons.External, "Opens a new GitHub issue in your browser; nothing is sent until you submit it there"));
+                actions.Children.Add(Kit.Button("Request support for this tool", () => OpenHttps($"https://github.com/{Trex.Core.TrexInfo.Repository}/issues/new?title=" + Uri.EscapeDataString($"Integration request: {captured.Name}")), "subtle", Icons.External, "Opens a new GitHub issue in your browser; nothing is sent until you submit it there"));
             }
             var detailText = Kit.Text(detail, "caption");
             detailText.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
