@@ -89,7 +89,7 @@ public sealed partial class HomePage
                 Workspace.SetMode(Trex.Core.Orchestration.ChatMode.Plan);
                 SyncPickers(); RefreshPlaceholder();
                 if (args.Length > 0) { _composer.Text = args; await SendAsync(); }
-                else Window.Toast("Plan mode", "Describe what to plan. Nothing will be changed.", ToastKind.Info);
+                else Window.Toast("Plan mode", "Describe what to plan. Nothing is changed.", ToastKind.Info);
                 break;
             case "/status": ShowStatus(); break;
             case "/full-access":

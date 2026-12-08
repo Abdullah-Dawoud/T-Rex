@@ -152,10 +152,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (_continue is not null) return;
         _composer.PlaceholderText = Workspace.Mode switch
         {
-            Trex.Core.Orchestration.ChatMode.Ask => "Ask a question. Nothing will be changed...",
-            Trex.Core.Orchestration.ChatMode.Plan => "Describe a plan…",
-            Trex.Core.Orchestration.ChatMode.Build => "Describe the work to do...",
-            _ => Workspace.Session is not null && !Workspace.IsRunning ? "Reply..." : "Message T-Rex...",
+            Trex.Core.Orchestration.ChatMode.Ask => "Ask a question. Nothing is changed.",
+            Trex.Core.Orchestration.ChatMode.Plan => "Describe a plan",
+            Trex.Core.Orchestration.ChatMode.Build => "Describe the work to do",
+            _ => Workspace.Session is not null && !Workspace.IsRunning ? "Reply" : "Message T-Rex",
         };
     }
 
@@ -221,7 +221,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var team = new MenuItem { Header = "Team" };
         var teamChoice = Trex.Core.Teams.TeamChoice.For(Workspace.Settings, Workspace.Project);
         team.Items.Add(Choice(Trex.Core.Teams.AutoTeams.Name, teamChoice.IsAuto, () => PickTeam(Trex.Core.Teams.AutoTeams.Id)));
-        team.Items.Add(Choice("General work (no Team)", teamChoice.IsGeneral, () => PickTeam("")));
+        team.Items.Add(Choice("General work", teamChoice.IsGeneral, () => PickTeam("")));
         foreach (var job in Trex.Core.Teams.DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project))
         {
             var id = job.Id;
