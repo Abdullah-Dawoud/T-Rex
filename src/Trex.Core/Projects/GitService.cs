@@ -174,47 +174,74 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 
     /// <summary>
     /// Puts the given project-relative paths back to their snapshot content and removes the ones the snapshot did not have.
-    /// A rename is put back under its old name and the new one is removed. A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files
-    /// survive an undo of agent work. Callers must confirm with the user first.
+    /// A null set means every path that differs. Paths outside the set are never touched, so the user's own edits to other files survive
+    /// an undo of agent work. Every path is attempted and the report names the ones that failed: a half-restored tree is never reported
+    /// as success. Callers must confirm with the user first.
     /// </summary>
-    public async Task<bool> RestoreAsync(string project, string snapshotRef, IReadOnlyCollection<string>? paths = null, CancellationToken cancellationToken = default)
+    public async Task<GitRestoreReport> RestoreAsync(string project, string snapshotRef, IReadOnlyCollection<string>? paths = null, CancellationToken cancellationToken = default)
     {
-        if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal)) return false;
+        if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal))
+            throw new GitChangeCheckException("That is not a snapshot T-Rex made, so nothing was restored.");
+        if (paths is { Count: 0 }) return GitRestoreReport.Empty;
         // Finding what changed runs no configured program. Writing the files back is the user's confirmed undo and keeps the repository's
         // smudge filters, so a snapshot taken by an earlier version (stored through its clean filters) still restores correctly.
-        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return false;
+        if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral)
+            throw new GitChangeCheckException("Git is not available or its configuration cannot be neutralized, so nothing was restored.");
         var changed = await ChangedSinceAsync(project, snapshotRef, neutral, cancellationToken).ConfigureAwait(false);
         var wanted = paths?.Select(NormalizePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var ok = true;
+        var restored = new List<string>();
+        var failed = new List<string>();
         foreach (var line in changed)
         {
             var parts = line.Split('\t');
-            if (parts.Length < 2 || !ProjectScanner.IsInside(project, parts[^1])) continue;
+            if (parts.Length < 2) continue;
+            var status = parts[0];
             var path = parts[^1];
             // A rename or a copy reports both names, and the turn recorded whichever of them it knew about.
             var old = parts.Length >= 3 ? parts[1] : "";
+            if (!ProjectScanner.IsInside(project, path)) continue;
             if (wanted is not null && !new[] { path, old }.Any(name => name.Length > 0 && wanted.Contains(NormalizePath(name)))) continue;
-            if (parts[0].StartsWith('R') && old.Length > 0)
+            try
             {
-                // Renamed after the snapshot: the new name goes, and the old one comes back under its own name with its snapshot content.
-                var renamed = Path.Combine(project, path);
-                try { if (File.Exists(renamed)) File.Delete(renamed); } catch (IOException) { ok = false; }
-                var put = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", old], cancellationToken: cancellationToken).ConfigureAwait(false);
-                ok &= put.Succeeded;
+                if (status.StartsWith('R') && old.Length > 0)
+                {
+                    // Renamed after the snapshot: the new name goes, and the old one comes back under its own name with its snapshot content.
+                    DeleteUnder(project, path);
+                    await PutBackAsync(project, snapshotRef, old, cancellationToken).ConfigureAwait(false);
+                    restored.Add(old);
+                }
+                else if (status.StartsWith('A') || status.StartsWith('C'))
+                {
+                    // Added or copied after the snapshot: it did not exist there, so it is removed.
+                    DeleteUnder(project, path);
+                    restored.Add(path);
+                }
+                else
+                {
+                    await PutBackAsync(project, snapshotRef, path, cancellationToken).ConfigureAwait(false);
+                    restored.Add(path);
+                }
             }
-            else if (parts[0].StartsWith('A') || parts[0].StartsWith('C'))
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or GitChangeCheckException)
             {
-                // Added or copied after the snapshot: it was not there, so it is removed.
-                var full = Path.Combine(project, path);
-                try { if (File.Exists(full)) File.Delete(full); } catch (IOException) { ok = false; }
-            }
-            else
-            {
-                var restore = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", path], cancellationToken: cancellationToken).ConfigureAwait(false);
-                ok &= restore.Succeeded;
+                // One path failing must not abandon the rest: the caller reports both lists and removes nothing.
+                failed.Add(path + " (" + ex.Message + ")");
             }
         }
-        return ok;
+        return new(restored, failed);
+    }
+
+    private static void DeleteUnder(string project, string path)
+    {
+        var full = Path.Combine(project, path);
+        if (File.Exists(full)) File.Delete(full);
+        else if (Directory.Exists(full)) Directory.Delete(full, recursive: true);
+    }
+
+    private async Task PutBackAsync(string project, string snapshotRef, string path, CancellationToken cancellationToken)
+    {
+        var restore = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", path], cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!restore.Succeeded) throw new IOException(Reason("That file could not be put back", restore));
     }
 
     private static string NormalizePath(string path)
@@ -223,6 +250,13 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
         while (trimmed.StartsWith("./", StringComparison.Ordinal)) trimmed = trimmed[2..];
         return trimmed.TrimStart('/');
     }
+}
+
+/// <summary>What a restore put back and what it could not, per path. Only a clean report lets the caller remove the turns that asked for it.</summary>
+public sealed record GitRestoreReport(IReadOnlyList<string> Restored, IReadOnlyList<string> Failed)
+{
+    public static GitRestoreReport Empty { get; } = new([], []);
+    public bool Ok => Failed.Count == 0;
 }
 
 public sealed class GitChangeCheckException(string message) : Exception(message);

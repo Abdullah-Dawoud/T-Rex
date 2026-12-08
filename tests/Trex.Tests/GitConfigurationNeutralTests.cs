@@ -106,7 +106,7 @@ public sealed class GitConfigurationNeutralTests
         Assert.False(File.Exists(repo.Marker), "A filter or hook ran while comparing with the snapshot.");
 
         // Undo is the user's confirmed action and keeps the repository's smudge filters; the content comes back as it was.
-        Assert.True(await repo.Git.RestoreAsync(repo.Project, snapshot!));
+        Assert.True((await repo.Git.RestoreAsync(repo.Project, snapshot!)).Ok);
         Assert.Equal("data", File.ReadAllText(Path.Combine(repo.Project, "b.dat")));
     }
 }

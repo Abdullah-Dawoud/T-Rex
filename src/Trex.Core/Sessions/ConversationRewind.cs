@@ -3,7 +3,8 @@ using Trex.Core.Projects;
 namespace Trex.Core.Sessions;
 
 /// <summary>What a rewind removed and what it kept, for the caller to show.</summary>
-public sealed record RewindResult(bool Ok, IReadOnlyList<Session> Kept, IReadOnlyList<Session> Removed, bool FilesRestored, string Problem = "");
+public sealed record RewindResult(bool Ok, IReadOnlyList<Session> Kept, IReadOnlyList<Session> Removed, bool FilesRestored, string Problem = "",
+    IReadOnlyList<string>? FilesPutBack = null, IReadOnlyList<string>? FilesNotPutBack = null);
 
 /// <summary>
 /// Rolls a conversation back to a chosen message. This is a real backend rollback, not a view change:
@@ -46,18 +47,25 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         var (kept, removed) = split;
         if (removed.Count == 0) return new(true, kept, removed, false);
         var restored = false;
+        IReadOnlyList<string> putBack = [];
         var paths = ChangedPaths(removed);
         if (restoreFiles && paths.Count > 0 && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
         {
-            try { restored = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
+            GitRestoreReport report;
+            try { report = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
                 return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
             }
-            if (!restored)
-                return new(false, turns, [], false, "Project files could not be put back, so nothing was removed from this conversation. "
-                    + "Check the project folder and Git, then try again.");
+            putBack = report.Restored;
+            if (!report.Ok)
+                // A path failed part way through: the tree is partly restored, so say exactly which paths came back and which did not, and keep the turns.
+                return new(false, turns, [], false, report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count)
+                    + " changed files were put back, so nothing was removed from this conversation. Could not restore: "
+                    + string.Join("; ", report.Failed.Take(5)) + (report.Failed.Count > 5 ? "; and " + (report.Failed.Count - 5) + " more" : "") + ".",
+                    report.Restored, report.Failed);
+            restored = report.Restored.Count > 0;
         }
         foreach (var turn in removed) sessions.Delete(turn.Id);
         if (kept.Count > 0)
@@ -68,6 +76,6 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
             sessions.Save(last);
             kept = kept.Take(kept.Count - 1).Append(last).ToList();
         }
-        return new(true, kept, removed, restored);
+        return new(true, kept, removed, restored, FilesPutBack: putBack);
     }
 }

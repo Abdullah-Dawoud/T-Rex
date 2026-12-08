@@ -285,26 +285,34 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         catch (Exception ex) when (ex is not OutOfMemoryException) { report(ex); }
     }
 
-    /// <summary>Restores the Git snapshot taken before agents changed files. Always asks first.</summary>
+    /// <summary>Puts back the files this request changed, and only those. Always asks first.</summary>
     public async Task UndoAsync(Session session)
     {
-        if (session.SnapshotRef.Length == 0 || !Directory.Exists(session.Project)) return;
-        try
+        if (session.SnapshotRef.Length == 0 || !Directory.Exists(session.Project))
+        { await Window.Dialogs.MessageAsync("Nothing to undo", "This request has no saved snapshot of the project, so there is nothing to put back."); return; }
+        // The request recorded the files it changed. Putting back only those leaves files it never touched alone, including the user's own edits.
+        var paths = Trex.Core.Sessions.ConversationRewind.ChangedPaths([session]);
+        if (paths.Count == 0)
         {
-            var changed = await Workspace.Core.Git.ChangedSinceAsync(session.Project, session.SnapshotRef);
-            var body = Kit.Column(8,
-                Kit.Text("These files will be put back to how they were before this request. Files created since then will be deleted. Changes you made yourself after the request are also undone.", "body"),
-                Kit.Selectable(string.Join("\n", changed.Take(60)) + (changed.Count > 60 ? $"\n... and {changed.Count - 60} more" : ""), "mono"));
-            if (changed.Count == 0) { await Window.Dialogs.MessageAsync("Nothing to undo", "The project already matches the snapshot."); return; }
-            if (await Window.Dialogs.ShowAsync($"Undo {changed.Count} changes?", body, ["Undo changes", "Cancel"], defaultIndex: 1, cancelIndex: 1) != 0) return;
-            var ok = await Workspace.Core.Git.RestoreAsync(session.Project, session.SnapshotRef);
-            Window.Toast(ok ? "Changes undone" : "Some files could not be restored", ok ? "The project matches the snapshot again." : "Check the files listed in Git status.", ok ? ToastKind.Success : ToastKind.Error);
+            await Window.Dialogs.MessageAsync("Nothing to undo", "This request did not record any file it changed, so T-Rex cannot tell its edits from your own. Nothing was changed.");
+            return;
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        var body = Kit.Column(8,
+            Kit.Text("These files will be put back to how they were before this request, and files the request created will be deleted. Files it never touched are left alone.", "body"),
+            Kit.Selectable(string.Join("\n", paths.Take(60)) + (paths.Count > 60 ? $"\n... and {paths.Count - 60} more" : ""), "mono"));
+        if (await Window.Dialogs.ShowAsync($"Undo {paths.Count} changes?", body, ["Undo changes", "Cancel"], defaultIndex: 1, cancelIndex: 1) != 0) return;
+        Trex.Core.Projects.GitRestoreReport report;
+        try { report = await Workspace.Core.Git.RestoreAsync(session.Project, session.SnapshotRef, paths); }
+        catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Workspace.Core.Log.Error("undo_failed", ex, new { session = session.Id });
-            Window.Toast("Undo failed", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error);
+            Window.Toast("Changes were not undone", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error);
+            return;
         }
+        if (report.Ok)
+            Window.Toast("Changes undone", report.Restored.Count + (report.Restored.Count == 1 ? " file put back." : " files put back."), ToastKind.Success);
+        else
+            Window.Toast("Some files could not be restored",
+                report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count) + " put back. Could not restore: "
+                + Trex.Core.Runtime.Redactor.Redact(string.Join("; ", report.Failed.Take(3))), ToastKind.Error);
     }
 }

@@ -8,7 +8,8 @@ namespace Trex.Tests;
 
 /// <summary>
 /// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
-/// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed.
+/// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed. One path
+/// failing mid-list abandoned the rest and left a half-restored tree with no record of what came back.
 /// </summary>
 public sealed class RewindUndoScopeTests
 {
@@ -96,5 +97,43 @@ public sealed class RewindUndoScopeTests
         Assert.True(result.Ok, result.Problem);
         Assert.False(File.Exists(Path.Combine(box.Project, "b.cs")), "The new name should be gone.");
         Assert.Equal(lines, File.ReadAllText(Path.Combine(box.Project, "a.cs")));
+    }
+
+    [ToolFact("git")]
+    public async Task Undo_reports_the_files_it_put_back_and_the_ones_it_could_not()
+    {
+        using var box = new Sandbox("rewind-partial");
+        await InitAsync(box, ("a.cs", "first\n"), ("blocked/c.cs", "first\n"));
+        var git = Git(box);
+        var snapshot = (await git.SnapshotAsync(box.Project, "undo-partial"))!;
+        File.WriteAllText(Path.Combine(box.Project, "a.cs"), "second\n");
+        File.WriteAllText(Path.Combine(box.Project, "blocked/c.cs"), "second\n");
+
+        var blocked = Path.Combine(box.Project, "blocked");
+        if (OperatingSystem.IsWindows()) return; // a read-only folder is the portable failure here; skip where it does not apply
+        File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var store = Store(box);
+            var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-2), "");
+            var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), snapshot,
+                new FileChange { Path = "a.cs", Kind = "modified" }, new FileChange { Path = "blocked/c.cs", Kind = "modified" });
+            Assert.True(store.Save(kept));
+            Assert.True(store.Save(undone));
+
+            var result = await new ConversationRewind(store, git).RewindAsync([kept, undone], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+            Assert.False(result.Ok);
+            Assert.Contains("1 of 2", result.Problem);
+            Assert.Contains("blocked/c.cs", result.Problem);
+            Assert.Equal(["a.cs"], result.FilesPutBack);
+            Assert.Contains(result.FilesNotPutBack!, path => path.StartsWith("blocked/c.cs", StringComparison.Ordinal));
+            Assert.Equal("first\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
+            Assert.Equal(2, store.List().Count);
+        }
+        finally
+        {
+            File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 }

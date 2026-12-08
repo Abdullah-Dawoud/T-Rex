@@ -156,7 +156,7 @@ public class StorageTests
         File.WriteAllText(Path.Combine(sandbox.Project, "new.txt"), "added by agent");
         File.Delete(Path.Combine(sandbox.Project, "untracked.txt"));
         Assert.Equal(3, (await git.ChangedSinceAsync(sandbox.Project, snapshot!)).Count);
-        Assert.True(await git.RestoreAsync(sandbox.Project, snapshot!));
+        Assert.True((await git.RestoreAsync(sandbox.Project, snapshot!)).Ok);
         Assert.Equal("original", File.ReadAllText(Path.Combine(sandbox.Project, "keep.txt")));
         Assert.Equal("mine", File.ReadAllText(Path.Combine(sandbox.Project, "untracked.txt")));
         Assert.False(File.Exists(Path.Combine(sandbox.Project, "new.txt")));
