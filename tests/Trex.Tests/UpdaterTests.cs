@@ -174,7 +174,9 @@ public sealed class UpdaterTests
         Assert.Contains("The new version closed right after it started", text);
         Assert.Contains("releases/tag/v9.9.9", text);
         Assert.Contains("Log: " + launch.LogPath, text);
-        // Shown once: the result file is removed after it is read.
+        // The result stays on disk until it has been shown, then it is acknowledged and reported once.
+        Assert.True(File.Exists(launch.ResultPath));
+        UpdateHandoff.Acknowledge(sandbox.Platform.Paths);
         Assert.False(File.Exists(launch.ResultPath));
         Assert.Null(UpdateHandoff.TakeOutcome(sandbox.Platform.Paths, TrexInfo.Version));
     }
@@ -219,6 +221,36 @@ public sealed class UpdaterTests
         Assert.False(Directory.Exists(install));
     }
 
+    [Theory]
+    [InlineData("[1,2,3]")]
+    [InlineData("\"ok\"")]
+    [InlineData("null")]
+    [InlineData("{\"version\":\"9.9.9\"}")]
+    public void A_result_that_is_not_the_installers_object_is_reported_instead_of_read_as_no_update(string json)
+    {
+        using var sandbox = new Sandbox("update-unreadable");
+        var paths = sandbox.Platform.Paths;
+        Directory.CreateDirectory(paths.Updates);
+        File.WriteAllText(UpdateHandoff.ResultPath(paths), json);
+
+        // Valid JSON that is not a result used to return null, which the caller shows as "no update happened".
+        var outcome = UpdateHandoff.TakeOutcome(paths, Version);
+        Assert.NotNull(outcome);
+        Assert.False(outcome!.Ok);
+        Assert.Equal("result", outcome.FailedStep);
+        Assert.Contains("could not tell how the update ended", outcome.Message);
+
+        var (title, text) = UpdateHandoff.Describe(outcome, Version, "https://example.test/releases");
+        Assert.Equal("The last update could not be reported", title);
+        Assert.Contains("https://example.test/releases", text);
+        Assert.Contains(Version, text);
+
+        // Nothing is removed before the user has been told; the acknowledgement is what removes it.
+        Assert.True(File.Exists(UpdateHandoff.ResultPath(paths)));
+        UpdateHandoff.Acknowledge(paths);
+        Assert.Null(UpdateHandoff.TakeOutcome(paths, Version));
+    }
+
     [Fact]
     public void A_success_result_reads_as_updated_and_a_kept_previous_folder_is_mentioned()
     {
@@ -241,6 +273,9 @@ public sealed class UpdaterTests
         var failed = UpdateHandoff.TakeOutcome(paths, "1.0.0")!;
         Assert.False(failed.Ok);
         Assert.Contains("stopped before it recorded a result", failed.Message);
+        // Kept until the user has been told, then acknowledged.
+        Assert.True(File.Exists(UpdateHandoff.PendingPath(paths)));
+        UpdateHandoff.Acknowledge(paths);
         Assert.False(File.Exists(UpdateHandoff.PendingPath(paths)));
 
         UpdateHandoff.BeginRun(paths, Version, "1.0.0", UpdateHandoff.LogPath(paths, Version), true);

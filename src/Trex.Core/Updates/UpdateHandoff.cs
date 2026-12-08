@@ -62,8 +62,10 @@ public static class UpdateHandoff
     public static bool IsRunPending(AppPaths paths) => File.Exists(PendingPath(paths)) && !File.Exists(ResultPath(paths));
 
     /// <summary>
-    /// Reads and removes the outcome of the last update. Without a result file, a pending note means the installer stopped before it recorded
-    /// one: running the version it installed counts as success, anything else as a failure. Returns null when there was no update.
+    /// Reads the outcome of the last update and leaves the files in place: the caller calls <see cref="Acknowledge"/> once the user has been
+    /// told, so a result is never removed before it is shown. Without a result file, a pending note means the installer stopped before it
+    /// recorded one: running the version it installed counts as success, anything else as a failure. Returns null only when there was no update
+    /// at all; a result that cannot be understood is a failure with its reason, never a silent "nothing happened".
     /// </summary>
     public static UpdateOutcome? TakeOutcome(AppPaths paths, string currentVersion, TrexLog? log = null)
     {
@@ -74,13 +76,11 @@ public static class UpdateHandoff
             if (File.Exists(resultPath))
             {
                 var outcome = ReadResult(File.ReadAllText(resultPath));
-                TryDelete(resultPath); TryDelete(pendingPath);
                 if (outcome is not null) log?.Write("update_outcome", new { ok = outcome.Ok, version = outcome.Version, step = outcome.FailedStep });
                 return outcome;
             }
             if (!File.Exists(pendingPath)) return null;
             var pending = JsonNode.Parse(File.ReadAllText(pendingPath)) as JsonObject;
-            TryDelete(pendingPath);
             var version = Text(pending?["version"]) ?? "";
             var logPath = Text(pending?["log_path"]);
             log?.Write("update_outcome_missing", new { version, current = currentVersion });
@@ -91,9 +91,16 @@ public static class UpdateHandoff
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             log?.Error("update_outcome_read_failed", ex);
-            TryDelete(resultPath); TryDelete(pendingPath);
-            return new UpdateOutcome(false, "", "unknown", "The update result could not be read.", null, null);
+            // The file stays: the user is told what happened before anything is removed, and a later start can still report it.
+            return Unreadable("the result file could not be read (" + ex.GetType().Name + ")");
         }
+    }
+
+    /// <summary>Removes the result and pending note of the last update, once the user has been told how it ended.</summary>
+    public static void Acknowledge(AppPaths paths)
+    {
+        TryDelete(ResultPath(paths));
+        TryDelete(PendingPath(paths));
     }
 
     /// <summary>Waits while an installer is still running (it writes its result after the new version reports ready), then takes the outcome.</summary>
@@ -106,10 +113,17 @@ public static class UpdateHandoff
 
     public static UpdateOutcome? ReadResult(string json)
     {
-        if (JsonNode.Parse(json.TrimStart('﻿')) is not JsonObject root) return null;
-        var ok = root["ok"] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
-        return new UpdateOutcome(ok, Text(root["version"]) ?? "", Text(root["failed_step"]), Text(root["message"]) ?? "", Text(root["log_path"]), Text(root["previous_dir"]));
+        // Valid JSON that is not the object the installer writes (an array, a string, null) used to read as "no update", so an update that ran
+        // and failed was never mentioned. Every shape that is not a result is now a failure that says the outcome is unknown.
+        if (JsonNode.Parse(json.TrimStart('﻿')) is not JsonObject root)
+            return Unreadable("the result file is valid JSON but not an object");
+        if (root["ok"] is not JsonValue value || !value.TryGetValue<bool>(out var flag))
+            return Unreadable("the result file has no ok field");
+        return new UpdateOutcome(flag, Text(root["version"]) ?? "", Text(root["failed_step"]), Text(root["message"]) ?? "", Text(root["log_path"]), Text(root["previous_dir"]));
     }
+
+    /// <summary>A result T-Rex cannot understand: reported as a failure that names what was wrong, never as "no update".</summary>
+    private static UpdateOutcome Unreadable(string reason) => new(false, "", "result", $"T-Rex could not tell how the update ended: {reason}.", null, null);
 
     /// <summary>Plain words for the installer's step names.</summary>
     public static string StepLabel(string? step) => step switch
@@ -140,6 +154,10 @@ public static class UpdateHandoff
             var kept = outcome.PreviousDir is { Length: > 0 } dir ? $" The previous version could not be removed yet; T-Rex removes {dir} on a later start." : "";
             return ($"Updated to T-Rex {version}", $"T-Rex {version} is installed and running.{kept}");
         }
+        if (outcome.FailedStep == "result")
+            return ("The last update could not be reported",
+                $"{outcome.Message} You are running T-Rex {currentVersion}. "
+                + $"Open Settings > Updates to check for the new version, or download it by hand: {manualDownloadUrl}");
         var text = new StringBuilder();
         text.Append($"The update stopped while {StepLabel(outcome.FailedStep)}. ");
         if (outcome.Message.Length > 0) text.Append(outcome.Message.TrimEnd('.')).Append(". ");

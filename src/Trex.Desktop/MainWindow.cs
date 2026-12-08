@@ -265,6 +265,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
                 var (title, text) = UpdateHandoff.Describe(outcome, TrexInfo.Version, ReleaseRuntimes.ManualDownloadPage(outcome.Version.Length > 0 ? "v" + outcome.Version : ""));
                 if (outcome.Ok) Toast(title, text, ToastKind.Success);
                 else await Dialogs.MessageAsync(title, text);
+                // Removed only now: a result that is still on disk is one the user has not been told about yet.
+                UpdateHandoff.Acknowledge(paths);
             }
             if (!UpdateHandoff.IsRunPending(paths)) UpdateHandoff.CleanLeftovers(UpdateService.InstallFolder(core.Platform.Os, AppContext.BaseDirectory), core.Log);
         }
