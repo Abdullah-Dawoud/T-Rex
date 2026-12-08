@@ -92,9 +92,32 @@ public static class HomeLiveProjection
     {
         var pendingWaits = events.Where(item => item.NativeType == "scheduler_wait").GroupBy(item => item.TaskId)
             .Select(group => group.Last()).Where(item => item.State == "Waiting").Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var visible = events.Where(item => item.NativeType == "provider_inactivity" || pendingWaits.Contains(item.Id) || item.Kind is not (RuntimeEventKind.Status or RuntimeEventKind.UsageUpdated
+        // A recovery step is a Status event that explains a stopped, quiet or resumed call, so it stays visible while the rest of the status
+        // noise stays hidden. The set lives in RuntimeEvents, so the engine and this list cannot disagree about what a recovery step is.
+        var visible = events.Where(item => RuntimeEvents.IsRecoveryStep(item) || pendingWaits.Contains(item.Id) || item.Kind is not (RuntimeEventKind.Status or RuntimeEventKind.UsageUpdated
             or RuntimeEventKind.SkillUsed or RuntimeEventKind.MemoryRead or RuntimeEventKind.TeamSelected or RuntimeEventKind.RequestStarted)).ToArray();
-        return GroupOperations(visible).Where(group => group.Events.Any(item => item.Kind != RuntimeEventKind.CommandOutput)).ToArray();
+        return Collapse(GroupOperations(visible).Where(group => group.Events.Any(item => item.Kind != RuntimeEventKind.CommandOutput))).ToArray();
+    }
+
+    /// <summary>
+    /// Consecutive retries of the same kind on the same run are one step carrying the attempt count, not N identical rows. A different run,
+    /// task or native type starts a new row, and the order of the steps is kept.
+    /// </summary>
+    private static List<ActivityGroup> Collapse(IEnumerable<ActivityGroup> groups)
+    {
+        var collapsed = new List<ActivityGroup>();
+        foreach (var group in groups)
+        {
+            var first = group.Events[0];
+            if (first.Kind == RuntimeEventKind.Retry && collapsed.Count > 0 && collapsed[^1].Events[0] is { Kind: RuntimeEventKind.Retry } previous
+                && previous.RunId == first.RunId && previous.TaskId == first.TaskId && previous.NativeType == first.NativeType)
+            {
+                collapsed[^1] = collapsed[^1] with { Events = collapsed[^1].Events.Concat(group.Events).ToArray() };
+                continue;
+            }
+            collapsed.Add(group);
+        }
+        return collapsed;
     }
 
     private static bool IsActive(RuntimeEvent item, bool animating, HashSet<string> activeRuns)
@@ -150,7 +173,7 @@ public static class HomeLiveProjection
         var kind = group.Events[0].Kind;
         var reported = item.Source is not (RuntimeEventSource.Trex or RuntimeEventSource.FileWatcher);
         var count = group.Events.Where(value => value.Path.Length > 0).Select(value => value.Path).Distinct(StringComparer.Ordinal).Count();
-        var title = item.NativeType is "provider_inactivity" or "scheduler_wait" ? item.Title : item.Kind == RuntimeEventKind.Error ? "A step needs attention" : kind switch
+        var title = RuntimeEvents.IsRecoveryStep(item) || item.NativeType == "scheduler_wait" ? item.Title : item.Kind == RuntimeEventKind.Error ? "A step needs attention" : kind switch
         {
             RuntimeEventKind.FileRead => "Inspecting the project",
             RuntimeEventKind.FileChanged => "Updating the project",
@@ -172,12 +195,13 @@ public static class HomeLiveProjection
             _ => "Starting work",
         };
         var problem = group.Events.Any(value => value.Kind is RuntimeEventKind.Error or RuntimeEventKind.ReviewFinding || value.ExitCode is > 0
-            || value is { Kind: RuntimeEventKind.CommandCompleted, State: "Blocked" })
+            || value is { Kind: RuntimeEventKind.CommandCompleted, State: "Blocked" } || value is { Kind: RuntimeEventKind.Status, State: "Failed" })
             || item is { Kind: RuntimeEventKind.DownloadChanged, State: nameof(DownloadState.Failed) };
         var summary = kind switch
         {
             RuntimeEventKind.CommandCompleted or RuntimeEventKind.CommandStarted when item.State == "Blocked" => "Provider denied permission before execution",
-            RuntimeEventKind.Status when item.NativeType == "provider_inactivity" => item.Detail,
+            RuntimeEventKind.Status when RuntimeEvents.IsRecoveryStep(item) => item.Detail,
+            RuntimeEventKind.Retry when group.Events.Count > 1 => $"{group.Events.Count} attempts",
             RuntimeEventKind.FileRead when count > 0 => $"{count} file{(count == 1 ? "" : "s")} {(reported ? "reported read" : "inspected")}",
             RuntimeEventKind.FileChanged when count > 0 => $"{count} file change{(count == 1 ? "" : "s")}{(reported ? " reported" : " observed")}",
             _ when item.ExitCode is { } exit => (reported ? "Reported exit " : "Exit ") + exit,
@@ -370,9 +394,11 @@ public sealed class HomeLiveView : UserControl
                     or RuntimeEventKind.PlanCreated or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted
                     ? first.Title : "";
             var labelText = item.NativeType == "scheduler_wait" ? item.Detail + " · " + item.Title
+                : RuntimeEvents.IsRecoveryStep(item) ? step.Title + (item.Agent.Length > 0 ? " · " + item.Agent : "")
                 : context.Length > 0 && !ActivityProjection.IsProtocol(context) ? context
                 : first.Kind == RuntimeEventKind.FileRead ? ActivityProjection.DisplayTitle(step.Group) : step.Title;
             var statusText = item.Kind == RuntimeEventKind.DownloadChanged || item.NativeType == "scheduler_wait" ? item.State
+                : RuntimeEvents.IsRecoveryStep(item) ? item.Seconds is { } waited ? $"{waited / 60:0} min" : item.State
                 : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Exit {code}" : "Needs attention")
                 : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? $"Exit {exit}" : step.Milestone ? "Recorded" : "";
             if (row.Label.Text == labelText && row.Status.Text == statusText) continue;

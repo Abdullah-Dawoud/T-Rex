@@ -155,7 +155,7 @@ public sealed partial class HomePage
         .Concat(Workspace.Session is { } current ? new[] { current } : Array.Empty<Session>())
         .DistinctBy(turn => turn.Id).OrderBy(turn => turn.CreatedAt).Select(Transcript));
 
-    private static string Transcript(Session session)
+    internal static string Transcript(Session session)
     {
         lock (session)
         {
@@ -171,9 +171,14 @@ public sealed partial class HomePage
                 entries.Add((item.At, item.Sequence, string.Join("\n", new[] { $"{item.Agent} · {item.Title}", item.Command, item.Detail,
                     item.Stdout, item.Stderr, item.OutputTruncated ? "[Tool output was truncated at capture]" : null }
                     .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct())));
-            if (session.Events.Count == 0)
-                foreach (var entry in session.Timeline)
-                    entries.Add((entry.At, 0, entry.Kind + " · " + entry.Text));
+            // The timeline is the engine's own account of a fallback, a warning or a stop, and the events are the provider evidence. A copied
+            // conversation keeps both: preferring one dropped every timeline line as soon as a single event existed.
+            foreach (var entry in session.Timeline)
+            {
+                var line = entry.Kind + " · " + entry.Text;
+                if (entries.Any(added => added.Text == line)) continue;
+                entries.Add((entry.At, 0, line));
+            }
             if (session.Outcome is { } result)
                 entries.Add((session.CompletedAt ?? entries.Max(entry => entry.At), long.MaxValue,
                     string.Join("\n", new[] { result.Headline, result.Reason }.Concat(result.Results))));

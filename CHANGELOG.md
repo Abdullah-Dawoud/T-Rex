@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.17
+
+- A final answer that goes quiet is no longer stopped on the same ten-minute budget as a hung command. The answer, the reply and a repaired plan get their own, longer budget, keep the part already written, and the same agent finishes from it once. A call that may have run a command is still never replayed.
+- The live step list keeps the recovery steps the engine emits, so a call T-Rex already stopped no longer looks like one still hanging: a stopped call, a quiet provider and a resumed step each get one row with the agent and the elapsed time, repeated retries collapse into one row with the attempt count, and a copied conversation keeps the fallback and warning lines next to the event log.
+- A dispatch the request budget refuses is no longer counted as an attempt, so a task that never started is not reported as one that did.
+
 ## 2.6.16
 
 - The app is the same as 2.6.15. A test that could fail at random on Windows build machines is fixed.
