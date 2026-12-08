@@ -1762,6 +1762,17 @@ public sealed partial class Workspace : IEngineHost
         || await ui.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running");
 
     public void Pause() => Engine?.Pause();
+
+    /// <summary>The chat that was working when the app last stopped, or an empty id when nothing was cut off.</summary>
+    public string UnfinishedSessionId => State.UnfinishedSession;
+
+    /// <summary>The person has been shown the interrupted chat, so the notice is not raised again.</summary>
+    public void ClearUnfinishedSession()
+    {
+        if (State.UnfinishedSession.Length == 0) return;
+        State.UnfinishedSession = "";
+        SaveState();
+    }
     public void Resume() => Engine?.Resume();
 
     /// <summary>Enabled agents outside this request's team: only ever offered as "enable one more agent" when nobody on the team can take work.</summary>

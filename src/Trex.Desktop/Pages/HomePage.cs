@@ -28,7 +28,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         PlaceholderText = "Message T-Rex...",
     };
     // Chat-first layout: the conversation fills the page; the composer sits at the bottom.
-    private readonly ContentControl _welcome = new();
+    private readonly ContentControl _welcome = new(), _interrupted = new();
+    private readonly ContentControl _noAi = new();
     private readonly WrapPanel _agentRoster = new() { Margin = new Thickness(16, 4, 16, 6) };
     private string _rosterSignature = "";
     private readonly ContentControl _userBubble = new();
@@ -121,7 +122,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshTipsSoon();
         Workspace.ModeChanged += () => { SyncPickers(); RefreshPlaceholder(); RefreshChipsSoon(); };
         // The conversation is the page: one reading column, no boxes around the chat.
-        var conversation = Kit.Column(22, _welcome, _thread, _userBubble, _live, _steerStream, _approvalCards, _question, _result);
+        var conversation = Kit.Column(22, _welcome, _interrupted, _thread, _userBubble, _live, _steerStream, _approvalCards, _question, _result);
         var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
@@ -653,7 +654,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshResult();
         if (Workspace.IsRunning) _clock.Start(); else _clock.Stop();
         // Empty sections take no space.
-        foreach (var slot in new[] { _welcome, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
+        RefreshInterrupted();
+        foreach (var slot in new[] { _welcome, _interrupted, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
         _conversationFollow?.ContentChanged();
     }
 
@@ -1068,6 +1070,36 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _welcome.Content = column;
         _welcome.IsVisible = true;
     }
+
+    /// <summary>
+    /// Finding 237: the app recorded which chat was working when it stopped and told nobody. A crash that leaves
+    /// half-written files and says nothing is the failure a person cannot forgive, so the chat is named on the screen
+    /// it lands on, with what happened to its files and one way to open it.
+    /// </summary>
+    internal static bool ShowInterruptedNotice(string unfinishedSession, string? currentSession) =>
+        unfinishedSession.Length > 0 && unfinishedSession != currentSession;
+
+    internal const string InterruptedNoticeText = "This chat was interrupted while working. Files it had written are kept.";
+
+    private void RefreshInterrupted()
+    {
+        if (!ShowInterruptedNotice(Workspace.UnfinishedSessionId, Workspace.Session?.Id)
+            || Workspace.Core.Sessions.Load(Workspace.UnfinishedSessionId) is not { } interrupted)
+        {
+            _interrupted.Content = null;
+            return;
+        }
+        var open = Kit.Button("Open that chat", () =>
+        {
+            Workspace.ShowSession(interrupted);
+            Workspace.ClearUnfinishedSession();
+            Window.Navigate("home");
+            Refresh();
+        }, "subtle", Icons.Chevron);
+        AutomationProperties.SetName(open, "Open the chat that was interrupted");
+        _interrupted.Content = Kit.Column(6, Kit.Text(InterruptedNoticeText, "small"), Kit.Row(8, open));
+    }
+
 
     /// <summary>The skills chip: shown only when the message will use skills or the user chose some.</summary>
     private void RefreshSkillChips()
