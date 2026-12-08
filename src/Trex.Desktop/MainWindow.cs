@@ -822,7 +822,6 @@ public sealed class MainWindow : Window, IWorkspaceUi
         new("Time limits", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
         new("Go to Home", Icons.Home, Kit.ShortcutText("1"), () => Navigate("home")),
         new("Downloads and installations", Icons.Download, "", () => Navigate("downloads")),
-        new("Live work", Icons.Room, "", () => Navigate("room")),
         new("Change agents and teams", Icons.Agent, "", () => Navigate("agents")),
         new("Install a skill", Icons.Skills, "", () => Navigate("skills")),
         new("Search past activity", Icons.History, "", () => { Navigate("sessions"); Page<SessionsPage>("sessions").FocusSearch(); }),
