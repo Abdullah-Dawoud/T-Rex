@@ -29,7 +29,7 @@ public static class AgentStatusText
         AgentStatus.Supported => "Ready",
         AgentStatus.Available => "Installed",
         AgentStatus.NotInstalled => "Not installed",
-        AgentStatus.DetectedUnsupported => "Detected - not integrated",
+        AgentStatus.DetectedUnsupported => "Detected, cannot drive",
         AgentStatus.PlatformUnsupported => "Not available on this system",
         AgentStatus.AuthRequired => "Sign-in required",
         AgentStatus.Broken => "Not working",

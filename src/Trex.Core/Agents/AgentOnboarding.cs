@@ -194,7 +194,7 @@ public static class AgentReadinessText
         AgentReadiness.InstalledBroken => "Not working",
         AgentReadiness.NotInstalled => "Not installed",
         AgentReadiness.PlatformUnsupported => "Not available on this system",
-        AgentReadiness.DetectedUnsupported => "Detected - not integrated",
+        AgentReadiness.DetectedUnsupported => "Detected, cannot drive",
         AgentReadiness.InstalledUnverified => "Installed · verification needed",
         _ => "Checking...",
     };

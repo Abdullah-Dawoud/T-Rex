@@ -96,7 +96,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentStatus.AuthRequired => ("Sign-in required", Tone.Warning),
         AgentStatus.Broken => ("Not working", Tone.Danger),
         AgentStatus.PlatformUnsupported => ("Not available on this system", Tone.Neutral),
-        AgentStatus.DetectedUnsupported => ("Detected - not integrated", Tone.Neutral),
+        AgentStatus.DetectedUnsupported => ("Detected, cannot drive", Tone.Neutral),
         _ => ("Not installed", Tone.Neutral),
     };
 
@@ -780,7 +780,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var notYet = item.Kind == DiscoveredKind.Agent && NotYetIntegrated.ContainsKey(item.Id);
             var (text, tone, detail) = editor ? (preferred ? "Preferred editor" : "Editor", preferred ? Tone.Accent : Tone.Info, "T-Rex opens your project in it. T-Rex does not control the editor.")
                 : notYet ? ("Not available yet", Tone.Neutral, NotYetIntegrated[item.Id].Why)
-                : item.Status == AgentStatus.Available ? ("Available", Tone.Success, item.Detail)
+                : item.Status == AgentStatus.Available ? (Look(item.Status).Item1, Tone.Success, item.Detail)
                 : (Look(item.Status).Item1, Look(item.Status).Item2, item.Detail);
             var actions = Kit.Row(6);
             if (editor)
