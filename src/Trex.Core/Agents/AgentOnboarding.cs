@@ -164,6 +164,8 @@ public static class AgentReadinessText
         AgentStatus.NotInstalled => AgentReadiness.NotInstalled,
         AgentStatus.PlatformUnsupported => AgentReadiness.PlatformUnsupported,
         AgentStatus.DetectedUnsupported => AgentReadiness.DetectedUnsupported,
+        // Nothing configured yet is a setup path, not a failure: the card offers the way to add a provider.
+        AgentStatus.SetupNeeded => AgentReadiness.NotInstalled,
         AgentStatus.Broken => AgentReadiness.InstalledBroken,
         AgentStatus.AuthRequired => AgentReadiness.InstalledAuthRequired,
         AgentStatus.Supported or AgentStatus.Available when auth?.State == AuthState.Unusable => AgentReadiness.InstalledBroken,

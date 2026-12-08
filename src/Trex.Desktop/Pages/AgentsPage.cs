@@ -221,6 +221,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.InstalledAuthRequired => "Needs sign-in",
         AgentReadiness.InstalledBroken => "Not working",
         AgentReadiness.Checking => "Needs sign-in",
+        AgentReadiness.NotInstalled when status == AgentStatus.SetupNeeded => "Setup needed",
         _ => status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed",
     };
 

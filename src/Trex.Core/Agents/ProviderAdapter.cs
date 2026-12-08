@@ -40,7 +40,8 @@ public sealed class ProviderAdapter(Func<IReadOnlyList<ProviderProfile>> profile
     public Task<AuthCheck> CheckAuthAsync(AgentDetection detection, CancellationToken cancellationToken) => Task.FromResult(AuthCheck.Unknown);
     public AgentDetection Detect(IPlatformService platform) => new()
     {
-        Id = Id, Name = Name, Path = "T-Rex", Status = profiles().Count > 0 ? AgentStatus.Available : AgentStatus.Broken,
+        // No provider added yet is configuration that has not happened, not a failure: nothing ran and nothing broke.
+        Id = Id, Name = Name, Path = "T-Rex", Status = profiles().Count > 0 ? AgentStatus.Available : AgentStatus.SetupNeeded,
         Reason = profiles().Count > 0 ? "" : "No model provider is added yet.",
     };
     public async Task<AgentDetection> CheckHealthAsync(AgentDetection detection, CancellationToken cancellationToken)

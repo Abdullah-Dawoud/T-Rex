@@ -20,6 +20,8 @@ public enum AgentStatus
     /// <summary>Installed but the health check failed.</summary>
     Broken,
     Unknown,
+    /// <summary>T-Rex has the capability but nothing is configured for it yet: nothing to run and nothing broken.</summary>
+    SetupNeeded,
 }
 
 public static class AgentStatusText
@@ -33,6 +35,7 @@ public static class AgentStatusText
         AgentStatus.PlatformUnsupported => "Not available on this system",
         AgentStatus.AuthRequired => "Sign-in required",
         AgentStatus.Broken => "Not working",
+        AgentStatus.SetupNeeded => "Setup needed",
         _ => "Unknown",
     };
 
@@ -46,6 +49,7 @@ public static class AgentStatusText
         AgentStatus.PlatformUnsupported => "PLATFORM_UNSUPPORTED",
         AgentStatus.AuthRequired => "AUTH_REQUIRED",
         AgentStatus.Broken => "BROKEN",
+        AgentStatus.SetupNeeded => "SETUP_NEEDED",
         _ => "UNKNOWN",
     };
 }
