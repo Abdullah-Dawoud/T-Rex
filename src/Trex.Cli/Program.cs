@@ -345,13 +345,7 @@ public static class Program
         foreach (var line in SessionStatusText.ResultLines(session.Status, session.Outcome)) Console.WriteLine(line);
         foreach (var change in session.Changes.Take(30)) Console.WriteLine($"  {change.Kind,-8} {change.Path}");
         Console.WriteLine($"Session {session.Id} saved. Open the desktop app to see the Agent Room.");
-        return session.Status switch
-        {
-            _ when SessionStatusText.IsSuccessful(session.Status) => 0,
-            SessionStatus.Cancelled => 130,
-            SessionStatus.Partial or SessionStatus.Unverified => 3,
-            _ => 1,
-        };
+        return SessionStatusText.ExitCode(session.Status);
     }
 
     private static string Glyph(TimelineKind kind) => kind switch

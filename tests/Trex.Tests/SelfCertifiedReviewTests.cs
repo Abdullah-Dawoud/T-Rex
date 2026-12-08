@@ -124,6 +124,18 @@ public sealed class SelfCertifiedReviewTests
     }
 
     [Fact]
+    public async Task A_failed_review_is_never_recorded_as_a_done_line()
+    {
+        // The review that guards the work failed, so the request is not a clean success: a green Done line is what both a person and a
+        // script read as "fine", and it contradicts the rule that a failed review is never complete.
+        var result = await SensitiveRun("gate-fail-not-done", "fail");
+
+        Assert.NotEqual(SessionStatus.Complete, result.Status);
+        var label = SessionStatusText.Label(result.Status, productionReady: true);
+        var completion = Assert.Single(result.Timeline, entry => entry.Text == label);
+        Assert.NotEqual(TimelineKind.Done, completion.Kind);
+    }
+    [Fact]
     public async Task A_passing_gate_with_no_independent_agent_keeps_the_self_certified_badge()
     {
         // Two agents only: the leader plans and the executor does the task, so the gate can only be given by an agent that leads or did the

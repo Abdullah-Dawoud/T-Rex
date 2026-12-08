@@ -76,6 +76,23 @@ public sealed class ReviewGateVerdictTests
         Assert.Equal(expected, RequestEngine.NeedsSignIn(failureText));
 
     [Fact]
+    public void A_review_that_did_not_pass_is_never_a_clean_finish_and_never_exits_zero()
+    {
+        // The saved outputs stay usable, but the review that guards them did not pass. The finishing line is a warning and the exit code
+        // has its own value, so a pipeline can tell a failed review from a clean run and from a crash.
+        Assert.False(SessionStatusText.IsClean(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal(TimelineKind.Warning, SessionStatusText.CompletionKind(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal(4, SessionStatusText.ExitCode(SessionStatus.OutputReadyReviewIncomplete));
+
+        Assert.True(SessionStatusText.IsClean(SessionStatus.Complete));
+        Assert.Equal(TimelineKind.Done, SessionStatusText.CompletionKind(SessionStatus.Complete));
+        Assert.Equal(0, SessionStatusText.ExitCode(SessionStatus.Complete));
+        Assert.Equal(130, SessionStatusText.ExitCode(SessionStatus.Cancelled));
+        Assert.Equal(3, SessionStatusText.ExitCode(SessionStatus.Unverified));
+        Assert.Equal(1, SessionStatusText.ExitCode(SessionStatus.Failed));
+    }
+
+    [Fact]
     public void A_result_prints_the_steps_the_user_can_take_and_no_bare_dash()
     {
         var outcome = new Outcome

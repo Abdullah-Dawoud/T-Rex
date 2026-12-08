@@ -20,6 +20,31 @@ public static class SessionStatusText
     public static bool IsSuccessful(SessionStatus status) => status is SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete;
 
     /// <summary>
+    /// A request that finished with nothing outstanding. A failed review keeps its saved outputs, which is why <see cref="IsSuccessful"/>
+    /// stays true for it, but it is not clean: the review that guards the work did not pass, and a green line or a zero exit code would tell
+    /// a person and a script the opposite.
+    /// </summary>
+    public static bool IsClean(SessionStatus status) => status is SessionStatus.Complete or SessionStatus.CompleteWithFallback;
+
+    /// <summary>How the finishing line is recorded: a clean finish, a warning for a stop, an interruption or a review that did not pass, or a failure.</summary>
+    public static TimelineKind CompletionKind(SessionStatus status) => IsClean(status) ? TimelineKind.Done
+        : status is SessionStatus.Cancelled or SessionStatus.Interrupted or SessionStatus.OutputReadyReviewIncomplete ? TimelineKind.Warning
+        : TimelineKind.Failed;
+
+    /// <summary>
+    /// The exit code of a finished request. A review that did not pass has its own value (4) so a pipeline can tell it from a crash (1)
+    /// and from a stop (130), and it is never 0.
+    /// </summary>
+    public static int ExitCode(SessionStatus status) => status switch
+    {
+        _ when IsClean(status) => 0,
+        SessionStatus.OutputReadyReviewIncomplete => 4,
+        SessionStatus.Cancelled => 130,
+        SessionStatus.Partial or SessionStatus.Unverified => 3,
+        _ => 1,
+    };
+
+    /// <summary>
     /// The name of a state in the user's words. A finished request whose review did not complete names which review outcome happened,
     /// so a failed review is never shown as the same thing as an optional review that was skipped.
     /// </summary>

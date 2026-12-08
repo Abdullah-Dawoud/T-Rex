@@ -3745,9 +3745,8 @@ public sealed partial class RequestEngine
         SetStatus(status);
         Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady), Detail = reason, State = status.ToString(), Seconds = outcome.Seconds });
         SaveMemoryCompletion();
-        AddTimeline(SessionStatusText.IsSuccessful(status) ? TimelineKind.Done
-            : status is SessionStatus.Cancelled or SessionStatus.Interrupted ? TimelineKind.Warning : TimelineKind.Failed,
-            SessionStatusText.Label(status, productionReady));
+        // A review that did not pass is not a clean finish: its line is a warning, never Done. A stop and an interruption are warnings too.
+        AddTimeline(SessionStatusText.CompletionKind(status), SessionStatusText.Label(status, productionReady));
         Save(now: true);
         _log?.Write("request_end", new { session = Session.Id, status = SessionStatusText.Code(status), tasks = tasks.Count, done, failed, fallbacks = _fallbacks.Count, seconds = outcome.Seconds });
     }
