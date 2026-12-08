@@ -38,7 +38,7 @@ public sealed partial class MemoryImportWizard
                 rows.Children.Add(check);
             }
         }
-        var retainRaw = new CheckBox { Content = "Retain raw source payload (may include tools or personal data)", IsChecked = false };
+        var retainRaw = new CheckBox { Content = "Keep the raw source text (it may include tool output or personal data)", IsChecked = false };
         var register = new CheckBox { Content = "Remember this selected export as a manual source", IsChecked = true };
         var body = Kit.Column(10, Kit.Text($"Detected: {preview.Provider} · {preview.Summaries.Count} conversations/activity entries", "subtitle"),
             Kit.Text("Destination: " + destination.Name, "body"),

@@ -10,7 +10,7 @@ namespace Trex.Desktop.Pages;
 public sealed partial class SkillsPage
 {
     private async Task ShowSetupFailureAsync(Exception error, string stage) =>
-        await Window.Dialogs.ShowAsync("Capability setup paused", CapabilityFailureView.Build(error, stage), ["Close"]);
+        await Window.Dialogs.ShowAsync("Setup paused", CapabilityFailureView.Build(error, stage), ["Close"]);
     private SkillSetupService SetupService => new(Workspace.Core.Skills, Workspace.Settings, Workspace.SaveSettings, ReviewSkillSecurityAsync);
     private SkillSetupJournal SetupJournal => new(Workspace.Core.Skills, Workspace.Settings, Workspace.SaveSettings);
 
@@ -79,7 +79,7 @@ public sealed partial class SkillsPage
             var manifest = installed?.Manifest ?? manager.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
             if (manifest is null)
             {
-                await Window.Dialogs.MessageAsync("Capability unavailable", $"{skillId} is not available in this catalog. The saved reference for {teamName} is retained. Choose an alternative provider from the team configuration.");
+                await Window.Dialogs.MessageAsync("This step is not available", $"{skillId} is not available in this catalog. The saved reference for {teamName} is retained. Choose an alternative provider from the team configuration.");
                 SetupJournal.Pause(jobId, skillId); return false;
             }
             var result = SetupService.Inspect(skillId, teamId);
@@ -200,7 +200,7 @@ public sealed partial class SkillsPage
         var installed = Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == skillId);
         if (Workspace.Core.Skills.SafeMode || installed is null || !installed.Enabled || installed.PermissionChoices.Values.Contains(PermissionChoice.Deny))
             throw new SkillException("Review global enablement, safe mode and denied permissions before testing with an agent.");
-        if (!await Window.ConfirmAsync("Run an AI connection test?", "A safe read-only tool test uses the existing capability gateway and selected agent. It may consume provider quota. A successful connection check alone does not prove AI access.", "Run AI test", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Run an AI connection test?", "A safe read-only tool test runs through the connection T-Rex already uses, with the agent you selected. It may use up the provider's quota. A successful connection check alone does not prove the AI can use it.", "Run AI test", "Cancel")) return;
         await new ConnectWizard(Window).TestWithAgentAsync(skillId);
     }
 

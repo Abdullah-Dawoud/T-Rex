@@ -585,7 +585,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
 
     private async Task CaptureAsync()
     {
-        if (_job is not null || _importing) throw new InvalidOperationException("Finish or cancel the active memory operation first.");
+        if (_job is not null || _importing) throw new InvalidOperationException("Finish or cancel what the memory page is doing first.");
         var project = SelectedProject ?? throw new InvalidOperationException("Select the destination project first.");
         _importing = true;
         try { await new MemoryCaptureFlow(Window, project).RunAsync(); }

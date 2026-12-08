@@ -184,7 +184,7 @@ public sealed partial class MemoryPage
                     detail.Children.Add(Kit.Text(string.Join(" · ", new[] { evidence.Category, evidence.State, evidence.Reason, evidence.Characters + " characters" }.Where(part => part.Length > 0)), "small"));
                 if (context.Evidence.Count > 0)
                     detail.Children.Add(new Expander { Header = "Evidence identifiers", Content = Kit.Selectable(string.Join("\n\n", context.Evidence.Take(40).Select(evidence => $"{evidence.Category}: {evidence.Id}\nSource: {evidence.Source}")), "caption") });
-                detail.Children.Add(new Expander { Header = "Exact recorded context payload", Content = Kit.Selectable(context.Text, "small") });
+                detail.Children.Add(new Expander { Header = "The exact context that was recorded", Content = Kit.Selectable(context.Text, "small") });
                 _detail.Content = Kit.Card(detail);
             }, "subtle"));
         }

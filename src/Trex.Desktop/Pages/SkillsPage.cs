@@ -220,7 +220,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             foreach (var text in lines.Children.OfType<StackPanel>().SelectMany(item => item.Children.OfType<TextBlock>())) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             var info = Kit.Card(Kit.Column(8,
                 Kit.Text("Routing & Providers", "subtitle"),
-                Kit.Text("Routers and model providers are model connections. Add one on the Agents page and select it for T-Rex Models or another compatible adapter. Nothing is routed through it until selected.", "small"),
+                Kit.Text("Routers and model providers are model connections. Add one on the Agents page and select it for T-Rex Models or another compatible agent. Nothing is routed through it until you select it.", "small"),
                 lines,
                 Kit.Button("Open on the Agents page", () => Window.Navigate("agents"), "primary", Icons.Agent)));
             ((TextBlock)((StackPanel)info.Child!).Children[1]).TextWrapping = Avalonia.Media.TextWrapping.Wrap;

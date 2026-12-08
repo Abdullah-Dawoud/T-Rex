@@ -445,7 +445,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("T-Rex data folder", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.DataRoot), Kit.Button("Open", () => Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.DataRoot), "subtle", Icons.Folder)),
             Kit.SettingRow("Logs", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.LogsRoot), Kit.Button("Open", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.LogsRoot); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.LogsRoot); }, "subtle", Icons.Folder)),
             Kit.SettingRow("Safe mode", safeMode ? "Safe mode is active. Restart normally to use third-party skills again."
-                : "Start once with third-party skills off and only built-in adapters. Your preferences are kept.", restart),
+                : "Start once with third-party skills off and only the agents built into T-Rex. Your preferences are kept.", restart),
             Kit.SettingRow("Agent routing and limits", "Manage model selection, request timeouts and parallel work.",
                 Kit.Button("Open AI Team", () => Window.Navigate("agents"), "subtle", Icons.External)));
     }

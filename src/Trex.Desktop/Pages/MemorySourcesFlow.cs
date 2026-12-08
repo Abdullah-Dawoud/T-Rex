@@ -129,7 +129,7 @@ internal static class MemoryFlowWork
     internal static async Task<T?> RunAsync<T>(MainWindow window, string title, Func<CancellationToken, Task<T>> work) where T : class
     {
         using var cancellation = new CancellationTokenSource(); var task = Task.Run(() => work(cancellation.Token));
-        var waiting = window.Dialogs.ShowAsync(title, Kit.Column(8, Kit.Text("Bounded local operation; destination remains the selected project.", "body"), new ProgressBar { IsIndeterminate = true, Height = 4 }), ["Cancel"]);
+        var waiting = window.Dialogs.ShowAsync(title, Kit.Column(8, Kit.Text("Stays on this computer, and writes only to the selected project.", "body"), new ProgressBar { IsIndeterminate = true, Height = 4 }), ["Cancel"]);
         if (await Task.WhenAny(task, waiting) == waiting) { cancellation.Cancel(); try { await task; } catch (OperationCanceledException) { } return null; }
         window.Dialogs.Close(-1); await waiting; return await task;
     }
