@@ -44,12 +44,14 @@ public sealed class DeliveryStallTests
         Assert.True(elapsed >= TimeSpan.FromSeconds(2.5), $"stopped after {elapsed.TotalSeconds:0.0}s on the general stall budget");
         Assert.Equal(2, adapter.Calls.Count);
         var retry = adapter.Calls[1].Prompt;
-        Assert.Contains("STALLED DELIVERY", retry, StringComparison.Ordinal);
+        // Deliberate behaviour change, not a test bent to match a random edit: the re-ask now comes from the single delivery path
+        // (DeliverAsync), which asks the agent to finish the answer from the text it already wrote instead of the older second path.
+        Assert.Contains("FINISH THE ANSWER", retry, StringComparison.Ordinal);
         Assert.Contains("Half of the answer.", retry, StringComparison.Ordinal);
-        Assert.Contains("Deliver only the rest", retry, StringComparison.Ordinal);
+        Assert.Contains("Continue from that text and return the whole answer; do not start over and do not repeat what is already written.", retry, StringComparison.Ordinal);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Single(session.Events, item => item.NativeType == "provider_stalled");
-        Assert.Contains(session.Timeline, entry => entry.Kind == TimelineKind.Warning && entry.Text.Contains("finishes the answer", StringComparison.Ordinal));
+        Assert.Contains(session.Timeline, entry => entry.Kind == TimelineKind.Info && entry.Text.Contains("T-Rex asked it to finish the answer from the text it had already written.", StringComparison.Ordinal));
         Assert.DoesNotContain(session.Timeline, entry => entry.Text.Contains("explicit continuation", StringComparison.Ordinal));
     }
 
