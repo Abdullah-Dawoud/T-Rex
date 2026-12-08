@@ -14,8 +14,8 @@ public sealed class TaskNumberAgreesTests
     [Theory]
     [InlineData("task-0001", "#1")]
     [InlineData("task-12", "#12")]
-    [InlineData("abc-12", "#12")]
-    [InlineData("task-0001-2", "#2")]
+    [InlineData("abc-12", "abc-12")]
+    [InlineData("task-0001-2", "task-0001-2")]
     [InlineData("no-digits", "no-digits")]
     public void The_rule_is_the_one_the_engine_always_used(string id, string expected) =>
         Assert.Equal(expected, TaskNumber.Of(id));

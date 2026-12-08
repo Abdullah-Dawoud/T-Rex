@@ -36,7 +36,7 @@ public sealed class TrexFirstTaskTests
         {
             // The shortcut lives on the last setup step, so the welcome step's only way in is "Get started".
             Click(main, "Get started");
-            for (var step = 0; step < 3; step++) Click(main, "Skip for now");
+            for (var step = 0; step < 3; step++) Click(main, "Skip this step");
             Click(main, "Start with a first task");
             Assert.True(core.Settings.FirstRunComplete);
             Assert.Null(workspace.Engine);

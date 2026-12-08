@@ -142,7 +142,7 @@ public sealed class TrexHomeRedesignTests
             Started = DateTimeOffset.UtcNow.AddSeconds(-75), Ended = DateTimeOffset.UtcNow });
         session.Tasks.Add(new TaskItem { Id = "b", Title = "Review", Agent = "", State = TaskState.Failed, Error = "Timed out" });
         var rows = HomePage.ExecutionRows(session, id => id == "codex" ? "Codex" : id);
-        Assert.Equal(["1", "2"], rows.Select(row => row.Number));
+        Assert.Equal(["a", "b"], rows.Select(row => row.Number));
         Assert.Equal("Codex", rows[0].Agent);
         Assert.Equal(2, rows[0].Files);
         Assert.Equal("1m 15s", rows[0].Duration);

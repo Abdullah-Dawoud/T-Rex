@@ -21,7 +21,7 @@ public sealed class TirexOnboardingTests
         var host = new Window { Content = view, Width = 900, Height = 800 }; host.Show();
         try
         {
-            Click(host, "Get started"); Click(host, "Skip for now");
+            Click(host, "Get started"); Click(host, "Skip this step");
             var checkbox = Assert.Single(host.GetVisualDescendants().OfType<CheckBox>());
             checkbox.IsChecked = false;
             var scanEvent = (Action?)typeof(Workspace).GetField("ScanChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(workspace);
@@ -48,11 +48,11 @@ public sealed class TirexOnboardingTests
             Click(host, "Get started");
             AssertText(host, "Choose a project");
             AssertButton(host, "Open project folder...");
-            Click(host, "Skip for now");
+            Click(host, "Skip this step");
             AssertText(host, "Connect AI");
-            Click(host, "Skip for now");
+            Click(host, "Skip this step");
             AssertText(host, "Add tools and history");
-            Click(host, "Skip for now");
+            Click(host, "Skip this step");
             AssertText(host, "Ready to ask T-Rex");
             Click(host, "Ask T-Rex");
             Assert.Equal(1, completed);
@@ -75,8 +75,8 @@ public sealed class TirexOnboardingTests
         try
         {
             Click(host, "Get started");
-            Click(host, "Skip for now");
-            Click(host, "Skip for now");
+            Click(host, "Skip this step");
+            Click(host, "Skip this step");
             Click(host, action);
             Assert.Equal(1, completed);
             Assert.True(workspace.Settings.FirstRunComplete);
@@ -116,7 +116,7 @@ public sealed class TirexOnboardingTests
             Assert.Equal("Get started", AutomationProperties.GetName(primary));
             Assert.DoesNotContain(host.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Start with a first task");
 
-            Click(host, "Get started"); Click(host, "Skip for now"); Click(host, "Skip for now"); Click(host, "Skip for now");
+            Click(host, "Get started"); Click(host, "Skip this step"); Click(host, "Skip this step"); Click(host, "Skip this step");
             AssertText(host, "Ready to ask T-Rex");
             var shortcut = AssertButton(host, "Start with a first task");
             Assert.False(shortcut.Classes.Contains("primary"));
@@ -137,7 +137,7 @@ public sealed class TirexOnboardingTests
         var hostA = new Window { Content = new OnboardingView(mainA, () => { }), Width = 900, Height = 800 }; hostA.Show();
         try
         {
-            Click(hostA, "Get started"); Click(hostA, "Skip for now");
+            Click(hostA, "Get started"); Click(hostA, "Skip this step");
             AssertText(hostA, "Connect AI");
             Assert.False(AssertButton(hostA, "Continue").IsEnabled);
             AssertButton(hostA, "Find installed agents");
@@ -150,7 +150,7 @@ public sealed class TirexOnboardingTests
         var hostB = new Window { Content = new OnboardingView(mainB, () => { }), Width = 900, Height = 800 }; hostB.Show();
         try
         {
-            Click(hostB, "Get started"); Click(hostB, "Skip for now");
+            Click(hostB, "Get started"); Click(hostB, "Skip this step");
             Assert.True(AssertButton(hostB, "Continue").IsEnabled);
             AssertText(hostB, "Checked this computer and found no AI agents. You can connect one later in AI Team.");
         }
@@ -164,10 +164,10 @@ public sealed class TirexOnboardingTests
         var host = new Window { Content = new OnboardingView(main, () => { }), Width = 900, Height = 800 }; host.Show();
         try
         {
-            Click(host, "Get started"); Click(host, "Skip for now");
+            Click(host, "Get started"); Click(host, "Skip this step");
             var checkbox = Assert.Single(host.GetVisualDescendants().OfType<CheckBox>());
             checkbox.IsChecked = true;
-            Click(host, "Skip for now");
+            Click(host, "Skip this step");
             Assert.Contains("codex", workspace.Settings.EnabledAgents);
             AssertText(host, "Add tools and history");
         }
@@ -181,13 +181,13 @@ public sealed class TirexOnboardingTests
         var host = new Window { Content = new OnboardingView(main, () => { }), Width = 900, Height = 800 }; host.Show();
         try
         {
-            Click(host, "Get started"); Click(host, "Skip for now");
+            Click(host, "Get started"); Click(host, "Skip this step");
             var next = AssertButton(host, "Continue");
             Assert.False(next.IsEnabled);
             // A tooltip on a disabled button is silent unless ShowOnDisabled is set.
             Assert.True(ToolTip.GetShowOnDisabled(next));
 
-            Click(host, "Skip for now"); Click(host, "Skip for now");
+            Click(host, "Skip this step"); Click(host, "Skip this step");
             AssertText(host, "Ready to ask T-Rex");
             Assert.True(AssertButton(host, "Start with a first task").IsEnabled);
         }
@@ -197,7 +197,7 @@ public sealed class TirexOnboardingTests
         var hostB = new Window { Content = new OnboardingView(mainB, () => { }), Width = 900, Height = 800 }; hostB.Show();
         try
         {
-            Click(hostB, "Get started"); Click(hostB, "Skip for now"); Click(hostB, "Skip for now"); Click(hostB, "Skip for now");
+            Click(hostB, "Get started"); Click(hostB, "Skip this step"); Click(hostB, "Skip this step"); Click(hostB, "Skip this step");
             Assert.Null(noProject.Project);
             Assert.False(AssertButton(hostB, "Start with a first task").IsEnabled);
             AssertText(hostB, "Open a project first.");
