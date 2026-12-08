@@ -490,6 +490,9 @@ public static class Program
                 var shown = core.Sessions.Load(args[1]);
                 if (shown is null) { Console.Error.WriteLine("Session not found."); return 1; }
                 Console.WriteLine(SessionStore.ExportMarkdown(shown));
+                // A saved session that still has safe work left says so here, with the command to type. The window shows a button for the
+                // same state; a terminal that printed nothing would leave the person to guess that the command exists.
+                if (RequestEngine.CanContinue(shown)) Console.WriteLine($"\nNext: Continue unfinished work - run: trex sessions continue {shown.Id}");
                 return 0;
             case "search" when args.Length > 1:
                 foreach (var hit in core.Sessions.Search(string.Join(' ', args.Skip(1))))

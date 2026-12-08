@@ -19,3 +19,8 @@ continuable, so no continue is offered for it. This is existing behaviour, not s
 
 The question is the owner's: whether a stopped run should be resumable later, and under what conditions. It is open, and it is batched with
 the other product questions he is owed rather than answered in a lane.
+
+Why a stopped run cannot be continued, recorded next to that question: the stop path is a cleanup path. It cancels the tasks that were
+queued, so the task that never started is left `Cancelled` and `QueuedAtInterruption` is never set on it. A crash does not clean up, which
+is why a crashed session does set that flag and can be continued. Whoever answers the question above should answer it knowing that the
+difference is deliberate cleanup, not a missing line.
