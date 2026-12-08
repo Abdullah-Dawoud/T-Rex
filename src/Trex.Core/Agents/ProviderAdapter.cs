@@ -41,7 +41,7 @@ public sealed class ProviderAdapter(Func<IReadOnlyList<ProviderProfile>> profile
     public AgentDetection Detect(IPlatformService platform) => new()
     {
         Id = Id, Name = Name, Path = "T-Rex", Status = profiles().Count > 0 ? AgentStatus.Available : AgentStatus.Broken,
-        Reason = profiles().Count > 0 ? "" : "Add a model provider or OmniRoute first.",
+        Reason = profiles().Count > 0 ? "" : "No model provider is added yet.",
     };
     public async Task<AgentDetection> CheckHealthAsync(AgentDetection detection, CancellationToken cancellationToken)
     {
