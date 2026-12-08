@@ -147,14 +147,19 @@ public sealed class UpdaterTests
     {
         using var sandbox = new Sandbox("update-start");
         var windows = OperatingSystem.IsWindows();
-        // A stand-in installer: it records a result where the app told it to, as the real one does when it finishes.
+        // A stand-in installer: it records a result where the app told it to, as the real one does when it finishes. It writes that result only
+        // after the test asks for it (a "<result>.go" file), so "the installer has not finished yet" is a fact and not a matter of timing: a
+        // loaded machine used to let the script finish before the first assertion ran.
         var script = Path.Combine(sandbox.Root, windows ? "trex-install.ps1" : "trex-install.sh");
         File.WriteAllText(script, windows
             ? "param($Package, $ExpectedSha256, $WaitForExit, $ResultFile, $LogFile, $ReadyFile, $InstallDir)\n" +
               "Set-Content -LiteralPath $LogFile -Value 'log'\n" +
+              "$i = 0\n" +
+              "while (-not (Test-Path -LiteralPath ($ResultFile + '.go')) -and $i -lt 6000) { Start-Sleep -Milliseconds 10; $i++ }\n" +
               "[IO.File]::WriteAllText($ResultFile, '{\"ok\": false, \"version\": \"9.9.9\", \"failed_step\": \"health-check\", \"message\": \"The new version closed right after it started.\", \"log_path\": \"' + $LogFile.Replace('\\', '\\\\') + '\", \"previous_dir\": null}')\n"
             : "while [ $# -gt 0 ]; do case \"$1\" in --result-file) R=\"$2\"; shift 2;; --log-file) L=\"$2\"; shift 2;; *) shift;; esac; done\n" +
               "echo log > \"$L\"\n" +
+              "i=0; while [ ! -f \"$R.go\" ] && [ $i -lt 6000 ]; do sleep 0.01; i=$((i+1)); done\n" +
               "printf '{\"ok\": false, \"version\": \"9.9.9\", \"failed_step\": \"health-check\", \"message\": \"The new version closed right after it started.\", \"log_path\": \"%s\", \"previous_dir\": null}' \"$L\" > \"$R\"\n");
         var package = Path.Combine(sandbox.Root, "trex-9.9.9-x.zip");
         File.WriteAllBytes(package, [1]);
@@ -163,8 +168,11 @@ public sealed class UpdaterTests
         Assert.True(launch.ScriptFromRelease);
         Assert.Equal(UpdateHandoff.ResultPath(sandbox.Platform.Paths), launch.ResultPath);
         Assert.Equal(UpdateHandoff.LogPath(sandbox.Platform.Paths, Version), launch.LogPath);
+        // The stand-in has written its log and is waiting for this file, so no result exists yet whatever the machine is doing.
         Assert.True(UpdateHandoff.IsRunPending(sandbox.Platform.Paths));
+        Assert.False(File.Exists(launch.ResultPath));
 
+        File.WriteAllText(launch.ResultPath + ".go", "go");
         var outcome = await UpdateHandoff.WaitForOutcomeAsync(sandbox.Platform.Paths, TrexInfo.Version, TimeSpan.FromSeconds(60), null, CancellationToken.None);
         Assert.NotNull(outcome);
         Assert.False(outcome!.Ok);
