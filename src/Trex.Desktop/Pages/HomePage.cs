@@ -472,7 +472,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// </summary>
     /// <summary>The technical detail behind "What this means": what the grant does and what it does not cover.</summary>
     internal const string TrustBannerDetail =
-        "Trusting it turns on Full Access here: agents change files, run any command or script and use the network without asking. "
+        "Trusting it turns on Full Access here. " + Trex.Core.Orchestration.FullAccessPolicy.GrantConsequences + " "
         + "T-Rex's confirmations for payments, credentials and publishing cover only its own tools, not a command an agent runs in its own shell. "
         + "Asking each time keeps T-Rex's approvals.";
 

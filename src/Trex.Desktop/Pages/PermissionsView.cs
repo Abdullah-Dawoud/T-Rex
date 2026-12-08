@@ -57,12 +57,34 @@ public static class PermissionsView
         : !writePermission ? "Turn on \"Write project files\" below first."
         : "";
 
+    /// <summary>
+    /// Why the Full Access switch cannot be pressed, in plain words, with the way to clear it. Empty when it can be pressed. The switch's
+    /// enabled state reads this and nothing else, so the sentence and the button cannot disagree; the shared blockers come from
+    /// <see cref="FullAccessPolicy.BlockedReason"/>, which the terminal and the toast read too, so the page cannot refuse what they allow.
+    /// </summary>
+    internal static string FullAccessReason(ProjectProfile? project, TrexSettings settings, bool safeMode) =>
+        project is null ? "Open a project first."
+        : FullAccessPolicy.BlockedReason(settings, safeMode, project);
+
+    /// <summary>
+    /// What the Full Access switch promises, then what it costs, in the words of the grant itself. The promise used to be the whole sentence:
+    /// "without asking each time" says nothing about any command or script, the network, or the native agents running at their Full level with
+    /// their checks off, so a person read the soft half and met the rest in a dialog.
+    /// </summary>
+    internal const string FullAccessRowHelp =
+        "Let the AI work here without asking each time. Payments, passwords and publishing still ask when they go through T-Rex's own tools. "
+        + FullAccessPolicy.GrantConsequences + " T-Rex's own tools still never read its keys or secret store.";
+
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
     public static Control Build(Workspace workspace, Action? changed = null)
     {
         var group = Guid.NewGuid().ToString("N");
         var modes = Kit.Column(6);
         var fullAccess = new Button();
+        var fullAccessWhy = Kit.Text("", "small", "Text3Brush");
+        fullAccessWhy.TextWrapping = TextWrapping.Wrap;
+        fullAccessWhy.IsVisible = false;
+        AutomationProperties.SetName(fullAccess, "Full Access for this folder");
         var projectProfile = Kit.Text("", "body");
         var profileReason = Kit.Text("", "small", "Text2Brush");
         var readOnly = new Button { Content = "Read Only", Classes = { "subtle" } };
@@ -87,8 +109,11 @@ public static class PermissionsView
             profileReason.Text = reason;
             profileReason.IsVisible = reason.Length > 0;
             fullAccess.Content = workspace.FullAccessActive ? "Turn off Full Access" : "Turn on Full Access";
-            fullAccess.IsEnabled = canWrite
-                && workspace.Settings.Approvals.Mode != ApprovalMode.AskEveryTime;
+            // One reason, read by the button and shown under it: the state and the sentence cannot drift apart.
+            var fullAccessReason = FullAccessReason(workspace.Project, workspace.Settings, workspace.Core.SafeMode);
+            fullAccess.IsEnabled = fullAccessReason.Length == 0;
+            fullAccessWhy.Text = fullAccessReason;
+            fullAccessWhy.IsVisible = fullAccessReason.Length > 0;
         }
         readOnly.Click += (_, _) => SetProjectMode(false);
         projectWrite.Click += (_, _) => SetProjectMode(true);
@@ -145,7 +170,7 @@ public static class PermissionsView
             Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Detail, "caption"));
         return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite), profileReason,
             Kit.Text("Approval mode", "subtitle"), modes,
-            Kit.SettingRow("Full Access for this folder", "Let the AI work here without asking each time. Payments, passwords and publishing still ask when they go through T-Rex's own tools.", fullAccess),
+            Kit.SettingRow("Full Access for this folder", FullAccessRowHelp, Kit.Column(4, fullAccess, fullAccessWhy)),
             always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
 

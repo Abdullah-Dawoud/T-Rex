@@ -44,9 +44,16 @@ public sealed record FullAccessPolicy(bool Granted)
     /// one string, so a wording change reaches both. It must match <see cref="Effects"/> and Trex.Core.Agents.NativeAccess.Effective: native
     /// agents run at their Full level, and T-Rex's own confirmations cover only its own tools.
     /// </summary>
-    public const string GrantConfirmation =
-        "Agents in this project may change files, run any command or script and use the network without asking, in every chat, question, plan and build. "
-        + "Codex, Claude Code, Gemini CLI and Antigravity run at their Full level, with their own sandbox or permission checks off. "
+    /// <summary>
+    /// The consequence list for one grant, in the words every surface uses: what Full Access turns on, and which agents run at their own Full
+    /// level with their checks off. The trust prompt, the confirmation and the sentence beside the switch all read this one string, so a person
+    /// arriving through any door hears the same things. A new entry point inherits the words by reading it, not by remembering to copy them.
+    /// </summary>
+    public const string GrantConsequences =
+        "Agents may change files, run any command or script and use the network without asking, in every chat, question, plan and build. "
+        + "Codex, Claude Code, Gemini CLI and Antigravity run at their Full level, with their own sandbox or permission checks off.";
+
+    public const string GrantConfirmation = GrantConsequences + " "
         + "T-Rex's separate confirmations for payments, credentials and publishing cover only what goes through T-Rex's own tools; a command an agent runs in its own shell does not pass through them. "
         + "Provider rules still apply. Turning Full Access off stops new managed writes in requests that started with this grant. Already-running native processes keep their permissions until they stop.";
 
@@ -70,7 +77,7 @@ public sealed record FullAccessPolicy(bool Granted)
     /// </summary>
     public static string BlockedReason(TrexSettings settings, bool safeMode, ProjectProfile? project) =>
         safeMode ? "Safe mode is on. Restart T-Rex normally to use Full Access."
-        : settings.Approvals.Mode == ApprovalMode.AskEveryTime ? "Approvals are set to ask every time. Choose another approval option first."
+        : settings.Approvals.Mode == ApprovalMode.AskEveryTime ? "Approvals are set to ask every time, and Full Access means not asking. Choose another approval option in Permissions to use Full Access."
         : !settings.Permissions.WriteProject ? "Project file changes are turned off in Permissions. Turn on \"Write project files\" first."
         : project is { AllowWrites: false } ? "This project is read-only. Allow file changes for the project first."
         : "";
