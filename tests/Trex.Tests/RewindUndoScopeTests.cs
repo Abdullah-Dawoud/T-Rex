@@ -10,7 +10,7 @@ namespace Trex.Tests;
 /// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
 /// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed. One path
 /// failing mid-list abandoned the rest and left a half-restored tree with no record of what came back. The turns were removed whether or
-/// not the files came back, so a project without Git lost the conversation and kept the agent's edits.
+/// not the files came back, so a project without Git lost the conversation and kept the agent's edits. A failed diff read as success.
 /// </summary>
 public sealed class RewindUndoScopeTests
 {
@@ -154,6 +154,27 @@ public sealed class RewindUndoScopeTests
         Assert.False(result.Ok);
         Assert.False(result.FilesRestored);
         Assert.Contains("no saved snapshot", result.Problem);
+        Assert.Equal(2, store.List().Count);
+    }
+
+    [ToolFact("git")]
+    public async Task Undo_does_not_report_success_when_the_change_check_fails()
+    {
+        using var box = new Sandbox("rewind-check-failed");
+        await InitAsync(box, ("a.cs", "first\n"));
+        File.WriteAllText(Path.Combine(box.Project, "a.cs"), "second\n");
+        var store = Store(box);
+        var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-2), "");
+        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), "refs/agex/snapshots/missing", new FileChange { Path = "a.cs", Kind = "modified" });
+        Assert.True(store.Save(kept));
+        Assert.True(store.Save(undone));
+
+        var result = await new ConversationRewind(store, Git(box)).RewindAsync([kept, undone], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+        Assert.False(result.Ok);
+        Assert.False(result.FilesRestored);
+        Assert.Contains("Nothing was removed", result.Problem);
+        Assert.Equal("second\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
         Assert.Equal(2, store.List().Count);
     }
 }
