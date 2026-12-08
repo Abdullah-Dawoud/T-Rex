@@ -23,8 +23,8 @@ public static class WorkflowPhase
     public const string Finished = "Finished";
     public const string NeedsReview = "Needs a review";
     public const string OutputReady = "Output ready";
-    public const string OutputReadyReviewing = "Output ready · reviewing";
-    public const string OutputSavedChecking = "Output saved · checking the rest";
+    public const string OutputReadyReviewing = "Reviewing the saved result";
+    public const string OutputSavedChecking = "Checking the rest";
     public const string SavedWork = "Saved work";
     public const string Stopping = "Stopping";
 
