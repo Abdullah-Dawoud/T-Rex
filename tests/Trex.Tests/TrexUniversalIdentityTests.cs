@@ -81,7 +81,11 @@ public sealed class TrexUniversalIdentityTests
         var session = await core.CreateRequest(box.Project, "Hello", new ScriptedHost(),
             core.BuildMembers(profile, agentIds: ["opencode"]), profile, [], [], mode: ChatMode.Auto).RunAsync(default);
         Assert.Equal(SessionStatus.Complete, session.Status);
-        Assert.All(box.FakeLog(), line => Assert.StartsWith("opencode|", line));
+        // OpenCode was the only agent launched: every line this run logged names opencode. The permission environment travels on its own
+        // line with its own "opencode-permission|" prefix (OpenCodeNoShellTests reads that line), so the check is the agent prefix, not the
+        // exact launch prefix. Any other agent appearing here still fails.
+        Assert.All(box.FakeLog(), line => Assert.StartsWith("opencode", line));
+        Assert.Contains(box.FakeLog(), line => line.StartsWith("opencode|", StringComparison.Ordinal));
         Assert.True(core.Registry.Health("codex").RequiresSignIn);
     }
 
