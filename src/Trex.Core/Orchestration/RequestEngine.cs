@@ -58,6 +58,25 @@ public sealed partial class RequestEngine
             _recoveredFailures.Enqueue(text);
     }
     private static string TaskUnit(string taskId) => taskId.Length > 0 ? "task:" + taskId : "";
+    /// <summary>
+    /// The AgentStarted line. The dispatch purpose is an internal token ("planning", "the answer"), so it becomes the
+    /// sentence a person can read, with the purpose kept: a line that says only "Started working" repeats the row above it
+    /// and throws away the one fact the event had.
+    /// </summary>
+    internal static string StartedLine(string purpose) => purpose switch
+    {
+        "planning" => "Started planning.",
+        "plan repair" => "Started repairing the plan.",
+        "the progress review" => "Started reviewing progress.",
+        "video evidence review" => "Started reviewing the video.",
+        "single bounded media production" => "Started producing the media.",
+        "the answer" => "Started answering.",
+        "the reply" => "Started replying.",
+        "the plan" => "Started planning the work.",
+        "" => "Started working.",
+        _ => "Started " + purpose + ".",
+    };
+
     private static string DispatchUnit(string taskId, string purpose) => taskId.Length > 0 || purpose.Length > 0 ? $"dispatch:{taskId}:{purpose}" : "";
     private readonly Dictionary<string, int> _runningPerAgent = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _pauseLock = new();
@@ -3199,7 +3218,7 @@ public sealed partial class RequestEngine
         foreach (var skill in suppliedForRun)
             Emit(new() { Kind = RuntimeEventKind.SkillUsed, Title = "Skill supplied: " + skill.Name, Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId, Detail = "T-Rex supplied these instructions. This does not prove the provider followed them." });
         Emit(new() { Kind = RuntimeEventKind.AgentStarted, RunId = runId, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider,
-            Model = member.Model ?? "Auto", TaskId = taskId, Title = purpose,
+            Model = member.Model ?? "Auto", TaskId = taskId, Title = StartedLine(purpose),
             Detail = AgentNativeCapabilities.For(member.Adapter).Summary + (member.Effort is { Length: > 0 } effort ? "\nRequested model setting: " + effort : "") });
         var observedTools = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var observedPotentialSideEffect = false;
