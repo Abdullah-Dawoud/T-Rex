@@ -2611,7 +2611,8 @@ public sealed partial class RequestEngine
         if (call.Result.Success || call.Result.HostTermination != "stalled" || call.Result.SideEffectsPossible) return call;
         string partial;
         lock (Session) partial = call.Result.PartialText.Length > 0 ? call.Result.PartialText : Session.PartialResponse;
-        if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= Math.Max(1, TransportAttemptBudget)) return call;
+        // Exactly one re-ask, whatever the transport budget is: a delivery call that stalls twice is reported, not replayed again.
+        if (partial.Length == 0 || !_options.AutomaticRecovery || _deliveryStallRetries >= 1 || TransportAttemptBudget < 1) return call;
         _deliveryStallRetries++;
         AddTimeline(TimelineKind.Info, $"{call.Member.Name} went quiet while writing {purpose}. T-Rex asked it to finish the answer from the text it had already written.", "");
         return await CallAgentAsync(call.Member, FinishTheAnswer(prompt, partial), purpose, "", allowFallback: true, needsWrite: false, allowWrites: false, requirePlanning: false, cancellationToken, direct).ConfigureAwait(false);

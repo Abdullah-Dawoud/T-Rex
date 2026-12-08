@@ -184,6 +184,26 @@ public sealed class StallGuardResultTests
         Assert.Single(only.Calls);
     }
 
+    [Theory]
+    [InlineData(ChatMode.Ask, "What does this project do?")]
+    [InlineData(ChatMode.Auto, "hi")]
+    public async Task A_delivery_call_is_re_asked_exactly_once_on_every_direct_route(ChatMode mode, string request)
+    {
+        using var box = new Sandbox("delivery-once");
+        var only = new FixtureAdapter("first", box.Platform, QuietAfterText("Half an answer", "The whole answer."));
+        var leader = new TeamMember(only, null, null, true, PrivacyKind.Local);
+        var engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = request, Members = [leader], Leader = leader, ChosenMode = mode,
+            AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1, AutomaticRecovery = true,
+            StallLimit = TimeSpan.FromSeconds(1), DeliveryStallLimit = TimeSpan.FromSeconds(3),
+        }, new AgentRegistry(box.Platform, [only]), new ScriptedHost());
+        var session = await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(2, only.Calls.Count);
+        Assert.Single(session.Timeline, entry => entry.Text.Contains("went quiet while writing", StringComparison.Ordinal));
+    }
+
     private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, CancellationToken, Task<AgentRunResult>> reply)
         : CliAgentAdapter(new ProcessRunner(platform), platform)
     {
