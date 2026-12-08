@@ -110,8 +110,10 @@ public sealed partial class HomePage
         _agentRoster.Children.Clear();
         foreach (var (member, look, label, usage, signIn) in states)
             _agentRoster.Children.Add(AgentCard(member, look, label, usage, signIn));
+        // No button here when there is no AI: Home already offers Connect AI in the row above the conversation,
+        // and two buttons with one name on one page read as two different actions.
         if (states.Length == 0)
-            _agentRoster.Children.Add(Kit.Button("Connect AI", () => Window.Navigate("agents"), "subtle", Icons.Agent));
+            _agentRoster.Children.Add(Kit.Text("No AI connected yet.", "caption"));
         foreach (var member in members)
             if (Workspace.Core.Registry.Get(member.Id) is IAccountUsageSource) MaybeRefreshUsage(member.Id);
     }
