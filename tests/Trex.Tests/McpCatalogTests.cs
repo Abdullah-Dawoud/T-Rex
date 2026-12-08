@@ -133,7 +133,7 @@ public sealed class McpCatalogTests
     [Fact]
     public void The_catalog_covers_the_programs_people_asked_for_by_name()
     {
-        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "gmail", "google-drive", "github", "gitlab", "notion", "jira", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
+        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "google-workspace", "github", "gitlab", "notion", "jira", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
             Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Count > 0);
         Assert.True(Catalog.Servers.Count >= 30, $"The catalog has {Catalog.Servers.Count} servers.");
     }

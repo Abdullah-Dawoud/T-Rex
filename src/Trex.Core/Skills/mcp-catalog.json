@@ -163,48 +163,6 @@
       "note": ""
     },
     {
-      "id": "gmail",
-      "name": "Gmail",
-      "group": "work",
-      "keywords": [
-        "email",
-        "mail",
-        "google"
-      ],
-      "servers": [
-        "workspace-mcp"
-      ],
-      "note": ""
-    },
-    {
-      "id": "google-drive",
-      "name": "Google Drive",
-      "group": "work",
-      "keywords": [
-        "files",
-        "docs",
-        "google"
-      ],
-      "servers": [
-        "workspace-mcp"
-      ],
-      "note": ""
-    },
-    {
-      "id": "google-calendar",
-      "name": "Google Calendar",
-      "group": "work",
-      "keywords": [
-        "calendar",
-        "meetings",
-        "google"
-      ],
-      "servers": [
-        "workspace-mcp"
-      ],
-      "note": ""
-    },
-    {
       "id": "github",
       "name": "GitHub",
       "group": "work",
@@ -215,6 +173,27 @@
       ],
       "servers": [
         "github-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "google-workspace",
+      "name": "Google Workspace",
+      "group": "work",
+      "keywords": [
+        "gmail",
+        "email",
+        "mail",
+        "drive",
+        "files",
+        "calendar",
+        "meetings",
+        "docs",
+        "sheets",
+        "workspace"
+      ],
+      "servers": [
+        "workspace-mcp"
       ],
       "note": ""
     },
@@ -1329,9 +1308,7 @@
     {
       "id": "workspace-mcp",
       "programs": [
-        "gmail",
-        "google-drive",
-        "google-calendar"
+        "google-workspace"
       ],
       "path_argument": "",
       "setup": "Needs a free Google Cloud OAuth client; the server opens your browser to sign in.",

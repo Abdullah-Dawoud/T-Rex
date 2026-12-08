@@ -94,22 +94,25 @@ public sealed partial class ConnectionsPage
     {
         var installed = Workspace.Core.Skills.Installed().Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
         var servers = Kit.Column(8);
-        foreach (var row in rows) servers.Children.Add(ServerRow(program.Name, row.Id, row.Name, row.Description, row.Setup, row.Builtin, row.Entry, installed.Contains(row.Id)));
+        foreach (var row in rows) servers.Children.Add(ServerRow(row.Id, row.Name, row.Description, row.Setup, row.Builtin, row.Entry, installed.Contains(row.Id)));
         var title = Kit.Text(program.Name, "subtitle");
         var count = Kit.Badge(rows.Count == 1 ? "1 server" : $"{rows.Count} servers", Tone.Neutral);
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
         head.Children.Add(title);
         Grid.SetColumn(count, 1);
         head.Children.Add(count);
-        return Kit.Card(Kit.Column(8, head, program.Note.Length > 0 ? Kit.Text(program.Note, "caption") : null, servers), 14);
+        var card = Kit.Card(Kit.Column(8, head, program.Note.Length > 0 ? Kit.Text(program.Note, "caption") : null, servers), 14);
+        // A card is as tall as what it holds; the row still lines the columns up.
+        card.VerticalAlignment = VerticalAlignment.Top;
+        return card;
     }
 
-    private Control ServerRow(string programName, string id, string name, string description, string setup, bool builtin, McpCatalogEntry? entry, bool installed)
+    private Control ServerRow(string id, string name, string description, string setup, bool builtin, McpCatalogEntry? entry, bool installed)
     {
         var status = Kit.Badge(installed ? "Installed" : "Not installed", installed ? Tone.Success : Tone.Neutral);
-        // The card is already titled with the program: a server called the same thing does not say its name twice.
+        // Every row has the same shape: the server's name, what it does, the free/licence line, the setup line, then the action.
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        if (!name.Equals(programName, StringComparison.OrdinalIgnoreCase)) head.Children.Add(Kit.Text(name, "body"));
+        head.Children.Add(Kit.Text(name, "body"));
         Grid.SetColumn(status, 1);
         head.Children.Add(status);
         var text = Kit.Text(description, "small");
