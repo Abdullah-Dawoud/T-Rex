@@ -129,7 +129,7 @@ public static class AgentGraphProjection
             var recordKey = stableIdentity.Length == 1 ? Key("agent-identity", stableIdentity[0].AgentId, stableIdentity[0].Provider)
                 : Key("record", sessionId, group.Key);
             nodes.Add(new(recordKey, AgentGraphNodeKind.Agent, group.Key, group.Key, state,
-                task?.Label ?? (run.Purpose.Length > 0 ? run.Purpose : run.TaskId), "Retained invocation record",
+                task?.Label ?? (run.Purpose.Length > 0 ? RunWords.Purpose(run.Purpose) : run.TaskId), "Retained invocation record",
                 "Retained invocation record; live state is not inferred." + (run.Reason.Length > 0 ? " " + run.Reason : ""),
                 "", [], false, state is "Failed" or "Timed out" or "Could not start"));
         }

@@ -43,7 +43,7 @@ public static class TaskContributionProjection
                     "Failed" or "NoResult" or "StartFailed" => "Failed",
                     _ => events.LastOrDefault()?.Kind is RuntimeEventKind.AgentCompleted or RuntimeEventKind.SubAgentCompleted ? "Completion recorded" : "Completion not observed",
                 };
-                var contribution = string.Join(" · ", runs.Select(run => run.Purpose).Where(value => value.Length > 0).Distinct().Take(2));
+                var contribution = string.Join(" · ", runs.Select(run => RunWords.Purpose(run.Purpose)).Where(value => value.Length > 0).Distinct().Take(2));
                 if (contribution.Length == 0) contribution = session.Tasks.FirstOrDefault(task => task.Agent == agent)?.Title ?? "Observed participation";
                 return new TaskParticipant(agent, modelsReported.Length > 0 ? string.Join(" · ", modelsReported.Take(2)) : "Model not reported",
                     duration.Length > 0 ? duration.Sum(run => run.Seconds) : null, tokens, partial, contribution, state,

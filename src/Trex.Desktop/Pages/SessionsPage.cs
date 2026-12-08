@@ -209,8 +209,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         {
             var outcome = RunOutcomeWords(run.Outcome);
             var exit = run.ExitCode is { } code ? "exit " + code : "no exit code";
-            var head = $"{run.At.ToLocalTime():HH:mm:ss} {run.Agent}{(run.Purpose.Length > 0 ? " (" + run.Purpose + ")" : "")}"
-                + (outcome.Length > 0 ? " " + outcome : "") + $" in {TaskContributionProjection.Precise(run.Seconds)}, {exit}";
+            var head = string.Join(" · ", new[] { run.At.ToLocalTime().ToString("HH:mm:ss"), run.Agent, RunWords.Purpose(run.Purpose), outcome }
+                .Where(part => part.Length > 0)) + $" in {TaskContributionProjection.Precise(run.Seconds)}, {exit}";
             runs.Children.Add(Kit.Selectable(head + (run.Reason.Length > 0 ? ": " + run.Reason : "") + "\n    " + run.CommandLine, "mono"));
         }
         var captureNotice = session.MemoryCaptureError.Length == 0 ? null : Kit.Card(Kit.Column(6,
