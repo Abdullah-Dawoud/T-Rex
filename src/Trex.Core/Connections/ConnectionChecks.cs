@@ -36,6 +36,14 @@ public sealed record ConnectionCheck
     public string NextAction { get; init; } = "";
 }
 
+/// <summary>Turns the name a check records into the name a person should read. Records are never rewritten.</summary>
+public static class ConnectionCheckNames
+{
+    /// <summary>The name stored on a connection check that did not involve an AI.</summary>
+    public const string Recorded = "T-Rex MCP handshake";
+    public static string Agent(string agent) => agent == Recorded ? "Connection check" : agent;
+}
+
 /// <summary>Chooses the latest applicable observation without confusing server health with agent use.</summary>
 public sealed record ConnectionEvidence(ConnectionCheck? Agent, ConnectionCheck? Diagnostic, ConnectionCheck? Handshake)
 {

@@ -394,16 +394,16 @@ public sealed class ConnectionService(IPlatformService platform, SkillManager sk
         var test = new ConnectionAction(ConnectionActionKind.TestWithAgent, "Test with agent", installed.Id);
         var evidence = ConnectionEvidence.From(checks?.Snapshot() ?? new Dictionary<string, ConnectionCheck>(), installed.Id, configuration, DateTimeOffset.UtcNow);
         if (evidence.Latest is { Ok: false, AgentFailure: false, EnvironmentMissing: false } failed)
-            return item with { State = ConnectionState.Broken, Detail = "Latest MCP check failed: " + failed.Message,
+            return item with { State = ConnectionState.Broken, Detail = "The latest connection check failed: " + failed.Message,
                 Actions = [test with { Label = "Test again" }, settings, disconnect] };
         var check = evidence.Agent;
         if (check is null)
             return item with { State = ConnectionState.Configured, Detail = $"Set up. Not tested with an agent yet: test it once so agents can rely on it.{newer}", Actions = [test, .. update, settings, disconnect] };
-        var tester = registry.Get(check.Agent)?.Name ?? check.Agent;
+        var tester = registry.Get(check.Agent)?.Name ?? ConnectionCheckNames.Agent(check.Agent);
         if (check.EnvironmentMissing)
             return item with { State = ConnectionState.Configured, Detail = check.Message, Actions = [test with { Label = "Test again" }, settings, disconnect] };
         if (check.AgentFailure)
-            return item with { State = ConnectionState.Configured, Detail = $"Server answered, but {tester} could not complete its test: {check.Message}", Actions = [test with { Label = "Test again" }, settings, disconnect] };
+            return item with { State = ConnectionState.Configured, Detail = $"The tool answered, but {tester} could not finish its test: {check.Message}", Actions = [test with { Label = "Test again" }, settings, disconnect] };
         if (!check.Ok)
             return item with { State = ConnectionState.Broken, Detail = $"Connection broken ({tester}, {Ago(check.At)}): {check.Message}", Actions = [test with { Label = "Test again" }, settings, disconnect] };
         if (!evidence.AgentVerified)

@@ -233,7 +233,7 @@ public sealed partial class SkillsPage
         var installed = Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == manifest.Id);
         var current = installed is not null && check.Configuration == ConnectionTester.Configuration(installed, Workspace.Core.Skills.SpecFor(installed));
         var scope = check.Configuration.StartsWith("api-auth|", StringComparison.Ordinal) ? "Account authentication only; AI test not recorded" : "Agent/tool check";
-        return handshakeText + $"{scope}: {(check.Ok ? "passed" : "failed")} at {check.At:u}, agent {check.Agent}, tool {check.Tool}. {(current ? "Configuration matches; effective permissions still apply." : "Configuration differs or scope is limited: needs a fresh check.")} {check.Message}";
+        return handshakeText + $"{scope}: {(check.Ok ? "passed" : "failed")} at {check.At:u}, agent {ConnectionCheckNames.Agent(check.Agent)}, tool {check.Tool}. {(current ? "Configuration matches; effective permissions still apply." : "Configuration differs or scope is limited: needs a fresh check.")} {check.Message}";
     }
 
     private void RefreshSetupLists()

@@ -108,9 +108,9 @@ public static class CapabilityHub
                     status = latest switch
                     {
                         { Ok: false } => "Connection check failed · " + Trex.Core.Runtime.Redactor.Redact(latest.Message),
-                        _ when evidence.AgentVerified => "AI-tested · " + evidence.Agent!.Agent,
+                        _ when evidence.AgentVerified => "AI-tested · " + ConnectionCheckNames.Agent(evidence.Agent!.Agent),
                         { ToolVerified: true } => "Tool verified · agent unverified",
-                        { Ok: true } when latest == evidence.Handshake => "Connected · server check only; AI use untested",
+                        { Ok: true } when latest == evidence.Handshake => "Connected · connection checked only; not yet tested with an AI",
                         { Ok: true } => "Connected · operation unverified",
                         _ => "Configured · connection unverified",
                     };

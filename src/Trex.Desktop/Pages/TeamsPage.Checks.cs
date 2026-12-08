@@ -43,7 +43,7 @@ public sealed partial class TeamsPage
             core.ConnectionChecks.RecordHandshake(new() { SkillId = outcome.Id, Agent = "T-Rex MCP handshake", Ok = outcome.Result!.Ok, Message = Redactor.Redact(outcome.Detail), Configuration = item.Configuration });
         }
         await Window.Dialogs.ShowAsync("Team connection results", Kit.Column(8,
-            Kit.Text("Handshake results do not replace agent/tool checks, grants or task readiness.", "small"),
+            Kit.Text("These results do not replace agent or tool checks, grants or task readiness.", "small"),
             Kit.Column(6, outcomes.Select(outcome => (Control?)Kit.Text(outcome.Id + ": " + outcome.State + " · " + Redactor.Redact(outcome.Detail), "small")).ToArray())), ["Done"]);
         Workspace.NotifyConnectionsChanged(); Refresh();
     }
