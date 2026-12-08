@@ -85,6 +85,15 @@ public sealed class LiveActivityHeader : Border
     /// <summary>Quiet for this long is worth a line, in normal colour. Red is kept for a real stall.</summary>
     internal static readonly TimeSpan QuietNoticeAfter = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// The line under the state while nothing has arrived. It says what the agent is doing in plain words; a stalled
+    /// run says how long it has been quiet, and both name the step instead of the internal label behind it.
+    /// </summary>
+    internal static string QuietLine(bool stalled, TimeSpan quiet, string step) => (stalled
+            ? "No update for " + HomeLiveView.ClockText(quiet) + "."
+            : "Still working, nothing new yet.")
+        + (step.Length > 0 ? " The agent is on: " + step + "." : "");
+
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
     public bool StopVisible => _stop.IsVisible;
@@ -152,9 +161,7 @@ public sealed class LiveActivityHeader : Border
         _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";
         _team.IsVisible = _team.Text.Length > 0;
         _quiet.IsVisible = working && quiet >= QuietNoticeAfter;
-        _quiet.Text = _quiet.IsVisible
-            ? "Nothing new for " + HomeLiveView.ClockText(quiet) + (step.Length > 0 ? " · last: " + step : "")
-            : "";
+        _quiet.Text = _quiet.IsVisible ? QuietLine(stalled, quiet, step) : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled

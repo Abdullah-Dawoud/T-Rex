@@ -32,4 +32,14 @@ public sealed class LiveHeaderTruthTests
         clock.Work(true, start.AddMinutes(11));
         Assert.True(clock.Stalled);
     }
+
+    [Fact]
+    public void The_quiet_line_says_what_the_agent_is_on_without_the_internal_label()
+    {
+        Assert.Equal("Still working, nothing new yet. The agent is on: Editing HomeLiveView.cs.",
+            LiveActivityHeader.QuietLine(stalled: false, TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
+        Assert.Equal("No update for 06:00. The agent is on: Running the tests.",
+            LiveActivityHeader.QuietLine(stalled: true, TimeSpan.FromMinutes(6), "Running the tests"));
+        Assert.Equal("Still working, nothing new yet.", LiveActivityHeader.QuietLine(stalled: false, TimeSpan.FromSeconds(30), ""));
+    }
 }

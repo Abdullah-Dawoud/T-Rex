@@ -289,8 +289,8 @@ public sealed class LiveActivitySurfaceTests
 
             header.Apply(true, true, "Working", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
             Assert.Equal("Stalled", header.StateText);
-            Assert.Contains("Nothing new for 01:04", header.QuietText);
-            Assert.Contains("last: Editing HomeLiveView.cs", header.QuietText);
+            Assert.Contains("No update for 01:04", header.QuietText);
+            Assert.Contains("The agent is on: Editing HomeLiveView.cs", header.QuietText);
             Assert.Equal(1, header.Pulse);
 
             header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
