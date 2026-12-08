@@ -75,7 +75,9 @@ public sealed partial class HomePage
                 if (value.Length > 0) details.Add(label + ": " + Trex.Core.Runtime.Redactor.Redact(value));
             if (task.AffectedFiles.Count > 0) details.Add("Files: " + string.Join(", ", task.AffectedFiles.Take(12)) + (task.AffectedFiles.Count > 12 ? $" and {task.AffectedFiles.Count - 12} more" : ""));
             var agent = task.Agent.Length > 0 ? agentName?.Invoke(task.Agent) ?? task.Agent : "–";
-            return new ExecutionRow((index + 1).ToString(), task.Label, agent, state, tone, Duration(task.Started, task.Ended), task.AffectedFiles.Count, string.Join("\n", details));
+            // The task's own number, the same one its timeline lines use. A row's position in the plan is a different
+            // fact and does not belong under a "#" column.
+            return new ExecutionRow(Trex.Core.Sessions.TaskNumber.Of(task.Id), task.Label, agent, state, tone, Duration(task.Started, task.Ended), task.AffectedFiles.Count, string.Join("\n", details));
         }).ToArray();
 
     /// <summary>Changes data: one row per changed file with a plain status word.</summary>

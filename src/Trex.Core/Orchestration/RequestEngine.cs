@@ -1555,7 +1555,8 @@ public sealed partial class RequestEngine
         Save();
     }
 
-    private static string Number(string taskId) => Regex.Match(taskId, @"(\d+)$") is { Success: true } match ? "#" + int.Parse(match.Groups[1].Value) : taskId;
+    // One rule for a task's number, in Trex.Core.Sessions.TaskNumber, so the screen and these sentences agree.
+    private static string Number(string taskId) => Trex.Core.Sessions.TaskNumber.Of(taskId);
 
     /// <summary>
     /// A queued task whose prerequisite ended without success can never run. Mark it Blocked now, naming the

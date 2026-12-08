@@ -86,7 +86,7 @@ public static class TaskPlanView
             lines.Add(block);
         }
         if (task.Objective.Length > 0 && task.Objective != task.Title) Line("What: ", task.Objective.Length > 220 ? task.Objective[..220] + "..." : task.Objective);
-        Line("Depends on: ", string.Join(", ", task.Dependencies.Select(id => System.Text.RegularExpressions.Regex.Match(id, @"(\d+)$") is { Success: true } m ? "#" + int.Parse(m.Groups[1].Value) : id)));
+        Line("Depends on: ", string.Join(", ", task.Dependencies.Select(Trex.Core.Sessions.TaskNumber.Of)));
         Line("Expected output: ", task.ExpectedOutput);
         if (view.Status is PlanStatus.Failed or PlanStatus.Blocked && task.Error.Length > 0) Line("Why: ", task.Error, "DangerBrush");
         else if (view.Detail.Length > 0 && view.Status != PlanStatus.Completed) Line("", view.Detail);
