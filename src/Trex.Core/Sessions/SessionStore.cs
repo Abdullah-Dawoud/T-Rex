@@ -41,25 +41,31 @@ public sealed class SessionStore
     private long _sequence;
     private readonly Dictionary<string, long> _written = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _indexed = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Snapshot> _pending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingSave> _pending = new(StringComparer.Ordinal);
     private Task _writer = Task.CompletedTask;
     // True from the moment a writer is started until it finds the queue empty. Set and cleared under the _pending lock, so a save
     // queued after the writer's last look always starts a new writer (the writer's Task completes only after it leaves the lock).
     private bool _draining;
 
-    /// <summary>Saves the session and returns once it is on disk.</summary>
-    public bool Save(Session session) => Write(Take(session));
+    /// <summary>A save waiting for the writer. The session itself is queued, not a serialized copy: building the document is the
+    /// expensive part and it belongs to the writer, not to the thread driving the agents.</summary>
+    private sealed record PendingSave(Session Session, long Sequence);
+
+    /// <summary>Saves the session and returns once it is on disk. The caller waits, so this one serializes on the caller's thread; it is
+    /// the deliberate final write of a request, not the per-transition path.</summary>
+    public bool Save(Session session) => Write(Take(session, Interlocked.Increment(ref _sequence)));
 
     /// <summary>
-    /// Saves the session from a background writer. Only the serialization runs on the caller's thread; the disk writes do not
-    /// hold the session lock, and when several saves of one session queue up only the newest is written.
+    /// Queues the session for the background writer. The caller does no serialization at all: the writer builds the document, and when
+    /// several saves of one session queue up only the newest is ever serialized, so intermediate states cost nothing.
     /// </summary>
     public void SaveInBackground(Session session)
     {
-        var snapshot = Take(session);
+        _ = FileFor(session.Id); // an invalid id fails on the caller's thread, as before
+        var pending = new PendingSave(session, Interlocked.Increment(ref _sequence));
         lock (_pending)
         {
-            _pending[snapshot.Session.Id] = snapshot;
+            _pending[session.Id] = pending;
             if (_draining) return;
             _draining = true;
             _writer = Task.Run(DrainPending);
@@ -110,7 +116,7 @@ public sealed class SessionStore
         {
             while (true)
             {
-                Snapshot[] batch;
+                PendingSave[] batch;
                 lock (_pending)
                 {
                     // Cleared inside the lock with the empty check, so a save queued after the last look always starts a new writer.
@@ -118,10 +124,10 @@ public sealed class SessionStore
                     batch = _pending.Values.ToArray();
                     _pending.Clear();
                 }
-                foreach (var snapshot in batch)
+                foreach (var pending in batch)
                 {
-                    try { Write(snapshot); }
-                    catch (Exception ex) { _log?.Error("session_save_failed", ex, new { session = snapshot.Session.Id }); }
+                    try { Write(Take(pending.Session, pending.Sequence)); }
+                    catch (Exception ex) { _log?.Error("session_save_failed", ex, new { session = pending.Session.Id }); }
                 }
             }
         }
@@ -133,9 +139,8 @@ public sealed class SessionStore
         }
     }
 
-    private Snapshot Take(Session session)
+    private Snapshot Take(Session session, long sequence)
     {
-        _ = FileFor(session.Id); // an invalid id fails on the caller's thread, as before
         lock (session)
         {
             session.UpdatedAt = DateTimeOffset.UtcNow;
@@ -148,7 +153,7 @@ public sealed class SessionStore
             summary.UpdatedAt = default;
             var key = JsonSerializer.Serialize(summary, Json.Options);
             summary.UpdatedAt = saved;
-            return new(session, Interlocked.Increment(ref _sequence), json, summary, key);
+            return new(session, sequence, json, summary, key);
         }
     }
 
@@ -394,6 +399,9 @@ public sealed class SessionStore
                         : "T-Rex stopped before recording task completion.";
                 }
             }
+            // This path adds checkpoints outside RequestEngine.Checkpoint, so it trims too: every save writes the whole session, and a
+            // session that crashes repeatedly would grow with each crash.
+            Trex.Core.Orchestration.RequestEngine.TrimCheckpoints(session.RecoveryCheckpoints);
             session.Outcome = new Outcome
             {
                 Headline = "T-Rex stopped during this request.",
