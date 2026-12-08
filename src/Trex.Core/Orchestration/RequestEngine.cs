@@ -3459,7 +3459,6 @@ public sealed partial class RequestEngine
                         + "Files already written are kept." };
             if (!result.Success && result.SideEffectsPossible)
                 AddTimeline(TimelineKind.Warning, $"{member.Name} went silent after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically.", taskId);
-        }
             // An answer that was already finished when the guard fired is not an unfinished delivery: it is delivered as written, so it
             // does not mark the delivery as stalled and the user is not told the work is incomplete.
             if (IsDeliveryPurpose(purpose) && !LooksComplete(publicText.ToString())) _deliveryStalled = true;
