@@ -294,7 +294,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 var advanced = await Store.SearchAdvancedAsync(scoped, query, mode, 60);
                 var records = section is "Decisions" or "Knowledge Graph" or "Projects" or "Archived" ? Store.Search(scoped, query, 100, includeHistory: true) : advanced.Hits;
                 var sourceGuard = new MemorySourceGuard(Store, scoped, projectRoot);
-                var sourceStates = section == "Projects" ? records.ToDictionary(hit => hit.Record.Id, hit => sourceGuard.Check(hit.Record).State) : new Dictionary<string, string>();
+                var sourceStates = section is "Projects" or "Decisions" or "Attention"
+                    ? records.ToDictionary(hit => hit.Record.Id, hit => sourceGuard.Check(hit.Record).State)
+                    : new Dictionary<string, string>();
                 var activity = section is "Overview" or "Search" or "Projects" ? Store.Activities(grant, query, 12) : [];
                 var sources = section is "Sources" or "Search" ? new MemoryIngestion(Store).Search(grant, query, 30) : [];
                 var events = section == "Timeline" ? Store.Timeline(grant, 100, since, until, eventKind, query) : [];
@@ -369,14 +371,18 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                             Kit.Button("Reject", () => _ = Guard(async () => { await Task.Run(() => new MemoryIntelligence(Store).Review(grant, candidate.Id, false)); Refresh(); }))))));
             else if (section != "Overview" && section != "Timeline" && section != "Sources")
                 foreach (var hit in snapshot.records.Where(h => (section != "Decisions" || h.Record.Kind == MemoryKind.Decision) && (section != "Archived" || h.Record.Status == MemoryStatus.Archived)))
-                    _list.Children.Add(Kit.Button(Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, hit.Reason), "subtle"));
+                    _list.Children.Add(RecordRow(snapshot.sourceStates.GetValueOrDefault(hit.Record.Id),
+                        Kit.Button(Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, hit.Reason), "subtle")));
             foreach (var conflict in snapshot.conflicts.Where(_ => section != "Projects"))
                 _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text("Potential architecture conflict", "subtitle"), Kit.Text(conflict.Reason, "small"),
-                    Kit.Button($"{conflict.A.UpdatedAt:d} · {Kit.Excerpt(conflict.A.Content, 60)}", () => Inspect(conflict.A, conflict.Reason)),
-                    Kit.Button($"{conflict.B.UpdatedAt:d} · {Kit.Excerpt(conflict.B.Content, 60)}", () => Inspect(conflict.B, conflict.Reason)))));
+                    RecordRow(snapshot.sourceStates.GetValueOrDefault(conflict.A.Id),
+                        Kit.Button($"{conflict.A.UpdatedAt:d} · {Kit.Excerpt(conflict.A.Content, 60)}", () => Inspect(conflict.A, conflict.Reason))),
+                    RecordRow(snapshot.sourceStates.GetValueOrDefault(conflict.B.Id),
+                        Kit.Button($"{conflict.B.UpdatedAt:d} · {Kit.Excerpt(conflict.B.Content, 60)}", () => Inspect(conflict.B, conflict.Reason))))));
             if (section == "Attention")
                 foreach (var hit in snapshot.records.Where(h => h.Record.Status == MemoryStatus.NeedsVerification))
-                    _list.Children.Add(Kit.Button("Needs verification · " + Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, "This knowledge has not been verified against current evidence."), "subtle"));
+                    _list.Children.Add(RecordRow(snapshot.sourceStates.GetValueOrDefault(hit.Record.Id),
+                        Kit.Button("Needs verification · " + Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, "This knowledge has not been verified against current evidence."), "subtle")));
             foreach (var activity in snapshot.activity.Where(_ => section != "Projects"))
                 _list.Children.Add(Kit.Button(activity.Agent + " · " + activity.Task, () => _detail.Content = Kit.Card(Kit.Selectable(JsonSerializer.Serialize(activity, Json.Options), "small")), "subtle"));
             foreach (var source in snapshot.sources)
@@ -395,6 +401,10 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }
         catch (Exception ex) { if (revision == _refresh) _status.Text = "Memory unavailable: " + Trex.Core.Runtime.Redactor.Redact(ex.Message); }
     }
+
+    /// <summary>A row that keeps its own mark: a record whose source no longer matches says so here too.</summary>
+    private static Control RecordRow(string? sourceState, Control row) =>
+        MemoryFactsView.SourceStateBadge(sourceState) is { } mark ? Kit.Row(6, mark, row) : row;
 
     private void CloseMemoryDetails() { _detailRequestRevision++; _detailButton = null; _detail.Content = null; }
 

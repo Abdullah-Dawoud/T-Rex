@@ -131,6 +131,16 @@ internal sealed class MemoryFactsView
         foreach (var record in _records) _cards.Children.Add(Card(record));
     }
 
+    /// <summary>
+    /// The one place a source state becomes a mark, so the two tabs that show records cannot drift into two vocabularies.
+    /// </summary>
+    internal static Control? SourceStateBadge(string? state) => state switch
+    {
+        "source-changed" => Kit.Badge("Source changed since saved", Tone.Warning),
+        "source-unavailable" => Kit.Badge("Source missing", Tone.Warning),
+        _ => null,
+    };
+
     private Control Card(MemoryRecord record)
     {
         var pinned = record.Tags.Contains(PinTag);
@@ -145,9 +155,7 @@ internal sealed class MemoryFactsView
             ToolTip.SetTip(badge, "Also saved: " + Kit.Excerpt(other.Content, 160));
             marks.Add(badge);
         }
-        var state = _states.GetValueOrDefault(record.Id);
-        if (state is "source-changed") marks.Add(Kit.Badge("Source changed since saved", Tone.Warning));
-        else if (state is "source-unavailable") marks.Add(Kit.Badge("Source missing", Tone.Warning));
+        if (SourceStateBadge(_states.GetValueOrDefault(record.Id)) is { } sourceMark) marks.Add(sourceMark);
         var meta = Kit.Row(8, [pinned ? Kit.Badge("Pinned", Tone.Accent, Icons.Check) : null, .. marks,
             Kit.Badge(Label(record), Tone.Neutral),
             Kit.Text(Origin(record) + " · " + Stamp(record.UpdatedAt), "caption", "Text3Brush")]);
