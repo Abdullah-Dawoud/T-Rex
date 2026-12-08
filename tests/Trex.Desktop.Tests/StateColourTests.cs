@@ -26,17 +26,18 @@ public sealed class StateColourTests
     }
 
     [Theory]
-    [InlineData("Complete", "", ActivityOutcome.Completed, false)]
-    [InlineData("CompleteWithFallback", "Output Ready", ActivityOutcome.OutputReady, false)]
-    [InlineData("Failed", "", ActivityOutcome.Failed, true)]
-    [InlineData("StartFailed", "", ActivityOutcome.Failed, true)]
-    [InlineData("Unverified", "", ActivityOutcome.ReviewNeeded, true)]
-    [InlineData("Interrupted", "", ActivityOutcome.Stopped, false)]
-    [InlineData("OutputReadyReviewIncomplete", "", ActivityOutcome.OutputReadyReviewIncomplete, false)]
-    [InlineData("Something new", "", ActivityOutcome.Recorded, false)]
-    public void A_task_outcome_comes_from_its_state(string state, string title, ActivityOutcome outcome, bool attention)
+    [InlineData("Complete", false, ActivityOutcome.Completed, false)]
+    [InlineData("CompleteWithFallback", true, ActivityOutcome.OutputReady, false)]
+    [InlineData("Complete", true, ActivityOutcome.OutputReady, false)]
+    [InlineData("Failed", false, ActivityOutcome.Failed, true)]
+    [InlineData("StartFailed", false, ActivityOutcome.Failed, true)]
+    [InlineData("Unverified", false, ActivityOutcome.ReviewNeeded, true)]
+    [InlineData("Interrupted", false, ActivityOutcome.Stopped, false)]
+    [InlineData("OutputReadyReviewIncomplete", false, ActivityOutcome.OutputReadyReviewIncomplete, false)]
+    [InlineData("Something new", false, ActivityOutcome.Recorded, false)]
+    public void A_task_outcome_comes_from_its_state(string state, bool outputReady, ActivityOutcome outcome, bool attention)
     {
-        var item = new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = state, Title = title };
+        var item = new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = state, OutputReady = outputReady };
         Assert.Equal(outcome, ActivityProjection.Outcome(item));
         Assert.Equal(attention, ActivityProjection.NeedsAttention(item));
     }

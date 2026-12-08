@@ -22,7 +22,7 @@ public static class ActivityProjection
     public static ActivityOutcome Outcome(RuntimeEvent item) => item.State switch
     {
         "OutputReadyReviewIncomplete" => ActivityOutcome.OutputReadyReviewIncomplete,
-        "Complete" or "CompleteWithFallback" when item.Title == "Output Ready" => ActivityOutcome.OutputReady,
+        "Complete" or "CompleteWithFallback" when item.OutputReady => ActivityOutcome.OutputReady,
         "Complete" or "CompleteWithFallback" => ActivityOutcome.Completed,
         "Failed" or "StartFailed" => ActivityOutcome.Failed,
         "Partial" or "Unverified" => ActivityOutcome.ReviewNeeded,
@@ -33,7 +33,7 @@ public static class ActivityProjection
     public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
     {
         ActivityOutcome.OutputReadyReviewIncomplete => "Finished · Review incomplete",
-        ActivityOutcome.OutputReady => "Output Ready",
+        ActivityOutcome.OutputReady => "Output ready",
         ActivityOutcome.Completed => "Finished",
         ActivityOutcome.Failed => "Failed",
         ActivityOutcome.ReviewNeeded => "Needs a review",

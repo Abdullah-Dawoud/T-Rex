@@ -42,6 +42,11 @@ public sealed record RuntimeEvent
     public string WorkingDirectory { get; init; } = "";
     public string? Stdout { get; init; }
     public string? Stderr { get; init; }
+    /// <summary>
+    /// The run produced a deliverable result. Screens classify a finished run from this fact rather than from the sentence in
+    /// <see cref="Title"/>: a comparison against a sentence breaks silently when the sentence is reworded, and it already had.
+    /// </summary>
+    public bool OutputReady { get; init; }
     public bool OutputTruncated { get; init; }
     public int? ExitCode { get; init; }
     public double? Seconds { get; init; }

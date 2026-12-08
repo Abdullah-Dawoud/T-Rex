@@ -3772,7 +3772,7 @@ public sealed partial class RequestEngine
             // Keep unfinished clarification and its draft answers for explicit recovery.
         }
         SetStatus(status);
-        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady), Detail = reason, State = status.ToString(), Seconds = outcome.Seconds });
+        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady), Detail = reason, State = status.ToString(), OutputReady = productionReady, Seconds = outcome.Seconds });
         SaveMemoryCompletion();
         // A review that did not pass is not a clean finish: its line is a warning, never Done. A stop and an interruption are warnings too.
         AddTimeline(SessionStatusText.CompletionKind(status), SessionStatusText.Label(status, productionReady));
