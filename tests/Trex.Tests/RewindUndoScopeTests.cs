@@ -9,7 +9,8 @@ namespace Trex.Tests;
 /// <summary>
 /// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
 /// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed. One path
-/// failing mid-list abandoned the rest and left a half-restored tree with no record of what came back.
+/// failing mid-list abandoned the rest and left a half-restored tree with no record of what came back. The turns were removed whether or
+/// not the files came back, so a project without Git lost the conversation and kept the agent's edits.
 /// </summary>
 public sealed class RewindUndoScopeTests
 {
@@ -135,5 +136,24 @@ public sealed class RewindUndoScopeTests
         {
             File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
+
+    [Fact]
+    public async Task Undo_that_has_no_snapshot_to_go_back_to_removes_nothing_and_says_why()
+    {
+        using var box = new Sandbox("rewind-no-git");
+        File.WriteAllText(Path.Combine(box.Project, "a.cs"), "agent wrote this\n");
+        var store = Store(box);
+        var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-2), "");
+        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), "", new FileChange { Path = "a.cs", Kind = "modified" });
+        Assert.True(store.Save(kept));
+        Assert.True(store.Save(undone));
+
+        var result = await new ConversationRewind(store, Git(box)).RewindAsync([kept, undone], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+        Assert.False(result.Ok);
+        Assert.False(result.FilesRestored);
+        Assert.Contains("no saved snapshot", result.Problem);
+        Assert.Equal(2, store.List().Count);
     }
 }

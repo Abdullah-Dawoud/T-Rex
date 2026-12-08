@@ -32,7 +32,8 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         removed.OrderBy(turn => turn.CreatedAt).Select(turn => turn.SnapshotRef).FirstOrDefault(reference => reference.Length > 0);
 
     /// <summary>
-    /// The project-relative paths the removed turns changed, including the old name of a renamed file: only these are put back by an undo.
+    /// The project-relative paths the removed turns changed, including the old name of a renamed file: only these are put back,
+    /// so the user's own edits to files these turns never touched survive the undo.
     /// </summary>
     public static IReadOnlyList<string> ChangedPaths(IEnumerable<Session> removed) =>
         removed.SelectMany(turn => turn.Changes)
@@ -48,24 +49,51 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         if (removed.Count == 0) return new(true, kept, removed, false);
         var restored = false;
         IReadOnlyList<string> putBack = [];
-        var paths = ChangedPaths(removed);
-        if (restoreFiles && paths.Count > 0 && !string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } snapshot)
+        if (restoreFiles)
         {
-            GitRestoreReport report;
-            try { report = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            var paths = ChangedPaths(removed);
+            if (paths.Count == 0)
             {
-                // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
-                return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
+                // Nothing was recorded for these turns. Undo is only safe when there is nothing in the project left to put back:
+                // a difference now could be the user's own work, and T-Rex cannot tell it apart from the agent's.
+                if (!string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } recorded)
+                {
+                    try
+                    {
+                        if ((await git.ChangedSinceAsync(project, recorded, cancellationToken).ConfigureAwait(false)).Count > 0)
+                            return new(false, turns, [], false, "These turns did not record which files they changed, so T-Rex cannot tell their edits from your own. "
+                                + "Nothing was removed.");
+                    }
+                    catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                    {
+                        return new(false, turns, [], false, "Project files could not be checked: " + ex.Message + " Nothing was removed.");
+                    }
+                }
             }
-            putBack = report.Restored;
-            if (!report.Ok)
-                // A path failed part way through: the tree is partly restored, so say exactly which paths came back and which did not, and keep the turns.
-                return new(false, turns, [], false, report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count)
-                    + " changed files were put back, so nothing was removed from this conversation. Could not restore: "
-                    + string.Join("; ", report.Failed.Take(5)) + (report.Failed.Count > 5 ? "; and " + (report.Failed.Count - 5) + " more" : "") + ".",
-                    report.Restored, report.Failed);
-            restored = report.Restored.Count > 0;
+            else if (string.IsNullOrEmpty(project) || EarliestSnapshot(removed) is not { } snapshot)
+            {
+                // No snapshot to go back to (a project without Git, or one saved before snapshots existed): the files stay as the agent left them,
+                // so the turns that changed them stay too. Removing them would claim a rollback that did not happen.
+                return new(false, turns, [], false, "These turns changed " + paths.Count + " file" + (paths.Count == 1 ? "" : "s")
+                    + ", but there is no saved snapshot to put back, so nothing was removed. Undo restores files only in a project with Git.");
+            }
+            else
+            {
+                GitRestoreReport report;
+                try { report = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
+                    return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
+                }
+                putBack = report.Restored;
+                if (!report.Ok)
+                    return new(false, turns, [], false, report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count)
+                        + " changed files were put back, so nothing was removed from this conversation. Could not restore: "
+                        + string.Join("; ", report.Failed.Take(5)) + (report.Failed.Count > 5 ? "; and " + (report.Failed.Count - 5) + " more" : "") + ".",
+                        report.Restored, report.Failed);
+                restored = report.Restored.Count > 0;
+            }
         }
         foreach (var turn in removed) sessions.Delete(turn.Id);
         if (kept.Count > 0)
