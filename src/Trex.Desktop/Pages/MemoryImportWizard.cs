@@ -68,10 +68,10 @@ public sealed partial class MemoryImportWizard(MainWindow window, MemoryProject 
         foreach (var group in preview.Conversations.Where(i => i.SuggestedProject is not null).GroupBy(i => i.SuggestedProject!))
             rows.Children.Add(Kit.Text($"Suggested: {projects.GetValueOrDefault(group.Key)?.Name ?? "Unknown project"} · {group.Count()}", "small"));
         rows.Children.Add(assignment);
-        var retainRaw = new CheckBox { Content = "Retain raw source payload (may include tools or personal data)", IsChecked = false };
-        var register = new CheckBox { Content = "Remember this selected file as a manual source", IsChecked = true };
+        var retainRaw = new CheckBox { Content = "Keep the raw text from this file (it may include tool output or personal data)", IsChecked = false };
+        var register = new CheckBox { Content = "Keep this file as a source you chose yourself", IsChecked = true };
         rows.Children.Add(retainRaw); rows.Children.Add(register);
-        rows.Children.Add(Kit.Text("Only exact project-path evidence creates a suggestion. Uncertain conversations stay outside memory unless you explicitly assign all to this project. Imported text remains unverified.", "small"));
+        rows.Children.Add(Kit.Text("A conversation is suggested for a project only when it names that project's exact folder path. Anything less certain stays out of memory unless you assign all of it to this project. Imported text is not checked, so it stays marked as unverified.", "small"));
         foreach (var item in preview.Conversations.Take(8)) rows.Children.Add(Kit.Text("• " + Redactor.Redact(item.Conversation.Title), "caption"));
         if (await window.Dialogs.ShowAsync("Review import", new ScrollViewer { Content = rows, MaxHeight = 420 }, ["Import selected", "Cancel"]) != 0) return false;
         var onlySuggested = assignment.SelectedIndex == 0;
