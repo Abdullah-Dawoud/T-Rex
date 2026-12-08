@@ -30,13 +30,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     internal static readonly (string Id, string Title)[] Sections =
     [
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
-        ("safety", "Permissions"), ("recovery", "Execution & Time Limits"), ("notifications", "Notifications & Sounds"),
-        ("tools", "Tools & MCP"), ("advanced", "Performance"),
-        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
-        ("sessions", "Sessions"), ("backup", "Backup and import"),
-    ];
         ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
-        ("memory", "Memory"), ("tools", "Tools"), ("teams", "AI Teams"), ("advanced", "Performance"),
+        ("tools", "Tools"), ("advanced", "Performance"),
         ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
         ("sessions", "Activity"), ("backup", "Backup and import"),
     ];
