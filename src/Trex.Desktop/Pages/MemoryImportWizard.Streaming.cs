@@ -58,7 +58,7 @@ public sealed partial class MemoryImportWizard
         if (register.IsChecked == true) await Task.Run(() => new MemorySourceRegistry(Store).Register(MemoryGrant.User(destination.Id), preview.Provider, Path.GetFileName(file), file,
             "Explicit selected export; bounded manual sync; provider coverage limitations apply.", archiveEntry));
         var choice = await window.Dialogs.ShowAsync("History imported", Kit.Column(8,
-            Kit.Text($"Imported or already saved: {result.Imported}", "subtitle"), Kit.Text($"Assigned to {destination.Name}: {result.Imported}"),
+            Kit.Text($"Saved {result.Imported} records, including ones that were already here", "subtitle"), Kit.Text($"Assigned to {destination.Name}: {result.Imported}"),
             Kit.Text($"Left outside memory: {result.LeftOut} · Knowledge suggestions: {result.Candidates}"), Kit.Text("Imported history remains unverified. Current source and tests take authority.", "small")), ["Done", "Review suggestions"]);
         if (choice == 1) { window.Navigate("memory"); window.Page<MemoryPage>("memory").ShowAttention(destination.Id); }
         return true;

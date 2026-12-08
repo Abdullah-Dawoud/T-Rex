@@ -414,7 +414,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 item.Source.Hash is { Length: > 0 } hash ? Kit.Selectable("Hash: " + hash, "caption") : null,
                 Kit.Text(item.Source.Available ? "Source is available" : "Original source is unavailable", "caption")) },
             Kit.Text("Current source and tests always outrank this record.", "caption"),
-            Kit.Text("Pinning changes this overview only. Excluding archives this record from future retrieval. Its source history, other records and already supplied session context remain separate evidence.", "caption"),
+            Kit.Text("Pinning only changes this overview. Excluding leaves this record out of future lookups. Its source history, other records and anything already in a conversation stay as they are.", "caption"),
             Kit.Text("Use Supersede to correct a statement. Restoring an archived record requires review and retains its expiry.", "caption"),
             Kit.Wrap(item.Scope == MemoryScope.Project ? Kit.Button(item.Tags.Contains("pinned") ? "Unpin from project overview" : "Pin in project overview", () => _ = Guard(async () =>
             { await Task.Run(() => Store.SetPinned(itemGrant, item.Id, !item.Tags.Contains("pinned"))); Refresh(); })) : null,
@@ -563,7 +563,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
 
     private async Task RunIndexAsync(bool code)
     {
-        if (_job is not null) throw new InvalidOperationException("An indexing/import job is already active. Cancel it first.");
+        if (_job is not null) throw new InvalidOperationException("An import is already running. Cancel it first.");
         var project = SelectedProject ?? throw new InvalidOperationException("Select a project.");
         var grant = Grant; var ignored = Workspace.Project?.IgnoredFolders.ToArray() ?? [];
         using var job = new CancellationTokenSource(); _job = job;

@@ -89,7 +89,7 @@ public sealed partial class MemoryImportWizard(MainWindow window, MemoryProject 
         var result = await import;
         if (register.IsChecked == true && result.Imported > 0) await Task.Run(() => new MemorySourceRegistry(Store).Register(MemoryGrant.User(destination.Id), preview.Provider, System.IO.Path.GetFileName(file), file, "Selected file; manual reviewed sync only; format limitations retained in source metadata"));
         var review = await window.Dialogs.ShowAsync("History imported", Kit.Column(8,
-            Kit.Text($"Imported or already saved: {result.Imported}", "subtitle"), Kit.Text($"Assigned to {destination.Name}: {result.Imported}"),
+            Kit.Text($"Saved {result.Imported} records, including ones that were already here", "subtitle"), Kit.Text($"Assigned to {destination.Name}: {result.Imported}"),
             Kit.Text($"Left outside memory: {result.LeftOut} · Knowledge suggestions: {result.Candidates}"),
             Kit.Text("Suggestions need review before becoming project knowledge. Imported history is not current truth.", "small")), ["Done", "Review suggestions"]);
         if (review == 1) { window.Navigate("memory"); window.Page<MemoryPage>("memory").ShowAttention(destination.Id); }
