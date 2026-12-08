@@ -25,7 +25,10 @@ public sealed partial class SkillsPage
         if (previous is not null)
         {
             var history = Kit.Column(8, Kit.Text("Completed installations, permissions and accounts remain in their existing owners. Retry checks current state; it does not repeat successful downloads.", "small"));
-            foreach (var item in previous.Items) history.Children.Add(Kit.Text($"{item.SkillId}: {item.State} · {item.Detail}", "small"));
+            var installedNames = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+            var catalogNames = Workspace.Core.Skills.Catalog().Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+            string SkillName(string id) => installedNames.GetValueOrDefault(id)?.Manifest.Name ?? catalogNames.GetValueOrDefault(id)?.Name ?? id;
+            foreach (var item in previous.Items) history.Children.Add(Kit.Text($"{SkillName(item.SkillId)}: {SetupStateWords(item.State)} · {item.Detail}", "small"));
             var choice = await Window.Dialogs.ShowAsync("Previous setup for " + team.Name, new ScrollViewer { Content = history, MaxHeight = 400 }, ["Resume", "Review new selection", "Review undo", "Cancel"]);
             if (choice == 0)
             {
@@ -209,6 +212,18 @@ public sealed partial class SkillsPage
         Workspace.NotifyConnectionsChanged();
         await Window.Dialogs.MessageAsync(probe.Ok ? "Connection check passed" : "Connection check failed", probe.Message + "\nScope: the connection check and the tool list only. The AI test is separate.");
     }
+
+    /// <summary>A recorded setup state in words. The journal keeps its value; only the line a person reads changes.</summary>
+    private static string SetupStateWords(SetupItemState state) => state switch
+    {
+        SetupItemState.Pending => "Not started",
+        SetupItemState.Running => "Running",
+        SetupItemState.Completed => "Finished",
+        SetupItemState.Failed => "Failed",
+        SetupItemState.Cancelled => "Cancelled",
+        SetupItemState.Skipped => "Skipped",
+        _ => state.ToString(),
+    };
 
     private static string SourceText(SkillManifest manifest) => BundledWorkflows.Payload(manifest) is not null
         ? $"T-Rex bundled workflow {manifest.Version}; reviewed local content, SHA-256 checked; no download or executable dependency."
