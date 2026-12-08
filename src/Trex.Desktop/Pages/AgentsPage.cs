@@ -183,8 +183,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var authText = provenReady ? "Provider responded successfully" :
                 AgentReadinessText.Auth(auth) + (auth is { State: AuthState.SignedIn, Identity.Length: > 0 } ? " · " + auth.Identity : "");
             if (provenReady) authTone = Tone.Success;
+            // The status word on the card already says Not installed or Not for this system, so the facts row does not say it a second time.
             var facts = Kit.Wrap(
-                Kit.Badge(installed ? "Installed" : status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed", Tone.Neutral),
+                installed ? Kit.Badge("Installed", Tone.Neutral) : null,
                 installed ? Kit.Badge(authText, authTone) : null,
                 installed ? Kit.Badge("Model: " + modelName, Tone.Neutral) : null,
                 installed ? Kit.Badge(ModelCountText(adapter, discovery), Tone.Neutral) : null,
@@ -211,8 +212,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     }
 
     /// <summary>
-    /// The one word a card leads with. Ready, Needs sign-in, Not installed and Not working mean the same thing on
-    /// every card and in every other surface; the detail lives behind the card's expander.
+    /// The one word a card leads with. Ready, Needs sign-in, Not installed, Not for this system and Not working mean the
+    /// same thing on every card and in every other surface; the detail lives behind the card's expander.
     /// </summary>
     internal static string StatusWord(AgentReadiness readiness, bool installed, AgentStatus status) => readiness switch
     {
@@ -220,7 +221,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.InstalledAuthRequired => "Needs sign-in",
         AgentReadiness.InstalledBroken => "Not working",
         AgentReadiness.Checking => "Needs sign-in",
-        _ => status == AgentStatus.PlatformUnsupported ? "Not installed" : "Not installed",
+        _ => status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed",
     };
 
     /// <summary>"Recommended" on the one agent we point a first-time user at, and nothing on the rest.</summary>

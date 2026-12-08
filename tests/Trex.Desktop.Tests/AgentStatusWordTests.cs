@@ -17,7 +17,7 @@ public sealed class AgentStatusWordTests
         Assert.Equal("Needs sign-in", AgentsPage.StatusWord(AgentReadiness.InstalledAuthRequired, true, AgentStatus.Supported));
         Assert.Equal("Not working", AgentsPage.StatusWord(AgentReadiness.InstalledBroken, true, AgentStatus.Supported));
         Assert.Equal("Not installed", AgentsPage.StatusWord(AgentReadiness.NotInstalled, false, AgentStatus.NotInstalled));
-        Assert.Equal("Not installed", AgentsPage.StatusWord(AgentReadiness.NotInstalled, false, AgentStatus.PlatformUnsupported));
+        Assert.Equal("Not for this system", AgentsPage.StatusWord(AgentReadiness.NotInstalled, false, AgentStatus.PlatformUnsupported));
     }
 
     [Fact]
