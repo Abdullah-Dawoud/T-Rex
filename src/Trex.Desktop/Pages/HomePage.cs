@@ -389,7 +389,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private async Task PickAttachmentsAsync()
     {
         if (Workspace.IsRunning) return;
-        var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Attach files", AllowMultiple = true });
+        var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Attach files",
+            AllowMultiple = true,
+            FileTypeFilter = [new FilePickerFileType("Files T-Rex can attach") { Patterns = [.. AttachmentService.AttachPatterns] }],
+        });
         AddAttachments(files.Select(file => file.TryGetLocalPath()).OfType<string>());
     }
 

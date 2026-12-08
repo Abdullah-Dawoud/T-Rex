@@ -59,6 +59,17 @@ public sealed class AttachmentService(IPlatformService platform, ProcessRunner r
         ".gradle", ".cmake", ".dockerfile", ".env.example", ".svg", ".srt", ".vtt", ".lisp", ".lsp", ".scr", ".dxf", ".scad",
     ];
 
+    /// <summary>
+    /// Picker patterns for the attach dialog, built from the same sets that decide what can be attached, so the
+    /// dialog cannot offer a file that <see cref="Classify"/> then refuses.
+    /// </summary>
+    public static IReadOnlyList<string> AttachPatterns =>
+    [
+        .. ImageExt.Concat(OfficeExt).Concat(VideoExt).Concat(TextExt).Append(".pdf").Append(".zip")
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(ext => "*" + ext),
+        "Dockerfile", "Makefile", "README", "LICENSE",
+    ];
+
     public static AttachmentKind Classify(string fileName)
     {
         var name = System.IO.Path.GetFileName(fileName).ToLowerInvariant();
