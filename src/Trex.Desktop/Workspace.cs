@@ -451,7 +451,11 @@ public sealed partial class Workspace : IEngineHost
     /// <summary>Opens a project in its own window and leaves this one on the project it already has.</summary>
     public void OpenProjectInNewWindow(string path)
     {
-        if (!Directory.Exists(path)) { Ui?.Toast("Folder not found", path, ToastKind.Error); return; }
+        if (!Directory.Exists(path))
+        {
+            Ui?.Toast("Folder not found", Trex.Core.Runtime.Redactor.RedactPaths(path) + ". Restore the folder, or remove the project from T-Rex.", ToastKind.Error);
+            return;
+        }
         App.OpenProjectWindow(path);
     }
 
