@@ -100,7 +100,7 @@ public sealed partial class ConnectionsPage
                 actions.Children.Add(Kit.Button("Review blocked permissions", () => _ = ReviewProductionPermissionsAsync(tool, project), "subtle", Icons.Lock));
         }
         else if (status.Executable is not null && Workspace.CurrentToolProfile is null && !Workspace.Core.SafeMode)
-            actions.Children.Add(Kit.Button("Choose a project", () => _ = Window.PickProjectAsync(), "subtle", Icons.Folder));
+            actions.Children.Add(Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "subtle", Icons.Folder));
         var state = access.State switch
         {
             _ when access.Operational == false => "Verification failed",
