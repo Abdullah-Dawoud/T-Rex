@@ -198,6 +198,22 @@
       "note": ""
     },
     {
+      "id": "jira-confluence",
+      "name": "Jira and Confluence",
+      "group": "work",
+      "keywords": [
+        "jira",
+        "issues",
+        "confluence",
+        "pages",
+        "wiki"
+      ],
+      "servers": [
+        "mcp-atlassian"
+      ],
+      "note": ""
+    },
+    {
       "id": "gitlab",
       "name": "GitLab",
       "group": "work",
@@ -208,34 +224,6 @@
       ],
       "servers": [
         "mcp-gitlab"
-      ],
-      "note": ""
-    },
-    {
-      "id": "jira",
-      "name": "Jira",
-      "group": "work",
-      "keywords": [
-        "issues",
-        "sprints",
-        "atlassian"
-      ],
-      "servers": [
-        "mcp-atlassian"
-      ],
-      "note": ""
-    },
-    {
-      "id": "confluence",
-      "name": "Confluence",
-      "group": "work",
-      "keywords": [
-        "wiki",
-        "docs",
-        "atlassian"
-      ],
-      "servers": [
-        "mcp-atlassian"
       ],
       "note": ""
     },
@@ -1406,8 +1394,7 @@
     {
       "id": "mcp-atlassian",
       "programs": [
-        "jira",
-        "confluence"
+        "jira-confluence"
       ],
       "path_argument": "",
       "setup": "Use your Atlassian site address, email and an API token from your account.",

@@ -30,7 +30,6 @@ public sealed partial class ConnectionsPage
             body.Children.Clear();
             // Both catalogs: this file's entries and the free ones the skill catalog already carries. Paid servers stay out (McpCatalog.PaidElsewhere).
             var programs = McpCatalog.ProgramsWith(McpCatalog.Available(Workspace.Core.Skills.Catalog().Skills));
-            var servers = new HashSet<string>(StringComparer.Ordinal);
             var shown = 0;
             foreach (var group in McpCatalog.Groups)
             {
@@ -38,7 +37,6 @@ public sealed partial class ConnectionsPage
                     .Where(item => item.Rows.Count > 0 && Matches(item.Program, item.Rows, _catalogQuery)).ToList();
                 if (inGroup.Count == 0) continue;
                 shown += inGroup.Count;
-                foreach (var item in inGroup) foreach (var row in item.Rows) servers.Add(row.Id);
                 var grid = new ResponsiveGrid { MinCellWidth = 340, Gap = 12, Masonry = true };
                 foreach (var (program, rows) in inGroup) grid.Children.Add(ProgramCard(program, rows));
                 body.Children.Add(Kit.Column(10, Kit.SectionHeader(group.Name, group.Summary), grid));
@@ -47,7 +45,8 @@ public sealed partial class ConnectionsPage
                 body.Children.Add(Kit.Card(Kit.Column(6,
                     Kit.Text("Nothing matches that program", "subtitle"),
                     Kit.Text("Try the name of the program you have open, or the kind of work: Revit, Gmail, Postgres, PDF, diagrams.", "small")), 14));
-            count.Text = $"{servers.Count} servers · {shown} programs · free and open source";
+            // Programs, not servers: the bridge is one server under both Revit and AutoCAD, and a count nobody can reproduce by looking is worse than no count.
+            count.Text = $"{shown} programs · free and open source";
         }
         search.TextChanged += (_, _) => Render();
         Render();

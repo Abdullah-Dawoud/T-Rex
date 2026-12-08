@@ -96,6 +96,19 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
+    public void No_two_programs_hold_the_same_set_of_servers()
+    {
+        // Two cards holding the same single server read as a copy-paste bug: they are one card.
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var program in Catalog.Programs)
+        {
+            var key = string.Join(",", program.Servers.OrderBy(id => id, StringComparer.Ordinal));
+            Assert.False(seen.ContainsKey(key), program.Id + " holds the same servers as " + seen.GetValueOrDefault(key) + ", so they are one card.");
+            seen[key] = program.Id;
+        }
+    }
+
+    [Fact]
     public void A_server_both_catalogs_carry_appears_once()
     {
         var mine = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
@@ -133,7 +146,7 @@ public sealed class McpCatalogTests
     [Fact]
     public void The_catalog_covers_the_programs_people_asked_for_by_name()
     {
-        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "google-workspace", "github", "gitlab", "notion", "jira", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
+        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "google-workspace", "github", "gitlab", "notion", "jira-confluence", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
             Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Count > 0);
         Assert.True(Catalog.Servers.Count >= 30, $"The catalog has {Catalog.Servers.Count} servers.");
     }
