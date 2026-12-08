@@ -835,6 +835,15 @@ public sealed partial class RequestEngine
         return trimmed[^1] is '.' or '!' or '?' or ')' or ']' or '}' or '"' or '\'' or '`';
     }
 
+    /// <summary>
+    /// Whether a failure text is about signing in. The failure text carries the leader's reason and every failure in the request, and
+    /// "authorization", "authorised" and "author" are ordinary words in permission and department talk, so only a real auth word counts.
+    /// </summary>
+    internal static bool NeedsSignIn(string failureText) => SignInFailure().IsMatch(failureText);
+
+    [GeneratedRegex(@"(?i)sign in|not logged in|\bauth(?:entication)?\b")]
+    private static partial Regex SignInFailure();
+
     [GeneratedRegex(@"(?i)\b(?:can(?:\s*no|')t|cannot|could(?:\s*no|n')t|unable|not\s+(?:verified|confirmed|checked|tested|run|able|possible|sure|clear)|unverified|unconfirmed|no\s+(?:evidence|access|way)|missing|unclear|uncertain|assum(?:e|ed|ing)|however|but\s|did(?:\s*no|n')t|was(?:\s*no|n')t|unknown|insufficient|partial(?:ly)?|pending|todo)\b")]
     private static partial Regex ReviewDoubt();
 
@@ -3718,7 +3727,7 @@ public sealed partial class RequestEngine
         if (agentFailure) Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         if (_options.Members.Count > 1 || _registry.Adapters.Count(adapter => adapter.Id != _leader.Id) > 0)
             Add(RecoveryKind.TryAnotherAgent, "Use another agent", "Run the same request with a different agent.");
-        Add(RecoveryKind.OpenAgents, "Check agents", Regex.IsMatch(failureText, @"(?i)sign in|not logged in|auth") ? "An agent needs you to sign in again." : "See which agents are ready and signed in.");
+        Add(RecoveryKind.OpenAgents, "Check agents", NeedsSignIn(failureText) ? "An agent needs you to sign in again." : "See which agents are ready and signed in.");
         Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         return options;
     }

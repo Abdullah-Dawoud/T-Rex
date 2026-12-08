@@ -60,4 +60,15 @@ public sealed class ReviewGateVerdictTests
         Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
         Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
     }
+
+    [Theory]
+    [InlineData("An agent needs you to sign in again.", true)]
+    [InlineData("Not logged in: the session expired.", true)]
+    [InlineData("authentication required", true)]
+    [InlineData("Auth failed", true)]
+    [InlineData("Check authorization for the deployment.", false)]
+    [InlineData("The author of the change is unknown.", false)]
+    [InlineData("Authorised scope covers the project.", false)]
+    public void Only_a_real_sign_in_failure_offers_signing_in_again(string failureText, bool expected) =>
+        Assert.Equal(expected, RequestEngine.NeedsSignIn(failureText));
 }
