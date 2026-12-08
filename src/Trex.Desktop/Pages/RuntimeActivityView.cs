@@ -495,7 +495,7 @@ public sealed class RuntimeActivityView : UserControl
             summaries.RemoveAll(item => item.Id == session.Id);
             summaries.Add(new SessionSummary { Id = session.Id, Project = session.Project, Projectless = session.Projectless, Team = session.Team, CreatedAt = session.CreatedAt, Contributions = UsageLedger.Contributions(session) });
             snapshot = UsageLedger.ProjectContributions(summaries, session.Project, _usageScope == 3 ? session.Team : null, since);
-            panel.Children.Add(Kit.Text($"{snapshot.Sessions:N0} retained sessions in selected project. Historical sessions without model attribution are not guessed.", "caption"));
+            panel.Children.Add(Kit.Text($"{snapshot.Sessions:N0} sessions kept for this project. Older sessions do not record which model ran them, so they are left out of the model breakdown.", "caption"));
         }
         else
         {
@@ -506,7 +506,7 @@ public sealed class RuntimeActivityView : UserControl
                 lock (session) tasks = session.Tasks.ToArray();
                 if (tasks.Length == 0)
                 {
-                    panel.Children.Add(Kit.Text("No separate task records. Inspect session usage for direct replies and planning runs.", "small"));
+                    panel.Children.Add(Kit.Text("No separate task records. Open a session to see what it used.", "small"));
                     return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
                 }
                 if (!tasks.Any(task => task.Id == _usageTaskId)) _usageTaskId = tasks.First().Id;
