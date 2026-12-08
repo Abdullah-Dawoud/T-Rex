@@ -3776,6 +3776,9 @@ public sealed partial class RequestEngine
         }
         foreach (var missing in _options.Capabilities.Missing.Where(item => item.Blocking || failed))
             Add(missing.Fix, missing.FixLabel, missing.Title + ". " + missing.Detail, missing.Argument);
+        // Unfinished work that is safe to continue comes before any retry: it is the step that costs the least and loses the least.
+        if (CanContinue(Session))
+            Add(RecoveryKind.Continue, "Continue unfinished work", "Pick up the tasks that never ran. Finished work is not replayed.");
         if (!failed) return options;
         if (failureText.Contains("Adapter configuration error.", StringComparison.Ordinal))
         {

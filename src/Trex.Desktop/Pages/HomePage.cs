@@ -1317,9 +1317,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             || !inspectionRequired && session.RecoveryCheckpoints.Any(checkpoint => checkpoint.WriteInspectionRequired);
         var planningFailed = session.Mode == "build" && session.Tasks.Count == 0
             && session.Dispatches.Any(dispatch => dispatch.Purpose.StartsWith("planning", StringComparison.Ordinal));
-        if (!inspectionRequired && (RequestEngine.CanResumeToolBlocked(session)
-            || session.Status == SessionStatus.Interrupted && session.Mode == "build"
-            && (session.Tasks.Any(task => task.QueuedAtInterruption) || session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Done))))
+        // The rule lives in the engine: a page that decides on its own whether continuing is safe is how the two sides drift apart.
+        if (RequestEngine.CanContinue(session))
             buttons.Children.Add(Kit.Button("Continue unfinished work", () => _ = Workspace.StartAsync(session.Request,
                 continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true), "primary"));
         foreach (var option in outcome.Recovery.Take(4))

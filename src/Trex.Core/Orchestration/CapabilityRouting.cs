@@ -52,12 +52,13 @@ public sealed record ToolServer(string SkillId, string Name, ToolServerKind Kind
 public enum ToolServerKind { Browser, Computer }
 
 /// <summary>How the user can fix a missing capability or a failure.</summary>
-public enum RecoveryKind { Retry, TryAnotherAgent, EnableBrowser, EnableComputerControl, EnableCommands, AllowFileChanges, EnableNetwork, EnableMcp, ConnectTool, TurnOnTool, OpenAgents, OpenProductionTools, InstallTool }
+public enum RecoveryKind { Retry, TryAnotherAgent, Continue, EnableBrowser, EnableComputerControl, EnableCommands, AllowFileChanges, EnableNetwork, EnableMcp, ConnectTool, TurnOnTool, OpenAgents, OpenProductionTools, InstallTool }
 
 public sealed record MissingCapability(NeededCapability Need, string Title, string Detail, RecoveryKind Fix, string Argument = "", bool Blocking = true)
 {
     public string FixLabel => Fix switch
     {
+        RecoveryKind.Continue => "Continue unfinished work",
         RecoveryKind.EnableBrowser => "Enable browser",
         RecoveryKind.EnableComputerControl => "Enable computer control",
         RecoveryKind.EnableCommands => "Allow commands",

@@ -156,6 +156,19 @@ public sealed partial class RequestEngine
     /// <summary>Unfinished work that is safe to continue now, without replaying completed or blocked tasks.</summary>
     public static bool CanResumePlan(Session session) => PlanResumeAllowed(session) && ResumableTasks(session).Count > 0;
 
+    /// <summary>
+    /// True when continuing an unfinished request is safe and would actually do something: a tool-blocked plan that can resume, or an
+    /// interrupted build with work that was never started, and never while an inspection is outstanding or a stop is unconfirmed. This is
+    /// the one rule the engine's next steps and the desktop's buttons read, so neither can offer continuing while the other refuses it.
+    /// </summary>
+    public static bool CanContinue(Session session) =>
+        session.Status is not (SessionStatus.Running or SessionStatus.Stopping)
+        && !RequiresWriteInspection(session)
+        && (CanResumeToolBlocked(session)
+            || session.Status == SessionStatus.Interrupted && session.Mode == "build"
+            && (session.Tasks.Any(task => task.QueuedAtInterruption)
+                || session.Tasks.Count > 0 && session.Tasks.All(task => task.State == TaskState.Done)));
+
     /// <summary>True when the user may choose to retry permission-blocked tasks after changing the provider's permissions.</summary>
     public static bool CanRetryPermissionBlocked(Session session) => PlanResumeAllowed(session) && PermissionBlockedTasks(session).Count > 0;
 

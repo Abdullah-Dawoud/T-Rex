@@ -108,7 +108,7 @@ public static class Program
           trex agents                  List agents (install and sign-in state) and other tools
           trex models [<agent>] [--refresh]   Models each agent reports (uses no model quota)
           trex project [<folder>]      Show or change the current project
-          trex sessions [list|show <id>|search <text>|export <id> <file>|delete <id>]
+          trex sessions [list|show <id>|search <text>|export <id> <file>|continue <id>|delete <id>]
           trex memory <search|context|handoff|import|export|backup|restore|relocate|rebuild|mcp> --project <folder>
                mcp: [--write] [--global-read] [--global-write] [--imports] [--cloud]
           trex skills [list|catalog|install <id>|remove <id>|enable <id>|disable <id>|update]
@@ -266,10 +266,11 @@ public static class Program
 
     private static async Task<int> ExecuteAsync(string request, string? projectOption, string? team, string? agents, bool yes,
         Trex.Core.Orchestration.ChatMode mode = Trex.Core.Orchestration.ChatMode.Auto, IReadOnlyList<string>? attachPaths = null,
-        bool fullAccess = false, bool acceptFullAccess = false)
+        bool fullAccess = false, bool acceptFullAccess = false, Session? resumeSession = null)
     {
         var core = Core();
-        var projectPath = Path.GetFullPath(projectOption ?? (core.Settings.LastProject.Length > 0 ? core.Settings.LastProject : Directory.GetCurrentDirectory()));
+        var projectPath = Path.GetFullPath(resumeSession is { Project.Length: > 0 } continuing ? continuing.Project
+            : projectOption ?? (core.Settings.LastProject.Length > 0 ? core.Settings.LastProject : Directory.GetCurrentDirectory()));
         if (!Directory.Exists(projectPath)) { Console.Error.WriteLine($"Project folder not found: {projectPath}"); return 1; }
         var profile = core.SettingsStore.LoadProject(projectPath);
         // Full Access: printed, confirmed once and recorded before any agent starts, and never inferred from --yes.
@@ -328,7 +329,7 @@ public static class Program
             ? Trex.Core.Runtime.LocalWebServer.Start(projectPath) : null;
         var localUrl = web is null ? "" : web.UrlFor(Trex.Core.Runtime.LocalWebServer.EntryPage(projectPath)!).AbsoluteUri;
         var engine = core.CreateRequest(projectPath, request, new ConsoleHost(yes, grant.Granted), members, profile, active.Instructions, active.McpServers, attachments: attachments, mode: mode, localUrl: localUrl, intentOverride: attachPaths is { Count: > 0 } ? intent : null,
-            nativeWorkspaceAutonomy: grant.Autonomy);
+            nativeWorkspaceAutonomy: grant.Autonomy, resumeSession: resumeSession);
         Console.WriteLine($"Mode: {Trex.Core.Orchestration.RequestIntent.KindLabel(engine.Intent.Kind)} ({engine.Intent.Why})");
         foreach (var missing in engine.Intent.Kind == Trex.Core.Orchestration.RequestKind.Build ? CapabilityNotes(core, members, engine.Intent) : []) Console.WriteLine("Note: " + missing);
         using var cancel = new CancellationTokenSource();
@@ -501,10 +502,32 @@ public static class Program
                 return Print($"Exported to {args[2]}");
             case "delete" when args.Length > 1:
                 return core.Sessions.Delete(args[1]) ? Print("Deleted.") : Print("Session not found.");
+            case "continue" when args.Length > 1:
+                return ContinueSessionAsync(args[1]).GetAwaiter().GetResult();
             default:
-                Console.Error.WriteLine("Usage: trex sessions [list|show <id>|search <text>|export <id> <file>|delete <id>]");
+                Console.Error.WriteLine("Usage: trex sessions [list|show <id>|search <text>|export <id> <file>|continue <id>|delete <id>]");
                 return 2;
         }
+    }
+
+    /// <summary>
+    /// Picks up a saved request that still has work left, the same way the desktop's "Continue unfinished work" does. The decision is the
+    /// engine's (RequestEngine.CanContinue), so the terminal cannot offer a continue the window would refuse, or the other way round.
+    /// </summary>
+    private static async Task<int> ContinueSessionAsync(string id)
+    {
+        var core = Core();
+        if (core.Sessions.Load(id) is not { } session) { Console.Error.WriteLine("Session not found."); return 1; }
+        if (!RequestEngine.CanContinue(session))
+        {
+            Console.Error.WriteLine($"trex sessions continue: this session has nothing safe to continue ({SessionStatusText.Code(session.Status)}).");
+            if (RequestEngine.RequiresWriteInspection(session))
+                Console.Error.WriteLine("Files were changed by a run nobody has inspected. Look at them first; continuing would write over work no one has read.");
+            Console.Error.WriteLine($"Nothing was started. See what it needs: trex sessions show {id}");
+            return 2;
+        }
+        Console.WriteLine($"Continuing {id} ({SessionStatusText.Code(session.Status)}). Finished work is not replayed; tasks that never ran are picked up.");
+        return await ExecuteAsync(session.Request, null, null, null, yes: false, Trex.Core.Orchestration.ChatMode.Build, null, resumeSession: session);
     }
 
     private static async Task<int> SkillsAsync(string[] args)
