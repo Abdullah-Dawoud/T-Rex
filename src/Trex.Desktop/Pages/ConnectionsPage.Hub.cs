@@ -1,3 +1,4 @@
+using Avalonia.LogicalTree;
 using Trex.Core.Connections;
 using Trex.Core.Integrations;
 using Trex.Core.Skills;
@@ -275,6 +276,17 @@ public sealed partial class ConnectionsPage
         (type != "All types" ? 1 : 0) + (source != "All sources" ? 1 : 0) + (team != "Any team" ? 1 : 0);
 
     /// <summary>The filters button's own words.</summary>
+    /// <summary>A state is stated whole. A long one moves under the name and wraps; it is never cut to fit beside it.</summary>
+    internal static bool StatusNeedsOwnLine(string text) => text.Length > 24;
+
+    internal static Border StatusPill(string text, Tone tone)
+    {
+        var pill = Kit.Badge(text, tone);
+        foreach (var label in pill.GetLogicalDescendants().OfType<TextBlock>()) label.TextWrapping = TextWrapping.Wrap;
+        ToolTip.SetTip(pill, text);
+        return pill;
+    }
+
     /// <summary>The Filters control is a button, so it has an outline and a chevron that says it opens something.</summary>
     internal static Button FiltersButton(int active, bool open, Action click)
     {
@@ -387,14 +399,19 @@ public sealed partial class ConnectionsPage
         name.TextWrapping = TextWrapping.Wrap; name.MaxLines = 2; name.TextTrimming = TextTrimming.CharacterEllipsis;
         var tone = StatusTone(row);
         var statusText = row.Status == ToolStatus.Disabled ? "Disabled" : installing ? "Installing…" : row.StatusText;
-        var pill = Kit.Badge(statusText.Length > 28 ? statusText[..28] + "…" : statusText, tone);
-        ToolTip.SetTip(pill, statusText);
+        var pill = StatusPill(statusText, tone);
         var status = Kit.Row(6, installing ? new BusySpinner(15) : null, pill);
         status.VerticalAlignment = VerticalAlignment.Top;
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        header.Children.Add(name);
-        Grid.SetColumn(status, 1);
-        header.Children.Add(status);
+        Control header;
+        if (StatusNeedsOwnLine(statusText)) header = Kit.Column(6, name, status);
+        else
+        {
+            var beside = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            beside.Children.Add(name);
+            Grid.SetColumn(status, 1);
+            beside.Children.Add(status);
+            header = beside;
+        }
 
         var badges = Kit.Wrap(Kit.Badge(row.TypeLabel, Tone.Neutral), Kit.Badge(row.Origin.Length > 36 ? row.Origin[..36] + "…" : row.Origin, Tone.Info));
         badges.ItemSpacing = 6; badges.LineSpacing = 4;
