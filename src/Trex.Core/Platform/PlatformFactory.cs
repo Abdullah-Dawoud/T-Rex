@@ -10,6 +10,8 @@ public static class PlatformFactory
     public static IPlatformService Create(string? homeOverride = null)
     {
         var paths = ResolvePaths(homeOverride ?? ProfileHome);
+        // One place decides how the profile folders are created: owner-only, whatever the umask says.
+        OwnerOnly.PrepareProfile(paths);
         if (OperatingSystem.IsWindows()) return new WindowsPlatformService(paths);
         if (OperatingSystem.IsMacOS()) return new MacPlatformService(paths);
         if (OperatingSystem.IsLinux()) return new LinuxPlatformService(paths);

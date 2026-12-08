@@ -429,10 +429,19 @@ public sealed class TrexCore : IAgentStatistics
 
     public Router Router() => new(Settings, this);
 
-    /// <summary>Cloud services that would receive data for these members (for the privacy notice).</summary>
-    public static IReadOnlyList<string> CloudDestinations(IEnumerable<TeamMember> members) =>
+    /// <summary>
+    /// Cloud services that would receive data for these members, for the privacy notice. The hosted search and fetch provider T-Rex adds itself is
+    /// part of the list when the request can use it, so the terminal and the window say the same thing instead of one of them adding it alone.
+    /// </summary>
+    public static IReadOnlyList<string> CloudDestinations(IEnumerable<TeamMember> members, bool hostedResearch = false) =>
         members.Where(member => member.Privacy is PrivacyKind.Cloud or PrivacyKind.Mixed)
-            .Select(member => member.Provider?.Name ?? member.Adapter.DataDestination(member.Model)).Distinct().ToList();
+            .Select(member => member.Provider?.Name ?? member.Adapter.DataDestination(member.Model))
+            .Concat(hostedResearch ? [ResearchCapability.Destination] : [])
+            .Distinct().ToList();
+
+    /// <summary>The same list for a classified request: the hosted provider counts exactly when T-Rex would add its server.</summary>
+    public static IReadOnlyList<string> CloudDestinations(IEnumerable<TeamMember> members, RequestIntent intent, PermissionSettings permissions) =>
+        CloudDestinations(members, ResearchCapability.WouldAdd(intent, permissions));
 
     /// <summary>
     /// Auto team mode: the keyword suggestion for the request and every team the planner may choose instead. The suggestion is the same one
@@ -585,7 +594,8 @@ public sealed class TrexCore : IAgentStatistics
             && !mcpServers.Any(server => server.SkillId == GraphifyExtension.Id))
         {
             mcpServers = [.. mcpServers, graphify];
-            trustedServers.Add(new(graphify, null));
+            // Graphify is a third-party program: only a tool T-Rex has reviewed as a read skips the per-call approval, and today none is listed.
+            trustedServers.Add(new(graphify, GraphifyExtension.ReadOnlyTools));
         }
         // Free hosted search and fetch are T-Rex defaults, independent of project, Team, skill and agent.
         var beforeResearch = mcpServers.Count;

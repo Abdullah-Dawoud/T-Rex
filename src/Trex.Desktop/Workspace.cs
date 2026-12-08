@@ -1374,9 +1374,9 @@ public sealed partial class Workspace : IEngineHost
         }
 
         // Privacy: once per project, say which cloud services will receive project data.
-        IReadOnlyList<string> destinations = TrexCore.CloudDestinations(Core.Router().Filter(members, Core.RoutingFor(profile)));
-        if (intent.Has(NeededCapability.ExternalNetwork) && Settings.Permissions.Network && Settings.Permissions.McpTools)
-            destinations = destinations.Append("Exa (web search and fetch)").Distinct().ToList();
+        // One builder for the privacy notice, in the window and in the terminal: the hosted search provider is part of the list when the request can
+        // use it, decided in the same place that adds its server.
+        IReadOnlyList<string> destinations = TrexCore.CloudDestinations(Core.Router().Filter(members, Core.RoutingFor(profile)), intent, Settings.Permissions);
         if (Settings.Privacy.ExplainCloudUse && destinations.Count > 0 && !(projectless ? Settings.Privacy.CloudChatAcknowledged : profile.CloudUseAcknowledged) && Ui is not null)
         {
             var decisionId = Guid.NewGuid().ToString("N");

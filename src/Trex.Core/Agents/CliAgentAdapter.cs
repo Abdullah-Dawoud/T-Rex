@@ -248,9 +248,6 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
 
 internal static class PathExtensions
 {
-    public static string EnsureDirectory(this string path)
-    {
-        Directory.CreateDirectory(path);
-        return path;
-    }
+    /// <summary>Creates the folder owner-only: every folder T-Rex makes goes through the same rule.</summary>
+    public static string EnsureDirectory(this string path) => Platform.OwnerOnly.Directory(path);
 }

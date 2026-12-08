@@ -48,7 +48,8 @@ public static class Json
             try
             {
                 var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-                if (ownerOnly && !OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                // Everything T-Rex writes is the user's alone: the temporary file is created 0600 and keeps that mode when it replaces the target.
+                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = Platform.OwnerOnly.FileMode;
                 using (var stream = new FileStream(temp, options))
                 {
                     write(stream);

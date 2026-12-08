@@ -2,6 +2,9 @@
 
 ## 2.6.17
 
+- Every folder in the T-Rex profile is created owner-only (0700 on macOS and Linux) and every file T-Rex writes is 0600, from one helper instead of the process umask.
+- Graphify is a third-party program, so none of its tools skips the per-call approval any more; only a tool name T-Rex has reviewed as a read would.
+- The privacy notice is built in one place for the terminal and the window, so it names the hosted search provider in both.
 - The local preview server answers only the address it was opened under (127.0.0.1 with its port) and serves project files only under that run's random route, so a page on another site cannot read the project through a loopback port or a rebinding name.
 - The preview refuses a link inside the project that leads elsewhere, the same rule the preview server applies.
 - Moving an installation made by the AGEX installer runs the installer script in that folder only after you confirm it in the app: the script is not covered by a signature T-Rex can check, so start-up no longer runs it on its own.

@@ -12,6 +12,13 @@ public enum GraphifyIndexState { Missing, Invalid, Ready, TooLarge }
 
 public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService platform, ProcessRunner runner)
 {
+    /// <summary>
+    /// The Graphify tools T-Rex treats as reads. Graphify is a third-party program and its tool names are not part of T-Rex's review, so the list is
+    /// empty: every Graphify call is approved on its own. A name added here is the only one that skips that question, and adding one means
+    /// reviewing it first.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal);
+
     public const string Id = "graphify-local";
     public const string Version = "0.9.106";
     private readonly SemaphoreSlim _operation = new(1);

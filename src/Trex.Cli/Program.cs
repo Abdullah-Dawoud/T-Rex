@@ -304,11 +304,12 @@ public static class Program
         if (grant.Granted)
             foreach (var record in FullAccessRequest.LedgerEvents(members.Select(member => member.Adapter.Id), DateTimeOffset.UtcNow))
                 core.AccessLedger.Record(record);
-        var destinations = TrexCore.CloudDestinations(members);
-        if (destinations.Count > 0) Console.WriteLine($"Note: your request and the files agents read go to {string.Join(", ", destinations)}.");
         var active = core.Skills.ForRequest(profile.Skills);
         // Pages in the project are served on 127.0.0.1 for the length of the request when it needs a browser.
         var intent = Trex.Core.Orchestration.RequestClassifier.Classify(request, mode, projectPath, attachPaths is { Count: > 0 });
+        // The same builder the window uses, so the terminal names the hosted search provider too.
+        var destinations = TrexCore.CloudDestinations(members, intent, core.Settings.Permissions);
+        if (destinations.Count > 0) Console.WriteLine($"Note: your request and the files agents read go to {string.Join(", ", destinations)}.");
         IReadOnlyList<Trex.Core.Attachments.Attachment> attachments = [];
         if (attachPaths is { Count: > 0 })
         {
