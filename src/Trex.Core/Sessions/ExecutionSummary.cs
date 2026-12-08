@@ -35,11 +35,23 @@ public sealed record ExecutionSummary(IReadOnlyList<ExecutionSummaryRow> Rows, l
         var anyTokens = rows.Any(row => row.Tokens is not null);
         var summed = rows.Sum(row => row.Seconds);
         var wall = session.Outcome?.Seconds ?? 0;
+        // One file, one entry. A change records the path the agent used, which is relative to the project, and an artifact
+        // records the path T-Rex found on disk, which is absolute; comparing the strings left the same file counted twice
+        // ("Files changed (2): hello.txt, hello.txt") beside a Changes section that said one. Resolving both against the
+        // project before comparing is what makes them the same file.
         var files = changes.Select(change => change.Path).Concat(artifacts.Select(artifact => artifact.Path))
-            .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Where(path => path.Length > 0)
+            .DistinctBy(path => FullPath(path, session.Project), StringComparer.OrdinalIgnoreCase).ToList();
         var failed = session.Status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified or SessionStatus.Interrupted
             || session.Tasks.Any(task => task.State is TaskState.Failed or TaskState.Blocked or TaskState.RepairRequired)
             || runs.Any(run => run.Outcome.Length > 0 && !run.Outcome.Equals("Ok", StringComparison.OrdinalIgnoreCase));
         return new(rows, anyTokens ? rows.Sum(row => row.Tokens ?? 0) : null, wall > 0 ? wall : summed, files, failed);
+    }
+
+    /// <summary>The path resolved against the project when it can be, so a relative and an absolute path to one file compare equal.</summary>
+    private static string FullPath(string path, string project)
+    {
+        try { return project.Length > 0 ? Path.GetFullPath(Path.Combine(project, path)) : Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
 }
