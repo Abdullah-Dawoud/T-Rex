@@ -56,6 +56,15 @@ public sealed record HomeWorkSnapshot(string State, string Headline, string Agen
 /// <summary>A bounded reading projection. All original events and source boundaries remain in Activity.</summary>
 public static class HomeLiveProjection
 {
+    /// <summary>
+    /// The files a finished run saved for the person: real files on disk, not scratch files it wrote on the way.
+    /// The same test the result card uses, so the headline and the card cannot disagree.
+    /// </summary>
+    public static int SavedFileCount(Session session) => session.Artifacts.Count(item => item.Kind == ArtifactKind.File && !item.Intermediate && File.Exists(item.Path));
+
+    /// <summary>What the headline says when a finished run saved files: the count, then what to do with them.</summary>
+    public static string SavedFilesHeadline(int count) => count == 1 ? "1 file saved, review it below" : $"{count} files saved, review them below";
+
     public static string Respondent(Session session) => session.Runs.Count == 0 && RuntimeEvents.Snapshot(session).Any(item => item.Source == RuntimeEventSource.Trex && item.State == "production")
         ? "T-Rex local production" : session.Leader.Length > 0 ? session.Leader : "Trex";
 
@@ -92,12 +101,14 @@ public static class HomeLiveProjection
                 ?? steps.LastOrDefault(item => item.Group.Events.Any(value => activeRuns.Contains(value.RunId))) ?? current;
         }
         var production = events.LastOrDefault(item => item.Kind == RuntimeEventKind.Status && item.Source == RuntimeEventSource.Trex && item.State == "production");
+        // Only a finished run is asked about its files, so the disk check happens once per finished run and not on every tick.
+        var savedFiles = state == WorkflowPhase.Finished ? SavedFileCount(session) : 0;
         var headline = awaitingAction && active.Length > 0 && state == "Working" ? "An approval is pending while other work continues"
             : state == "Working" && production is not null ? production.Title : state switch
         {
             WorkflowPhase.Waiting => "Your attention is needed",
             "Paused" => "Work is paused",
-            WorkflowPhase.Finished => "Review the result below",
+            WorkflowPhase.Finished => savedFiles > 0 ? SavedFilesHeadline(savedFiles) : "Review the result below",
             "Stopping" => stopUnconfirmed ? "Still stopping. The agent has not confirmed, and its process may still be finishing." : "Stopping. Waiting for the agent to confirm.",
             "Failed" => "This task needs attention",
             "Interrupted" => "Work stopped before completion",

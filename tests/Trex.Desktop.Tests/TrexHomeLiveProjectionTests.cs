@@ -257,6 +257,29 @@ public sealed class TrexHomeLiveProjectionTests
         }
     }
 
+    [Fact]
+    public void A_finished_run_that_saved_files_says_how_many_before_it_points_at_the_result()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "trex-saved-" + Guid.NewGuid().ToString("N") + ".md");
+        File.WriteAllText(path, "saved");
+        try
+        {
+            var session = NewSession();
+            session.Status = SessionStatus.Complete;
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Path = path });
+            Assert.Equal("1 file saved, review it below", HomeLiveProjection.Build(session, false).Headline);
+
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Path = path });
+            Assert.Equal("2 files saved, review them below", HomeLiveProjection.Build(session, false).Headline);
+
+            // A scratch file is not something the run saved for the person, so the headline stays the general one.
+            session.Artifacts.Clear();
+            session.Artifacts.Add(new Artifact { Kind = ArtifactKind.File, Path = path, Intermediate = true });
+            Assert.Equal("Review the result below", HomeLiveProjection.Build(session, false).Headline);
+        }
+        finally { File.Delete(path); }
+    }
+
     private static Session NewSession() => new() { Status = SessionStatus.Running, Request = "Synthetic projection review" };
     private static RuntimeEvent Append(Session session, RuntimeEventKind kind, string title, string path = "", string native = "", int? exit = null)
         => RuntimeEvents.Append(session, new() { Kind = kind, Title = title, Source = RuntimeEventSource.Synthetic,
