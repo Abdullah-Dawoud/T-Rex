@@ -20,9 +20,17 @@ public sealed class AgentUsageTextTests
     }
 
     [Fact]
+    public void A_call_that_was_not_a_task_is_still_a_recorded_call()
+    {
+        var text = AgentUsageText.Tokens(3, 8226);
+        Assert.Contains("Calls: 3", text);
+        Assert.DoesNotContain("assigned", text);
+    }
+
+    [Fact]
     public void Tokens_say_they_are_cost_and_not_a_task_count()
     {
-        var text = AgentUsageText.Tokens(8226);
+        var text = AgentUsageText.Tokens(1, 8226);
         Assert.Contains("8,226", text);
         Assert.Contains("not a task count", text);
         Assert.Contains("calls that were not tasks", text);
@@ -31,7 +39,7 @@ public sealed class AgentUsageTextTests
     [Fact]
     public void No_reported_usage_shows_nothing_rather_than_a_zero()
     {
-        Assert.Equal("", AgentUsageText.Tokens(0));
+        Assert.Equal("", AgentUsageText.Tokens(0, 0));
     }
 
     [Fact]

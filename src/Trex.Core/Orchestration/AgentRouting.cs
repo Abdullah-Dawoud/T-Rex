@@ -94,6 +94,11 @@ public sealed class AgentCounters
     public int Failed { get; set; }
     public int Retried { get; set; }
     public double TotalSeconds { get; set; }
+    /// <summary>
+    /// Every invocation of this agent, task or not. A call that was not a task is a call and not an assignment: counting it as a task
+    /// would invent work, and not counting it at all left tokens on an agent with no recorded run.
+    /// </summary>
+    public int Calls { get; set; }
     /// <summary>Tokens the agent reported using. Zero until a provider reports some.</summary>
     public long TokensUsed { get; set; }
 
@@ -150,11 +155,19 @@ public sealed class AgentLedger
         Save();
     }
 
-    public void TokensUsed(string agentId, UsageReport? usage)
+    /// <summary>
+    /// Records one invocation of the agent and whatever usage the provider reported for it, in one place, so the call and its cost
+    /// cannot be recorded separately and drift apart. A call with no reported usage still counts as a call.
+    /// </summary>
+    public void Called(string agentId, UsageReport? usage)
     {
         var tokens = (usage?.InputTokens ?? 0) + (usage?.OutputTokens ?? 0);
-        if (tokens <= 0) return;
-        lock (_gate) Of(agentId).TokensUsed += tokens;
+        lock (_gate)
+        {
+            var counters = Of(agentId);
+            counters.Calls++;
+            counters.TokensUsed += Math.Max(0, tokens);
+        }
         Save();
     }
 

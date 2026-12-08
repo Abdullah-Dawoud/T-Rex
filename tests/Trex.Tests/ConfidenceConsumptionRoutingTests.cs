@@ -127,7 +127,7 @@ public sealed class ConfidenceConsumptionRoutingTests
             Assert.Null(ledger.Counters("a").AverageSeconds);
             ledger.Assigned("a", retry: false); ledger.Assigned("a", retry: false); ledger.Assigned("a", retry: true);
             ledger.Finished("a", success: true, seconds: 10); ledger.Finished("a", success: false, seconds: 30);
-            ledger.TokensUsed("a", new UsageReport { InputTokens = 100, OutputTokens = 50 });
+            ledger.Called("a", new UsageReport { InputTokens = 100, OutputTokens = 50 });
             var counters = new AgentLedger(path).Counters("a");
             Assert.Equal((2, 1, 1, 1), (counters.Assigned, counters.Completed, counters.Failed, counters.Retried));
             Assert.Equal(0.5, counters.SuccessRate);

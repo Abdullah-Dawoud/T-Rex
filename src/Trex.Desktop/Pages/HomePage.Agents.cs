@@ -351,7 +351,7 @@ public sealed partial class HomePage
         var quota = Workspace.Core.Ledger.QuotaUsedPercent(id);
         panel.Children.Add(Kit.Text(AgentUsageText.Tasks(counters, quota), "caption", "Text3Brush"));
         // Cost is a separate fact from work, so it gets its own line rather than sitting in the task block.
-        if (AgentUsageText.Tokens(counters.TokensUsed) is { Length: > 0 } tokensText)
+        if (AgentUsageText.Tokens(counters.Calls, counters.TokensUsed) is { Length: > 0 } tokensText)
             panel.Children.Add(Kit.Text(tokensText, "caption", "Text3Brush"));
         panel.Children.Add(SubagentSection(member, options));
         panel.Width = 280;

@@ -20,6 +20,7 @@ public static class AgentUsageText
     /// What the agent's calls cost, said as cost. Empty when the provider has reported no usage, so nothing is shown for a fact
     /// nobody measured.
     /// </summary>
-    public static string Tokens(long tokensUsed) => tokensUsed <= 0 ? ""
-        : $"Tokens reported by the provider: {tokensUsed:N0}. This is a cost figure, not a task count: it includes calls that were not tasks.";
+    public static string Tokens(int calls, long tokensUsed) => calls <= 0 && tokensUsed <= 0 ? ""
+        : $"Calls: {calls:N0}, tokens reported by the provider: {tokensUsed:N0}."
+          + " This is a cost figure, not a task count: it includes calls that were not tasks.";
 }
