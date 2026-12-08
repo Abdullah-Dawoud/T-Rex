@@ -28,6 +28,7 @@ logs/
 
 # Caches and generated data
 .cache/
+.models/
 .tmp/
 tmp/
 cache/

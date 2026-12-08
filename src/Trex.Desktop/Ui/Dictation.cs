@@ -240,7 +240,7 @@ internal sealed class FfmpegWhisperDictation : IDictation
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            model = new[] { "ggml-base.en.bin", "ggml-base.bin", "ggml-small.en.bin", "ggml-small.bin", "ggml-tiny.en.bin" }
+            model = new[] { "ggml-small-q5_1.bin", "ggml-base.en.bin", "ggml-base.bin", "ggml-small.en.bin", "ggml-small.bin", "ggml-tiny.en.bin" }
                 .SelectMany(name => new[] { Path.Combine(home, ".cache", "whisper", name), Path.Combine(home, ".local", "share", "whisper", name), Path.Combine(home, "whisper", name),
                     Path.Combine(local, "Trex", "whisper", name) })
                 .FirstOrDefault(File.Exists);

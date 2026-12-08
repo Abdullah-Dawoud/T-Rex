@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Dictation uses the speech recognition the operating system already has where it covers the chosen language: on Windows, the built-in recognizer when one is installed for that language. Otherwise it uses the local Whisper model. The choice is automatic and has no setting.
-- Nothing is downloaded any more. The first-use speech model download is gone, and T-Rex uses the best Whisper model already on the machine (small when present, base otherwise).
+- The speech model now ships inside the app instead of being downloaded on first use: the more accurate small model (190 MB on disk instead of 148 MB), so dictation works on a machine that has never been online. A copy of the old downloaded model is removed the first time dictation runs.
 - Dictation starts in Arabic instead of detecting the language, which was misreading short phrases as another language. English is one click away in the dictation bar.
 - Speech is cut into phrases before it is recognised, the recording is levelled before the silence check instead of after it, and recognition runs with beam search and a temperature fallback, so a doubtful phrase stops turning into an invented sentence.
 - A speech model file of the wrong length is refused with a clear message instead of failing during recognition.

@@ -3,8 +3,8 @@ using Xunit;
 
 namespace Trex.Desktop.Tests;
 
-// Nothing is downloaded and nothing is bundled: T-Rex uses the best speech model already on the machine, and refuses a file that is
-// truncated or foreign instead of feeding it to the engine.
+// The speech model ships inside the app and nothing is downloaded: T-Rex uses the best model it finds, refuses a file that is truncated or
+// foreign instead of feeding it to the engine, and removes the model an earlier version downloaded once the shipped one is in use.
 public sealed class DictationModelTests
 {
     private static (string Folder, string? Env, string FolderSetting) Sandbox()
@@ -45,7 +45,7 @@ public sealed class DictationModelTests
     }
 
     [Fact]
-    public void The_best_model_already_on_the_machine_is_the_one_used()
+    public void The_best_model_on_the_machine_is_the_one_used()
     {
         var (folder, env, setting) = Sandbox();
         try
@@ -61,13 +61,13 @@ public sealed class DictationModelTests
     }
 
     [Fact]
-    public void Nothing_on_the_machine_means_no_model_and_no_download()
+    public void The_shipped_model_is_named_when_nothing_is_installed()
     {
         var (folder, env, setting) = Sandbox();
         try
         {
+            Assert.Equal(Path.Combine(WhisperEngine.ShippedFolder, "ggml-small-q5_1.bin"), WhisperEngine.ModelPath());
             Assert.False(WhisperEngine.ModelReady());
-            Assert.Equal(Path.Combine(folder, "ggml-base.bin"), WhisperEngine.ModelPath());
         }
         finally { Restore(folder, env, setting); }
     }
@@ -82,6 +82,19 @@ public sealed class DictationModelTests
             File.WriteAllBytes(installed, new byte[2048]); // a truncated or foreign file
             Assert.Equal(installed, WhisperEngine.ModelPath());
             Assert.False(WhisperEngine.ModelReady());
+        }
+        finally { Restore(folder, env, setting); }
+    }
+
+    [Fact]
+    public void The_old_downloaded_model_is_only_removed_when_it_is_the_published_file()
+    {
+        var (folder, env, setting) = Sandbox();
+        try
+        {
+            // A file of that name that is not the published size is someone's own model, and is never deleted.
+            File.WriteAllBytes(Path.Combine(folder, "ggml-base.bin"), new byte[2048]);
+            Assert.Null(WhisperEngine.OldModelToRemove());
         }
         finally { Restore(folder, env, setting); }
     }

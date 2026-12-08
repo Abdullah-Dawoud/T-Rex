@@ -13,6 +13,9 @@
 #   skills-catalog.json                             curated skill catalog
 #   SHA256SUMS.txt                                  checksums of everything above
 #
+# Every app package carries the speech model at runtimes/whisper/ggml-small-q5_1.bin, so dictation works offline with nothing fetched at
+# runtime. The file is not in the repository: the build fetches it once into .models/ and checks it against the size and SHA-256 the app pins.
+#
 # Build on each target OS. macOS packaging needs native signing and disk image
 # tools. Signing is required: without the signing credentials the build fails
 # and names what is missing. -Unsigned builds unsigned development packages
@@ -66,11 +69,46 @@ if (-not $SkipTests) {
     }
 }
 
+# The speech model ships inside every package: dictation has to work on a machine that has never been online, and nothing may be fetched at
+# runtime. The 190 MB file is not in the repository, so the build fetches it once into .models/ and refuses it unless it matches the size and
+# SHA-256 the app pins in src/Trex.Desktop/Ui/WhisperDictation.cs, then copies it into each package. A missing or wrong model throws, which
+# stops the build before anything is signed or archived: a release fails, it never warns and continues.
+$whisperModelName = "ggml-small-q5_1.bin"
+$whisperModelBytes = 190085487
+$whisperModelSha256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+$whisperModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+
+function Test-WhisperModel([string]$Path) {
+    # The size and hash check is C# (tools/ModelCheck) so that it is unit-tested; this script only decides what to do with the answer.
+    & $dotnet run --project (Join-Path $root "tools/ModelCheck") -c Release -- $Path $whisperModelBytes $whisperModelSha256
+    return $LASTEXITCODE -eq 0
+}
+
+function Get-WhisperModel {
+    $cache = if ($env:TREX_WHISPER_MODEL_CACHE) { $env:TREX_WHISPER_MODEL_CACHE } else { Join-Path $root ".models" }
+    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    $file = Join-Path $cache $whisperModelName
+    if (-not (Test-WhisperModel $file)) {
+        if (Test-Path $file) { Remove-Item $file -Force }
+        Write-Host "Fetching the speech model ($([math]::Round($whisperModelBytes / 1MB)) MB) into $cache..."
+        try { Invoke-WebRequest -Uri $whisperModelUrl -OutFile $file -UseBasicParsing }
+        catch { throw "Could not fetch the speech model from $whisperModelUrl ($($_.Exception.Message)). No package was built." }
+        if (-not (Test-WhisperModel $file)) { throw "The speech model at $file is not the published file. No package was built." }
+    }
+    return $file
+}
+
+function Copy-WhisperModel([string]$Target) {
+    $folder = New-Item -ItemType Directory -Path (Join-Path $Target "runtimes/whisper") -Force
+    Copy-Item (Get-WhisperModel) (Join-Path $folder.FullName $whisperModelName) -Force
+}
+
 function Copy-Common([string]$Target) {
     foreach ($file in "LICENSE", "THIRD_PARTY_NOTICES.md", "VERSION") { Copy-Item (Join-Path $root $file) $Target }
     $install = New-Item -ItemType Directory -Path (Join-Path $Target "install") -Force
     Copy-Item (Join-Path $root "install/trex-install.ps1") $install
     Copy-Item (Join-Path $root "install/trex-install.sh") $install
+    Copy-WhisperModel $Target
 }
 
 function Publish-App([string]$Rid, [string]$Target) {

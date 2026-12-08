@@ -4,6 +4,9 @@
     <Project Path="src/Trex.Core/Trex.Core.csproj" />
     <Project Path="src/Trex.Desktop/Trex.Desktop.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ModelCheck/ModelCheck.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Trex.Desktop.Tests/Trex.Desktop.Tests.csproj" />
     <Project Path="tests/Trex.FakeAgent/Trex.FakeAgent.csproj" />

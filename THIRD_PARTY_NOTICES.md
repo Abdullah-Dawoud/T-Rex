@@ -16,6 +16,10 @@ This inventory records third-party components referenced by the current T-Rex/Tr
 
 Used only to build and test T-Rex, not shipped: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), Avalonia.BuildServices (build-time only; T-Rex's scripts opt out of its telemetry).
 
+## Speech model
+
+T-Rex ships `ggml-small-q5_1.bin` inside every package, under `runtimes/whisper`. Weights: OpenAI Whisper small, MIT, https://github.com/openai/whisper. Conversion to GGML and q5_1 quantisation: whisper.cpp, MIT, https://github.com/ggerganov/whisper.cpp. The file is pinned by size (190,085,487 bytes) and SHA-256, and a copy that does not match is refused before it is loaded into native code. The model file carries the upstream licence; no other model is bundled.
+
 ## Skills
 
 Phase 2 runtime additions: Microsoft.ML.OnnxRuntime/Managed 1.31.0 (MIT, [source and bundled notices](https://github.com/microsoft/onnxruntime)); Microsoft.ML.Tokenizers 2.0.1 (MIT, [source](https://github.com/dotnet/machinelearning)); Microsoft.CodeAnalysis.CSharp/Common 5.9.0 (MIT, [source](https://github.com/dotnet/roslyn)). Tokenizer dependencies include Google.Protobuf (BSD-3-Clause). Preserve the packages' upstream notices when distributing native binaries.

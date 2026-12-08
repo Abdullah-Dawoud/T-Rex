@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Trex.Core\Trex.Core.csproj" />
+    <!-- The speech-model check the release build runs, tested here because a release script cannot be. -->
+    <ProjectReference Include="..\..\tools\ModelCheck\ModelCheck.csproj" />
     <!-- Built so the tests can start it as a fake agent CLI. -->
     <ProjectReference Include="..\Trex.FakeAgent\Trex.FakeAgent.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Trex.Cli\Trex.Cli.csproj" ReferenceOutputAssembly="false" />

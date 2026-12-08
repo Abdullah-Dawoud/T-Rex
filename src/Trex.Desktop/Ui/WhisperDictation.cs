@@ -415,45 +415,94 @@ internal sealed class FfmpegRecorder : IPcmRecorder
     public void Dispose() => Cancel();
 }
 
-/// <summary>Local Whisper (whisper.cpp through Whisper.net): the multilingual model already on the machine. English and Arabic.</summary>
+/// <summary>Local Whisper (whisper.cpp through Whisper.net): the multilingual model that ships with the app. English and Arabic.</summary>
 internal static class WhisperEngine
 {
     /// <summary>
-    /// The models T-Rex will use, best first. Nothing is downloaded and nothing is bundled with the app: whichever of these is already on
-    /// the machine is used, so an install that has a larger model gets the better accuracy without a setting to find.
+    /// The models T-Rex will use, best first. The first one ships inside the app, so dictation works on a machine that has never been
+    /// online; nothing is ever downloaded. A copy already on the machine wins, so an install that has a larger model gets the better
+    /// accuracy without a setting to find.
     /// </summary>
-    /// <summary>The model a machine without a bigger one falls back to.</summary>
-    public const string ModelFile = "ggml-base.bin";
+    /// <summary>The model that ships with the app: the small model, quantised, 190 MB on disk.</summary>
+    public const string ModelFile = "ggml-small-q5_1.bin";
 
-    /// <summary>SHA-256 of the published ggml-base.bin (147,951,465 bytes): the file is loaded into native code, so it must be the real one.</summary>
-    internal const string ModelSha256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
+    /// <summary>SHA-256 of the published ggml-small-q5_1.bin (190,085,487 bytes): the file is loaded into native code, so it must be the real one.</summary>
+    internal const string ModelSha256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+
+    /// <summary>The model 2.6.16 and earlier downloaded. Still recognised, so an upgrade can remove the old copy once the shipped model is in use.</summary>
+    internal const string OldModelFile = "ggml-base.bin";
+    private const long OldModelBytes = 147_951_465;
+    internal const string OldModelSha256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
 
     private static readonly (string File, long Bytes, string Sha256)[] Known =
     [
-        ("ggml-small-q5_1.bin", 190_085_487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
-        (ModelFile, 147_951_465, ModelSha256),
+        (ModelFile, 190_085_487, ModelSha256),
+        (OldModelFile, OldModelBytes, OldModelSha256),
     ];
+
+    private static bool _oldModelChecked;
 
     private static readonly object Gate = new();
     private static Whisper.net.WhisperFactory? _factory;
     private static string _factoryPath = "";
 
+    /// <summary>Where the model that ships with the app is unpacked.</summary>
+    internal static string ShippedFolder => Path.Combine(AppContext.BaseDirectory, "runtimes", "whisper");
+
     /// <summary>
-    /// The model file, in the order it is looked for: the developer override, the data folder, then the copy inside the app folder.
-    /// Nothing is ever downloaded.
+    /// The model file, in the order it is looked for: the developer override, then the data folder, then the copy inside the app folder,
+    /// best model first. A file of the right length beats a truncated one in the same position, so a half-written download in the data
+    /// folder cannot hide the model the app ships. Nothing is ever downloaded.
     /// </summary>
     public static string ModelPath()
     {
         var custom = Environment.GetEnvironmentVariable("TREX_WHISPER_MODEL");
         if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom)) return custom;
-        foreach (var (file, _, _) in Known)
+        string? firstExisting = null;
+        foreach (var (file, bytes, _) in Known)
         {
-            var installed = Path.Combine(DictationOptions.ModelFolder, file);
-            if (File.Exists(installed)) return installed;
-            var shipped = Path.Combine(AppContext.BaseDirectory, "runtimes", "whisper", file);
-            if (File.Exists(shipped)) return shipped;
+            foreach (var candidate in new[] { Path.Combine(DictationOptions.ModelFolder, file), Path.Combine(ShippedFolder, file) })
+            {
+                if (!File.Exists(candidate)) continue;
+                firstExisting ??= candidate;
+                try { if (new FileInfo(candidate).Length == bytes) return candidate; }
+                catch (IOException) { }
+            }
         }
-        return Path.Combine(DictationOptions.ModelFolder, Known[^1].File);
+        // Nothing usable is on the machine: name the file the app ships, so the message points at what should be there.
+        return firstExisting ?? Path.Combine(ShippedFolder, ModelFile);
+    }
+
+    /// <summary>
+    /// The old model file that should be deleted, or null. Only a file that is exactly the model 2.6.16 downloaded is removed, so a file
+    /// a person put in the data folder by hand is never touched.
+    /// </summary>
+    internal static string? OldModelToRemove()
+    {
+        if (Environment.GetEnvironmentVariable("TREX_WHISPER_MODEL") is { Length: > 0 }) return null;
+        var old = Path.Combine(DictationOptions.ModelFolder, OldModelFile);
+        try
+        {
+            if (!File.Exists(old)) return null;
+            if (new FileInfo(old).Length != OldModelBytes) return null;
+            return Sha256Of(old).Equals(OldModelSha256, StringComparison.OrdinalIgnoreCase) ? old : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// Removes the model an earlier version downloaded, once per run. The shipped model replaces it, so keeping it would leave 148 MB of
+    /// dead weight in the data folder after an upgrade.
+    /// </summary>
+    internal static void RemoveOldModel()
+    {
+        if (_oldModelChecked) return;
+        _oldModelChecked = true;
+        // Only once the shipped model is the one in use: until then the old file is the one that works.
+        if (!ModelPath().EndsWith(ModelFile, StringComparison.Ordinal)) return;
+        var old = OldModelToRemove();
+        if (old is null) return;
+        try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public static bool ModelReady()
@@ -506,6 +555,7 @@ internal static class WhisperEngine
             _factory?.Dispose();
             _factory = Whisper.net.WhisperFactory.FromPath(path);
             _factoryPath = path;
+            RemoveOldModel();
         }
     }
 
