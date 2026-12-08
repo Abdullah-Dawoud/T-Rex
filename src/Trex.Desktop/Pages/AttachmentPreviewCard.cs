@@ -83,11 +83,17 @@ public sealed class AttachmentPreviewCard : Border, IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (ReferenceEquals(_load, operation)) { PreviewState = "Cancelled"; _status.Text = "Preview timed out · Open file"; }
+            if (ReferenceEquals(_load, operation)) { PreviewState = "Cancelled"; _status.Text = "Preview took too long · Open file"; }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException or InvalidOperationException)
         {
-            if (ReferenceEquals(_load, operation)) { PreviewState = "Unavailable"; _status.Text = "Preview unavailable · Open file"; _metadata.Text = AttachmentService.KindLabel(_attachment.Kind); }
+            if (ReferenceEquals(_load, operation))
+            {
+                PreviewState = "Unavailable";
+                // A permission that is off is not a broken file, and the card is the only place that says so.
+                _status.Text = ex is UnauthorizedAccessException ? "Preview needs file access, which is off" : "Preview unavailable · Open file";
+                _metadata.Text = AttachmentService.KindLabel(_attachment.Kind);
+            }
         }
         finally { decoded?.Dispose(); }
     }
