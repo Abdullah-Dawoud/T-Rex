@@ -1335,7 +1335,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }, "link"));
         diagnostics.Children.Add(Kit.Button("Open problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
         return Kit.Column(8, reason,
-            inspectionRequired ? Kit.Text("Possible file changes need review before another agent can continue. Automatic replay is blocked; inspection does not grant permission to retry.", "small", "WarningBrush") : null,
+            inspectionRequired ? Kit.Text("Some files may have changed, so this needs a look before another AI carries on. T-Rex will not re-run anything by itself, and looking does not allow a retry.", "small", "WarningBrush") : null,
             buttons, Disclosure("Technical details", diagnostics), checkpointEvidence);
     }
 
