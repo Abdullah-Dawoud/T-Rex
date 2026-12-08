@@ -414,7 +414,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         if (Workspace.IsRunning || App.HasRunningRequests)
         {
-            Window.Toast("Request in progress", "Finish or cancel running requests before restarting T-Rex.", ToastKind.Info);
+            Window.Toast("A request is running", "Finish or cancel running requests before restarting T-Rex.", ToastKind.Info);
             return;
         }
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)

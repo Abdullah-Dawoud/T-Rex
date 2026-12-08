@@ -131,7 +131,7 @@ public sealed partial class WorkspacePanel
             Kit.Wrap(
                 Kit.Button("Attach to task", () =>
                 {
-                    if (_workspace.IsRunning) { _window.Toast("Task is running", "Attach files before starting the next task.", ToastKind.Info); return; }
+                    if (_workspace.IsRunning) { _window.Toast("A request is running", "Attach files before starting the next task.", ToastKind.Info); return; }
                     if (!_workspace.PendingAttachments.Contains(path) && _workspace.PendingAttachments.Count < AttachmentService.MaxFiles && AttachmentService.Classify(path) != AttachmentKind.Unsupported)
                         _workspace.PendingAttachments.Add(path);
                     BuildFiles();
