@@ -368,7 +368,7 @@ public sealed partial class ConnectionsPage
                     Kit.Button("Show the skills folder", () => Workspace.Core.Platform.RevealInFileManager(Workspace.Core.Platform.Paths.Skills), "subtle", Icons.Folder));
             case "Connected tools":
                 var external = Workspace.Core.Connections.Scanner.Scan(Workspace.Project?.Path)
-                    .Where(server => !Workspace.Settings.AcknowledgedMcp.Contains(server.Key)).ToList();
+                    .Where(server => !Trex.Core.Connections.McpConsent.IsApproved(server, Workspace.Settings.AcknowledgedMcp)).ToList();
                 var bar = Kit.Wrap(Kit.Button("Add a connected tool", () => SelectTab(AddTab), "subtle", Icons.Plus),
                     Kit.Button("Scan this computer again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
                 return external.Count > 0 ? Kit.Column(12, bar, ExternalSection(external)) : bar;

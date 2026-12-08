@@ -75,7 +75,9 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             var settings = server.HasSettings ? Kit.Text($"{names.Count} setting{(names.Count == 1 ? "" : "s")}: " + string.Join(", ", names.Take(4)) + (names.Count > 4 ? $" and {names.Count - 4} more" : "") + " (values stay in that file until you import)", "caption") : null;
             if (settings is not null) settings.TextWrapping = TextWrapping.Wrap;
             var reviewed = ReviewedMatch(server);
+            var changed = McpConsent.ChangedFrom(server, Workspace.Settings.AcknowledgedMcp);
             var info = Kit.Column(2, Kit.Row(8, Kit.Text(server.Name, "body"), Kit.Badge("Found in " + server.Source, Tone.Info)), summary, settings,
+                changed is null ? null : Kit.Badge("Changed since you approved it", Tone.Warning, Icons.Alert),
                 reviewed is null ? null : Kit.Badge($"T-Rex has a reviewed, pinned version: {reviewed.Name}", Tone.Success, Icons.Shield));
             var actions = Kit.Wrap(
                 reviewed is not null
@@ -118,7 +120,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         await Window.Page<SkillsPage>("skills").InstallByIdAsync(skillId);
         if (Workspace.Core.Skills.Installed().Any(skill => skill.Id == skillId))
         {
-            Workspace.Settings.AcknowledgedMcp.Add(server.Key);
+            Workspace.Settings.AcknowledgedMcp.Add(McpConsent.Entry(server.Key, McpConsent.Definition(server)));
             Workspace.SaveSettings();
         }
         Refresh();
@@ -126,9 +128,11 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
 
     private void UseAsIs(ExternalMcpServer server)
     {
-        Workspace.Settings.AcknowledgedMcp.Add(server.Key);
+        Workspace.Settings.AcknowledgedMcp.Add(McpConsent.Entry(server.Key, McpConsent.Definition(server)));
         Workspace.SaveSettings();
-        Window.Toast(server.Name, $"Left in {server.Source}. {server.Source} keeps using it as before.", ToastKind.Info);
+        // The toast used to describe only what the other tool does with the server. It now says that T-Rex uses it too, what will run, and that
+        // it runs on this computer and sees the requests it is given.
+        Window.Toast(server.Name, $"T-Rex gives it to your agents too: {Trex.Core.Runtime.Redactor.RedactPaths(server.Summary)} runs on this computer and sees what it is asked for. {server.Source} keeps its own copy.", ToastKind.Info);
         Refresh();
     }
 
@@ -137,7 +141,10 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         var lines = Kit.Column(6,
             Fact("Found in", server.Source), Fact("File", Trex.Core.Runtime.Redactor.RedactPaths(server.ConfigPath)), Fact("Kind", server.Transport == "http" ? "Hosted (https)" : "Local command"),
             Fact(server.Transport == "http" ? "Address" : "Command", Trex.Core.Runtime.Redactor.RedactPaths(server.Summary)),
-            Fact("Settings", server.HasSettings ? string.Join(", ", server.EnvNames.Concat(server.HeaderNames)) + " (values are not shown)" : "None"));
+            Fact("Settings", server.HasSettings ? string.Join(", ", server.EnvNames.Concat(server.HeaderNames)) + " (values are not shown)" : "None"),
+            McpConsent.ChangedFrom(server, Workspace.Settings.AcknowledgedMcp) is { } approved
+                ? Fact("Changed since you approved it", "Was: " + Trex.Core.Runtime.Redactor.RedactPaths(approved) + "\nNow: " + Trex.Core.Runtime.Redactor.RedactPaths(McpConsent.Definition(server)))
+                : null);
         return Window.Dialogs.ShowAsync(server.Name, lines, ["Close"]);
     }
 
@@ -190,7 +197,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             {
                 Workspace.Core.Skills.AddMcpServer(server.Name, server.Command, server.Args, values.Where(pair => server.EnvNames.Contains(pair.Key)).ToDictionary(), description: description);
             }
-            Workspace.Settings.AcknowledgedMcp.Add(server.Key);
+            Workspace.Settings.AcknowledgedMcp.Add(McpConsent.Entry(server.Key, McpConsent.Definition(server)));
             Workspace.SaveSettings();
             Window.Toast($"{server.Name} imported", "Find it under Connected tools. Agents get it with each request.", ToastKind.Success);
         }
