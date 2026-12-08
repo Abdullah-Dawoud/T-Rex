@@ -3427,13 +3427,13 @@ public sealed partial class RequestEngine
             // Only a call that did nothing may move to another agent. One that had started work keeps it, and nothing replays it.
             if (!result.Success) result = result with { Outcome = RunOutcome.Failed, FallbackEligible = !result.SideEffectsPossible, HostTermination = "stalled",
                 Reason = result.SideEffectsPossible
-                    ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} and was stopped after it had started work (a command, tool call or file change). "
+                    ? $"{member.Name} went silent for {QuietSpan(silent)} while working on {purpose} and was stopped after it had started work (a command, tool call or file change). "
                         + "That work may have run. Files already written are kept, and the work is not repeated automatically."
                     : delivery is { Reported: true } && IsFinalDelivery(purpose, direct)
-                        ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
+                        ? $"{member.Name} went silent for {QuietSpan(silent)} while delivering {DeliveryStep(purpose)} after it had already produced part of it, and was stopped. "
                             + "What it produced is kept, and T-Rex finishes the answer from there instead of starting over."
-                    : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose} (a command or render that never finished) and was stopped. "
-                        + "Files already written are kept; the next attempt resumes from them with a faster approach." };
+                    : $"{member.Name} went silent for {QuietSpan(silent)} while working on {purpose} and was stopped. "
+                        + "Files already written are kept." };
             // An answer that was already finished when the guard fired is not an unfinished delivery: it is delivered as written, so it
             // does not mark the delivery as stalled and the user is not told the work is incomplete.
             if (IsDeliveryPurpose(purpose) && !LooksComplete(publicText.ToString())) _deliveryStalled = true;
@@ -3445,8 +3445,8 @@ public sealed partial class RequestEngine
                 AddTimeline(finished ? TimelineKind.Info : TimelineKind.Warning, finished
                     ? $"{member.Name} wrote the whole {purpose} and kept running. T-Rex stopped the call and delivered the answer as it was written."
                     : result.SideEffectsPossible
-                        ? $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically."
-                        : $"{member.Name} went silent for {silent.TotalMinutes:0.#} minutes while working on {purpose}. T-Rex stopped the call and continues from what was already produced.", taskId);
+                        ? $"{member.Name} went silent for {QuietSpan(silent)} after it had started work (a command, tool call or file change). That work may have run; T-Rex does not repeat it automatically."
+                        : $"{member.Name} went silent for {QuietSpan(silent)} while working on {purpose}. T-Rex stopped the call and continues from what was already produced.", taskId);
             }
         }
         else if (!cancellationToken.IsCancellationRequested && invocationDeadline.IsCancellationRequested)

@@ -145,7 +145,7 @@ public sealed partial class RequestEngine
         if (command is not null) builder.AppendLine("Command in flight: " + Redactor.Redact(command.Command.Length > 200 ? command.Command[..200] + "…" : command.Command));
         var quiet = TimeSpan.FromSeconds(Math.Max(0, (DateTimeOffset.UtcNow - LastProviderActivity).TotalSeconds));
         if (LastProviderActivity != default) builder.AppendLine($"Last reported activity {Format(quiet)} ago." + (quiet > TimeSpan.FromMinutes(3)
-            ? (_options.StallLimit == Timeout.InfiniteTimeSpan ? " The stall guard is off." : $" A call that stays silent for {Format(_options.StallLimit)} is stopped and resumed from the saved files.") : ""));
+            ? (_options.StallLimit == Timeout.InfiniteTimeSpan ? " The stall guard is off." : $" A call that stays silent for {Format(_options.StallLimit)} is stopped; files it already wrote are saved.") : ""));
         return builder.ToString().TrimEnd();
     }
 

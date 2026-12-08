@@ -99,7 +99,7 @@ public sealed partial class RequestEngine
                 if (quiet < budget()) continue;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId, State = "Failed",
                     Title = "Stopped a stalled call", NativeType = "provider_stalled", Seconds = quiet.TotalSeconds,
-                    Detail = $"{agent} reported nothing for {(quiet < TimeSpan.FromMinutes(1) ? $"{quiet.TotalSeconds:0} seconds" : $"{quiet.TotalMinutes:0.#} minutes")}. T-Rex stopped the call; files already written are kept." });
+                    Detail = $"{agent} reported nothing for {QuietSpan(quiet)}. T-Rex stopped the call; files already written are kept." });
                 stalled(quiet);
                 await stop.CancelAsync().ConfigureAwait(false);
                 return;
@@ -142,6 +142,21 @@ public sealed partial class RequestEngine
         public bool Reported { get; set; }
         /// <summary>The redacted text it had already produced.</summary>
         public string Partial { get; set; } = "";
+    }
+
+    /// <summary>
+    /// A quiet span in words that read correctly: seconds under a minute and minutes above it, never "1 minutes", and the number is the
+    /// span that was measured rather than a rounded minute.
+    /// </summary>
+    internal static string QuietSpan(TimeSpan span)
+    {
+        if (span < TimeSpan.FromMinutes(1))
+        {
+            var seconds = Math.Round(span.TotalSeconds);
+            return $"{seconds:0} second{(seconds == 1 ? "" : "s")}";
+        }
+        var minutes = Math.Round(span.TotalMinutes, 1);
+        return $"{minutes:0.#} minute{(minutes == 1 ? "" : "s")}";
     }
 
     private void ObserveTiming(RuntimeEvent item)

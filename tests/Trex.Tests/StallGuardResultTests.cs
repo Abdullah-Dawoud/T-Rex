@@ -261,4 +261,32 @@ public sealed class StallGuardResultTests
         Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(4), $"the call was stopped after {clock.Elapsed.TotalSeconds:0.#}s");
         Assert.Contains(session.Messages, message => message.Text == "The answer is on disk.");
     }
+
+    [Fact]
+    public void A_quiet_span_reads_in_the_unit_that_fits()
+    {
+        // The monitor ticks every few seconds, so the measured span is not a whole minute: the text says what was measured.
+        Assert.Equal("1 second", RequestEngine.QuietSpan(TimeSpan.FromSeconds(1)));
+        Assert.Equal("45 seconds", RequestEngine.QuietSpan(TimeSpan.FromSeconds(45)));
+        Assert.Equal("1 minute", RequestEngine.QuietSpan(TimeSpan.FromMinutes(1)));
+        Assert.Equal("1.5 minutes", RequestEngine.QuietSpan(TimeSpan.FromSeconds(90)));
+    }
+
+    [Fact]
+    public async Task A_stopped_call_does_not_promise_a_faster_resume()
+    {
+        // Nothing changes the approach of the next call: the same prompt goes to the same agent. The text says what happened and no more.
+        using var box = new Sandbox("stall-no-promise");
+        var only = new FixtureAdapter("first", box.Platform, async (_, token) =>
+        {
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            catch (OperationCanceledException) { }
+            return new() { Outcome = RunOutcome.Cancelled, Reason = "Provider execution cancelled." };
+        });
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4)).RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+
+        var reasons = string.Join("\n", session.Runs.Select(run => run.Reason));
+        Assert.DoesNotContain("faster approach", reasons, StringComparison.Ordinal);
+        Assert.Contains("files already written are kept", reasons, StringComparison.OrdinalIgnoreCase);
+    }
 }
