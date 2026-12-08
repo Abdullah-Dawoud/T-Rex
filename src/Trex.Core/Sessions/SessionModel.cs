@@ -6,7 +6,7 @@ public enum SessionStatus
 {
     Running, WaitingForInput, WaitingForApproval, Paused,
     Complete, CompleteWithFallback, Partial, Failed, StartFailed, Unverified, Cancelled,
-    /// <summary>T-Rex stopped (crash, power loss) while the session was running.</summary>
+    /// <summary>T-Rex stopped (crash, power loss, or the app was closed) while the session was running.</summary>
     Interrupted,
     OutputReadyReviewIncomplete,
     ExecutionReview,

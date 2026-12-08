@@ -218,8 +218,7 @@ public sealed partial class RequestEngine
     }
 
     /// <summary>Stops new tasks and review rounds from starting. Running agents finish their current step.</summary>
-    public void Pause()
-    {
+    public void Pause()    {
         lock (_pauseLock)
         {
             if (IsPaused) return;
@@ -246,6 +245,16 @@ public sealed partial class RequestEngine
     {
         lock (_pauseLock) { return IsPaused ? _resume.Task.WaitAsync(cancellationToken) : Task.CompletedTask; }
     }
+
+    private volatile bool _closing;
+
+    internal const string ClosedReason = "T-Rex was closed while this request was running. Nothing was restarted automatically.";
+
+    /// <summary>
+    /// The app is closing, so the run is about to be cancelled. Marking it first lets the run save its last state as Interrupted instead of
+    /// as a cancel the user asked for; the caller cancels the token and waits for <see cref="RunAsync"/> to finish writing.
+    /// </summary>
+    public void MarkClosing() => _closing = true;
 
     // ================================================================= run
 
@@ -288,7 +297,7 @@ public sealed partial class RequestEngine
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await CompleteAsync("Cancelled by you.", "BLOCKED", false, "", true, started);
+            await CompleteAsync(_closing ? ClosedReason : "Cancelled by you.", "BLOCKED", false, "", true, started).ConfigureAwait(false);
             return Session;
         }
         finally
@@ -3399,6 +3408,8 @@ public sealed partial class RequestEngine
         var productionEvidence = HasVerifiedDeliverable(Session);
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
             Session.Events.Any(item => item.NativeType == "provider_initialization"));
+        // The app was closed, not the request cancelled: the saved state says so, so reopening does not report a cancel the user never asked for.
+        if (cancelled && _closing) status = SessionStatus.Interrupted;
         // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial
         // rather than Failed. The reason above names the agent, the minutes and the step that stalled.
         if (status == SessionStatus.Failed && _stalledDelivery.Length > 0) status = SessionStatus.Partial;
@@ -3418,6 +3429,7 @@ public sealed partial class RequestEngine
             SessionStatus.Failed => "Request could not be completed.",
             SessionStatus.StartFailed => "Request could not start.",
             SessionStatus.Cancelled => "Request cancelled.",
+            SessionStatus.Interrupted => "T-Rex was closed during this request.",
             _ => "Tasks finished, but the leader did not confirm the goal.",
         };
         TaskTiming.Complete(Session);
@@ -3447,7 +3459,8 @@ public sealed partial class RequestEngine
         SetStatus(status);
         Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady), Detail = reason, State = status.ToString(), Seconds = outcome.Seconds });
         SaveMemoryCompletion();
-        AddTimeline(SessionStatusText.IsSuccessful(status) ? TimelineKind.Done : status == SessionStatus.Cancelled ? TimelineKind.Warning : TimelineKind.Failed,
+        AddTimeline(SessionStatusText.IsSuccessful(status) ? TimelineKind.Done
+            : status is SessionStatus.Cancelled or SessionStatus.Interrupted ? TimelineKind.Warning : TimelineKind.Failed,
             SessionStatusText.Label(status, productionReady));
         Save(now: true);
         _log?.Write("request_end", new { session = Session.Id, status = SessionStatusText.Code(status), tasks = tasks.Count, done, failed, fallbacks = _fallbacks.Count, seconds = outcome.Seconds });

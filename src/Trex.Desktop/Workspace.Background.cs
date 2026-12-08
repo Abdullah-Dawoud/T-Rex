@@ -93,6 +93,7 @@ public sealed partial class Workspace
     /// <summary>A parked request ended. It is saved already; the list loses its dot and the user hears about it.</summary>
     private bool FinishParked(RequestEngine engine, Session session)
     {
+        lock (_runTasks) _runTasks.Remove(engine.Session.Id);
         if (!_parked.Remove(engine.Session.Id, out var run)) return false;
         run.Cancel.Dispose();
         _unreadFinished.Add(engine.Session.Id);

@@ -33,6 +33,7 @@ public sealed class SessionStore
     }
 
     private const string SaveFailedWarning = "History could not be saved. Keep this window open, check free storage and history-folder access, then retry saving.";
+    private const string IndexWarning = "This session was saved, but the history list could not be updated. It is still in history: T-Rex rebuilds the list from the saved files. Check free storage and history-folder access.";
 
     /// <summary>A serialized copy of a session taken under its lock; written to disk without holding the session.</summary>
     private sealed record Snapshot(Session Session, long Sequence, byte[] Json, SessionSummary Summary, string IndexKey);
@@ -65,28 +66,70 @@ public sealed class SessionStore
         }
     }
 
-    /// <summary>Waits until every background save queued so far has been written.</summary>
-    public Task FlushAsync()
+    /// <summary>How many session saves are queued right now (0 when everything queued has been written).</summary>
+    public int UnflushedSessions { get { lock (_pending) return _pending.Count; } }
+
+    /// <summary>
+    /// Waits until every background save queued so far is written, including a save queued while the flush runs. Returning the
+    /// writer task alone was not enough: a save queued after the check started a new writer the caller never waited for.
+    /// </summary>
+    public async Task FlushAsync()
     {
-        lock (_pending) return _writer;
+        while (true)
+        {
+            Task writer;
+            lock (_pending)
+            {
+                // Only an empty queue with no writer running means everything queued so far is on disk.
+                if (_pending.Count == 0 && !_draining) return;
+                writer = _writer;
+            }
+            // The writer logs each save it could not write itself; a fault here must not skip the rest of the queue.
+            try { await writer.ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// Waits for the queue when the app is closing, bounded so a disk that stops responding cannot hold the window open forever.
+    /// False means the queue was still busy when the wait ran out.
+    /// </summary>
+    public bool FlushForExit(TimeSpan timeout)
+    {
+        try { return FlushAsync().Wait(timeout); }
+        catch (Exception ex) when (ex is AggregateException or ObjectDisposedException or ArgumentOutOfRangeException)
+        {
+            _log?.Error("session_flush_failed", ex);
+            return false;
+        }
     }
 
     private void DrainPending()
     {
-        while (true)
+        try
         {
-            Snapshot[] batch;
-            lock (_pending)
+            while (true)
             {
-                if (_pending.Count == 0) { _draining = false; return; }
-                batch = _pending.Values.ToArray();
-                _pending.Clear();
+                Snapshot[] batch;
+                lock (_pending)
+                {
+                    // Cleared inside the lock with the empty check, so a save queued after the last look always starts a new writer.
+                    if (_pending.Count == 0) { _draining = false; return; }
+                    batch = _pending.Values.ToArray();
+                    _pending.Clear();
+                }
+                foreach (var snapshot in batch)
+                {
+                    try { Write(snapshot); }
+                    catch (Exception ex) { _log?.Error("session_save_failed", ex, new { session = snapshot.Session.Id }); }
+                }
             }
-            foreach (var snapshot in batch)
-            {
-                try { Write(snapshot); }
-                catch (Exception ex) { _log?.Error("session_save_failed", ex, new { session = snapshot.Session.Id }); }
-            }
+        }
+        catch (Exception ex)
+        {
+            // A writer that dies while marked as draining would drop every later save for the rest of the run.
+            lock (_pending) _draining = false;
+            try { _log?.Error("session_writer_failed", ex); } catch (Exception) { }
         }
     }
 
@@ -111,23 +154,28 @@ public sealed class SessionStore
 
     private bool Write(Snapshot snapshot)
     {
-        var saved = WriteLocked(snapshot);
+        var (saved, listed) = WriteLocked(snapshot);
         // Set the warning after the store lock is released: a caller may hold the session lock while it waits for the store lock.
         if (!saved) lock (snapshot.Session) snapshot.Session.PersistenceWarning = SaveFailedWarning;
+        // The session file is on disk, but the history list lost the entry: say so instead of reporting a clean save.
+        else if (!listed) lock (snapshot.Session) snapshot.Session.PersistenceWarning = IndexWarning;
         return saved;
     }
 
-    private bool WriteLocked(Snapshot snapshot)
+    private (bool Saved, bool Listed) WriteLocked(Snapshot snapshot)
     {
         var id = snapshot.Session.Id;
         lock (_lock)
         {
             // A newer copy of this session is already on disk: an older queued copy must never replace it.
-            if (_written.TryGetValue(id, out var newest) && newest >= snapshot.Sequence) return true;
+            if (_written.TryGetValue(id, out var newest) && newest >= snapshot.Sequence) return (true, true);
+            var written = false;
             try
             {
                 Json.WriteFileBytes(FileFor(id), snapshot.Json, ownerOnly: true);
+                written = true;
                 _written[id] = snapshot.Sequence;
+                var listed = true;
                 if (!_indexed.TryGetValue(id, out var indexed) || indexed != snapshot.IndexKey)
                 {
                     using (LockIndex())
@@ -135,17 +183,18 @@ public sealed class SessionStore
                         var index = ReadIndex();
                         index.RemoveAll(item => item.Id == id);
                         index.Add(snapshot.Summary);
-                        WriteIndex(index);
+                        listed = WriteIndex(index);
                     }
-                    _indexed[id] = snapshot.IndexKey;
+                    // Only an entry that reached the file counts as indexed, so the next save retries an index that failed here.
+                    if (listed) _indexed[id] = snapshot.IndexKey;
                 }
-                return true;
+                return (true, listed);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // History must never break a running request (full disk, locked file).
                 _log?.Error("session_save_failed", ex, new { session = id });
-                return false;
+                return (written, false);
             }
         }
     }
@@ -165,8 +214,56 @@ public sealed class SessionStore
         lock (_lock)
         {
             var index = ReadIndex();
+            // The index is not the only truth: a session file that reached the disk while the index write failed must still be listed.
+            if (UnindexedFiles(index) is { Count: > 0 } missing) index = IndexFiles(index, missing);
             return index.Where(item => project is null || SamePath(item.Project, project)).OrderByDescending(item => item.CreatedAt).ToList();
         }
+    }
+
+    /// <summary>
+    /// Session files on disk that the index does not list. The file name is the session id, so this needs no read of the file.
+    /// Callers hold <see cref="_lock"/>.
+    /// </summary>
+    private List<string> UnindexedFiles(List<SessionSummary> index)
+    {
+        var missing = new List<string>();
+        try
+        {
+            if (!Directory.Exists(_root)) return missing;
+            var listed = index.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var file in Directory.GetFiles(_root, "*.json"))
+            {
+                var id = Path.GetFileNameWithoutExtension(file);
+                if (id == "index" || listed.Contains(id)) continue;
+                missing.Add(id);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("session_scan_failed", ex); }
+        return missing;
+    }
+
+    /// <summary>
+    /// Adds the sessions whose files exist but are not in the index, and records the repaired index when it can be written.
+    /// Callers hold <see cref="_lock"/>.
+    /// </summary>
+    private List<SessionSummary> IndexFiles(List<SessionSummary> index, List<string> missing)
+    {
+        var added = new List<SessionSummary>();
+        foreach (var id in missing)
+        {
+            if (id.Length == 0 || id.Length > 80) continue;
+            if (ReadSession(Path.Combine(_root, id + ".json")) is { } session && session.Id.Length > 0) added.Add(ToSummary(session));
+        }
+        if (added.Count == 0) return index;
+        var merged = index.Concat(added).OrderByDescending(item => item.CreatedAt).ToList();
+        // Listing must work even when the index cannot be written; the next read retries the repair.
+        if (_holdingIndex) WriteIndex(merged);
+        else
+        {
+            try { using (LockIndex()) WriteIndex(merged); }
+            catch (SessionIndexBusyException ex) { _log?.Error("session_index_repair_deferred", ex); }
+        }
+        return merged;
     }
 
     /// <summary>Deletes a session on a worker thread, so a busy history index never blocks the window.</summary>
@@ -218,11 +315,7 @@ public sealed class SessionStore
         using (LockIndex())
         {
             var index = ReadIndex().OrderByDescending(LastUsed).ToList();
-            var cutoff = retentionDays > 0 ? DateTimeOffset.UtcNow.AddDays(-retentionDays) : DateTimeOffset.MinValue;
-            var active = index.Count(item => SessionStatusText.IsActive(item.Status));
-            var room = Math.Max(0, maxSessions - active);
-            var remove = index.Where(item => !SessionStatusText.IsActive(item.Status))
-                .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
+            var remove = Expired(index, retentionDays, maxSessions);
             // One file that cannot be deleted (read-only, locked, access denied) is logged and kept in the index for the next pass;
             // it never stops the other expired sessions from being removed.
             var deleted = new List<SessionSummary>();
@@ -241,6 +334,25 @@ public sealed class SessionStore
             if (deleted.Count > 0) WriteIndex(index.Except(deleted).ToList());
             return deleted.Count;
         }
+    }
+
+    /// <summary>
+    /// How many saved sessions the next <see cref="ApplyRetention"/> would delete, so a retention change can state the count before
+    /// anything is removed. Deletes nothing.
+    /// </summary>
+    public int CountExpired(int retentionDays, int maxSessions)
+    {
+        lock (_lock) return Expired(ReadIndex().OrderByDescending(LastUsed).ToList(), retentionDays, maxSessions).Count;
+    }
+
+    /// <summary>The sessions retention would remove, newest first. Callers hold <see cref="_lock"/>.</summary>
+    private static List<SessionSummary> Expired(List<SessionSummary> index, int retentionDays, int maxSessions)
+    {
+        var cutoff = retentionDays > 0 ? DateTimeOffset.UtcNow.AddDays(-retentionDays) : DateTimeOffset.MinValue;
+        var active = index.Count(item => SessionStatusText.IsActive(item.Status));
+        var room = Math.Max(0, maxSessions - active);
+        return index.Where(item => !SessionStatusText.IsActive(item.Status))
+            .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
     }
 
     /// <summary>How many expired sessions the last <see cref="ApplyRetention"/> could not delete; they are retried on the next pass.</summary>
@@ -482,7 +594,7 @@ public sealed class SessionStore
         }
     }
 
-    private bool TryReadIndex(out List<SessionSummary> index)
+    private bool TryReadIndex(out List<SessionSummary> index, bool logFailure = true)
     {
         index = [];
         try
@@ -491,9 +603,9 @@ public sealed class SessionStore
             index = JsonSerializer.Deserialize<List<SessionSummary>>(File.ReadAllText(IndexPath), Json.Options) ?? [];
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            _log?.Error("session_index_damaged", ex);
+            if (logFailure) _log?.Error("session_index_damaged", ex);
             return false;
         }
     }
@@ -511,6 +623,16 @@ public sealed class SessionStore
     private List<SessionSummary> RebuildLocked()
     {
         var list = ScanSessions();
+        // A rebuild never shrinks the history. A session file that could not be read now (damaged, or written by an older build)
+        // keeps the entry it already had, and the file itself is never deleted or rewritten.
+        var found = list.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        if (TryReadIndex(out var previous, logFailure: false))
+            foreach (var item in previous)
+            {
+                if (item.Id.Length == 0 || found.Contains(item.Id) || !File.Exists(FileFor(item.Id))) continue;
+                list.Add(item);
+                found.Add(item.Id);
+            }
         if (Directory.Exists(_root)) WriteIndex(list);
         return list;
     }
@@ -518,24 +640,63 @@ public sealed class SessionStore
     private List<SessionSummary> ScanSessions()
     {
         var list = new List<SessionSummary>();
-        if (!Directory.Exists(_root)) return list;
-        foreach (var file in Directory.GetFiles(_root, "*.json"))
+        string[] files;
+        try
+        {
+            if (!Directory.Exists(_root)) return list;
+            files = Directory.GetFiles(_root, "*.json");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log?.Error("session_scan_failed", ex);
+            return list;
+        }
+        foreach (var file in files)
         {
             if (Path.GetFileName(file) == "index.json") continue;
-            try
-            {
-                var session = JsonSerializer.Deserialize<Session>(File.ReadAllText(file), Json.Options);
-                if (session is { SchemaVersion: >= 2 } && session.Id.Length > 0) list.Add(ToSummary(session));
-            }
-            catch (Exception ex) when (ex is JsonException or IOException) { }
+            if (ReadSession(file) is { } session && session.Id.Length > 0) list.Add(ToSummary(session));
         }
         return list;
     }
 
-    private void WriteIndex(List<SessionSummary> index)
+    /// <summary>
+    /// Reads one session file. A file that cannot be read is logged and remembered in <see cref="UnreadableSessions"/>; it is left on
+    /// disk untouched and never dropped from the index, so a damaged transcript is reported instead of silently disappearing.
+    /// </summary>
+    private Session? ReadSession(string file)
     {
-        try { Json.WriteFile(IndexPath, index.OrderByDescending(item => item.CreatedAt).ToList(), ownerOnly: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("session_index_save_failed", ex); }
+        try
+        {
+            var session = JsonSerializer.Deserialize<Session>(File.ReadAllText(file), Json.Options);
+            if (session is null) return null;
+            // Sessions written by older builds carry an older schema and are still the user's history: list them as they are.
+            if (session.SchemaVersion < Session.CurrentSchema)
+                _log?.Write("session_schema_older", new { session = session.Id, schema = session.SchemaVersion });
+            return session;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            var id = Path.GetFileNameWithoutExtension(file);
+            _log?.Error("session_file_unreadable", ex, new { file = Path.GetFileName(file) });
+            lock (_unreadable)
+                if (!_unreadable.Contains(id)) _unreadable.Add(id);
+            return null;
+        }
+    }
+
+    private readonly List<string> _unreadable = [];
+
+    /// <summary>Session files the last scan could not read. They stay on disk and in the history list, and the UI can report them once.</summary>
+    public IReadOnlyList<string> UnreadableSessions
+    {
+        get { lock (_unreadable) return _unreadable.ToArray(); }
+    }
+
+    /// <summary>Writes the index. False when it could not be written; the session files are still the source of truth.</summary>
+    private bool WriteIndex(List<SessionSummary> index)
+    {
+        try { Json.WriteFile(IndexPath, index.OrderByDescending(item => item.CreatedAt).ToList(), ownerOnly: true); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("session_index_save_failed", ex); return false; }
     }
 
     public static bool SamePath(string a, string b)

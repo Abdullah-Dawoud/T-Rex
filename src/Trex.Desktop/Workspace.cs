@@ -26,6 +26,9 @@ public sealed partial class Workspace : IEngineHost
     /// <summary>Cancelled when the workspace shuts down, so background waits (a sign-in poll) never outlive it.</summary>
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _signInWatch;
+    /// <summary>The run task of the front request and of every parked one, by session id, so closing can wait for their last write.</summary>
+    private readonly Dictionary<string, Task> _runTasks = new(StringComparer.Ordinal);
+    private bool _shutdown;
     private readonly object _modelRefreshLock = new();
     private readonly Dictionary<string, ModelRefreshOperation> _modelRefreshes = new(StringComparer.OrdinalIgnoreCase);
     private bool _restoringDraftAttachments;
@@ -1537,7 +1540,7 @@ public sealed partial class Workspace : IEngineHost
         var started = DateTimeOffset.UtcNow;
         var previousOutcome = engine.Session.Outcome;
         var token = _cancel.Token;
-        _ = Task.Run(async () =>
+        var run = Task.Run(async () =>
         {
             Session result;
             try { result = await engine.RunAsync(token); }
@@ -1548,12 +1551,15 @@ public sealed partial class Workspace : IEngineHost
             }
             App.Post(() => Finish(engine, result, previousOutcome, started));
         });
+        // Closing the app waits for this task, so the run reaches a terminal state and writes its own last session before exit.
+        lock (_runTasks) _runTasks[engine.Session.Id] = run;
         return true;
     }
 
     private void Finish(RequestEngine engine, Session session, Outcome? previousOutcome, DateTimeOffset started)
     {
         if (!ReferenceEquals(Engine, engine)) { FinishParked(engine, session); return; }
+        lock (_runTasks) _runTasks.Remove(engine.Session.Id);
         LastBaseline = engine.Baseline ?? LastBaseline;
         StopDownloadActivity();
         Engine = null;
@@ -1858,10 +1864,16 @@ public sealed partial class Workspace : IEngineHost
 
     public void Shutdown()
     {
+        // ShutdownRequested and Exit both call this; the second call must not wait again on work that is already done.
+        if (_shutdown) return;
+        _shutdown = true;
         StopDownloadActivity();
         StopGraphWatch();
         _lifetime.Cancel();
         CancelSignInWatch();
+        // Closing is not the user cancelling: the run is told why, so the state it saves reads Interrupted rather than Cancelled.
+        Engine?.MarkClosing();
+        foreach (var run in _parked.Values.ToArray()) run.Engine.MarkClosing();
         _cancel?.Cancel();
         CancelParked();
         CancellationTokenSource[] modelRefreshes;
@@ -1872,6 +1884,12 @@ public sealed partial class Workspace : IEngineHost
             catch (ObjectDisposedException) { }
         }
         if (_web is not null) _ = _web.DisposeAsync().AsTask();
+        // Every running request reaches a terminal state and writes its own last session, then the store's queue drains. Only then is
+        // workspace state saved: saving it first would record a quit before the turns and the checkpoint of this run were on disk.
+        Task[] runs;
+        lock (_runTasks) runs = _runTasks.Values.ToArray();
+        if (!SessionShutdown.WaitForWrites(Core.Sessions, runs))
+            Core.Log.Write("shutdown_incomplete", new { running = runs.Length, queued = Core.Sessions.UnflushedSessions });
         SaveState();
     }
 }
