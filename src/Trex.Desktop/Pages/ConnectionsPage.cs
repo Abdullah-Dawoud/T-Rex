@@ -55,7 +55,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             Workspace.Core.ConnectionChecks.RecordHandshake(new() { SkillId = installed.Id, Agent = "T-Rex MCP handshake",
                 Ok = result.Ok, Message = result.Message, Configuration = ConnectionTester.Configuration(installed, spec) });
             Workspace.NotifyConnectionsChanged();
-            await Window.Dialogs.MessageAsync(result.Ok ? "Server responds" : "Connection unavailable", result.Message + " This checks the server only. AI use has not been tested.");
+            await Window.Dialogs.MessageAsync(result.Ok ? "The tool responds" : "No answer from the tool", result.Message + " This checks the connection only. It has not been tested with an AI.");
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or HttpRequestException)
         { Window.Toast("Connection unavailable", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
@@ -91,7 +91,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
             row.Children.Add(actions);
             return Kit.Panel(new Border { Padding = new Thickness(12, 10), Child = row });
         });
-        return Kit.Column(0, Kit.SectionHeader("Found existing connections", $"{servers.Count} server{(servers.Count == 1 ? "" : "s")} already set up in your other AI tools. Import one to use it with every agent, or keep it where it is."), list);
+        return Kit.Column(0, Kit.SectionHeader("Found other connected tools", $"{servers.Count} connected tool{(servers.Count == 1 ? "" : "s")} already set up in your other AI apps. Import one to use it with every AI here, or leave it where it is."), list);
     }
 
     /// <summary>A catalog MCP entry that starts the same package (for example @upstash/context7-mcp), if any.</summary>

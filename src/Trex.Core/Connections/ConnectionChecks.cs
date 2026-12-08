@@ -267,9 +267,9 @@ public sealed class ConnectionTester(IPlatformService platform, SkillManager ski
         }
 
         if (pick is null)
-            return Record(Result(false, "Server responds, but no approved automatic test call is available. Use an explicitly reviewed task to test it with an AI.", configuration: configuration, environmentMissing: true));
+            return Record(Result(false, "The tool responds, but no approved automatic test call is available. Use an explicitly reviewed task to test it with an AI.", configuration: configuration, environmentMissing: true));
         if (!reviewed && confirmCall is null)
-            return Record(Result(false, $"Server responds. T-Rex cannot verify that \"{pick.Value.Tool}\" only reads, so it did not call it. Test from the app to approve the exact call, or use an explicitly reviewed task.", configuration: configuration, environmentMissing: true));
+            return Record(Result(false, $"The tool responds. T-Rex cannot verify that \"{pick.Value.Tool}\" only reads, so it did not call it. Test from the app to approve the exact call, or use an explicitly reviewed task.", configuration: configuration, environmentMissing: true));
         if (!StillAuthorized()) return Record(Result(false, "Configuration or permission changed during the server check. Review setup and retry.", configuration: configuration));
 
         // 3. The agent receives only the fixed harmless call selected above.
