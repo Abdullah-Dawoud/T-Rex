@@ -316,7 +316,7 @@ public sealed partial class Workspace
             _ = ExpireApprovalAsync(item, completion, expiry.Token);
             _ = completion.Task.ContinueWith(_ => { try { expiry.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
             var reason = Settings.Approvals.Mode == ApprovalMode.AskEveryTime || grants.Any(grant => grant.Scope == ApprovalScope.AskEveryTime)
-                ? "An explicit ask-every-time rule applies." : "No applicable automatic grant.";
+                ? "An explicit ask-every-time rule applies." : "No saved rule covers this, so T-Rex is asking.";
             RecordPendingApproval(item, "Waiting", reason, grants.Length == 0 ? "None applicable" : string.Join(", ", grants.Select(grant => grant.Scope).Distinct()));
             RuntimeChanged?.Invoke(); SessionChanged?.Invoke();
             var notifications = Settings.Notifications;
@@ -454,9 +454,9 @@ public sealed partial class Workspace
         if (LiveSession(pending.SessionId) is not { } session) return;
         var request = pending.Request;
         var detail = string.Join("\n", reason, "Risk: " + request.Risk,
-            "Tool: " + request.ToolId, "Capability: " + request.Capability, "Target: " + request.Target,
-            "Authorization scope: " + (request.SessionOnly ? "Session only" : request.CanRemember ? "Request or saved scope" : "Request only"))
-            + (existingGrant is null ? "" : "\nExisting grant: " + existingGrant);
+            "Tool: " + request.ToolId, "What it does: " + request.Capability, "Target: " + request.Target,
+            "How long it lasts: " + (request.SessionOnly ? "Session only" : request.CanRemember ? "Request or saved scope" : "Request only"))
+            + (existingGrant is null ? "" : "\nSaved rule: " + existingGrant);
         if (state == "Waiting")
         {
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.ApprovalRequired, NativeType = "host_approval", NativeId = pending.Id,

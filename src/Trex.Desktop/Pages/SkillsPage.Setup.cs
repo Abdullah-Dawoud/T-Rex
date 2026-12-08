@@ -169,7 +169,7 @@ public sealed partial class SkillsPage
     private async Task ReviewPermissionsAsync(InstalledSkill installed)
     {
         var choices = new Dictionary<SkillPermission, PermissionChoice>(installed.PermissionChoices);
-        var rows = Kit.Column(8, Kit.Text("These are profile-wide skill permissions. Team attachment does not override a denial or grant access to a project.", "small"));
+        var rows = Kit.Column(8, Kit.Text("These are profile-wide skill permissions. Attaching the skill to a team does not override a denial, and does not give it access to a project.", "small"));
         foreach (var permission in installed.Manifest.Permissions)
         {
             var captured = permission;
@@ -274,6 +274,6 @@ public sealed partial class SkillsPage
                 || team is not null && recommended.Contains(manifest.Id) && Workspace.Settings.TeamSkills.GetValueOrDefault(team.Id)?.Contains(manifest.Id) != true)
                 || own is null && recommended.Contains(manifest.Id)) _needsSetup.Children.Add(Card(manifest, own));
         }
-        if (_needsSetup.Children.Count == 0) _needsSetup.Children.Add(Kit.Text("No known setup blockers in this selection. Tool connectivity, effective project permissions and task requirements are checked separately.", "small"));
+        if (_needsSetup.Children.Count == 0) _needsSetup.Children.Add(Kit.Text("No known setup blockers in this selection. Tool connections, this project's permissions and the task's requirements are checked separately.", "small"));
     }
 }

@@ -61,7 +61,7 @@ public sealed partial class Workspace
         var decisionId = Guid.NewGuid().ToString("N");
         var operation = "Run " + string.Join(", ", missing.Select(tool => tool.Name));
         var scope = saveOnly ? "Selected workspace" : "Current request or selected workspace";
-        const string reason = "The requested tools lack an applicable workspace grant.";
+        const string reason = "You have not allowed these tools in this project yet.";
         RecordPreflightApproval(decisionId, "production_tool_grant", "pending", operation, scope, reason);
         int choice;
         if (Ui is MainWindow window)
@@ -103,7 +103,7 @@ public sealed partial class Workspace
         var title = repair ? "Repair the Antigravity workspace relay?" : "Connect Antigravity to this project?";
         var detail = repair
             ? "Project permissions are enabled. The workspace tool connection points to a previous T-Rex version. Update only that relay path for this project."
-            : "Project permissions are enabled. The Workspace MCP binding is missing. Add its relay and custom agent to this project.";
+            : "Project permissions are enabled. The connection this project needs is missing. Add its relay and custom agent to this project.";
         if (!await Ui.ConfirmAsync(title, detail + " Antigravity's native permission rules still apply.",
             repair ? "Repair relay" : "Connect workspace", "Cancel") || !ReferenceEquals(Project, project) || IsRunning
             || !Settings.Permissions.ReadFiles || !Settings.Permissions.McpTools

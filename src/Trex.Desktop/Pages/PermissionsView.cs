@@ -223,8 +223,8 @@ public static class PermissionsView
         {
             ApprovalScope.Task => "Only this task and project, within this chat.",
             ApprovalScope.Session => "Only this chat and project. Not saved across restarts.",
-            ApprovalScope.Project => "Saves this capability for this project across restarts.",
-            ApprovalScope.ProviderInProject => "Saves this capability for this provider and project across restarts.",
+            ApprovalScope.Project => "Saves this permission for this project, and keeps it after a restart.",
+            ApprovalScope.ProviderInProject => "Saves this permission for this provider and project, and keeps it after a restart.",
             _ => "Only this approval. No saved rule."
         };
         var moreChoices = Kit.Button("More choices", () => { }, "link", tooltip: "Choose how long this approval lasts");

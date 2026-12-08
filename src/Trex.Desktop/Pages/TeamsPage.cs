@@ -681,11 +681,11 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             ItemsSource = Enum.GetValues<ApprovalLevel>(), SelectedItem = previous.Approval ?? team.Approval,
             ItemTemplate = new FuncDataTemplate<ApprovalLevel>((level, _) => Kit.Text(JobTeamCatalog.ApprovalLabel(level), "body")),
         };
-        var body = Kit.Column(8, Kit.Text(profileOnly ? "Saved in this profile. Effective permissions still come from request approvals." : "Saved for " + destinationProject!.Name + ". This destination remains bound while the dialog is open.", "small"), Kit.Text("Name", "caption"), name,
+        var body = Kit.Column(8, Kit.Text(profileOnly ? "Saved in this profile. What T-Rex may actually do still depends on the approvals you give for each request." : "Saved for " + destinationProject!.Name + ". This destination remains bound while the dialog is open.", "small"), Kit.Text("Name", "caption"), name,
             Kit.Text("Team instructions", "caption"), instructions, knowledge,
             Kit.SettingRow("Agent calls per request", "Zero inherits the application limit. Team limits can only reduce it.", limit),
             Kit.Text("Skills / tools", "caption"), addedSkills, addedTools, Kit.Text("Remove recommendations (required requirements remain)", "caption"), removed,
-            Kit.Text("Permission recommendation (never a grant)", "caption"), approval);
+            Kit.Text("Recommended approval level (a suggestion, never a permission)", "caption"), approval);
         var roles = new List<(DepartmentRole Role, CheckBox Enabled, TextBox Agent, TextBox Model)>();
         foreach (var role in team.Roles)
         {

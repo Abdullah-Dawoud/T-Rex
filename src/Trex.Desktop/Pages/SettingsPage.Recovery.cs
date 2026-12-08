@@ -32,7 +32,7 @@ public sealed partial class SettingsPage
             LimitRow("Review timeout", ExecutionLimitSettings.Limit(limits.ReviewSeconds, S.MaximumReviewMinutes, 2), value => limits.ReviewSeconds = value),
             Kit.SettingRow("Stop a silent call after (minutes)", "A call that reports nothing for this long (a hung render, a command waiting for input) is stopped and resumed from the saved files. 0 turns this off.", stall),
             Kit.SettingRow("Inactivity monitoring", "Report a quiet provider while leaving the request running.", Toggle(limits.MonitorInactivity, value => { limits.MonitorInactivity = value; Save(); })),
-            Kit.SettingRow("Automatic recovery", "Retry eligible provider failures and use explicitly approved recovery grants.", Toggle(limits.AutomaticRecovery, value => { limits.AutomaticRecovery = value; Save(); })),
+            Kit.SettingRow("Automatic recovery", "Retry failures it can retry, and switch agents only where you have allowed it.", Toggle(limits.AutomaticRecovery, value => { limits.AutomaticRecovery = value; Save(); })),
             Kit.SectionHeader("Agent recovery", "Preserve checkpoints and continue within your approved destinations and permissions."),
             Kit.SettingRow("Progress review rounds", "Maximum follow-up reviews after planning. Required sensitive-work checks still run.", reviews),
             Kit.SettingRow("Agent calls per request", "How many times the AI may be asked in one request, including retries.", calls),
