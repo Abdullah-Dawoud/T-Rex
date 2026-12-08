@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.15
+
+- Ollama models with tool support can now list, read and edit files in the project, with the same write switches, approvals, snapshot and change list as other agents. They cannot run commands or delete files. Another agent still plans and takes over from failed work when the team has one.
+- Ollama models now receive the skills you select.
+- The Ollama app no longer has to be open: T-Rex starts the local Ollama server when it needs it.
+
 ## 2.6.14
 
 - A switch you turn off (project writes, Run commands, Read files, MCP tools, Browser, Network) now reaches the agent or tool it describes, also during a run. Turning Full Access off ends it for the project and for background runs.

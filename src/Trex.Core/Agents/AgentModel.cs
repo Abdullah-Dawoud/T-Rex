@@ -345,6 +345,8 @@ public interface IAgentAdapter
     ImageTransportKind ImageTransport => ImageTransportKind.None;
     /// <summary>True when the adapter can let the agent edit project files.</summary>
     bool CanWriteFiles { get; }
+    /// <summary>False for agents that can work on files but should not plan for a team while a stronger agent is available.</summary>
+    bool FollowsPlanningProtocol => true;
     /// <summary>True only when the agent has native subagents and a documented way to choose their model per run.</summary>
     bool SupportsSubagentModel => false;
     /// <summary>Sub-agent switches T-Rex can pass to this agent (disable, limit, model). None unless the CLI documents them.</summary>

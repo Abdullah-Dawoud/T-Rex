@@ -380,8 +380,14 @@ public sealed class TrexCore : IAgentStatistics
         var selected = discovery?.Models.FirstOrDefault(item => item.Id == configured.Model);
         var problem = disappeared ? $"Saved model {model} is absent from {member.Name}'s current catalog. Select an available model or set an exact custom ID."
             : configured.Problem;
+        var catalogModels = discovery?.Models ?? [];
+        var usesTools = member.Adapter is not OllamaAdapter || (configured.Model is { Length: > 0 }
+            ? selected?.Tools != false
+            : catalogModels.Count == 0 || catalogModels.Any(item => item.Location != PrivacyKind.Cloud && item.Tools != false));
         return member with
         {
+            ModelUsesTools = usesTools,
+            CanWrite = member.CanWrite && usesTools,
             Model = configured.Model,
             SelectedModel = model,
             Effort = configured.Effort,

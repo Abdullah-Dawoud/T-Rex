@@ -185,6 +185,8 @@ public sealed partial class RequestEngine
         if (!CanReceiveSessionContext(to)) return false;
         if (needsWrite && !to.CanWrite || requirePlanning && !to.Adapter.Capabilities.Contains(Capability.Planning)) return false;
         if (from.CanReadFiles && !to.CanReadFiles) return false;
+        // Work started by a full agent is not handed to a small local model on its own.
+        if (from.CanReadFiles && from.Adapter.FollowsPlanningProtocol && !to.Adapter.FollowsPlanningProtocol) return false;
         if (Intent.Has(NeededCapability.RunShell) && !to.Adapter.Capabilities.Contains(Capability.RunCommands)) return false;
         if (Intent.Has(NeededCapability.Browser) && !_options.Capabilities.BrowserAgents.Contains(to.Id)) return false;
         if (Intent.Has(NeededCapability.ComputerControl) && !_options.Capabilities.ComputerAgents.Contains(to.Id)) return false;

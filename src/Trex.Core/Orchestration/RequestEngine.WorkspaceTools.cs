@@ -537,7 +537,7 @@ public sealed partial class RequestEngine
         };
     }
 
-    private static bool Visible(string path)
+    internal static bool Visible(string path)
     {
         var name = Path.GetFileName(path);
         return name.Length > 0 && !name.StartsWith('.') && !name.EndsWith(' ') && !name.EndsWith('.')

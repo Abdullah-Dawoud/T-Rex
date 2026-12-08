@@ -51,5 +51,5 @@ Cross-platform desktop app and CLI; five agent adapters (two stable, three beta)
 | Senior developer | Parallel work across agents, review | Task graph, verification, CLI, diffs | Worktree isolation (Next). |
 | Freelancer | Several client projects | Per-project settings, instructions, trust, history per project | Budget limits (Next). |
 | AI power user | Mix agents and models | Teams, presets, custom shares, skills, MCP | More adapters (Next). |
-| Privacy-focused local-model user | Everything offline | Ollama adapter, Local only preset, clear local/cloud labels | Local models are text-only: they cannot edit files. |
+| Privacy-focused local-model user | Everything offline | Ollama adapter, Local only preset, clear local/cloud labels | Local models edit files only when they support tools, cannot run commands, and small models make mistakes. |
 | Team lead | Shared practices | Settings export/import, project instructions | Organisation catalogs and policies (Later). |

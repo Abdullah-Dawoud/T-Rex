@@ -8,9 +8,10 @@ namespace Trex.Core.Agents;
 
 /// <summary>
 /// Local models through the Ollama HTTP API (<c>/api/chat</c>, <c>/api/tags</c>).
-/// Ollama answers with text only: it cannot open or change project files, so
-/// T-Rex gives it file contents and never assigns it file edits. T-Rex never
-/// starts or installs Ollama.
+/// A model that reports tool support can list, read and change project files
+/// through <see cref="OllamaFileTools"/>; any other model answers with text only.
+/// It cannot run commands. When the installed server on this computer is not running, T-Rex starts it in the background
+/// (<c>ollama serve</c>), so the Ollama app does not have to be open. T-Rex never installs Ollama.
 /// </summary>
 public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
 {
@@ -27,11 +28,13 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
     public string Id => "ollama";
     public string Name => "Ollama";
     public string Provider => "Ollama (local)";
-    public string Description => "Private local models for answers, planning and review. Cannot edit files.";
+    public string Description => "Private local models. Models with tool support can read and edit project files; no commands.";
     public ImageTransportKind ImageTransport => ImageTransportKind.HttpImagePayload;
     public AdapterStability Stability => AdapterStability.Beta;
-    public IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability> { Capability.Planning, Capability.CodeReview, Capability.Documents, Capability.Images };
-    public bool CanWriteFiles => false;
+    public IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability> { Capability.ReadFiles, Capability.WriteFiles, Capability.Planning, Capability.CodeReview, Capability.Documents, Capability.Images, Capability.Skills };
+    public bool CanWriteFiles => true;
+    /// <summary>Small local models do not hold T-Rex's planning format reliably, so another agent leads when there is one.</summary>
+    public bool FollowsPlanningProtocol => false;
     public bool CanEnforceReadOnly => true;
     public double CharsPerToken => 2.2;
     public int PromptOverheadTokens => 256;
@@ -94,8 +97,52 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
         };
     }
 
+    /// <summary>
+    /// Only the installed program at Ollama's own default local address is started. Another address or port is a server the user
+    /// runs themselves.
+    /// </summary>
+    internal static bool MayStartServer(Uri endpoint, string path) => endpoint.IsLoopback && endpoint.Port == 11434
+        && Path.GetFileNameWithoutExtension(path).Equals("ollama", StringComparison.OrdinalIgnoreCase) && File.Exists(path);
+
+    private static readonly SemaphoreSlim Starting = new(1);
+
+    private static async Task<bool> AnswersAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            using var response = await Http.GetAsync(new Uri(Endpoint(), "api/version"), timeout.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested) { return false; }
+    }
+
+    /// <summary>Starts the local server without a window when it is not answering, and waits briefly until it does.</summary>
+    private static async Task StartServerAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!MayStartServer(Endpoint(), path)) return;
+        await Starting.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (await AnswersAsync(cancellationToken).ConfigureAwait(false)) return;
+            try
+            {
+                using var started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "serve") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(path)! });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return; }
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+                if (await AnswersAsync(cancellationToken).ConfigureAwait(false)) return;
+            }
+        }
+        finally { Starting.Release(); }
+    }
+
     public async Task<AgentDetection> CheckHealthAsync(AgentDetection detection, CancellationToken cancellationToken)
     {
+        await StartServerAsync(detection.Path, cancellationToken).ConfigureAwait(false);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -272,14 +319,46 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The context asked for when files are in play. Ollama's own default (often 4,096 tokens) cuts off tool results.</summary>
+    internal const int ToolContextTokens = 16_384;
+    private const int MaxToolTurns = 24;
+
     public async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         var started = DateTimeOffset.UtcNow;
+        await StartServerAsync(detection.Path, cancellationToken).ConfigureAwait(false);
         var model = invocation.Model is { Length: > 0 } requested ? requested : _defaultModel();
+        var folder = invocation.WorkingDirectory;
+        var hasFolder = folder.Length > 0 && Directory.Exists(folder);
+        var toolSupport = false;
+        long? modelContext = null;
         if (string.IsNullOrWhiteSpace(model))
-            model = (await ListModelsAsync(detection, cancellationToken).ConfigureAwait(false)).FirstOrDefault(name => !IsCloudModel(name));
+        {
+            var local = (await ListModelsAsync(detection, cancellationToken).ConfigureAwait(false)).Where(name => !IsCloudModel(name)).ToList();
+            // Automatic prefers a local model that can use tools, and among those one without a reasoning pass, which is slow on
+            // ordinary computers and often answers instead of calling the tool.
+            if (hasFolder)
+                foreach (var name in local)
+                {
+                    var info = await DescribeAsync(name, cancellationToken).ConfigureAwait(false);
+                    if (info?.Tools != true || toolSupport && info.Reasoning == true) continue;
+                    (model, toolSupport, modelContext) = (name, true, info.ContextWindow);
+                    if (info.Reasoning != true) break;
+                }
+            if (string.IsNullOrWhiteSpace(model)) model = local.FirstOrDefault();
+        }
+        else if (hasFolder && await DescribeAsync(model, cancellationToken).ConfigureAwait(false) is { } described)
+            (toolSupport, modelContext) = (described.Tools == true, described.ContextWindow);
         if (string.IsNullOrWhiteSpace(model))
             return new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "No local Ollama model is available.", FallbackEligible = true };
+
+        var canWrite = invocation.AllowWrites && !invocation.WritesSwitchedOff && !invocation.RecoveryReadOnly;
+        var files = toolSupport && hasFolder ? new OllamaFileTools(folder, canWrite) : null;
+        var options = Options(invocation);
+        var skills = SkillText(invocation);
+        // Skill instructions and tool results do not fit Ollama's default context, which is cut off without a warning.
+        if ((files is not null || skills.Length > 0) && invocation.ContextWindow is null)
+            (options ??= [])["num_ctx"] = (int)Math.Min(ToolContextTokens, modelContext ?? ToolContextTokens);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(invocation.Timeout);
@@ -288,67 +367,152 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
         var text = new StringBuilder();
         var reportedModel = "";
         UsageReport? usage = null;
+        AgentRunResult Stopped(RunOutcome outcome, string reason, bool fallback = false) => new()
+        {
+            Outcome = outcome, Reason = reason, FallbackEligible = fallback && files?.Changed != true, SideEffectsPossible = files?.Changed == true,
+            Usage = usage, ReportedModel = reportedModel, CommandLine = command, Duration = DateTimeOffset.UtcNow - started,
+        };
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint(), "api/chat"))
+            var system = HostIdentity.For(this, model) + (files is null ? "" : "\nYou can work on the project files with the tools provided. "
+                + (canWrite ? "When the request asks for a change, make it with write_file or replace_text; do not only describe it. "
+                    : "This run is read-only: do not try to change files. ")
+                + "You cannot run commands. Never claim a change that a tool did not confirm.");
+            var messages = new List<object>
             {
-                Content = JsonContent.Create(new
-                {
-                    model,
-                    stream = true,
-                    options = Options(invocation),
-                    messages = new object[] { new { role = "system", content = HostIdentity.For(this, model) }, new { role = "user", content = invocation.Prompt, images = await ImagesForAsync(model, invocation, timeout.Token).ConfigureAwait(false) } },
-                }),
+                new { role = "system", content = system },
+                // The identity text says the context itself grants no tools or writes. A small model reads that as "you have none", so
+                // with file tools it stays in the system message only, ahead of what this run may do.
+                new { role = "user", content = (files is null ? invocation.Prompt : invocation.Prompt.Replace(HostIdentity.For(this, invocation.Model), "").Trim()) + skills, images = await ImagesForAsync(model, invocation, timeout.Token).ConfigureAwait(false) },
             };
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            for (var turn = 0; ; turn++)
             {
-                return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = $"Ollama returned HTTP {(int)response.StatusCode}.", FallbackEligible = true, Failure = await ProviderHttpFailure.ReadAsync(response, timeout.Token), CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
-            }
-            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            while (await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false) is { } line)
-            {
-                if (line.Length == 0) continue;
-                using var chunk = JsonDocument.Parse(line);
-                var root = chunk.RootElement;
-                if (root.TryGetProperty("model", out var reported) && reported.ValueKind == JsonValueKind.String) reportedModel = Trex.Core.Runtime.Redactor.Redact(reported.GetString() ?? "");
-                if (root.TryGetProperty("error", out var error)) return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = "Ollama: " + error.GetString(), FallbackEligible = text.Length == 0, CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
-                // "thinking" is the model's internal reasoning and is never used or shown.
-                if (root.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content)) text.Append(content.GetString());
-                if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
+                if (turn == MaxToolTurns) return Stopped(RunOutcome.Failed, $"Ollama did not finish within {MaxToolTurns} tool steps.");
+                var body = new Dictionary<string, object?> { ["model"] = model, ["stream"] = true, ["options"] = options, ["messages"] = messages };
+                if (files is not null) body["tools"] = files.Definitions();
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint(), "api/chat")) { Content = JsonContent.Create(body) };
+                using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    return Stopped(RunOutcome.Failed, $"Ollama returned HTTP {(int)response.StatusCode}.", fallback: true)
+                        with { Failure = await ProviderHttpFailure.ReadAsync(response, timeout.Token) };
+                text.Clear();
+                var calls = new List<JsonElement>();
+                await using (var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
                 {
-                    usage = new UsageReport
+                    using var reader = new StreamReader(stream, Encoding.UTF8);
+                    var reportedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    while (await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false) is { } line)
                     {
-                        InputTokens = root.TryGetProperty("prompt_eval_count", out var p) && p.TryGetInt64(out var pv) ? pv : null,
-                        OutputTokens = root.TryGetProperty("eval_count", out var e) && e.TryGetInt64(out var ev) ? ev : null,
-                        CostUsd = null, Source = "Ollama", RawMetadata = ProviderUsage.NumericMetadata(root),
-                    };
+                        if (line.Length == 0) continue;
+                        // A long reply arrives in many pieces. Saying so keeps a slow but working model from being stopped as silent.
+                        if (System.Diagnostics.Stopwatch.GetElapsedTime(reportedAt) > TimeSpan.FromSeconds(30))
+                        {
+                            reportedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, $"Ollama is still writing with {model}"));
+                        }
+                        using var chunk = JsonDocument.Parse(line);
+                        var root = chunk.RootElement;
+                        if (root.TryGetProperty("model", out var reported) && reported.ValueKind == JsonValueKind.String) reportedModel = Trex.Core.Runtime.Redactor.Redact(reported.GetString() ?? "");
+                        if (root.TryGetProperty("error", out var error)) return Stopped(RunOutcome.Failed, "Ollama: " + error.GetString(), fallback: text.Length == 0);
+                        // "thinking" is the model's internal reasoning and is never used or shown.
+                        if (root.TryGetProperty("message", out var message))
+                        {
+                            if (message.TryGetProperty("content", out var content)) text.Append(content.GetString());
+                            if (message.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array)
+                                calls.AddRange(toolCalls.EnumerateArray().Select(call => call.Clone()));
+                        }
+                        if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
+                        {
+                            usage = UsageReport.Combine(usage, new UsageReport
+                            {
+                                InputTokens = root.TryGetProperty("prompt_eval_count", out var p) && p.TryGetInt64(out var pv) ? pv : null,
+                                OutputTokens = root.TryGetProperty("eval_count", out var e) && e.TryGetInt64(out var ev) ? ev : null,
+                                CostUsd = null, Source = "Ollama", RawMetadata = ProviderUsage.NumericMetadata(root),
+                            });
+                        }
+                    }
+                }
+
+                if (invocation.Model is { Length: > 0 } explicitModel && reportedModel.Length > 0 && !SameModelTag(explicitModel, reportedModel))
+                    return Stopped(RunOutcome.Failed, "Ollama returned a different model than requested. The reply was discarded.");
+
+                if (files is null) break;
+                var written = calls.Count == 0 ? WrittenCall(StripThinking(text.ToString())) : null;
+                if (written is { } single) calls.Add(single);
+                if (calls.Count == 0) break;
+                messages.Add(new { role = "assistant", content = written is null ? text.ToString() : "", tool_calls = calls });
+                foreach (var call in calls)
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    var function = call.ValueKind == JsonValueKind.Object && call.TryGetProperty("function", out var f) ? f : default;
+                    var name = function.ValueKind == JsonValueKind.Object && function.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                    var arguments = function.ValueKind == JsonValueKind.Object && function.TryGetProperty("arguments", out var a) ? a : default;
+                    messages.Add(new { role = "tool", tool_name = name, content = files.Run(name, arguments, invocation.OnActivity) });
                 }
             }
         }
         catch (OperationCanceledException)
         {
             var cancelled = cancellationToken.IsCancellationRequested;
-            return new AgentRunResult { Outcome = cancelled ? RunOutcome.Cancelled : RunOutcome.TimedOut, Reason = cancelled ? "Cancelled by user." : "Ollama did not finish in time.", CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
+            return Stopped(cancelled ? RunOutcome.Cancelled : RunOutcome.TimedOut, cancelled ? "Cancelled by user." : "Ollama did not finish in time.");
         }
         catch (HttpRequestException ex)
         {
-            return new AgentRunResult { Outcome = RunOutcome.Unavailable, Reason = "Ollama is not reachable: " + ex.Message, FallbackEligible = true, CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
+            return Stopped(RunOutcome.Unavailable, "Ollama is not reachable: " + ex.Message, fallback: true);
         }
         catch (JsonException ex)
         {
-            return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = "Ollama sent an unreadable reply: " + ex.Message, FallbackEligible = text.Length == 0, CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
+            return Stopped(RunOutcome.Failed, "Ollama sent an unreadable reply: " + ex.Message, fallback: text.Length == 0);
         }
 
-        if (invocation.Model is { Length: > 0 } explicitModel && reportedModel.Length > 0 && !SameModelTag(explicitModel, reportedModel))
-            return new AgentRunResult { Outcome = RunOutcome.Failed, Reason = "Ollama returned a different model than requested. The reply was discarded.",
-                ReportedModel = reportedModel, Usage = usage, CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
-
         var answer = StripThinking(text.ToString()).Trim();
-        return answer.Length == 0
-            ? new AgentRunResult { Outcome = RunOutcome.NoResult, Reason = "Ollama returned an empty answer.", FallbackEligible = true, CommandLine = command, Usage = usage, Duration = DateTimeOffset.UtcNow - started }
-            : new AgentRunResult { Outcome = RunOutcome.Ok, Text = answer, Usage = usage, ReportedModel = reportedModel, CommandLine = command, Duration = DateTimeOffset.UtcNow - started };
+        var result = answer.Length == 0
+            ? Stopped(RunOutcome.NoResult, "Ollama returned an empty answer.", fallback: true)
+            : Stopped(RunOutcome.Ok, "") with { Text = answer };
+        return result;
+    }
+
+    /// <summary>The selected skills' instructions. Ollama has no skill format of its own, so they travel in the message.</summary>
+    private static string SkillText(AgentInvocation invocation)
+    {
+        var text = new StringBuilder();
+        foreach (var skill in invocation.Skills.Take(8))
+        {
+            var path = Path.Combine(skill.Folder, "SKILL.md");
+            var instructions = skill.InlineInstructions ?? (File.Exists(path) ? File.ReadAllText(path) : "");
+            if (instructions.Length == 0) continue;
+            text.Append("\n\nFollow this skill the user selected: ").Append(skill.Name).Append('\n')
+                .Append(instructions.Length > 12000 ? instructions[..12000] : instructions);
+        }
+        return text.ToString();
+    }
+
+    /// <summary>Some local models write a tool call as JSON text instead of using the tool field. Only a listed tool counts.</summary>
+    internal static JsonElement? WrittenCall(string reply)
+    {
+        var text = reply.Trim();
+        if (text.StartsWith("<tool_call>", StringComparison.Ordinal)) text = text.Replace("<tool_call>", "").Replace("</tool_call>", "").Trim();
+        if (text.StartsWith("```", StringComparison.Ordinal) && text.EndsWith("```", StringComparison.Ordinal) && text.IndexOf('\n') is var first and > 0)
+            text = text[(first + 1)..^3].Trim();
+        if (!text.StartsWith('{') || !text.EndsWith('}')) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || !OllamaFileTools.Names.Contains(name.GetString()!)
+                || !root.TryGetProperty("arguments", out var arguments) || arguments.ValueKind != JsonValueKind.Object) return null;
+            return JsonSerializer.SerializeToElement(new { function = new { name = name.GetString(), arguments } });
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static async Task<ModelInfo?> DescribeAsync(string model, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ShowAsync(model, cancellationToken).ConfigureAwait(false) is { } show ? ApplyShow(new ModelInfo { Id = model }, show) : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested) { return null; }
     }
 
     internal static bool SameModelTag(string requested, string reported)

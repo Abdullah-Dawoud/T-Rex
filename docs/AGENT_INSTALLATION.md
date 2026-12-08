@@ -82,7 +82,7 @@ Each agent card in **Agents** combines installation and sign-in:
 | Install | Manual: the Windows and macOS apps from ollama.com/download; on Linux `curl -fsSL https://ollama.com/install.sh \| sh` (uses sudo) |
 | Sign in | Not needed for local models |
 | Model discovery | `GET /api/tags` on the local Ollama server: local models first, `...:cloud` models marked as running on Ollama's servers |
-| Limitations | T-Rex never starts Ollama or downloads models. Text answers only. |
+| Limitations | T-Rex starts the installed server (`ollama serve`) when it is not running at the default local address, and never downloads models. File editing needs a model with tool support; no commands. |
 
 ## Models
 

@@ -124,7 +124,10 @@ public static class CapabilityRouting
             if (!permissions.WriteProject)
                 missing.Add(new(NeededCapability.EditProject, "Changing files is turned off", "This request changes project files, but 'Write project files' is off in your permissions.", RecoveryKind.AllowFileChanges));
             else if (!hostOwnsFileWrites && !members.Any(member => member.CanWrite))
-                missing.Add(new(NeededCapability.EditProject, "No agent may change files", "None of the selected agents is allowed to edit files. Turn on 'Can change files' for one of them.", RecoveryKind.OpenAgents));
+                missing.Add(members.FirstOrDefault(member => !member.ModelUsesTools) is { } textOnly
+                    ? new(NeededCapability.EditProject, "This model cannot change files",
+                        $"{textOnly.Name}'s model {textOnly.Model ?? "(Auto)"} has no tool support, so it can only answer with text. Choose a model with tool support, such as qwen2.5-coder, or add another agent.", RecoveryKind.OpenAgents)
+                    : new(NeededCapability.EditProject, "No agent may change files", "None of the selected agents is allowed to edit files. Turn on 'Can change files' for one of them.", RecoveryKind.OpenAgents));
         }
         if (intent.Has(NeededCapability.RunShell) && intent.Kind == RequestKind.Build && !permissions.RunCommands)
             missing.Add(new(NeededCapability.RunShell, "Running commands is turned off", "This request needs to run commands (for example tests or a local server), but 'Run commands' is off.", RecoveryKind.EnableCommands, Blocking: false));
@@ -195,7 +198,8 @@ public static class CapabilityRouting
     public static string Abilities(TeamMember member, CapabilityPlan plan, bool commands)
     {
         var parts = new List<string> { member.CanWrite ? "can read and edit project files" : member.CanReadFiles ? "can read project files but must not edit them" : "text only: cannot open or edit files; give it self-contained questions" };
-        if (member.CanReadFiles && commands) parts.Add("can run commands");
+        if (member.CanReadFiles && commands && member.Adapter.Capabilities.Contains(Capability.RunCommands)) parts.Add("can run commands");
+        if (member.CanReadFiles && !member.Adapter.FollowsPlanningProtocol) parts.Add("small local model: give it one small, clearly described task");
         if (plan.BrowserAgents.Contains(member.Id)) parts.Add(HasNativeBrowser(member) ? "has a built-in browser" : "can open and use pages in a real browser (through a browser tool)");
         if (plan.ComputerAgents.Contains(member.Id)) parts.Add("can see the screen and use the mouse and keyboard (through a computer-control tool)");
         return string.Join("; ", parts);

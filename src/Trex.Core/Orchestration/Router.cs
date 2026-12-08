@@ -29,7 +29,14 @@ public sealed record TeamMember(IAgentAdapter Adapter, string? Model, string? Ef
     /// outside the project and is not given project-reading work. Set per request; true by default.
     /// </summary>
     public bool ProjectReadsAllowed { get; init; } = true;
-    public bool CanReadFiles => Adapter.Capabilities.Contains(Capability.ReadFiles) && ProjectReadsAllowed;
+    /// <summary>False when the chosen model reports that it cannot call tools, which leaves it text only.</summary>
+    public bool ModelUsesTools { get; init; } = true;
+    public bool CanReadFiles => Adapter.Capabilities.Contains(Capability.ReadFiles) && ProjectReadsAllowed && ModelUsesTools;
+    /// <summary>
+    /// True when T-Rex puts attachment and project text into the prompt. A local model reads only inside the project folder, so
+    /// attachments stored elsewhere must still arrive as text.
+    /// </summary>
+    internal bool NeedsFilesInPrompt => !CanReadFiles || !Adapter.FollowsPlanningProtocol;
 }
 
 /// <summary>Historic run durations per agent, used by the "Fast" preset. Empty until T-Rex has run requests.</summary>
@@ -97,7 +104,8 @@ public sealed class Router(TrexSettings settings, IAgentStatistics? statistics =
         if (!configuredLeader.Equals("auto", StringComparison.OrdinalIgnoreCase))
             if (planners.FirstOrDefault(member => member.Id.Equals(configuredLeader, StringComparison.OrdinalIgnoreCase)) is { } chosen) return chosen;
         // A leader that can read the project verifies better; prefer those.
-        return Order(planners, preset == RoutingPreset.Balanced ? RoutingPreset.BestQuality : preset).OrderBy(member => member.CanReadFiles ? 0 : 1).FirstOrDefault();
+        return Order(planners, preset == RoutingPreset.Balanced ? RoutingPreset.BestQuality : preset)
+            .OrderByDescending(member => member.Adapter.FollowsPlanningProtocol).ThenBy(member => member.CanReadFiles ? 0 : 1).FirstOrDefault();
     }
 
     /// <summary>Uses request capabilities before preset tie-breakers; an eligible explicit planner pin takes precedence.</summary>
@@ -118,7 +126,8 @@ public sealed class Router(TrexSettings settings, IAgentStatistics? statistics =
         var pinned = !configuredLeader.Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? planners.FirstOrDefault(member => member.Id.Equals(configuredLeader, StringComparison.OrdinalIgnoreCase)) : null;
         var chosen = pinned ?? Order(planners, preset == RoutingPreset.Balanced ? RoutingPreset.BestQuality : preset)
-            .OrderBy(member => required.Count(capability => !Supports(member, capability)))
+            .OrderByDescending(member => member.Adapter.FollowsPlanningProtocol)
+            .ThenBy(member => required.Count(capability => !Supports(member, capability)))
             .ThenByDescending(member => intent.Has(NeededCapability.ImageInput)
                 && member.VisionModel is true ? 2 : member.VisionModel is null && member.Adapter.ImageTransport != ImageTransportKind.None ? 1 : 0)
             .ThenByDescending(member => recommended.Count(capability => Supports(member, capability)))

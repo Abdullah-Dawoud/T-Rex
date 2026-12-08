@@ -140,7 +140,8 @@ public sealed partial class RequestEngine
             var counts = Tasks().Where(item => item.CountsTowardTaskShare && item.State is not (TaskState.Skipped or TaskState.Cancelled))
                 .GroupBy(item => item.Agent).ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
             if (eligible.Length > 0)
-                return eligible.OrderByDescending(member => task.AffectedFiles.Count == 0 || RoleFit(member, role, _options.AllowCommands))
+                return eligible.OrderByDescending(member => member.Adapter.FollowsPlanningProtocol)
+                    .ThenByDescending(member => task.AffectedFiles.Count == 0 || RoleFit(member, role, _options.AllowCommands))
                     .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))
                     .ThenByDescending(member => RemainingStep(member))
                     .ThenBy(member => counts.GetValueOrDefault(member.Id))
@@ -148,6 +149,7 @@ public sealed partial class RequestEngine
                     .First();
         }
         return candidates.OrderByDescending(member => _registry.Health(member.Id).Healthy)
+            .ThenByDescending(member => member.Adapter.FollowsPlanningProtocol)
             .ThenByDescending(member => RoleFit(member, role, _options.AllowCommands))
             .ThenByDescending(member => (role is "reviewer" or "tester") && !dependencyAgents.Contains(member.Id))
             .ThenBy(member => TaskRouter.TierDistance(RoutingOf(member), tier))

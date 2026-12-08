@@ -83,7 +83,7 @@ User request
   -> session saved after every step
 ```
 
-Text-only teams (Ollama only) take a direct-answer path instead of planning.
+Teams of local or text-only agents do not plan: a change request becomes one write task, anything else a direct answer.
 
 **Nothing the UI shows is invented.** Messages come from what agents returned (their result text and their explicit `messages` array) or from what T-Rex did (assignments, notices, verification). Model reasoning is never requested, read or displayed: Codex `reasoning` items are ignored, Ollama `thinking` fields and `<think>` blocks are removed.
 

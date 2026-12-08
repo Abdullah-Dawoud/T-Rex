@@ -11,7 +11,9 @@ An **agent adapter** connects T-Rex to one AI agent through that agent's documen
 | Claude Code (Anthropic) | `claude-code` | `claude -p --output-format stream-json` | read, edit (`acceptEdits`), commands, web, review, tests, planning, MCP, skills | Beta | Anthropic cloud |
 | Gemini CLI (Google) | `gemini-cli` | `gemini --output-format json --approval-mode …` | read, edit, commands, web, review, planning, documents | Beta | Google cloud |
 | OpenCode | `opencode` | `opencode run --format json [--model provider/model] [--auto \| --agent plan] [--file …]`, prompt on stdin | read, edit (`--auto`; read-only turns use its built-in `plan` agent), commands, web, review, tests, planning, documents | Beta (run for real with its free model) | Depends on the model: `ollama/…` stays on this computer, `opencode/…` goes to OpenCode Zen, others to that provider |
-| Ollama | `ollama` | `http://127.0.0.1:11434/api/chat` (or `OLLAMA_HOST`) | text answers, planning, review of provided text | Beta | This computer; models named `…:cloud` / `…-cloud` run on Ollama's servers and are shown as cloud |
+| Ollama | `ollama` | `http://127.0.0.1:11434/api/chat` (or `OLLAMA_HOST`) | text answers, planning, review; with a tool-capable model also list, read and edit project files (no commands) | Beta | This computer; models named `…:cloud` / `…-cloud` run on Ollama's servers and are shown as cloud |
+
+**Ollama and files.** A model that reports the `tools` capability gets four tools that T-Rex runs itself: `list_files`, `read_file`, `write_file` and `replace_text`. They stay inside the project folder, do not follow links, and do not open hidden files, `node_modules`, `*.pem` or `*.key`. Writing tools are offered only when the run may change files. There is no delete or command tool. For these runs T-Rex asks Ollama for a 16,384-token context (or the context window you set). Small models make mistakes: check the changed files.
 
 "Stable" adapters were run against the real agents during T-Rex's own testing (see the local report `reports/trex-product-maturity.md`, which is not in the repository). "Beta" adapters follow the tools' documented flags and pass T-Rex's protocol tests with simulated agents, but were not exercised with a real signed-in account here (Ollama was exercised with a real local model).
 
@@ -72,7 +74,7 @@ If an agent fails to start or is not signed in, T-Rex stops using it for 5 minut
 
 ## Leader
 
-The leader plans and reviews. **Automatic** picks the first enabled agent that can plan, preferring agents that can read files. You can fix the leader in Agents → How work is shared. If every agent in the team is text-only (Ollama), T-Rex skips planning and asks for a direct answer, because small local models do not follow the planning protocol reliably; the result says it was not checked against the project.
+The leader plans and reviews. **Automatic** picks the first enabled agent that can plan, preferring agents that can read files. You can fix the leader in Agents → How work is shared. If the team holds only Ollama or other text-only agents, T-Rex skips planning, because small local models do not follow the planning protocol reliably. A change request then becomes one task for a tool-capable local model, with the usual write approval, Git snapshot and change list; any other request gets a direct answer.
 
 ## Adding an adapter
 

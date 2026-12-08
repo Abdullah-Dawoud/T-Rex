@@ -183,7 +183,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 installed ? Kit.Badge("Model: " + modelName, Tone.Neutral) : null,
                 installed ? Kit.Badge(ModelCountText(adapter, discovery), Tone.Neutral) : null,
                 privacyBadge,
-                adapter.CanWriteFiles ? null : Kit.Badge("Text only - cannot open or edit files", Tone.Info));
+                !adapter.CanWriteFiles ? Kit.Badge("Text only - cannot open or edit files", Tone.Info)
+                    : adapter is Trex.Core.Agents.OllamaAdapter ? Kit.Badge("Edits files with tool-capable models - no commands", Tone.Info) : null);
             var caps = Kit.Text("Can: " + string.Join(", ", adapter.Capabilities.Select(CapabilityText).Select(text => text.ToLowerInvariant())), "caption");
             var detail = Kit.Column(10, top, facts);
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
