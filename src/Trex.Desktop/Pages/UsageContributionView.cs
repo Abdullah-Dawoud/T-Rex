@@ -19,7 +19,7 @@ public static class UsageContributionView
         var panel = Kit.Column(12, Kit.Text(title, "subtitle"),
             Kit.Text("Provider reports only. Unknown values stay unknown. Cached and reasoning tokens are not added again to totals.", "caption"));
         panel.Children.Add(Kit.Text($"{snapshot.Models.Sum(row => row.Invocations):N0} retained invocations · {snapshot.Models.Count:N0} contribution rows · {snapshot.Handoffs:N0} recovery checkpoints", "small"));
-        if (snapshot.CompactHistory) panel.Children.Add(Kit.Text("Compact project history. Open the original session for file, test, role and evidence details. Numeric counters retain their available precision.", "caption"));
+        if (snapshot.CompactHistory) panel.Children.Add(Kit.Text("Compact project history. Open the original chat for file, test, role and evidence details. Numeric counters retain their available precision.", "caption"));
         if (snapshot.OmittedModelEntries > 0) panel.Children.Add(Kit.Text($"{snapshot.OmittedModelEntries:N0} model entries exceed the compact index budget. Their counters remain included under Additional retained models; exact identity remains in each original session.", "caption"));
         if (snapshot.OmittedRuns > 0 || snapshot.OmittedEvents > 0)
             panel.Children.Add(Kit.Text($"Partial retained evidence: {snapshot.OmittedRuns:N0} earlier runs and {snapshot.OmittedEvents:N0} earlier events omitted. Contributions are a lower bound.", "caption", "WarningBrush"));
@@ -27,7 +27,7 @@ public static class UsageContributionView
             panel.Children.Add(Kit.Text($"{snapshot.SessionsWithoutAttribution:N0} retained session(s) lack model attribution. Legacy agent totals remain available in session diagnostics.", "caption"));
         foreach (var row in snapshot.Models)
         {
-            var model = row.AttributionOmitted ? "Identity available in original sessions" : row.Model is "" or "Auto" ? "Model not reported (automatic selection)" : row.Model;
+            var model = row.AttributionOmitted ? "Identity available in the original chat" : row.Model is "" or "Auto" ? "Model not reported (automatic selection)" : row.Model;
             var header = Kit.Column(4, Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body"),
                 Kit.Text((row.Provider.Length > 0 ? row.Provider : "Provider not reported") + " · " + model, "small"),
                 Kit.Text(row.AttributionOmitted ? "Combined retained counters; model attribution omitted from compact index" : row.ModelReported ? "Model identity reported by provider" : "Selected model; provider identity not confirmed", "caption"),
@@ -61,7 +61,7 @@ public static class UsageContributionView
         }
         if (snapshot.Models.Count == 0)
             panel.Children.Add(Kit.EmptyState(Icons.Pulse, "No attributed invocations", "Model usage appears after an invocation starts. Native agents may report no tokens or cost."));
-        panel.Children.Add(Kit.Text("Durations are summed invocation time, not wall-clock task time. File and test evidence requires explicit attribution; session-wide changes are not assigned by guesswork. Lists retain up to 40 distinct entries per model.", "caption"));
+        panel.Children.Add(Kit.Text("Durations are summed invocation time, not wall-clock task time. File and test evidence requires explicit attribution; changes across a whole chat are not assigned by guesswork. Lists retain up to 40 distinct entries per model.", "caption"));
         return InlineDisclosure.OneAtATime(panel);
     }
 
