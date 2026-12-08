@@ -92,6 +92,9 @@ public sealed class LivePlanBar : Border
         void sheetWidth() { if (_curtain.Child is Border sheet && Bounds.Width > 0) sheet.Width = Bounds.Width; }
     }
 
+    /// <summary>The line the bar shows beside the counters, for the check that reads it without a window.</summary>
+    public string ActiveText => _active.Text ?? "";
+
     /// <summary>The counters shown in the collapsed bar, as one line.</summary>
     public static string SummaryLine(PlanSnapshot plan)
     {
@@ -109,12 +112,13 @@ public sealed class LivePlanBar : Border
     /// <summary>Shows the bar for a session that has a plan and unfinished work or is still running.</summary>
     public void Refresh(Session? session, bool running)
     {
-        if (session is null || session.Tasks.Count == 0 || !running && !PlanSnapshot.Build(session).Unfinished)
-        {
-            IsVisible = false;
-            return;
-        }
+        if (session is null || session.Tasks.Count == 0) { IsVisible = false; return; }
+        // Whether the run is still going is the session's own status. The engine's running flag outlives the run by the
+        // time it takes to wind down, and while it did the bar said "Planning the next step…" under a header that already
+        // said "Finished in …": a finished run announced as planning work it had already done.
+        var live = running && Trex.Core.Sessions.SessionStatusText.IsActive(session.Status);
         var plan = PlanSnapshot.Build(session);
+        if (!live && !plan.Unfinished) { IsVisible = false; return; }
         IsVisible = true;
         _summary.Text = SummaryLine(plan);
         _progress.Maximum = Math.Max(1, plan.Total);
@@ -123,7 +127,7 @@ public sealed class LivePlanBar : Border
         // A run that has ended has no next step to plan, so the line goes rather than guessing "Planning…" or "Paused":
         // the summary above it already says how many steps are done and how many are left.
         _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}"
-            : running ? "Planning the next step…" : "";
+            : live ? "Planning the next step…" : "";
         _active.IsVisible = _active.Text.Length > 0;
         // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.
         _pendingPlan = plan;

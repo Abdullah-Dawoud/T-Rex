@@ -34,4 +34,29 @@ public sealed class PlanBarListBuildTests
         bar.Refresh(Running(TaskState.Done), running: true);
         Assert.Equal(2, bar.ListBuilds); // open and unchanged: kept
     }
+
+    [AvaloniaFact]
+    public void A_finished_run_never_says_it_is_planning_the_next_step()
+    {
+        // The engine's running flag outlives the run by the time it takes to wind down. The bar read that flag, so a run
+        // that had already finished showed "Planning the next step…" under a header saying "Finished in 1m 0s".
+        var bar = new LivePlanBar(id => id);
+        var finished = new Session
+        {
+            Request = "goal", Status = SessionStatus.Complete,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Done },
+                new() { Id = "t3", Title = "Three", State = TaskState.Queued },
+            ],
+        };
+        bar.Refresh(finished, running: true);
+        Assert.Equal("", bar.ActiveText);
+        Assert.Equal("Plan · 1 of 2 done · 1 left", LivePlanBar.SummaryLine(Trex.Core.Sessions.PlanSnapshot.Build(finished)));
+
+        // And a run that really is going still says what it is doing.
+        var live = Running(TaskState.Running);
+        bar.Refresh(live, running: true);
+        Assert.StartsWith("Now: ", bar.ActiveText);
+    }
 }
