@@ -152,7 +152,7 @@ internal sealed partial class RuntimeDetailsView : UserControl
         var commandText = Kit.Selectable("$ " + command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
         var outputText = Kit.Selectable(shown.Length > 0 ? shown : "No output was recorded.", "mono"); outputText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
         var outcome = Kit.Row(8,
-            finish?.ExitCode is { } exit ? Kit.Badge("Exit " + exit, exit == 0 ? Tone.Success : Tone.Danger) : null,
+            finish?.ExitCode is { } exit ? Kit.Badge(exit == 0 ? "Finished" : "Failed (exit " + exit + ")", exit == 0 ? Tone.Success : Tone.Danger) : null,
             finish?.Seconds is { } seconds && double.IsFinite(seconds) && seconds >= 0 ? Kit.Text(TaskContributionProjection.Precise(seconds), "caption", "Text3Brush") : null);
         var terminal = new Border { Padding = new Thickness(0, 4), Child = Kit.Column(6,
             Kit.Row(8, Kit.Text("Read-only command record", "caption"), outcome), commandText,

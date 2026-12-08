@@ -753,7 +753,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open(), "Command palette");
         Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); }, "New request");
         Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync(), "Open project folder");
-        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); }, "Search the Live work");
+        Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); }, "Search live work");
         Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"), "Settings");
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
         Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
@@ -779,10 +779,10 @@ public sealed class MainWindow : Window, IWorkspaceUi
         new("Agent recovery settings", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
         new("Go to Home", Icons.Home, Kit.ShortcutText("1"), () => Navigate("home")),
         new("Downloads and installations", Icons.Download, "", () => Navigate("downloads")),
-        new("Live work and handoff", Icons.Room, "", () => Navigate("room")),
+        new("Live work", Icons.Room, "", () => Navigate("room")),
         new("Change agents and teams", Icons.Agent, "", () => Navigate("agents")),
         new("Install a skill", Icons.Skills, "", () => Navigate("skills")),
-        new("Search sessions", Icons.History, "", () => { Navigate("sessions"); Page<SessionsPage>("sessions").FocusSearch(); }),
+        new("Search past activity", Icons.History, "", () => { Navigate("sessions"); Page<SessionsPage>("sessions").FocusSearch(); }),
         new("Open diagnostics", Icons.Info, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("diagnostics"); }),
         new("Toggle light or dark theme", Icons.Moon, Kit.ShortcutText("L", shift: true), ToggleTheme),
         new("Scan this computer again", Icons.Refresh, "", () => _ = _workspace.ScanAsync()),

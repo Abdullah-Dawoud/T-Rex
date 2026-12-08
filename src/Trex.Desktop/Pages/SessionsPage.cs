@@ -38,7 +38,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         var period = Kit.Combo([(UsagePeriod.Today, "Today"), (UsagePeriod.ThisWeek, "This week"), (UsagePeriod.ThisProject, "This project"), (UsagePeriod.All, "All sessions")], _period, value => { _period = value; RefreshUsage(); }, 160);
         AutomationProperties.SetName(period, "Usage period");
         var usageCard = Kit.Card(Kit.Column(8, Kit.Row(10, Kit.Text("Usage", "subtitle"), period), _usage), 12);
-        var page = Kit.Column(12, Kit.PageHeader("Activity", $"Recent AI work and results, saved locally ({retention}).", Kit.Button("Live work and handoff", () => Window.Navigate("room"))),
+        var page = Kit.Column(12, Kit.PageHeader("Activity", $"Recent AI work and results, saved locally ({retention}).", Kit.Button("Live work", () => Window.Navigate("room"))),
             new Expander { Header = "Usage details", Content = usageCard, HorizontalAlignment = HorizontalAlignment.Stretch }, _damaged, _search, grid);
         var view = Kit.Page(page, 1300);
         view.SizeChanged += (_, e) =>

@@ -256,7 +256,7 @@ public sealed class TrexPremiumStreamTests
             adapter.Emit(new(ActivityKind.ToolStarted, "Verify retained-event presentation") { EventKind = RuntimeEventKind.TestStarted, Id = "test-one" });
             await Settle(main, 20);
             Assert.Same(runningRow, CommandRow());
-            Assert.EndsWith("Exit 0", AutomationProperties.GetName(runningRow));
+            Assert.EndsWith("Finished", AutomationProperties.GetName(runningRow));
             Assert.IsNotType<LinearGradientBrush>(runningLabel.Foreground);
             Capture(main, "home-running");
             var session = Assert.IsType<Session>(workspace.Session);

@@ -109,7 +109,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
             },
         };
         var page = new DockPanel { Margin = new Thickness(32, 16, 32, 16) };
-        var title = Kit.PageHeader("Live work and handoff", "AI messages, task progress, and the memory shared with each agent.", Kit.Button("Activity history", () => Window.Navigate("sessions")));
+        var title = Kit.PageHeader("Live work", "AI messages, task progress, and the memory shared with each agent.", Kit.Button("Activity", () => Window.Navigate("sessions")));
         DockPanel.SetDock(title, Dock.Top);
         page.Children.Add(title);
         page.Children.Add(_tabs);
@@ -129,7 +129,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         if (Workspace.Session is { } session) lock (session) { uses = session.MemoryUses.ToArray(); calls = session.MemoryToolUses.ToArray(); }
         if (Workspace.Session is { } current)
             foreach (var checkpoint in current.RecoveryCheckpoints.TakeLast(10))
-                _memory.Children.Add(Kit.Card(new Expander { Header = "Recovery · " + checkpoint.Availability + " · " + checkpoint.State,
+                _memory.Children.Add(Kit.Card(new Expander { Header = "Recovery · " + checkpoint.State,
                     Content = Kit.Selectable(Trex.Core.Runtime.Redactor.Redact("Goal: " + checkpoint.Objective + "\nFrom: " + checkpoint.FailedAgent + "\nNext: " + checkpoint.NextAgent
                         + "\n" + checkpoint.NextAction + "\nObserved files:\n" + string.Join("\n", checkpoint.FileObservations)
                         + "\nEvidence:\n" + string.Join("\n", checkpoint.Evidence)), "small") }));
@@ -137,15 +137,15 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         foreach (var use in uses.TakeLast(30))
         {
             var items = Kit.Column(6, Kit.Text($"{use.Agent} · {use.Provider} · {use.Task}", "subtitle"),
-                Kit.Text($"{use.Context.Items.Count} records · {use.Context.EstimatedTokens} estimated tokens · {use.Context.Milliseconds:F1} ms · {use.Context.StaleItems} require source verification", "caption"));
-            items.Children.Add(Kit.Text($"Intent: {use.Context.Intent} · {use.Context.EffectiveMode} · " +
-                (use.Context.Submitted ? "Submitted to agent adapter (receipt not attested)" : "Prepared context / legacy submission state unknown"), "caption"));
+                Kit.Text($"{use.Context.Items.Count} memory items · about {use.Context.EstimatedTokens} tokens · {use.Context.StaleItems} need a source check", "caption"));
+            items.Children.Add(Kit.Text($"Purpose: {use.Context.Intent} · " +
+                (use.Context.Submitted ? "sent to the agent; no confirmation came back" : "prepared, but the record does not say whether it was sent"), "caption"));
             if (use.Context.FallbackReason is { } fallback) items.Children.Add(Kit.Text(fallback, "small"));
             foreach (var group in use.Context.Evidence.GroupBy(e => e.Category))
-                items.Children.Add(new Expander { Header = $"{group.Key} · {group.Count()} · {group.Sum(e => e.Characters)} characters",
+                items.Children.Add(new Expander { Header = $"{group.Key} · {group.Count()} items · {group.Sum(e => e.Characters)} characters",
                     Content = Kit.Selectable(string.Join('\n', group.Select(e => $"{e.Id} · {e.Source} · {e.State}\n{e.Reason}")), "small") });
             foreach (var hit in use.Context.Items)
-                items.Children.Add(new Expander { Header = $"{hit.Record.Scope} · {hit.Record.Kind} · {hit.Record.Status} · {hit.Record.Source.Label}",
+                items.Children.Add(new Expander { Header = $"{MemoryWords(hit.Record.Scope.ToString())} · {MemoryWords(hit.Record.Kind.ToString())} · {MemoryWords(hit.Record.Status.ToString())} · {hit.Record.Source.Label}",
                     Content = Kit.Column(5, Kit.Selectable(hit.Record.Content, "body"), Kit.Text(hit.Reason, "small"), Kit.Selectable(System.Text.Json.JsonSerializer.Serialize(hit.Record.Source, Trex.Core.Json.Options), "small")) });
             items.Children.Add(new Expander { Header = "Exact context sent", Content = Kit.Selectable(use.Context.Text, "small") });
             _memory.Children.Add(Kit.Card(items));
@@ -153,6 +153,27 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         foreach (var call in calls)
             _memory.Children.Add(Kit.Card(new Expander { Header = $"{call.At.ToLocalTime():T} · {call.Agent} · {call.Provider} · {call.Operation}", Content = Kit.Selectable(call.Text, "small") }));
     }
+
+    /// <summary>The memory card names a saved item the way the Memory page does, never by its stored enum name.</summary>
+    private static string MemoryWords(string value) => value switch
+    {
+        "Project" => "this project",
+        "Global" => "all projects",
+        "NeedsVerification" => "needs review",
+        "Current" => "current",
+        "Superseded" => "replaced",
+        "Historical" => "old",
+        "Temporary" => "temporary",
+        "Archived" => "archived",
+        "TaskState" => "open work",
+        "AgentActivity" => "agent work",
+        "BugLesson" => "lesson learned",
+        "BusinessRule" => "business rule",
+        "DeveloperPreference" => "preference",
+        "ReusablePattern" => "reusable pattern",
+        "Terminology" => "term",
+        _ => value.ToLowerInvariant(),
+    };
 
     public void FocusSearch() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _search.Focus());
 

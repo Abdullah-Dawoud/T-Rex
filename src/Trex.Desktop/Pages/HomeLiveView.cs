@@ -248,7 +248,7 @@ public static class HomeLiveProjection
             RuntimeEventKind.Retry when group.Events.Count > 1 => $"{group.Events.Count} attempts",
             RuntimeEventKind.FileRead when count > 0 => $"{count} file{(count == 1 ? "" : "s")} {(reported ? "reported read" : "inspected")}",
             RuntimeEventKind.FileChanged when count > 0 => $"{count} file change{(count == 1 ? "" : "s")}{(reported ? " reported" : " observed")}",
-            _ when item.ExitCode is { } exit => (reported ? "Reported exit " : "Exit ") + exit,
+            _ when item.ExitCode is { } exit => (reported ? "Reported: " : "") + (exit == 0 ? "finished" : "failed, exit code " + exit),
             _ when item.Kind == RuntimeEventKind.TestCompleted => "Test completion reported; pass count unavailable",
             _ when item.Kind == RuntimeEventKind.ToolCompleted => "Completion reported",
             _ => "",
@@ -575,8 +575,8 @@ public sealed class HomeLiveView : UserControl
                 : first.Kind == RuntimeEventKind.FileRead ? ActivityProjection.DisplayTitle(step.Group) : step.Title;
             var statusText = item.Kind == RuntimeEventKind.DownloadChanged || item.NativeType == "scheduler_wait" ? item.State
                 : RuntimeEvents.IsRecoveryStep(item) ? item.Seconds is { } waited ? $"{waited / 60:0} min" : item.State
-                : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Exit {code}" : "Needs attention")
-                : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? $"Exit {exit}" : step.Milestone ? "Recorded" : "";
+                : step.Active ? "Running" : step.Problem ? (item.ExitCode is { } code ? $"Failed, exit code {code}" : "Needs attention")
+                : item.Kind == RuntimeEventKind.CommandCompleted && item.ExitCode is { } exit ? (exit == 0 ? "Finished" : $"Failed, exit code {exit}") : step.Milestone ? "Recorded" : "";
             // The running clock belongs to agent work. A download or a scheduler wait reports its own state instead.
             row.Active = step.Active && item.Kind != RuntimeEventKind.DownloadChanged && item.NativeType != "scheduler_wait";
             row.StatusBase = statusText;
