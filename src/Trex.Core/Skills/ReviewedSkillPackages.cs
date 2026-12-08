@@ -20,7 +20,7 @@ public static class ReviewedSkillPackages
             Aliases = ["caveman", "general caveman", "short answers", "concise responses", "hve"],
             Modes = ["lite", "full", "ultra", "wenyan", "off"], InvocationCommand = "/caveman", ExplicitInvocationOnly = true,
             LastUpdated = "2026-10-28", Tags = ["reviewed", "general-purpose", "offline", "experimental"],
-            CompatibilityNote = "Instruction delivery requires a provider with Skills support. Select it explicitly or begin a message with /caveman and a mode. Its source disables automatic model invocation. Supply does not guarantee model obedience; state lives in the conversation, not in T-Rex. Off ends the style; it does not uninstall the package.",
+            CompatibilityNote = "Delivering these instructions needs an AI that supports skills. Choose that AI explicitly, or begin a message with /caveman and a mode. The package's source turns off automatic model invocation. Choosing the skill does not make the model follow it; the state lives in the conversation, not in T-Rex. Off ends the style; it does not uninstall the package.",
             RiskNote = "Reviewed 2026-10-29: instructions and MIT license only; no scripts, tools, accounts or executable permissions. The Microsoft HVE source differs from the Julius Brussee package and from local copies.",
             ReleaseNotes = $"Unmodified Microsoft HVE experimental Caveman specification pinned to {Commit}. Original attribution and MIT license included. Installation requires explicit review; bundled availability never installs it automatically.",
             Source = new()
