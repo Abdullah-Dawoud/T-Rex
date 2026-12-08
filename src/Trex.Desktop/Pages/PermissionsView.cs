@@ -151,9 +151,6 @@ public static class PermissionsView
     public static List<string> OutsideFolderList(string? text) =>
         [.. (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    /// <summary>The scope that allows this request once and asks again next time (ApprovalScope.AskEveryTime).</summary>
-    internal const string AllowOnceAskAgainLabel = "Allow once and ask again next time";
-
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
         var choices = new List<(string Label, ApprovalScope Scope)> { ("Allow once", ApprovalScope.Once) };
@@ -165,8 +162,6 @@ public static class PermissionsView
             {
                 choices.Add(("Allow for this project", ApprovalScope.Project));
                 if (approval.Request.Provider.Length > 0) choices.Add(("Always allow this action for this provider", ApprovalScope.ProviderInProject));
-                // Not "Ask every time": that reads like a refusal, and Continue with this choice allows the request. Deny is the refusal.
-                choices.Add((AllowOnceAskAgainLabel, ApprovalScope.AskEveryTime));
             }
         }
         var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
@@ -178,9 +173,10 @@ public static class PermissionsView
             ApprovalScope.Session => "Only this session and project. Not saved across restarts.",
             ApprovalScope.Project => "Saves this capability for this project across restarts.",
             ApprovalScope.ProviderInProject => "Saves this capability for this provider and project across restarts.",
-            ApprovalScope.AskEveryTime => "Allows this request once and saves a rule to ask again every time for this capability in this project. To refuse, choose Deny.",
             _ => "Only this approval. No saved rule."
         };
+        var moreChoices = Kit.Button("More choices", () => { }, "link", tooltip: "Choose how long this approval lasts");
+        AutomationProperties.SetName(moreChoices, "More choices");
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
             approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
@@ -190,8 +186,14 @@ public static class PermissionsView
             Kit.Text("Project · " + (approval.Project.Length > 0 ? approval.Project : "No project; one-time approval only"), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
             Kit.Text(approval.Request.CanRemember ? "Applies to this action only." : "T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"),
-            picker, scopeHelp, Kit.Wrap(Kit.Button("Continue", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary"),
-                Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "subtle")));
+            // Two answers, then the longer list of scopes only if it is asked for.
+            Kit.Wrap(Kit.Button("Allow once", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Once), "primary"),
+                Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "subtle"),
+                moreChoices));
+        var longer = Kit.Column(6, picker, scopeHelp, Kit.Wrap(Kit.Button("Continue", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary")));
+        longer.IsVisible = false;
+        moreChoices.Click += (_, _) => { longer.IsVisible = true; moreChoices.IsVisible = false; };
+        content.Children.Add(longer);
         content.Classes.Add("inline-detail");
         return content;
     }

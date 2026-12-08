@@ -33,12 +33,15 @@ public sealed class ApprovalScopeLabelTests
             var picker = Assert.Single(prompt.GetLogicalDescendants().OfType<ComboBox>());
             var labels = picker.ItemsSource!.Cast<string>().ToArray();
 
-            Assert.Contains(PermissionsView.AllowOnceAskAgainLabel, labels);
-            Assert.StartsWith("Allow", PermissionsView.AllowOnceAskAgainLabel);
+            // Finding 8 removed "Allow once and ask again next time": it allowed the request while reading like a refusal.
+            Assert.DoesNotContain("Allow once and ask again next time", labels);
             // Every choice in the picker allows; none may sound like asking instead of allowing or like refusing.
             Assert.All(labels, label => Assert.Contains("allow", label, StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain("Ask every time", labels);
+            // Two buttons answer the card; the scope list is behind "More choices".
             Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Deny");
+            Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Allow once");
+            Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "More choices");
             window.Close();
         }
         finally
