@@ -392,9 +392,9 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private Control Backup()
     {
-        var includeProjects = new CheckBox { Content = "Include project list and project settings", IsChecked = true };
+        var includeProjects = new CheckBox { Content = "Include project list and project settings in export and import", IsChecked = true };
         return Kit.Column(10,
-            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Move them to another computer or keep a copy."),
+            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Export writes a file you choose, for moving settings to another computer. Back up now saves a copy in T-Rex's backups folder on this computer."),
             includeProjects,
             Kit.Wrap(
                 Kit.Button("Export settings...", async () =>
