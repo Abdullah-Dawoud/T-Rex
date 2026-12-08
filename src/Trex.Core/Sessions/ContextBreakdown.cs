@@ -83,8 +83,9 @@ public sealed record ContextBreakdown(long Window, IReadOnlyList<ContextItem> It
             var files = turn.Artifacts.Where(item => item.Kind == ArtifactKind.File).Select(item => item.Path).Distinct().Take(8).ToList();
             lines.Add($"- Asked: {asked}\n  Result ({SessionStatusText.Label(turn.Status)}): {result}" + (files.Count > 0 ? "\n  Files: " + string.Join(", ", files) : ""));
         }
-        var summary = string.Join("\n", lines);
-        return summary.Length <= maxChars ? summary : summary[^maxChars..];
+        // A summary keeps the earliest asks and the latest state. Keeping only the tail, as this did, drops what the work was for;
+        // keeping only the start would drop where it stands now.
+        return PromptClip.HeadAndTail(string.Join("\n", lines), maxChars);
     }
 
     private static string Clip(string text, int max)

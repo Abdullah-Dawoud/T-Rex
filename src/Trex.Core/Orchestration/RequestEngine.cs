@@ -847,7 +847,7 @@ public sealed partial class RequestEngine
         var builder = new StringBuilder();
         builder.AppendLine("Answer the request below directly, clearly and concisely. If you are not sure, say so.");
         if (_options.ProjectInstructions.Length > 0) builder.AppendLine("Instructions from the user:").AppendLine(_options.ProjectInstructions);
-        if (_options.PreviousContext.Length > 0) builder.AppendLine("Earlier conversation:").AppendLine(_options.PreviousContext);
+        builder.Append(PreviousContextSection("Earlier conversation:", PreviousContextLimit));
         AppendTeamAndStyle(builder);
         builder.Append(OutsideReadSection());
         builder.AppendLine(Trex.Core.Attachments.AttachmentService.PromptSection(AttachmentsFor(_leader), !_leader.NeedsFilesInPrompt));
@@ -1020,7 +1020,7 @@ public sealed partial class RequestEngine
             if (_options.LocalUrl.Length > 0) builder.AppendLine($"The project is served on this computer at {_options.LocalUrl} (use this address, not file://).");
         }
         if (_options.ProjectInstructions.Length > 0 && kind != RequestKind.Chat) builder.AppendLine("PROJECT INSTRUCTIONS FROM THE USER:").AppendLine(_options.ProjectInstructions);
-        if (_options.PreviousContext.Length > 0) builder.AppendLine("EARLIER IN THIS CONVERSATION:").AppendLine(Truncate(_options.PreviousContext, kind == RequestKind.Chat ? 1500 : 4000));
+        builder.Append(PreviousContextSection("EARLIER IN THIS CONVERSATION:", kind == RequestKind.Chat ? PreviousContextChatLimit : PreviousContextLimit));
         if (AttachmentsFor(member).Count > 0) builder.AppendLine(Trex.Core.Attachments.AttachmentService.PromptSection(AttachmentsFor(member), !member.NeedsFilesInPrompt));
         if (kind != RequestKind.Chat && !_options.Projectless && member.NeedsFilesInPrompt) builder.AppendLine(ContextPack(new TaskItem { Objective = _options.Request }));
         builder.AppendLine(kind == RequestKind.Plan ? "REQUEST TO PLAN:" : "USER:").AppendLine(_options.Request);
@@ -1059,6 +1059,17 @@ public sealed partial class RequestEngine
     }
 
     // ============================================================ prompts
+
+    /// <summary>Characters of earlier conversation a prompt carries: a chat needs less than a request that continues earlier work.</summary>
+    private const int PreviousContextChatLimit = 1_500;
+    private const int PreviousContextLimit = 4_000;
+
+    /// <summary>
+    /// The earlier-conversation block, bounded the same way in every prompt that carries it. Its start and its end survive, so the
+    /// original ask and the latest turn both stay; only the middle is dropped.
+    /// </summary>
+    private string PreviousContextSection(string heading, int maximum) =>
+        _options.PreviousContext.Length == 0 ? "" : heading + "\n" + PromptClip.HeadAndTail(_options.PreviousContext, maximum) + "\n";
 
     private async Task<string> BuildLeaderPromptAsync(CancellationToken cancellationToken)
     {
@@ -1130,7 +1141,7 @@ public sealed partial class RequestEngine
         builder.Append(_options.CandidateCapabilities.PromptSection());
         builder.AppendLine("ROUTING PREFERENCE: " + _options.RoutingGuidance);
         if (_options.ProjectInstructions.Length > 0) builder.AppendLine("PROJECT INSTRUCTIONS FROM THE USER:").AppendLine(_options.ProjectInstructions);
-        if (_options.PreviousContext.Length > 0) builder.AppendLine("EARLIER SESSION THIS REQUEST CONTINUES:").AppendLine(_options.PreviousContext);
+        builder.Append(PreviousContextSection("EARLIER SESSION THIS REQUEST CONTINUES:", PreviousContextLimit));
         AppendTeamAndStyle(builder);
         builder.AppendLine("ORIGINAL USER GOAL:").AppendLine(_options.Request);
         builder.Append(SteeringSection());
@@ -1316,27 +1327,57 @@ public sealed partial class RequestEngine
     private string ContextPack(TaskItem task)
     {
         if (!_options.Permissions.ReadFiles) return "";
-        var builder = new StringBuilder("Relevant project files are included below.\n");
-        var budget = 60_000;
         var names = task.AffectedFiles.Concat(HandoffFiles(task))
-            .Concat(FileMention().Matches(task.Objective + " " + _options.Request).Select(match => match.Value)).Distinct(ProjectPathComparer);
-        foreach (var name in names)
+            .Concat(FileMention().Matches(task.Objective + " " + _options.Request).Select(match => match.Value));
+        return FilePack(_options.Project, names, ContextPackBudget);
+    }
+
+    /// <summary>Characters of project-file text one prompt may carry, header and file markers included.</summary>
+    private const int ContextPackBudget = 60_000;
+    private const string FilePackHeader = "Relevant project files are included below.\n";
+
+    /// <summary>
+    /// Whole files, in the order they were named, until the character budget is spent. A file is measured by the text it would add,
+    /// not by the length of its bytes: a file whose characters fit is included whatever its encoding costs, and one that does not fit
+    /// is left out whole rather than cut in half. No header is sent when no file was included.
+    /// </summary>
+    internal static string FilePack(string project, IEnumerable<string> names, int maximum)
+    {
+        var body = new StringBuilder();
+        foreach (var name in names.Distinct(ProjectPathComparer))
         {
-            if (!ProjectScanner.IsInside(_options.Project, name)) continue;
-            var full = Path.Combine(_options.Project, name);
+            if (!ProjectScanner.IsInside(project, name)) continue;
+            var full = Path.Combine(project, name);
             try
             {
-                if (!File.Exists(full) || new FileInfo(full).Length > budget) continue;
+                if (!File.Exists(full)) continue;
                 Trex.Core.Memory.MemorySelectedFiles.DemandRegular(full);
-                var text = File.ReadAllText(full);
-                if (text.Contains('\0')) continue;
-                builder.AppendLine($"--- FILE {name} ---").AppendLine(text).AppendLine("--- END FILE ---");
-                budget -= text.Length;
-                if (budget <= 0) break;
+                // What is left for the text once the header and this file's own --- FILE / --- END FILE lines are paid for.
+                var room = maximum - FilePackHeader.Length - body.Length - name.Length - 40;
+                if (room <= 0) break;
+                var text = ReadAtMost(full, room);
+                if (text is null || text.Contains('\0')) continue;
+                body.AppendLine($"--- FILE {name} ---").AppendLine(text).AppendLine("--- END FILE ---");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
-        return builder.ToString();
+        return body.Length == 0 ? "" : FilePackHeader + body;
+    }
+
+    /// <summary>The file's text when it is at most <paramref name="maximum"/> characters, otherwise null. Never reads more than that.</summary>
+    internal static string? ReadAtMost(string path, int maximum)
+    {
+        if (maximum <= 0) return null;
+        using var reader = new StreamReader(path, detectEncodingFromByteOrderMarks: true);
+        var buffer = new char[maximum + 1];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var count = reader.Read(buffer, read, buffer.Length - read);
+            if (count <= 0) break;
+            read += count;
+        }
+        return read > maximum ? null : new string(buffer, 0, read);
     }
 
     // ======================================================== task graph
