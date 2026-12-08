@@ -103,23 +103,12 @@ public static class HomeLiveProjection
         var production = events.LastOrDefault(item => item.Kind == RuntimeEventKind.Status && item.Source == RuntimeEventSource.Trex && item.State == "production");
         // Only a finished run is asked about its files, so the disk check happens once per finished run and not on every tick.
         var savedFiles = state == WorkflowPhase.Finished ? SavedFileCount(session) : 0;
-        var headline = awaitingAction && active.Length > 0 && state == "Working" ? "An approval is pending while other work continues"
-            : state == "Working" && production is not null ? production.Title : state switch
-        {
-            WorkflowPhase.Waiting => "Your attention is needed",
-            "Paused" => "Work is paused",
-            WorkflowPhase.Finished => savedFiles > 0 ? SavedFilesHeadline(savedFiles) : "Review the result below",
-            "Stopping" => stopUnconfirmed ? "Still stopping. The agent has not confirmed, and its process may still be finishing." : "Stopping. Waiting for the agent to confirm.",
-            "Failed" => "This task needs attention",
-            "Interrupted" => "Work stopped before completion",
-            "Cancelled" => "Work cancelled",
-            WorkflowPhase.Reviewing => "Checking the saved result",
-            WorkflowPhase.OutputReady => "Saved files are available",
-            WorkflowPhase.OutputReadyReviewing => "Saved files are available while review runs",
-            WorkflowPhase.OutputSavedChecking => "Saved files are available while the rest is checked",
-            WorkflowPhase.NeedsReview => "Review the task outcome",
-            _ => current?.Title ?? (live ? "Preparing the next step" : "Task activity"),
-        };
+        // The sentence for the stage comes from one function a test can ask, and the arms it leaves to the run's own
+        // evidence stay here: a working run shows the step it is on rather than a generic line.
+        var headline = awaitingAction && active.Length > 0 && stage == WorkflowStage.Working ? "An approval is pending while other work continues"
+            : stage == WorkflowStage.Working && production is not null ? production.Title
+            : WorkflowPhaseHeadline.For(stage, stopUnconfirmed, savedFiles) is { Length: > 0 } phaseHeadline ? phaseHeadline
+            : current?.Title ?? (live ? "Preparing the next step" : "Task activity");
         var actor = current?.Group.Representative;
         var start = events.LastOrDefault(item => item.Kind == RuntimeEventKind.AgentStarted && (actor is null || item.RunId == actor.RunId));
         var agent = actor?.Agent.Length > 0 ? actor.Agent : start?.Agent ?? "";
