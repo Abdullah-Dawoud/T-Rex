@@ -113,7 +113,7 @@ public static class AgentGraphProjection
             var evidence = group.ToArray(); var last = evidence.LastOrDefault(item => item.Kind != RuntimeEventKind.UsageUpdated) ?? evidence[^1];
             nodes.Add(new(Key("agent", group.Key.SessionId, group.Key.Agent, group.Key.Demo.ToString(), ""), AgentGraphNodeKind.Agent,
                 group.Key.Agent, group.Key.Agent, "Evidence recorded", tasks.FirstOrDefault(task => task.Id == last.TaskId)?.Label ?? last.TaskId,
-                last.Title, "Start/completion envelope unavailable; this operation does not establish current agent state.", last.Id, evidence));
+                last.Title, "No start or finish record for this; it does not show what an agent is doing now.", last.Id, evidence));
         }
         // Older sessions may retain invocation records after start events have been evicted.
         foreach (var group in records.Where(run => run.Agent.Length > 0 || run.AgentId.Length > 0)
@@ -129,8 +129,8 @@ public static class AgentGraphProjection
             var recordKey = stableIdentity.Length == 1 ? Key("agent-identity", stableIdentity[0].AgentId, stableIdentity[0].Provider)
                 : Key("record", sessionId, group.Key);
             nodes.Add(new(recordKey, AgentGraphNodeKind.Agent, group.Key, group.Key, state,
-                task?.Label ?? (run.Purpose.Length > 0 ? RunWords.Purpose(run.Purpose) : run.TaskId), "Retained invocation record",
-                "Retained invocation record; live state is not inferred." + (run.Reason.Length > 0 ? " " + run.Reason : ""),
+                task?.Label ?? (run.Purpose.Length > 0 ? RunWords.Purpose(run.Purpose) : run.TaskId), "Record of a past call",
+                "A record of a past call. Nothing is inferred about what is running now." + (run.Reason.Length > 0 ? " " + run.Reason : ""),
                 "", [], false, state is "Failed" or "Timed out" or "Could not start"));
         }
         // Task records retain queued/waiting/failure information even before any invocation is observed.
@@ -270,7 +270,7 @@ public static class AgentGraphProjection
         var keys = shown.Select(node => node.Key).ToHashSet(StringComparer.Ordinal);
         var synthetic = retained.Count(item => item.Source == RuntimeEventSource.Synthetic);
         return new(shown, edges.Where(edge => keys.Contains(edge.From) && keys.Contains(edge.To)).Take(200).ToArray(), nodes.Count - shown.Count,
-            synthetic == 0 ? "Recorded operational evidence" : synthetic == retained.Length && records.Length == 0 ? "Demo evidence; no AI ran" : "Contains demo evidence");
+            synthetic == 0 ? "Recorded evidence" : synthetic == retained.Length && records.Length == 0 ? "Demo evidence; no AI ran" : "Contains demo evidence");
     }
 
     /// <summary>Combines validated conversation turns while keeping task/tool/output identities turn-scoped.</summary>
@@ -310,7 +310,7 @@ public static class AgentGraphProjection
         var sources = recent.SelectMany(turn => turn.Events).TakeLast(RuntimeEvents.MaximumEvents * 20).ToArray();
         var synthetic = sources.Count(item => item.Source == RuntimeEventSource.Synthetic);
         return new(shown, edges.Where(edge => keys.Contains(edge.From) && keys.Contains(edge.To)).ToArray(), omitted,
-            synthetic == 0 ? "Recorded operational evidence" : synthetic == sources.Length ? "Demo evidence; no AI ran" : "Contains demo evidence");
+            synthetic == 0 ? "Recorded evidence" : synthetic == sources.Length ? "Demo evidence; no AI ran" : "Contains demo evidence");
     }
 }
 

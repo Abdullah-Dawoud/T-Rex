@@ -15,7 +15,7 @@ public static class UsageContributionView
         if (snapshot.Models.Count == 0)
             return Kit.Column(16, Kit.Text(title, "subtitle"),
                 snapshot.OmittedEvents > 0 || snapshot.OmittedRuns > 0 ? Kit.Text("Partial retained evidence. Earlier activity was omitted.", "caption", "WarningBrush") : null,
-                Kit.EmptyState(Icons.Graph, "No model contributions yet", "Model contributions appear when an invocation is recorded. Some providers do not report tokens or cost."));
+                Kit.EmptyState(Icons.Graph, "No model contributions yet", "Model contributions appear once a call has been recorded. Some providers do not report tokens or cost."));
         var panel = Kit.Column(12, Kit.Text(title, "subtitle"),
             Kit.Text("Provider reports only. Unknown values stay unknown. Cached and reasoning tokens are not added again to totals.", "caption"));
         panel.Children.Add(Kit.Text($"{snapshot.Models.Sum(row => row.Invocations):N0} retained invocations · {snapshot.Models.Count:N0} contribution rows · {snapshot.Handoffs:N0} recovery checkpoints", "small"));
@@ -42,12 +42,12 @@ public static class UsageContributionView
                 Kit.Text($"{row.SkillSupplyRecords:N0} Skill supply records · {row.SkillsObserved:N0} provider/agent Skill activity reports. Supply does not prove use.", "caption"));
             if (!snapshot.CompactHistory)
             {
-                Add(details, "Roles / operations", row.Roles); Add(details, "Tasks", row.Tasks);
+                Add(details, "Roles and what they did", row.Roles); Add(details, "Tasks", row.Tasks);
                 Add(details, "Attributed file changes and source", row.Files); Add(details, "Test completion evidence", row.Tests);
                 Add(details, "Skills supplied", row.SkillsSupplied); Add(details, "Outcomes and verification evidence", row.Outcomes);
                 Add(details, "Evidence provenance", row.EvidenceSources);
             }
-            if (row.WorkAttributionPartial && !row.AttributionOmitted) details.Children.Add(Kit.Text("Provider routing changed within this gateway invocation. Tokens retain per-model attribution; shared operational evidence remains in Activity.", "caption"));
+            if (row.WorkAttributionPartial && !row.AttributionOmitted) details.Children.Add(Kit.Text("The model changed during this call. Tokens are still counted per model; the shared evidence stays in Activity.", "caption"));
             var identity = string.Join('\n', row.Agent, row.AgentId, row.Provider, row.Model);
             var expander = new Expander { Header = "Inspect contribution", Content = details, HorizontalAlignment = HorizontalAlignment.Stretch,
                 IsExpanded = expandedModels?.Contains(identity) == true };
@@ -60,8 +60,8 @@ public static class UsageContributionView
             panel.Children.Add(Kit.Column(8, header, values, expander, Kit.Divider()));
         }
         if (snapshot.Models.Count == 0)
-            panel.Children.Add(Kit.EmptyState(Icons.Pulse, "No attributed invocations", "Model usage appears after an invocation starts. Native agents may report no tokens or cost."));
-        panel.Children.Add(Kit.Text("Durations are summed invocation time, not wall-clock task time. File and test evidence requires explicit attribution; changes across a whole chat are not assigned by guesswork. Lists retain up to 40 distinct entries per model.", "caption"));
+            panel.Children.Add(Kit.EmptyState(Icons.Pulse, "No calls recorded yet", "Model usage appears once a call starts. Some agents report no tokens or cost."));
+        panel.Children.Add(Kit.Text("Durations add up the time spent in calls, not the clock time of the task. File and test evidence is only attributed when it is explicit; changes across a whole chat are not assigned by guesswork. Lists keep up to 40 distinct entries per model.", "caption"));
         return InlineDisclosure.OneAtATime(panel);
     }
 
@@ -98,7 +98,7 @@ public static class AgentStatusView
             var active = end is null && SessionStatusText.IsActive(session.Status);
             var modelLabel = ModelLabel(session, start);
             var state = end?.State.Length > 0 ? end.State : end is not null ? "Failed / completion error" : active ? SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? "") : "Completion not observed";
-            var elapsed = end?.Seconds is { } reported ? TaskContributionProjection.Duration(reported) + " invocation time" : active ? TaskContributionProjection.Duration(Math.Max(0, (DateTimeOffset.UtcNow - start.At).TotalSeconds)) + " elapsed" : "Duration not reported";
+            var elapsed = end?.Seconds is { } reported ? TaskContributionProjection.Duration(reported) + " call time" : active ? TaskContributionProjection.Duration(Math.Max(0, (DateTimeOffset.UtcNow - start.At).TotalSeconds)) + " elapsed" : "Duration not reported";
             var content = Kit.Column(4, Kit.Text(start.Agent, "body"),
                 Kit.Text((start.Provider.Length > 0 ? start.Provider : "Provider not reported") + " · " + modelLabel, "small"),
                 Kit.Text(state + " · " + elapsed, "caption"), Kit.Text(last.Title, "small"));
@@ -124,7 +124,7 @@ public static class AgentStatusView
             content.Children.Add(expander);
             panel.Children.Add(Kit.Column(6, content, Kit.Divider()));
         }
-        if (starts.Length == 0) panel.Children.Add(Kit.Text("No agent invocation observed. Configured providers are listed in Agents.", "small"));
+        if (starts.Length == 0) panel.Children.Add(Kit.Text("No agent call was recorded. The providers you have set up are listed in Agents.", "small"));
         return InlineDisclosure.OneAtATime(panel);
     }
 }

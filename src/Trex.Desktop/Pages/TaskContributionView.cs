@@ -135,13 +135,13 @@ public static class TaskContributionView
         frame.Res(Border.BorderBrushProperty, "BorderBrush");
 
         var breakdown = Kit.Column(8, Kit.Selectable(timing.Source, "caption"));
-        breakdown.Children.Add(Kit.Selectable("Request phases partition elapsed time. Overlapping activity is counted once. A global input/approval blocker or pause takes precedence, even if a parallel invocation remains open. Per-agent invocation durations are reported separately.", "caption"));
+        breakdown.Children.Add(Kit.Selectable("The phases split the elapsed time. Activity that overlaps is counted once. A pause, or a wait for your input, takes precedence even while a parallel call is still open. Each agent's call time is reported separately.", "caption"));
         foreach (var phase in Enum.GetValues<TaskTimingPhase>())
         {
             breakdown.Children.Add(Kit.Selectable(PhaseText(phase) + " · " + (timing.PhaseSeconds.TryGetValue(phase, out var seconds) ? TaskContributionProjection.Duration(seconds) : "not recorded"), "small"));
         }
         breakdown.Children.Add(Kit.Selectable("Retained / offline gap · " + (session.Timing is null ? "not recorded" : TaskContributionProjection.Duration(timing.RetainedSeconds) + " (timestamp estimate)"), "small"));
-        breakdown.Children.Add(Kit.Selectable("Recovery measures T-Rex retry / handoff overhead. Provider-internal retries and tool waits remain invocation time when no separate telemetry is available.", "caption"));
+        breakdown.Children.Add(Kit.Selectable("Recovery is the time T-Rex spends retrying and handing work over. Retries inside the provider, and time spent waiting on tools, stay in call time when nothing separate is reported.", "caption"));
         (string Stage, double Seconds)[] stages;
         lock (session)
             stages = session.Dispatches.Where(call => call.ActiveSeconds > 0)
@@ -156,7 +156,7 @@ public static class TaskContributionView
         var operations = RuntimeEvents.Snapshot(session).Where(item => item.Seconds.HasValue
             && item.NativeType is "dispatch_context_timing" or "artifact_validation" or "media_timing").TakeLast(30).ToArray();
         if (operations.Length > 0)
-            breakdown.Children.Add(new Expander { Header = "Observed operation timings", Content = Kit.Column(4, operations.Select(item =>
+            breakdown.Children.Add(new Expander { Header = "Observed timings", Content = Kit.Column(4, operations.Select(item =>
                 (Control)Kit.Selectable(item.Title + $" · {item.Seconds:0.000}s", "caption")).ToArray()) });
         foreach (var row in snapshot.Participants)
             breakdown.Children.Add(Kit.Selectable(row.Agent + " · " + row.State + " · " + row.Contribution, "small"));

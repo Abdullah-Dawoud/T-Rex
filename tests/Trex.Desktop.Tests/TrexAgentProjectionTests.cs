@@ -93,7 +93,7 @@ public sealed class TrexAgentProjectionTests
         var agent = Assert.Single(result.Nodes, node => node.Kind == AgentGraphNodeKind.Agent);
         Assert.Equal("Historical engineer", agent.Agent); Assert.False(agent.Active);
         Assert.Equal("Finished", agent.State); Assert.Empty(agent.EventId);
-        Assert.Contains("invocation record", agent.Detail);
+        Assert.Contains("A record of a past call. Nothing is inferred about what is running now.", agent.Detail);
     }    [Fact]
     public void Retained_operational_evidence_keeps_actor_visible_when_start_was_evicted()
     {
