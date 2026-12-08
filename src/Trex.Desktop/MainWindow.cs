@@ -922,7 +922,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         var detail = Kit.Text(missing.Detail, "body");
         detail.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var others = all.Where(item => item != missing).Select(item => Kit.Text("Also: " + item.Title + (item.Blocking ? "" : " (optional)"), "small")).ToArray();
-        var body = Kit.Column(10, [detail, .. others, Kit.Text("T-Rex never turns anything on without you. You can change this later under Settings > Approvals and permissions.", "caption")]);
+        var body = Kit.Column(10, [detail, .. others, Kit.Text("T-Rex never turns anything on without you. You can change this later under Settings > Permissions.", "caption")]);
         foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var choice = await Dialogs.ShowAsync(missing.Title, body, [missing.FixLabel, "Continue without it", "Cancel"], defaultIndex: 0, cancelIndex: 2);
         if (choice == 0 && missing.Fix == RecoveryKind.OpenAgents) { Navigate("agents"); return MissingChoice.Cancel; }

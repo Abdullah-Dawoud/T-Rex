@@ -180,7 +180,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
         _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
         _agentAccess.Classes.Add("chip");
-        ToolTip.SetTip(_agentAccess, "An agent's own CLI runs with more access than T-Rex's per-request permissions. Change or turn it off in Settings > Approvals and permissions > Agent access.");
+        ToolTip.SetTip(_agentAccess, "An agent's own CLI runs with more access than T-Rex's per-request permissions. Change or turn it off in Settings > Permissions > Agent access.");
         _agentAccess.Click += (_, _) => Window.Navigate("settings");
         RefreshAgentAccess();
         var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess, _agentAccess);
