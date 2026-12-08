@@ -274,8 +274,8 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
     /// <summary>What will be downloaded, from where, and where it goes (shown before anything runs).</summary>
     public string Describe(string toolId) => toolId switch
     {
-        "node" => $"Node.js (current LTS) from nodejs.org, checked against nodejs.org's SHA256SUMS, into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "node"))}. For your user only; no administrator rights; your system PATH is not changed.",
-        "uv" => $"uv from its official GitHub release (astral-sh/uv), checked against the published .sha256, into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "uv"))}. For your user only; no administrator rights.",
+        "node" => $"Node.js {PinnedRuntimes.NodeVersion} from nodejs.org, checked against the SHA-256 hash built into this T-Rex version (the SHA256SUMS.txt value of that release), into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "node"))}. For your user only; no administrator rights; your system PATH is not changed.",
+        "uv" => $"uv from its official GitHub release (astral-sh/uv), checked against the .sha256 published with that release; T-Rex has no hash of its own for uv, so if that checksum cannot be downloaded the install stops instead of continuing without one, into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "uv"))}. For your user only; no administrator rights.",
         _ => "",
     };
 
@@ -302,19 +302,12 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
             job?.ReportProgress("Resolving release and checksum");
             var (url, sha, top) = toolId switch
             {
-                "node" => await NodeSourceAsync(cancellationToken).ConfigureAwait(false),
+                "node" => PinnedRuntimes.Node(platform.Os, platform.Architecture),
                 "uv" => await UvSourceAsync(cancellationToken).ConfigureAwait(false),
                 _ => throw new InstallFailedException($"T-Rex does not install {toolId} itself."),
             };
-            var archive = Path.Combine(RuntimesRoot, ".downloads", toolId, sha.ToLowerInvariant(), Path.GetFileName(url.AbsolutePath));
-            DownloadManager.EnsureSafePath(archive);
-            progress?.Report("Checking the runtime cache");
-            if (downloads is not null)
-                await downloads.Start(new DownloadRequest(id + "-archive", title + " archive", "Runtime download", title,
-                    url, null, null, archive, sha, group with { IsOwner = false, Staged = true }), cancellationToken).Completion.ConfigureAwait(false);
-            else if (!File.Exists(archive) || !string.Equals(await UpdateService.HashFileAsync(archive, cancellationToken).ConfigureAwait(false),
-                sha, StringComparison.OrdinalIgnoreCase))
-                await downloader.DownloadAsync(url, archive, sha, cancellationToken).ConfigureAwait(false);
+            var verification = toolId == "node" ? "sha256-pinned-in-t-rex" : "sha256-published-with-the-release";
+            var archive = await FetchVerifiedAsync(toolId, id, title, url, sha, group, downloads, progress, cancellationToken).ConfigureAwait(false);
             progress?.Report("Checksum verified. Extracting...");
             job?.ReportProgress("Verifying and extracting runtime");
             cancellationToken.ThrowIfCancellationRequested();
@@ -329,12 +322,17 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
                 cancellationToken.ThrowIfCancellationRequested();
                 journal.Commit();
             }
-            log?.Write("runtime_installed", new { tool = toolId, source = url.Host });
+            log?.Write("runtime_installed", new { tool = toolId, source = url.Host, checksum = verification });
             job?.Complete(installed: true);
             return target;
         }
         catch (OperationCanceledException) { job?.Cancelled(); throw; }
-        catch (Exception ex) { job?.Fail(Redactor.Redact(ex.Message)); throw; }
+        catch (Exception ex)
+        {
+            log?.Write("runtime_install_failed", new { tool = toolId, reason = Redactor.Redact(ex.Message) });
+            job?.Fail(Redactor.Redact(ex.Message));
+            throw;
+        }
         finally
         {
             try { Directory.Delete(work, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -364,19 +362,35 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
         return directory;
     }
 
-    private async Task<(Uri, string, string)> NodeSourceAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Fetches the runtime archive and checks it against its SHA-256. Nothing is extracted until the bytes on disk match the hash T-Rex was
+    /// given, so an archive that changed on the way stops here instead of being unpacked and run.
+    /// </summary>
+    internal async Task<string> FetchVerifiedAsync(string toolId, string id, string title, Uri url, string sha256, DownloadGroup group,
+        DownloadManager? downloads, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        using var index = JsonDocument.Parse(await downloader.TextAsync(new Uri("https://nodejs.org/dist/index.json"), cancellationToken).ConfigureAwait(false));
-        var release = index.RootElement.EnumerateArray().First(item => item.TryGetProperty("lts", out var lts) && lts.ValueKind == JsonValueKind.String);
-        var version = release.GetProperty("version").GetString()!;
-        var (osName, extension) = platform.Os switch { OsKind.Windows => ("win", "zip"), OsKind.MacOS => ("darwin", "tar.gz"), _ => ("linux", "tar.gz") };
-        var name = $"node-{version}-{osName}-{platform.Architecture}";
-        var file = $"{name}.{extension}";
-        var sums = await downloader.TextAsync(new Uri($"https://nodejs.org/dist/{version}/SHASUMS256.txt"), cancellationToken).ConfigureAwait(false);
-        var sha = UpdateService.ExpectedHash(sums, file) ?? throw new InstallFailedException($"{file} is not listed in nodejs.org's checksums.");
-        return (new Uri($"https://nodejs.org/dist/{version}/{file}"), sha, name);
+        var archive = Path.Combine(RuntimesRoot, ".downloads", toolId, sha256.ToLowerInvariant(), Path.GetFileName(url.AbsolutePath));
+        DownloadManager.EnsureSafePath(archive);
+        progress?.Report("Checking the runtime cache");
+        if (downloads is not null)
+            await downloads.Start(new DownloadRequest(id + "-archive", title + " archive", "Runtime download", title,
+                url, null, null, archive, sha256, group with { IsOwner = false, Staged = true }), cancellationToken).Completion.ConfigureAwait(false);
+        else if (!File.Exists(archive) || !string.Equals(await UpdateService.HashFileAsync(archive, cancellationToken).ConfigureAwait(false),
+            sha256, StringComparison.OrdinalIgnoreCase))
+            await downloader.DownloadAsync(url, archive, sha256, cancellationToken).ConfigureAwait(false);
+        var actual = await UpdateService.HashFileAsync(archive, cancellationToken).ConfigureAwait(false);
+        if (!actual.Equals(sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Delete(archive); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw new ChecksumMismatchException(Path.GetFileName(archive), sha256, actual);
+        }
+        return archive;
     }
 
+    /// <summary>
+    /// uv is checked against the .sha256 file published beside the release it comes from. T-Rex has no hash of its own for uv yet, so a
+    /// missing or unreadable checksum file refuses the install rather than downloading without a check.
+    /// </summary>
     private async Task<(Uri, string, string)> UvSourceAsync(CancellationToken cancellationToken)
     {
         var arch = platform.Architecture == "arm64" ? "aarch64" : "x86_64";
@@ -388,10 +402,13 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
         };
         var file = $"uv-{target}.{(platform.Os == OsKind.Windows ? "zip" : "tar.gz")}";
         var baseUrl = "https://github.com/astral-sh/uv/releases/latest/download/";
-        var sums = await downloader.TextAsync(new Uri(baseUrl + file + ".sha256"), cancellationToken).ConfigureAwait(false);
-        var sha = sums.Split(' ', '\t', '\n')[0].Trim();
-        if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) throw new InstallFailedException("uv's published checksum could not be read.");
-        return (new Uri(baseUrl + file), sha, $"uv-{target}");
+        string sums;
+        try { sums = await downloader.TextAsync(new Uri(baseUrl + file + ".sha256"), cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            throw new InstallFailedException($"The checksum published with uv ({file}.sha256) could not be downloaded, so T-Rex stopped before installing uv. Try again, or install uv yourself from https://docs.astral.sh/uv/getting-started/installation/.", ex);
+        }
+        return (new Uri(baseUrl + file), PinnedRuntimes.PublishedHash(sums, file), $"uv-{target}");
     }
 
     /// <summary>
