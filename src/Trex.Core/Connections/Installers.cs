@@ -118,15 +118,25 @@ public sealed class ArtifactDownloader(HttpClient http, DownloadManager? downloa
     public async Task<byte[]> BytesAsync(Uri source, CancellationToken cancellationToken) =>
         source.IsFile ? await File.ReadAllBytesAsync(source.LocalPath, cancellationToken).ConfigureAwait(false) : await http.GetByteArrayAsync(source, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Extracts a .zip or .tar.gz into a folder, refusing entries that would land outside it.</summary>
+    /// <summary>
+    /// Extracts a .zip or .tar.gz into a folder. No entry may land outside it, and no entry may be a link: a link written by an archive is a way
+    /// to make a later entry, or the program that runs afterwards, write or read somewhere else. The path check runs on the normalized path, not
+    /// on the text of the entry.
+    /// </summary>
     public static void Extract(string archive, string destination)
     {
         Directory.CreateDirectory(destination);
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string Target(string name)
         {
-            var full = Path.GetFullPath(Path.Combine(destination, name.Replace('\\', '/').TrimStart('/')));
-            if (!full.StartsWith(root, StringComparison.Ordinal)) throw new InstallFailedException($"The archive contains a path outside its folder ({name}).");
+            if (name.Contains('\0')) throw new InstallFailedException("The archive contains an invalid path.");
+            var relative = name.Replace('\\', '/').TrimStart('/');
+            foreach (var segment in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+                if (OperatingSystem.IsWindows() && (segment.Contains(':') || IsDeviceName(segment) || segment.EndsWith('.') || segment.EndsWith(' ')))
+                    throw new InstallFailedException($"The archive contains a path Windows would not treat as a file ({name}).");
+            var full = Path.GetFullPath(Path.Combine(destination, relative));
+            if (!full.StartsWith(root, comparison)) throw new InstallFailedException($"The archive contains a path outside its folder ({name}).");
             return full;
         }
         if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -134,6 +144,7 @@ public sealed class ArtifactDownloader(HttpClient http, DownloadManager? downloa
             using var zip = ZipFile.OpenRead(archive);
             foreach (var entry in zip.Entries)
             {
+                if (IsLink(entry)) throw new InstallFailedException($"The archive contains a link ({entry.FullName}).");
                 var path = Target(entry.FullName);
                 if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(path); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -146,12 +157,27 @@ public sealed class ArtifactDownloader(HttpClient http, DownloadManager? downloa
         using var tar = new TarReader(gzip);
         while (tar.GetNextEntry() is { } item)
         {
+            if (item.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
+                throw new InstallFailedException($"The archive contains a link ({item.Name}).");
             var path = Target(item.Name);
             if (item.EntryType == TarEntryType.Directory) { Directory.CreateDirectory(path); continue; }
-            if (item.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue; // links are not followed
+            if (item.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             item.ExtractToFile(path, overwrite: true);
         }
+    }
+
+    /// <summary>Whether a zip entry records a symbolic link, from the Unix mode the archive stores in its external attributes.</summary>
+    internal static bool IsLink(ZipArchiveEntry entry) => (entry.ExternalAttributes >> 16 & 0xF000) == 0xA000;
+
+    /// <summary>A Windows device name, which is opened as a device wherever it appears in a path.</summary>
+    internal static bool IsDeviceName(string segment)
+    {
+        var name = segment.Split('.')[0].TrimEnd(' ');
+        return name.Equals("CON", StringComparison.OrdinalIgnoreCase) || name.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("AUX", StringComparison.OrdinalIgnoreCase) || name.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || name.Length == 4 && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+                && char.IsAsciiDigit(name[3]) && name[3] != '0';
     }
 }
 
