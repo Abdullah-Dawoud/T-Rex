@@ -12,14 +12,24 @@ public sealed class FullAccessConsentTests
 {
     public static TheoryData<string> Texts => new() { Workspace.FullAccessConfirmation, HomePage.TrustBannerText };
 
-    [Theory]
-    [MemberData(nameof(Texts))]
-    public void The_text_says_what_full_access_allows_and_what_the_confirmations_cover(string text)
+    [Fact]
+    public void The_full_access_confirmation_says_what_the_grant_does_and_what_the_confirmations_cover()
     {
+        var text = Workspace.FullAccessConfirmation;
         Assert.Contains("run any command or script", text);
         Assert.Contains("network without asking", text);
         Assert.Contains("own tools", text);
         Assert.Contains("own shell", text);
+    }
+
+    [Fact]
+    public void The_folder_trust_banner_asks_one_plain_question()
+    {
+        // Plain wording pass: the banner is the question, and the technical detail moved out of it.
+        var text = HomePage.TrustBannerText;
+        Assert.Equal("Let the AI change files and run commands in this folder without asking each time?", text);
+        Assert.DoesNotContain("shell", text);
+        Assert.DoesNotContain("credentials", text);
     }
 
     [Theory]
