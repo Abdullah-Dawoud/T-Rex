@@ -53,11 +53,15 @@ public sealed partial class MemoryPage
         _list.Children.Add(Kit.Text("Handoffs and prior agent work", "subtitle"));
         _list.Children.Add(Kit.Text("Another agent can pick this work up later. That does not prove it was used, or that the decision still stands.", "caption"));
         foreach (var activity in activities.Take(6))
+        {
+            var chat = activity.SessionId.Length > 0 ? Workspace.Core.Sessions.Load(activity.SessionId)?.Title ?? "" : "";
             _list.Children.Add(Kit.Card(Kit.Column(5,
                 Kit.Text(activity.Agent + " · " + activity.Task, "small"),
-                Kit.Text($"Session {activity.SessionId} · activity {activity.Id} · {activity.StartedAt.ToLocalTime():g} · {(activity.Completed ? "recorded completed" : "completion not established")}", "caption"),
+                Kit.Text(string.Join(" · ", new[] { chat.Length > 0 ? "Chat: " + chat : "", activity.StartedAt.ToLocalTime().ToString("g"),
+                    activity.Completed ? "recorded as completed" : "completion not established" }.Where(part => part.Length > 0)), "caption"),
                 Kit.Text(activity.Result[..Math.Min(activity.Result.Length, 500)], "small"),
                 Kit.Button("Inspect work evidence · " + activity.Agent, () => InspectActivity(activity), "subtle"))));
+        }
         if (activities.Count == 0) _list.Children.Add(Kit.Text("No prior agent activity matched this project and search.", "caption"));
         RenderSuppliedContext();
 
