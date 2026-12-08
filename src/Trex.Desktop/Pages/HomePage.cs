@@ -693,14 +693,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var built = new List<Control>();
         if (Workspace.IsRunning)
         {
-            // Running: one Stop. Pause and Resume are the workspace panel's run control, beside the view selector.
-            var stop = Kit.Button("", async () =>
-            {
-                if (Workspace.Session is { Mode: "build" } && !await Window.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running")) return;
-                Workspace.Cancel();
-            }, "round", Icons.Stop, "Stop");
-            AutomationProperties.SetName(stop, "Stop");
-            built.Add(stop);
+            // One Stop, in the header, and it asks before it stops. The composer offers Pause, which is not destructive.
+            var pause = Kit.Button("", () => Workspace.Pause(), "round", Icons.Pause, "Pause");
+            AutomationProperties.SetName(pause, "Pause");
+            built.Add(pause);
         }
         // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.
         Control voice;
@@ -773,7 +769,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         SessionStatus.WaitingForInput => ("Needs your answer", Tone.Warning, Icons.Question),
         SessionStatus.WaitingForApproval => ("Needs your approval", Tone.Warning, Icons.Lock),
         SessionStatus.ExecutionReview => ("Needs a review", Tone.Warning, Icons.Lock),
-        SessionStatus.Complete or SessionStatus.CompleteWithFallback or SessionStatus.OutputReadyReviewIncomplete => (SessionStatusText.Label(status, productionReady, reviewStatus), Tone.Success, Icons.Check),
+        SessionStatus.Complete or SessionStatus.CompleteWithFallback => (SessionStatusText.Label(status, productionReady, reviewStatus), Tone.Success, Icons.Check),
+        // The result is there, but its review is not: a green check would say the opposite of the words beside it.
+        SessionStatus.OutputReadyReviewIncomplete => (SessionStatusText.Label(status, productionReady, reviewStatus), Tone.Warning, Icons.Alert),
         SessionStatus.Partial or SessionStatus.Unverified => (SessionStatusText.Label(status), Tone.Warning, Icons.Alert),
         SessionStatus.Cancelled or SessionStatus.Interrupted => (SessionStatusText.Label(status), Tone.Neutral, Icons.Stop),
         _ => (SessionStatusText.Label(status), Tone.Danger, Icons.Close),
