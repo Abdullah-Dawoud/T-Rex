@@ -24,7 +24,7 @@ public sealed record AutoResolution(JobTeam Team, AutoSelection Selection);
 public static partial class AutoTeams
 {
     public const string Id = "auto";
-    public const string Name = "Auto (Smart Multi-Team)";
+    public const string Name = "Automatic";
     public const int MaximumTeams = 6;
     /// <summary>A production uses its whole pipeline: creative direction, copy, graphics, 3D, video, sound and production QA.</summary>
     public const int MaximumProductionTeams = 7;

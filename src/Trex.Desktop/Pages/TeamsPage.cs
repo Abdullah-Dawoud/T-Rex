@@ -104,12 +104,12 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         foreach (var team in DepartmentCustomization.Catalog(Workspace.Settings, Workspace.Project)) categories.Children.Add(TeamCard(team));
         _body.Content = Kit.Column(16,
             Kit.PageHeader("Teams", "Choose one workflow or combine Teams. T-Rex assigns enabled agents to the work.",
-                Kit.Button("Select or Combine Teams", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
+                Kit.Button("Choose a team", () => _ = TeamSelectionDialog.SelectAsync(Workspace, Window.Dialogs, UseTeam), "primary", Icons.Team)),
             Kit.Card(Kit.Row(10, Kit.Icon(Icons.Team, 20, "AccentBrush"),
-                Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "No team selected: General work" : $"In use: {active.Name}", "subtitle"),
-                    Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the Teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to fix one team instead." : active is null ? "Requests use your agents without a team brief. Pick a team below for its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
-                choice.IsGeneral ? null : Kit.Button("Stop using", () => UseTeam(null), "subtle"))),
-            unavailable ? Kit.Card(Kit.Text("The selected department is unavailable. Choose another team below or repair its saved definition. Other settings are retained.", "small")) : null,
+                Kit.Column(2, Kit.Text(choice.IsAuto ? "In use: " + AutoTeams.Name : active is null ? "In use: general work (no team)" : $"In use: {active.Name}", "subtitle"),
+                    Kit.Text(choice.IsAuto ? "T-Rex reads each request and combines the teams it needs (for example Video, Voice and Quality for an ad). 3D is added only when you ask for it. Pick a team below to use one team for every request." : active is null ? "Requests use the agents you enabled, with no team rules. Pick a team below to use its rules, approvals and tools." : JobTeamCatalog.ApprovalText(active.Approval), "small")),
+                choice.IsGeneral ? null : Kit.Button("Stop using this team", () => UseTeam(null), "subtle"))),
+            unavailable ? Kit.Card(Kit.Text("The team you chose is not available any more. Choose another team below, or set this one up again. Your other settings are kept.", "small")) : null,
             BuildRecommendations(), categories);
     }
 
@@ -183,7 +183,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         if (toolBlocker is not null)
             body.Children.Add(Kit.Text(toolBlocker.Requirement.Label + " · " + toolBlocker.Detail, "caption"));
         if (toolBlocker?.State == RequirementState.NeedsPermission && Workspace.CurrentToolProfile is not null)
-            body.Children.Add(Kit.Button("Allow Team tools", () => _ = RunAsync(async () => { await Workspace.EnableProductionToolsAsync(team); }), "subtle"));
+            body.Children.Add(Kit.Button("Allow team tools", () => _ = RunAsync(async () => { await Workspace.EnableProductionToolsAsync(team); }), "subtle"));
         foreach (var child in body.Children.OfType<TextBlock>()) child.TextWrapping = TextWrapping.Wrap;
         var card = Kit.Card(body, 14);
         card.Width = 340;
@@ -235,16 +235,16 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
 
             Kit.Wrap(
                 Kit.Button(_busy ? "Setting up..." : "Set up recommended", () => _ = SetUpEverythingAsync(team, autoInstall), "primary", Icons.Download, "Prepares recommended skills and shows remaining connection steps."),
-                Kit.Button("Check again", CheckFully, "", Icons.Refresh)),
-            Kit.Button("Check team connections", () => _ = RunAsync(() => CheckConnectionsAsync(team)), "subtle", Icons.Tool),
-            Kit.Text("Recommendations do not grant permissions. Instruction validation and live connection checks are distinct. Optional gaps do not block supported work.", "caption")));
+                Kit.Button("Recheck everything", CheckFully, "", Icons.Refresh)),
+            Kit.Button("Check connections", () => _ = RunAsync(() => CheckConnectionsAsync(team)), "subtle", Icons.Tool),
+            Kit.Text("Suggestions here do not give T-Rex new permissions. Optional items are not needed to start.", "caption")));
 
         var checklist = Kit.Column(8);
         // Ready first, then what still needs setting up, then optional extras (the setup reads like a wizard).
         var readyItems = statuses.Where(item => item.State == RequirementState.Ready).ToList();
         var todo = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level != RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
         var optional = statuses.Where(item => item.State != RequirementState.Ready && item.Requirement.Level == RequirementLevel.Optional && !IsHidden(Key(team, item.Requirement))).ToList();
-        foreach (var (title, items) in new[] { ($"READY ({readyItems.Count})", readyItems), ($"TO SET UP ({todo.Count})", todo), ($"OPTIONAL ({optional.Count})", optional) })
+        foreach (var (title, items) in new[] { ($"Ready ({readyItems.Count})", readyItems), ($"To set up ({todo.Count})", todo), ($"Optional ({optional.Count})", optional) })
         {
             if (items.Count == 0) continue;
             checklist.Children.Add(Kit.Text(title, "caption"));
@@ -272,14 +272,14 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var connections = Trex.Core.Connections.ConnectionService.ForTeam(Workspace.Connections(), team.Id);
         if (connections.Count > 0)
         {
-            checklist.Children.Add(Kit.Text("PROGRAMS AND SERVICES", "caption"));
+            checklist.Children.Add(Kit.Text("Programs and services", "caption"));
             foreach (var item in connections) checklist.Children.Add(Kit.Panel(new Border { Padding = new Thickness(12, 8), Child = ui.Row(item) }));
         }
         var listed = team.Requirements.Select(requirement => requirement.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var suggestions = Workspace.Core.Integrations.RecommendedFor(team.Id).Where(view => !listed.Contains(view.Entry.Id)).ToList();
         if (suggestions.Count > 0)
         {
-            checklist.Children.Add(Kit.Text("OPTIONAL OPEN SOURCE TOOLS", "caption"));
+            checklist.Children.Add(Kit.Text("Optional open source tools", "caption"));
             checklist.Children.Add(Kit.Text("Suggested for this team. Nothing is installed unless you choose it.", "small", "Text2Brush"));
             foreach (var suggestion in suggestions)
             {
@@ -381,7 +381,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         var info = Kit.Column(2,
             Kit.Wrap(Kit.Text(requirement.Label, "body"), installJob is { Active: true } ? new BusySpinner(14) : null, Kit.Badge(text, tone),
                 skipped && status.State != RequirementState.Ready ? Kit.Badge("Not now", Tone.Neutral) : null),
-            Kit.Text($"{requirement.Level} · {kind} · {requirement.Why}", "small"),
+            Kit.Text($"{kind} · {requirement.Why}", "small"),
             installJob is { Active: true } ? Kit.Text(installJob.Message, "caption", "AccentBrush") : installJob is { State: InstallJobState.Failed } && status.State != RequirementState.Ready ? Kit.Text(installJob.Message, "caption", "DangerBrush")
                 : status.Detail.Length > 0 ? Kit.Text(status.Detail, "caption") : null,
             requirement.FreeAlternative.Length > 0 && status.State != RequirementState.Ready
