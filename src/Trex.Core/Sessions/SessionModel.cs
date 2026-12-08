@@ -23,6 +23,14 @@ public static class SessionStatusText
     /// The name of a state in the user's words. A finished request whose review did not complete names which review outcome happened,
     /// so a failed review is never shown as the same thing as an optional review that was skipped.
     /// </summary>
+    /// <summary>
+    /// Whether an ending still owes the person a next step. It answers that question about one status rather than naming a set of states to
+    /// keep in step, because the two hand-written lists this replaces drifted apart: the engine offered options the desktop never showed.
+    /// </summary>
+    public static bool NeedsNextStep(SessionStatus status) => status is SessionStatus.Failed or SessionStatus.StartFailed
+        or SessionStatus.Partial or SessionStatus.Unverified or SessionStatus.Cancelled or SessionStatus.OutputReadyReviewIncomplete
+        or SessionStatus.Interrupted;
+
     public static string Label(SessionStatus status, bool productionReady = false, string reviewStatus = "") => status switch
     {
         SessionStatus.Running => "Running",

@@ -869,13 +869,6 @@ public sealed partial class RequestEngine
     /// </summary>
     internal const string DefaultNextAction = "Retry the request. Nothing is replayed automatically.";
 
-    /// <summary>
-    /// The one step a user can take after an ordinary failure, where the failure itself says nothing the user can act on. The old text
-    /// listed internal policy ("destination, capability, privacy and invocation-budget authorization"), which is not something a person
-    /// can do, so the checkpoint now names the action and says what will not happen on its own.
-    /// </summary>
-    internal const string DefaultNextAction = "Retry the request. Nothing is replayed automatically.";
-
     private bool _selfCertifiedNoted;
 
     /// <summary>Whether what a delivery call has written so far ends like a finished answer rather than mid-sentence.</summary>
@@ -3772,10 +3765,10 @@ public sealed partial class RequestEngine
             if (options.Any(item => item.Kind == kind.ToString() && item.Argument == argument)) return;
             options.Add(new RecoveryOption { Kind = kind.ToString(), Label = label, Detail = detail, Argument = argument });
         }
-        // A stop and a review that did not pass are not failures of the work, but they are endings the person still needs a next step from:
-        // an ending with nothing to press is a dead end whether or not anything went wrong.
-        var failed = status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
-            or SessionStatus.OutputReadyReviewIncomplete or SessionStatus.Cancelled;
+        // One shared answer to "does this ending still owe the person a next step", so the options the engine builds and the buttons the
+        // desktop shows can never disagree again. A stop, a crash and a review that did not pass are endings like that whether or not
+        // anything went wrong.
+        var failed = SessionStatusText.NeedsNextStep(status);
         if (failed && Session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.PermissionBlocked)))
         {
             options.Clear();

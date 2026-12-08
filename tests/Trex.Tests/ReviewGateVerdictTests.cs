@@ -105,4 +105,23 @@ public sealed class ReviewGateVerdictTests
         // Neither signal: an ordinary authorization failure is not a sign-in problem.
         Assert.False(RequestEngine.NeedsSignInOffer("Check authorization for the deployment.", authenticationRequired: false));
     }
+
+    [Fact]
+    public void Every_ending_that_owes_a_next_step_says_so_and_a_clean_finish_does_not()
+    {
+        // One rule, read by the engine that builds the options and by the desktop that shows the buttons, so the two cannot drift apart again.
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.Failed));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.StartFailed));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.Partial));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.Unverified));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.Cancelled));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.True(SessionStatusText.NeedsNextStep(SessionStatus.Interrupted));
+
+        Assert.False(SessionStatusText.NeedsNextStep(SessionStatus.Complete));
+        Assert.False(SessionStatusText.NeedsNextStep(SessionStatus.CompleteWithFallback));
+        Assert.False(SessionStatusText.NeedsNextStep(SessionStatus.Running));
+        // ExecutionReview keeps its own two actions on the desktop until the engine has the same shape; it is not a retry.
+        Assert.False(SessionStatusText.NeedsNextStep(SessionStatus.ExecutionReview));
+    }
 }

@@ -912,7 +912,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                     session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
             return;
         }
-        var failed = session.Status is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified or SessionStatus.Interrupted;
+        // The same rule the engine builds its options from, so a state that offers a next step in the terminal offers one here too.
+        var failed = SessionStatusText.NeedsNextStep(session.Status);
         if (session.Mode != "build" && !failed)
         {
             _result.Content = Answer(session, outcome);
