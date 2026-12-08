@@ -94,4 +94,59 @@ public sealed class SessionPersistenceRaceTests
         Assert.All(left, id => Assert.NotNull(store.Load(id)));
         Assert.All(before.Except(left), id => Assert.Null(store.Load(id)));
     }
+
+    [Fact]
+    public void A_session_saved_without_a_status_is_cleaned_up()
+    {
+        using var box = new Sandbox("retention-no-status");
+        var store = Store(box);
+        // No status and no process: the default status is Running, which used to make it immune to cleanup forever.
+        Assert.True(store.Save(new Session { Id = "no-status", Request = "never said what happened", Project = box.Project }));
+
+        Assert.Equal(1, store.ApplyRetention(retentionDays: 3650, maxSessions: 0));
+
+        Assert.Empty(store.List());
+        Assert.Null(store.Load("no-status"));
+    }
+
+    [ToolFact("git")]
+    public void A_running_session_whose_process_is_gone_is_cleaned_up()
+    {
+        using var box = new Sandbox("retention-dead-pid");
+        var store = Store(box);
+        Assert.True(store.Save(new Session
+        {
+            Id = "gone", Request = "left running by a closed window", Project = box.Project,
+            Status = SessionStatus.Running, OwnerPid = DeadProcessId(),
+        }));
+
+        Assert.Equal(1, store.ApplyRetention(retentionDays: 3650, maxSessions: 0));
+
+        Assert.Null(store.Load("gone"));
+    }
+
+    [Fact]
+    public void A_running_session_with_a_live_process_is_kept()
+    {
+        using var box = new Sandbox("retention-live-pid");
+        var store = Store(box);
+        Assert.True(store.Save(new Session
+        {
+            Id = "live", Request = "still running", Project = box.Project,
+            Status = SessionStatus.Running, OwnerPid = Environment.ProcessId,
+        }));
+
+        Assert.Equal(0, store.ApplyRetention(retentionDays: 3650, maxSessions: 0));
+
+        Assert.NotNull(store.Load("live"));
+    }
+
+    /// <summary>The id of a process that has already exited, so the liveness check has to answer "gone".</summary>
+    private static int DeadProcessId()
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "--version")
+        { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        process.WaitForExit();
+        return process.Id;
+    }
 }

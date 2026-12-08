@@ -380,6 +380,11 @@ public sealed class SessionSummary
     public string Project { get; set; } = "";
     public bool Projectless { get; set; }
     public SessionStatus Status { get; set; }
+    /// <summary>
+    /// The process that saved the session, so cleanup can tell a request that is still running from one a closed window left behind.
+    /// Zero on an index written by an older version, which reads as "no process": that session is eligible for cleanup.
+    /// </summary>
+    public int OwnerPid { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public List<string> Agents { get; set; } = [];

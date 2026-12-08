@@ -354,9 +354,9 @@ public sealed class SessionStore
     private static List<SessionSummary> Expired(List<SessionSummary> index, int retentionDays, int maxSessions)
     {
         var cutoff = retentionDays > 0 ? DateTimeOffset.UtcNow.AddDays(-retentionDays) : DateTimeOffset.MinValue;
-        var active = index.Count(item => SessionStatusText.IsActive(item.Status));
+        var active = index.Count(IsActive);
         var room = Math.Max(0, maxSessions - active);
-        return index.Where(item => !SessionStatusText.IsActive(item.Status))
+        return index.Where(item => !IsActive(item))
             .Where((item, position) => LastUsed(item) < cutoff || position >= room).ToList();
     }
 
@@ -364,6 +364,30 @@ public sealed class SessionStore
     public int LastRetentionFailures { get; private set; }
 
     private static DateTimeOffset LastUsed(SessionSummary item) => item.UpdatedAt > item.CreatedAt ? item.UpdatedAt : item.CreatedAt;
+
+    /// <summary>
+    /// A session is active only while it is running and the process that saved it is still alive. A session saved with no status at all, or
+    /// one a closed window left marked running, is eligible for cleanup; a status alone is not evidence that anything is running.
+    /// </summary>
+    private static bool IsActive(SessionSummary item) => item.Status == SessionStatus.Running && OwnerProcessAlive(item.OwnerPid);
+
+    /// <summary>
+    /// Whether the recorded process is still there. A platform that cannot answer counts as alive on purpose: leaking a file is cheaper than
+    /// deleting the history of a request that is still running.
+    /// </summary>
+    private static bool OwnerProcessAlive(int pid)
+    {
+        if (pid <= 0) return false;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }          // no process carries that id
+        catch (InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or NotSupportedException or System.ComponentModel.Win32Exception or IOException)
+        { return true; }
+    }
 
     /// <summary>Marks sessions left "running" by a crash as interrupted. They are never restarted automatically.</summary>
     public IReadOnlyList<string> MarkInterrupted()
@@ -508,6 +532,7 @@ public sealed class SessionStore
         Team = session.Team,
         ProductionReady = session.Outcome?.ProductionReady == true,
         Id = session.Id, Title = session.Title, Project = session.Project, Projectless = session.Projectless, Status = session.Status, CreatedAt = session.CreatedAt,
+        OwnerPid = session.OwnerPid,
         UpdatedAt = session.UpdatedAt, Agents = session.Agents.ToList(), Tasks = session.Tasks.Count, Messages = session.Messages.Count,
         Mode = session.Mode, ContinuedFrom = session.ContinuedFrom, Efficiency = session.Efficiency, Usage = new(session.Usage),
     };
