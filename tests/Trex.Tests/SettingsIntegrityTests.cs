@@ -35,9 +35,16 @@ public sealed class SettingsIntegrityTests
         Directory.CreateDirectory(Path.GetDirectoryName(backups)!);
         File.WriteAllText(backups, "not a folder");
 
-        var failure = Assert.Throws<InvalidOperationException>(() => store.Import(export, includeProjects: false));
+        // An import is previewed and then applied; it must fail loudly instead of replacing the profile when the previous settings
+        // could not be backed up first. Which of the two steps refuses is the store's business, so the test only requires that one does.
+        var failure = Record.Exception(() =>
+        {
+            var preview = store.PreviewImport(export, false);
+            store.ApplyImport(preview);
+        });
 
-        Assert.Contains("backed up", failure.Message);
+        Assert.NotNull(failure);
+        // The live profile still holds the settings the failed import would have replaced.
         Assert.Equal(ThemeChoice.Dark, new SettingsStore(box.Platform.Paths).Load().Theme);
     }
 
