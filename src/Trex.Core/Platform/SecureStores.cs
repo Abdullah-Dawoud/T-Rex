@@ -23,14 +23,20 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
     {
         lock (_lock)
         {
-            Directory.CreateDirectory(root);
-            SecureFile.RestrictDirectory(root);
-            var path = FileFor(key);
-            File.WriteAllBytes(path, Protect(Encoding.UTF8.GetBytes(value)));
-            SecureFile.RestrictFile(path);
-            var keys = Keys().ToList();
-            if (!keys.Contains(key)) { keys.Add(key); File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
-            return true;
+            try
+            {
+                Directory.CreateDirectory(root);
+                SecureFile.RestrictDirectory(root);
+                var path = FileFor(key);
+                File.WriteAllBytes(path, Protect(Encoding.UTF8.GetBytes(value)));
+                SecureFile.RestrictFile(path);
+                var keys = Keys().ToList();
+                if (!keys.Contains(key)) { keys.Add(key); File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
+                return true;
+            }
+            // The protector can refuse: a profile copied from another account, a changed key, a full disk. The caller shows "not saved";
+            // a raw cryptography exception would reach the user as a crash.
+            catch (Exception ex) when (Failure(ex)) { Trex.Core.Runtime.Background.Log?.Error("secure_store_write_failed", ex, new { mechanism = Mechanism }); return false; }
         }
     }
 
@@ -38,10 +44,15 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
     {
         lock (_lock)
         {
-            var path = FileFor(key);
-            if (!File.Exists(path)) return null;
-            var plain = Unprotect(File.ReadAllBytes(path));
-            return plain is null ? null : Encoding.UTF8.GetString(plain);
+            try
+            {
+                var path = FileFor(key);
+                if (!File.Exists(path)) return null;
+                var plain = Unprotect(File.ReadAllBytes(path));
+                return plain is null ? null : Encoding.UTF8.GetString(plain);
+            }
+            // A stored secret that cannot be decrypted is missing as far as the user is concerned: they are asked for it again.
+            catch (Exception ex) when (Failure(ex)) { Trex.Core.Runtime.Background.Log?.Error("secure_store_read_failed", ex, new { mechanism = Mechanism }); return null; }
         }
     }
 
@@ -49,14 +60,22 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
     {
         lock (_lock)
         {
-            var path = FileFor(key);
-            var existed = File.Exists(path);
-            if (existed) File.Delete(path);
-            var keys = Keys().Where(item => item != key).ToList();
-            if (Directory.Exists(root)) { File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
-            return existed;
+            try
+            {
+                var path = FileFor(key);
+                var existed = File.Exists(path);
+                if (existed) File.Delete(path);
+                var keys = Keys().Where(item => item != key).ToList();
+                if (Directory.Exists(root)) { File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
+                return existed;
+            }
+            catch (Exception ex) when (Failure(ex)) { Trex.Core.Runtime.Background.Log?.Error("secure_store_delete_failed", ex, new { mechanism = Mechanism }); return false; }
         }
     }
+
+    /// <summary>The failures a store reports as "not saved" or "not there": the file system, or the protector refusing its own bytes.</summary>
+    private static bool Failure(Exception ex) =>
+        ex is CryptographicException or IOException or UnauthorizedAccessException or NotSupportedException or PlatformNotSupportedException;
 
     public IReadOnlyList<string> Keys()
     {

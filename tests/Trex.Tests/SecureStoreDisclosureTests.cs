@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Trex.Core.Platform;
 
 namespace Trex.Tests;
@@ -8,6 +9,30 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class SecureStoreDisclosureTests
 {
+    /// <summary>A store whose protector refuses its own bytes, the way a profile copied from another account behaves.</summary>
+    private sealed class RefusingStore(string root) : FileBackedSecureStore(root)
+    {
+        public bool RefuseWrites { get; set; }
+        public bool RefuseReads { get; set; }
+        public override string Mechanism => "Test protector";
+        public override bool IsOsProtected => true;
+        protected override byte[] Protect(byte[] plain) => RefuseWrites ? throw new CryptographicException("cannot protect") : plain;
+        protected override byte[]? Unprotect(byte[] cipher) => RefuseReads ? throw new CryptographicException("cannot unprotect") : cipher;
+    }
+
+    [Fact]
+    public void A_secret_that_cannot_be_written_or_read_is_reported_not_thrown()
+    {
+        using var box = new Sandbox("secure-store-refusing");
+        var store = new RefusingStore(Path.Combine(box.Root, "secure"));
+        Assert.True(store.Set("mcp-token", "s3cr3t"));
+        store.RefuseReads = true;
+        // A secret that cannot be decrypted reads as missing: the user is asked for it again instead of seeing a cryptography exception.
+        Assert.Null(store.Get("mcp-token"));
+        store.RefuseWrites = true;
+        Assert.False(store.Set("other-token", "s3cr3t"));
+    }
+
     [Fact]
     public void The_plain_store_keeps_its_folder_and_files_private_to_the_account()
     {

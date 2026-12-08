@@ -138,21 +138,27 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
     internal static string KeychainStdin(string value) => value + "\n" + value + "\n";
 
     /// <summary>
-    /// The arguments that store one secret with the value as its own argument. No shell and no line grammar parses it either; this is the fallback
-    /// for a value that cannot be typed at a prompt (one containing a newline) and for a security build whose prompt does not read stdin.
+    /// How one secret is written: the arguments, and the stdin that answers security's two prompts. Null when the value cannot be typed at a
+    /// prompt (it contains a line break). Such a value is refused rather than passed as an argument, because an argument is readable from the
+    /// process list by any other account while security runs, which is the exposure this path exists to avoid.
     /// </summary>
-    internal static IReadOnlyList<string> KeychainSetArguments(string key, string value) =>
-        ["add-generic-password", "-U", "-s", KeychainService, "-a", key, "-w", value];
+    internal static (IReadOnlyList<string> Arguments, string Stdin)? KeychainWrite(string key, string value) =>
+        value.Contains('\n') || value.Contains('\r') ? null : (KeychainStdinArguments(key), KeychainStdin(value));
 
     protected override ISecureStore CreateSecureStore()
     {
         const string tool = "/usr/bin/security";
-        // The secret is answered at security's own prompt, so it is not in the process arguments. A value with a newline cannot be typed at a line
-        // prompt, and a security build that does not read the prompt from stdin returns nothing: both fall back to the value as one argument.
-        bool Store(string key, string value) =>
-            !value.Contains('\n') && !value.Contains('\r')
-            && RunHelper(tool, KeychainStdinArguments(key), KeychainStdin(value)) is not null
-            || RunHelper(tool, KeychainSetArguments(key, value)) is not null;
+        // The secret is answered at security's own prompt, so it is never in the process arguments. A value that cannot be typed at that prompt
+        // is refused with a reason instead of being written as an argument.
+        bool Store(string key, string value)
+        {
+            if (KeychainWrite(key, value) is not { } write)
+            {
+                Trex.Core.Runtime.Background.Log?.Write("keychain_write_refused", new { key, reason = "the value contains a line break, which the keychain prompt cannot accept" });
+                return false;
+            }
+            return RunHelper(tool, write.Arguments, write.Stdin) is not null;
+        }
         return new CommandKeyringStore("macOS Keychain", Paths.Secrets,
             set: Store,
             get: key => RunHelper(tool, ["find-generic-password", "-s", KeychainService, "-a", key, "-w"])?.TrimEnd('\n'),
