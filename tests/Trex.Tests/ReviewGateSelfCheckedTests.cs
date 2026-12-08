@@ -26,7 +26,7 @@ public sealed class ReviewGateSelfCheckedTests
         Assert.True(Trex.Core.Sessions.SessionStatusText.IsSuccessful(result.Status), $"{result.Status} | {result.Outcome?.ReviewStatus}\n{timeline}");
         // The work continued, and the state says it was checked by its author, not by an independent party.
         Assert.Equal(Trex.Core.Orchestration.ReviewStatus.SelfChecked, result.Outcome!.ReviewStatus);
-        Assert.Contains(result.Timeline, entry => entry.Text.StartsWith("Fresh sensitive review gate: SelfChecked", StringComparison.Ordinal));
+        Assert.Contains(result.Timeline, entry => entry.Text.StartsWith("Review result: checked, but not independently", StringComparison.Ordinal));
         Assert.DoesNotContain("the required fresh review passed", result.Outcome.Reason, StringComparison.Ordinal);
     }
 }

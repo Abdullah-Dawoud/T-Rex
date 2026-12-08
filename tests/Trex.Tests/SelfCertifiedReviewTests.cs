@@ -27,7 +27,7 @@ public sealed class SelfCertifiedReviewTests
         var review = result.Timeline.FindIndex(entry => entry.Text.StartsWith("Fresh sensitive review:", StringComparison.Ordinal));
         Assert.True(stated >= 0, timeline);
         Assert.True(review > stated, timeline);
-        Assert.Contains("self-certified", result.Timeline[review].Text, StringComparison.Ordinal);
+        Assert.Contains("not independent", result.Timeline[review].Text, StringComparison.Ordinal);
         Assert.DoesNotContain("same provider may cover", timeline, StringComparison.Ordinal);
     }
 
@@ -52,7 +52,7 @@ public sealed class SelfCertifiedReviewTests
         var timeline = string.Join("\n", result.Timeline.Select(entry => entry.Text));
         var review = result.Timeline.FindIndex(entry => entry.Text.StartsWith("Fresh sensitive review:", StringComparison.Ordinal));
         Assert.True(review >= 0, timeline);
-        Assert.Contains("self-certified", result.Timeline[review].Text, StringComparison.Ordinal);
+        Assert.Contains("not independent", result.Timeline[review].Text, StringComparison.Ordinal);
         Assert.Contains("No independent reviewer is configured", timeline, StringComparison.Ordinal);
         // The badge is asserted where the gate passes; this fixture stops at a failed gate, so there is no badge to read here.
     }
