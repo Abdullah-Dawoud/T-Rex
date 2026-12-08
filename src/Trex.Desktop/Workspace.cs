@@ -378,6 +378,8 @@ public sealed partial class Workspace : IEngineHost
     }
     /// <summary>Attachments of the current request, as prepared by T-Rex.</summary>
     public IReadOnlyList<Trex.Core.Attachments.Attachment> LastAttachments { get; private set; } = [];
+    /// <summary>The teams Auto picked for the running request, shown in the live work header.</summary>
+    public string AutoTeamLabel { get; private set; } = "";
     /// <summary>The files that were attached to the chat that just closed, so a new chat can offer them back.</summary>
     public IReadOnlyList<string> LastChatAttachments { get; private set; } = [];
     public Dictionary<string, AgentLiveState> AgentStates { get; } = new();
@@ -1213,11 +1215,13 @@ public sealed partial class Workspace : IEngineHost
         var auto = Trex.Core.Teams.AutoTeams.Resolve(Settings, profile, request);
         var jobTeam = auto?.Team ?? Trex.Core.Teams.DepartmentCustomization.Resolve(Settings, profile);
         var autoTeamsMs = System.Diagnostics.Stopwatch.GetElapsedTime(autoTeamsStarted).TotalMilliseconds;
-        if (auto is not null && Ui is not null)
+        if (auto is not null)
         {
+            // The chosen teams are a line in the live work header, not a toast on every send.
             var catalog = Trex.Core.Teams.DepartmentCustomization.Catalog(Settings, profile);
-            Ui.Toast("Auto team", "Using: " + string.Join(", ", auto.Selection.TeamIds.Select(id => catalog.FirstOrDefault(team => team.Id == id)?.Name ?? id)), ToastKind.Info);
+            AutoTeamLabel = string.Join(", ", auto.Selection.TeamIds.Select(id => catalog.FirstOrDefault(team => team.Id == id)?.Name ?? id));
         }
+        else AutoTeamLabel = "";
         if (jobTeam?.Approval == Trex.Core.Teams.ApprovalLevel.ReadOnly) members = members.Select(member => member with { CanWrite = false }).ToList();
         if (jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)
         {
@@ -1823,6 +1827,7 @@ public sealed partial class Workspace : IEngineHost
         Messages.Clear(); Timeline.Clear(); LiveEvents.Clear(); Tasks.Clear(); AgentStates.Clear();
         // A new chat starts with no files attached: an old file must not ride on the next request. The last set is kept
         // so the composer can offer to put it back.
+        AutoTeamLabel = "";
         LastChatAttachments = PendingAttachments.ToArray();
         PendingAttachments.Clear();
         LastAttachments = [];

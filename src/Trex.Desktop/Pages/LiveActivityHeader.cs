@@ -40,7 +40,8 @@ public sealed class LiveActivityHeader : Border
     private readonly Workspace _workspace;
     private readonly TextBlock _label = Kit.Text("", "small"), _step = Kit.Text("", "caption", "Text2Brush"),
         _clock = Kit.Text("", "mono", "Text3Brush"), _counter = Kit.Text("", "caption", "Text3Brush"),
-        _quiet = Kit.Text("", "caption", "DangerBrush");
+        _quiet = Kit.Text("", "caption", "DangerBrush"),
+        _team = Kit.Text("", "caption", "Text3Brush");
     private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _stop;
     private readonly LiveActivityClock _live = new();
@@ -68,7 +69,7 @@ public sealed class LiveActivityHeader : Border
         Grid.SetColumn(_clock, 3); line.Children.Add(_clock);
         Grid.SetColumn(_counter, 4); line.Children.Add(_counter);
         Grid.SetColumn(_stop, 5); line.Children.Add(_stop);
-        Child = Kit.Column(4, line, _quiet);
+        Child = Kit.Column(4, line, _team, _quiet);
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
         IsVisible = false;
@@ -80,6 +81,10 @@ public sealed class LiveActivityHeader : Border
     public string ClockText => _clock.Text ?? "";
     public string CounterText => _counter.Text ?? "";
     public string QuietText => _quiet.IsVisible ? _quiet.Text ?? "" : "";
+    public string TeamText => _team.IsVisible ? _team.Text ?? "" : "";
+
+    /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
+    internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
     public bool StopVisible => _stop.IsVisible;
     /// <summary>The dot's current opacity: it moves while work runs and holds still when it does not.</summary>
     public double Pulse => _pulse;
@@ -142,6 +147,8 @@ public sealed class LiveActivityHeader : Border
         _counter.Text = count > 0 ? count + (count == 1 ? " step" : " steps") : "";
         _counter.IsVisible = _counter.Text.Length > 0;
         _stop.IsVisible = state.StopVisible;
+        _team.Text = working ? TeamLine(_workspace.AutoTeamLabel) : "";
+        _team.IsVisible = _team.Text.Length > 0;
         _quiet.IsVisible = working && stalled;
         _quiet.Text = _quiet.IsVisible
             ? "Nothing new for " + HomeLiveView.ClockText(quiet) + (step.Length > 0 ? " · last: " + step : "")
