@@ -528,7 +528,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         // which made every answer arrive 20 s late for the sake of a token count.
         if (usage is null && sessionId is { Length: > 0 } && run.Pid > 0)
         {
-            var export = await RunQuietAsync(detection, ["session", "export", sessionId], "session usage", CancellationToken.None, 5, invocation.WorkingDirectory).ConfigureAwait(false);
+            // The request's own token, so a request the person stopped does not wait up to five more seconds for a token count nobody asked for.
+            var export = await RunQuietAsync(detection, ["session", "export", sessionId], "session usage", cancellationToken, 5, invocation.WorkingDirectory).ConfigureAwait(false);
             usage = UsageFromExport(export);
         }
         var answer = text.ToString().Trim();
