@@ -247,7 +247,7 @@ public sealed class LiveActivitySurfaceTests
         Assert.False(stalled.Animating);
 
         var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
-        Assert.Equal("Done in 2m 14s", done.Label);
+        Assert.Equal("Finished in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
 
@@ -295,7 +295,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal(1, header.Pulse);
 
             header.Apply(false, false, "Completed", "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
-            Assert.Equal("Done in 2m 14s", header.StateText);
+            Assert.Equal("Finished in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
             Assert.Equal("12 steps", header.CounterText);
             Assert.Equal("", header.QuietText);

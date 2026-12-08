@@ -26,12 +26,16 @@ public sealed class LiveHeaderEndsTests
     }
 
     [Theory]
+    [InlineData("Finished")]
     [InlineData("Completed")]
     [InlineData("Output Ready")]
-    public void A_delivered_result_is_done_and_green(string phase)
+    [InlineData("Finished · Review skipped")]
+    [InlineData("Finished · Review failed")]
+    [InlineData("Finished · Review incomplete")]
+    public void A_delivered_result_is_finished_and_green(string phase)
     {
         var state = LiveHeaderState.From(false, false, phase, "3m 12s");
-        Assert.Equal("Done in 3m 12s", state.Label);
+        Assert.Equal("Finished in 3m 12s", state.Label);
         Assert.Equal("SuccessBrush", state.DotBrush);
     }
 
