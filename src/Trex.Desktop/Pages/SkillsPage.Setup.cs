@@ -250,7 +250,7 @@ public sealed partial class SkillsPage
         if (check is null) return handshakeText + "AI test: not run.";
         var installed = Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == manifest.Id);
         var current = installed is not null && check.Configuration == ConnectionTester.Configuration(installed, Workspace.Core.Skills.SpecFor(installed));
-        var scope = check.Configuration.StartsWith("api-auth|", StringComparison.Ordinal) ? "Account authentication only; AI test not recorded" : "Agent/tool check";
+        var scope = check.Configuration.StartsWith("api-auth|", StringComparison.Ordinal) ? "Account authentication only; AI test not recorded" : "Deeper check";
         return handshakeText + $"{scope}: {(check.Ok ? "passed" : "failed")} {Kit.Ago(check.At)}, checked by {CheckedBy(check.Agent)}{(check.Tool.Length > 0 ? ", tool " + check.Tool : "")}. {(current ? "Configuration matches; effective permissions still apply." : "Configuration differs or scope is limited: needs a fresh check.")} {check.Message}";
     }
 
