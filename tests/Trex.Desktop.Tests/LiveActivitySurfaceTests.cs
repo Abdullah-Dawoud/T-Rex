@@ -238,7 +238,7 @@ public sealed class LiveActivitySurfaceTests
     public void The_live_header_reads_working_stalled_done_and_nothing_else()
     {
         var working = LiveHeaderState.From(running: true, stalled: false, "Running", "");
-        Assert.Equal(("Running", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
+        Assert.Equal(("Working", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
 
         var stalled = LiveHeaderState.From(running: true, stalled: true, "Running", "");
         Assert.Equal("Stalled", stalled.Label);
@@ -246,10 +246,14 @@ public sealed class LiveActivitySurfaceTests
         Assert.True(stalled.StopVisible);
         Assert.False(stalled.Animating);
 
-        var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
+        var done = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s", reviewClean: true);
         Assert.Equal("Finished in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
+        // The colour reads the review, not the phase word: a finished run whose review was skipped or failed keeps the label and warns.
+        var unreviewed = LiveHeaderState.From(running: false, stalled: false, "Completed", "2m 14s");
+        Assert.Equal("Finished in 2m 14s", unreviewed.Label);
+        Assert.Equal("WarningBrush", unreviewed.DotBrush);
 
         Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Finished", "").Label);
         Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Running", "").Label);
@@ -279,7 +283,7 @@ public sealed class LiveActivitySurfaceTests
         {
             header.Apply(true, false, "Running", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
             Assert.True(header.IsVisible);
-            Assert.Equal("Running", header.StateText);
+            Assert.Equal("Working", header.StateText);
             Assert.Equal("Editing HomeLiveView.cs", header.StepText);
             Assert.Equal("01:42", header.ClockText);
             // No counter while it runs: a number with no total reads as progress and is not one.
