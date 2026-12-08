@@ -29,6 +29,12 @@ public sealed class SettingsStore
     /// <summary>Problems found while loading (shown in Diagnostics and fixed by Repair).</summary>
     public List<string> LoadIssues { get; } = [];
 
+    /// <summary>
+    /// True when the settings in use came from the user's own settings file. False means defaults are in use because the file was missing,
+    /// unreadable or damaged, which is what callers check before they let a default delete anything.
+    /// </summary>
+    public bool LoadedFromFile { get; private set; }
+
     public TrexSettings Load()
     {
         lock (_lock)
@@ -45,6 +51,7 @@ public sealed class SettingsStore
             {
                 var node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject
                     ?? throw new JsonException("Settings file is not a JSON object.");
+                LoadedFromFile = true;
                 var schema = node["schema_version"]?.GetValue<int>() ?? 0;
                 PreserveInvalidDepartments(node);
                 PreserveInvalidRecovery(node);
@@ -297,6 +304,11 @@ public sealed class SettingsStore
         if (schema > TrexSettings.CurrentSchema)
             throw new InvalidDataException($"This export was made by a newer T-Rex (settings schema {schema}; this version reads up to {TrexSettings.CurrentSchema}). "
                 + "Importing it here would drop settings this version does not know, so nothing was imported. Update T-Rex, then import it again.");
+        // A settings import replaces the live profile, so the previous one has to exist first: an unchecked backup could leave the user with
+        // no recoverable copy of the settings the import overwrote.
+        if (Backup("before-import") is null)
+            throw new InvalidOperationException("The settings could not be imported because the previous settings could not be backed up first. "
+                + "Check free storage and access to the T-Rex data folder, then import again. Nothing was changed.");
         var settings = node["settings"]?.Deserialize<TrexSettings>(Json.Options) ?? throw new InvalidDataException("The export has no settings.");
         var normalized = Normalize(settings);
         return new(file, includeProjects, Changed(Load(), normalized), node["skills"]?.Deserialize<List<string>>(Json.Options) ?? [], normalized);

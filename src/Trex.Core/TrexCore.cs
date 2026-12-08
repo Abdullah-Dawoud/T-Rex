@@ -187,8 +187,29 @@ public sealed class TrexCore : IAgentStatistics
             foreach (var id in Skills.ValidateInstalled())
                 StartupNotices.Add($"The skill '{id}' was disabled because it failed during startup. See Skills for details.");
         }
-        try { Sessions.ApplyRetention(Settings.Sessions.RetentionDays, Settings.Sessions.MaxSessions); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("retention_failed", ex); }
+        // Retention deletes history, so it runs on the user's own settings and says how many sessions it removed. After a damaged or unreadable
+        // settings file the defaults are in use, and a default retention must not delete history the user never agreed to prune.
+        if (SettingsStore.LoadedFromFile)
+        {
+            try
+            {
+                var removed = Sessions.ApplyRetention(Settings.Sessions.RetentionDays, Settings.Sessions.MaxSessions);
+                if (removed > 0)
+                    StartupNotices.Add($"{removed} old session{(removed == 1 ? "" : "s")} removed by the retention setting "
+                        + $"({(Settings.Sessions.RetentionDays == 0 ? "keep forever" : "kept for " + Settings.Sessions.RetentionDays + " days")}, at most {Settings.Sessions.MaxSessions}).");
+                if (Sessions.LastRetentionFailures > 0)
+                    StartupNotices.Add($"{Sessions.LastRetentionFailures} expired session{(Sessions.LastRetentionFailures == 1 ? "" : "s")} could not be deleted. "
+                        + "They stay in history and the next start tries again.");
+            }
+            catch (Exception ex)
+            {
+                // Cleanup must never stop T-Rex from starting.
+                Log.Error("retention_failed", ex);
+                StartupNotices.Add("Old sessions could not be cleaned up. Nothing was deleted; the next start tries again.");
+            }
+        }
+        else if (SettingsStore.LoadIssues.Count > 0)
+            StartupNotices.Add("Session cleanup was skipped because your settings could not be read. No saved session was deleted.");
         CleanTemp();
         InstallMarker.MigrateRepository(AppContext.BaseDirectory, Log);
         LoadStatistics();
