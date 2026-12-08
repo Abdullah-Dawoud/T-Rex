@@ -156,11 +156,10 @@ public sealed class TrexControlBridgeTests
         using var client = new NamedPipeClientStream(".", bridge.Spec.SecretEnvironment["TREX_CONTROL_PIPE"], PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await client.ConnectAsync(5000);
         using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
-        using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
         // No token line: the first JSON-RPC request is read as the token and refused. Otherwise a wrong token comes first.
-        if (token is not null) await writer.WriteLineAsync(token);
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/list" }));
-        await writer.FlushAsync();
+        // One write and no StreamWriter: the bridge closes the pipe as soon as it refuses, and a later flush throws "Pipe is broken".
+        var request = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/list" }) + "\n";
+        await client.WriteAsync(Encoding.UTF8.GetBytes(token is null ? request : token + "\n" + request));
         Assert.Null(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Empty(ran);
         Assert.Contains(audit, entry => entry.StartsWith("connection|refused", StringComparison.Ordinal) && entry.EndsWith("|False", StringComparison.Ordinal));
