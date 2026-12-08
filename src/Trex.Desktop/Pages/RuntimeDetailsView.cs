@@ -47,7 +47,7 @@ internal sealed partial class RuntimeDetailsView : UserControl
     {
         _open = open; _showEvidence = showEvidence;
         Changes = changes ?? [];
-        _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text); _single.Children.Add(_longDetail);
+        _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text);
         _metadata = new Expander { Header = "Source metadata", Content = _metadataText };
         _evidence = new ListBox { MaxHeight = compact ? 160 : 240, ItemsSource = _items,
             AutoScrollToSelectedItem = !showEvidence,
@@ -117,12 +117,15 @@ internal sealed partial class RuntimeDetailsView : UserControl
         // The newest step's detail is shown without a click, which is right for a line and wrong for a wall: a report of
         // fourteen lines pushes the run it describes off the screen. The first line stays, the rest opens on a click.
         Set(_text, folds ? detail.Split('\n')[0] : detail, selected.Detail != selected.Title && !advanced);
+        // Added only when there is something folded, so an event with one line of detail carries no empty disclosure at all.
         _longDetail.IsVisible = folds;
         if (folds)
         {
             _longDetail.Header = Kit.Text("Details", "caption");
             _longDetail.Content = Kit.Selectable(detail, "small");
+            if (!_single.Children.Contains(_longDetail)) _single.Children.Add(_longDetail);
         }
+        else _single.Children.Remove(_longDetail);
         _diagnostics.IsVisible = advanced || group.Events.Any(item => item.Diagnostics.Length > 0 || item.FailureStage.Length > 0 || item.Kind == RuntimeEventKind.Error);
         if (_diagnostics.IsVisible) _diagnostics.Content = Kit.Selectable(Redactor.Redact(string.Join("\n\n", group.Events.Select(item => string.Join('\n', new[] { item.Title, item.FailureStage.Length > 0 ? "Stage: " + item.FailureStage : "", item.Detail, item.Diagnostics }.Where(value => value.Length > 0).Distinct())))), "mono");
         if (_diagnostics.IsVisible && !_detail.Children.Contains(_diagnostics)) _detail.Children.Add(_diagnostics);
