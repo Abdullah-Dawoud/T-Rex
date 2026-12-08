@@ -171,7 +171,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         var actions = Kit.Wrap(
             Kit.Button("Show in Live work", () => { Workspace.ShowSession(session); Window.Navigate("room"); }, "", Icons.Room),
             Kit.Button("Open in Home", () => { Workspace.ShowSession(session); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(clear: true); }, "", Icons.Send, "Open this chat in Home, where you can continue it"),
-            Kit.Button("Retry", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh),
+            Kit.Button("Run again from here", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh, "Run this chat's request again, carrying on from where it stopped"),
             Kit.Button("Clone", () => { if (session.Projectless) Workspace.ClearProject(); else if (Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest(session.Request); }, "", Icons.Copy, "Copy the request into a new draft you can edit"),
             Kit.Button("Export summary", () => _ = ExportAsync(session), "", Icons.Download),
             session.SnapshotRef.Length > 0 ? Kit.Button("Undo", () => RunUndo(session), "danger", Icons.Undo) : null,
