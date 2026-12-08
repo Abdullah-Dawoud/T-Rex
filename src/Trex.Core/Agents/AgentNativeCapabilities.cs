@@ -3,12 +3,21 @@ namespace Trex.Core.Agents;
 public sealed record NativeCapability(string Name, bool? Supported, bool TelemetryExposed, string Evidence);
 public sealed record NativeCapabilityProfile(IReadOnlyList<NativeCapability> Items)
 {
-    /// <summary>One short sentence per capability: yes, no or not sure, whether any activity is reported, then what a person should know. No machine words.</summary>
+    /// <summary>
+    /// One short sentence per capability: yes, no or not sure; then, when T-Rex cannot see the agent's own activity, that it cannot
+    /// see it happen; then what a person should know. No machine words.
+    /// </summary>
     public string Summary => string.Join("\n", Items.Select(item =>
-        $"{item.Name}: {(item.Supported is true ? "yes" : item.Supported is false ? "no" : "not sure")}"
-        + (item.TelemetryExposed ? "" : ", no activity reported")
-        + "."
-        + (item.Evidence.Length > 0 ? " " + item.Evidence : "")));
+    {
+        var word = item.Supported is true ? "yes" : item.Supported is false ? "no" : "not sure";
+        // "no" needs nothing after it: a capability the agent does not have cannot be watched either. For yes and not sure, the
+        // fact that T-Rex cannot see it happen is the part a person needs, so it is said in words rather than as a second no.
+        var unseen = !item.TelemetryExposed && item.Supported is not false
+            ? item.Supported is true ? ", but T-Rex cannot see it happen" : ", and T-Rex cannot see it happen"
+            : "";
+        return $"{item.Name}: {word}{unseen}." + (item.Evidence.Length > 0 ? " " + item.Evidence : "");
+    }));
+
 }
 
 /// <summary>Adapter-path evidence, not a claim about every model or undocumented provider feature.</summary>
