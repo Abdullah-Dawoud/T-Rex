@@ -236,7 +236,11 @@ public sealed partial class InstallPipeline
         {
             Directory.CreateDirectory(_directory);
             var line = JsonSerializer.Serialize(new { at = DateTimeOffset.UtcNow, step, kind = request.Kind.ToString(), id = request.Id, origin = origin.ToString(), source = request.SourceUrl, requestedBy = request.RequestedBy, project, detail = Runtime.Redactor.Redact(detail) });
-            lock (_gate) File.AppendAllText(AuditPath, line + "\n");
+            lock (_gate)
+            {
+                File.AppendAllText(AuditPath, line + "\n");
+                Trex.Core.Platform.OwnerOnly.RestrictFile(AuditPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

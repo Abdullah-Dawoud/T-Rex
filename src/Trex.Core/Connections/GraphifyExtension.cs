@@ -13,11 +13,16 @@ public enum GraphifyIndexState { Missing, Invalid, Ready, TooLarge }
 public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService platform, ProcessRunner runner)
 {
     /// <summary>
-    /// The Graphify tools T-Rex treats as reads. Graphify is a third-party program and its tool names are not part of T-Rex's review, so the list is
-    /// empty: every Graphify call is approved on its own. A name added here is the only one that skips that question, and adding one means
-    /// reviewing it first.
+    /// The Graphify tools T-Rex treats as reads. Graphify is a third-party program, so the list names each reviewed tool rather than trusting the
+    /// package wholesale: these are the ten tools graphifyy 0.9.106 serves (graphify/serve.py in the published wheel), and every handler only reads
+    /// the local graph or the repository's git head. A name here is the only one that skips the approval question, so a tool a later version adds
+    /// stays unapproved until it is reviewed.
     /// </summary>
-    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "query_graph", "get_node", "get_neighbors", "get_community", "god_nodes",
+        "graph_stats", "shortest_path", "list_prs", "get_pr_impact", "triage_prs",
+    };
 
     public const string Id = "graphify-local";
     public const string Version = "0.9.106";

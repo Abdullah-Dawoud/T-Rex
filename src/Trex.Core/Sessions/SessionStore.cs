@@ -531,7 +531,7 @@ public sealed class SessionStore
                 // FileShare.None is the only share mode that locks exclusively on macOS and Linux as well as on Windows.
                 var held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 // The holder's process id goes into a second file, which a waiting process can read while the lock is held.
-                try { File.WriteAllText(OwnerPath(path), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                try { Trex.Core.Platform.OwnerOnly.WriteAllText(OwnerPath(path), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 _holdingIndex = true;
                 return new IndexLock(this, held);

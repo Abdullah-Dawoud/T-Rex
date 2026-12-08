@@ -32,14 +32,31 @@ public sealed class ProfilePermissionTests
     }
 
     [Fact]
+    public async Task A_copy_T_Rex_makes_of_an_attached_file_is_owner_only()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var sandbox = new Sandbox("attachment-mode");
+        var source = Path.Combine(sandbox.Root, "notes.txt");
+        File.WriteAllText(source, "hello");
+        var (prepared, refused) = await sandbox.Core().Attachments.PrepareAsync(Path.Combine(sandbox.Root, "attachments"), [source], false, CancellationToken.None);
+
+        Assert.Empty(refused);
+        var copy = Assert.Single(prepared).Path;
+        Assert.Equal(OwnerOnly.FileMode, File.GetUnixFileMode(copy));
+    }
+
+    [Fact]
     public void A_third_party_server_is_trusted_for_no_tool_name_until_one_is_reviewed()
     {
-        // Graphify ships its own tool names and none of them is part of T-Rex's review, so every call it makes is approved on its own.
-        Assert.Empty(GraphifyExtension.ReadOnlyTools);
+        // Graphify ships its own tool names, so the trusted list names the reviewed ones instead of trusting the package: the ten reads
+        // graphifyy 0.9.106 serves are covered and a name it does not serve still needs its own approval.
         var spec = new McpServerSpec("Graphify", "graphify-mcp", [], new Dictionary<string, string>());
         var trusted = new TrustedMcpServer(spec, GraphifyExtension.ReadOnlyTools);
-        foreach (var tool in new[] { "search_graph", "query", "read_file", "anything" })
-            Assert.False(trusted.Covers(spec, tool));
+        foreach (var tool in new[] { "query_graph", "get_node", "get_neighbors", "get_community", "god_nodes", "graph_stats", "shortest_path", "list_prs", "get_pr_impact", "triage_prs" })
+            Assert.True(trusted.Covers(spec, tool), tool);
+        foreach (var tool in new[] { "write_graph", "delete_node", "search_graph", "anything" })
+            Assert.False(trusted.Covers(spec, tool), tool);
+        Assert.Equal(10, GraphifyExtension.ReadOnlyTools.Count);
 
         // A reviewed name is the only one that skips the question, and a null list (the old behaviour) covers everything.
         var reviewed = new TrustedMcpServer(spec, new HashSet<string>(StringComparer.Ordinal) { "search_graph" });

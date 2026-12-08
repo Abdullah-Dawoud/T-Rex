@@ -25,6 +25,20 @@ public static class OwnerOnly
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
     }
 
+    /// <summary>Writes a text file only its owner can read, then makes sure of the mode.</summary>
+    public static void WriteAllText(string path, string text)
+    {
+        System.IO.File.WriteAllText(path, text);
+        RestrictFile(path);
+    }
+
+    /// <summary>Writes bytes only their owner can read, then makes sure of the mode.</summary>
+    public static void WriteAllBytes(string path, byte[] bytes)
+    {
+        System.IO.File.WriteAllBytes(path, bytes);
+        RestrictFile(path);
+    }
+
     /// <summary>Makes an existing file owner-only (0600).</summary>
     public static void RestrictFile(string path)
     {

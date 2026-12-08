@@ -669,7 +669,7 @@ public sealed class DownloadManager
         }
         return new UTF8Encoding(false, true).GetString(output.ToArray());
     }
-    private static void SaveMetadata(string path, PartialMetadata value) => File.WriteAllText(path, JsonSerializer.Serialize(value));
+    private static void SaveMetadata(string path, PartialMetadata value) => Trex.Core.Platform.OwnerOnly.WriteAllText(path, JsonSerializer.Serialize(value));
     private static void TryDelete(string path) { try { File.Delete(path); } catch (IOException) { } }
 
     private void Load()
@@ -714,7 +714,7 @@ public sealed class DownloadManager
         var temp = _statePath + ".tmp";
         var bytes = JsonSerializer.SerializeToUtf8Bytes(_entries.Values.Select(x => x.Snapshot).ToArray(), JsonOptions);
         if (bytes.Length > MaximumManifestBytes) throw new InvalidDataException("Download history exceeds its size limit.");
-        File.WriteAllBytes(temp, bytes);
+        Trex.Core.Platform.OwnerOnly.WriteAllBytes(temp, bytes);
         File.Move(temp, _statePath, true);
     }
 

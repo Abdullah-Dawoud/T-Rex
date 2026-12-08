@@ -110,7 +110,10 @@ public sealed class AttachmentService(IPlatformService platform, ProcessRunner r
             try
             {
                 await using var input = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-                await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                // A copy T-Rex makes of the user's file is the user's alone, whatever the umask says.
+                var outputOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, BufferSize = 81920, Options = FileOptions.Asynchronous };
+                if (!OperatingSystem.IsWindows()) outputOptions.UnixCreateMode = Trex.Core.Platform.OwnerOnly.FileMode;
+                await using var output = new FileStream(target, outputOptions);
                 if (input.Length > MaxFileBytes) throw new InvalidDataException("Attachment grew beyond the 100 MB limit.");
                 var remaining = MaxFileBytes;
                 var buffer = new byte[81920]; int count;
@@ -179,6 +182,7 @@ public sealed class AttachmentService(IPlatformService platform, ProcessRunner r
     {
         var path = attachment.Path + ".txt";
         File.WriteAllText(path, text, new UTF8Encoding(false));
+        Trex.Core.Platform.OwnerOnly.RestrictFile(path);
         return attachment with { ExtractedTextPath = path, Note = note };
     }
 
