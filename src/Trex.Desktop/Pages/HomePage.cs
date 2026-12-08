@@ -139,7 +139,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         };
         _conversationScroll = scroll;
         _conversationFollow = new FollowScrollView(scroll, animateAppends: true) { Name = "ConversationFollow" };
-        var composerHost = new Border { Padding = new Thickness(Kit.Space5, 0, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
+        // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
+        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
         _liveHeader = new LiveActivityHeader(Workspace);
@@ -150,6 +151,16 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _stats = new RunStatsColumn(Workspace);
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         body.Children.Add(_conversationFollow);
+        // The transcript fades into the page where the composer begins. A hard edge through a line of text is what makes a
+        // window look unfinished, and the fade keeps the page's own surface between the last words and the box at any width.
+        var fade = new Border { Height = 28, MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        fade.Res(Border.BackgroundProperty, "AppBgBrush");
+        fade.OpacityMask = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.White, 1) },
+        };
+        body.Children.Add(fade);
         Grid.SetColumn(_stats, 1);
         body.Children.Add(_stats);
         Grid.SetRow(body, 1);

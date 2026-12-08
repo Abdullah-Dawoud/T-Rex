@@ -113,6 +113,10 @@ public sealed class HomeNoticeFrames
         Add("frame-agent", RuntimeEventKind.AgentStarted, "Frame fixture started working");
         Add("frame-file-1", RuntimeEventKind.FileRead, "Read note.txt", path: "note.txt");
         Add("frame-write-1", RuntimeEventKind.FileChanged, "Wrote note.txt", path: "note.txt");
+        // A longer run, so a frame can show what the transcript does where the composer begins.
+        if (Environment.GetEnvironmentVariable("TREX_HOME_FRAMES_LONG") == "1")
+            for (var index = 0; index < 24; index++)
+                Add("frame-more-" + index, index % 3 == 0 ? RuntimeEventKind.CommandCompleted : RuntimeEventKind.FileRead, "Checked item " + index + " of the review", path: "note.txt");
         return session;
     }
 }

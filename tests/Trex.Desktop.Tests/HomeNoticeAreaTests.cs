@@ -79,3 +79,51 @@ public sealed class HomeNoticeAreaTests
         }
     }
 }
+
+/// <summary>
+/// The transcript ends above the composer at every width. Text running under the reply box, sliced through the middle of a
+/// line, is what makes a window look unfinished, and the narrow window showed it worst.
+/// </summary>
+public sealed class HomeTranscriptLayoutTests
+{
+    [AvaloniaTheory]
+    [InlineData(720, 700)]
+    [InlineData(900, 700)]
+    [InlineData(1200, 820)]
+    public void The_transcript_ends_above_the_composer(int width, int height)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-transcript-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        File.WriteAllText(Path.Combine(project, "note.txt"), "hello\n");
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "profile")));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        workspace.OpenProject(project);
+        var session = new Session { Title = "Frame", Status = SessionStatus.Complete, Request = "Add a line to note.txt" };
+        for (var index = 0; index < 24; index++)
+            RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.FileRead, Source = RuntimeEventSource.Synthetic, Agent = "Frame fixture", Title = "Checked item " + index, Path = "note.txt" });
+        workspace.ShowSession(session);
+        var main = new MainWindow(workspace) { Width = width, Height = height };
+        main.Navigate("home");
+        main.Show();
+        main.UpdateLayout();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        main.UpdateLayout();
+        try
+        {
+            var composer = Assert.Single(main.GetVisualDescendants().OfType<TextBox>()
+                .Where(box => AutomationProperties.GetName(box) == "Request"));
+            var composerTop = composer.TranslatePoint(default, main)!.Value.Y;
+            var scroll = Assert.Single(main.GetVisualDescendants().OfType<Trex.Desktop.Ui.FollowScrollView>().Where(view => view.Name == "ConversationFollow"));
+            var scrollBottom = scroll.TranslatePoint(new Point(0, scroll.Bounds.Height), main)!.Value.Y;
+            Assert.True(scrollBottom <= composerTop - 8, $"At {width} the transcript ends at {scrollBottom:0} and the composer starts at {composerTop:0}.");
+        }
+        finally
+        {
+            main.Close();
+            workspace.Shutdown();
+        }
+    }
+}
