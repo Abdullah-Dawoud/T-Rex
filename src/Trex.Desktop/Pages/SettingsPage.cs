@@ -257,20 +257,41 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Kit.SettingRow("Explain cloud use before the first request in a project", null, Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
         Kit.SettingRow("Secure storage for tokens", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No system keyring was found: tokens are stored in a private file that is not encrypted.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
 
-    private Control SessionsSection() => Kit.Column(4,
-        Kit.SectionHeader("Sessions"),
-        Kit.SettingRow("Keep sessions", "Older sessions are deleted automatically. Running sessions are never deleted.",
-            Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); })),
-        Kit.SettingRow("Delete all sessions", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
+    private Control SessionsSection()
+    {
+        // Retention removes history, so the row states what the setting will actually remove and what cap is in force. The cap is applied
+        // at start-up even when the period reads "Forever", and the count makes that visible before anything is deleted.
+        var outcome = Kit.Text("", "small");
+        void Describe(int days)
         {
-            if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Running sessions are kept. Project files are not touched.", "Delete all", "Cancel")) return;
-            // Running sessions are never deleted, as the retention setting above promises.
-            var running = Workspace.RunningSessionIds.ToHashSet(StringComparer.Ordinal);
-            if (Workspace.IsRunning && Workspace.Session is { } current) running.Add(current.Id);
-            var (deleted, skipped) = Workspace.Core.Sessions.DeleteAllExceptRunning(running);
-            Window.Toast("Sessions deleted", skipped == 0 ? "History is empty."
-                : $"Deleted {deleted}. Kept {skipped} running session{(skipped == 1 ? "" : "s")}; delete {(skipped == 1 ? "it" : "them")} after {(skipped == 1 ? "it stops" : "they stop")}.", ToastKind.Success);
-        }, "danger", Icons.Trash)));
+            var expired = Workspace.Core.Sessions.CountExpired(days, S.Sessions.MaxSessions);
+            outcome.Text = expired == 0
+                ? "No saved session is removed by this setting."
+                : $"{expired} saved session{(expired == 1 ? "" : "s")} will be removed the next time T-Rex starts. Running sessions are kept.";
+            outcome.IsVisible = true;
+        }
+        var failed = Workspace.Core.Sessions.LastRetentionFailures;
+        var failure = failed == 0 ? null
+            : Kit.Text($"{failed} expired session{(failed == 1 ? "" : "s")} could not be deleted (locked, read-only or access denied). {(failed == 1 ? "It stays" : "They stay")} in history and the next start tries again.", "small", "WarningBrush");
+        var section = Kit.Column(4,
+            Kit.SectionHeader("Sessions"),
+            Kit.SettingRow("Keep sessions", $"Older sessions are deleted automatically. Running sessions are never deleted. At most {S.Sessions.MaxSessions} saved sessions are kept, and that limit applies even when the period is Forever.",
+                Kit.Combo([(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Forever")], S.Sessions.RetentionDays, value => { S.Sessions.RetentionDays = value; Save(); Describe(value); })),
+            outcome,
+            failure,
+            Kit.SettingRow("Delete all sessions", "Removes T-Rex history only. Project files are not touched.", Kit.Button("Delete all...", async () =>
+            {
+                if (!await Window.ConfirmAsync("Delete all sessions?", "This cannot be undone. Running sessions are kept. Project files are not touched.", "Delete all", "Cancel")) return;
+                // Running sessions are never deleted, as the retention setting above promises.
+                var running = Workspace.RunningSessionIds.ToHashSet(StringComparer.Ordinal);
+                if (Workspace.IsRunning && Workspace.Session is { } current) running.Add(current.Id);
+                var (deleted, skipped) = Workspace.Core.Sessions.DeleteAllExceptRunning(running);
+                Window.Toast("Sessions deleted", skipped == 0 ? "History is empty."
+                    : $"Deleted {deleted}. Kept {skipped} running session{(skipped == 1 ? "" : "s")}; delete {(skipped == 1 ? "it" : "them")} after {(skipped == 1 ? "it stops" : "they stop")}.", ToastKind.Success);
+            }, "danger", Icons.Trash)));
+        Describe(S.Sessions.RetentionDays);
+        return section;
+    }
 
     private Control Updates()
     {

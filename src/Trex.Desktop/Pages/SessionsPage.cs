@@ -14,6 +14,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
     private readonly TextBox _search = new() { PlaceholderText = "Search all sessions, messages and results", MinWidth = 320 };
     private readonly StackPanel _list = new() { Spacing = 6 };
     private readonly ContentControl _detail = new();
+    /// <summary>Reports session files that could not be read, instead of letting them vanish from the list.</summary>
+    private readonly ContentControl _damaged = new();
     private string? _selected;
 
     public override string Id => "sessions";
@@ -29,12 +31,14 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         grid.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 2000 });
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
-        var retention = Workspace.Settings.Sessions.RetentionDays == 0 ? "kept until you delete them" : $"kept for {Workspace.Settings.Sessions.RetentionDays} days";
+        var retention = Workspace.Settings.Sessions.RetentionDays == 0
+            ? $"kept until you delete them, at most {Workspace.Settings.Sessions.MaxSessions}"
+            : $"kept for {Workspace.Settings.Sessions.RetentionDays} days, at most {Workspace.Settings.Sessions.MaxSessions}";
         var period = Kit.Combo([(UsagePeriod.Today, "Today"), (UsagePeriod.ThisWeek, "This week"), (UsagePeriod.ThisProject, "This project"), (UsagePeriod.All, "All sessions")], _period, value => { _period = value; RefreshUsage(); }, 160);
         AutomationProperties.SetName(period, "Usage period");
         var usageCard = Kit.Card(Kit.Column(8, Kit.Row(10, Kit.Text("Usage", "subtitle"), period), _usage), 12);
         var page = Kit.Column(12, Kit.PageHeader("Activity", $"Recent AI work and results, saved locally ({retention}).", Kit.Button("Live work and handoff", () => Window.Navigate("room"))),
-            new Expander { Header = "Usage details", Content = usageCard, HorizontalAlignment = HorizontalAlignment.Stretch }, _search, grid);
+            new Expander { Header = "Usage details", Content = usageCard, HorizontalAlignment = HorizontalAlignment.Stretch }, _damaged, _search, grid);
         var view = Kit.Page(page, 1300);
         view.SizeChanged += (_, e) =>
         {
@@ -76,8 +80,23 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
     /// <summary>The running search, for tests: completes once its results (or a newer search) have replaced the "Searching" line.</summary>
     internal Task SearchCompletion { get; private set; } = Task.CompletedTask;
 
+    /// <summary>
+    /// A session file that could not be read is reported here. The store leaves it on disk and keeps its history entry, so the user hears
+    /// about a damaged transcript once, in the list it belongs to, instead of it disappearing without a trace.
+    /// </summary>
+    private Control? DamagedNotice()
+    {
+        var ids = Workspace.Core.Sessions.UnreadableSessions;
+        if (ids.Count == 0) return null;
+        var names = string.Join(", ", ids.Take(3).Select(id => id + ".json")) + (ids.Count > 3 ? $" and {ids.Count - 3} more" : "");
+        return Kit.Card(Kit.Column(4,
+            Kit.Text(ids.Count == 1 ? "One saved session could not be read" : $"{ids.Count} saved sessions could not be read", "body"),
+            Kit.Text($"Left on disk and still listed here: {names}. Nothing was deleted or rewritten. Check free storage and history-folder access, then restart T-Rex.", "small")), 10);
+    }
+
     private void RefreshList()
     {
+        _damaged.Content = DamagedNotice();
         _list.Children.Clear();
         var query = _search.Text?.Trim() ?? "";
         // A search reads every session file, so it runs off the UI thread; a newer query or the plain list cancels it and drops its results.
