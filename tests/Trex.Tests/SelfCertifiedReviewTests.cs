@@ -37,7 +37,8 @@ public sealed class SelfCertifiedReviewTests
         using var sandbox = new Sandbox("planner-not-independent");
         sandbox.LeaderPlans(
             """{"goal_status":"CONTINUE","reason":"Plan it.","tasks":[{"id":"a","title":"Migration outline","objective":"Outline the database migration for the orders table","executor":"Antigravity","dependencies":[],"affected_files":[]}]}""",
-            """{"goal_status":"COMPLETE","reason":"Complete","verification":"Outline written","tasks":[]}""");
+            """{"goal_status":"COMPLETE","reason":"Complete","verification":"Outline written","tasks":[]}""",
+            """{"result":"DEPARTMENT_REVIEW_PASS\nOutline checked against the project sources."}""");
         var core = sandbox.Core(); core.Settings.ActiveJobTeam = "software-builder";
         core.Settings.DepartmentOverrides["software-builder"] = new() { AgentPins = new() { ["reviewer"] = "opencode" } };
         var profile = core.SettingsStore.LoadProject(sandbox.Project);
@@ -51,6 +52,7 @@ public sealed class SelfCertifiedReviewTests
         Assert.True(review >= 0, timeline);
         Assert.Contains("self-certified", result.Timeline[review].Text, StringComparison.Ordinal);
         Assert.Contains("No independent reviewer is configured", timeline, StringComparison.Ordinal);
+        // The badge is asserted where the gate passes; this fixture stops at a failed gate, so there is no badge to read here.
     }
 
     [Fact]
