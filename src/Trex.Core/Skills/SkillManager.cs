@@ -78,6 +78,8 @@ public sealed partial class SkillManager
         var catalog = JsonSerializer.Deserialize<SkillCatalog>(stream, Json.Options) ?? new SkillCatalog();
         catalog.Skills.AddRange(BundledWorkflows.Catalog());
         catalog.Skills.AddRange(ReviewedSkillPackages.Catalog());
+        // Free, open-source MCP servers for the programs people use, grouped by program in docs/MCP-CATALOG.md.
+        catalog.Skills.AddRange(McpCatalog.Skills());
         catalog.Skills.RemoveAll(skill => RemovedCapability(skill.Id));
         foreach (var pack in catalog.Packs) pack.Skills.RemoveAll(RemovedCapability);
         return catalog;
@@ -1345,6 +1347,9 @@ public sealed partial class SkillManager
     /// <summary>True when an MCP skill still needs a secret (for example a GitHub token) before it can be used.</summary>
     public bool MissingSecret(InstalledSkill skill) =>
         skill.Manifest.Mcp?.SecretEnv.Any(name => string.IsNullOrEmpty(_platform.SecureStore.Get(SecretKey(skill.Id, name)))) == true;
+
+    /// <summary>True when this server's named setting already has a value in the secure store.</summary>
+    public bool HasSecret(string skillId, string name) => _platform.SecureStore.Get(SecretKey(skillId, name)) is { Length: > 0 };
 
     public void SetSecret(string skillId, string name, string value)
     {

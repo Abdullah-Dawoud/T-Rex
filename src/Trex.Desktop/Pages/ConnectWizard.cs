@@ -79,6 +79,16 @@ public sealed class ConnectWizard(MainWindow window)
         var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
         if (manifest is null) { await window.Dialogs.MessageAsync("Not found", "T-Rex has no reviewed connection with this name."); return false; }
         if (manifest.Kind != SkillKind.Mcp) { await window.Page<SkillsPage>("skills").InstallByIdAsync(skillId); return Installed(skillId) is not null; }
+        return await RunManifestAsync(manifest);
+    }
+
+    /// <summary>
+    /// Connects one MCP tool from its manifest. The MCP catalog hands over a prepared manifest (a server that cannot start without a folder
+    /// gets the project the person has open), so adding a server and connecting it stay one action.
+    /// </summary>
+    public async Task<bool> RunManifestAsync(SkillManifest manifest)
+    {
+        var skillId = manifest.Id;
 
         // 1. Review: source, package, what gets installed where, permissions, network, account, affected agents.
         var skills = Workspace.Core.Skills;
@@ -88,7 +98,7 @@ public sealed class ConnectWizard(MainWindow window)
             : package is not null ? $"{package.Spec} from {(package.Kind == "npm" ? "the npm registry" : "PyPI")}, installed at this pinned version into {Redactor.RedactPaths(Workspace.Core.Packages.Location(manifest.Id))}. Started only while an agent uses it; removed when you disconnect."
             : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])} (on this computer, started only while an agent uses it)";
         var missing = skills.MissingTools(manifest);
-        TextBox? keyBox = null;
+        var secretFields = new List<(string Name, TextBox Box)>();
         // Finding 24: what the tool does is the point of this card, so it is its own paragraph above the facts rather
         // than the first of ten grey rows. Its weight is the design lane's to set; its position is this patch.
         var description = new Border { Child = Wrapped(manifest.Description, "body"), Margin = new Thickness(0, 0, 0, 10) };
@@ -107,18 +117,35 @@ public sealed class ConnectWizard(MainWindow window)
             Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
             Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote),
             manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null);
-        if (manifest.Auth is { Type: SkillAuthType.ApiKey } key && !skills.HasAccountKey(skillId, manifest))
+        // Every setting the server declares is asked for here, so a server with more than one (a site address, a user, a token) is still one action.
+        foreach (var name in manifest.Mcp?.SecretEnv ?? [])
         {
-            keyBox = new TextBox { PasswordChar = '•', PlaceholderText = key.Label, MinWidth = 300 };
-            AutomationProperties.SetName(keyBox, key.Label);
-            review.Children.Add(Kit.SettingRow(key.Label, key.Note.Length > 0 ? key.Note : Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected), keyBox));
+            if (skills.HasSecret(skillId, name)) continue;
+            var label = manifest.Mcp!.SecretLabels.GetValueOrDefault(name, name);
+            var note = Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected);
+            if (manifest.Auth is { } declared && declared.Secret == name)
+            {
+                if (declared.Label.Length > 0) label = declared.Label;
+                if (declared.Note.Length > 0) note = declared.Note;
+            }
+            var box = new TextBox { PasswordChar = '•', PlaceholderText = label, MinWidth = 300 };
+            AutomationProperties.SetName(box, label);
+            review.Children.Add(Kit.SettingRow(label, note, box));
+            secretFields.Add((name, box));
+        }
+        if (secretFields.Count > 0)
+        {
             if (!Workspace.Core.Platform.SecureStore.IsOsProtected)
-                review.Children.Add(Kit.Badge("No system keyring: this key would be stored in a private, unencrypted file.", Tone.Warning, Icons.Alert));
-            if (key.SetupUrl is { Length: > 0 } setup) review.Children.Add(Kit.Button("Get a key", () => Open(setup), "link", Icons.External));
+                review.Children.Add(Kit.Badge("No system keyring: these are kept in a private, unencrypted file.", Tone.Warning, Icons.Alert));
+            if (manifest.Auth is { } withSetup && withSetup.SetupUrl.Length > 0)
+                review.Children.Add(Kit.Button("Where to get it", () => Open(withSetup.SetupUrl), "link", Icons.External));
         }
         var installedAlready = Installed(skillId) is not null && (package is null || Workspace.Core.Packages.Installed(skillId)?.Version == package.Version);
         if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install and connect", "Cancel"]) != 0) return false;
-        var keyValue = keyBox?.Text?.Trim() ?? "";
+        foreach (var (name, box) in secretFields)
+            if (!string.IsNullOrWhiteSpace(box.Text)) skills.SetSecret(manifest.Id, name, box.Text.Trim());
+        var keyValue = manifest.Auth is { Type: SkillAuthType.ApiKey } primary
+            ? secretFields.FirstOrDefault(field => field.Name == primary.Secret).Box?.Text?.Trim() ?? "" : "";
         return await ShowStepsAsync(manifest, keyValue, enabled, update: false);
     }
 

@@ -191,6 +191,15 @@ public sealed partial class ConnectionsPage
         foreach (var panel in _panelCache.Values) Detach(panel);
         _list.Children.Clear();
         _extra.Content = null;
+        if (_tab == CatalogTab)
+        {
+            // Browse by the program a person has open. Adding one runs the same install, key, connect and test path as the rest of Tools.
+            _filterRow.Content = null;
+            _banner.Text = "Free, open-source servers for the programs you use. Adding one installs the pinned package and tests the connection.";
+            _extra.Content = BuildCatalogPanel();
+            _count.Text = "";
+            return;
+        }
         if (_tab == AddTab)
         {
             _filterRow.Content = null;
@@ -207,7 +216,7 @@ public sealed partial class ConnectionsPage
     /// <summary>The rows and their banner only. Typing in the search box redraws this and leaves the search box itself alone, so focus stays.</summary>
     private void RenderRows()
     {
-        if (_tab == AddTab) return;
+        if (_tab is AddTab or CatalogTab) return;
         foreach (var panel in _panelCache.Values) Detach(panel);
         _list.Children.Clear();
         _jobLines.Clear();
@@ -329,7 +338,7 @@ public sealed partial class ConnectionsPage
         foreach (var tab in ToolsCatalog.Tabs.Append(AddTab))
         {
             var selected = tab;
-            var count = tab == AddTab ? "" : $" ({_rows.Count(row => ToolsCatalog.InTab(row, selected))})";
+            var count = tab is AddTab or CatalogTab ? "" : $" ({_rows.Count(row => ToolsCatalog.InTab(row, selected))})";
             var button = Kit.Button(tab + count, () => SelectTab(selected), _tab == tab ? "primary" : "subtle", tab == AddTab ? Icons.Plus : null);
             AutomationProperties.SetName(button, "Tools: " + tab);
             _tabs.Children.Add(button);

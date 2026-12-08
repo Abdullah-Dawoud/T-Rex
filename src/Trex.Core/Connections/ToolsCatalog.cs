@@ -169,7 +169,7 @@ public static class ToolsCatalog
 
     // ------------------------------------------------------------------ filtering
 
-    public static readonly string[] Tabs = ["Installed", "Discover", "Skills", "Connected tools", "Needs attention"];
+    public static readonly string[] Tabs = ["Installed", "Discover", "Catalog", "Skills", "Connected tools", "Needs attention"];
 
     public static bool InTab(ToolRow row, string tab) => tab switch
     {
@@ -178,6 +178,8 @@ public static class ToolsCatalog
         "Skills" => row.Type == ToolType.Skill,
         "Connected tools" => row.Type is ToolType.McpServer or ToolType.Connector,
         "Needs attention" => row.NeedsAttention,
+        // The catalog is its own view over the MCP catalog (ConnectionsPage.Catalog.cs), not a filter over these rows.
+        "Catalog" => false,
         _ => true,
     };
 

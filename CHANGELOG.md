@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tools has a **Catalog** tab: free, open-source MCP servers grouped by the program a person actually uses (Revit, AutoCAD, Blender, FreeCAD, Fusion 360, SOLIDWORKS, Inkscape, QGIS, Godot, Gmail and Google Workspace, GitLab, Jira and Confluence, Obsidian, PostgreSQL, SQLite, MySQL, MongoDB, Redis, Docker, Kubernetes, Terraform, PDF, Word, PowerPoint, Excel, draw.io, files, Git, and more), next to the entries the skill catalog already had. Every entry is pinned to a package version and carries its repository commit, licence file and SHA-256; `tools/verify-mcp-catalog.py` re-checks the whole catalog, and an entry that fails is dropped at load. Adding one is a single action: install, key, connect, test.
+- Connecting a tool asks for every setting it declares in the same dialog, so a server that needs an address, a user and a token is still one action instead of one it cannot finish.
 - Dictation uses the speech recognition the operating system already has where it covers the chosen language: on Windows, the built-in recognizer when one is installed for that language. Otherwise it uses the local Whisper model. The choice is automatic and has no setting.
 - The speech model now ships inside the app instead of being downloaded on first use: the more accurate small model (190 MB on disk instead of 148 MB), so dictation works on a machine that has never been online. A copy of the old downloaded model is removed the first time dictation runs.
 - Dictation starts in Arabic instead of detecting the language, which was misreading short phrases as another language. English is one click away in the dictation bar.
