@@ -1753,6 +1753,14 @@ public sealed partial class Workspace : IEngineHost
     public bool OpenInEditor(string path) =>
         PreferredEditor is { } editor && Trex.Core.Agents.Editors.Open(Core.Platform, editor.Id, editor.Location, path, Core.Log);
 
+    /// <summary>
+    /// The one confirmation before a run is stopped. Every Stop control goes through it, so two of them can never
+    /// differ in how much they ask first.
+    /// </summary>
+    public async Task<bool> ConfirmStopAsync() =>
+        Ui is not { } ui || Session is not { Mode: "build" }
+        || await ui.ConfirmAsync("Stop this request?", "Running agents are stopped. Files they already changed stay changed (Undo is in the result when a snapshot exists).", "Stop", "Keep running");
+
     public void Pause() => Engine?.Pause();
     public void Resume() => Engine?.Resume();
 

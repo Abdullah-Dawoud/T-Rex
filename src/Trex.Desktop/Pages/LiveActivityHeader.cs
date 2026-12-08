@@ -56,7 +56,7 @@ public sealed class LiveActivityHeader : Border
         Classes.Add("panel");
         Margin = new Thickness(Kit.Space4, 4, Kit.Space4, 4);
         Padding = new Thickness(12, 8);
-        _stop = Kit.Button("Stop", () => _workspace.Cancel(), "subtle", Icons.Stop, "Stop this run");
+        _stop = Kit.Button("Stop", () => _ = StopAsync(), "subtle", Icons.Stop, "Stop this run");
         _stop.IsVisible = false;
         _label.FontWeight = FontWeight.SemiBold;
         _quiet.IsVisible = false;
@@ -72,6 +72,13 @@ public sealed class LiveActivityHeader : Border
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
         IsVisible = false;
+    }
+
+    /// <summary>Stops the run through the same confirmation the rest of the app uses.</summary>
+    private async Task StopAsync()
+    {
+        if (!await _workspace.ConfirmStopAsync()) return;
+        _workspace.Cancel();
     }
 
     /// <summary>The label the header shows: Working, Stalled, Done in … or empty when there is nothing live.</summary>
