@@ -12,6 +12,8 @@
 - A dispatch the request budget refuses is no longer counted as an attempt, so a task that never started is not reported as one that did.
 - A dropped provider connection is now waited out instead of ending the request: the same task reconnects on the same agent from its saved checkpoint, with capped backoff, a reachability check and a bounded attempt and wait budget, and then falls through to the existing chain. A request that still cannot finish ends Partial, with one Continue that resumes from the checkpoint rather than a manual Retry.
 - When no agent can take a failed task over, the request keeps that task's checkpoint and the text the agent had already produced, and one Continue resumes the task from it. A switch you declined is offered again from Continue and does not use up the handoff budget.
+- Activity page: each timeline line keeps its kind and the task it belongs to, lines are grouped by task, and the list starts collapsed past 20 entries.
+- Interface fixes: a rewind that could not restore files no longer reports success, the usage row cannot crash the window while a refresh lands, a sign-in that is never detected says so instead of reporting success, an undo that fails says so, Pause and Resume are reachable from the workspace panel, comparing checkpoints never compares one with itself, a refused SVG preview keeps the source it read, and recorded dictation audio is readable only by you.
 
 ## 2.6.16
 
