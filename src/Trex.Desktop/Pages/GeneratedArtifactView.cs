@@ -42,7 +42,7 @@ public sealed class GeneratedArtifactView : UserControl
         {
             if (origin is null || window.Workspace.IsRunning) { window.Toast("Artifact", "Wait for the current request before running it again.", ToastKind.Info); return; }
             try { await window.Workspace.StartAsync(origin.Request, continueFrom: origin, mode: Trex.Core.Orchestration.ChatMode.Build); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { window.Toast("Regenerate", ex.Message, ToastKind.Error); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { window.Toast("Regenerate failed", ex.Message, ToastKind.Error); }
         }
         async Task OpenImageAsync()
         {
@@ -62,7 +62,7 @@ public sealed class GeneratedArtifactView : UserControl
                 var viewer = new Window { Title = artifact.Name, Width = 1100, Height = 800, Content = image };
                 viewer.Closed += (_, _) => image.Dispose(); viewer.Show(window);
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or OperationCanceledException) { window.Toast("Image viewer", ex.Message, ToastKind.Error); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or OperationCanceledException) { window.Toast("The image could not be opened", ex.Message, ToastKind.Error); }
         }
         async Task LoadAsync()
         {
