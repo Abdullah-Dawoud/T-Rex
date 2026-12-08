@@ -112,7 +112,7 @@ public sealed partial class SkillsPage
                 Kit.Text(manifest.Description, "body"),
                 Kit.Text("Destination: this T-Rex profile, team " + teamName + " (" + teamId + "). " + Workspace.Core.Platform.Paths.Skills, "small"),
                 Kit.Text("Source: " + SourceText(manifest), "small"),
-                Kit.Text($"Installed: {result.Installed} · Globally enabled: {result.Enabled} · Attached to this team: {result.Attached}", "small"),
+                Kit.Text($"Installed: {(result.Installed ? "yes" : "no")} · Globally enabled: {(result.Enabled ? "yes" : "no")} · Attached to this team: {(result.Attached ? "yes" : "no")}", "small"),
                 Kit.Text(result.Detail, "body"),
                 Kit.Text("Prerequisites / compatibility: " + (state.Detail.Length > 0 ? state.Detail : "Configured agents: " + string.Join(", ", Workspace.Settings.EnabledAgents)), "small"),
                 Kit.Text(RelationshipText(skillId), "caption"),
