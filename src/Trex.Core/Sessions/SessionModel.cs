@@ -368,6 +368,12 @@ public sealed class Session
     public bool UsesWorkspaceMcp { get; set; }
     public string Title { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>
+    /// When the request now on screen started. A session is the whole chat, so its CreatedAt answers "how long has this
+    /// conversation existed"; this answers "how long has this request been running", which is what the live totals mean.
+    /// Set when a request starts and left alone when it ends.
+    /// </summary>
+    public DateTimeOffset? CurrentRequestStartedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Authoritative request completion instant; UpdatedAt may change when a saved session is edited.</summary>
     public DateTimeOffset? CompletedAt { get; set; }

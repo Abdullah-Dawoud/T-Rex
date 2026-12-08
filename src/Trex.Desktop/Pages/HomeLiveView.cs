@@ -139,7 +139,11 @@ public static class HomeLiveProjection
             long input = 0, output = 0, added = 0, removed = 0;
             decimal? cost = null;
             var partial = false;
-            foreach (var run in session.Runs)
+            // A session is the chat; the request on screen is what these totals are about. Runs from earlier requests in
+            // the same chat are history, and counting them made the panel show the previous run's tokens beside this one's.
+            var boundary = session.CurrentRequestStartedAt;
+            var requestRuns = boundary is { } from ? session.Runs.Where(run => run.At >= from).ToList() : session.Runs.ToList();
+            foreach (var run in requestRuns)
             {
                 if (run.Usage is not { } usage) { partial = true; continue; }
                 if (usage.IsPartialAggregate || usage.InputTokens is null && usage.OutputTokens is null) partial = true;
@@ -152,7 +156,11 @@ public static class HomeLiveProjection
                 added += change.Added ?? 0;
                 removed += change.Removed ?? 0;
             }
-            var elapsed = now - session.CreatedAt;
+            // The clock is the request's: from its start to now while it runs, and to the last run's own end once it settles,
+            // so the settled figure is the same span the execution summary measures.
+            var settledAt = requestRuns.Count > 0 && requestRuns[^1].Seconds > 0
+                ? requestRuns[^1].At + TimeSpan.FromSeconds(requestRuns[^1].Seconds) : (DateTimeOffset?)null;
+            var elapsed = (settledAt ?? now) - (boundary ?? session.CreatedAt);
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
             var tokens = input + output;
             var rate = tokens > 0 && elapsed.TotalSeconds >= 1 ? tokens / elapsed.TotalSeconds : (double?)null;
