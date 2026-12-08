@@ -76,21 +76,19 @@ public sealed class ControlBridgeProjectFileTests
     }
 
     [Fact]
-    public void The_entry_earlier_versions_wrote_into_a_project_is_removed_and_every_other_key_stays()
+    public void The_entry_earlier_versions_wrote_into_a_project_is_removed_and_every_other_byte_stays()
     {
         var project = Path.Combine(Path.GetTempPath(), "trex-control-leftover-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(project, ".agents"));
         try
         {
-            File.WriteAllText(Path.Combine(project, "opencode.json"), """
-            {
-              "model": "anthropic/claude-sonnet-5-5",
-              "mcp": {
-                "other": { "type": "local", "command": ["other-mcp"] },
-                "trex_control": { "type": "local", "command": ["dotnet", "T-Rex.dll", "--trex-control-relay"], "enabled": true }
-              }
-            }
-            """);
+            // The person's own formatting: four spaces, their key order, their trailing newline.
+            var before = "{\n    \"theme\": \"dark\",\n    \"mcp\": {\n        \"mine\": { \"type\": \"local\", \"command\": [\"x\"] },\n"
+                + "        \"trex_control\": { \"type\": \"local\", \"command\": [\"dotnet\", \"T-Rex.dll\", \"--trex-control-relay\"], \"enabled\": true }\n"
+                + "    },\n    \"autoupdate\": false\n}\n";
+            var expected = "{\n    \"theme\": \"dark\",\n    \"mcp\": {\n        \"mine\": { \"type\": \"local\", \"command\": [\"x\"] }\n"
+                + "    },\n    \"autoupdate\": false\n}\n";
+            File.WriteAllText(Path.Combine(project, "opencode.json"), before);
             File.WriteAllText(Path.Combine(project, ".agents", "mcp_config.json"), """
             { "mcpServers": { "trex_control": { "command": "T-Rex.exe", "args": ["--trex-control-relay"] } } }
             """);
@@ -98,13 +96,27 @@ public sealed class ControlBridgeProjectFileTests
             var changed = ControlBridgeConfig.RemoveProjectEntries(project);
 
             Assert.Equal(2, changed.Count);
-            var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "opencode.json"))).RootElement;
-            Assert.Equal("anthropic/claude-sonnet-5-5", root.GetProperty("model").GetString());
-            // The person's own server stays; only T-Rex's entry goes.
-            Assert.Equal("local", root.GetProperty("mcp").GetProperty("other").GetProperty("type").GetString());
-            Assert.False(root.GetProperty("mcp").TryGetProperty("trex_control", out _));
+            // Exactly T-Rex's entry left the file, and one comma with it. Everything else is the person's own bytes.
+            Assert.Equal(expected, File.ReadAllText(Path.Combine(project, "opencode.json")));
             // That file held nothing but T-Rex's entry, so it is deleted rather than left empty.
             Assert.False(File.Exists(Path.Combine(project, ".agents", "mcp_config.json")));
+            // No temp file is left beside their file.
+            Assert.Empty(Directory.EnumerateFiles(project, "*.trex-*", SearchOption.AllDirectories));
+        }
+        finally { Directory.Delete(project, true); }
+    }
+
+    [Fact]
+    public void The_entry_is_removed_wherever_it_sits_in_the_object()
+    {
+        var project = Path.Combine(Path.GetTempPath(), "trex-control-first-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        try
+        {
+            File.WriteAllText(Path.Combine(project, "opencode.json"),
+                "{\n  \"mcp\": {\n    \"trex_control\": { \"type\": \"local\", \"enabled\": true },\n    \"mine\": { \"type\": \"local\" }\n  }\n}\n");
+            Assert.Single(ControlBridgeConfig.RemoveProjectEntries(project));
+            Assert.Equal("{\n  \"mcp\": {\n    \"mine\": { \"type\": \"local\" }\n  }\n}\n", File.ReadAllText(Path.Combine(project, "opencode.json")));
         }
         finally { Directory.Delete(project, true); }
     }

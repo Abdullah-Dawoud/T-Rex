@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trex.Core.Agents;
@@ -49,7 +50,8 @@ public static class ControlBridgeConfig
 
     /// <summary>
     /// Removes the control entry earlier versions of T-Rex wrote into a project: "mcp"."trex_control" in opencode.json and
-    /// "mcpServers"."trex_control" in .agents/mcp_config.json. Every other entry and setting is left as it was, a file that held nothing
+    /// "mcpServers"."trex_control" in .agents/mcp_config.json. The entry is cut out of the text as it stands, so the person's own
+    /// indentation, key order and line endings survive untouched; a section that held only the entry goes with it, a file that held nothing
     /// else is deleted, and a file T-Rex cannot read safely is left alone. Returns the files it changed.
     /// </summary>
     public static IReadOnlyList<string> RemoveProjectEntries(string project)
@@ -61,21 +63,113 @@ public static class ControlBridgeConfig
             (Path.Combine(project, ".agents", "mcp_config.json"), "mcpServers"),
         })
         {
+            string? temp = null;
             try
             {
                 if (!File.Exists(path) || new FileInfo(path).LinkTarget is not null) continue;
-                if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root) continue;
-                if (root[section] is not JsonObject servers || !servers.Remove(TrexControlBridge.ServerName)) continue;
-                if (servers.Count == 0) root.Remove(section);
-                if (root.Count == 0) { File.Delete(path); changed.Add(path); continue; }
-                var temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
-                File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+                var text = File.ReadAllText(path);
+                if (RemoveProperty(text, section, TrexControlBridge.ServerName) is not { } withoutEntry) continue;
+                var result = IsEmptyObject(withoutEntry, section) ? RemoveProperty(withoutEntry, null, section) ?? withoutEntry : withoutEntry;
+                if (IsEmptyObject(result, null)) { File.Delete(path); changed.Add(path); continue; }
+                temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
+                File.WriteAllText(temp, result);
                 File.Move(temp, path, true);
                 changed.Add(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { }
+            finally { Discard(temp); }
         }
         return changed;
+    }
+
+    /// <summary>
+    /// <paramref name="json"/> without the property <paramref name="name"/> inside the object at <paramref name="parent"/> (the root when it
+    /// is null), or null when there is no such property. Only the property's own bytes and one comma are removed, so every other byte of the
+    /// file is left exactly as the person wrote it.
+    /// </summary>
+    private static string? RemoveProperty(string json, string? parent, string name)
+    {
+        long nameStart = -1, valueEnd = -1;
+        var bytes = Encoding.UTF8.GetBytes(json);
+        try
+        {
+            var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                var propertyStart = (long)reader.TokenStartIndex;
+                var property = reader.GetString()!;
+                reader.Read();
+                if (parent is null ? property == name : property == parent)
+                {
+                    if (parent is null)
+                    {
+                        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+                        nameStart = propertyStart; valueEnd = (long)reader.BytesConsumed;
+                        break;
+                    }
+                    if (reader.TokenType != JsonTokenType.StartObject) return null;
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                    {
+                        var innerStart = (long)reader.TokenStartIndex;
+                        var inner = reader.GetString()!;
+                        reader.Read();
+                        if (inner == name)
+                        {
+                            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+                            nameStart = innerStart; valueEnd = (long)reader.BytesConsumed;
+                            break;
+                        }
+                        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+                    }
+                    break;
+                }
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+            }
+        }
+        catch (JsonException) { return null; }
+        if (nameStart < 0) return null;
+        // One comma goes with the property, so what is left is still valid JSON.
+        var start = nameStart;
+        var end = valueEnd;
+        var before = start - 1;
+        while (before >= 0 && IsJsonSpace(bytes[before])) before--;
+        if (before >= 0 && bytes[before] == (byte)',') start = before;
+        else
+        {
+            // The entry is the first property: the comma that follows it goes, with the rest of its line, so the next line keeps its place.
+            var after = end;
+            while (after < bytes.Length && IsJsonSpace(bytes[after])) after++;
+            if (after < bytes.Length && bytes[after] == (byte)',')
+            {
+                end = after + 1;
+                while (end < bytes.Length && bytes[end] is (byte)' ' or (byte)'\t') end++;
+                if (end < bytes.Length && bytes[end] == (byte)'\r') end++;
+                if (end < bytes.Length && bytes[end] == (byte)'\n') end++;
+            }
+            while (start > 0 && bytes[start - 1] is (byte)' ' or (byte)'\t') start--;
+        }
+        return Encoding.UTF8.GetString(bytes, 0, (int)start) + Encoding.UTF8.GetString(bytes, (int)end, bytes.Length - (int)end);
+    }
+
+    private static bool IsJsonSpace(byte value) => value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
+
+    /// <summary>True when the object at <paramref name="section"/> (the root when it is null) has no properties left.</summary>
+    private static bool IsEmptyObject(string json, string? section)
+    {
+        try
+        {
+            return JsonNode.Parse(json) is JsonObject root && (section is null ? root : root[section]) is JsonObject { Count: 0 };
+        }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>Deletes a temp file this call wrote beside a person's file, whether the write finished or not.</summary>
+    private static void Discard(string? temp)
+    {
+        if (temp is null) return;
+        try { if (File.Exists(temp)) File.Delete(temp); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Deletes every file this run wrote, so nothing is left naming a pipe that no longer exists.</summary>
@@ -178,13 +272,14 @@ public static class ControlBridgeConfig
     /// <summary>Writes a configuration file holding only the one entry, readable by the user alone. False when it cannot be written.</summary>
     private static bool Document(string path, string section, JsonObject entry)
     {
+        string? temp = null;
         try
         {
             var folder = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(folder);
             Platform.SecureFile.RestrictDirectory(folder);
             var root = new JsonObject { [section] = new JsonObject { [TrexControlBridge.ServerName] = entry } };
-            var temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
+            temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             Platform.SecureFile.RestrictFile(temp);
             File.Move(temp, path, true);
@@ -192,10 +287,12 @@ public static class ControlBridgeConfig
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { return false; }
+        finally { Discard(temp); }
     }
 
     private static bool Merge(string path, string section, JsonObject entry, bool write = true)
     {
+        string? temp = null;
         try
         {
             if (new FileInfo(path).LinkTarget is not null || Directory.Exists(path)) return false;
@@ -213,11 +310,12 @@ public static class ControlBridgeConfig
             servers[TrexControlBridge.ServerName] = entry;
             root[section] = servers;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
+            temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             File.Move(temp, path, true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { return false; }
+        finally { Discard(temp); }
     }
 }
