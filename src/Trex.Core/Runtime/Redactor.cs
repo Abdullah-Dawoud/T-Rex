@@ -42,6 +42,23 @@ public static partial class Redactor
     private static partial Regex AssignmentPattern();
 
     /// <summary>
+    /// An environment-style name that means a secret: the name ends in _KEY, _TOKEN, _SECRET, _PASSWORD or _CREDENTIALS. The exact-word rule above
+    /// needs the word right before the "=", so every prefixed name went through in full: an .env line such as AWS_SECRET_ACCESS_KEY=... or
+    /// OPENAI_API_KEY=... reached logs, session exports and shared diagnostics as written.
+    /// </summary>
+    [GeneratedRegex(@"(?ix)
+        (?<name>\b[A-Za-z0-9_.-]*_(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS))
+        (?<separator>\s*[:=]\s*)
+        (?<quote>[""']?)
+        (?<secret>[^\s""',;&]{6,})
+    ")]
+    private static partial Regex EnvSecretPattern();
+
+    /// <summary>The name and separator stay readable, so the line still says which setting was there; only the value is masked.</summary>
+    private static string MaskEnvSecret(Match match) =>
+        $"{match.Groups["name"].Value}{match.Groups["separator"].Value}{match.Groups["quote"].Value}[REDACTED]";
+
+    /// <summary>
     /// Credentials carried inside a URL: the password of <c>scheme://user:password@host</c>, and a query value named like a secret
     /// (<c>?token=</c>, <c>&amp;sig=</c>, <c>&amp;key=</c>). Without this rule a pasted endpoint, webhook or connection URL carries a live
     /// secret into logs, exports and shared diagnostics.
@@ -62,7 +79,9 @@ public static partial class Redactor
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
         // URLs first: their credentials are inside characters the token rules would only partly match.
-        return AssignmentPattern().Replace(TokenPattern().Replace(UrlSecretPattern().Replace(text, MaskUrlSecret), "[REDACTED]"), "[REDACTED]");
+        var withoutUrls = UrlSecretPattern().Replace(text, MaskUrlSecret);
+        var withoutTokens = TokenPattern().Replace(withoutUrls, "[REDACTED]");
+        return AssignmentPattern().Replace(EnvSecretPattern().Replace(withoutTokens, MaskEnvSecret), "[REDACTED]");
     }
 
     /// <summary>

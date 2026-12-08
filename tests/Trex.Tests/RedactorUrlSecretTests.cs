@@ -34,6 +34,28 @@ public sealed class RedactorUrlSecretTests
         Assert.Contains("other=1", masked);
     }
 
+    [Theory]
+    [InlineData("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCY", "wJalrXUtnFEMIK7MDENGbPxRfiCY")]
+    [InlineData("OPENAI_API_KEY=abc123def456ghi", "abc123def456ghi")]
+    [InlineData("GITHUB_TOKEN=tok998877665544", "tok998877665544")]
+    [InlineData("DB_PASSWORD=hunter2hunter2", "hunter2hunter2")]
+    [InlineData("AZURE_CLIENT_CREDENTIALS=zzz111yyy222", "zzz111yyy222")]
+    [InlineData("export SERVICE_TOKEN=\"tok-998877\"", "tok-998877")]
+    public void An_env_line_naming_a_secret_is_masked_and_its_name_stays_readable(string line, string value)
+    {
+        var masked = Redactor.Redact("loaded " + line + " now");
+        Assert.DoesNotContain(value, masked);
+        Assert.Contains("[REDACTED]", masked);
+        Assert.Contains(line.Split(['=', ' '])[0], masked);
+    }
+
+    [Fact]
+    public void An_ordinary_line_that_merely_contains_a_word_like_key_is_left_alone()
+    {
+        foreach (var text in new[] { "monkey: bananas please", "the key: index.html", "See https://example.com/docs?page=2 for the guide." })
+            Assert.Equal(text, Redactor.Redact(text));
+    }
+
     [Fact]
     public void An_ordinary_url_is_left_alone()
     {
