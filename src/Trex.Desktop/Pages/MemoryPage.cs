@@ -124,7 +124,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         _timelineFilters = Kit.Wrap(_since, _until, _eventKind);
         Button Section(string id) => Kit.Button(MemorySectionNames.Label(id), () => _section.SelectedItem = id, "subtle");
         var advanced = new Expander { Header = "Advanced · search, graph and maintenance", HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = Kit.Column(8, Kit.Wrap(_section, _mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
+            Content = Kit.Column(8, Kit.Wrap(_mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
                 Kit.Button("Export a copy", () => _ = Guard(ExportAsync), "", null, "Saves a readable file of the memory in the section you chose. It cannot be restored from."),
                 Kit.Button("Back up everything", () => _ = Guard(BackupAsync), "", null, "Saves the whole memory database. You can restore from it.")), _diagnostics) };
         var technical = Kit.Column(14,
@@ -132,7 +132,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Wrap(_query, Kit.Button("Add a memory", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
                 Kit.Button("Import AI history", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
-            Kit.Wrap(Section("Projects"), Section("Sources"), Section("Timeline"), Section("Attention"), Section("Archived"), Section("Past state")),
+            Kit.Wrap(_section, Section("Projects"), Section("Sources"), Section("Timeline"), Section("Attention"), Section("Archived"), Section("Past state")),
             _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();
