@@ -237,10 +237,10 @@ public sealed class LiveActivitySurfaceTests
     [Fact]
     public void The_live_header_reads_working_stalled_done_and_nothing_else()
     {
-        var working = LiveHeaderState.From(running: true, stalled: false, "Working", "");
-        Assert.Equal(("Working", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
+        var working = LiveHeaderState.From(running: true, stalled: false, "Running", "");
+        Assert.Equal(("Running", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
 
-        var stalled = LiveHeaderState.From(running: true, stalled: true, "Working", "");
+        var stalled = LiveHeaderState.From(running: true, stalled: true, "Running", "");
         Assert.Equal("Stalled", stalled.Label);
         Assert.Equal("DangerBrush", stalled.DotBrush);
         Assert.True(stalled.StopVisible);
@@ -251,8 +251,8 @@ public sealed class LiveActivitySurfaceTests
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
 
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Completed", "").Label);
-        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Working", "").Label);
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Finished", "").Label);
+        Assert.Equal("", LiveHeaderState.From(running: false, stalled: false, "Running", "").Label);
     }
 
     [Fact]
@@ -277,9 +277,9 @@ public sealed class LiveActivitySurfaceTests
         var header = new LiveActivityHeader(workspace);
         try
         {
-            header.Apply(true, false, "Working", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
+            header.Apply(true, false, "Running", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(102), TimeSpan.FromSeconds(2));
             Assert.True(header.IsVisible);
-            Assert.Equal("Working", header.StateText);
+            Assert.Equal("Running", header.StateText);
             Assert.Equal("Editing HomeLiveView.cs", header.StepText);
             Assert.Equal("01:42", header.ClockText);
             // No counter while it runs: a number with no total reads as progress and is not one.
@@ -288,7 +288,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.NotEqual(1, header.Pulse);
             Assert.Equal("", header.QuietText);
 
-            header.Apply(true, true, "Working", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
+            header.Apply(true, true, "Running", "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
             Assert.Equal("Stalled", header.StateText);
             Assert.Contains("No update for 01:04", header.QuietText);
             Assert.Contains("The agent is on: Editing HomeLiveView.cs", header.QuietText);

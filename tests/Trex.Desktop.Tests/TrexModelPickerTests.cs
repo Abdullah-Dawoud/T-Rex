@@ -33,7 +33,7 @@ public sealed class TrexModelPickerTests
             var text = page.View.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.DoesNotContain("T-Rex Models", text);
             Assert.Contains(text, value => value.Contains("Gemini CLI", StringComparison.Ordinal));
-            Assert.Contains(text, value => value.Contains("Routing & Providers", StringComparison.Ordinal));
+            Assert.Contains(text, value => value.Contains("Custom AI endpoints", StringComparison.Ordinal));
             Assert.Contains(text, value => value.Contains("Saved endpoint", StringComparison.Ordinal));
             Assert.Contains(core.Settings.Providers, provider => provider.Id == "saved-endpoint");
         }
