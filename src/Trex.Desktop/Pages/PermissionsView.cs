@@ -64,7 +64,7 @@ public static class PermissionsView
         var modes = Kit.Column(6);
         var fullAccess = new Button();
         var projectProfile = Kit.Text("", "body");
-        var profileReason = Kit.Text("", "caption", "Text3Brush");
+        var profileReason = Kit.Text("", "small", "Text2Brush");
         var readOnly = new Button { Content = "Read Only", Classes = { "subtle" } };
         var projectWrite = new Button { Content = "Project Write", Classes = { "subtle" } };
         AutomationProperties.SetName(readOnly, "Read Only");

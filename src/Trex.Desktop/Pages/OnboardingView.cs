@@ -222,7 +222,7 @@ public sealed class OnboardingView : UserControl
         link.IsEnabled = false;
         ToolTip.SetShowOnDisabled(link, true);
         ToolTip.SetTip(link, "Open a project first.");
-        return Kit.Column(4, link, Kit.Text("Open a project first.", "caption"));
+        return Kit.Column(4, link, Kit.Text("Open a project first.", "small", "Text2Brush"));
     }
 
     private void PrepareFirstTask(string request)
