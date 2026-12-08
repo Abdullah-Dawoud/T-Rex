@@ -803,7 +803,7 @@ public sealed partial class RequestEngine
             gate = await FreshDepartmentReviewAsync(requiredReview, cancellationToken).ConfigureAwait(false);
             if (gate == ReviewGate.Failed) return null;
         }
-        var outputTitle = $"Output ready · {outputs.Length} saved file(s)";
+        var outputTitle = $"Saved output · {outputs.Length} file{(outputs.Length == 1 ? "" : "s")}";
         if (!RuntimeEvents.Snapshot(Session).Any(item => item.Kind == RuntimeEventKind.OutputReady && item.Title == outputTitle))
             Emit(new() { Kind = RuntimeEventKind.OutputReady, Title = outputTitle });
         if (!skipOptionalReview) return null;
