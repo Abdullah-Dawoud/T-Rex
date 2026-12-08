@@ -528,8 +528,21 @@ public sealed class HomeLiveView : UserControl
     private void RefreshAnswer(Session session)
     {
         var answer = session.PartialResponse.Trim();
+        if (answer.Length == 0 && !_working && session.Outcome is not null && SessionStatusText.IsSuccessful(session.Status))
+            answer = NoAnswerLine(_snapshot?.Runs.FirstOrDefault()?.Usage ?? "", _snapshot?.Steps.Length ?? 0);
         if (_answer.Text != answer) _answer.Text = answer;
         _answer.IsVisible = answer.Length > 0;
+    }
+
+    /// <summary>
+    /// What the answer area says when a run finished and produced no text. A run that reported tokens and wrote nothing is
+    /// not a failure and not a success the person can read, so the line says both facts plainly: it finished, and it ran.
+    /// </summary>
+    internal static string NoAnswerLine(string usage, int steps)
+    {
+        if (usage.Length == 0 || usage == HomeRunDetail.NotReported) return "";
+        var work = steps > 1 ? " over " + steps + " steps" : "";
+        return "This run finished without an answer. The agent reported " + usage + work + ", so it did run.";
     }
 
     /// <summary>

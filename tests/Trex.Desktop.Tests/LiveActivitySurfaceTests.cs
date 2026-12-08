@@ -427,6 +427,16 @@ public sealed class LiveActivitySurfaceTests
         finally { main.Close(); }
     }
 
+    [Fact]
+    public void A_finished_run_with_no_text_says_so_instead_of_leaving_the_area_blank()
+    {
+        Assert.Equal("This run finished without an answer. The agent reported 9,454 tokens over 12 steps, so it did run.",
+            HomeLiveView.NoAnswerLine("9,454 tokens", 12));
+        // Nothing reported is not evidence the run did anything: an empty area is honest, an invented count is not.
+        Assert.Equal("", HomeLiveView.NoAnswerLine("", 12));
+        Assert.Equal("", HomeLiveView.NoAnswerLine(HomeRunDetail.NotReported, 12));
+    }
+
     [AvaloniaFact]
     public void A_long_session_realises_a_bounded_window_and_offers_the_rest()
     {
