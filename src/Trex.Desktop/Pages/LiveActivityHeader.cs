@@ -189,6 +189,15 @@ public sealed class LiveActivityHeader : Border
         Apply(_workspace.Session, HomeLiveProjection.Build(_workspace.Session!, _workspace.IsRunning).State);
     }
 
+    /// <summary>A length of time in words, so a duration never reads as a time of day.</summary>
+    internal static string Spoken(TimeSpan span)
+    {
+        var total = (int)Math.Round(span.TotalSeconds);
+        var minutes = total / 60;
+        var seconds = total % 60;
+        return minutes > 0 ? minutes + " min " + seconds + " s" : seconds + " s";
+    }
+
     /// <summary>The person's own time limits decide when quiet becomes a stall, not a constant in this file.</summary>
     private void SyncLimits()
     {

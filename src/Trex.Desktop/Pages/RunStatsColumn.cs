@@ -61,7 +61,7 @@ public sealed class RunStatsColumn : Border
         if (_running) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
         var snapshot = HomeLiveProjection.Build(session, _running);
         var usage = snapshot.Usage;
-        _state.Text = _running ? "working" : snapshot.State.ToLowerInvariant();
+        _state.Text = _running ? "Working" : snapshot.State;
         // The time is the request's, from the send: the same number the finished state settles on.
         _time.Text = usage.Elapsed.TotalSeconds >= 1 ? HomeLiveView.ClockText(usage.Elapsed) : "";
         _tokens.Text = usage.TokensText.Length > 0 ? usage.TokensText + " tokens" : "";

@@ -131,6 +131,22 @@ public sealed class TrexPremiumStreamTests
                 // A request that has really been running for over a minute, so the clock and the average in the capture sit
                 // where a long request puts them and the header and the column read the same elapsed time. The wait is a
                 // capture device: it only happens when a capture is being written.
+                if (Environment.GetEnvironmentVariable("TREX_PREMIUM_VISUAL_DUMP") is { Length: > 0 })
+                {
+                    var lines = new List<string>();
+                    foreach (var sprite in main.GetVisualDescendants().OfType<DinoSprite>().Where(item => item.IsVisible))
+                    {
+                        Visual? node = sprite;
+                        while (node is not null)
+                        {
+                            var control = node as Control;
+                            var matrix = node.TransformToVisual(main);
+                            lines.Add($"{node.GetType().Name} bounds={control?.Bounds} matrix={matrix} transform={(control?.RenderTransform as Transform)?.Value} clip={control?.ClipToBounds} opacity={control?.Opacity}");
+                            node = node.GetVisualParent();
+                        }
+                    }
+                    File.WriteAllLines("/tmp/dino-chain.txt", lines);
+                }
                 var seconds = int.TryParse(Environment.GetEnvironmentVariable("TREX_PREMIUM_VISUAL_HOLD"), out var asked) ? asked : 65;
                 var hold = DateTimeOffset.UtcNow;
                 while (workspace.IsRunning && DateTimeOffset.UtcNow - hold < TimeSpan.FromSeconds(seconds)) await Task.Delay(500);

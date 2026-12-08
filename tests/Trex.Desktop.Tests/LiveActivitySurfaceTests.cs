@@ -425,6 +425,25 @@ public sealed class DinoSpriteTests
     }
 
     [Fact]
+    public void Every_frame_is_the_same_size_and_uses_one_block_character()
+    {
+        var frames = DinoSprite.FrameRows;
+        Assert.NotEmpty(frames);
+        var width = frames[0][0].Length;
+        Assert.True(width > 4, "A frame has to be wide enough to read as a shape.");
+        foreach (var frame in frames)
+        {
+            Assert.NotEmpty(frame);
+            foreach (var row in frame)
+            {
+                Assert.Equal(width, row.Length);
+                Assert.All(row, cell => Assert.True(cell is '.' or 'X', "A frame may only use a block or a gap."));
+            }
+            Assert.Contains(frame, row => row.Contains('X'));
+        }
+    }
+
+    [Fact]
     public void The_dinosaur_runs_beside_the_last_line_and_nowhere_while_nothing_runs()
     {
         var session = new Session { Status = SessionStatus.Running, Request = "Sprite line" };
