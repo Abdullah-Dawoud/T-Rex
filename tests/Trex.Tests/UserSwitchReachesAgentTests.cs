@@ -212,6 +212,16 @@ public sealed class UserSwitchReachesAgentTests
     }
 
     [Fact]
+    public async Task A_call_that_may_not_write_says_so_once()
+    {
+        using var box = new Sandbox("pair-one-fact-each");
+        var call = await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "lead", canWrite: true, run: _ => new() { Outcome = RunOutcome.Ok, Text = Done }));
+        // Two facts, not one flag carrying both: this call may not write, and the user has switched nothing off.
+        Assert.False(call.AllowWrites);
+        Assert.False(call.WritesSwitchedOff);
+    }
+
+    [Fact]
     public async Task A_planning_call_with_nothing_to_change_is_not_narrowed()
     {
         using var box = new Sandbox("switch-normal-path");
@@ -234,6 +244,20 @@ public sealed class UserSwitchReachesAgentTests
         // An agent that cannot edit files at all has no switch to turn off and is never narrowed.
         Assert.False((await FirstCallAsync(box, FixtureAdapter.Member(box.Platform, "advisor", canWrite: false,
             capabilities: [Capability.ReadFiles, Capability.Planning], run: Reply))).WritesSwitchedOff);
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_call_that_may_not_write_is_still_launched_read_only(NativeAccessLevel level)
+    {
+        // The two flags now say different things: nothing is switched off, and this call may not write. Every editing adapter
+        // still launches it read-only, so a planning or review call can never change files the engine keeps no snapshot of.
+        var call = Call(level, writesOff: false, allowWrites: false);
+        Assert.Equal("read-only", After(CodexAdapter.BuildArguments(call, "last.txt"), "--sandbox"));
+        Assert.Equal("default", After(ClaudeCodeAdapter.BuildArguments(call), "--permission-mode"));
+        Assert.Equal("default", After(GeminiCliAdapter.BuildArguments(call), "--approval-mode"));
+        Assert.Equal("plan", After(OpenCodeAdapter.BuildArguments(call), "--agent"));
+        Assert.DoesNotContain(AgyAllow(call), rule => AntigravityAdapter.FileToolRules.Contains(rule));
     }
 
     [Theory]

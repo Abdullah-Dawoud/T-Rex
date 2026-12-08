@@ -3244,15 +3244,22 @@ public sealed partial class RequestEngine
             // A greeting or small talk needs no project: running the provider CLI in a tiny scratch folder skips its workspace indexing,
             // project instruction files and repository scan, which is most of a cold start on a large folder.
             WorkingDirectory = QuickChatFolder(direct, purpose, nativeConversationId.HasValue || clarificationConversation.HasValue) ?? NoProjectReadsFolder() ?? _options.Project,
-            AllowWrites = execution.Writes,
+            // Two facts, not one flag carrying both (see WritesSwitchedOff below): whether this call may write, and whether the
+            // user switched writes off. This one is the call's own permission.
+            AllowWrites = allowWrites && execution.Writes,
             AllowCommands = execution.Commands,
             AllowAnyCommand = execution.AnyCommand,
             ApprovedCommands = ApprovedCommands(),
             AllowNetwork = _options.Capabilities.AllowNetwork || Access.Allows(AccessEffect.SameToolsEveryCall),
             AllowNativeWorkspaceAutonomy = execution.NativeAutonomy,
             RecoveryReadOnly = _options.InspectionOnly || taskId.Length > 0 && taskId == _questionResumeTaskId,
-            // The user's own switches reach the launched CLI. AllowWrites and AllowCommands are also false for ordinary calls that have nothing
-            // to change or run; only a switch the user turned off narrows the agent.
+            // The user's own switches reach the launched CLI, and so does the call's own permission: a planning, chat or review call is sent with
+            // allowWrites false, and it must not run in an edits-allowed mode where it could change files while the engine keeps no snapshot.
+            // Full Access is the exception: it grants workspace autonomy per request, so every call of that request keeps the mode it was given.
+            // A user switch, and only a user switch: Write project off, the project or this agent set read-only, or a read-only
+            // department. It used to also fold in the call's own permission, which made an ordinary planning call report writes
+            // allowed and writes switched off at once. The adapters read this flag and AllowWrites, so a call that may not write
+            // is still launched read-only - that is the next commit, not this one.
             WritesSwitchedOff = !MayWriteProject() || NoProjectReads || member.Adapter.CanWriteFiles && !member.CanWrite,
             CommandsSwitchedOff = !_options.AllowCommands && !Access.Allows(AccessEffect.ShellCommands),
             McpSwitchedOff = !_options.Permissions.McpTools,
