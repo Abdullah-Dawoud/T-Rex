@@ -42,6 +42,12 @@ public static class ConnectionCheckNames
     /// <summary>The name stored on a connection check that did not involve an AI.</summary>
     public const string Recorded = "T-Rex MCP handshake";
     public static string Agent(string agent) => agent == Recorded ? "Connection check" : agent;
+
+    /// <summary>The scope a local diagnostic records. Stored checks keep it; screens read it through <see cref="Scope"/>.</summary>
+    public const string DiagnosticScope = "Local process · real MCP protocol; no AI";
+
+    /// <summary>The recorded scope as a sentence a person reads. Text this does not know is shown as it was recorded.</summary>
+    public static string Scope(string scope) => scope == DiagnosticScope ? "It ran on this computer without an AI" : scope;
 }
 
 /// <summary>Chooses the latest applicable observation without confusing server health with agent use.</summary>

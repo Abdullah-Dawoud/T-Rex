@@ -13,7 +13,7 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
         TimeSpan? timeout = null)
     {
         var watch = Stopwatch.StartNew();
-        var configuration = ""; var scope = "Local process · real MCP protocol; no AI";
+        var configuration = ""; var scope = ConnectionCheckNames.DiagnosticScope;
         ConnectionCheck Finish(bool connected, string message, string next, bool verified = false, string tool = "")
         {
             var check = new ConnectionCheck { SkillId = skillId, Agent = "T-Rex local diagnostic", Ok = connected,

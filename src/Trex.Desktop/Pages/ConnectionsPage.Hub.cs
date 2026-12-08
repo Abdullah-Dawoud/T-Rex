@@ -623,7 +623,12 @@ public sealed partial class ConnectionsPage
         {
             Line(entry.Readiness, "caption");
             if (entry.Diagnostic is { } evidence)
-                Line($"Last diagnostic: {evidence.At:u} · {evidence.DurationMs:0} ms · {evidence.Scope}. {evidence.NextAction}", "caption");
+            {
+                var parts = new[] { $"Last diagnostic {Kit.Ago(evidence.At)}, {evidence.DurationMs:0} ms",
+                    ConnectionCheckNames.Scope(evidence.Scope), evidence.NextAction }
+                    .Select(part => part.Trim().TrimEnd('.')).Where(part => part.Length > 0);
+                Line(string.Join(". ", parts) + ".", "caption");
+            }
         }
         if (entry.Installed && entry.Manifest is not null) column.Children.Add(TeamAvailability(entry));
         return column;

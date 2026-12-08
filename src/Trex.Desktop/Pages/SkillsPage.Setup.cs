@@ -228,12 +228,12 @@ public sealed partial class SkillsPage
         if (manifest.Kind == SkillKind.Instructions) return "Instructions can be validated; they do not have a live connection or an AI test.";
         var check = Workspace.Core.ConnectionChecks.Get(manifest.Id);
         var handshake = Workspace.Core.ConnectionChecks.GetHandshake(manifest.Id);
-        var handshakeText = handshake is null ? "Connection check: not recorded. " : $"Connection check: {(handshake.Ok ? "passed" : "failed")} at {handshake.At:u}. This did not call a tool or test AI access. ";
+        var handshakeText = handshake is null ? "Connection check: not recorded. " : $"Connection check: {(handshake.Ok ? "passed" : "failed")} {Kit.Ago(handshake.At)}. This did not call a tool or test AI access. ";
         if (check is null) return handshakeText + "AI test: not run.";
         var installed = Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == manifest.Id);
         var current = installed is not null && check.Configuration == ConnectionTester.Configuration(installed, Workspace.Core.Skills.SpecFor(installed));
         var scope = check.Configuration.StartsWith("api-auth|", StringComparison.Ordinal) ? "Account authentication only; AI test not recorded" : "Agent/tool check";
-        return handshakeText + $"{scope}: {(check.Ok ? "passed" : "failed")} at {check.At:u}, agent {ConnectionCheckNames.Agent(check.Agent)}, tool {check.Tool}. {(current ? "Configuration matches; effective permissions still apply." : "Configuration differs or scope is limited: needs a fresh check.")} {check.Message}";
+        return handshakeText + $"{scope}: {(check.Ok ? "passed" : "failed")} {Kit.Ago(check.At)}, agent {ConnectionCheckNames.Agent(check.Agent)}{(check.Tool.Length > 0 ? ", tool " + check.Tool : "")}. {(current ? "Configuration matches; effective permissions still apply." : "Configuration differs or scope is limited: needs a fresh check.")} {check.Message}";
     }
 
     private void RefreshSetupLists()
