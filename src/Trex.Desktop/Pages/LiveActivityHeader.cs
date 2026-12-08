@@ -123,6 +123,20 @@ public sealed class LiveActivityHeader : Border
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
 
     /// <summary>
+    /// Where the run is in its plan, when there is a plan: "step 3 of 5". A plan has a known total, so the number is
+    /// honest (finding 216). With no plan there is no total, so nothing is said - a bare running count reads as
+    /// progress and is not one.
+    /// </summary>
+    internal static string PlanProgress(Session? session)
+    {
+        if (session is null || session.Tasks.Count == 0) return "";
+        var total = session.Tasks.Count;
+        var finished = session.Tasks.Count(task => task.State is TaskState.Done or TaskState.Failed or TaskState.Cancelled or TaskState.Skipped);
+        var at = Math.Min(finished + 1, total);
+        return "step " + at + " of " + total;
+    }
+
+    /// <summary>
     /// Who is working right now, read from the plan's own task states (finding 236). The app knew this and did not say
     /// it in the header, so in team work the person could not tell who was running. Empty when nobody is.
     /// </summary>
@@ -178,14 +192,14 @@ public sealed class LiveActivityHeader : Border
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
         Apply(_working, _live.Stalled, phase, _doneIn, step, snapshot?.Steps.Length ?? 0, _live.Elapsed, _live.QuietFor,
-            WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id));
+            WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session));
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "")
+    internal void Apply(bool working, bool stalled, string phase, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "")
     {
         var state = LiveHeaderState.From(working, stalled, phase, doneIn);
         _state = state;
@@ -198,8 +212,9 @@ public sealed class LiveActivityHeader : Border
         _step.IsVisible = !_simple && _step.Text.Length > 0;
         _clock.Text = working ? HomeLiveView.ClockText(elapsed) : "";
         _clock.IsVisible = !_simple && _clock.Text.Length > 0;
-        // A running count with no total reads as progress and is not one, so it is only shown once the run has settled.
-        _counter.Text = !working && count > 0 ? count + (count == 1 ? " step" : " steps") : "";
+        // While a plan exists the header says where the run is in it; with no plan the running count stays away and the
+        // settled count is what the run took, not progress.
+        _counter.Text = working ? planProgress : count > 0 ? count + (count == 1 ? " step" : " steps") : "";
         _counter.IsVisible = !_simple && _counter.Text.Length > 0;
         _stop.IsVisible = state.StopVisible;
         // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
