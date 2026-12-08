@@ -39,13 +39,13 @@ public sealed partial class SkillManager
         var permission = skill.Manifest.Permissions.All(p => skill.PermissionChoices.GetValueOrDefault(p, PermissionChoice.AskEachTime) == PermissionChoice.AlwaysAllow);
         var integrity = IntegrityProblem(skill);
         var available = !SafeMode && compatible && state.Readiness == SkillReadiness.Ready && permission && integrity is null;
-        var detail = !compatible ? "Provider is restricted by the skill manifest or lacks instruction-skill support."
-            : SafeMode ? "Safe mode disables skill dispatch."
+        var detail = !compatible ? "This agent cannot run this skill. Either the skill names which agents may run it, or this agent does not read skill instructions."
+            : SafeMode ? "Safe mode stops skills from running."
             : integrity is not null ? integrity
             : state.Readiness != SkillReadiness.Ready ? state.Detail.Length > 0 ? state.Detail : SkillText.Readiness(state.Readiness)
-            : !permission ? "Compatible; permission approval is required before supply."
-            : skill.Manifest.Kind == SkillKind.Mcp ? "Available through T-Rex's permission-gated tool gateway; native provider configuration is retained."
-            : "Available through T-Rex instruction discovery and the installed SKILL.md path; use is not observable."
+            : !permission ? "Compatible, but you have to allow its permissions before it can be used."
+            : skill.Manifest.Kind == SkillKind.Mcp ? "Available: its calls go through T-Rex's permission check. The agent's own settings for it are left as they are."
+            : "Available: T-Rex points the agent at the skill's installed file. T-Rex cannot see whether a task then uses it."
             ;
         return new(skill.Id, adapter.Id, true, skill.Enabled, attachedToTeam, compatible, available,
             suppliedSkillIds?.Contains(skill.Id) == true, false, detail);

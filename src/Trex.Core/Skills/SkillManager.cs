@@ -264,7 +264,7 @@ public sealed partial class SkillManager
         if (manifest.SupportedPlatforms.Count > 0 && !manifest.SupportedPlatforms.Contains(os)) return new(SkillReadiness.PlatformUnsupported, $"Works on {string.Join(", ", manifest.SupportedPlatforms)} only.", []);
         if (manifest.Kind != SkillKind.Mcp && !enabledAgents.Any(agent => manifest.SupportedAgents.Count == 0 || manifest.SupportedAgents.Contains(agent, StringComparer.OrdinalIgnoreCase)))
             return new(SkillReadiness.AgentIncompatible, manifest.SupportedAgents.Count == 0
-                ? "Choose and enable a supported agent in AI Team before supplying this skill. No particular provider is required."
+                ? "Choose and enable an agent in AI Team before this skill can be used. It does not have to be a particular one."
                 : "Enable a compatible agent in AI Team; this skill supports " + string.Join(", ", manifest.SupportedAgents) + ".", []);
         var missing = MissingTools(manifest);
         if (missing.Count > 0) return new(SkillReadiness.DependencyMissing, string.Join(", ", missing.Select(tool => tool.Label)) + " required.", missing);

@@ -152,7 +152,7 @@ public sealed class SkillPicker(MainWindow window)
                 AgentAssignment(installed)),
         };
         var body = Kit.Column(12,
-            Kit.Text("Auto suggests skills for this message. Choosing a skill here only asks for it; whether an AI can use it, and whether it did, are separate.", "caption"),
+            Kit.Text("Auto suggests skills for this message. Choosing a skill here only asks for it; whether an agent can use it, and whether it did, are separate.", "caption"),
             search,
             new ScrollViewer { Content = sections, MaxHeight = 320 },
             advanced);
