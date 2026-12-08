@@ -55,6 +55,18 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
 
     public override void OnShown() => Refresh();
 
+    /// <summary>
+    /// Two different things were added into one number here, so "Hidden for this team (3)" could mean three hidden
+    /// requirements, three declined services, or a mix. The label counts each on its own.
+    /// </summary>
+    internal static string HiddenAndDeclinedLabel(int hidden, int declined) => (hidden, declined) switch
+    {
+        (> 0, > 0) => $"{hidden} hidden, {declined} declined",
+        (> 0, _) => $"{hidden} hidden",
+        (_, > 0) => $"{declined} declined",
+        _ => "none",
+    };
+
     private static string Key(JobTeam team, TeamRequirement requirement) => team.Id + "/" + requirement.Id;
     private bool IsDeferred(string key) => Workspace.Settings.DeferredRequirements.Contains(key);
     private bool IsHidden(string key) => Workspace.Settings.HiddenRequirements.Contains(key);
@@ -280,7 +292,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
                 var captured = entry;
                 list.Children.Add(Kit.Row(10, Kit.Text(captured.Name, "small"), Kit.Button("Restore", () => { Workspace.Core.Integrations.Undecline(captured.Id); Refresh(); }, "subtle")));
             }
-            checklist.Children.Add(new Expander { Header = $"Hidden for this team ({hidden.Count + declined.Count})", Content = list });
+            checklist.Children.Add(new Expander { Header = $"Hidden or declined for this team ({HiddenAndDeclinedLabel(hidden.Count, declined.Count)})", Content = list });
         }
         // Programs and services the team works with, with their connection state.
         var ui = new ConnectionUi(Window);
