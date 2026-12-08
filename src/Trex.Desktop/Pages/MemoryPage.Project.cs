@@ -110,6 +110,15 @@ public sealed partial class MemoryPage
         _ => state,
     };
 
+    /// <summary>Where an imported suggestion stands, in words. The stored state is unchanged.</summary>
+    private static string CandidateStateText(string state) => state switch
+    {
+        "pending" => "Waiting for review",
+        "accepted" => "Accepted",
+        "rejected" => "Rejected",
+        _ => state,
+    };
+
     private void ShowProjectAttention() => _section.SelectedItem = "Attention";
 
     private Control ProjectRecord(MemoryHit hit, string sourceState)

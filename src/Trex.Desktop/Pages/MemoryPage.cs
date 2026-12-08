@@ -334,7 +334,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                         Kit.Text("Read current source before editing. No complete semantic call graph is claimed."))), "subtle"));
             else if (section is "Candidates" or "Attention")
                 foreach (var candidate in snapshot.candidates.Where(c => section != "Attention" || c.State == "pending"))
-                    _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text(candidate.Kind + " · " + candidate.State, "caption"), Kit.Selectable(candidate.Content),
+                    _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text(KindText(candidate.Kind) + " · " + CandidateStateText(candidate.State), "caption"), Kit.Selectable(candidate.Content),
                         Kit.Text("Unverified imported evidence · message " + candidate.MessageId, "small"), Kit.Wrap(
                             Kit.Button("Accept unverified", () => _ = Guard(async () => { if (await ConfirmAsync("Accept candidate?", "This creates unverified project memory. Current-source verification is still required.", "Accept")) { await Task.Run(() => new MemoryIntelligence(Store).Review(grant, candidate.Id, true)); Refresh(); } })),
                             Kit.Button("Reject", () => _ = Guard(async () => { await Task.Run(() => new MemoryIntelligence(Store).Review(grant, candidate.Id, false)); Refresh(); }))))));
