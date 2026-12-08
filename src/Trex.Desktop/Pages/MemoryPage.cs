@@ -119,19 +119,20 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         Button Section(string title, string id) => Kit.Button(title, () => _section.SelectedItem = id, "subtle");
         var advanced = new Expander { Header = "Advanced · search, graph and maintenance", HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = Kit.Column(8, Kit.Wrap(_section, _mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
-                Kit.Button("Export", () => _ = Guard(ExportAsync)), Kit.Button("Backup", () => _ = Guard(BackupAsync))), _diagnostics) };
+                Kit.Button("Export a copy", () => _ = Guard(ExportAsync), "", null, "Saves a readable file of the memory in the section you chose. It cannot be restored from."),
+                Kit.Button("Back up everything", () => _ = Guard(BackupAsync), "", null, "Saves the whole memory database. You can restore from it.")), _diagnostics) };
         var technical = Kit.Column(14,
-            Kit.Text("Sources, imported AI history, verification and the raw record of what agents did. Most people never need this.", "small", "Text2Brush"),
-            Kit.Wrap(_query, Kit.Button("Save knowledge", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
-                Kit.Button("Import AI History", () => _ = Guard(ImportAsync), "", Icons.Download),
+            Kit.Text("Where each memory came from, what was imported, and what agents actually did. Most people never need this.", "small", "Text2Brush"),
+            Kit.Wrap(_query, Kit.Button("Add a memory", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
+                Kit.Button("Import AI history", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
             Kit.Wrap(Section("Project knowledge", "Projects"), Section("Sources", "Sources"), Section("Recent work", "Timeline"), Section("Needs attention", "Attention"), Section("Archived knowledge", "Archived"), Section("Past state", "Past state")),
             _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();
         var host = new ContentControl { Content = factsView };
-        var rememberTab = Kit.Button("What T-Rex Remembers", () => { }, "tab");
-        var detailsTab = Kit.Button("Activity & Technical Details", () => { }, "tab");
+        var rememberTab = Kit.Button("What T-Rex remembers", () => { }, "tab");
+        var detailsTab = Kit.Button("Sources and records", () => { }, "tab");
         void ShowTab(bool facts)
         {
             host.Content = facts ? factsView : technical;
@@ -140,7 +141,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }
         rememberTab.Click += (_, _) => ShowTab(true);
         detailsTab.Click += (_, _) => ShowTab(false);
-        AutomationProperties.SetName(rememberTab, "What T-Rex Remembers"); AutomationProperties.SetName(detailsTab, "Activity and technical details");
+        AutomationProperties.SetName(rememberTab, "What T-Rex remembers"); AutomationProperties.SetName(detailsTab, "Sources and records");
         ShowTab(true);
         _showTechnical = () => ShowTab(false);
         var page = Kit.Page(Kit.Column(14,
@@ -221,7 +222,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var eventKind = _eventKind.SelectedIndex > 0 ? _eventKind.SelectedItem as string : null;
         var grant = Grant;
         if (!keepDetail) _detail.Content = null;
-        if (grant.ProjectId.Length == 0 && section != "Global") { _list.Children.Clear(); _list.Children.Add(Kit.Text("Open a project to start its isolated memory namespace.", "body")); return; }
+        if (grant.ProjectId.Length == 0 && section != "Global") { _list.Children.Clear(); _list.Children.Add(Kit.Text("Open a project to keep memory for it. Each project keeps its own.", "body")); return; }
         try
         {
             await Task.Delay(180);
@@ -239,7 +240,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 });
                 if (revision != _refresh) return;
                 _status.Text = $"Project memory at {asOf:yyyy-MM-dd HH:mm:ss zzz} · Source checks reflect the current files.";
-                if (hits.Length == 0) _list.Children.Add(Kit.Text("No retained project knowledge matched at that time.", "body"));
+                if (hits.Length == 0) _list.Children.Add(Kit.Text("Nothing saved then matched.", "body"));
                 foreach (var hit in hits)
                     _list.Children.Add(Kit.Card(Kit.Column(5, Kit.Text(hit.Record.Content, "body"),
                         Kit.Text($"{hit.Record.Kind} · {hit.Record.Source.Label} · {hit.Record.Source.Reference}", "small"),
@@ -272,9 +273,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 "Global" => "Global knowledge is reusable across projects only with permission.", _ => "Saved on this computer · current source and tests take priority." };
             if (section == "Sources" && SelectedProject is { } destination)
             {
-                _list.Children.Add(Kit.Wrap(Kit.Button("Add local source", () => _ = Guard(async () => { await new MemorySourcesFlow(Window, destination).AddAsync(); Refresh(); })),
+                _list.Children.Add(Kit.Wrap(Kit.Button("Add a source", () => _ = Guard(async () => { await new MemorySourcesFlow(Window, destination).AddAsync(); Refresh(); })),
                     Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))));
-                _list.Children.Add(Kit.Text("Local source connections · manual sync only. Cloud apps use selected exports or user-assisted snapshots. No background polling or credential scanning.", "small"));
+                _list.Children.Add(Kit.Text("Sources are read only when you ask. Cloud apps use files you export yourself. T-Rex does not poll them or read your sign-ins.", "small"));
                 foreach (var registration in snapshot.registrations)
                     _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text(registration.Provider + " · " + registration.Label, "subtitle"),
                         Kit.Text(registration.Coverage, "small"), Kit.Text(registration.Status + " · " + (registration.LastSync?.ToLocalTime().ToString("g") ?? "Never synced"), "caption"),
@@ -283,7 +284,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             }
             if (section == "Overview")
             {
-                _list.Children.Add(Kit.Text("Working memory belongs to the active task. Project memory is curated. Global memory is explicitly reusable.", "body"));
+                _list.Children.Add(Kit.Text("Memory for the current task lasts until it ends. Project memory is kept on purpose. Global memory is reused everywhere.", "body"));
                 _list.Children.Add(PrivacyControls());
                 _list.Children.Add(Kit.Wrap(Kit.Button("Import T-Rex sessions", () => _ = Guard(ImportSessionsAsync)),
                     Kit.Button("Copy task handoff", () => _ = Guard(async () =>
@@ -404,7 +405,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         var itemGrant = Grant;
         var root = SelectedProject?.Path ?? "";
         var controls = Kit.Column(8, Kit.Text(item.Kind + " · " + (item.Status == MemoryStatus.NeedsVerification ? "Needs verification" : item.Status.ToString()), "subtitle"), Kit.Selectable(item.Content, "body"),
-            Kit.Text($"Scope: {item.Scope} · confidence: {item.Confidence:P0} · {item.UpdatedAt.ToLocalTime():g}", "caption"),
+            Kit.Text($"{(item.Scope == MemoryScope.Global ? "All projects" : "This project")} · {item.Confidence:P0} confidence · {item.UpdatedAt.ToLocalTime():g}", "caption"),
             Kit.Text($"Last verified: {item.LastVerifiedAt?.ToLocalTime().ToString("g") ?? "never"} · expires: {item.ExpiresAt?.ToLocalTime().ToString("g") ?? "not set"}", "caption"),
             Kit.Text("Selected because: " + reason.Replace("NeedsVerification", "needs verification", StringComparison.Ordinal), "small"),
             Kit.Selectable("Source: " + item.Source.Label + " \u00b7 " + item.Source.Reference, "small"),
@@ -437,7 +438,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         if (item.Source.Type == "snapshot" || item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal)) controls.Children.Add(Kit.Button("Inspect summary provenance", () => _ = Guard(async () =>
         {
             var envelope = await Task.Run(() => new MemorySnapshotCapture(Store).Get(itemGrant, item.Source.Reference));
-            _detail.Content = Kit.Card(Kit.Column(8, Kit.Text("Agent-provided project summary", "subtitle"), Kit.Text("A bounded unverified snapshot, not full historical synchronization.", "small"), Kit.Selectable(JsonSerializer.Serialize(envelope, Json.Options), "small")));
+            _detail.Content = Kit.Card(Kit.Column(8, Kit.Text("Agent-provided project summary", "subtitle"), Kit.Text("A short summary an agent wrote. It has not been checked, and it is not a full history.", "small"), Kit.Selectable(JsonSerializer.Serialize(envelope, Json.Options), "small")));
         })));
         controls.Children.Add(new Expander { Header = "Record metadata", Content = Kit.Selectable($"ID: {item.Id}\nSupersedes: {item.Supersedes ?? "none"}\nSuperseded by: {item.SupersededBy ?? "none"}", "caption") });
         _detail.Content = Kit.Card(controls);

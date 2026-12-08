@@ -38,20 +38,20 @@ public sealed partial class MemoryPage
         }
 
         _list.Children.Add(Kit.Text("Project overview", "subtitle"));
-        var overview = Kit.Text($"{SelectedProject?.Name} · {records.Length} active records · {activities.Count} relevant work entries", "small");
-        ToolTip.SetTip(overview, "This view inspects up to 100 records and shows up to 6 per section. Search narrows the snapshot.");
+        var overview = Kit.Text($"{SelectedProject?.Name} · {records.Length} saved · {activities.Count} earlier work entries", "small");
+        ToolTip.SetTip(overview, "This view looks at up to 100 saved items and shows 6 per section. Search narrows it down.");
         _list.Children.Add(overview);
-        _list.Children.Add(Kit.Text("Current source and tests take priority. Verified means a recorded attestation or matching source hash; prior agent work and imported claims remain evidence to review.", "caption"));
+        _list.Children.Add(Kit.Text("Current source and tests win over anything saved here. Verified means the source still matches, or you confirmed it yourself; imported notes and earlier agent work still need a look.", "caption"));
         foreach (var hit in records.Where(hit => hit.Record.Kind == MemoryKind.Architecture && !Imported(hit.Record)).Take(2))
             _list.Children.Add(ProjectRecord(hit, sourceStates.GetValueOrDefault(hit.Record.Id) ?? hit.Record.Status.ToString()));
-        Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No saved decisions in this view. Save knowledge with the Decision type.");
+        Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No saved decisions in this view. Add a memory of type Decision.");
         Section("Verified facts and conventions", records.Where(hit => Verified(hit.Record) && hit.Record.Kind != MemoryKind.TaskState), "No verified facts in this view. Select a record to inspect its source and verify it.");
         Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No saved open task statements in this view. The active session owns live task state.");
         foreach (var activity in activities.Where(entry => entry.Remaining.Length > 0).Take(3))
             _list.Children.Add(Kit.Text(activity.Agent + " · reported remaining: " + string.Join("; ", activity.Remaining.Take(3)) + " · session " + activity.SessionId, "small"));
 
         _list.Children.Add(Kit.Text("Handoffs and prior agent work", "subtitle"));
-        _list.Children.Add(Kit.Text("Recorded work can be retrieved by another authorized agent. It does not prove the receiver used it or establish a decision as current truth.", "caption"));
+        _list.Children.Add(Kit.Text("Another agent can pick this work up later. That does not prove it was used, or that the decision still stands.", "caption"));
         foreach (var activity in activities.Take(6))
             _list.Children.Add(Kit.Card(Kit.Column(5,
                 Kit.Text(activity.Agent + " · " + activity.Task, "small"),
@@ -71,20 +71,50 @@ public sealed partial class MemoryPage
                 Kit.Button(conflict.A.Content[..Math.Min(conflict.A.Content.Length, 100)], () => Inspect(conflict.A, conflict.Reason), "subtle"),
                 Kit.Button(conflict.B.Content[..Math.Min(conflict.B.Content.Length, 100)], () => Inspect(conflict.B, conflict.Reason), "subtle"))));
         if (conflicts.Count == 0 && !sourceStates.Values.Any(state => state is "source-changed" or "source-unavailable"))
-            _list.Children.Add(Kit.Text("No changed-source warnings or potential decision conflicts found in this bounded snapshot. Imported candidates can still require review.", "caption"));
+            _list.Children.Add(Kit.Text("No changed sources or conflicting decisions turned up here. Imported items may still need a look.", "caption"));
         _list.Children.Add(Kit.Wrap(Kit.Button("Review candidates and conflicts", ShowProjectAttention, "subtle"),
             Kit.Button("Inspect imported history", () => _section.SelectedItem = "Sources", "subtle")));
     }
+
+    /// <summary>The card names what was saved, in the words the Add dialog offers, never the stored enum name.</summary>
+    private static string KindText(MemoryKind kind) => kind switch
+    {
+        MemoryKind.Architecture => "Architecture",
+        MemoryKind.Decision => "Decision",
+        MemoryKind.BusinessRule => "Business rule",
+        MemoryKind.Integration => "Integration",
+        MemoryKind.BugLesson => "Lesson learned",
+        MemoryKind.Terminology => "Term",
+        MemoryKind.DeveloperPreference => "Preference",
+        MemoryKind.Workflow => "Workflow",
+        MemoryKind.TaskState => "Open work",
+        MemoryKind.AgentActivity => "Agent work",
+        MemoryKind.ReusablePattern => "Reusable pattern",
+        _ => kind.ToString(),
+    };
+
+    private static string StateText(string state) => state switch
+    {
+        nameof(MemoryStatus.NeedsVerification) => "Needs review",
+        nameof(MemoryStatus.Current) => "Current",
+        nameof(MemoryStatus.Superseded) => "Replaced",
+        nameof(MemoryStatus.Historical) => "Old",
+        nameof(MemoryStatus.Temporary) => "Temporary",
+        nameof(MemoryStatus.Archived) => "Archived",
+        "source-changed" => "Source changed",
+        "source-unavailable" => "Source missing",
+        _ => state,
+    };
 
     private void ShowProjectAttention() => _section.SelectedItem = "Attention";
 
     private Control ProjectRecord(MemoryHit hit, string sourceState)
     {
         var item = hit.Record;
-        var state = item.Status switch { MemoryStatus.NeedsVerification => "Needs review", MemoryStatus.Current => "Current", _ => item.Status.ToString() };
-        if (sourceState != item.Status.ToString()) state += " · " + sourceState;
+        var state = StateText(item.Status.ToString());
+        if (sourceState != item.Status.ToString()) state += " · " + StateText(sourceState);
         return Kit.Card(Kit.Column(4,
-            Kit.Text((item.Tags.Contains("pinned") ? "Pinned · " : "") + item.Kind + " · " + state, "caption"),
+            Kit.Text((item.Tags.Contains("pinned") ? "Pinned · " : "") + KindText(item.Kind) + " · " + state, "caption"),
             Kit.Button(item.Content[..Math.Min(item.Content.Length, 150)], () => Inspect(item, hit.Reason + "; source state " + sourceState), "subtle"),
             Kit.Text($"{item.Source.Type}: {item.Source.Reference} · {item.UpdatedAt.ToLocalTime():g}", "caption")));
     }
@@ -97,7 +127,7 @@ public sealed partial class MemoryPage
         foreach (var (label, entries) in new[] { ("Inspected files", activity.FilesInspected), ("Changed files", activity.FilesChanged),
             ("Recorded test evidence", activity.Tests), ("Reported decisions", activity.Decisions), ("Failures", activity.Failures), ("Remaining", activity.Remaining), ("Memory IDs used", activity.MemoryIds) })
             if (entries.Length > 0) panel.Children.Add(Kit.Selectable(label + ":\n" + string.Join('\n', entries.Take(20)), "small"));
-        panel.Children.Add(Kit.Text("Inspect current source before continuing. A reported completion is not independently verified success.", "caption"));
+        panel.Children.Add(Kit.Text("Check the current files before you continue. An agent saying it finished is not proof that it did.", "caption"));
         _detail.Content = Kit.Card(panel);
     }
 
@@ -108,7 +138,7 @@ public sealed partial class MemoryPage
         { _list.Children.Add(Kit.Text("Open a session in this project to inspect its selected and supplied context.", "caption")); return; }
         MemoryUse[] uses; MemoryToolUse[] tools;
         lock (session) { uses = session.MemoryUses.TakeLast(12).ToArray(); tools = session.MemoryToolUses.TakeLast(6).ToArray(); }
-        var panel = Kit.Column(6, Kit.Text("Selected context is not proof of reasoning or benefit. Supplied means the recorded invocation was dispatched; source references explain selection.", "caption"));
+        var panel = Kit.Column(6, Kit.Text("This shows what was sent to the agent, not what it did with it. \"Supplied\" means the request went out; the source reference shows why it was picked.", "caption"));
         foreach (var use in uses)
         {
             var context = use.Context;

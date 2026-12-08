@@ -95,7 +95,7 @@ public sealed class TirexJourneyTests
                     if (id == "memory")
                     {
                         Assert.DoesNotContain(host.GetVisualDescendants().OfType<ComboBox>(), c => AutomationProperties.GetName(c) == "Memory search mode");
-                        Assert.Contains("What T-Rex Remembers", host.GetVisualDescendants().OfType<Button>().Select(b => AutomationProperties.GetName(b)));
+                        Assert.Contains("What T-Rex remembers", host.GetVisualDescendants().OfType<Button>().Select(b => AutomationProperties.GetName(b)));
                     }
                     if (id == "agents") Assert.DoesNotContain(Texts(host), t => t.StartsWith("Can: ", StringComparison.Ordinal));
                     using var frame = host.CaptureRenderedFrame(); Assert.NotNull(frame);
