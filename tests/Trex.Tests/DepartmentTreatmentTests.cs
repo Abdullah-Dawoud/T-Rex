@@ -24,6 +24,9 @@ public sealed class DepartmentTreatmentTests
         var gated = result.Timeline.FindIndex(entry => entry.Text.StartsWith("Fresh sensitive review", StringComparison.Ordinal));
         Assert.True(stated >= 0, string.Join("\n", result.Timeline.Select(entry => entry.Text)));
         Assert.True(gated > stated, string.Join("\n", result.Timeline.Select(entry => entry.Text)));
+        // Two reviews run for sensitive work and the timeline says what each one is for, so the second is not read as a pointless repeat.
+        Assert.Contains(result.Timeline, entry => entry.Text.Contains("this round decides whether the work is finished", StringComparison.Ordinal));
+        Assert.Contains(result.Timeline, entry => entry.Text.StartsWith("Fresh sensitive review:", StringComparison.Ordinal));
     }
 
     [Fact]
