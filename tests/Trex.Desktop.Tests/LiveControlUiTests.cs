@@ -49,7 +49,7 @@ public sealed class LiveControlUiTests
         Assert.Equal("t2", LivePlanBar.ActiveTask(plan)!.Task.Id);
         Assert.Equal("In Progress", LivePlanBar.StatusWord(PlanStatus.Running));
         Assert.Equal("Pending", LivePlanBar.StatusWord(PlanStatus.Pending));
-        Assert.Equal("Completed", LivePlanBar.StatusWord(PlanStatus.Completed));
+        Assert.Equal("Finished", LivePlanBar.StatusWord(PlanStatus.Completed));
     }
 
     [Fact]

@@ -106,7 +106,7 @@ public sealed class LivePlanBar : Border
 
     public static string StatusWord(PlanStatus status) => status switch
     {
-        PlanStatus.Completed => "Completed",
+        PlanStatus.Completed => "Finished",
         PlanStatus.Running or PlanStatus.AwaitingVerification => "In Progress",
         PlanStatus.Failed => "Failed",
         PlanStatus.Blocked => "Blocked",
