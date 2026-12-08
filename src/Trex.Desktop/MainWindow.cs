@@ -502,7 +502,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _projectButton.Classes.Add("subtle");
         _projectButton.Click += (_, _) => ShowProjectMenu();
         AutomationProperties.SetName(_projectButton, "Current project");
-        ToolTip.SetTip(_projectButton, $"Switch project  ({Kit.ShortcutText("O")})");
+        ToolTip.SetTip(_projectButton, "Projects and recent folders");
         var search = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
         var theme = Kit.IconButton(Icons.Moon, "Switch light or dark theme", ToggleTheme, Kit.ShortcutText("L", shift: true));
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(20, 10, 16, 6) };
@@ -686,7 +686,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         var chat = new MenuItem { Header = "Chat without project" };
         chat.Click += (_, _) => { _workspace.ClearProject(); Navigate("home"); };
         menu.Items.Add(chat);
-        var open = new MenuItem { Header = "Open folder...", InputGesture = Kit.Gesture(Key.O) };
+        var open = new MenuItem { Header = "Open project folder...", InputGesture = Kit.Gesture(Key.O) };
         open.Click += async (_, _) => await PickProjectAsync();
         menu.Items.Add(open);
         var manage = new MenuItem { Header = "Manage projects" };
@@ -752,7 +752,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.K), () => _palette.Open(), "Search and commands");
         Bind(Kit.Gesture(Key.P, shift: true), () => _palette.Open(), "Command palette");
         Bind(Kit.Gesture(Key.N), () => { Navigate("home"); Page<HomePage>("home").NewConversation(); }, "New request");
-        Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync(), "Open project");
+        Bind(Kit.Gesture(Key.O), () => _ = PickProjectAsync(), "Open project folder");
         Bind(Kit.Gesture(Key.F), () => { Navigate("room"); Page<RoomPage>("room").FocusSearch(); }, "Search the Live work");
         Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"), "Settings");
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
@@ -773,7 +773,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     public IReadOnlyList<PaletteCommand> Commands() =>
     [
         new("New request", Icons.Plus, Kit.ShortcutText("N"), () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }),
-        new("Open project...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
+        new("Open project folder...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
         new("Read terminal output", Icons.Terminal, "", () => { SetPanelOpen(true); _panel.ReadTerminalOutput(); }),
         new("Preview a file...", Icons.File, "", () => { SetPanelOpen(true); _ = _panel.ChoosePreviewAsync(); }),
         new("Agent recovery settings", Icons.Refresh, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("recovery"); }),
@@ -815,14 +815,14 @@ public sealed class MainWindow : Window, IWorkspaceUi
             return item;
         }
         var file = new NativeMenu();
-        file.Items.Add(Item("New Request", () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }, Kit.Gesture(Key.N)));
-        file.Items.Add(Item("Open Project...", () => _ = PickProjectAsync(), Kit.Gesture(Key.O)));
+        file.Items.Add(Item("New request", () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }, Kit.Gesture(Key.N)));
+        file.Items.Add(Item("Open project folder...", () => _ = PickProjectAsync(), Kit.Gesture(Key.O)));
         var view = new NativeMenu();
         foreach (var page in _pages.Values) { var id = page.Id; view.Items.Add(Item(page.Title, () => Navigate(id))); }
         view.Items.Add(new NativeMenuItemSeparator());
-        view.Items.Add(Item("Toggle Dark Mode", ToggleTheme, Kit.Gesture(Key.L, shift: true)));
+        view.Items.Add(Item("Toggle light or dark theme", ToggleTheme, Kit.Gesture(Key.L, shift: true)));
         var help = new NativeMenu();
-        help.Items.Add(Item("Keyboard Shortcuts", ShowShortcuts));
+        help.Items.Add(Item("Keyboard shortcuts", ShowShortcuts));
         help.Items.Add(Item("Diagnostics", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("diagnostics"); }));
         var menu = new NativeMenu();
         menu.Items.Add(new NativeMenuItem("File") { Menu = file });

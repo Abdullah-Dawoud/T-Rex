@@ -757,7 +757,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var actions = Kit.Row(6);
             if (editor)
             {
-                if (launchable) actions.Children.Add(Kit.Button("Open project", () => OpenInEditor(captured), "primary", Icons.External, $"Open the current project in {item.Name}"));
+                if (launchable) actions.Children.Add(Kit.Button($"Open in {item.Name}", () => OpenInEditor(captured), "primary", Icons.External, $"Open the current project in {item.Name}"));
                 actions.Children.Add(preferred
                     ? Kit.Button("Stop using as preferred", () => { Workspace.Settings.PreferredEditor = ""; Workspace.SaveSettings(); Refresh(); }, "subtle")
                     : Kit.Button("Use as preferred editor", () => { Workspace.Settings.PreferredEditor = captured.Id; Workspace.SaveSettings(); Refresh(); Window.Toast($"{captured.Name} is your editor", "Files in the workspace panel now have 'Open in editor'.", ToastKind.Success); }, "", Icons.Check));

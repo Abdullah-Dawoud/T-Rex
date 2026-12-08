@@ -47,7 +47,7 @@ public sealed class TirexOnboardingTests
             AssertText(host, "Welcome to T-Rex");
             Click(host, "Get started");
             AssertText(host, "Choose a project");
-            AssertButton(host, "Open project folder");
+            AssertButton(host, "Open project folder...");
             Click(host, "Skip for now");
             AssertText(host, "Connect AI");
             Click(host, "Skip for now");

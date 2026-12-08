@@ -115,7 +115,7 @@ public sealed class OnboardingView : UserControl
         Kit.Text("Choose a project", "title"),
         Kit.Text("Keep tasks, source files and project memory together. You can also start a conversation without a project.", "small"),
         Kit.Text(Workspace.Project is { } project ? "Current project: " + project.Path : "No project selected", "body"),
-        Kit.Button("Open project folder", () => _ = PickProjectAsync(), "subtle", Icons.Folder),
+        Kit.Button("Open project folder...", () => _ = PickProjectAsync(), "subtle", Icons.Folder),
         Nav("Continue", skip: true));
 
     private async Task PickProjectAsync()

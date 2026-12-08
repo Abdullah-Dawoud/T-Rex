@@ -256,7 +256,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         approvals.Items.Add(Item("What agents may do...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
         menu.Items.Add(approvals);
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item(Workspace.Project is null ? "Open a project folder..." : "Switch project...", () => _ = Window.PickProjectAsync()));
+        menu.Items.Add(Item("Open project folder...", () => _ = Window.PickProjectAsync()));
         menu.Open(button);
     }
 
@@ -1051,7 +1051,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             .Select(id => Workspace.Core.Registry.Get(id)?.Name).OfType<string>().ToArray();
         var context = Kit.Column(8,
             Kit.Text(project is null ? "Choose a project, or start a conversation" : "Working in " + project.Name, "subtitle"),
-            Kit.Wrap(Kit.Button(project is null ? "Open project" : "Project overview", () => { if (project is null) _ = Window.PickProjectAsync(); else Window.Navigate("projects"); }, "subtle", Icons.Folder),
+            Kit.Wrap(Kit.Button(project is null ? "Open project folder..." : "Projects", () => { if (project is null) _ = Window.PickProjectAsync(); else Window.Navigate("projects"); }, "subtle", Icons.Folder),
                 Kit.Button(readyAgents.Length == 0 ? "Connect AI" : "AI · " + string.Join(", ", readyAgents.Take(2)), () => Window.Navigate("agents"), "subtle", Icons.Agent),
                 Kit.Button("Tools", () => Window.Navigate("connections"), "subtle", Icons.Plug)));
         var column = Kit.Column(12, context, examples, setup);

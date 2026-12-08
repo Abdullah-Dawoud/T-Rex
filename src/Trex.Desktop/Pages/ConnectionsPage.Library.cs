@@ -45,7 +45,7 @@ public sealed partial class ConnectionsPage
                     Workspace.NotifyConnectionsChanged(); rebuild();
                 }, "subtle", null, "Adds the server to T-Rex's own MCP list. T-Rex asks before each use."));
             Add(Kit.Button(entry.CanUninstall ? "Uninstall" : "Stop tracking", () => _ = UninstallAsync(entry, status, rebuild), "subtle"));
-            Add(Kit.Button("Open project", () => Open(entry.RepositoryUrl), "link", Icons.External));
+            Add(Kit.Button("Open repository", () => Open(entry.RepositoryUrl), "link", Icons.External));
         }
         else if (view.Status != IntegrationStatus.Installing)
         {

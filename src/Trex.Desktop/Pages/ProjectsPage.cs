@@ -26,7 +26,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         Workspace.ProjectChanged += () => { _selected = Workspace.Project?.Path; Refresh(); };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("320,*"), ColumnSpacing = 20 };
-        grid.Children.Add(Kit.Column(12, Kit.Button("Add project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
+        grid.Children.Add(Kit.Column(12, Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
         var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents, rules and instructions. Settings are stored on this computer, not in the project."), grid);
@@ -66,7 +66,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         _selected ??= Workspace.Project?.Path ?? profiles.FirstOrDefault()?.Path;
         if (profiles.Count == 0)
         {
-            _list.Children.Add(Kit.EmptyState(Icons.Folder, "No projects yet", "Add a folder to start."));
+            _list.Children.Add(Kit.EmptyState(Icons.Folder, "No projects yet", "Open a project folder to start."));
             _detail.Content = null;
             return;
         }
@@ -78,7 +78,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10),
                 Content = Kit.Column(2,
-                    Kit.Row(8, Kit.Text(profile.Name, "body"), isCurrent ? Kit.Badge("Open", Tone.Accent) : null, !exists ? Kit.Badge("Folder missing", Tone.Danger) : null, profile.Trusted ? Kit.Badge("Trusted", Tone.Success, Icons.Shield) : null),
+                    Kit.Row(8, Kit.Text(profile.Name, "body"), isCurrent ? Kit.Badge("Current", Tone.Accent) : null, !exists ? Kit.Badge("Folder missing", Tone.Danger) : null, profile.Trusted ? Kit.Badge("Trusted", Tone.Success, Icons.Shield) : null),
                     Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(profile.Path), "caption").Trimmed(300)),
             };
             button.Classes.Add("nav");
@@ -104,7 +104,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
                 ? Kit.Button("Open terminal here", () => { Window.SetPanelOpen(true); Window.WorkspacePanel.OpenTerminal(); }, "", Icons.Keyboard)
                 : Kit.Button("Open project for terminal", () => Workspace.OpenProject(profile.Path), "", Icons.Keyboard),
             OpenInIde(profile.Path),
-            Kit.Button("Remove from list", async () =>
+            Kit.Button("Remove from T-Rex", async () =>
             {
                 if (!await Window.ConfirmAsync("Remove this project from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;
                 Workspace.Core.SettingsStore.RemoveProject(profile.Path);
@@ -132,7 +132,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Auto-approve workspace writes", "Applies when Always Approve Safe Workspace Actions is selected. Commands and external actions keep their approval rules.",
                 Toggle(profile.AlwaysApproveSafeWorkspace, value => { profile.AlwaysApproveSafeWorkspace = value; Save(); })),
             Kit.SettingRow("Trusted project", "Agents in this folder read, write and run commands without asking each time. A Git snapshot is still taken first.", Toggle(profile.Trusted, value => { profile.Trusted = value; Save(); })),
-            Kit.SettingRow("Cloud notice shown", "T-Rex told you which cloud services receive this project's data.", Toggle(profile.CloudUseAcknowledged, value => { profile.CloudUseAcknowledged = value; Save(); })),
+            Kit.SettingRow("Told about cloud services", "Whether T-Rex has told you which cloud services receive this project's data.", Toggle(profile.CloudUseAcknowledged, value => { profile.CloudUseAcknowledged = value; Save(); })),
             Kit.Divider(),
             Kit.Text("Instructions for every agent", "body"), instructions,
             Kit.Text("Folders agents and T-Rex should ignore (dependency and build folders are already ignored)", "body"), ignored,
