@@ -31,15 +31,15 @@ public static class PermissionsView
     [
         ("Read files", "Agents may open and read files in the project.", p => p.ReadFiles, (p, v) => p.ReadFiles = v),
         ("Read files outside the project", "Agents may read files in folders you allow below. T-Rex asks once for any other folder. Full Access also turns this on. Reads only: writing outside the project always needs its own approval.", p => p.ReadOutsideProject, (p, v) => p.ReadOutsideProject = v),
-        ("Read the whole computer", "Agents may read any folder outside the project without asking first. Keys, cloud credentials, the agents' own sign-in files, browser profiles, password stores and T-Rex's own secret store are never read.", p => p.ReadWholeComputer, (p, v) => p.ReadWholeComputer = v),
+        ("Read the whole computer", "Agents may read any folder outside the project without asking first. Keys, cloud credentials, the agents' own sign-in files, browser profiles, password stores and T-Rex's own secret store are never read by T-Rex. An agent's own shell is not intercepted: with Full Access, or a Full level for that agent, it can read any file your account can.", p => p.ReadWholeComputer, (p, v) => p.ReadWholeComputer = v),
         ("Write project files", "Agents may create and change files inside the project. T-Rex saves a snapshot first when the project uses Git.", p => p.WriteProject, (p, v) => p.WriteProject = v),
         ("Run commands", "Agents may run programs such as tests, builds and local servers. Off: Codex, Claude Code, Gemini CLI and Antigravity are started so that they refuse commands. For OpenCode this switch is advisory: OpenCode's own permission.bash setting decides.", p => p.RunCommands, (p, v) => p.RunCommands = v),
         ("Browser", "Agents may open pages in a real browser, click and type there (your own local pages included).", p => p.Browser, (p, v) => p.Browser = v),
         ("Computer control", "An agent may see the screen and use the mouse and keyboard. You can take over or stop at any time.", p => p.ComputerControl, (p, v) => p.ComputerControl = v),
         ("Network", "Agents may use the internet and servers on this computer.", p => p.Network, (p, v) => p.Network = v),
         ("MCP tools", "Agents may use connected tools (browser, GitHub, documentation and others you connected). T-Rex asks about each call to a tool you connected in T-Rex. Servers set up in an agent's own settings follow that agent's own permissions. Off: Claude Code is started without the servers set up in its own settings too.", p => p.McpTools, (p, v) => p.McpTools = v),
-        ("External communication", "Agents may send emails or messages. Even when on, T-Rex asks before each one.", p => p.ExternalCommunication, (p, v) => p.ExternalCommunication = v),
-        ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each one.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
+        ("External communication", "Agents may send emails or messages. Even when on, T-Rex asks before each send that goes through its own tools; a command an agent runs in its own shell does not pass through them.", p => p.ExternalCommunication, (p, v) => p.ExternalCommunication = v),
+        ("Destructive actions", "Agents may delete significant data. Even when on, T-Rex asks before each deletion that goes through its own tools; a command an agent runs in its own shell does not pass through them.", p => p.DestructiveActions, (p, v) => p.DestructiveActions = v),
     ];
 
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>

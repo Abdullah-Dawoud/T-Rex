@@ -30,6 +30,19 @@ public static class NativeAccess
 {
     public static readonly IReadOnlyList<string> Agents = ["codex", "claude-code", "antigravity"];
 
+    /// <summary>
+    /// What the host actually intercepts, and therefore the only things T-Rex's own confirmations can cover: calls that go through T-Rex's own
+    /// tools. A native agent's own shell is not on this list, at any level. Every permission string below is written from it, so no surface can
+    /// promise a gate the host does not implement.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Intercepted = ["connected tool servers", "browser", "computer control", "payments", "credentials", "publishing"];
+
+    /// <summary>What stays with T-Rex at the agent's own default level, in the words the contract shows.</summary>
+    public static readonly string StandardAllows =
+        "The agent's own defaults: it changes project files and runs the commands its own permission rules allow, and T-Rex neither sees nor approves those calls. "
+        + "T-Rex's own confirmations still cover " + string.Join(", ", Intercepted) + ", because those calls go through T-Rex's own tools. "
+        + "A command the agent runs in its own shell does not pass through them.";
+
     public static bool Supports(string agentId) => Agents.Contains(agentId, StringComparer.OrdinalIgnoreCase);
 
     public static string AgentName(string agentId) => agentId.ToLowerInvariant() switch
@@ -49,7 +62,7 @@ public static class NativeAccess
     {
         var agent = agentId.ToLowerInvariant();
         if (level == NativeAccessLevel.Standard || !Supports(agent))
-            return new(agent, NativeAccessLevel.Standard, [], "The agent's own defaults: it changes project files, runs read-only commands and the commands you approve, and asks T-Rex about anything else.");
+            return new(agent, NativeAccessLevel.Standard, [], StandardAllows);
         return (agent, level) switch
         {
             ("codex", NativeAccessLevel.Extended) => new(agent, level, ["--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"],

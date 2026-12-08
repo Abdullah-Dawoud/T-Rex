@@ -37,14 +37,32 @@ public static partial class Redactor
 
     /// <summary>A value after a word such as "password=" or "token:". Used for logs only, never for text the user is approving.</summary>
     [GeneratedRegex(@"(?ix)
-        ((?<=(?:api[_-]?key|token|secret|password|passwd|authorization)[""']?\s*[:=]\s*[""']?)[^\s""',;]{6,})
+        ((?<=(?:api[_-]?key|token|secret|password|passwd|authorization)[""']?\s*[:=]\s*[""']?)[^\s""',;&]{6,})
     ")]
     private static partial Regex AssignmentPattern();
+
+    /// <summary>
+    /// Credentials carried inside a URL: the password of <c>scheme://user:password@host</c>, and a query value named like a secret
+    /// (<c>?token=</c>, <c>&amp;sig=</c>, <c>&amp;key=</c>). Without this rule a pasted endpoint, webhook or connection URL carries a live
+    /// secret into logs, exports and shared diagnostics.
+    /// </summary>
+    [GeneratedRegex(@"(?ix)
+        (?<scheme>[a-z][a-z0-9+.\-]*://)(?<user>[^/\s@:]+):(?<password>[^/\s@]+)@                          # scheme://user:password@host
+      | (?<separator>[?\&])(?<name>api[_-]?key|access[_-]?token|token|secret|sig|signature|password|passwd|auth|key)=[^\s\&""'<>]+  # ?token=...
+    ")]
+    private static partial Regex UrlSecretPattern();
+
+    /// <summary>The username stays readable; only the password is masked. A query keeps its separator and name so the URL still reads.</summary>
+    private static string MaskUrlSecret(Match match) =>
+        match.Groups["scheme"].Success
+            ? $"{match.Groups["scheme"].Value}{match.Groups["user"].Value}:[REDACTED]@"
+            : $"{match.Groups["separator"].Value}{match.Groups["name"].Value}=[REDACTED]";
 
     public static string Redact(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
-        return AssignmentPattern().Replace(TokenPattern().Replace(text, "[REDACTED]"), "[REDACTED]");
+        // URLs first: their credentials are inside characters the token rules would only partly match.
+        return AssignmentPattern().Replace(TokenPattern().Replace(UrlSecretPattern().Replace(text, MaskUrlSecret), "[REDACTED]"), "[REDACTED]");
     }
 
     /// <summary>

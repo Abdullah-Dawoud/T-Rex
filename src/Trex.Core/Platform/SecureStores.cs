@@ -29,7 +29,7 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
             File.WriteAllBytes(path, Protect(Encoding.UTF8.GetBytes(value)));
             SecureFile.RestrictFile(path);
             var keys = Keys().ToList();
-            if (!keys.Contains(key)) { keys.Add(key); File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); }
+            if (!keys.Contains(key)) { keys.Add(key); File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
             return true;
         }
     }
@@ -53,7 +53,7 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
             var existed = File.Exists(path);
             if (existed) File.Delete(path);
             var keys = Keys().Where(item => item != key).ToList();
-            if (Directory.Exists(root)) File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys));
+            if (Directory.Exists(root)) { File.WriteAllText(IndexPath, JsonSerializer.Serialize(keys)); SecureFile.RestrictFile(IndexPath); }
             return existed;
         }
     }
@@ -71,6 +71,14 @@ internal abstract class FileBackedSecureStore(string root) : ISecureStore
 /// </summary>
 internal sealed class PlainFileSecureStore(string root) : FileBackedSecureStore(root)
 {
+    /// <summary>
+    /// The disclosure shown wherever this store is named: it protects the files from other accounts, not from anything running as the user.
+    /// A Full Access agent's own shell is such a process, which is why the grant text says T-Rex does not intercept it.
+    /// </summary>
+    public const string Disclosure = "Secrets are kept in a private file that is not encrypted, because this computer has no system keyring T-Rex can use. "
+        + "Only your account can read it, but any program running as you, including a Full Access agent's own shell, can read it too. "
+        + "Connect a system keyring (macOS Keychain, GNOME Keyring or KWallet) to have T-Rex encrypt them.";
+
     public override string Mechanism => "Private file (not encrypted: no system keyring found)";
     public override bool IsOsProtected => false;
     protected override byte[] Protect(byte[] plain) => plain;

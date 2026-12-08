@@ -179,6 +179,8 @@ public sealed class TrexCore : IAgentStatistics
         }
         // A run that was going when T-Rex stopped is found from the sessions themselves (above), so no separate clean-exit flag is kept.
         SettingsStore.SaveState(state);
+        // The fallback store is a private file, not an encrypted one: say so on every start while it is in use, not only in Settings.
+        if (!Platform.SecureStore.IsOsProtected) StartupNotices.Add(Trex.Core.Platform.PlainFileSecureStore.Disclosure);
         if (SafeMode) StartupNotices.Add("Safe mode: third-party skills are off and only built-in adapters are used.");
         else
         {

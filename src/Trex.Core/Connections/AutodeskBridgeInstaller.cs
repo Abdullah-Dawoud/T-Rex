@@ -139,7 +139,18 @@ public sealed class AutodeskBridgeInstaller
             return new BridgePackageSource(uri, Environment.GetEnvironmentVariable("TREX_BRIDGE_SHA256"), "Local test package");
         }
         var release = $"https://github.com/{TrexInfo.Repository}/releases/download/v{TrexInfo.Version}/";
-        var sums = await _downloader.TextAsync(new Uri(release + "SHA256SUMS.txt"), cancellationToken).ConfigureAwait(false);
+        var sumsBytes = await _downloader.BytesAsync(new Uri(release + "SHA256SUMS.txt"), cancellationToken).ConfigureAwait(false);
+        // The checksum list is only worth as much as the signature over it. SHA256SUMS.txt.sig is verified with the release key built into this
+        // binary, so a host that serves both files cannot serve a matching pair.
+        byte[] signature;
+        try { signature = await _downloader.BytesAsync(new Uri(release + "SHA256SUMS.txt.sig"), cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw new InstallFailedException("This release has no SHA256SUMS.txt.sig, so the Autodesk AI Bridge checksum list cannot be verified. Nothing was installed.");
+        }
+        if (!UpdateService.VerifySignature(sumsBytes, signature, UpdateService.ReleasePublicKeyPem))
+            throw new InstallFailedException($"SHA256SUMS.txt.sig does not verify with the T-Rex release key, so the {PackageName} checksum list was refused and nothing was installed.");
+        var sums = Encoding.UTF8.GetString(sumsBytes);
         var sha = UpdateService.ExpectedHash(sums, PackageName) ?? throw new InstallFailedException($"The T-Rex {TrexInfo.Version} release has no Autodesk AI Bridge package.");
         return new BridgePackageSource(new Uri(release + PackageName), sha, $"T-Rex {TrexInfo.Version} release on GitHub ({TrexInfo.Repository})");
     }

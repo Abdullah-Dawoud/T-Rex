@@ -163,7 +163,8 @@ public static class Program
         {
             var paths = profilePaths ?? PlatformFactory.ResolvePaths(PlatformFactory.ProfileHome);
             Directory.CreateDirectory(paths.LogsRoot);
-            var line = System.Text.Json.JsonSerializer.Serialize(new { at = DateTimeOffset.UtcNow, pid = Environment.ProcessId, state, detail = Redactor.Redact(detail) });
+            // This file is the one users are asked to attach to a report: tokens and the home and project paths (with the account name in them) both go.
+            var line = System.Text.Json.JsonSerializer.Serialize(new { at = DateTimeOffset.UtcNow, pid = Environment.ProcessId, state, detail = Redactor.ForSharing(detail) });
             File.AppendAllText(Path.Combine(paths.LogsRoot, "desktop-lifecycle.jsonl"), line + Environment.NewLine);
         }
         catch (Exception) { /* Startup logging must not create another fatal error. */ }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Trex.Desktop.Ui;
@@ -358,6 +359,11 @@ internal static class WhisperEngine
     public const string ModelFile = "ggml-base.bin";
     private const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
     private const long MinimumModelBytes = 100_000_000; // the real file is about 142 MB
+    /// <summary>
+    /// SHA-256 of the published ggml-base.bin, as the model repository's own LFS metadata reports it (147,951,465 bytes). The file is loaded into
+    /// native code, so a file that does not match is never loaded and never kept.
+    /// </summary>
+    internal const string ModelSha256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
     private static readonly object Gate = new();
     private static Whisper.net.WhisperFactory? _factory;
     private static string _factoryPath = "";
@@ -369,6 +375,26 @@ internal static class WhisperEngine
     }
 
     public static bool ModelReady() { try { return new FileInfo(ModelPath()) is { Exists: true } info && info.Length >= MinimumModelBytes; } catch (IOException) { return false; } }
+
+    /// <summary>The SHA-256 of a file, lower case, computed in one pass.</summary>
+    internal static string Sha256Of(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Why a model file cannot be loaded, or empty when it matches the pinned hash. A user's own model (<c>TREX_WHISPER_MODEL</c>) is their choice
+    /// and is not checked; the downloaded one must match the published hash before native code reads it.
+    /// </summary>
+    internal static string ModelProblem(string path)
+    {
+        if (!path.Equals(Path.Combine(DictationOptions.ModelFolder, ModelFile), StringComparison.Ordinal)) return "";
+        if (!File.Exists(path)) return "";
+        var actual = Sha256Of(path);
+        return actual.Equals(ModelSha256, StringComparison.OrdinalIgnoreCase) ? ""
+            : $"The speech model file does not match its published SHA-256 (expected {ModelSha256}, found {actual}).";
+    }
 
     /// <summary>Downloads the model on first use. Returns an empty string when it is ready, otherwise a message to show.</summary>
     public static async Task<string> EnsureModelAsync(IProgress<double>? progress, CancellationToken cancellationToken)
@@ -396,6 +422,15 @@ internal static class WhisperEngine
                 }
             }
             if (new FileInfo(partial).Length < MinimumModelBytes) { File.Delete(partial); return "The speech model download was incomplete. Try again."; }
+            // The file goes into native code, so it is checked against the pinned hash before it is kept: a mismatch deletes it and names both hashes.
+            var actual = Sha256Of(partial);
+            if (!actual.Equals(ModelSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(partial);
+                Debug.WriteLine($"whisper model hash mismatch: expected {ModelSha256}, found {actual}");
+                return $"The speech model did not match its published SHA-256 (expected {ModelSha256}, found {actual}), so it was deleted and not loaded. "
+                    + "Check the internet connection or a proxy that may change downloads, then try again.";
+            }
             File.Move(partial, target, true);
             return "";
         }
@@ -412,6 +447,7 @@ internal static class WhisperEngine
         {
             var path = ModelPath();
             if (_factory is not null && _factoryPath == path) return;
+            if (ModelProblem(path) is { Length: > 0 } problem) throw new InvalidOperationException(problem + " Delete it to download the published model again.");
             _factory?.Dispose();
             _factory = Whisper.net.WhisperFactory.FromPath(path);
             _factoryPath = path;

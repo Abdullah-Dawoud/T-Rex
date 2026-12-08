@@ -114,6 +114,10 @@ public sealed class ArtifactDownloader(HttpClient http, DownloadManager? downloa
     public async Task<string> TextAsync(Uri source, CancellationToken cancellationToken) =>
         source.IsFile ? await File.ReadAllTextAsync(source.LocalPath, cancellationToken).ConfigureAwait(false) : await http.GetStringAsync(source, cancellationToken).ConfigureAwait(false);
 
+    /// <summary>The artifact's exact bytes. A signature covers bytes, never a decoded string.</summary>
+    public async Task<byte[]> BytesAsync(Uri source, CancellationToken cancellationToken) =>
+        source.IsFile ? await File.ReadAllBytesAsync(source.LocalPath, cancellationToken).ConfigureAwait(false) : await http.GetByteArrayAsync(source, cancellationToken).ConfigureAwait(false);
+
     /// <summary>Extracts a .zip or .tar.gz into a folder, refusing entries that would land outside it.</summary>
     public static void Extract(string archive, string destination)
     {

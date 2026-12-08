@@ -124,17 +124,24 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
             """);
     }
 
+    /// <summary>The keychain item's service name: every T-Rex secret lives under it.</summary>
+    internal const string KeychainService = "Trex";
+
+    /// <summary>
+    /// The arguments that store one secret. The value is its own argument to /usr/bin/security, so no shell and no line grammar parses it: a quote,
+    /// backslash or newline in a value can never change the command that runs. <c>security -i</c> was the earlier shape and could not represent a
+    /// newline, which ended one command and started the next.
+    /// </summary>
+    internal static IReadOnlyList<string> KeychainSetArguments(string key, string value) =>
+        ["add-generic-password", "-U", "-s", KeychainService, "-a", key, "-w", value];
+
     protected override ISecureStore CreateSecureStore()
     {
-        const string service = "Trex";
         const string tool = "/usr/bin/security";
-        // "security -i" reads commands from stdin, so the secret never appears
-        // in the process list.
-        static string Quote(string value) => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         return new CommandKeyringStore("macOS Keychain", Paths.Secrets,
-            set: (key, value) => RunHelper(tool, ["-i"], $"add-generic-password -U -s {Quote(service)} -a {Quote(key)} -w {Quote(value)}\n") is not null,
-            get: key => RunHelper(tool, ["find-generic-password", "-s", service, "-a", key, "-w"])?.TrimEnd('\n'),
-            delete: key => RunHelper(tool, ["delete-generic-password", "-s", service, "-a", key]) is not null);
+            set: (key, value) => RunHelper(tool, KeychainSetArguments(key, value)) is not null,
+            get: key => RunHelper(tool, ["find-generic-password", "-s", KeychainService, "-a", key, "-w"])?.TrimEnd('\n'),
+            delete: key => RunHelper(tool, ["delete-generic-password", "-s", KeychainService, "-a", key]) is not null);
     }
 }
 
