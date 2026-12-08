@@ -219,7 +219,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
         grid.Children.Add(left);
         Grid.SetColumn(_actions, 1);
-        _actions.VerticalAlignment = VerticalAlignment.Center;
+        // Microphone and send stay in the bottom-right corner of the box, on the last row, however the pills wrap above them.
+        _actions.VerticalAlignment = VerticalAlignment.Bottom;
         grid.Children.Add(_actions);
         SyncPickers();
         RefreshSkillChips();
