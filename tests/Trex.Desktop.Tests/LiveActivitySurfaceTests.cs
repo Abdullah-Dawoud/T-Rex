@@ -342,6 +342,45 @@ public sealed class LiveActivitySurfaceTests
     }
 
     [AvaloniaFact]
+    public void A_running_activity_row_gives_no_room_to_a_sprite()
+    {
+        // The dinosaur used to sit in a third column of the running row, and every other row carried the empty column
+        // for it. The row is text only now: two columns, the bullet and the line, and nothing reserving space.
+        var root = Path.Combine(Path.GetTempPath(), "trex-live-nosprite-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Show();
+            var session = new Session { Status = SessionStatus.Running, Request = "No sprite" };
+            RuntimeEvents.Append(session, new()
+            {
+                Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-0",
+                Title = "Step 0", Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
+            });
+            workspace.ShowSession(session);
+            var view = new HomeLiveView(main, () => { });
+            var host = new Window { Width = 900, Height = 700, Content = view };
+            host.Show();
+            view.Refresh();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(view.DetailsOpen);
+            var rows = view.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("activity-step")).ToArray();
+            Assert.NotEmpty(rows);
+            foreach (var row in rows)
+            {
+                var head = row.GetVisualDescendants().OfType<Grid>().FirstOrDefault();
+                Assert.NotNull(head);
+                Assert.Equal(2, head!.ColumnDefinitions.Count);
+            }
+            host.Close();
+        }
+        finally { main.Close(); }
+    }
+
+    [AvaloniaFact]
     public void A_long_session_realises_a_bounded_window_and_offers_the_rest()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-live-window-" + Guid.NewGuid().ToString("N"));
@@ -400,63 +439,5 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal(after, view.FullRefreshes);
         }
         finally { main.Close(); }
-    }
-}
-
-/// <summary>The running dinosaur: the small signal that says work is still moving, and only while it moves.</summary>
-public sealed class DinoSpriteTests
-{
-    [AvaloniaFact]
-    public void The_dinosaur_steps_only_while_work_is_running_and_holds_still_when_it_stops()
-    {
-        var sprite = new DinoSprite();
-        Assert.False(sprite.IsVisible);
-        Assert.Equal(0, sprite.Frame);
-        Assert.True(DinoSprite.Step > TimeSpan.Zero && DinoSprite.Step < TimeSpan.FromSeconds(1),
-            "The sprite has to step fast enough to read as running and slow enough not to flicker.");
-        sprite.Running = true;
-        var seen = new HashSet<int>();
-        for (var index = 0; index < DinoSprite.FrameCount * 2; index++) { sprite.Advance(); seen.Add(sprite.Frame); }
-        Assert.Equal(DinoSprite.FrameCount, seen.Count);
-        sprite.Running = false;
-        Assert.Equal(0, sprite.Frame);
-        sprite.Advance();
-        Assert.Equal(0, sprite.Frame);
-    }
-
-    [Fact]
-    public void Every_frame_is_the_same_size_and_uses_one_block_character()
-    {
-        var frames = DinoSprite.FrameRows;
-        Assert.NotEmpty(frames);
-        var width = frames[0][0].Length;
-        Assert.True(width > 4, "A frame has to be wide enough to read as a shape.");
-        foreach (var frame in frames)
-        {
-            Assert.NotEmpty(frame);
-            foreach (var row in frame)
-            {
-                Assert.Equal(width, row.Length);
-                Assert.All(row, cell => Assert.True(cell is '.' or 'X', "A frame may only use a block or a gap."));
-            }
-            Assert.Contains(frame, row => row.Contains('X'));
-        }
-    }
-
-    [Fact]
-    public void The_dinosaur_runs_beside_the_last_line_and_nowhere_while_nothing_runs()
-    {
-        var session = new Session { Status = SessionStatus.Running, Request = "Sprite line" };
-        for (var index = 0; index < 3; index++)
-            RuntimeEvents.Append(session, new()
-            {
-                Kind = RuntimeEventKind.ToolStarted, NativeType = "tool", NativeId = "tool-" + index,
-                Title = "Step " + index, Agent = "Builder", RunId = "run-1", Source = RuntimeEventSource.Provider,
-            });
-        var steps = HomeLiveProjection.Build(session, false).Steps;
-        Assert.True(steps.Length >= 3);
-        Assert.Equal(steps[^1].Id, HomeLiveView.SpriteLine(true, steps));
-        Assert.Equal("", HomeLiveView.SpriteLine(false, steps));
-        Assert.Equal("", HomeLiveView.SpriteLine(true, []));
     }
 }

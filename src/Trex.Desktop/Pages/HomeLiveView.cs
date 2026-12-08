@@ -692,13 +692,9 @@ public sealed class HomeLiveView : UserControl
                 // The state is no longer a column; it lives in the line's own text. This block carries it for the
                 // automation name, so a screen reader still hears "subject · state".
                 var status = Kit.Text("", "caption");
-                // The last column is the running dinosaur's place, and only the last line opens it, so no other line
-                // gives up room to a sprite that is not on it.
-                var sprite = new DinoSprite();
-                var head = new Grid { ColumnDefinitions = new ColumnDefinitions("14,*,0"), ColumnSpacing = 6 };
+                var head = new Grid { ColumnDefinitions = new ColumnDefinitions("14,*"), ColumnSpacing = 6 };
                 head.Children.Add(bullet);
                 Grid.SetColumn(label, 1); head.Children.Add(label);
-                Grid.SetColumn(sprite, 2); head.Children.Add(sprite);
                 var output = Kit.Text("", "caption", "Text3Brush");
                 output.Margin = new Thickness(20, 0, 0, 2);
                 output.IsVisible = false;
@@ -715,7 +711,7 @@ public sealed class HomeLiveView : UserControl
                     _changed();
                 };
                 row = new TimelineRow(button, label, status, step.Milestone, step.Problem)
-                { Bullet = bullet, Output = output, Sprite = sprite, SpriteColumn = head.ColumnDefinitions[2] };
+                { Bullet = bullet, Output = output };
                 _rows.Add(id, row);
                 _timeline.Children.Insert(controlIndex, button);
             }
@@ -756,23 +752,7 @@ public sealed class HomeLiveView : UserControl
             if (row.Output.Text != preview) { row.Output.Text = preview; row.Output.IsVisible = preview.Length > 0; }
             SetStatus(row);
         }
-        // The dinosaur sits beside the last line of the flow, the one that is working now, and only there. It runs for
-        // exactly as long as the request does, so a glance at the flow says whether work is still moving, and the room it
-        // needs is taken from that line alone.
-        var last = SpriteLine(_working, steps);
-        foreach (var (id, row) in _rows)
-        {
-            var live = last.Length > 0 && last == id;
-            row.Sprite.IsVisible = live;
-            row.Sprite.Running = live;
-            var width = new GridLength(live ? 21 : 0);
-            if (row.SpriteColumn.Width != width) row.SpriteColumn.Width = width;
-        }
     }
-
-    /// <summary>The line the dinosaur runs beside: the last line of the flow, and only while work is happening.</summary>
-    internal static string SpriteLine(bool working, IReadOnlyList<HomeWorkStep> steps) =>
-        working && steps.Count > 0 ? steps[^1].Id : "";
 
     /// <summary>Reads the person's time limits, so the surface describes quiet and only judges it at their own limit.</summary>
     private void SyncClockLimits()
@@ -850,10 +830,6 @@ public sealed class HomeLiveView : UserControl
         public TextBlock Bullet { get; init; } = null!;
         /// <summary>The tree-connector line under the entry, showing the first line of what it printed.</summary>
         public TextBlock Output { get; init; } = null!;
-        /// <summary>The running dinosaur, shown on the line that is working now and nowhere else.</summary>
-        public DinoSprite Sprite { get; init; } = null!;
-        /// <summary>The column the dinosaur occupies, opened on the last line only.</summary>
-        public ColumnDefinition SpriteColumn { get; init; } = null!;
         public bool Milestone { get; set; } = milestone;
         public bool Problem { get; set; } = problem;
         public bool Active { get; set; }
