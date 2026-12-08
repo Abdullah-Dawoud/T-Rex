@@ -309,7 +309,15 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             return;
         }
         if (report.Ok)
+        {
+            // Keep the record of what the request did, and mark the files that are no longer changed so the surface tells the truth.
+            if (Trex.Core.Sessions.ConversationRewind.MarkReverted(session, report.Restored) > 0)
+            {
+                Workspace.Core.Sessions.Save(session);
+                RefreshList();
+            }
             Window.Toast("Changes undone", report.Restored.Count + (report.Restored.Count == 1 ? " file put back." : " files put back."), ToastKind.Success);
+        }
         else
             Window.Toast("Some files could not be restored",
                 report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count) + " put back. Could not restore: "

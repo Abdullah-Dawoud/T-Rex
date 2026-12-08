@@ -377,6 +377,8 @@ public sealed class SessionStore
     /// </summary>
     private static bool OwnerProcessAlive(int pid)
     {
+        // The summary carries no process start time, so a recycled pid reads as alive and its session is kept. That is the failure we chose:
+        // a leaked file is cheaper than deleting the history of a request that is still running. The interruption path compares start times.
         if (pid <= 0) return false;
         try
         {
@@ -509,7 +511,7 @@ public sealed class SessionStore
         if (session.Changes.Count > 0)
         {
             builder.AppendLine().AppendLine("## Changed files").AppendLine();
-            foreach (var change in session.Changes) builder.AppendLine($"- {change.Kind}: {change.Path}");
+            foreach (var change in session.Changes) builder.AppendLine($"- {(change.Reverted ? "reverted" : change.Kind)}: {change.Path}");
         }
         if (session.RecoveryCheckpoints.Count > 0)
         {

@@ -37,13 +37,15 @@ public sealed partial class WorkspacePanel
 
     // -------------------------------------------------------------- changes
 
-    private static (string Letter, string Brush, string Label) Look(FileChange change) => change.Kind switch
-    {
-        "added" => ("A", "SuccessBrush", "Added"),
-        "deleted" => ("D", "DangerBrush", "Deleted"),
-        "renamed" => ("R", "InfoBrush", "Renamed"),
-        _ => ("M", "WarningBrush", "Modified"),
-    };
+    private static (string Letter, string Brush, string Label) Look(FileChange change) => change.Reverted
+        ? ("R", "InfoBrush", "Reverted")
+        : change.Kind switch
+        {
+            "added" => ("A", "SuccessBrush", "Added"),
+            "deleted" => ("D", "DangerBrush", "Deleted"),
+            "renamed" => ("R", "InfoBrush", "Renamed"),
+            _ => ("M", "WarningBrush", "Modified"),
+        };
 
     private void BuildChanges()
     {

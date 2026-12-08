@@ -50,6 +50,24 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         removed.GroupBy(turn => turn.Project.Length > 0 ? turn.Project : project ?? "", StringComparer.OrdinalIgnoreCase)
             .Select(group => (group.Key, group.ToList()));
 
+    /// <summary>
+    /// Marks the rows an undo put back, so the changes surface reads them as reverted rather than changed. The turn's record stays: this only
+    /// says the file is no longer different. Returns how many rows were marked.
+    /// </summary>
+    public static int MarkReverted(Session session, IEnumerable<string> putBack)
+    {
+        var paths = putBack.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (paths.Count == 0) return 0;
+        var marked = 0;
+        foreach (var change in session.Changes)
+        {
+            if (!paths.Contains(change.Path) && !(change.OldPath.Length > 0 && paths.Contains(change.OldPath))) continue;
+            change.Reverted = true;
+            marked++;
+        }
+        return marked;
+    }
+
     public async Task<RewindResult> RewindAsync(IReadOnlyList<Session> turns, string turnId, bool keepTarget, string? project, bool restoreFiles, CancellationToken cancellationToken = default)
     {
         if (Split(turns, turnId, keepTarget) is not { } split) return new(false, turns, [], false, "That message is no longer part of this conversation.");

@@ -228,6 +228,11 @@ public sealed class FileChange
     public int? Removed { get; set; }
     /// <summary>Previous path of a renamed file.</summary>
     public string OldPath { get; set; } = "";
+    /// <summary>
+    /// True when T-Rex put this file back to its earlier content, so the change is no longer in the working tree. Everything else the row
+    /// records is kept: the kind, the lines and the old path are what the turn did, and memory recording and artifact lists read them.
+    /// </summary>
+    public bool Reverted { get; set; }
 }
 
 public sealed class Outcome

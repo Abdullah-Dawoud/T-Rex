@@ -82,7 +82,7 @@ public sealed partial class HomePage
     internal static IReadOnlyList<ChangeRow> ChangeRows(Session session) =>
         session.Changes.Select(change =>
         {
-            var (status, tone) = change.Kind.ToLowerInvariant() switch
+            var (status, tone) = change.Reverted ? ("Reverted", Tone.Info) : change.Kind.ToLowerInvariant() switch
             {
                 "added" => ("Added", Tone.Success),
                 "deleted" => ("Deleted", Tone.Danger),
