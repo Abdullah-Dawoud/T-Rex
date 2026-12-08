@@ -1,23 +1,24 @@
 namespace Trex.Core.Agents;
 
-public sealed record NativeCapability(string Name, bool? Supported, bool TelemetryExposed, string Evidence);
+public sealed record NativeCapability(string Name, bool? Supported, string Does, string Evidence);
 public sealed record NativeCapabilityProfile(IReadOnlyList<NativeCapability> Items)
 {
     /// <summary>
-    /// One short sentence per capability: yes, no or not sure; then, when T-Rex cannot see the agent's own activity, that it cannot
-    /// see it happen; then what a person should know. No machine words.
+    /// What this agent can do, in the words a person uses. Each line leads with the fact of what happens; a capability the agent
+    /// does not have is a plain no. The one limit, that T-Rex cannot watch the agent work, is said once at the top instead of on
+    /// every line, which turned a list of capabilities into the same disclaimer thirteen times.
     /// </summary>
-    public string Summary => string.Join("\n", Items.Select(item =>
+    public string Summary => string.Join("\n", Lines());
+    private IEnumerable<string> Lines()
     {
-        var word = item.Supported is true ? "yes" : item.Supported is false ? "no" : "not sure";
-        // "no" needs nothing after it: a capability the agent does not have cannot be watched either. For yes and not sure, the
-        // fact that T-Rex cannot see it happen is the part a person needs, so it is said in words rather than as a second no.
-        var unseen = !item.TelemetryExposed && item.Supported is not false
-            ? item.Supported is true ? ", but T-Rex cannot see it happen" : ", and T-Rex cannot see it happen"
-            : "";
-        return $"{item.Name}: {word}{unseen}." + (item.Evidence.Length > 0 ? " " + item.Evidence : "");
-    }));
-
+        yield return "What this agent can do, from its own settings. T-Rex cannot watch it work; it reads the agent's own reports.";
+        foreach (var item in Items)
+        {
+            var fact = item.Supported is true ? item.Does.Length > 0 ? item.Does : "yes"
+                : item.Supported is false ? "no" : "not sure";
+            yield return $"{item.Name}: {fact}." + (item.Evidence.Length > 0 ? " " + item.Evidence : "");
+        }
+    }
 }
 
 /// <summary>Adapter-path evidence, not a claim about every model or undocumented provider feature.</summary>
@@ -70,22 +71,21 @@ public static class AgentNativeCapabilities
     public static NativeCapabilityProfile For(IAgentAdapter adapter)
     {
         var streaming = adapter.Id is "codex" or "claude-code" or "opencode" or "ollama" or "antigravity";
-        var nativeMcp = adapter.Id is "codex" or "claude-code";
         return new(new NativeCapability[]
         {
-            new("File inspection", adapter.Capabilities.Contains(Capability.ReadFiles), false, "Your project permissions still apply."),
-            new("File editing", adapter.CanWriteFiles, adapter.Id == "codex", "It keeps its own write controls."),
-            new("Terminal", adapter.Capabilities.Contains(Capability.RunCommands), adapter.Id == "codex", "It keeps its own permission controls."),
-            new("Browser", adapter.Capabilities.Contains(Capability.Browser), false, "Only with a tool you have approved."),
-            new("Image input", adapter.ModelSettings.SupportsVision, false, "Accepting an image does not mean it can make or edit one."),
-            new("MCP", adapter.Capabilities.Contains(Capability.Mcp), nativeMcp, "Used directly when allowed, otherwise through T-Rex."),
-            new("Planning", adapter.Capabilities.Contains(Capability.Planning), false, ""),
-            new("Model selection", adapter.ModelSettings.SupportsModelSelection, false, "From the agent's own model settings."),
-            new("Streaming activity", streaming, streaming, "Only the progress it makes public is read."),
-            new("Sub-agents", null, adapter.Id is "codex" or "claude-code", "Only when the agent reports them."),
-            new("Usage", null, true, "Only what the provider reports. Nothing is estimated."),
-            new("Session resume", null, false, "Not checked on this path. T-Rex passes a short handover instead."),
-            new("Context usage", null, false, "Only when the provider reports it."),
+            new("File inspection", adapter.Capabilities.Contains(Capability.ReadFiles), "reads your project files", "Your project permissions still apply."),
+            new("File editing", adapter.CanWriteFiles, "changes files under its own write controls", ""),
+            new("Terminal", adapter.Capabilities.Contains(Capability.RunCommands), "runs commands under its own permission controls", ""),
+            new("Browser", adapter.Capabilities.Contains(Capability.Browser), "opens pages with a tool you approved", ""),
+            new("Image input", adapter.ModelSettings.SupportsVision, "accepts images", "Accepting an image does not mean it can make or edit one."),
+            new("MCP", adapter.Capabilities.Contains(Capability.Mcp), "uses its own servers when allowed, T-Rex's otherwise", ""),
+            new("Planning", adapter.Capabilities.Contains(Capability.Planning), "plans the steps before it acts", ""),
+            new("Model selection", adapter.ModelSettings.SupportsModelSelection, "takes a model you choose", ""),
+            new("Streaming activity", streaming, "shows the progress it makes public", ""),
+            new("Sub-agents", null, "", "Only when the agent reports them."),
+            new("Usage", null, "", "Only what the provider reports. Nothing is estimated."),
+            new("Session resume", null, "", "Not checked on this path. T-Rex passes a short handover instead."),
+            new("Context usage", null, "", "Only when the provider reports it."),
         });
     }
 }
