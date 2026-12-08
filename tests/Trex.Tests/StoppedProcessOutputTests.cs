@@ -46,7 +46,7 @@ public sealed class StoppedProcessOutputTests
         using var box = new Sandbox("leftover-pipe");
         var request = OperatingSystem.IsWindows()
             ? new ProcessRequest { FileName = PowerShell, WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
-                Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded("Write-Output 'done'; Start-Sleep -Seconds 20")] }
+                Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded("Write-Output 'done'; Start-Process -NoNewWindow -FilePath 'powershell' -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 20'")] }
             : new ProcessRequest { FileName = "/bin/sh", WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
                 Arguments = ["-c", "sleep 20 & printf 'done\\n'"] };
         var result = await new ProcessRunner(box.Platform).RunAsync(request).WaitAsync(TimeSpan.FromSeconds(40));
@@ -54,7 +54,25 @@ public sealed class StoppedProcessOutputTests
         Assert.Equal(ProcessOutcome.Ok, result.Outcome);
         Assert.Contains("done", result.Stdout);
         Assert.True(result.StreamsIncomplete);
-        Assert.True(result.Duration < TimeSpan.FromSeconds(5), $"The answer waited {result.Duration.TotalSeconds:0.0}s for a pipe a background child still holds.");
+        // A child that holds the pipe and says nothing costs one quiet window, not a fixed wait on every run that leaves one behind.
+        Assert.True(result.Duration < TimeSpan.FromSeconds(1), $"The answer waited {result.Duration.TotalSeconds:0.00}s for a pipe a background child still holds.");
+    }
+
+    [Fact]
+    public async Task A_child_still_writing_after_the_exit_is_read_until_it_stops()
+    {
+        // The drain follows the output, so a child that keeps writing is not cut off at the first quiet moment.
+        using var box = new Sandbox("leftover-flush");
+        var request = OperatingSystem.IsWindows()
+            ? new ProcessRequest { FileName = PowerShell, WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
+                Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded("Start-Process -NoNewWindow -FilePath 'powershell' -ArgumentList '-NoProfile','-Command','Start-Sleep -Milliseconds 100; Write-Output later' | Out-Null; Write-Output 'done'")] }
+            : new ProcessRequest { FileName = "/bin/sh", WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(30),
+                Arguments = ["-c", "(sleep 0.1; printf 'later\\n') & printf 'done\\n'"] };
+        var result = await new ProcessRunner(box.Platform).RunAsync(request).WaitAsync(TimeSpan.FromSeconds(40));
+
+        Assert.Equal(ProcessOutcome.Ok, result.Outcome);
+        Assert.Contains("done", result.Stdout);
+        Assert.Contains("later", result.Stdout);
     }
 
     private const string Plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"build","title":"Build A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]}]}""";

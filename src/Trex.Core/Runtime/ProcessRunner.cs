@@ -226,12 +226,18 @@ public sealed class ProcessRunner
                 outcome = handle.HostTermination == "runner_shutdown" ? ProcessOutcome.Cancelled
                     : process.ExitCode == 0 ? ProcessOutcome.Ok : ProcessOutcome.ExitNonZero;
                 containment?.Dispose(); // A successful wrapper must not leave its owned servers behind.
-                // A drain deadline cannot change an exit already observed from the child. A program that has exited has already written its
-                // answer, so what is buffered is read in milliseconds; the only thing that keeps this pipe open for longer is a child it
-                // started and left behind. Two seconds covers the read, and waiting ten made every reply from an agent that starts a server
-                // or runs a dev command arrive late for no reason the person could see.
-                try { await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(2), linked.Token).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException)
+                // A drain deadline cannot change an exit already observed from the child. What the program wrote is already in the pipe, so
+                // the drain follows the output rather than a fixed wait: it stops once the pipe has been quiet for a moment, which a program
+                // that has exited reaches at once. A child it left behind that holds the pipe and says nothing costs that moment, not a
+                // fixed wait on every run, and one that is still writing is read until it stops. The ceiling only bounds a pipe that never
+                // goes quiet.
+                var drain = Task.WhenAll(stdoutPump, stderrPump);
+                var quietWindow = TimeSpan.FromMilliseconds(250);
+                var drainCeiling = TimeSpan.FromSeconds(10);
+                while (!drain.IsCompleted && started.Elapsed < drainCeiling
+                    && TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency) < quietWindow)
+                    await Task.WhenAny(drain, Task.Delay(25, linked.Token)).ConfigureAwait(false);
+                if (!drain.IsCompleted)
                 {
                     streamsIncomplete = true;
                     // The program exited but something it started still holds its output open (a background child, a wrapper that
