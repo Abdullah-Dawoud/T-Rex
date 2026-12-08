@@ -70,7 +70,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 new TabItem { Header = "Advanced", Content = Kit.Column(16, packs, Kit.Text("Updates", "subtitle"), _updates, Kit.Text("Add your own", "subtitle"), addOwn) },
             },
         };
-        var intro = Kit.Text("Skills teach the AI how to do a kind of work. Everything you install is checked before it runs. Account keys are kept in Windows' secure key store.", "small");
+        var intro = Kit.Text("Skills teach the AI how to do a kind of work. Everything you install is checked before it runs. Account keys are kept in the system's secure key store.", "small");
         var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : null), intro, _tabs);
         Refresh();
         return Kit.Page(page, 1200);
