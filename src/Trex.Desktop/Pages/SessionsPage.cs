@@ -12,7 +12,7 @@ namespace Trex.Desktop.Pages;
 /// <summary>Session history: search, review, continue, retry, clone, export, undo and delete.</summary>
 public sealed class SessionsPage(MainWindow window) : AppPage(window)
 {
-    private readonly TextBox _search = new() { PlaceholderText = "Search all sessions, messages and results", MinWidth = 320 };
+    private readonly TextBox _search = new() { PlaceholderText = "Search all chats, messages and results", MinWidth = 320 };
     private readonly StackPanel _list = new() { Spacing = 6 };
     private readonly ContentControl _detail = new();
     /// <summary>Reports session files that could not be read, instead of letting them vanish from the list.</summary>
@@ -25,7 +25,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
 
     protected override Control Build()
     {
-        AutomationProperties.SetName(_search, "Search sessions");
+        AutomationProperties.SetName(_search, "Search chats");
         _search.TextChanged += (_, _) => RefreshList();
         Workspace.SessionChanged += () => { if (!Workspace.IsRunning) { RefreshList(); RefreshUsage(); } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("360,*"), ColumnSpacing = 20 };
@@ -35,7 +35,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         var retention = Workspace.Settings.Sessions.RetentionDays == 0
             ? $"kept until you delete them, at most {Workspace.Settings.Sessions.MaxSessions}"
             : $"kept for {Workspace.Settings.Sessions.RetentionDays} days, at most {Workspace.Settings.Sessions.MaxSessions}";
-        var period = Kit.Combo([(UsagePeriod.Today, "Today"), (UsagePeriod.ThisWeek, "This week"), (UsagePeriod.ThisProject, "This project"), (UsagePeriod.All, "All sessions")], _period, value => { _period = value; RefreshUsage(); }, 160);
+        var period = Kit.Combo([(UsagePeriod.Today, "Today"), (UsagePeriod.ThisWeek, "This week"), (UsagePeriod.ThisProject, "This project"), (UsagePeriod.All, "All chats")], _period, value => { _period = value; RefreshUsage(); }, 160);
         AutomationProperties.SetName(period, "Usage period");
         var usageCard = Kit.Card(Kit.Column(8, Kit.Row(10, Kit.Text("Usage", "subtitle"), period), _usage), 12);
         var page = Kit.Column(12, Kit.PageHeader("Activity", $"Recent AI work and results, saved locally ({retention}).", Kit.Button("Live work", () => Window.Navigate("room"))),
@@ -91,7 +91,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         if (ids.Count == 0) return null;
         var names = string.Join(", ", ids.Take(3).Select(id => id + ".json")) + (ids.Count > 3 ? $" and {ids.Count - 3} more" : "");
         return Kit.Card(Kit.Column(4,
-            Kit.Text(ids.Count == 1 ? "One saved session could not be read" : $"{ids.Count} saved sessions could not be read", "body"),
+            Kit.Text(ids.Count == 1 ? "One saved chat could not be read" : $"{ids.Count} saved chats could not be read", "body"),
             Kit.Text($"Left on disk and still listed here: {names}. Nothing was deleted or rewritten. Check free storage and history-folder access, then restart T-Rex.", "small")), 10);
     }
 
@@ -106,7 +106,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         _searchCancel = null;
         if (query.Length > 0)
         {
-            _list.Children.Add(Kit.Text("Searching sessions...", "small"));
+            _list.Children.Add(Kit.Text("Searching chats...", "small"));
             var cancel = _searchCancel = new CancellationTokenSource();
             var store = Workspace.Core.Sessions;
             var done = new TaskCompletionSource();
@@ -121,7 +121,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         else
         {
             var sessions = Workspace.Core.Sessions.List();
-            if (sessions.Count == 0) { _list.Children.Add(Kit.EmptyState(Icons.History, "No sessions yet", "Your requests appear here.")); _detail.Content = null; return; }
+            if (sessions.Count == 0) { _list.Children.Add(Kit.EmptyState(Icons.History, "No chats yet", "Your requests appear here.")); _detail.Content = null; return; }
             foreach (var session in sessions.Take(300))
                 _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Chat" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} tasks", session.Status, session.ProductionReady, session.ReviewStatus));
             _selected ??= sessions[0].Id;
@@ -177,7 +177,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             session.SnapshotRef.Length > 0 ? Kit.Button("Undo", () => RunUndo(session), "danger", Icons.Undo) : null,
             Kit.Button("Delete", async () =>
             {
-                if (!await Window.ConfirmAsync("Delete this session?", "Its history is removed from T-Rex. Project files are not touched.", "Delete", "Cancel")) return;
+                if (!await Window.ConfirmAsync("Delete this chat?", "Its history is removed from T-Rex. Project files are not touched.", "Delete", "Cancel")) return;
                 try { await Workspace.Core.Sessions.DeleteAsync(session.Id); }
                 catch (IOException ex) { Window.Toast("Not deleted", Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); return; }
                 _selected = null;
@@ -209,7 +209,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             runs.Children.Add(Kit.Selectable($"{run.At.ToLocalTime():HH:mm:ss} {run.Agent} ({run.Purpose}) {run.Outcome} in {TaskContributionProjection.Precise(run.Seconds)}, exit {run.ExitCode?.ToString() ?? "-"}{(run.Reason.Length > 0 ? ": " + run.Reason : "")}\n    {run.CommandLine}", "mono"));
         var captureNotice = session.MemoryCaptureError.Length == 0 ? null : Kit.Card(Kit.Column(6,
             Kit.Text("Memory recording needs retry", "subtitle"),
-            Kit.Text("Session work is retained. Retry records its existing project evidence locally without another AI call.", "small"),
+            Kit.Text("Chat work is retained. Retry records its existing project evidence locally without another AI call.", "small"),
             Kit.Button("Retry memory capture", () => _ = RetryMemoryCaptureAsync(session), "", Icons.Refresh)), 12);
         var plan = session.Tasks.Count > 0
             ? Kit.Card(TaskPlanView.Build(PlanSnapshot.Build(session), id => Workspace.Core.Registry.Get(id)?.Name ?? id), 12) : null;
@@ -233,7 +233,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         {
             await Task.Run(() => Trex.Core.Orchestration.NativeSessionRecorder.Capture(store, grant, session));
             Workspace.Core.Sessions.Save(session);
-            Window.Toast("Memory recorded", "Existing session evidence saved. New knowledge remains unverified.", ToastKind.Success);
+            Window.Toast("Memory recorded", "Existing chat evidence saved. New knowledge remains unverified.", ToastKind.Success);
             RefreshList();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
