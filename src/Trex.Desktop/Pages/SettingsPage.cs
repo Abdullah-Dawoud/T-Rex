@@ -105,9 +105,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         {
             "appearance" => Appearance(),
             "providers" => ProviderReadiness(),
-            "models" => Kit.Column(10, Kit.SectionHeader("Models & Reasoning", "Choose a model and its supported reasoning effort."),
-                Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
-                    Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary")),
+            "models" => ModelsSection(),
             "tools" => SettingsLink("Tools", "Manage installed tools, connections and their permissions.", "Open tools", "connections"),
             "safety" => Safety(),
             "privacy" => Privacy(),
@@ -121,6 +119,24 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             _ => General(),
         }, 20);
     }
+
+    private Control ModelsSection()
+    {
+        var choose = Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
+            Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary");
+        var header = Kit.SectionHeader("Models & Reasoning", "Choose a model and its supported reasoning effort.");
+        // A card that holds a heading and a button and nothing else reads as broken. Say which state this is: no model
+        // is known yet, and the button is how the list is asked for.
+        return AnyModelsKnown()
+            ? Kit.Column(10, header, choose)
+            : Kit.Column(10, header,
+                Kit.Text("No models are known yet. Pick an agent's provider, and T-Rex asks it which models it offers; what it answers is listed here.", "caption"),
+                choose);
+    }
+
+    /// <summary>True when any member's provider has already answered with at least one model.</summary>
+    private bool AnyModelsKnown() => Workspace.Members().Any(member =>
+        Workspace.Core.Models.Cached(member.Id, "", Workspace.Project?.Path) is { Models.Count: > 0 });
 
     private TrexSettings S => Workspace.Settings;
     private void Save() => Workspace.SaveSettings();
