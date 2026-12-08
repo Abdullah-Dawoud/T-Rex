@@ -848,6 +848,13 @@ public sealed partial class RequestEngine
     /// </summary>
     internal static bool NeedsSignIn(string failureText) => SignInFailure().IsMatch(failureText);
 
+    /// <summary>
+    /// Whether the sign-in step belongs in the recovery options. The provider's own availability state is the stronger signal: a run that
+    /// reported AuthenticationRequired needs a sign-in even when its text never says so. The text stays as the second signal for the cases
+    /// where no state was recorded.
+    /// </summary>
+    internal static bool NeedsSignInOffer(string failureText, bool authenticationRequired) => authenticationRequired || NeedsSignIn(failureText);
+
     [GeneratedRegex(@"(?i)sign in|not logged in|\bauth(?:entication)?\b")]
     private static partial Regex SignInFailure();
 
@@ -3737,7 +3744,8 @@ public sealed partial class RequestEngine
         if (agentFailure) Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         if (_options.Members.Count > 1 || _registry.Adapters.Count(adapter => adapter.Id != _leader.Id) > 0)
             Add(RecoveryKind.TryAnotherAgent, "Use another agent", "Run the same request with a different agent.");
-        Add(RecoveryKind.OpenAgents, "Check agents", NeedsSignIn(failureText) ? "An agent needs you to sign in again." : "See which agents are ready and signed in.");
+        var authenticationRequired = Session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.AuthenticationRequired));
+        Add(RecoveryKind.OpenAgents, "Check agents", NeedsSignInOffer(failureText, authenticationRequired) ? "An agent needs you to sign in again." : "See which agents are ready and signed in.");
         Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         return options;
     }

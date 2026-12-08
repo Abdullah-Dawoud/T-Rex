@@ -92,4 +92,17 @@ public sealed class ReviewGateVerdictTests
         Assert.Equal(2, lines.Count(line => line.StartsWith("Next: ", StringComparison.Ordinal)));
         Assert.Contains("Next: Retry - Run the same request again.", lines);
     }
+
+    [Fact]
+    public void A_run_that_reported_authentication_required_offers_signing_in_even_without_the_word()
+    {
+        // The provider's state is set and the text never says "sign in": the sign-in step still belongs in the recovery options.
+        Assert.True(RequestEngine.NeedsSignInOffer("Check authorization for the deployment.", authenticationRequired: true));
+
+        // No state recorded, but the failure text is a real sign-in failure: the text stays a second signal.
+        Assert.True(RequestEngine.NeedsSignInOffer("Not logged in: the session expired.", authenticationRequired: false));
+
+        // Neither signal: an ordinary authorization failure is not a sign-in problem.
+        Assert.False(RequestEngine.NeedsSignInOffer("Check authorization for the deployment.", authenticationRequired: false));
+    }
 }
