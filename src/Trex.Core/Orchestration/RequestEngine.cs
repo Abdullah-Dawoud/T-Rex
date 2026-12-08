@@ -3467,6 +3467,9 @@ public sealed partial class RequestEngine
                 Session.MemoryUses[useIndex] = Session.MemoryUses[useIndex] with { Context = context with { Submitted = true } };
             }
         }
+        // A new call starts with nothing produced. The text kept from the previous call is not this call's text, and leaving it would let a
+        // silent call inherit an older answer as its own partial.
+        lock (Session) Session.PartialResponse = "";
         _registry.BeginRun(member.Id);
         var runClock = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -3534,7 +3537,8 @@ public sealed partial class RequestEngine
                 ?? (Session.BudgetExceededReason.Length > 0 ? Session.BudgetExceededReason : "Request elapsed-time budget exhausted."), FallbackEligible = false };
         lock (Session)
         {
-            if (result.Success) Session.PartialResponse = "";
+            // A successful call keeps the text it streamed. Clearing it here deleted the answer at the moment it worked, so the screen could
+            // only show it afterwards as an outcome reason. It is cleared when the next call begins and when the session ends.
             dispatch.EndedAt = DateTimeOffset.UtcNow;
             dispatch.State = "Terminal";
             dispatch.Outcome = result.Outcome.ToString();

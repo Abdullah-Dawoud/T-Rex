@@ -119,8 +119,8 @@ public sealed class DeliveryStallTests
         Assert.Single(adapter.Calls);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.DoesNotContain(session.Events, item => item.NativeType == "provider_stalled");
-        // The half-written text is cleared once the answer landed, so no "incomplete response" is left behind.
-        Assert.Equal("", session.PartialResponse);
+        // The text the answer streamed is kept once the call succeeds; it is the answer, and the next call clears it.
+        Assert.Equal("A complete answer.", session.PartialResponse);
     }
 
     private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, CancellationToken, Task<AgentRunResult>> reply)

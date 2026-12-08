@@ -57,7 +57,7 @@ public sealed class PartialResponseTests
     }
 
     [Fact]
-    public async Task A_successful_direct_reply_clears_the_incomplete_text()
+    public async Task A_successful_direct_reply_keeps_the_text_it_streamed_and_the_next_call_clears_it()
     {
         using var box = new Sandbox("partial-cleared");
         var prior = new Session { Project = box.Project, Status = SessionStatus.Complete, Mode = "ask", Request = "What is it?" };
@@ -76,7 +76,18 @@ public sealed class PartialResponseTests
         var session = await engine.RunAsync(default);
 
         Assert.True(SessionStatusText.IsSuccessful(session.Status), session.Status.ToString());
-        Assert.Equal("", session.PartialResponse);
+        // The text the reply streamed is kept: it is the answer, and it is what the screen shows while the call is still running.
+        Assert.Equal("The whole answer.", session.PartialResponse);
+
+        // The next call starts with nothing produced, so it does not inherit the answer before it.
+        var silent = FixtureAdapter.Member(box.Platform, "responder", true, run: _ => Ok("{\"result\":\"Second answer.\"}"));
+        var second = await new RequestEngine(new()
+        {
+            Project = box.Project, Request = "And again?", Leader = silent, Members = [silent],
+            Intent = new(RequestKind.Question, NeededCapability.ReadProject, "Fixture"),
+            AllowCommands = false, AskBeforeWrites = false,
+        }, new AgentRegistry(box.Platform, [silent.Adapter]), new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions), session: session).RunAsync(default);
+        Assert.Equal("", second.PartialResponse);
     }
 
     [Fact]
