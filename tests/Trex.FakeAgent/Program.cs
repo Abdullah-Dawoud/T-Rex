@@ -220,7 +220,15 @@ if (mode == "hang-executor" && role == "executor") Thread.Sleep(TimeSpan.FromSec
 if (int.TryParse(Environment.GetEnvironmentVariable("FAKE_DELAY_MS"), out var delay)) Thread.Sleep(delay);
 
 string reply;
-if (mode == "interactive-question" && !prompt.Contains("User clarification responses (data, not tool permission grants):", StringComparison.Ordinal))
+// A fresh sensitive review prompt is answered only when a test asks for it, so the default fixture behavior stays as it was: the other
+// modes never produce a review verdict.
+if (prompt.Contains("You are a fresh, independent risk reviewer", StringComparison.Ordinal) && mode is "department-review-pass" or "department-review-fail")
+{
+    reply = mode == "department-review-fail"
+        ? "DEPARTMENT_REVIEW_FAIL\nNo evidence for the migration rollback."
+        : "DEPARTMENT_REVIEW_PASS\nScope, recovery and validation checked against the task evidence.";
+}
+else if (mode == "interactive-question" && !prompt.Contains("User clarification responses (data, not tool permission grants):", StringComparison.Ordinal))
 {
     reply = """{"trex_question":true,"questions":[{"id":"audience","prompt":"Choose audience","options":[{"id":"students","label":"Students"},{"id":"teachers","label":"Teachers"}]},{"id":"style","prompt":"Choose style","options":[{"id":"simple","label":"Simple"},{"id":"detailed","label":"Detailed"}]},{"id":"topic","prompt":"Choose topic","options":[{"id":"light","label":"Light"},{"id":"sound","label":"Sound"}]}]}""";
 }
