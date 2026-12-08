@@ -56,26 +56,57 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
-    public void Every_entry_belongs_to_a_program_that_lists_it()
+    public void Every_program_points_at_a_server_one_of_the_two_catalogs_carries()
     {
-        var ids = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var mine = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var skills = SkillManager.BuiltInCatalog().Skills.Where(skill => skill.Kind == SkillKind.Mcp).Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
+        var available = McpCatalog.Available(SkillManager.BuiltInCatalog().Skills);
+        foreach (var program in Catalog.Programs)
+        {
+            Assert.NotEmpty(program.Servers);
+            Assert.Contains(Catalog.Groups, group => group.Id == program.Group);
+            foreach (var id in program.Servers)
+                Assert.True(id == McpCatalog.BridgeServerId || mine.Contains(id) || skills.Contains(id),
+                    program.Id + " lists " + id + ", which neither catalog carries.");
+            // The page shows a program only when it has something to put under it.
+            Assert.Contains(program.Servers, id => available.Contains(id) && !McpCatalog.PaidElsewhere.Contains(id));
+        }
         foreach (var entry in Catalog.Servers)
         {
             Assert.NotEmpty(entry.Programs);
             foreach (var program in entry.Programs)
                 Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Contains(entry.Id));
         }
-        foreach (var program in Catalog.Programs)
-            Assert.All(program.Servers.Where(id => id != McpCatalog.BridgeServerId), id => Assert.Contains(id, ids));
-        foreach (var program in Catalog.Programs)
-            Assert.Contains(Catalog.Groups, group => group.Id == program.Group);
     }
 
     [Fact]
-    public void The_catalog_adds_no_second_entry_for_a_server_the_skill_catalog_already_has()
+    public void The_tab_offers_no_server_that_needs_a_paid_plan_or_a_bought_key()
     {
-        var all = SkillManager.BuiltInCatalog().Skills;
-        Assert.Equal(all.Count, all.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count());
+        var skills = SkillManager.BuiltInCatalog().Skills;
+        foreach (var program in Catalog.Programs)
+            Assert.DoesNotContain(program.Servers, id => McpCatalog.PaidElsewhere.Contains(id));
+        // Linear and Figma have one server each and it is the paid one, so neither is a heading on this page.
+        Assert.DoesNotContain(Catalog.Programs, program => program.Id is "linear" or "figma");
+        // The paid servers are not lost: they stay in the skill catalog, and this file never claims one of them.
+        foreach (var id in McpCatalog.PaidElsewhere)
+        {
+            Assert.Contains(skills, skill => skill.Id == id);
+            Assert.Null(McpCatalog.Entry(id));
+        }
+    }
+
+    [Fact]
+    public void A_server_both_catalogs_carry_appears_once()
+    {
+        var mine = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var skills = SkillManager.BuiltInCatalog().Skills.Where(skill => skill.Kind == SkillKind.Mcp).Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
+        var available = McpCatalog.Available(SkillManager.BuiltInCatalog().Skills);
+        // The page is keyed by id, so the same server cannot be shown twice even when both files name it.
+        Assert.Equal(available.Count, available.Distinct(StringComparer.Ordinal).Count());
+        // And this file adds no second entry under an id the skill catalog already uses.
+        Assert.Empty(mine.Intersect(skills, StringComparer.Ordinal));
+        foreach (var program in Catalog.Programs)
+            Assert.Equal(program.Servers.Count, program.Servers.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
@@ -102,7 +133,7 @@ public sealed class McpCatalogTests
     [Fact]
     public void The_catalog_covers_the_programs_people_asked_for_by_name()
     {
-        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "gmail", "google-drive", "github", "gitlab", "notion", "linear", "jira", "figma", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel" })
+        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "gmail", "google-drive", "github", "gitlab", "notion", "jira", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
             Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Count > 0);
         Assert.True(Catalog.Servers.Count >= 30, $"The catalog has {Catalog.Servers.Count} servers.");
     }

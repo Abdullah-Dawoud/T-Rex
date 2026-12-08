@@ -22,13 +22,15 @@ public sealed partial class ConnectionsPage
     {
         var search = new TextBox { Text = _catalogQuery, PlaceholderText = "Search a program: Revit, Blender, Gmail, Postgres, PDF…" };
         AutomationProperties.SetName(search, "Search the MCP catalog");
+        var count = Kit.Text("", "caption");
         var body = Kit.Column(16);
         void Render()
         {
             _catalogQuery = search.Text ?? "";
             body.Children.Clear();
-            var installed = Workspace.Core.Skills.Installed().Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
-            var programs = McpCatalog.ProgramsWith(installed);
+            // Both catalogs: this file's entries and the free ones the skill catalog already carries. Paid servers stay out (McpCatalog.PaidElsewhere).
+            var programs = McpCatalog.ProgramsWith(McpCatalog.Available(Workspace.Core.Skills.Catalog().Skills));
+            var servers = new HashSet<string>(StringComparer.Ordinal);
             var shown = 0;
             foreach (var group in McpCatalog.Groups)
             {
@@ -36,6 +38,7 @@ public sealed partial class ConnectionsPage
                     .Where(item => item.Rows.Count > 0 && Matches(item.Program, item.Rows, _catalogQuery)).ToList();
                 if (inGroup.Count == 0) continue;
                 shown += inGroup.Count;
+                foreach (var item in inGroup) foreach (var row in item.Rows) servers.Add(row.Id);
                 var grid = new ResponsiveGrid { MinCellWidth = 340, Gap = 12 };
                 foreach (var (program, rows) in inGroup) grid.Children.Add(ProgramCard(program, rows));
                 body.Children.Add(Kit.Column(10, Kit.SectionHeader(group.Name, group.Summary), grid));
@@ -44,12 +47,11 @@ public sealed partial class ConnectionsPage
                 body.Children.Add(Kit.Card(Kit.Column(6,
                     Kit.Text("Nothing matches that program", "subtitle"),
                     Kit.Text("Try the name of the program you have open, or the kind of work: Revit, Gmail, Postgres, PDF, diagrams.", "small")), 14));
+            count.Text = $"{servers.Count} servers · {shown} programs · free and open source";
         }
         search.TextChanged += (_, _) => Render();
         Render();
-        var header = Kit.Column(6,
-            Kit.Text($"{McpCatalog.Servers.Count} servers · {McpCatalog.Programs.Count} programs · free and open source", "caption"),
-            search);
+        var header = Kit.Column(6, count, search);
         return Kit.Column(14, header, body);
     }
 
@@ -58,17 +60,24 @@ public sealed partial class ConnectionsPage
     {
         var catalog = Workspace.Core.Skills.Catalog().Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         var rows = new List<(string, string, string, string, bool, McpCatalogEntry?)>();
-        foreach (var id in program.Servers)
+        foreach (var id in program.Servers.Distinct(StringComparer.Ordinal))
         {
+            if (McpCatalog.PaidElsewhere.Contains(id)) continue;
             if (id == McpCatalog.BridgeServerId)
             {
                 rows.Add((id, "Autodesk AI Bridge", "T-Rex's own bridge into Revit and AutoCAD: agents read and edit models after you confirm each change.", "", true, null));
                 continue;
             }
-            if (McpCatalog.Entry(id) is { } entry)
-                rows.Add((id, entry.Manifest.Name, entry.Manifest.Description, entry.Setup, false, entry));
-            else if (catalog.TryGetValue(id, out var manifest))
-                rows.Add((id, manifest.Name, manifest.Description, "", false, null));
+            var entry = McpCatalog.Entry(id);
+            catalog.TryGetValue(id, out var existing);
+            // A server both catalogs carry is shown once, described by whichever was checked or reviewed later.
+            if (entry is not null && existing is not null && string.CompareOrdinal(existing.LastUpdated, entry.Verify.Checked) > 0)
+            {
+                rows.Add((id, existing.Name, existing.Description, "", false, null));
+                continue;
+            }
+            if (entry is not null) rows.Add((id, entry.Manifest.Name, entry.Manifest.Description, entry.Setup, false, entry));
+            else if (existing is not null) rows.Add((id, existing.Name, existing.Description, "", false, null));
         }
         return rows;
     }
@@ -116,8 +125,11 @@ public sealed partial class ConnectionsPage
                 ? Kit.Button("Manage", () => _ = Window.Page<SkillsPage>("skills").ShowByIdAsync(id), "subtle", Icons.Settings)
                 : builtin
                     ? Kit.Button("Connect", () => _ = ConnectBridgeAsync(), "primary", Icons.Plug)
-                    : Kit.Button("Add and connect", () => _ = AddAndConnectAsync(entry!), "primary", Icons.Plus,
-                        "Installs the pinned package, stores any key you enter, and tests the connection"));
+                    : entry is not null
+                        ? Kit.Button("Add and connect", () => _ = AddAndConnectAsync(entry), "primary", Icons.Plus,
+                            "Installs the pinned package, stores any key you enter, and tests the connection")
+                        : Kit.Button("Add and connect", () => _ = AddSkillAsync(id), "primary", Icons.Plus,
+                            "Installs it from the skill catalog, then connects and tests it"));
         var setupText = setup.Length > 0 ? Kit.Text(setup, "caption") : null;
         if (setupText is not null) setupText.TextWrapping = TextWrapping.Wrap;
         return Kit.Panel(new Border
@@ -174,6 +186,23 @@ public sealed partial class ConnectionsPage
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or HttpRequestException)
         { Window.Toast(entry.Manifest.Name, Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
+        RefreshHub();
+    }
+
+    /// <summary>
+    /// The same one action for a server the skill catalog already carries: install it with its permissions, then connect and test it. The
+    /// install dialog is T-Rex's normal permission step, not a second decision.
+    /// </summary>
+    private async Task AddSkillAsync(string id)
+    {
+        var skills = Window.Page<SkillsPage>("skills");
+        try
+        {
+            await skills.InstallByIdAsync(id);
+            if (Workspace.Core.Skills.Installed().Any(skill => skill.Id == id)) await skills.ConnectByIdAsync(id);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or HttpRequestException or SkillException)
+        { Window.Toast(id, Trex.Core.Runtime.Redactor.Redact(ex.Message), ToastKind.Error); }
         RefreshHub();
     }
 

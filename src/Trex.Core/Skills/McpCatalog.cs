@@ -111,9 +111,31 @@ public static partial class McpCatalog
 
     public static McpCatalogEntry? Entry(string id) => File.Servers.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.Ordinal));
 
-    /// <summary>Programs that have at least one server this build can actually offer.</summary>
-    public static IReadOnlyList<McpCatalogProgram> ProgramsWith(IReadOnlyCollection<string> knownSkillIds) =>
-        File.Programs.Where(program => program.Servers.Any(id => id == BridgeServerId || knownSkillIds.Contains(id))).ToArray();
+    /// <summary>
+    /// Servers that stay in the skill catalog and never appear in the Catalog tab: each one needs a paid plan or a key you have to buy, and
+    /// this tab is the free ones. Nothing is removed from the skill catalog and nothing stops a person using them there.
+    /// </summary>
+    public static IReadOnlySet<string> PaidElsewhere { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "brave-search", "tavily-search", "firecrawl", "exa-search", "figma-context", "supabase-mcp", "sentry-mcp", "linear-mcp",
+    };
+
+    /// <summary>
+    /// Every server the Catalog tab can offer: the entries in this file, plus the free MCP entries the skill catalog already carries, which is
+    /// where GitHub, Notion, the browsers, the documentation servers and the rest live. Paid servers are left out by name.
+    /// </summary>
+    public static IReadOnlySet<string> Available(IEnumerable<SkillManifest> skills)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal) { BridgeServerId };
+        foreach (var entry in File.Servers) ids.Add(entry.Id);
+        foreach (var skill in skills)
+            if (skill.Kind == SkillKind.Mcp && !PaidElsewhere.Contains(skill.Id)) ids.Add(skill.Id);
+        return ids;
+    }
+
+    /// <summary>Programs with at least one server the tab can show.</summary>
+    public static IReadOnlyList<McpCatalogProgram> ProgramsWith(IReadOnlyCollection<string> available) =>
+        File.Programs.Where(program => program.Servers.Any(id => available.Contains(id) && !PaidElsewhere.Contains(id))).ToArray();
 
     /// <summary>
     /// A copy of the manifest with the person's path appended, for a server that cannot start without one (a folder to work in, or a

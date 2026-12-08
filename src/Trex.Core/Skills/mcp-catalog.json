@@ -275,32 +275,6 @@
       "note": ""
     },
     {
-      "id": "linear",
-      "name": "Linear",
-      "group": "work",
-      "keywords": [
-        "issues",
-        "tickets"
-      ],
-      "servers": [
-        "linear-mcp"
-      ],
-      "note": ""
-    },
-    {
-      "id": "figma",
-      "name": "Figma",
-      "group": "work",
-      "keywords": [
-        "design",
-        "ui"
-      ],
-      "servers": [
-        "figma-context"
-      ],
-      "note": ""
-    },
-    {
       "id": "obsidian",
       "name": "Obsidian",
       "group": "work",
@@ -624,8 +598,7 @@
       ],
       "servers": [
         "duckduckgo-mcp-server",
-        "web-fetch",
-        "exa-search"
+        "web-fetch"
       ],
       "note": ""
     },
