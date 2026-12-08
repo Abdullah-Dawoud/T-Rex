@@ -643,7 +643,7 @@ public sealed class HomeLiveView : UserControl
         var text = string.Join(" · ", new[] { snapshot.ActiveAgents > 0 ? string.Join(", ", snapshot.ActiveAgentNames) : snapshot.Agent, snapshot.Model,
             workspace.Engine is { } engine ? TaskContributionProjection.Duration(engine.LiveElapsedSeconds) + (engine.TimingResumed ? " since resume" : " elapsed")
                 + " · " + TaskContributionProjection.Duration(engine.ExecutionElapsedSeconds) + " execution" : "",
-            completed > 0 ? completed + " recorded milestones" : "" }.Where(value => value.Length > 0));
+            completed > 0 ? completed + (completed == 1 ? " recorded milestone" : " recorded milestones") : "" }.Where(value => value.Length > 0));
         _byline.IsVisible = text.Length > 0;
         if (_byline.Text == text) return false;
         _byline.Text = text;
