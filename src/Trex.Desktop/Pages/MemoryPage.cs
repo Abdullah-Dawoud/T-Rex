@@ -21,6 +21,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     private CancellationTokenSource? _job;
     private bool _importing;
     private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350 };
+    private readonly TextBlock _projectNote = Kit.Text("", "small");
     private readonly TextBox _query = new() { PlaceholderText = "Search memory, work or imported history", MinWidth = 220 };
     private readonly TextBox _asOf = new() { PlaceholderText = "e.g. 2026-01-15T12:30:00Z", Width = 260, IsVisible = false, MaxLength = 40 };
     private readonly TextBox _since = new() { PlaceholderText = "From YYYY-MM-DD", Width = 170 };
@@ -146,7 +147,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         _showTechnical = () => ShowTab(false);
         var page = Kit.Page(Kit.Column(14,
             Kit.PageHeader("Memory", "What T-Rex remembers about you and your projects. You are in control: add, edit, pin or delete anything."),
-            _project, Kit.Row(6, rememberTab, detailsTab), host), 1400);
+            _project, _projectNote, Kit.Row(6, rememberTab, detailsTab), host), 1400);
         DragDrop.SetAllowDrop(page, true);
         page.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) && _job is null ? DragDropEffects.Copy : DragDropEffects.None);
         page.AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -184,11 +185,23 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 ? p.Name + " · " + Trex.Core.Runtime.Redactor.RedactPaths(p.Path) : p.Name).ToList();
             _project.SelectedIndex = requested is not null ? _projects.ToList().FindIndex(p => p.Id == requested)
                 : active is null ? (_projects.Count > 0 ? 0 : -1) : _projects.ToList().FindIndex(p => Trex.Core.Sessions.SessionStore.SamePath(p.Path, active));
+            // An empty dropdown at the top of the page reads as a broken control, so it only appears when there is a choice to make.
+            _project.IsVisible = ShowProjectChooser(_projects.Count);
+            _projectNote.Text = ProjectNote(Workspace.Project is not null);
+            _projectNote.IsVisible = _projectNote.Text.Length > 0;
+            _projectNote.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             _loadingProjects = false;
             Refresh();
         }
         catch (Exception ex) { _loadingProjects = false; _status.Text = "Memory unavailable: " + Trex.Core.Runtime.Redactor.Redact(ex.Message); }
     }
+
+    /// <summary>The chooser is only shown when there is more than one project to choose between.</summary>
+    internal static bool ShowProjectChooser(int projects) => projects > 1;
+
+    /// <summary>One line instead of an empty dropdown when no project is open.</summary>
+    internal const string NoProjectNote = "Memory for this conversation only until you open a project.";
+    internal static string ProjectNote(bool hasProject) => hasProject ? "" : NoProjectNote;
 
     private bool _refreshPending;
 
