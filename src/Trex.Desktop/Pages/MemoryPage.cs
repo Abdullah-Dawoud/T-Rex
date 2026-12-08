@@ -229,8 +229,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     /// <summary>The chooser is only shown when there is more than one project to choose between.</summary>
     internal static bool ShowProjectChooser(int projects) => projects > 1;
 
-    /// <summary>One line instead of an empty dropdown when no project is open.</summary>
-    internal const string NoProjectNote = "Memory for this conversation only until you open a project.";
+    /// <summary>Two lines instead of an empty dropdown when no project is open: where memory is kept now, and what opening a project does to it.</summary>
+    internal const string NoProjectNote = "Memory kept outside projects.\nOpen a project and this page shows that project's memory. What you kept here stays, and comes back when no project is open.";
     internal static string ProjectNote(bool hasProject) => hasProject ? "" : NoProjectNote;
 
     private bool _refreshPending;

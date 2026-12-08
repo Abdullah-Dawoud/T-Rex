@@ -20,7 +20,7 @@ public sealed class MemoryProjectChooserTests
     [Fact]
     public void With_no_project_open_the_page_says_where_memory_goes()
     {
-        Assert.Equal("Memory for this conversation only until you open a project.", MemoryPage.ProjectNote(hasProject: false));
+        Assert.Equal("Memory kept outside projects.\nOpen a project and this page shows that project's memory. What you kept here stays, and comes back when no project is open.", MemoryPage.ProjectNote(hasProject: false));
         Assert.Equal("", MemoryPage.ProjectNote(hasProject: true));
     }
 }
