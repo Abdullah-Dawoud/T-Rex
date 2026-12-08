@@ -45,6 +45,7 @@ public sealed partial class ConnectionsPage
     private readonly ContentControl _extra = new();
     private readonly Dictionary<string, Control> _panelCache = new(StringComparer.Ordinal);
     private string _tab = "Installed";
+    private bool _tabChosen;
     private string _type = "All types", _source = "All sources", _team = "Any team";
     private string? _expanded;
     private int _limit = 40;
@@ -82,6 +83,8 @@ public sealed partial class ConnectionsPage
             useProfileTeam: false);
         _rows = ToolsCatalog.Build(Workspace.Core, _capabilities, team?.Id);
         _jobSignature = JobSignature();
+        // On a fresh install the Installed tab is an empty room. Open on Discover instead, until the user picks a tab.
+        if (!_tabChosen) _tab = DefaultTab(_rows.Any(row => row.Installed || row.UnregisteredFolder is not null));
         ApplyPendingFocus();
         RenderList();
     }
@@ -145,6 +148,7 @@ public sealed partial class ConnectionsPage
         _pendingFocus = null;
         if (FindRow(wanted) is not { } row) return;
         _tab = row.Installed || row.UnregisteredFolder is not null ? "Installed" : "Discover";
+        _tabChosen = true;
         _type = "All types"; _source = "All sources"; _team = "Any team"; _limit = 40;
         _search.Text = row.Name;
         _expanded = row.Id; _focusId = row.Id;
@@ -218,8 +222,9 @@ public sealed partial class ConnectionsPage
         foreach (var row in shown.Take(_limit)) _list.Children.Add(RowView(row));
         if (shown.Count == 0)
         {
-            var empty = Kit.Card(Kit.Column(6, Kit.Text("Nothing matches.", "subtitle"),
-                Kit.Text(_tab == "Installed" ? "Nothing is installed here yet. Open Discover to find something, or Add to import your own."
+            var filtered = (_search.Text ?? "").Trim().Length > 0 || _type != "All types" || _source != "All sources" || _team != "Any team";
+            var empty = Kit.Card(Kit.Column(6, Kit.Text(EmptyTitle(_tab, filtered), "subtitle"),
+                Kit.Text(_tab == "Installed" && !filtered ? "Open Discover to find something, or Add to import your own."
                     : "Change the search or filters. Nothing was installed or started.", "small"),
                 Kit.Wrap(Kit.Button("Open Discover", () => SelectTab("Discover"), "subtle"), Kit.Button("Add your own", () => SelectTab(AddTab), "subtle"))), 14);
             ResponsiveGrid.SetSpan(empty, true);
@@ -262,7 +267,16 @@ public sealed partial class ConnectionsPage
         }
     }
 
-    private void SelectTab(string tab) { _tab = tab; _limit = 40; _expanded = null; _focusId = null; RenderList(); }
+    private void SelectTab(string tab) { _tab = tab; _tabChosen = true; _limit = 40; _expanded = null; _focusId = null; RenderList(); }
+
+    /// <summary>The tab the hub opens on: Discover until something is installed.</summary>
+    internal static string DefaultTab(bool anythingInstalled) => anythingInstalled ? "Installed" : "Discover";
+
+    /// <summary>
+    /// What the empty card says. On a fresh install the Installed tab is empty because nothing is installed yet,
+    /// not because a search failed, so it must not say "Nothing matches."
+    /// </summary>
+    internal static string EmptyTitle(string tab, bool filtered) => tab == "Installed" && !filtered ? "Nothing installed yet" : "Nothing matches.";
 
     private void BuildSummary()
     {
