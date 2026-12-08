@@ -117,7 +117,7 @@ public sealed partial class SkillsPage
                 Kit.Text("Source: " + SourceText(manifest), "small"),
                 Kit.Text($"Installed: {(result.Installed ? "yes" : "no")} · Globally enabled: {(result.Enabled ? "yes" : "no")} · Attached to this team: {(result.Attached ? "yes" : "no")}", "small"),
                 Kit.Text(result.Detail, "body"),
-                Kit.Text("Prerequisites / compatibility: " + (state.Detail.Length > 0 ? state.Detail : "Configured agents: " + string.Join(", ", Workspace.Settings.EnabledAgents)), "small"),
+                Kit.Text("Prerequisites / compatibility: " + (state.Detail.Length > 0 ? state.Detail : "Configured agents: " + string.Join(", ", Workspace.Settings.EnabledAgents.Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id))), "small"),
                 Kit.Text(RelationshipText(skillId), "caption"),
                 Kit.Text("Permissions: " + (installed is null ? "New permissions start as Ask each time." : string.Join(", ", installed.PermissionChoices.Select(pair => SkillText.Permission(pair.Key) + ": " + SkillText.Choice(pair.Value)))), "small"),
                 Kit.Text(SkillCosts.Explanation(SkillCosts.Of(manifest)) + " Agent AI tests may consume the selected agent's quota. Installation, validation, account checks and AI tests are distinct.", "small"),
