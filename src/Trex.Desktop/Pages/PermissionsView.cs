@@ -172,7 +172,7 @@ public static class PermissionsView
         if (approval.Request.CanRemember && approval.Project.Length > 0)
         {
             if (approval.Request.TaskId.Length > 0) choices.Add(("For this task", ApprovalScope.Task));
-            choices.Add(("For this session", ApprovalScope.Session));
+            choices.Add(("For this chat", ApprovalScope.Session));
             if (!approval.Request.SessionOnly)
             {
                 choices.Add(("For this project", ApprovalScope.Project));
@@ -184,8 +184,8 @@ public static class PermissionsView
         var scopeHelp = Kit.Text("Only this approval. No saved rule.", "caption");
         picker.SelectionChanged += (_, _) => scopeHelp.Text = choices[Math.Max(0, picker.SelectedIndex)].Scope switch
         {
-            ApprovalScope.Task => "Only this task and project, within the current session.",
-            ApprovalScope.Session => "Only this session and project. Not saved across restarts.",
+            ApprovalScope.Task => "Only this task and project, within this chat.",
+            ApprovalScope.Session => "Only this chat and project. Not saved across restarts.",
             ApprovalScope.Project => "Saves this capability for this project across restarts.",
             ApprovalScope.ProviderInProject => "Saves this capability for this provider and project across restarts.",
             _ => "Only this approval. No saved rule."
@@ -259,7 +259,7 @@ public static class PermissionsView
 
     private static string ScopeLabel(ApprovalScope scope) => scope switch
     {
-        ApprovalScope.Task => "This task", ApprovalScope.Session => "This session", ApprovalScope.Project => "Always in this project",
+        ApprovalScope.Task => "This task", ApprovalScope.Session => "This chat", ApprovalScope.Project => "Always in this project",
         ApprovalScope.ProviderInProject => "This provider in this project", ApprovalScope.AskEveryTime => "Ask every time", _ => "Once"
     };
 
@@ -270,7 +270,7 @@ public static class PermissionsView
         {
             rows.Children.Clear(); rows.Children.Add(Kit.Text("Saved approvals", "subtitle"));
             if (workspace.ApprovalPersistenceWarning.Length > 0) rows.Children.Add(Kit.Text(workspace.ApprovalPersistenceWarning, "small", "DangerBrush"));
-            rows.Children.Add(Kit.Text("Exact project scopes. Session and task choices expire with their session. Revoke to ask again; choose a new scope at the next prompt.", "caption"));
+            rows.Children.Add(Kit.Text("Exact project scopes. Chat and task choices expire with their chat. Revoke to ask again; choose a new scope at the next prompt.", "caption"));
             foreach (var grant in workspace.ScopedApprovals)
             {
                 Control? edit = null;

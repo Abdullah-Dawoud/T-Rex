@@ -97,7 +97,7 @@ public sealed partial class Workspace
     {
         ApprovalScope.Once => "Just this once",
         ApprovalScope.Task => "For this task",
-        ApprovalScope.Session => "For this session",
+        ApprovalScope.Session => "For this chat",
         ApprovalScope.Project => "For this project",
         ApprovalScope.ProviderInProject => "For this provider, in this project",
         ApprovalScope.AskEveryTime => "Ask every time",
@@ -415,7 +415,7 @@ public sealed partial class Workspace
             NativeType = "host_approval", NativeId = pending.Id, TaskId = request.TaskId, Provider = request.Provider,
             Title = request.Title, State = state, Detail = string.Join("\n", reason, "Risk: " + request.Risk,
                 "Tool: " + request.ToolId, "Capability: " + request.Capability, "Target: " + request.Target,
-                "Authorization scope: " + (request.SessionOnly ? "Session only" : request.CanRemember ? "Request or saved scope" : "Request only"))
+                "Authorization scope: " + (request.SessionOnly ? "This chat only" : request.CanRemember ? "Request or saved scope" : "Request only"))
                 + (existingGrant is null ? "" : "\nExisting grant: " + existingGrant) });
     }
 }
