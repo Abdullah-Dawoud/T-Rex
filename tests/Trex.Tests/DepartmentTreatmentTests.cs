@@ -24,9 +24,13 @@ public sealed class DepartmentTreatmentTests
         var gated = result.Timeline.FindIndex(entry => entry.Text.StartsWith("Fresh sensitive review", StringComparison.Ordinal));
         Assert.True(stated >= 0, string.Join("\n", result.Timeline.Select(entry => entry.Text)));
         Assert.True(gated > stated, string.Join("\n", result.Timeline.Select(entry => entry.Text)));
-        // Two reviews run for sensitive work and the timeline says what each one is for, so the second is not read as a pointless repeat.
-        Assert.Contains(result.Timeline, entry => entry.Text.Contains("this round decides whether the work is finished", StringComparison.Ordinal));
-        Assert.Contains(result.Timeline, entry => entry.Text.StartsWith("Fresh sensitive review:", StringComparison.Ordinal));
+        // Two separate facts a person needs, asserted separately so either can go missing on its own: the treatment line names the
+        // fresh review as what completion needs, and the review line names the reviewer and says whether it was independent.
+        var treatment = Assert.Single(result.Timeline, entry => entry.Text.StartsWith("Department treatment: Sensitive", StringComparison.Ordinal));
+        Assert.Contains("completion needs a fresh review", treatment.Text, StringComparison.Ordinal);
+        var review = Assert.Single(result.Timeline, entry => entry.Text.StartsWith("Fresh sensitive review:", StringComparison.Ordinal));
+        Assert.True(review.Text.Contains("A second pair of eyes:", StringComparison.Ordinal)
+            || review.Text.Contains("not independent", StringComparison.Ordinal), review.Text);
     }
 
     [Fact]
