@@ -12,10 +12,10 @@ public sealed class ReviewStatusReachesTheScreenTests
     [Fact]
     public void Each_review_outcome_has_its_own_words()
     {
-        Assert.Equal("Done · Review not recorded", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off"));
-        Assert.Equal("Done · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Done · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Done · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal("Finished · Review not recorded", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Off"));
+        Assert.Equal("Finished · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Finished · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Finished · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
     }
 
     [Fact]

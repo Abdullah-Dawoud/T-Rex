@@ -38,8 +38,6 @@ public static class SessionStatusText
         SessionStatus.WaitingForApproval => "Needs your approval",
         SessionStatus.Paused => "Paused",
         SessionStatus.Stopping => "Stopping. Waiting for the agent to confirm.",
-        SessionStatus.Complete when productionReady => "Output ready",
-        SessionStatus.CompleteWithFallback when productionReady => "Output ready",
         SessionStatus.Complete => "Finished",
         SessionStatus.CompleteWithFallback => "Finished after a retry",
         SessionStatus.Partial => "Partly finished",
@@ -51,7 +49,7 @@ public static class SessionStatusText
         SessionStatus.ExecutionReview => "Needs a review",
         // One status word for a delivered result, and the review outcome said once, as detail (finding 218). The four
         // sentences this used to produce were one concept wearing four labels, in two cases and two separators.
-        SessionStatus.OutputReadyReviewIncomplete => "Done · " + ReviewDetail(reviewStatus),
+        SessionStatus.OutputReadyReviewIncomplete => "Finished · " + ReviewDetail(reviewStatus),
         _ => status.ToString(),
     };
 
@@ -65,7 +63,7 @@ public static class SessionStatusText
         "Review Failed" => "Review failed",
         "Review Skipped" => "Review skipped",
         // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.
-        "SelfChecked" or "Self-certified review" => "Checked by the agent that did the work",
+        "SelfChecked" or "Self-certified review" => "Checked by the agent itself",
         _ => "Review incomplete",
     };
 

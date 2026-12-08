@@ -56,12 +56,12 @@ public sealed class ReviewGateVerdictTests
         // status word with the review outcome beside it, because finding 218 removed four sentences that said the same concept four ways with two
         // separators; this test was still asserting that removed vocabulary. The same five cases are asserted on the desktop side by
         // ReviewOutcomeReadsOneWayTests, which is the wording the product now produces.
-        Assert.Equal("Done · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Done · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Done · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal("Finished · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Finished · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Finished · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
         // The agent that did the work checked it: the text says so and never reads as an independent review.
-        Assert.Equal("Done · Checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
-        Assert.Equal("Done · Checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
+        Assert.Equal("Finished · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
+        Assert.Equal("Finished · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
     }
 
     [Theory]

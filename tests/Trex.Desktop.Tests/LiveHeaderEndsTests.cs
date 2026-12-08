@@ -10,9 +10,6 @@ namespace Trex.Desktop.Tests;
 public sealed class LiveHeaderEndsTests
 {
     [Theory]
-    [InlineData("Done · Review skipped")]
-    [InlineData("Done · Review failed")]
-    [InlineData("Done · Review incomplete")]
     [InlineData("Review needed")]
     [InlineData("Review Failed")]
     [InlineData("Failed")]

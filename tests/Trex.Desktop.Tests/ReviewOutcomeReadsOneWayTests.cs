@@ -12,11 +12,11 @@ namespace Trex.Desktop.Tests;
 public sealed class ReviewOutcomeReadsOneWayTests
 {
     [Theory]
-    [InlineData("Review Skipped", "Done · Review skipped")]
-    [InlineData("Review Failed", "Done · Review failed")]
-    [InlineData("Review Off", "Done · Review not recorded")]
-    [InlineData("SelfChecked", "Done · Checked by the agent that did the work")]
-    [InlineData("", "Done · Review incomplete")]
+    [InlineData("Review Skipped", "Finished · Review skipped")]
+    [InlineData("Review Failed", "Finished · Review failed")]
+    [InlineData("Review Off", "Finished · Review not recorded")]
+    [InlineData("SelfChecked", "Finished · Checked by the agent itself")]
+    [InlineData("", "Finished · Review incomplete")]
     public void A_delivered_result_says_Done_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>
         Assert.Equal(expected, SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus));
 
@@ -24,13 +24,13 @@ public sealed class ReviewOutcomeReadsOneWayTests
     public void The_status_word_is_the_same_wherever_the_review_outcome_is_shown()
     {
         foreach (var status in new[] { "Review Skipped", "Review Failed", "Review Off", "SelfChecked", "" })
-            Assert.StartsWith("Done · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
+            Assert.StartsWith("Finished · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
     }
 
     [Fact]
     public void The_activity_screen_says_the_same_thing()
     {
-        Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete => \"Done · Review incomplete\"", Read("Pages", "ActivityProjection.cs"));
+        Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete => \"Finished · Review incomplete\"", Read("Pages", "ActivityProjection.cs"));
         Assert.DoesNotContain("Output Ready — Review Incomplete", Read("Pages", "ActivityProjection.cs"));
     }
 

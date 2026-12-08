@@ -32,7 +32,7 @@ public static class ActivityProjection
 
     public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
     {
-        ActivityOutcome.OutputReadyReviewIncomplete => "Done · Review incomplete",
+        ActivityOutcome.OutputReadyReviewIncomplete => "Finished · Review incomplete",
         ActivityOutcome.OutputReady => "Output Ready",
         ActivityOutcome.Completed => "Finished",
         ActivityOutcome.Failed => "Failed",
