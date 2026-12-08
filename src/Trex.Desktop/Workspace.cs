@@ -414,10 +414,14 @@ public sealed partial class Workspace : IEngineHost
         Project = profile;
         State.DraftRequest = profile.DraftRequest;
         State.ChatMode = profile.ChatMode;
-        RestoreDraftAttachments(profile.DraftAttachments);
+        // The outgoing project's files must not follow the switch, and starting a new chat clears the set, so the
+        // incoming project's draft is held here and put back once the session is settled.
+        var incomingDraft = profile.DraftAttachments.ToList();
+        RestoreDraftAttachments([]);
         Mode = Enum.TryParse<ChatMode>(State.ChatMode, true, out var mode) ? mode : ChatMode.Auto;
         if (profile.LastSessionId.Length > 0 && Core.Sessions.Load(profile.LastSessionId) is { } previous) ShowSession(previous);
         else ClearSession();
+        RestoreDraftAttachments(incomingDraft);
         LoadSkillOverrides();
         State.Project = profile.Path;
         SaveState();
@@ -459,9 +463,12 @@ public sealed partial class Workspace : IEngineHost
         ClearDraftFullAccess();
         Project = null;
         State.DraftRequest = State.ProjectlessDraftRequest ?? "";
-        RestoreDraftAttachments(State.DraftAttachments);
+        var projectlessDraft = State.DraftAttachments.ToList();
+        RestoreDraftAttachments([]);
         if (State.LastChatSessionId is { Length: > 0 } chat && Core.Sessions.Load(chat) is { Projectless: true } conversation) ShowSession(conversation);
         else ClearSession();
+        // Same as a project switch: the projectless draft comes back after the chat is settled.
+        RestoreDraftAttachments(projectlessDraft);
         LoadSkillOverrides();
         State.Project = "";
         Settings.LastProject = "";
