@@ -148,7 +148,7 @@ public sealed partial class RequestEngine
                 FallbackEligible = false,
             };
         if (used)
-            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "File tools checked for this call")
+            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "File tools used in this call")
             { Source = RuntimeEventSource.Trex, NativeType = "workspace_mcp_verified", State = "Completed" });
         return result with { SideEffectsPossible = result.SideEffectsPossible || effects };
 
