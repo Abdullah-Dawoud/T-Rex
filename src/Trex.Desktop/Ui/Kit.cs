@@ -377,6 +377,18 @@ public static class Kit
 
     public static string ShortcutText(string key, bool shift = false) => (OperatingSystem.IsMacOS() ? "Cmd+" : "Ctrl+") + (shift ? "Shift+" : "") + key;
 
+    /// <summary>
+    /// The opening of a longer text, cut at a word and marked with an ellipsis, for a label that has room for only part of it.
+    /// A label that stops mid-word reads as a complete statement, so the mark is part of the text, not the layout.
+    /// </summary>
+    public static string Excerpt(string text, int limit)
+    {
+        var flat = string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        if (flat.Length <= limit) return flat;
+        var cut = flat.LastIndexOf(' ', limit - 1);
+        return (cut > limit / 2 ? flat[..cut] : flat[..limit]).TrimEnd(' ', ',', ';', ':', '.') + "\u2026";
+    }
+
     public static string Ago(DateTimeOffset at)
     {
         var span = DateTimeOffset.UtcNow - at;

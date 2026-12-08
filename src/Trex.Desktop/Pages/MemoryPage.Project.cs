@@ -72,8 +72,8 @@ public sealed partial class MemoryPage
             _list.Children.Add(ProjectRecord(hit, sourceStates[hit.Record.Id]));
         foreach (var conflict in conflicts.Take(4))
             _list.Children.Add(Kit.Card(Kit.Column(5, Kit.Text("Potential conflict · requires review", "small"), Kit.Text(conflict.Reason, "caption"),
-                Kit.Button(conflict.A.Content[..Math.Min(conflict.A.Content.Length, 100)], () => Inspect(conflict.A, conflict.Reason), "subtle"),
-                Kit.Button(conflict.B.Content[..Math.Min(conflict.B.Content.Length, 100)], () => Inspect(conflict.B, conflict.Reason), "subtle"))));
+                Kit.Button(Kit.Excerpt(conflict.A.Content, 100), () => Inspect(conflict.A, conflict.Reason), "subtle"),
+                Kit.Button(Kit.Excerpt(conflict.B.Content, 100), () => Inspect(conflict.B, conflict.Reason), "subtle"))));
         if (conflicts.Count == 0 && !sourceStates.Values.Any(state => state is "source-changed" or "source-unavailable"))
             _list.Children.Add(Kit.Text("No changed sources or conflicting decisions turned up here. Imported items may still need a look.", "caption"));
         _list.Children.Add(Kit.Wrap(Kit.Button("Review candidates and conflicts", ShowProjectAttention, "subtle"),
@@ -119,6 +119,15 @@ public sealed partial class MemoryPage
         _ => state,
     };
 
+    /// <summary>The opening of a record for its card, cut at a word and marked, so a label never reads as a whole statement.</summary>
+    private static string Preview(string text, int limit = 150)
+    {
+        var flat = string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        if (flat.Length <= limit) return flat;
+        var cut = flat.LastIndexOf(' ', limit - 1);
+        return (cut > limit / 2 ? flat[..cut] : flat[..limit]).TrimEnd(' ', ',', ';', ':', '.') + "\u2026";
+    }
+
     private void ShowProjectAttention() => _section.SelectedItem = "Attention";
 
     private Control ProjectRecord(MemoryHit hit, string sourceState)
@@ -128,8 +137,8 @@ public sealed partial class MemoryPage
         if (sourceState != item.Status.ToString()) state += " · " + StateText(sourceState);
         return Kit.Card(Kit.Column(4,
             Kit.Text((item.Tags.Contains("pinned") ? "Pinned · " : "") + KindText(item.Kind) + " · " + state, "caption"),
-            Kit.Button(item.Content[..Math.Min(item.Content.Length, 150)], () => Inspect(item, hit.Reason + "; source state " + sourceState), "subtle"),
-            Kit.Text($"{item.Source.Type}: {item.Source.Reference} · {item.UpdatedAt.ToLocalTime():g}", "caption")));
+            Kit.Button(Kit.Excerpt(item.Content, 150), () => Inspect(item, hit.Reason + "; source state " + sourceState), "subtle"),
+            Kit.Text($"{MemoryFactsView.Origin(item)} · {item.UpdatedAt.ToLocalTime():g}", "caption")));
     }
 
     private void InspectActivity(AgentLedgerEntry activity)

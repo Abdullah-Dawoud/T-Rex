@@ -166,7 +166,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         {
             var project = Workspace.Core.Memory.Project(profile.Path);
             var records = Workspace.Core.Memory.Search(Trex.Core.Memory.MemoryGrant.User(project.Id) with { ReadGlobal = false }, "", 3);
-            foreach (var record in records) memory.Children.Add(Kit.Text(record.Record.Content[..Math.Min(180, record.Record.Content.Length)], "small"));
+            foreach (var record in records) memory.Children.Add(Kit.Text(Kit.Excerpt(record.Record.Content, 180), "small"));
             if (records.Count == 0) memory.Children.Add(Kit.Text("No saved project knowledge yet.", "small"));
         }
         catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException)

@@ -345,14 +345,14 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                             Kit.Button("Reject", () => _ = Guard(async () => { await Task.Run(() => new MemoryIntelligence(Store).Review(grant, candidate.Id, false)); Refresh(); }))))));
             else if (section != "Overview" && section != "Timeline" && section != "Sources")
                 foreach (var hit in snapshot.records.Where(h => (section != "Decisions" || h.Record.Kind == MemoryKind.Decision) && (section != "Archived" || h.Record.Status == MemoryStatus.Archived)))
-                    _list.Children.Add(Kit.Button(hit.Record.Content[..Math.Min(hit.Record.Content.Length, 90)], () => Inspect(hit.Record, hit.Reason), "subtle"));
+                    _list.Children.Add(Kit.Button(Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, hit.Reason), "subtle"));
             foreach (var conflict in snapshot.conflicts.Where(_ => section != "Projects"))
                 _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text("Potential architecture conflict", "subtitle"), Kit.Text(conflict.Reason, "small"),
-                    Kit.Button($"{conflict.A.UpdatedAt:d} · {conflict.A.Content[..Math.Min(conflict.A.Content.Length, 60)]}", () => Inspect(conflict.A, conflict.Reason)),
-                    Kit.Button($"{conflict.B.UpdatedAt:d} · {conflict.B.Content[..Math.Min(conflict.B.Content.Length, 60)]}", () => Inspect(conflict.B, conflict.Reason)))));
+                    Kit.Button($"{conflict.A.UpdatedAt:d} · {Kit.Excerpt(conflict.A.Content, 60)}", () => Inspect(conflict.A, conflict.Reason)),
+                    Kit.Button($"{conflict.B.UpdatedAt:d} · {Kit.Excerpt(conflict.B.Content, 60)}", () => Inspect(conflict.B, conflict.Reason)))));
             if (section == "Attention")
                 foreach (var hit in snapshot.records.Where(h => h.Record.Status == MemoryStatus.NeedsVerification))
-                    _list.Children.Add(Kit.Button("Needs verification · " + hit.Record.Content[..Math.Min(90, hit.Record.Content.Length)], () => Inspect(hit.Record, "This knowledge has not been verified against current evidence."), "subtle"));
+                    _list.Children.Add(Kit.Button("Needs verification · " + Kit.Excerpt(hit.Record.Content, 90), () => Inspect(hit.Record, "This knowledge has not been verified against current evidence."), "subtle"));
             foreach (var activity in snapshot.activity.Where(_ => section != "Projects"))
                 _list.Children.Add(Kit.Button(activity.Agent + " · " + activity.Task, () => _detail.Content = Kit.Card(Kit.Selectable(JsonSerializer.Serialize(activity, Json.Options), "small")), "subtle"));
             foreach (var source in snapshot.sources)
@@ -513,7 +513,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }
         foreach (var node in graph.Nodes)
         {
-            var button = Kit.Button(node.Kind + ": " + node.Label[..Math.Min(node.Label.Length, 28)], () =>
+            var button = Kit.Button(node.Kind + ": " + Kit.Excerpt(node.Label, 28), () =>
             {
                 if (node.Record is { } record) Inspect(record, "Actual stored graph relationship");
                 else _detail.Content = Kit.Card(Kit.Column(8, Kit.Text(node.Kind, "subtitle"), Kit.Selectable(node.Label), Kit.Selectable("Reference: " + node.Reference, "small"),
