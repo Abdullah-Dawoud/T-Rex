@@ -900,7 +900,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                         Workspace.Core.Sessions.Save(session);
                         RefreshResult();
                     }, "subtle") : null,
-            session.Mode == "build" ? Kit.Button("Request Revision", () =>
+            session.Mode == "build" ? Kit.Button("Request revision", () =>
             {
                 ContinueFrom(session);
                 _composer.Text = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\nRequested change: ";
@@ -1271,7 +1271,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var diagnostics = Kit.Column(6, whyText);
         foreach (var run in session.Runs.Where(item => item.Diagnostics.Length > 0).TakeLast(3))
             diagnostics.Children.Add(Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(run.Diagnostics), "mono"));
-        diagnostics.Children.Add(Kit.Button("Copy Diagnostics", () =>
+        diagnostics.Children.Add(Kit.Button("Copy diagnostics", () =>
         {
             var report = string.Join("\n\n", session.Runs.TakeLast(6).Select(run =>
                 $"{run.Agent} · {run.Purpose} · {run.Outcome}\nProcess: {run.ProcessOutcome ?? "unrecorded"} · Exit: {run.ExitCode?.ToString() ?? "unrecorded"}\n"
@@ -1279,7 +1279,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 + $"{run.ProviderFailureCode} · {run.FailureStage}\n{run.CommandLine}\n{run.Reason}\n{run.Diagnostics}"));
             _ = Window.CopyAsync(Trex.Core.Runtime.Redactor.Redact(outcome.Reason + "\n\n" + report));
         }, "link"));
-        diagnostics.Children.Add(Kit.Button("Open Problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
+        diagnostics.Children.Add(Kit.Button("Open problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
         return Kit.Column(8, reason,
             inspectionRequired ? Kit.Text("Possible file changes need review before another agent can continue. Automatic replay is blocked; inspection does not grant permission to retry.", "small", "WarningBrush") : null,
             buttons, Disclosure("Technical details", diagnostics), checkpointEvidence);
