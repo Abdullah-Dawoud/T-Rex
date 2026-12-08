@@ -1079,7 +1079,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }, "link", Icons.Chevron)
         : null;
 
+    // The answer is rendered where the person reads it, at the top of the live view. This block is only for a run that did
+    // not finish, where the text that did arrive has to be labelled as incomplete rather than passed off as an answer.
     private Control? PartialResponse(Session session) => string.IsNullOrWhiteSpace(session.PartialResponse)
+        || SessionStatusText.IsSuccessful(session.Status)
         ? null : Kit.Column(6, Wrapped("Incomplete provider response", "caption"), ConversationMarkdown(session.PartialResponse, session));
 
     private Border Bubble(string message, Control? extra, Session? turn = null)

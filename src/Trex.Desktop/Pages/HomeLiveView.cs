@@ -382,6 +382,9 @@ public sealed class HomeLiveView : UserControl
     public const int RealisedRowLimit = 40;
     private readonly MainWindow _window;
     private readonly Action _changed;
+    // The answer the person asked for. It is the reason the run exists, so it sits at the top of the column, under the
+    // headline, and nothing else is allowed to occupy that space while it arrives.
+    private readonly SelectableTextBlock _answer = Kit.Selectable("");
     private readonly SelectableTextBlock _headline = Kit.Selectable("", "small"), _byline = Kit.Selectable("", "caption"), _demo = Kit.Selectable("Demo evidence · no live execution implied", "caption");
     private readonly SelectableTextBlock _voiceNotice = Kit.Selectable("", "small");
     private readonly StackPanel _timeline = Kit.Column(2);
@@ -429,7 +432,9 @@ public sealed class HomeLiveView : UserControl
         _status.Children.Add(_statusMeta);
         _status.IsVisible = false;
         _runs.IsVisible = false;
-        Content = Kit.Column(6, _headline, _byline, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline);
+        _answer.TextWrapping = TextWrapping.Wrap;
+        _answer.IsVisible = false;
+        Content = Kit.Column(6, _headline, _byline, _answer, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline);
         _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
@@ -498,6 +503,7 @@ public sealed class HomeLiveView : UserControl
         if (projectionChanged) _liveClock.Event(Clock.GetUtcNow());
         if (_working) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
         RefreshByline(snapshot);
+        RefreshAnswer(session);
         RefreshStatus(snapshot, projectionChanged);
         _demo.IsVisible = snapshot.Demo;
         var warning = ApprovalLine(mine, elsewhere, workspace.Question is not null);
@@ -512,6 +518,18 @@ public sealed class HomeLiveView : UserControl
         // The highlight follows the tick as well as the event stream: a quiet provider must not look like a stopped one.
         RefreshHighlight();
         _changed();
+    }
+
+    /// <summary>
+    /// The answer itself, as it arrives. The engine keeps the text a call streamed until the next call starts, so the same
+    /// block serves a run that is still talking and a run that has finished: the person sees the words appear rather than
+    /// waiting for a summary of tokens and timings.
+    /// </summary>
+    private void RefreshAnswer(Session session)
+    {
+        var answer = session.PartialResponse.Trim();
+        if (_answer.Text != answer) _answer.Text = answer;
+        _answer.IsVisible = answer.Length > 0;
     }
 
     /// <summary>

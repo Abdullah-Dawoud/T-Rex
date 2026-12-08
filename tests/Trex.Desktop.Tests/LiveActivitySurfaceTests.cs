@@ -385,6 +385,49 @@ public sealed class LiveActivitySurfaceTests
     }
 
     [AvaloniaFact]
+    public void The_answer_is_on_the_screen_while_it_arrives_and_after_the_run_finishes()
+    {
+        // The engine keeps the text a call streamed until the next call starts, so one block serves both halves of a run.
+        // What this pins is that the words are on the screen at both ends, not a summary of tokens and timings.
+        var root = Path.Combine(Path.GetTempPath(), "trex-live-answer-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Show();
+            var session = new Session
+            {
+                Status = SessionStatus.Running, Request = "Write a two-line poem about the sea.",
+                PartialResponse = "The sea keeps its own time,\nand gives none of it back.",
+            };
+            workspace.ShowSession(session);
+            var view = new HomeLiveView(main, () => { });
+            var host = new Window { Width = 900, Height = 700, Content = view };
+            host.Show();
+            view.Refresh();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Contains(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                item => item.IsVisible && (item.Text ?? "").Contains("The sea keeps its own time"));
+
+            session.Status = SessionStatus.Complete;
+            view.Refresh();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Contains(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                item => item.IsVisible && (item.Text ?? "").Contains("and gives none of it back"));
+
+            session.PartialResponse = "";
+            view.Refresh();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                item => item.IsVisible && (item.Text ?? "").Contains("The sea keeps its own time"));
+            host.Close();
+        }
+        finally { main.Close(); }
+    }
+
+    [AvaloniaFact]
     public void A_long_session_realises_a_bounded_window_and_offers_the_rest()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-live-window-" + Guid.NewGuid().ToString("N"));
