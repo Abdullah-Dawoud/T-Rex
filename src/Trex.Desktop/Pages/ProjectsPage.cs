@@ -146,7 +146,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Auto-approve workspace writes", "Applies when \"Approve safe workspace changes automatically\" is chosen in Permissions. Commands and external actions keep their approval rules.",
                 Toggle(profile.AlwaysApproveSafeWorkspace, value => { profile.AlwaysApproveSafeWorkspace = value; Save(); })),
             Kit.SettingRow("Trusted project", "Agents in this folder read, write and run commands without asking each time. A Git snapshot is still taken first.", Toggle(profile.Trusted, value => { profile.Trusted = value; Save(); })),
-            Kit.SettingRow("Told about cloud services", "Whether T-Rex has told you which cloud services receive this project's data.", Toggle(profile.CloudUseAcknowledged, value => { profile.CloudUseAcknowledged = value; Save(); })),
+            Kit.SettingRow("Cloud services notice", "T-Rex has told you which cloud services receive this project's data. Turn this off to be told again before the next request that sends data; the notice also needs \"Explain cloud use before the first request in a project\" on in Settings.", Toggle(profile.CloudUseAcknowledged, value => { profile.CloudUseAcknowledged = value; Save(); })),
             Kit.Divider(),
             Kit.Text("Instructions for every agent", "body"), instructions,
             Kit.Text("Folders agents and T-Rex should ignore (dependency and build folders are already ignored)", "body"), ignored,
