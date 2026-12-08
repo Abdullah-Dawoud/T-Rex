@@ -52,13 +52,16 @@ public sealed class ReviewGateVerdictTests
     [Fact]
     public void A_finished_request_names_which_review_outcome_happened()
     {
-        // One state, three different situations: the user reads which one it was, not a shared "incomplete" for all of them.
-        Assert.Equal("Output ready · review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Output ready · optional review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Output ready, review not finished", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        // One state, several different situations: the user reads which one it was, not a shared "incomplete" for all of them. The wording is one
+        // status word with the review outcome beside it, because finding 218 removed four sentences that said the same concept four ways with two
+        // separators; this test was still asserting that removed vocabulary. The same five cases are asserted on the desktop side by
+        // ReviewOutcomeReadsOneWayTests, which is the wording the product now produces.
+        Assert.Equal("Done · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Done · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Done · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
         // The agent that did the work checked it: the text says so and never reads as an independent review.
-        Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
-        Assert.Equal("Output ready · checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
+        Assert.Equal("Done · Checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
+        Assert.Equal("Done · Checked by the agent that did the work", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
     }
 
     [Theory]
