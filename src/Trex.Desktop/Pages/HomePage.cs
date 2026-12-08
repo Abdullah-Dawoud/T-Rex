@@ -31,6 +31,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly ContentControl _welcome = new(), _interrupted = new();
     private readonly ContentControl _noAi = new();
     private readonly WrapPanel _agentRoster = new() { Margin = new Thickness(16, 4, 16, 6) };
+    /// <summary>The Agents heading and its refresh control, hidden with the roster when there is no agent to show.</summary>
+    private Control? _agentsHeader;
     private string _rosterSignature = "";
     private readonly ContentControl _userBubble = new();
     private readonly StackPanel _thread = new() { Spacing = 16 };
@@ -146,7 +148,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _liveHeader = new LiveActivityHeader(Workspace);
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
-        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, AgentsHeader(), _agentRoster));
+        _agentsHeader = AgentsHeader();
+        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _agentRoster));
         // The flow keeps the reading column; the request's totals sit in a fixed place at its right, outside the scroll.
         _stats = new RunStatsColumn(Workspace);
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
