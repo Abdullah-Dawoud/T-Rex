@@ -143,7 +143,6 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         grid.Children.Add(_list);
         _timelineFilters = Kit.Wrap(_since, _until, _eventKind);
-        Button Section(string id) => Kit.Button(MemorySectionNames.Label(id), () => _section.SelectedItem = id, "subtle");
         var advanced = new Expander { Header = "Advanced · search, graph and maintenance", HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = Kit.Column(8, Kit.Wrap(_mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
                 Kit.Button("Export a copy", () => _ = Guard(ExportAsync), "", null, "Saves a readable file of the memory in the section you chose. It cannot be restored from."),
@@ -153,7 +152,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Wrap(_query, Kit.Button("Add a memory", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
                 Kit.Button("Import AI history", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
-            Kit.Wrap(_section, Section("Projects"), Section("Sources"), Section("Timeline"), Section("Attention"), Section("Archived"), Section("Past state")),
+            // One control for the section: the picker. The six buttons that set the same picker were a second copy of it.
+            Kit.Wrap(Kit.Text("Section", "small", "Text2Brush"), _section),
             _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();

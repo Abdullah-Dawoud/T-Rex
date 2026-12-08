@@ -70,15 +70,26 @@ public sealed partial class MemoryPage
         _list.Children.Add(Kit.Text("Attention and conflicts", "subtitle"));
         foreach (var hit in records.Where(hit => sourceStates.GetValueOrDefault(hit.Record.Id) is "source-changed" or "source-unavailable").Take(6))
             _list.Children.Add(ProjectRecord(hit, sourceStates[hit.Record.Id]));
-        foreach (var conflict in conflicts.Take(4))
-            _list.Children.Add(Kit.Card(Kit.Column(5, Kit.Text("Potential conflict · requires review", "small"), Kit.Text(conflict.Reason, "caption"),
-                Kit.Button(Kit.Excerpt(conflict.A.Content, 100), () => Inspect(conflict.A, conflict.Reason), "subtle"),
-                Kit.Button(Kit.Excerpt(conflict.B.Content, 100), () => Inspect(conflict.B, conflict.Reason), "subtle"))));
+        foreach (var conflict in conflicts.Take(4)) _list.Children.Add(ConflictCard(conflict, Inspect));
         if (conflicts.Count == 0 && !sourceStates.Values.Any(state => state is "source-changed" or "source-unavailable"))
             _list.Children.Add(Kit.Text("No changed sources or conflicting decisions turned up here. Imported items may still need a look.", "caption"));
         _list.Children.Add(Kit.Wrap(Kit.Button("Review candidates and conflicts", ShowProjectAttention, "subtle"),
             Kit.Button("Inspect imported history", () => _section.SelectedItem = "Sources", "subtle")));
     }
+
+    /// <summary>
+    /// One conflict, read as two records rather than two buttons. The record's own words sit above the button, long enough
+    /// to recognise and marked where they are cut, and the button says what pressing it does instead of quoting the record.
+    /// </summary>
+    internal static Control ConflictCard(MemoryConflict conflict, Action<MemoryRecord, string> inspect) => Kit.Card(Kit.Column(5,
+        Kit.Text("Potential conflict · requires review", "small"),
+        Kit.Text(conflict.Reason, "caption"),
+        Kit.Text("First record", "caption"),
+        Kit.Selectable(Kit.Excerpt(conflict.A.Content, 240), "small"),
+        Kit.Button("Inspect the first record", () => inspect(conflict.A, conflict.Reason), "subtle"),
+        Kit.Text("Second record", "caption"),
+        Kit.Selectable(Kit.Excerpt(conflict.B.Content, 240), "small"),
+        Kit.Button("Inspect the second record", () => inspect(conflict.B, conflict.Reason), "subtle")));
 
     /// <summary>The card names what was saved, in the words the Add dialog offers, never the stored enum name.</summary>
     private static string KindText(MemoryKind kind) => kind switch
