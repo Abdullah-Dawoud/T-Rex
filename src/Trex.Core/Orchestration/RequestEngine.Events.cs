@@ -28,6 +28,8 @@ public sealed partial class RequestEngine
         // an agent's own output becomes an event, so no screen has to render an escape byte.
         var text = Trex.Core.Runtime.Redactor.StripAnsi(activity.Text);
         var detail = Trex.Core.Runtime.Redactor.StripAnsi(activity.Detail);
+        // A line that was nothing but a sequence carries no words once the sequence is gone; an empty row is noise.
+        if (activity.Kind == ActivityKind.Output && text.Trim().Length == 0 && detail.Trim().Length == 0) return;
         Emit(new()
         {
             Kind = kind, Source = activity.Source, Agent = activity.ChildAgent.Length > 0 ? activity.ChildAgent : member.Name,

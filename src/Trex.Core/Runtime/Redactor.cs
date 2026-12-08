@@ -79,11 +79,21 @@ public static partial class Redactor
     /// Terminal colour, cursor and title sequences. Provider output carries them, they are instructions to a terminal rather than
     /// text, and a log that keeps them shows "[0m" glued to the next word and a box where the escape byte was.
     /// </summary>
-    [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[ -/]*[0-~]")]
+    [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[ -/]*[@-Z\\^_a-z{|}~]")]
     private static partial Regex AnsiPattern();
 
     /// <summary>The same text with terminal sequences removed. Used wherever provider output becomes something a person reads.</summary>
-    public static string StripAnsi(string? text) => string.IsNullOrEmpty(text) ? text ?? string.Empty : AnsiPattern().Replace(text, "");
+    public static string StripAnsi(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
+        var stripped = AnsiPattern().Replace(text, "");
+        // Provider output does not always arrive a line at a time: a text delta or a streamed chunk can end inside a
+        // sequence, with "ESC [ 3" here and "2m" starting the next one. Every complete sequence is already gone, so an
+        // escape byte still left is an unfinished one, and its parameters would otherwise reach the reader as words. The
+        // unfinished tail is dropped; a sequence split across two chunks loses its escape bytes and never its text.
+        var unfinished = stripped.LastIndexOf('\x1B');
+        return unfinished >= 0 ? stripped[..unfinished] : stripped;
+    }
 
     public static string Redact(string? text)
     {
