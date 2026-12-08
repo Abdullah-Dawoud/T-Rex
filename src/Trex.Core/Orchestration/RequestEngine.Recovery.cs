@@ -109,6 +109,34 @@ public sealed partial class RequestEngine
     }
 
     /// <summary>
+    /// The number the desktop draws beside a task (RoomPage.Number): the digits of a task id, and the id itself for anything else. The engine's
+    /// own <see cref="Number"/> takes the trailing digits of any id, which would name a "direct-1" task "#1" while the row beside it reads
+    /// "direct-1". A sentence that points at a row has to use the row's own name.
+    /// </summary>
+    private static string ScreenNumber(string taskId) => taskId.StartsWith("task-", StringComparison.Ordinal)
+        && int.TryParse(taskId[5..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+        ? "#" + number.ToString(System.Globalization.CultureInfo.InvariantCulture) : taskId;
+
+    /// <summary>
+    /// Tasks that can start without anyone changing anything: still queued, or waiting only on prerequisites that did not stop. A task
+    /// that would write a file an interrupted write may have touched waits for the inspection.
+    private string StaleCheckpointWarning(RecoveryCheckpoint checkpoint, IReadOnlyList<(string Path, string What)> stale)
+    {
+        var changed = string.Join(", ", stale.Take(5).Select(item => item.Path + " " + item.What));
+        var label = checkpoint.TaskId.Length > 0 ? ScreenNumber(checkpoint.TaskId) : "this task";
+        var head = $"The files changed since {label} stopped, so it is working from what it knew then: {changed}.";
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var files = stale.Select(item => item.Path.Replace('\\', '/')).ToHashSet(comparer);
+        List<TaskItem> writers;
+        lock (Session) writers = Session.Tasks.Where(task => task.AffectedFiles.Any(file => files.Contains(file.Replace('\\', '/')))).ToList();
+        if (writers.Count == 0) return head;
+        var names = writers.Select(task => ScreenNumber(task.Id)).ToList();
+        return head + (stale.Count == 1 && names.Count == 1
+            ? $" {names[0]} writes {stale[0].Path} and may be working from the old copy."
+            : $" Tasks that write those files and may be working from the old copy: {string.Join(", ", names.Take(3))}.");
+    }
+
+    /// <summary>
     /// Tasks that can start without anyone changing anything: still queued, or waiting only on prerequisites that did not stop. A task
     /// that would write a file an interrupted write may have touched waits for the inspection.
     /// </summary>
