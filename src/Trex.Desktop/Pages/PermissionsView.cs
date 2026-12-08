@@ -177,15 +177,15 @@ public static class PermissionsView
 
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
-        var choices = new List<(string Label, ApprovalScope Scope)> { ("Just this once", ApprovalScope.Once) };
+        var choices = new List<(string Label, ApprovalScope Scope)> { ("Allow just this once", ApprovalScope.Once) };
         if (approval.Request.CanRemember && approval.Project.Length > 0)
         {
-            if (approval.Request.TaskId.Length > 0) choices.Add(("For this task", ApprovalScope.Task));
-            choices.Add(("For this chat", ApprovalScope.Session));
+            if (approval.Request.TaskId.Length > 0) choices.Add(("Allow for this task", ApprovalScope.Task));
+            choices.Add(("Allow for this chat", ApprovalScope.Session));
             if (!approval.Request.SessionOnly)
             {
-                choices.Add(("For this project", ApprovalScope.Project));
-                if (approval.Request.Provider.Length > 0) choices.Add(("For this provider, in this project", ApprovalScope.ProviderInProject));
+                choices.Add(("Allow for this project", ApprovalScope.Project));
+                if (approval.Request.Provider.Length > 0) choices.Add(("Allow for this provider, in this project", ApprovalScope.ProviderInProject));
             }
         }
         var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
