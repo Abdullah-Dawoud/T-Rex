@@ -1,3 +1,4 @@
+using System.Globalization;
 using Trex.Core.Memory;
 using Trex.Desktop.Ui;
 using Avalonia;
@@ -54,6 +55,14 @@ internal sealed class MemoryFactsView
         _ => "Note",
     };
 
+    /// <summary>
+    /// One date form for the whole memory page: the day, the month as a word, and the time of day only where the time is
+    /// the point. "12/08/2026" is 8 December here and 12 August to anyone who writes dates day-first, so the month is
+    /// never a number.
+    /// </summary>
+    internal static string Stamp(DateTimeOffset at, bool withTime = false) =>
+        at.ToLocalTime().ToString(withTime ? "d MMM yyyy, HH:mm" : "d MMM yyyy", CultureInfo.InvariantCulture);
+
     internal static string Origin(MemoryRecord record) => record.Source.Type switch
     {
         "user" => "Added by you",
@@ -96,7 +105,7 @@ internal sealed class MemoryFactsView
         var text = Kit.Selectable(record.Content, "body");
         text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var meta = Kit.Row(8, pinned ? Kit.Badge("Pinned", Tone.Accent, Icons.Check) : null, Kit.Badge(Label(record), Tone.Neutral),
-            Kit.Text(Origin(record) + " · " + record.UpdatedAt.ToLocalTime().ToString("d MMM yyyy"), "caption", "Text3Brush"));
+            Kit.Text(Origin(record) + " · " + Stamp(record.UpdatedAt), "caption", "Text3Brush"));
         var edit = Kit.Button("Edit", () => _ = EditAsync(record), "subtle");
         var pin = Kit.Button(pinned ? "Unpin" : "Pin", () => _ = PinAsync(record), "subtle");
         var delete = Kit.Button("Delete", () => _ = DeleteAsync(record), "subtle");

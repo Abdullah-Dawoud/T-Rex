@@ -149,7 +149,7 @@ public sealed partial class MemoryPage
         return Kit.Card(Kit.Column(4,
             Kit.Text((item.Tags.Contains("pinned") ? "Pinned · " : "") + KindText(item.Kind) + " · " + state, "caption"),
             Kit.Button(Kit.Excerpt(item.Content, 150), () => Inspect(item, hit.Reason + "; source state " + sourceState), "subtle"),
-            Kit.Text($"{MemoryFactsView.Origin(item)} · {item.UpdatedAt.ToLocalTime():g}", "caption")));
+            Kit.Text($"{MemoryFactsView.Origin(item)} · {MemoryFactsView.Stamp(item.UpdatedAt, withTime: true)}", "caption")));
     }
 
     private void InspectActivity(AgentLedgerEntry activity)
@@ -189,7 +189,7 @@ public sealed partial class MemoryPage
             }, "subtle"));
         }
         foreach (var use in tools)
-            panel.Children.Add(Kit.Button($"{use.Agent} · {use.Operation} · tool result · {use.At.ToLocalTime():g}", () =>
+            panel.Children.Add(Kit.Button($"{use.Agent} · {use.Operation} · tool result · {MemoryFactsView.Stamp(use.At, withTime: true)}", () =>
                 _detail.Content = Kit.Card(Kit.Column(6, Kit.Text("Observed memory tool result", "subtitle"),
                     Kit.Text($"{chat} · destination {use.Provider} · operation {use.Operation}", "caption"), Kit.Selectable(use.Text, "small"))), "subtle"));
         if (uses.Length == 0 && tools.Length == 0) panel.Children.Add(Kit.Text("No memory context or tool result recorded in the open chat.", "caption"));
