@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -15,7 +16,11 @@ namespace Trex.Desktop.Pages;
 /// <summary>User-owned memory inspector. Store work runs off the UI thread; stale refreshes are discarded.</summary>
 public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
 {
-    private readonly ComboBox _section = new() { ItemsSource = new[] { "Overview", "Projects", "Global", "Decisions", "Knowledge Graph", "Timeline", "Sources", "Search", "Code", "Candidates", "Attention", "Archived", "Past state" }, SelectedIndex = 1, MinWidth = 160 };
+    private readonly ComboBox _section = new()
+    {
+        ItemsSource = MemorySectionNames.Order, SelectedIndex = 1, MinWidth = 160,
+        ItemTemplate = new FuncDataTemplate<string>((id, _) => id is null ? null : Kit.Text(MemorySectionNames.Label(id), "body")),
+    };
     private readonly ComboBox _mode = new() { ItemsSource = Enum.GetValues<MemorySearchMode>(), SelectedItem = MemorySearchMode.Hybrid, MinWidth = 130 };
     private readonly ComboBox _graphKind = new() { ItemsSource = new[] { "All evidence", "Memory", "Code", "Agents", "Conversations", "Git", "Tasks" }, SelectedIndex = 0, MinWidth = 150 };
     private CancellationTokenSource? _job;
@@ -117,7 +122,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         grid.Children.Add(_list);
         _timelineFilters = Kit.Wrap(_since, _until, _eventKind);
-        Button Section(string title, string id) => Kit.Button(title, () => _section.SelectedItem = id, "subtle");
+        Button Section(string id) => Kit.Button(MemorySectionNames.Label(id), () => _section.SelectedItem = id, "subtle");
         var advanced = new Expander { Header = "Advanced · search, graph and maintenance", HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = Kit.Column(8, Kit.Wrap(_section, _mode, _graphKind, Kit.Button("Refresh", Refresh, "subtle", Icons.Refresh),
                 Kit.Button("Export a copy", () => _ = Guard(ExportAsync), "", null, "Saves a readable file of the memory in the section you chose. It cannot be restored from."),
@@ -127,7 +132,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Wrap(_query, Kit.Button("Add a memory", () => _ = Guard(() => EditAsync(null)), "primary", Icons.Plus),
                 Kit.Button("Import AI history", () => _ = Guard(ImportAsync), "", Icons.Download),
                 Kit.Button("Capture from AI", () => _ = Guard(CaptureAsync))),
-            Kit.Wrap(Section("Project knowledge", "Projects"), Section("Sources", "Sources"), Section("Recent work", "Timeline"), Section("Needs attention", "Attention"), Section("Archived knowledge", "Archived"), Section("Past state", "Past state")),
+            Kit.Wrap(Section("Projects"), Section("Sources"), Section("Timeline"), Section("Attention"), Section("Archived"), Section("Past state")),
             _timelineFilters, _asOf, _restoreNotice, _status, grid, advanced);
         _facts = new MemoryFactsView(Window, () => Store, () => Grant);
         var factsView = _facts.Build();
