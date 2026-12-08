@@ -253,6 +253,10 @@ public static class SkillText
         _ => trust.ToString(),
     };
 
+    /// <summary>The version as a person should see it: a version, or nothing. A pinned commit hash and the word "custom" are not versions.</summary>
+    public static string Version(string? version) =>
+        version is { Length: > 0 } text && text.All(character => char.IsDigit(character) || character == '.') && text.Any(char.IsDigit) ? text : "";
+
     public static string TrustExplanation(SkillTrust trust) => trust switch
     {
         SkillTrust.Verified => "Published by the company behind the tool or service it connects to.",

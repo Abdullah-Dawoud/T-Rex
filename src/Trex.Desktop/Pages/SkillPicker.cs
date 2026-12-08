@@ -63,8 +63,8 @@ public sealed class SkillPicker(MainWindow window)
             var status = skill.DisabledReason.Length > 0 ? skill.DisabledReason : !skill.Enabled ? "Turned off in Skills" : state.Detail;
             box.IsEnabled = usable;
             var detail = Kit.Text((skill.Manifest.Mcp is not null ? "Connected tool · " : "") + skill.Manifest.Description, "caption"); detail.TextWrapping = TextWrapping.Wrap;
-            var identity = Kit.Text($"{skill.Manifest.Author} · {skill.Manifest.Version} · {SkillText.Trust(skill.Manifest.Trust)} · "
-                + (skill.Manifest.Source?.Repository ?? "Local copy; source not verified"), "caption"); identity.TextWrapping = TextWrapping.Wrap;
+            var identity = Kit.Text(string.Join(" · ", new[] { skill.Manifest.Author, SkillText.Version(skill.Manifest.Version),
+                SkillText.Trust(skill.Manifest.Trust), skill.Manifest.Source?.Repository ?? "Local copy; source not verified" }.Where(part => part.Length > 0)), "caption"); identity.TextWrapping = TextWrapping.Wrap;
             var availability = Kit.Text((compatible.Length > 0 ? "Works with: " + string.Join(", ", compatible) : "No enabled AI can run it")
                 + (status.Length > 0 ? " · " + status : ""), "caption"); availability.TextWrapping = TextWrapping.Wrap;
             var card = Kit.Column(4, row, identity, detail, availability,

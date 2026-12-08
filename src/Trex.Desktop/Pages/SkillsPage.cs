@@ -262,7 +262,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var name = Kit.Text(skill.Name, "subtitle"); Grid.SetColumn(name, 1); heading.Children.Add(name);
         var body = Kit.Column(8,
             heading,
-            Kit.Text($"{skill.Author} · {skill.Version} · {skill.License}", "caption"),
+            Kit.Text(string.Join(" · ", new[] { skill.Author, SkillText.Version(skill.Version), skill.License }.Where(part => part.Length > 0)), "caption"),
             Kit.Text(skill.Source is { } source ? source.Repository : "From this computer · " + skill.Author, "caption"),
             Kit.Text(skill.Description, "small"),
             Kit.Wrap(
