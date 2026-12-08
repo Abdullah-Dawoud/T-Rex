@@ -76,14 +76,14 @@ public sealed class StallGuardResultTests
 
     // ------------------------------------------------------------ the final delivery call
 
-    private static RequestEngine DeliveryEngine(Sandbox box, FixtureAdapter only, TimeSpan stall, TimeSpan delivery, bool automaticRecovery = true)
+    private static RequestEngine DeliveryEngine(Sandbox box, FixtureAdapter only, TimeSpan stall, TimeSpan delivery, bool automaticRecovery = true, TimeSpan? completeQuiet = null)
     {
         var leader = new TeamMember(only, null, null, true, PrivacyKind.Local);
         return new RequestEngine(new()
         {
             Project = box.Project, Request = "What does this project do?", Members = [leader], Leader = leader, ChosenMode = ChatMode.Ask,
             AskBeforeWrites = false, SnapshotBeforeWrites = false, MaxRounds = 1, AutomaticRecovery = automaticRecovery,
-            StallLimit = stall, DeliveryStallLimit = delivery,
+            StallLimit = stall, DeliveryStallLimit = delivery, DeliveryCompleteQuietLimit = completeQuiet ?? TimeSpan.FromSeconds(90),
         }, new AgentRegistry(box.Platform, [only]), new ScriptedHost());
     }
 
@@ -221,5 +221,38 @@ public sealed class StallGuardResultTests
         public override PrivacyKind PrivacyFor(string? model) => PrivacyKind.Local;
         public override Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
         { lock (Calls) Calls.Add(invocation); return reply(invocation, cancellationToken); }
+    }
+
+    [Fact]
+    public async Task A_delivery_call_whose_answer_looks_finished_is_stopped_after_the_short_quiet_window()
+    {
+        // The program wrote a complete answer and then kept running. The answer is finished, so the call is stopped on the short quiet
+        // window instead of the longer delivery budget, and the answer it already wrote is kept.
+        using var box = new Sandbox("delivery-complete-quiet");
+        var only = new FixtureAdapter("first", box.Platform, QuietAfterText("The answer is on disk.", "The answer is on disk."));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(12), completeQuiet: TimeSpan.FromSeconds(2))
+            .RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+        clock.Stop();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the call was stopped after {clock.Elapsed.TotalSeconds:0.#}s");
+        Assert.Contains(session.Messages, message => message.Text == "The answer is on disk.");
+        Assert.Contains(session.Events, item => item.NativeType == "provider_stalled");
+    }
+
+    [Fact]
+    public async Task A_delivery_call_whose_answer_stops_mid_sentence_keeps_the_longer_budget()
+    {
+        // The text stops mid-sentence, so it is not treated as a finished answer: the call keeps the delivery budget, which gives a slow
+        // model the time to finish instead of cutting it off.
+        using var box = new Sandbox("delivery-open-quiet");
+        var only = new FixtureAdapter("first", box.Platform, QuietAfterText("The answer is on disk and", "The answer is on disk."));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var session = await DeliveryEngine(box, only, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), completeQuiet: TimeSpan.FromSeconds(2))
+            .RunAsync(default).WaitAsync(TimeSpan.FromSeconds(60));
+        clock.Stop();
+
+        Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(4), $"the call was stopped after {clock.Elapsed.TotalSeconds:0.#}s");
+        Assert.Contains(session.Messages, message => message.Text == "The answer is on disk.");
     }
 }

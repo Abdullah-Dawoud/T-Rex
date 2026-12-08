@@ -192,6 +192,11 @@ public sealed class RequestOptions
     /// general <see cref="StallLimit"/> is not what stops it. Never shorter than <see cref="StallLimit"/>, and off while that guard is off.
     /// </summary>
     public TimeSpan DeliveryStallLimit { get; init; } = TimeSpan.FromMinutes(25);
+    /// <summary>
+    /// A delivery call that has already written an answer which looks finished is stopped after this much quiet instead of the longer
+    /// delivery budget: the answer is there, so waiting the whole budget only keeps a program that never closes alive.
+    /// </summary>
+    public TimeSpan DeliveryCompleteQuietLimit { get; init; } = TimeSpan.FromSeconds(90);
     public bool AutomaticRecovery { get; init; } = true;
     /// <summary>
     /// How many times one request reconnects to the same agent after a transport interruption (a dropped stream, a DNS or network

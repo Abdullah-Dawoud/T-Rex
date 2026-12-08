@@ -818,6 +818,14 @@ public sealed partial class RequestEngine
 
     private bool _selfCertifiedNoted;
 
+    /// <summary>Whether what a delivery call has written so far ends like a finished answer rather than mid-sentence.</summary>
+    private static bool LooksComplete(string text)
+    {
+        var trimmed = text.TrimEnd();
+        if (trimmed.Length == 0) return false;
+        return trimmed[^1] is '.' or '!' or '?' or ')' or ']' or '}' or '"' or '\'' or '`';
+    }
+
     [GeneratedRegex(@"(?i)\b(?:can(?:\s*no|')t|cannot|could(?:\s*no|n')t|unable|not\s+(?:verified|confirmed|checked|tested|run|able|possible|sure|clear)|unverified|unconfirmed|no\s+(?:evidence|access|way)|missing|unclear|uncertain|assum(?:e|ed|ing)|however|but\s|did(?:\s*no|n')t|was(?:\s*no|n')t|unknown|insufficient|partial(?:ly)?|pending|todo)\b")]
     private static partial Regex ReviewDoubt();
 
@@ -3102,7 +3110,16 @@ public sealed partial class RequestEngine
         // one that goes quiet after it wrote part of the answer is continued instead of lost. A call that never reported anything keeps the
         // general stall limit, because a hung command or a render waiting on input looks the same on a delivery call as anywhere else.
         var deliveryPurpose = IsDeliveryPurpose(purpose);
-        TimeSpan StallBudget() => deliveryPurpose && publicText.Length > 0 ? _options.DeliveryStallLimit : _options.StallLimit;
+        TimeSpan StallBudget()
+        {
+            if (!deliveryPurpose || publicText.Length == 0) return _options.StallLimit;
+            // An answer that already looks finished needs a short quiet window only: the program still running after it is the problem,
+            // not the answer. An answer that stops mid-sentence keeps the longer delivery budget, so a slow model is not cut off.
+            if (LooksComplete(publicText.ToString()) && _options.DeliveryCompleteQuietLimit > TimeSpan.Zero
+                && (_options.DeliveryStallLimit == Timeout.InfiniteTimeSpan || _options.DeliveryCompleteQuietLimit < _options.DeliveryStallLimit))
+                return _options.DeliveryCompleteQuietLimit;
+            return _options.DeliveryStallLimit;
+        }
         var tick = deliveryPurpose && _options.DeliveryStallLimit != Timeout.InfiniteTimeSpan
             && (_options.StallLimit == Timeout.InfiniteTimeSpan || _options.DeliveryStallLimit < _options.StallLimit) ? _options.DeliveryStallLimit : _options.StallLimit;
         using var stallTimer = tick == Timeout.InfiniteTimeSpan ? null : new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(tick.TotalSeconds / 4, 0.25, 15)));
