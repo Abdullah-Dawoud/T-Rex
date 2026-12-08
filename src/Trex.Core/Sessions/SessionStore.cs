@@ -206,7 +206,11 @@ public sealed class SessionStore
 
     public Session? Load(string id)
     {
-        try { return Json.ReadFile<Session>(FileFor(id)); }
+        try
+        {
+            var path = FileFor(id);
+            return File.Exists(path) ? ReadRecorded(path) : null;
+        }
         catch (Exception ex) when (ex is JsonException or IOException or ArgumentException)
         {
             _log?.Error("session_load_failed", ex, new { session = id });
@@ -767,7 +771,7 @@ public sealed class SessionStore
     {
         try
         {
-            var session = JsonSerializer.Deserialize<Session>(File.ReadAllText(file), Json.Options);
+            var session = ReadRecorded(file);
             if (session is null) return null;
             // Sessions written by older builds carry an older schema and are still the user's history: list them as they are.
             if (session.SchemaVersion < Session.CurrentSchema)
@@ -782,6 +786,32 @@ public sealed class SessionStore
                 if (!_unreadable.Contains(id)) _unreadable.Add(id);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads a session and refuses to invent a stage for it. <see cref="Session.Status"/> defaults to Running, the enum's zero value,
+    /// so a file that does not record a status would otherwise come back claiming a run that never happened. The store already treats
+    /// a session left claiming to run as interrupted; a session with no recorded status says the same thing, from the file itself.
+    /// </summary>
+    private static Session? ReadRecorded(string path)
+    {
+        var text = File.ReadAllText(path);
+        var session = JsonSerializer.Deserialize<Session>(text, Json.Options);
+        if (session is null || RecordsStatus(text)) return session;
+        session.Status = SessionStatus.Interrupted;
+        return session;
+    }
+
+    /// <summary>Whether the file says which stage the session reached. A file that is not readable JSON is left to the caller to report.</summary>
+    private static bool RecordsStatus(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind != JsonValueKind.Object
+                || document.RootElement.EnumerateObject().Any(property => string.Equals(property.Name, "status", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException) { return true; }
     }
 
     private readonly List<string> _unreadable = [];
