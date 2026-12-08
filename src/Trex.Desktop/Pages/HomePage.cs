@@ -414,8 +414,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     private readonly Dictionary<string, AttachmentPreviewCard> _attachmentCards = new(StringComparer.OrdinalIgnoreCase);
+    private Button? _reattach;
+
     private void RefreshChips()
     {
+        if (_reattach is not null) { _chips.Children.Remove(_reattach); _reattach = null; }
         var paths = Workspace.PendingAttachments.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var obsolete in _attachmentCards.Keys.Where(path => !paths.Contains(path)).ToArray())
         {
@@ -428,6 +431,14 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             var attachment = new Attachment { Path = path, Name = Path.GetFileName(path), Kind = AttachmentService.Classify(path) };
             var card = new AttachmentPreviewCard(Workspace.Core, attachment, () => Window.WorkspacePanel.Open(path), () => Workspace.PendingAttachments.Remove(path));
             _attachmentCards.Add(path, card); _chips.Children.Add(card);
+        }
+        // The previous chat's files were cleared on purpose; offering them back keeps that safe and still convenient.
+        if (Workspace.PendingAttachments.Count == 0 && Workspace.LastChatAttachments.Count > 0)
+        {
+            var names = string.Join(", ", Workspace.LastChatAttachments.Select(Path.GetFileName));
+            _reattach = Kit.Button("Re-attach " + names, () => AddAttachments(Workspace.LastChatAttachments), "subtle");
+            AutomationProperties.SetName(_reattach, "Re-attach the last chat's files");
+            _chips.Children.Add(_reattach);
         }
         _chips.IsVisible = _chips.Children.Count > 0;
     }

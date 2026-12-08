@@ -378,6 +378,8 @@ public sealed partial class Workspace : IEngineHost
     }
     /// <summary>Attachments of the current request, as prepared by T-Rex.</summary>
     public IReadOnlyList<Trex.Core.Attachments.Attachment> LastAttachments { get; private set; } = [];
+    /// <summary>The files that were attached to the chat that just closed, so a new chat can offer them back.</summary>
+    public IReadOnlyList<string> LastChatAttachments { get; private set; } = [];
     public Dictionary<string, AgentLiveState> AgentStates { get; } = new();
 
     /// <summary>Set by the main window: shows dialogs, notifications and prompts.</summary>
@@ -1819,10 +1821,13 @@ public sealed partial class Workspace : IEngineHost
         SaveState();
         Thread.Clear();
         Messages.Clear(); Timeline.Clear(); LiveEvents.Clear(); Tasks.Clear(); AgentStates.Clear();
+        // A new chat starts with no files attached: an old file must not ride on the next request. The last set is kept
+        // so the composer can offer to put it back.
+        LastChatAttachments = PendingAttachments.ToArray();
+        PendingAttachments.Clear();
         LastAttachments = [];
-        // A new chat is a clean slate: no skills from another chat, and the mode goes back to Auto.
+        // A new chat is a clean slate for skills. The mode is the reader's choice and stays until they change it.
         LoadSkillOverrides();
-        if (Mode != ChatMode.Auto) SetMode(ChatMode.Auto);
         using (PerfDiagnostics.Time("ev.SessionChanged")) SessionChanged?.Invoke();
     }
 
