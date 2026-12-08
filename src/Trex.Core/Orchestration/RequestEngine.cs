@@ -2014,7 +2014,8 @@ public sealed partial class RequestEngine
                 else if (call.Result.Outcome == RunOutcome.TimedOut)
                     task.Remedy = "The provider timed out. Existing outputs are kept; continue to re-check them before any rerun.";
             }
-            UpdateTask(task, configurationFailure || permissionBlocked ? TaskState.Blocked : TaskState.Failed, error: task.Error);
+            // A dispatch the request budget refused never reached a provider, so the task is blocked, not failed: nothing about it ran.
+            UpdateTask(task, configurationFailure || permissionBlocked || call.Result.DispatchBudgetBlocked ? TaskState.Blocked : TaskState.Failed, error: task.Error);
             // The chain ran out for this task: keep its place so Continue resumes it from the checkpoint instead of a fresh prompt.
             if (TaskResumable(task.Id))
             {
@@ -3612,6 +3613,9 @@ public sealed partial class RequestEngine
             }
             if (state is TaskState.Done or TaskState.Failed or TaskState.Cancelled or TaskState.RepairRequired or TaskState.Skipped or TaskState.Blocked)
                 task.Ended ??= DateTimeOffset.UtcNow;
+            // A task that finished resolves the checkpoints made for it: what they were unsure about is the verified result now, so they must
+            // not keep the conversation read-only or hide the remaining tasks from a resume.
+            if (state == TaskState.Done) ResolveCheckpoints(Session, task.Id);
             if (state is TaskState.Done or TaskState.Failed && task.Agent.Length > 0 && _ledgerKeys.Add($"end:{task.Id}:{task.Attempts}:{task.Agent}"))
                 _options.Ledger?.Finished(task.Agent, state == TaskState.Done, task.Started is { } began ? ((task.Ended ?? DateTimeOffset.UtcNow) - began).TotalSeconds : 0);
             if (task.Contract is { } contract)

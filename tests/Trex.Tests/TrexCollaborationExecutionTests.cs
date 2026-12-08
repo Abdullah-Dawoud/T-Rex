@@ -189,7 +189,9 @@ public sealed class TrexCollaborationExecutionTests
         Assert.Equal(0, task.Attempts);
         Assert.DoesNotContain(session.Dispatches, dispatch => dispatch.TaskId == task.Id);
         Assert.DoesNotContain(session.Runs, run => run.TaskId == task.Id);
-        Assert.NotEqual(TaskState.Done, task.State);
+        // Nothing about the task ran, so it is reported as blocked and not as one that started and failed.
+        Assert.Equal(TaskState.Blocked, task.State);
+        Assert.Contains("invocation budget", task.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("invocation budget", session.BudgetExceededReason, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -87,13 +87,35 @@ public sealed partial class RequestEngine
     }
 
     /// <summary>
+    /// True while this checkpoint still guards unfinished work. A checkpoint whose task has since finished is resolved by that completion:
+    /// the files it was unsure about are the verified result, so it must not keep the conversation read-only or the plan unresumable.
+    /// </summary>
+    internal static bool HoldsWrites(Session session, RecoveryCheckpoint checkpoint) => checkpoint.BlocksWrites
+        && (checkpoint.TaskId.Length == 0 || session.Tasks.FirstOrDefault(task => task.Id == checkpoint.TaskId) is not { State: TaskState.Done });
+
+    /// <summary>
+    /// Marks the checkpoints a finished task resolved. Called when a task reaches Done, so a repair or a continuation that finished the work
+    /// does not leave the session looking like it still needs a write inspection before anything else can run.
+    /// </summary>
+    internal static void ResolveCheckpoints(Session session, string taskId)
+    {
+        lock (session)
+            foreach (var checkpoint in session.RecoveryCheckpoints.Where(item => item.TaskId == taskId && item.WriteInspectionRequired))
+            {
+                checkpoint.WriteInspectionRequired = false;
+                checkpoint.State = "Resolved: the task finished";
+                checkpoint.NextAction = "";
+            }
+    }
+
+    /// <summary>
     /// Tasks that can start without anyone changing anything: still queued, or waiting only on prerequisites that did not stop. A task
     /// that would write a file an interrupted write may have touched waits for the inspection.
     /// </summary>
     public static IReadOnlyList<TaskItem> ResumableTasks(Session session)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var uninspected = session.RecoveryCheckpoints.Where(item => item.BlocksWrites)
+        var uninspected = session.RecoveryCheckpoints.Where(item => HoldsWrites(session, item))
             .SelectMany(item => session.Tasks.Where(task => task.Id == item.TaskId).SelectMany(task => task.AffectedFiles))
             .Select(file => file.Replace('\\', '/')).ToHashSet(comparer);
         return session.Tasks.Where(task =>
@@ -109,7 +131,7 @@ public sealed partial class RequestEngine
         session.Tasks.Where(task => task is { State: TaskState.Blocked, BlockKind: "permission" }).ToList();
 
     private static bool PlanResumeAllowed(Session session) => session.Status is SessionStatus.Partial or SessionStatus.Failed or SessionStatus.Interrupted or SessionStatus.Unverified
-        && session.Mode == "build" && session.Question is null && session.RecoveryCheckpoints.All(item => !item.BlocksWrites);
+        && session.Mode == "build" && session.Question is null && session.RecoveryCheckpoints.All(item => !HoldsWrites(session, item));
 
     /// <summary>Unfinished work that is safe to continue now, without replaying completed or blocked tasks.</summary>
     public static bool CanResumePlan(Session session) => PlanResumeAllowed(session) && ResumableTasks(session).Count > 0;
