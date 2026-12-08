@@ -908,7 +908,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 _composer.CaretIndex = _composer.Text.Length;
             }, "subtle") : null,
             failed ? null : Kit.IconButton(Icons.Refresh, "Run again", () => _ = Workspace.StartAsync(session.Request)),
-            session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo changes", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null));
+            session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null));
         _result.Content = body;
     }
 

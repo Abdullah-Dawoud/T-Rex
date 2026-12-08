@@ -52,7 +52,7 @@ public sealed partial class Workspace
         var title = keepTarget ? "Rewound to this message" : "Message removed";
         var turns = $"{removed} later turn{(removed == 1 ? "" : "s")} removed";
         if (restoreRequested && !filesRestored)
-            return (title, turns + ". Project files were not restored: open Activity and use Undo changes, or check the files in Git before you continue.", ToastKind.Error);
+            return (title, turns + ". Project files were not restored: open Activity and choose Undo, or check the files in Git before you continue.", ToastKind.Error);
         return (title, turns + (filesRestored ? "; project files restored." : "."), ToastKind.Success);
     }
 }

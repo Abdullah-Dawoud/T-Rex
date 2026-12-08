@@ -97,7 +97,7 @@ internal sealed partial class RuntimeDetailsView
         if (calls.Length < 2) { _tools.Content = null; _tools.IsVisible = false; return; }
         var seconds = group.Events.Sum(item => item.Seconds ?? 0);
         var header = Kit.Row(8, Kit.Text("Using tools", "small"),
-            Kit.Text(string.Join(" · ", new[] { group.Representative.Agent, calls.Length + " calls", seconds > 0 ? seconds.ToString("0.0") + "s" : "" }
+            Kit.Text(string.Join(" · ", new[] { group.Representative.Agent, calls.Length + " steps", seconds > 0 ? seconds.ToString("0") + "s" : "" }
                 .Where(value => value.Length > 0)), "caption", "Text3Brush"));
         var lines = Kit.Column(6, calls.Select(call => (Control)Kit.Row(8,
             Kit.Text(call.Name, "mono"), Kit.Text(call.Detail, "caption", "Text3Brush"))).ToArray());
@@ -114,7 +114,7 @@ internal sealed partial class RuntimeDetailsView
         var chips = files.Select(Chip).ToArray();
         _changed.Content = Kit.Column(6,
             Kit.Row(8, Kit.Text("Changed " + files.Length + (files.Length == 1 ? " file" : " files"), "small"),
-                Kit.Text(string.Join(" · ", new[] { group.Representative.Agent, "snapshot kept for Undo" }.Where(value => value.Length > 0)), "caption", "Text3Brush")),
+                Kit.Text(string.Join(" · ", new[] { group.Representative.Agent, "You can undo this from Activity" }.Where(value => value.Length > 0)), "caption", "Text3Brush")),
             Kit.Wrap(chips));
         _changed.IsVisible = true;
     }

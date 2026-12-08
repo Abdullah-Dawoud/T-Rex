@@ -174,7 +174,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Kit.Button("Retry", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh),
             Kit.Button("Clone", () => { if (session.Projectless) Workspace.ClearProject(); else if (Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest(session.Request); }, "", Icons.Copy, "Copy the request into a new draft you can edit"),
             Kit.Button("Export summary", () => _ = ExportAsync(session), "", Icons.Download),
-            session.SnapshotRef.Length > 0 ? Kit.Button("Undo changes", () => RunUndo(session), "danger", Icons.Undo) : null,
+            session.SnapshotRef.Length > 0 ? Kit.Button("Undo", () => RunUndo(session), "danger", Icons.Undo) : null,
             Kit.Button("Delete", async () =>
             {
                 if (!await Window.ConfirmAsync("Delete this session?", "Its history is removed from T-Rex. Project files are not touched.", "Delete", "Cancel")) return;

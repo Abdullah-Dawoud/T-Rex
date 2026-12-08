@@ -59,8 +59,8 @@ public sealed partial class HomePage
         var files = WillRestoreFiles(turn, keepTarget: false);
         var removed = LaterTurns(turn, true);
         // Undo used to restore the project files without offering a choice, which could delete work the reader did in them.
-        var keep = new CheckBox { Content = "Keep my file changes", IsChecked = true };
-        AutomationProperties.SetName(keep, "Keep my file changes");
+        var keep = new CheckBox { Content = "Keep my changes when I undo", IsChecked = true };
+        AutomationProperties.SetName(keep, "Keep my changes when I undo");
         var warning = Kit.Text(ConsequenceText(removed, restoreFiles: false, keepFiles: files), "caption");
         warning.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         keep.IsCheckedChanged += (_, _) => warning.Text = ConsequenceText(removed, restoreFiles: false, keepFiles: files);

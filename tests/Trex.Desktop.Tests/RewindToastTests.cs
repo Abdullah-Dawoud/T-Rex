@@ -14,7 +14,7 @@ public sealed class RewindToastTests
 
         Assert.Equal(ToastKind.Error, toast.Kind);
         Assert.Contains("were not restored", toast.Message);
-        Assert.Contains("Undo changes", toast.Message);
+        Assert.Contains("Undo", toast.Message);
     }
 
     [Fact]
