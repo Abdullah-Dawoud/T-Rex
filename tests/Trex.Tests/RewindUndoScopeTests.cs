@@ -10,7 +10,8 @@ namespace Trex.Tests;
 /// Undo put the whole project back to the snapshot, not the files the removed turn changed, so it deleted the user's own work on files
 /// the agent never touched. A rename came back under its new name only, so the old path never returned and the new one stayed. One path
 /// failing mid-list abandoned the rest and left a half-restored tree with no record of what came back. The turns were removed whether or
-/// not the files came back, so a project without Git lost the conversation and kept the agent's edits. A failed diff read as success.
+/// not the files came back, so a project without Git lost the conversation and kept the agent's edits. A failed diff read as success. And a
+/// conversation that moved between projects was put back from one project's snapshot into the other.
 /// </summary>
 public sealed class RewindUndoScopeTests
 {
@@ -19,21 +20,24 @@ public sealed class RewindUndoScopeTests
     private static SessionStore Store(Sandbox box) => new(Path.Combine(box.Root, "sessions"));
 
     /// <summary>An initialized repository with one commit holding the given files.</summary>
-    private static async Task InitAsync(Sandbox box, params (string Path, string Content)[] files)
+    private static Task InitAsync(Sandbox box, params (string Path, string Content)[] files) => InitAtAsync(box, box.Project, files);
+
+    /// <summary>The same, in a project other than the sandbox's own: a conversation can move between projects.</summary>
+    private static async Task InitAtAsync(Sandbox box, string project, params (string Path, string Content)[] files)
     {
         var git = box.Platform.FindExecutable("git")!;
         var runner = new ProcessRunner(box.Platform);
         async Task Run(params string[] arguments) =>
             Assert.True((await runner.RunAsync(new ProcessRequest
             {
-                FileName = git, WorkingDirectory = box.Project,
-                Arguments = ["-C", box.Project, "-c", "user.name=t", "-c", "user.email=t@t", .. arguments],
+                FileName = git, WorkingDirectory = project,
+                Arguments = ["-C", project, "-c", "user.name=t", "-c", "user.email=t@t", .. arguments],
             })).Succeeded, "git " + string.Join(' ', arguments));
         await Run("init", "-q");
         foreach (var (path, content) in files)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(box.Project, path))!);
-            File.WriteAllText(Path.Combine(box.Project, path), content);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(project, path))!);
+            File.WriteAllText(Path.Combine(project, path), content);
         }
         await Run("add", "-A");
         await Run("commit", "-q", "-m", "init");
@@ -176,5 +180,38 @@ public sealed class RewindUndoScopeTests
         Assert.Contains("Nothing was removed", result.Problem);
         Assert.Equal("second\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
         Assert.Equal(2, store.List().Count);
+    }
+
+    [ToolFact("git")]
+    public async Task Undo_puts_back_each_project_from_its_own_snapshot()
+    {
+        using var box = new Sandbox("rewind-two-projects");
+        var second = Directory.CreateDirectory(Path.Combine(box.Root, "second project")).FullName;
+        await InitAsync(box, ("a.cs", "first\n"));
+        await InitAtAsync(box, second, ("b.cs", "first\n"));
+        var git = Git(box);
+        var firstSnapshot = (await git.SnapshotAsync(box.Project, "undo-first"))!;
+        var secondSnapshot = (await git.SnapshotAsync(second, "undo-second"))!;
+        Assert.NotNull(firstSnapshot);
+        Assert.NotNull(secondSnapshot);
+        File.WriteAllText(Path.Combine(box.Project, "a.cs"), "second\n");
+        File.WriteAllText(Path.Combine(second, "b.cs"), "second\n");
+
+        var store = Store(box);
+        var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-3), "");
+        var inFirst = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-2), firstSnapshot, new FileChange { Path = "a.cs", Kind = "modified" });
+        var inSecond = new Session { Id = "t3", Request = "t3", Project = second, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1), SnapshotRef = secondSnapshot };
+        inSecond.Changes = [new FileChange { Path = "b.cs", Kind = "modified" }];
+        Assert.True(store.Save(kept));
+        Assert.True(store.Save(inFirst));
+        Assert.True(store.Save(inSecond));
+
+        // The project on screen is the first one; the conversation moved to the second project after that.
+        var result = await new ConversationRewind(store, git).RewindAsync([kept, inFirst, inSecond], "t2", keepTarget: false, box.Project, restoreFiles: true);
+
+        Assert.True(result.Ok, result.Problem);
+        Assert.Equal("first\n", File.ReadAllText(Path.Combine(box.Project, "a.cs")));
+        Assert.Equal("first\n", File.ReadAllText(Path.Combine(second, "b.cs")));
+        Assert.Equal(1, store.List().Count);
     }
 }

@@ -42,6 +42,14 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+    /// <summary>
+    /// The removed turns grouped by the project each one ran in. A turn that recorded no project uses the one the caller passed,
+    /// which is the project on screen now.
+    /// </summary>
+    private static IEnumerable<(string Project, List<Session> Turns)> ByProject(IEnumerable<Session> removed, string? project) =>
+        removed.GroupBy(turn => turn.Project.Length > 0 ? turn.Project : project ?? "", StringComparer.OrdinalIgnoreCase)
+            .Select(group => (group.Key, group.ToList()));
+
     public async Task<RewindResult> RewindAsync(IReadOnlyList<Session> turns, string turnId, bool keepTarget, string? project, bool restoreFiles, CancellationToken cancellationToken = default)
     {
         if (Split(turns, turnId, keepTarget) is not { } split) return new(false, turns, [], false, "That message is no longer part of this conversation.");
@@ -51,16 +59,19 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
         IReadOnlyList<string> putBack = [];
         if (restoreFiles)
         {
-            var paths = ChangedPaths(removed);
-            if (paths.Count == 0)
+            // Every turn recorded the project it ran in, and a snapshot only exists inside the repository that took it, so a conversation
+            // that moved between projects is put back project by project, each from its own snapshot.
+            foreach (var (groupProject, groupTurns) in ByProject(removed, project))
             {
-                // Nothing was recorded for these turns. Undo is only safe when there is nothing in the project left to put back:
-                // a difference now could be the user's own work, and T-Rex cannot tell it apart from the agent's.
-                if (!string.IsNullOrEmpty(project) && EarliestSnapshot(removed) is { } recorded)
+                var paths = ChangedPaths(groupTurns);
+                if (paths.Count == 0)
                 {
+                    // Nothing was recorded for these turns. Undo is only safe when there is nothing in the project left to put back:
+                    // a difference now could be the user's own work, and T-Rex cannot tell it apart from the agent's.
+                    if (groupProject.Length == 0 || EarliestSnapshot(groupTurns) is not { } recorded) continue;
                     try
                     {
-                        if ((await git.ChangedSinceAsync(project, recorded, cancellationToken).ConfigureAwait(false)).Count > 0)
+                        if ((await git.ChangedSinceAsync(groupProject, recorded, cancellationToken).ConfigureAwait(false)).Count > 0)
                             return new(false, turns, [], false, "These turns did not record which files they changed, so T-Rex cannot tell their edits from your own. "
                                 + "Nothing was removed.");
                     }
@@ -68,31 +79,30 @@ public sealed class ConversationRewind(SessionStore sessions, GitService git)
                     {
                         return new(false, turns, [], false, "Project files could not be checked: " + ex.Message + " Nothing was removed.");
                     }
+                    continue;
                 }
-            }
-            else if (string.IsNullOrEmpty(project) || EarliestSnapshot(removed) is not { } snapshot)
-            {
-                // No snapshot to go back to (a project without Git, or one saved before snapshots existed): the files stay as the agent left them,
-                // so the turns that changed them stay too. Removing them would claim a rollback that did not happen.
-                return new(false, turns, [], false, "These turns changed " + paths.Count + " file" + (paths.Count == 1 ? "" : "s")
-                    + ", but there is no saved snapshot to put back, so nothing was removed. Undo restores files only in a project with Git.");
-            }
-            else
-            {
+                if (groupProject.Length == 0 || EarliestSnapshot(groupTurns) is not { } snapshot)
+                {
+                    // No snapshot to go back to (a project without Git, or one saved before snapshots existed): the files stay as the agent left
+                    // them, so the turns that changed them stay too. Removing them would claim a rollback that did not happen.
+                    return new(false, turns, [], false, "These turns changed " + paths.Count + " file" + (paths.Count == 1 ? "" : "s")
+                        + ", but there is no saved snapshot to put back, so nothing was removed. Undo restores files only in a project with Git.");
+                }
                 GitRestoreReport report;
-                try { report = await git.RestoreAsync(project, snapshot, paths, cancellationToken).ConfigureAwait(false); }
+                try { report = await git.RestoreAsync(groupProject, snapshot, paths, cancellationToken).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is GitChangeCheckException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     // Nothing is removed when the files cannot be put back: the turns stay, and the caller reports why.
                     return new(false, turns, [], false, "Project files could not be checked or restored: " + ex.Message + " Nothing was removed.");
                 }
-                putBack = report.Restored;
                 if (!report.Ok)
+                    // A path failed part way through: the tree is partly restored, so say exactly which paths came back and which did not, and keep the turns.
                     return new(false, turns, [], false, report.Restored.Count + " of " + (report.Restored.Count + report.Failed.Count)
                         + " changed files were put back, so nothing was removed from this conversation. Could not restore: "
                         + string.Join("; ", report.Failed.Take(5)) + (report.Failed.Count > 5 ? "; and " + (report.Failed.Count - 5) + " more" : "") + ".",
                         report.Restored, report.Failed);
-                restored = report.Restored.Count > 0;
+                putBack = [.. putBack, .. report.Restored];
+                restored |= report.Restored.Count > 0;
             }
         }
         foreach (var turn in removed) sessions.Delete(turn.Id);
