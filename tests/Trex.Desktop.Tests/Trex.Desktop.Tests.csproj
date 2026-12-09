@@ -9,5 +9,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.1.3" />
     <ProjectReference Include="../../src/Trex.Desktop/Trex.Desktop.csproj" />
+    <!-- A build dependency, not a linked assembly: the UI tests that need a real handshake run the fake agent, and
+         without this a person who runs dotnet test on this project alone gets a missing-fixture failure with no clue. -->
+    <ProjectReference Include="../Trex.FakeAgent/Trex.FakeAgent.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
