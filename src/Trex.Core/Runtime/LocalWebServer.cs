@@ -18,6 +18,7 @@ public sealed class LocalWebServer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly string _root;
     private readonly string? _media;
+    private readonly string[]? _files;
     private readonly string _route = Guid.NewGuid().ToString("N");
     private readonly byte[]? _document;
     private readonly Task _loop;
@@ -41,13 +42,14 @@ public sealed class LocalWebServer : IAsyncDisposable
     private long _windowStarted = Environment.TickCount64;
     private int _windowCount;
 
-    private LocalWebServer(string root, string? media = null, Func<Uri, string>? document = null)
+    private LocalWebServer(string root, string? media = null, Func<Uri, string>? document = null, string[]? files = null)
     {
         _root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _media = media;
+        _files = files;
         _document = document is null ? null : Encoding.UTF8.GetBytes(document(new Uri(BaseUri, _route + "/media" + Path.GetExtension(media))));
         _loop = Task.Run(AcceptLoopAsync);
     }
@@ -63,6 +65,24 @@ public sealed class LocalWebServer : IAsyncDisposable
     {
         Memory.MemorySelectedFiles.DemandRegular(path);
         return new LocalWebServer(Path.GetDirectoryName(Path.GetFullPath(path))!, path, document);
+    }
+
+    /// <summary>
+    /// Serves a folder and, beside it, a short list of named files that live outside that folder: the bundled viewer page needs its
+    /// own assets from one folder and the one model the person opened from wherever it is. Each listed file is checked once, here, and
+    /// is reachable only at its own index under this run's random route; nothing else outside the folder is served.
+    /// </summary>
+    public static LocalWebServer StartWithFiles(string root, IReadOnlyList<string> files)
+    {
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException(root);
+        if (files.Count is 0 or > 8) throw new ArgumentOutOfRangeException(nameof(files), "Between one and eight files can be served beside the folder.");
+        var resolved = new string[files.Count];
+        for (var index = 0; index < files.Count; index++)
+        {
+            Memory.MemorySelectedFiles.DemandRegular(files[index]);
+            resolved[index] = Path.GetFullPath(files[index]);
+        }
+        return new LocalWebServer(root, files: resolved);
     }
 
     public static LocalWebServer Start(string root)
@@ -83,6 +103,13 @@ public sealed class LocalWebServer : IAsyncDisposable
     /// The address of a file inside the served folder. Project files live under this run's random route, like the media page: another site on
     /// this computer cannot reach them by scanning ports, because the address is not guessable and every other path answers 404.
     /// </summary>
+    /// <summary>The address of one file listed with <see cref="StartWithFiles"/>: <c>/&lt;run route&gt;/model/&lt;index&gt;</c>.</summary>
+    public Uri UrlForFile(int index)
+    {
+        if (_files is null || (uint)index >= (uint)_files.Length) throw new ArgumentOutOfRangeException(nameof(index));
+        return new(BaseUri, _route + "/model/" + index + Path.GetExtension(_files[index]));
+    }
+
     public Uri UrlFor(string relativePath) =>
         new(BaseUri, _route + "/" + string.Join('/', relativePath.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString)));
 
@@ -103,6 +130,18 @@ public sealed class LocalWebServer : IAsyncDisposable
                 _ = task.ContinueWith(_ => { lock (_clientsGate) _clients.Remove(client); }, TaskScheduler.Default);
             }
         }
+    }
+
+    /// <summary>The full path of the listed file a request names, or null when it names anything else.</summary>
+    private string? ListedFile(string target, string prefix)
+    {
+        var relative = target[prefix.Length..].Split('?', '#')[0];
+        const string listing = "model/";
+        if (!relative.StartsWith(listing, StringComparison.Ordinal)) return null;
+        var name = relative[listing.Length..];
+        var dot = name.IndexOf('.');
+        var index = int.TryParse(dot < 0 ? name : name[..dot], out var parsed) ? parsed : -1;
+        return (uint)index < (uint)(_files?.Length ?? 0) ? _files![index] : null;
     }
 
     private async Task HandleAsync(TcpClient client)
@@ -154,6 +193,11 @@ public sealed class LocalWebServer : IAsyncDisposable
                 if (!parts[1].StartsWith(prefix, StringComparison.Ordinal))
                 {
                     await WriteAsync(stream, 404, "Not Found", "text/plain", "Not found"u8.ToArray(), method == "GET", timeout.Token).ConfigureAwait(false);
+                    return;
+                }
+                if (_files is not null && ListedFile(parts[1], prefix) is { } listed)
+                {
+                    await WriteFileAsync(stream, listed, method == "GET", timeout.Token).ConfigureAwait(false);
                     return;
                 }
                 var file = Resolve(parts[1][prefix.Length..]);
@@ -323,6 +367,8 @@ public sealed class LocalWebServer : IAsyncDisposable
         ".woff2" => "font/woff2",
         ".ttf" => "font/ttf",
         ".glb" => "model/gltf-binary",
+        ".stl" => "model/stl",
+        ".obj" => "model/obj",
         ".gltf" => "model/gltf+json",
         ".txt" or ".md" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
