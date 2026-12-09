@@ -79,7 +79,9 @@ public sealed class TrexUsageExperienceTests
         try
         {
             var text = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
-            Assert.Contains("Finished", text);
+            // c7c60eccd (wording lane, "One table says how a run ended") made RunOutcomeWords the one table, with a closed set
+            // of Completed / Failed / Stopped by you / Incomplete; an "Ok" run is "Completed" now, not "Finished".
+            Assert.Contains("Completed", text);
             Assert.DoesNotContain("Ok ·", text);
         }
         finally { host.Close(); }
@@ -92,7 +94,8 @@ public sealed class TrexUsageExperienceTests
         try
         {
             var text = string.Join('\n', slowView.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
-            Assert.Contains("Timed out", text);
+            // Same table: a timed-out call is "Failed · timed out" now, not the standalone "Timed out" the row used before c7c60eccd.
+            Assert.Contains("timed out", text);
             Assert.DoesNotContain("TimedOut", text);
         }
         finally { slowHost.Close(); }
