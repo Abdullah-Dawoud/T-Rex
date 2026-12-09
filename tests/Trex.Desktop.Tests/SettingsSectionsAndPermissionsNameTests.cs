@@ -39,4 +39,17 @@ public sealed class SettingsSectionsAndPermissionsNameTests
         Assert.NotNull(directory);
         return File.ReadAllText(Path.Combine(new[] { directory.FullName, "src", "Trex.Desktop" }.Concat(parts).ToArray()));
     }
+
+    /// <summary>
+    /// The tester read "Also in Home, under the Approvals button" and went looking for that button on Home, where there
+    /// is none: the approvals are in Home's + menu. A sentence that sends a person looking for something that is not
+    /// there is worse than no sentence, so the note names the menu.
+    /// </summary>
+    [Fact]
+    public void The_permissions_note_names_a_place_that_exists()
+    {
+        Assert.Contains("+ menu", SettingsPage.PermissionsNote);
+        Assert.Contains("Approvals", SettingsPage.PermissionsNote);
+        Assert.DoesNotContain("Approvals button", SettingsPage.PermissionsNote);
+    }
 }

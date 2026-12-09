@@ -47,7 +47,7 @@ public sealed class DialogHost : Grid
         _defaultButton = null;
         _cancelIndex = cancelIndex < 0 ? buttons.Length - 1 : cancelIndex;
         _frame.MaxWidth = maxWidth;
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         for (var index = 0; index < buttons.Length; index++)
         {
             var captured = index;
@@ -58,9 +58,18 @@ public sealed class DialogHost : Grid
         ActionButtons = [.. actions.Children.OfType<Button>()];
         var heading = Kit.Text(title, "subtitle");
         AutomationProperties.SetName(_frame, title);
-        // The body scrolls; its height follows the window so the buttons stay visible on short screens.
-        var bodyHeight = Bounds.Height > 0 ? Math.Clamp(Bounds.Height - 230, 160, 520) : 520;
-        _frame.Child = new StackPanel { Spacing = 12, Children = { heading, new ScrollViewer { MaxHeight = bodyHeight, Content = body }, actions } };
+        // The body scrolls and the buttons stay visible on short screens. A Grid with a * row gives the body what is left
+        // of the window, so the frame can no longer clip the last line of a sentence a person is being asked to agree to,
+        // and the scrollbar says there is more to read.
+        var bodyScroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 12 };
+        layout.Children.Add(heading);
+        Grid.SetRow(bodyScroll, 1);
+        layout.Children.Add(bodyScroll);
+        Grid.SetRow(actions, 2);
+        layout.Children.Add(actions);
+        _frame.Child = layout;
+        if (Bounds.Height > 0) _frame.MaxHeight = Bounds.Height - 48;
         _previousFocus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         IsVisible = true;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => (FirstFocusable(body) ?? _defaultButton)?.Focus());

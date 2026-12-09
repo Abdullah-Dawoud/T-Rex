@@ -84,7 +84,9 @@ public sealed partial class ConnectionsPage
         Grid.SetColumn(_addSlot, 1);
         tabRow.Children.Add(_addSlot);
         var page = Kit.Page(Kit.Column(14,
-            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
+            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
+            // Skills live on their own page with one count; this is the way across, and it carries no number of its own.
+            Kit.Wrap(Kit.Text("Skills have their own page.", "small"), Kit.Button("Open Skills", () => Window.Navigate("skills"), "subtle", Icons.Skills)),
             summaryRow, tabRow, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
@@ -268,7 +270,8 @@ public sealed partial class ConnectionsPage
             ResponsiveGrid.SetSpan(more, true);
             _list.Children.Add(more);
         }
-        _count.Text = CountText(shown.Count, _limit);
+        // The tab heading already carries the count; the line is only needed when the list is showing part of it.
+        _count.Text = shown.Count > _limit ? CountText(shown.Count, _limit) : "";
         if (_focusCard is { } target)
             Dispatcher.UIThread.Post(() => Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background), DispatcherPriority.Loaded);
     }
@@ -348,10 +351,11 @@ public sealed partial class ConnectionsPage
         var (installed, available, attention, enabled) = ToolsCatalog.Counts(_rows);
         _summary.Children.Clear();
         _summary.ItemSpacing = 8; _summary.LineSpacing = 8;
-        _summary.Children.Add(Kit.Badge($"{installed} installed", Tone.Success));
+        // The tabs carry the installed and discoverable counts, so the chips say only what no tab says. A fact stated twice on
+        // one screen makes a person wonder which number to believe.
+        // The tabs carry the installed, discoverable and attention counts. A chip repeating one of them, especially a zero,
+        // is the same fact twice; the chips say only what no tab says.
         _summary.Children.Add(Kit.Badge($"{enabled} enabled", Tone.Accent));
-        _summary.Children.Add(Kit.Badge($"{available} to discover", Tone.Neutral));
-        _summary.Children.Add(Kit.Badge($"{attention} need attention", attention > 0 ? Tone.Warning : Tone.Neutral));
         _summaryActions.Children.Clear();
         _summaryActions.ItemSpacing = 8; _summaryActions.LineSpacing = 8;
         var updates = Workspace.Core.Skills.AvailableUpdates().Count;

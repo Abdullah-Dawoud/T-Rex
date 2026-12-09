@@ -32,7 +32,11 @@ public sealed record ToolRow(string Id, string Name, string Summary, ToolType Ty
         ToolType.Skill => "Skill", ToolType.McpServer => "Connected tool", ToolType.Connector => "Connector",
         ToolType.GitHubProject => "GitHub project", ToolType.Program => "Program", _ => "Extension",
     };
-    public bool NeedsAttention => Status is ToolStatus.Attention or ToolStatus.NeedsSetup;
+    /// <summary>
+    /// Something needing a decision from the person. A tool that is not installed is a suggestion, not a problem, and belongs
+    /// in Discover: one counter with two meanings made "2 need attention" mean one problem and one advertisement.
+    /// </summary>
+    public bool NeedsAttention => Installed && Status is ToolStatus.Attention or ToolStatus.NeedsSetup;
 }
 
 public static class ToolsCatalog
@@ -169,13 +173,14 @@ public static class ToolsCatalog
 
     // ------------------------------------------------------------------ filtering
 
-    public static readonly string[] Tabs = ["Installed", "Discover", "Catalog", "Skills", "Connected tools", "Needs attention"];
+    // Skills have their own page in the sidebar and one number that belongs to them, so Tools does not carry a second door to
+    // the same catalogue with a different count on it.
+    public static readonly string[] Tabs = ["Installed", "Discover", "Catalog", "Connected tools", "Needs attention"];
 
     public static bool InTab(ToolRow row, string tab) => tab switch
     {
         "Installed" => row.Installed || row.UnregisteredFolder is not null,
         "Discover" => !row.Installed && row.UnregisteredFolder is null,
-        "Skills" => row.Type == ToolType.Skill,
         "Connected tools" => row.Type is ToolType.McpServer or ToolType.Connector && row.Installed,
         "Needs attention" => row.NeedsAttention,
         // The catalog is its own view over the MCP catalog (ConnectionsPage.Catalog.cs), not a filter over these rows.

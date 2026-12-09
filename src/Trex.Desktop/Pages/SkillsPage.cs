@@ -76,8 +76,14 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 new TabItem { Header = "Advanced", Content = Kit.Column(16, packs, Kit.Text("Updates", "subtitle"), _updates, Kit.Text("Add your own", "subtitle"), addOwn) },
             },
         };
-        var intro = Kit.Text(Intro(Workspace.Core.Platform.SecureStore.IsOsProtected), "small");
-        var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : null), intro, _tabs);
+        var osProtected = Workspace.Core.Platform.SecureStore.IsOsProtected;
+        var intro = Kit.Text(Intro(osProtected), "small");
+        // A warning with no consequence and no next step teaches people to ignore warnings. This one says who can read the
+        // file and gives the one action that helps: showing where it is kept, so it can be kept off a shared machine.
+        var keyNote = osProtected ? null : Kit.Column(6,
+            Kit.Text(KeyStoreConsequence(osProtected), "small", "WarningBrush"),
+            Kit.Wrap(Kit.Button(KeyStoreAction, () => Workspace.Core.Platform.RevealInFileManager(Workspace.Core.Platform.Paths.Secrets), "subtle", Icons.Folder)));
+        var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : null), intro, keyNote, _tabs);
         Refresh();
         return Kit.Page(page, 1200);
     }
@@ -91,6 +97,17 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     /// contradicted. The second form says which is true here and does not soften it.
     /// </summary>
     internal static string KeyStoreSentence(bool osProtected) => Trex.Core.Platform.SecureStoreWording.Sentence(osProtected);
+
+    /// <summary>
+    /// What the unencrypted store means for the person, in one sentence: who can read it. Empty when the system key store
+    /// is in use, because then there is no consequence to state.
+    /// </summary>
+    internal static string KeyStoreConsequence(bool osProtected) => osProtected
+        ? ""
+        : "Anyone who can read files on this computer can read those keys. Keep this computer to yourself, or do not keep keys for anything that matters on it.";
+
+    /// <summary>The one action that helps with an unencrypted store: showing where the file is kept.</summary>
+    internal const string KeyStoreAction = "Show the folder it is kept in";
 
     /// <summary>The Skills page intro, with the key-store sentence this machine's store state earns.</summary>
     internal static string Intro(bool osProtected) =>

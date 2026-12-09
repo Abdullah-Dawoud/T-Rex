@@ -366,12 +366,26 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         })
         {
             var captured = mode;
-            menu.Items.Add(Choice(help, Workspace.Mode == mode, () => Workspace.SetMode(captured)));
+            menu.Items.Add(ModeItem(help, Workspace.Mode == mode, () => Workspace.SetMode(captured)));
         }
         menu.Open(button);
     }
 
 
+
+    /// <summary>
+    /// One mode in the popup. The text wraps inside the popup instead of running off its edge: the option a person is on
+    /// (Auto) is the longest one, and it was the only one that could not be read to the end.
+    /// </summary>
+    internal static MenuItem ModeItem(string help, bool selected, Action pick)
+    {
+        var item = Choice("", selected, pick);
+        var label = Kit.Text(help, "small");
+        label.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        label.MaxWidth = 300;
+        item.Header = label;
+        return item;
+    }
 
     private static Control MenuLabel(string text, string? icon = null) =>
         Kit.Row(4, icon is null ? null : Kit.Icon(icon, 13), Kit.Text(text, "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));

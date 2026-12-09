@@ -1,10 +1,12 @@
 using Trex.Core;
+using Trex.Core.Memory;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
 using Trex.Desktop;
 using Trex.Desktop.Pages;
 using Avalonia;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -696,6 +698,191 @@ public sealed class TrexUserFindingsVisualTests
             // The tab keeps its name, and its count comes from the same filter that decides what it draws.
             Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button =>
                 (AutomationProperties.GetName(button) ?? "").StartsWith("Tools: Connected tools", StringComparison.Ordinal));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding20_the_sidebar_marks_the_page_a_person_is_standing_on()
+    {
+        var (_, workspace) = Start("sidebar");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            foreach (var page in new[] { "skills", "connections", "agents", "sessions", "projects" })
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var active = main.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.Classes.Contains("active"))
+                    .Select(button => AutomationProperties.GetName(button) ?? "")
+                    .ToList();
+                var expected = page switch { "connections" => "Tools", "agents" => "AI Team", "sessions" => "Activity", "projects" => "Projects", _ => "Skills" };
+                Assert.Contains(expected, active);
+            }
+            Save(main, "finding20-sidebar-skills-900");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 21: an entry that needs setup must offer its action in whichever tab lists it. The tester saw
+    // "Needs setup first" with no button on Discover; the same entry has an Install button here, so the card
+    // must never be drawn without an action, and every tab draws it from the same builder.
+    [AvaloniaFact]
+    public void Finding21_a_row_that_needs_setup_offers_its_action_in_every_tab_that_lists_it()
+    {
+        var (_, workspace) = Start("espeak");
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            var page = main.Page<ConnectionsPage>("connections");
+            var view = page.View;
+            page.OnShown();
+            Dispatcher.UIThread.RunJobs();
+            var offered = new Dictionary<string, string[]>();
+            foreach (var tab in new[] { "Discover", "Needs attention" })
+            {
+                var button = view.GetLogicalDescendants().OfType<Button>().First(item => AutomationProperties.GetName(item) == "Tools: " + tab);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var search = view.GetLogicalDescendants().OfType<TextBox>().Single();
+                search.Text = "eSpeak";
+                Dispatcher.UIThread.RunJobs();
+                Save(main, "finding21-espeak-" + tab.Replace(' ', '-').ToLowerInvariant());
+                var cards = view.GetLogicalDescendants().OfType<Control>()
+                    .Select(control => AutomationProperties.GetName(control) ?? "")
+                    .Where(name => name.StartsWith("Tool card: ", StringComparison.Ordinal))
+                    .Select(name => name["Tool card: ".Length..]).ToArray();
+                var actions = view.GetLogicalDescendants().OfType<Button>()
+                    .Select(item => AutomationProperties.GetName(item) ?? "")
+                    .Where(name => cards.Any(card => name.EndsWith(": " + card, StringComparison.Ordinal)))
+                    .ToArray();
+                // Whatever a tab lists, the card for it carries an action: a row is never shown with no way forward.
+                Assert.Equal(cards.Length, actions.DistinctBy(name => name[(name.IndexOf(':') + 1)..]).Count());
+                offered[tab] = actions;
+            }
+            // The entry that needs setup is listed on Discover with both the install and the details action.
+            Assert.Contains("Install: eSpeak NG", offered["Discover"]);
+            Assert.Contains("Details: eSpeak NG", offered["Discover"]);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 22: the only saved memory was a card reading "Latest result: pass1.txt" with Edit, Pin and Delete and
+    // nothing else, so a person was offered three actions on a line they could not place. The card now carries the whole
+    // stored text and the sentence that says what it is, and the page names the project whose memory it is showing.
+    [AvaloniaFact]
+    public void Finding22_a_saved_memory_can_be_read_before_it_is_pinned_or_deleted()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-findings-memory-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "trex-demo"); Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var grant = MemoryGrant.User(core.Memory.Project(project).Id);
+        core.Memory.Record(grant, new() { Content = "Latest result: pass1.txt", Kind = MemoryKind.Workflow, Source = new("session", "run", "Finished run") });
+        core.Memory.Record(grant, new() { Content = "The client is Al Noor Contracting and their drawings arrive in Arabic and English.", Kind = MemoryKind.Terminology, Source = new("user", "statement", "Explicit user statement") });
+        var workspace = new Workspace(core, project);
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("memory");
+            main.Show();
+            var page = main.Page<MemoryPage>("memory");
+            var view = page.View;
+            page.OnShown();
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (view.GetLogicalDescendants().OfType<TextBlock>().Any(item => (item.Text ?? "").Contains("Deleting this removes the note"))) break;
+                Thread.Sleep(50);
+            }
+            Save(main, "finding22-memory-card-1100");
+            var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            Assert.Contains(texts, text => text == "Latest result: pass1.txt");
+            Assert.Contains(texts, text => text.Contains("The file the last run produced. Deleting this removes the note, not the file."));
+            Assert.Contains(texts, text => text == "Showing trex-demo's saved memory.");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 23: the Permissions section sent people to an "Approvals button" on Home that does not exist.
+    [AvaloniaFact]
+    public void Finding23_the_permissions_section_says_where_the_same_choices_are()
+    {
+        var (_, workspace) = Start("settings-permissions");
+        var main = new MainWindow(workspace) { Width = 1000, Height = 900 };
+        try
+        {
+            main.Navigate("settings");
+            main.Show();
+            var page = main.Page<SettingsPage>("settings");
+            page.ShowSection("safety");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding23-settings-permissions-1000");
+            var texts = main.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            Assert.Contains(SettingsPage.PermissionsNote, texts);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 24: the Models dialog cut the Reasoning effort sentence off at its bottom edge with the tops of the next
+    // line's letters showing, and Apply and Cancel sat right under it. A person cannot agree to a setting they cannot
+    // read, so the body now takes the height that is left and scrolls, and the buttons stay on screen.
+    [AvaloniaFact]
+    public void Finding24_the_models_dialog_keeps_its_buttons_on_screen_and_its_body_scrollable()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-findings-dialog-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var adapter = core.Registry.Get("antigravity");
+        var workspace = new Workspace(core);
+        var main = new MainWindow(workspace) { Width = 1000, Height = 620 };
+        main.Show();
+        try
+        {
+            var dialog = ModelPicker.ShowAsync(main, workspace, [adapter], null);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding24-models-dialog-620");
+            var apply = main.Dialogs.GetLogicalDescendants().OfType<Button>()
+                .FirstOrDefault(item => AutomationProperties.GetName(item) == "Apply");
+            Assert.NotNull(apply);
+            // The buttons sit inside the dialog and the dialog inside the window: nothing is pushed off the edge.
+            var bottom = apply!.TranslatePoint(new Point(0, apply.Bounds.Height), main);
+            Assert.NotNull(bottom);
+            Assert.True(bottom!.Value.Y <= main.Height, "Apply is pushed below the window edge.");
+            main.Dialogs.Close(1);
+            dialog.Wait(TimeSpan.FromSeconds(5));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 26: the Skills page told a person the key store is not encrypted and gave them nothing to do about it.
+    [AvaloniaFact]
+    public void Finding26_the_unencrypted_key_store_says_what_it_means_and_offers_the_one_action()
+    {
+        var (core, workspace) = Start("skills-keystore");
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding26-skills-keystore-1100");
+            if (!core.Platform.SecureStore.IsOsProtected)
+            {
+                var texts = main.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+                Assert.Contains(SkillsPage.KeyStoreConsequence(osProtected: false), texts);
+                Assert.Contains(main.GetLogicalDescendants().OfType<Button>(), item => (AutomationProperties.GetName(item) ?? "") == SkillsPage.KeyStoreAction);
+            }
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
