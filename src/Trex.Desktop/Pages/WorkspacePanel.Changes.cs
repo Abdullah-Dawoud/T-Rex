@@ -237,7 +237,7 @@ public sealed partial class WorkspacePanel
             else if (line.StartsWith("@@")) block.Res(TextBlock.ForegroundProperty, "InfoBrush");
             lines.Children.Add(block);
         }
-        return Kit.Column(6, Kit.Text(baseRef is null ? "From Git: compared with the last commit" : "From Git: compared with the snapshot taken before this request", "caption"), lines);
+        return Kit.Column(6, Kit.Text(baseRef is null ? "Compared with your last commit" : "Compared with how this file looked before the request", "caption"), lines);
     }
 
     // ---------------------------------------------------------------- tree
