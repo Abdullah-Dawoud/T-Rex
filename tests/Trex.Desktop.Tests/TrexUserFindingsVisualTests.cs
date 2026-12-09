@@ -187,13 +187,16 @@ public sealed class TrexUserFindingsVisualTests
             Dispatcher.UIThread.RunJobs();
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
             Assert.Contains("Installed (0)", texts);
-            Assert.Contains(texts, text => text.StartsWith("73 of 75 skills \u00b7 2 are for other systems"));
+            // The counter names its numerator, its denominator and what the difference is. The counts come from the skill
+            // catalog, which the catalogue lane grew tonight (79 of 80 with 1 for other systems at 698c5a587, against
+            // 73 of 75 with 2 before), so this asserts the sentence's shape rather than a count the data moves.
+            Assert.Contains(texts, text => System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d+ of \d+ skills \u00b7 \d+ (is|are) for other systems$"));
             var showAll = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show all skills");
             showAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             main.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var after = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
-            Assert.Contains("All 75 skills", after);
+            Assert.Contains(after, text => System.Text.RegularExpressions.Regex.IsMatch(text, @"^All \d+ skills$"));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
