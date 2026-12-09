@@ -357,7 +357,10 @@ public sealed class ConversationList : UserControl
         title.FlowDirection = FlowDirection.LeftToRight;
         title.TextWrapping = TextWrapping.NoWrap;
         title.Res(TextBlock.ForegroundProperty, "TextBrush");
-        var meta = Kit.Text($"{Kit.Ago(head.UpdatedAt)}{(turns > 1 ? $" · {turns} turns" : "")}", "caption");
+        // A summary read back from a file that recorded no updated_at carries the default, which printed a row with no time at all. The created time
+        // is recorded, so the row says that rather than nothing; a file written without an updated_at is still a write-path fault to find.
+        var when = head.UpdatedAt > head.CreatedAt ? head.UpdatedAt : head.CreatedAt;
+        var meta = Kit.Text($"{Kit.Ago(when)}{(turns > 1 ? $" · {turns} turns" : "")}", "caption");
         meta.HorizontalAlignment = HorizontalAlignment.Left;
         meta.TextAlignment = TextAlignment.Left;
         var current = Workspace.Session is { } session && (session.Id == head.Id || Workspace.Thread.Any(turn => turn.Id == head.Id));
@@ -373,7 +376,7 @@ public sealed class ConversationList : UserControl
         var waiting = Workspace.WaitingSessionIds.Contains(head.Id);
         if (waiting)
         {
-            meta.Text = $"{Kit.Ago(head.UpdatedAt)}{(turns > 1 ? $" · {turns} turns" : "")} · waiting for your answer";
+            meta.Text = $"{Kit.Ago(when)}{(turns > 1 ? $" · {turns} turns" : "")} · waiting for your answer";
             meta.Foreground = new SolidColorBrush(Color.Parse("#D6A34A"));
         }
         var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : waiting ? "#D6A34A" : "#4C9AFF")), IsVisible = running || unread || waiting, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
