@@ -768,7 +768,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _actions.Children.Clear();
         _actions.IsVisible = true;
         foreach (var control in built) _actions.Children.Add(control);
-        if (!Workspace.IsRunning && ProviderConnectionStatus.IsTransportInterruption(Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode))
+        // Only a run that the connection actually ended may offer to save the message. The old test asked whether the last
+        // run carried a transport code, and a run that finished can carry one from an attempt that was retried and
+        // recovered, so a finished run offered "Save for later" and said its connection was interrupted.
+        if (!Workspace.IsRunning && InterruptedRun() is { } interruptedRun
+            && ProviderConnectionStatus.IsTransportInterruption(interruptedRun.ProviderFailureCode))
             _actions.Children.Add(Kit.Button("Save for later", () =>
             {
                 if (string.IsNullOrWhiteSpace(_composer.Text)) return;
@@ -776,6 +780,22 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 RefreshConnectionStatus();
             }, "subtle"));
     }
+
+    /// <summary>
+    /// The run the connection ended, if there is one. A run that delivered a result is not it, however its transport
+    /// attempts went: the outcome is what the person is looking at, and a recovered attempt leaves its code behind.
+    /// </summary>
+    private RunRecord? InterruptedRun() => ConnectionEndedRun(Workspace.Session);
+
+    /// <summary>
+    /// The run a connection banner may speak for: the session ended interrupted or failed, and its last run did not
+    /// deliver a result. A run that finished is excluded however its attempts went, a run the person stopped is excluded
+    /// because nothing was lost, and a run that never started is excluded because it was never connected.
+    /// </summary>
+    internal static RunRecord? ConnectionEndedRun(Session? session) => session is { } value
+        && value.Status is SessionStatus.Interrupted or SessionStatus.Failed
+        ? value.Runs.LastOrDefault(run => run.Outcome is not (nameof(RunOutcome.Ok) or nameof(RunOutcome.Cancelled)))
+        : null;
 
     private void RefreshConnectionStatus()
     {
@@ -794,7 +814,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "connection" => "Message saved for later · Send when the provider is available.",
             "draft" => "Message remains in the composer.",
             _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Check the files from the last task before running it again.",
-            _ when !Workspace.IsRunning && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
+            _ when !Workspace.IsRunning && InterruptedRun() is { } run => ProviderConnectionStatus.Describe(run),
             _ => "",
         });
         if (_connection.Text == status) return;
