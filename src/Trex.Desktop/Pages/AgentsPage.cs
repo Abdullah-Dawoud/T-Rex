@@ -285,7 +285,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
         if (readiness is AgentReadiness.NotInstalled or AgentReadiness.InstalledBroken)
-            Add(Kit.Button("Retry detection", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
+            Add(Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
         return row;
     }
 
@@ -340,7 +340,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Account and data", null, Kit.Text(setup.AccountNote, "small")),
             Kit.Text("Official command for this system:", "small"),
             Kit.Card(Kit.Text(command, "small"), 10),
-            Kit.Text("After installing, come back and press Retry detection.", "caption"));
+            Kit.Text("After installing, come back and press Scan again.", "caption"));
         // Without a recorded command there is nothing to copy: the sentence above must not end up in a terminal.
         var choice = await Window.Dialogs.ShowAsync($"Install {adapter.Name}", body, ManualInstallButtons(recorded is not null));
         if (choice == 0) Workspace.Core.Platform.OpenUrl(new Uri(setup.OfficialUrl));

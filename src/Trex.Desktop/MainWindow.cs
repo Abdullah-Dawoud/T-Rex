@@ -727,7 +727,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
             menu.Items.Add(item);
         }
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-        var chat = new MenuItem { Header = "Chat without project" };
+        var chat = new MenuItem { Header = "No project" };
         chat.Click += (_, _) => { _workspace.ClearProject(); Navigate("home"); };
         menu.Items.Add(chat);
         var open = new MenuItem { Header = "Open project folder...", InputGesture = Kit.Gesture(Key.O) };
