@@ -55,6 +55,7 @@ public static class TaskTiming
             ledger.CompletedAt = null;
             ledger.LastObservedAt = at;
             session.CurrentRequestStartedAt = at;
+            session.RequestExemptBaselineSeconds = Safe(ledger.PhaseSeconds.GetValueOrDefault(TaskTimingPhase.Waiting)) + Safe(ledger.PhaseSeconds.GetValueOrDefault(TaskTimingPhase.Paused));
             ledger.Phase = TaskTimingPhase.Orchestration;
             ledger.RunningStamp = timestamp ?? Stopwatch.GetTimestamp();
         }

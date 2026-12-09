@@ -382,6 +382,8 @@ public sealed class Session
     /// conversation existed"; this answers "how long has this request been running", which is what the live totals mean.
     /// Set when a request starts and left alone when it ends.
     /// </summary>
+    /// <summary>Waiting plus paused seconds the chat's ledger had already recorded when the current request started. The ledger is per chat; a request's own waiting is the ledger's total minus this.</summary>
+    public double RequestExemptBaselineSeconds { get; set; }
     public DateTimeOffset? CurrentRequestStartedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Authoritative request completion instant; UpdatedAt may change when a saved session is edited.</summary>

@@ -168,7 +168,7 @@ public static class HomeLiveProjection
             // answer) or paused. The ledger already records those phases; the header, the stats column and the disclosure all read this
             // one value, so "Completed in 5 min 50 s" can no longer describe 17 seconds of work and 5 minutes of deciding.
             var exempt = session.Timing is null ? 0 : Trex.Core.Sessions.TaskTiming.Build(session).PhaseSeconds
-                .Where(pair => pair.Key is Trex.Core.Sessions.TaskTimingPhase.Waiting or Trex.Core.Sessions.TaskTimingPhase.Paused).Sum(pair => pair.Value);
+                .Where(pair => pair.Key is Trex.Core.Sessions.TaskTimingPhase.Waiting or Trex.Core.Sessions.TaskTimingPhase.Paused).Sum(pair => pair.Value) - session.RequestExemptBaselineSeconds;
             var waited = TimeSpan.FromSeconds(Math.Min(Math.Max(0, exempt), elapsed.TotalSeconds));
             var working = elapsed - waited;
             elapsed = working;
