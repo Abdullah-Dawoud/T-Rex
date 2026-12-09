@@ -32,7 +32,12 @@ public sealed class ConversationList : UserControl
         AutomationProperties.SetName(_search, "Search chats");
         _search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
         var header = Kit.Column(6, _search);
-        var scroll = new ScrollViewer { Content = _items, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        // The list can be longer than the sidebar, and "Show more" is not a pager: without a visible bar the only way to the rest was the mouse wheel.
+        var scroll = new ScrollViewer
+        {
+            Content = _items, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
         var layout = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         header.Margin = new Thickness(0, 0, 0, 4);
@@ -118,7 +123,10 @@ public sealed class ConversationList : UserControl
                      .ThenByDescending(group => group.Max(item => item.UpdatedAt)))
         {
             var name = group.Key.Length == 0 ? "Chats" : FolderAlias(group.Key) ?? Path.GetFileName(group.Key);
-            AddFolder(name, group.Key.Length == 0 ? Icons.Send : Icons.Folder, group.Take(40).ToList(), all, group.Key.Length == 0 ? "*chats" : group.Key);
+            // Newest first, by the same time the row prints: the rows used to arrive in whatever order the index was read, so a row reading
+            // "1 h ago" could sit under one reading "2 h ago".
+            AddFolder(name, group.Key.Length == 0 ? Icons.Send : Icons.Folder,
+                group.OrderByDescending(item => item.UpdatedAt).Take(40).ToList(), all, group.Key.Length == 0 ? "*chats" : group.Key);
         }
     }
 
@@ -339,7 +347,9 @@ public sealed class ConversationList : UserControl
         var id = head.ContinuedFrom;
         var root = head;
         while (id.Length > 0 && turns < 50 && all.FirstOrDefault(item => item.Id == id) is { } earlier) { turns++; root = earlier; id = earlier.ContinuedFrom; }
-        var title = Kit.Text(root.Title, "small");
+        // The row describes the whole chain by its newest turn: the head is the newest session in it (nothing continues it), so its words and its
+        // time are what the person is looking for. Titling the row with the root's request made a revision look like the chat that started hours earlier.
+        var title = Kit.Text(head.Title, "small");
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         // Arabic and English titles both start at the left edge; the right edge belongs to the running dot and the actions button.
         title.HorizontalAlignment = HorizontalAlignment.Left;
