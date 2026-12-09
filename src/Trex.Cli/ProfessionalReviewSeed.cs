@@ -28,7 +28,7 @@ internal static class ProfessionalReviewSeed
         var workflows = new[] { "tirex-software-workflow", "tirex-design-workflow", "tirex-research-workflow", "tirex-security-workflow" };
         foreach (var id in workflows)
         {
-            var manifest = core.Skills.Catalog().Skills.Single(skill => skill.Id == id);
+            var manifest = core.Skills.ManifestOf(id) ?? throw new InvalidOperationException("No such tool: " + id);
             await core.Skills.InstallAsync(manifest, manifest.Permissions.ToDictionary(permission => permission, _ => PermissionChoice.AlwaysAllow), null, default);
         }
         core.Skills.SetEnabled("tirex-security-workflow", false);

@@ -116,7 +116,7 @@ public sealed partial class ConnectionsPage
         head.Children.Add(status);
         var text = Kit.Text(description, "small");
         text.TextWrapping = TextWrapping.Wrap;
-        var manifest = entry?.Manifest ?? Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id);
+        var manifest = entry?.Manifest ?? Workspace.Core.Skills.ManifestOf(id);
         var facts = builtin
             ? "Built into T-Rex"
             : manifest is null ? "" : Facts(manifest, entry);

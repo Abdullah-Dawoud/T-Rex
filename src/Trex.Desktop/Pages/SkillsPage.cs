@@ -435,7 +435,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
 
     /// <summary>Install flow for one catalog skill (used by the Teams setup).</summary>
     public Task InstallByIdAsync(string id) =>
-        Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id) is { } skill ? InstallAsync(skill) : Task.CompletedTask;
+        Workspace.Core.Skills.ManifestOf(id) is { } skill ? InstallAsync(skill) : Task.CompletedTask;
 
     /// <summary>Adds the skill to the next request's selection and opens Home.</summary>
     private void UseNow(string id)
@@ -460,7 +460,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
 
     /// <summary>Details, connect and sign-in for one catalog skill (used by the Teams setup).</summary>
     public Task ShowByIdAsync(string id) =>
-        Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id) is { } skill ? DetailsAsync(skill) : Task.CompletedTask;
+        Workspace.Core.Skills.ManifestOf(id) is { } skill ? DetailsAsync(skill) : Task.CompletedTask;
 
     public Task ConnectByIdAsync(string id) =>
         Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == id) is not { } installed ? ShowByIdAsync(id)

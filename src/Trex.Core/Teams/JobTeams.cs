@@ -515,7 +515,7 @@ public sealed class JobTeamService(IPlatformService platform, SkillManager skill
             {
                 case RequirementKind.Skill:
                 {
-                    var manifest = installed.GetValueOrDefault(requirement.Id)?.Manifest ?? catalog.Skills.FirstOrDefault(skill => skill.Id == requirement.Id);
+                    var manifest = installed.GetValueOrDefault(requirement.Id)?.Manifest ?? skills.ManifestOf(requirement.Id);
                     if (manifest is null) { list.Add(new(requirement, RequirementState.Missing, "Not in this T-Rex version's catalog.", null)); break; }
                     var state = skills.State(manifest, installed.GetValueOrDefault(manifest.Id), agents);
                     if (settings is not null)

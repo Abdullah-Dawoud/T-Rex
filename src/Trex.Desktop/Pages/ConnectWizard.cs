@@ -190,7 +190,7 @@ public sealed class ConnectWizard(MainWindow window)
     /// <summary>Installs the newer pinned version of a connected tool, then tests it.</summary>
     public async Task<bool> UpdateAsync(string skillId)
     {
-        var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
+        var manifest = Workspace.Core.Skills.ManifestOf(skillId);
         if (manifest is null || Installed(skillId) is not { } installed) return false;
         var from = Workspace.Core.Packages.Installed(skillId)?.Version ?? installed.Manifest.Version;
         var package = Package(manifest);
@@ -222,7 +222,7 @@ public sealed class ConnectWizard(MainWindow window)
             Open(tool.InstallUrl);
             return false;
         }
-        var then = thenConnect is { Length: > 0 } ? Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == thenConnect) : null;
+        var then = thenConnect is { Length: > 0 } ? Workspace.Core.Skills.ManifestOf(thenConnect) : null;
         if (await Workspace.Core.Dependencies.FindUsableExistingAsync(toolId, CancellationToken.None) is { } existing)
         {
             window.Toast(tool.Label, $"Using the verified installation in {Redactor.RedactPaths(existing)}.", ToastKind.Success);

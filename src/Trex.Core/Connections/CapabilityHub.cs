@@ -59,7 +59,7 @@ public static class CapabilityHub
         var installed = core.Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         var checks = core.ConnectionChecks.Snapshot();
         var observedAt = DateTimeOffset.UtcNow;
-        var manifests = core.Skills.Catalog().Skills.Concat(installed.Values.Select(skill => skill.Manifest))
+        var manifests = core.Skills.Everything().Concat(installed.Values.Select(skill => skill.Manifest))
             .GroupBy(skill => skill.Id, StringComparer.Ordinal).Select(group => installed.GetValueOrDefault(group.Key)?.Manifest ?? group.First());
         var adapters = core.Settings.EnabledAgents.Select(core.Registry.Get).OfType<IAgentAdapter>().ToArray();
         var teams = DepartmentCustomization.All(core.Settings);

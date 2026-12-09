@@ -46,7 +46,7 @@ public sealed partial class SkillsPage
         var rows = Kit.Column(8, Kit.Text($"Review capabilities for {team.Name}. Each selected item opens its own source, permission and destination review. Cancel or close leaves completed items available for retry.", "small"));
         foreach (var id in ids)
         {
-            var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id);
+            var manifest = Workspace.Core.Skills.ManifestOf(id);
             var status = SetupService.Inspect(id, team.Id);
             var check = new CheckBox { Content = manifest?.Name ?? id, IsChecked = chosen[id] };
             var captured = id;
@@ -76,7 +76,7 @@ public sealed partial class SkillsPage
         {
             var manager = Workspace.Core.Skills;
             var installed = manager.Installed().FirstOrDefault(skill => skill.Id == skillId);
-            var manifest = installed?.Manifest ?? manager.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
+            var manifest = installed?.Manifest ?? manager.ManifestOf(skillId);
             if (manifest is null)
             {
                 await Window.Dialogs.MessageAsync("This step is not available", $"{skillId} is not available in this catalog. The saved reference for {teamName} is retained. Choose an alternative provider from the team configuration.");

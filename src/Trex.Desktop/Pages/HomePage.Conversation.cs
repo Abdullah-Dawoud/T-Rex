@@ -276,7 +276,7 @@ public sealed partial class HomePage
                         Kit.Selectable("An agent asked for this tool or skill. T-Rex installs only reviewed catalog items, with the same checks as the Tools page.", "body"),
                         ["Continue", "Cancel"], defaultIndex: 1, cancelIndex: 1);
                     if (install != 0) break;
-                    if (Workspace.Core.Skills.Catalog().Skills.Any(skill => skill.Id == action.Target))
+                    if (Workspace.Core.Skills.ManifestOf(action.Target) is not null)
                         await Window.Page<SkillsPage>("skills").InstallByIdAsync(action.Target);
                     else if (Trex.Core.Connections.ProductionTools.FindDefinition(action.Target) is { } tool)
                         await Window.Page<ConnectionsPage>("connections").InstallProductionToolAsync(tool);
