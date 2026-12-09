@@ -7,6 +7,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace Trex.Desktop.Pages;
 
@@ -58,9 +60,12 @@ public sealed class LivePlanBar : Border
         var sheet = new Border { Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
             Child = new ScrollViewer { MaxHeight = 360, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _list } };
         sheet.Classes.Add("panel");
+        // The sheet stays on the overlay layer so nothing can clip it, but it is not a light-dismiss popup: a light-dismiss surface puts a
+        // layer over the whole window that takes the next press anywhere, which is how the first press on an approval card was being spent
+        // closing a sheet nobody had opened. A press outside the sheet closes it from the window's own handler, which only observes.
         _curtain = new Popup
         {
-            Placement = PlacementMode.Bottom, PlacementTarget = this, IsLightDismissEnabled = true,
+            Placement = PlacementMode.Bottom, PlacementTarget = this, IsLightDismissEnabled = false,
             OverlayInputPassThroughElement = this, Child = sheet, ShouldUseOverlayLayer = true,
         };
         Child = new Panel { Children = { surface, _curtain } };
@@ -72,7 +77,7 @@ public sealed class LivePlanBar : Border
         };
         surface.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle(); } };
         surface.Focusable = true;
-        _curtain.Closed += (_, _) => { _expanded = false; _chevron.RenderTransform = new RotateTransform(0); };
+        _curtain.Closed += (_, _) => { _expanded = false; Unhook(); _chevron.RenderTransform = new RotateTransform(0); };
     }
 
     /// <summary>True while the floating task list is open.</summary>
@@ -86,10 +91,60 @@ public sealed class LivePlanBar : Border
             sheetWidth();
             if (_pendingPlan is { } plan) BuildList(plan);
             _curtain.IsOpen = true;
+            Hook();
         }
-        else _curtain.IsOpen = false;
+        else { _curtain.IsOpen = false; Unhook(); }
         _chevron.RenderTransform = new RotateTransform(_expanded ? 180 : 0);
         void sheetWidth() { if (_curtain.Child is Border sheet && Bounds.Width > 0) sheet.Width = Bounds.Width; }
+    }
+
+    private TopLevel? _root;
+    private bool _hooked;
+
+    /// <summary>
+    /// While the sheet is open it is closed by a press outside it or by Escape, observed at the window and never swallowing the press: the
+    /// press that closes the sheet still reaches whatever it landed on, so closing a panel can never cost a person their click.
+    /// </summary>
+    private void Hook()
+    {
+        _root ??= TopLevel.GetTopLevel(this);
+        if (_root is null || _hooked) return;
+        _root.AddHandler(PointerPressedEvent, WindowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _root.AddHandler(KeyDownEvent, WindowKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _hooked = true;
+    }
+
+    private void Unhook()
+    {
+        if (_root is not null && _hooked)
+        {
+            _root.RemoveHandler(PointerPressedEvent, WindowPressed);
+            _root.RemoveHandler(KeyDownEvent, WindowKey);
+        }
+        _hooked = false;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Unhook();
+        _root = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void WindowPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_expanded) return;
+        // The bar opens and closes the sheet itself, and a press inside the sheet is a press on the plan.
+        if (e.Source is Visual source && (source == this || this.IsVisualAncestorOf(source))) return;
+        if (e.Source is Visual inside && _curtain.Child is Visual child && (inside == child || child.IsVisualAncestorOf(inside))) return;
+        Toggle();
+    }
+
+    private void WindowKey(object? sender, KeyEventArgs e)
+    {
+        if (!_expanded || e.Key != Key.Escape) return;
+        e.Handled = true;
+        Toggle();
     }
 
     /// <summary>The line the bar shows beside the counters, for the check that reads it without a window.</summary>

@@ -1111,8 +1111,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         PerfDiagnostics.Mark("home.clock");
         _planBar?.Refresh(Workspace.Session, Workspace.IsRunning, Workspace.OpenChatAwaitsThePerson);
         // A plan that appears for the first time opens the curtain on its own, so it is never missed. Only once: the
-        // person opens and closes it after that, and nothing about the plan ever forces the agent to make one.
-        if (!_curtainOpened && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
+        // person opens and closes it after that, and nothing about the plan ever forces the agent to make one. Never while a
+        // question is waiting for an answer: opening a sheet at the moment the app asks something is how the first press on the
+        // card was spent closing it instead of answering.
+        if (!_curtainOpened && Workspace.PendingApprovals.Count == 0 && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
         _stats?.Sync();
         _homeWork?.RefreshClock();
         // The stop window can expire with no event of any kind, so the clock is what turns it into words and a choice.

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -10,6 +11,7 @@ using Trex.Core;
 using Trex.Core.Orchestration;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
 using Xunit;
 
 namespace Trex.Desktop.Tests;
@@ -97,7 +99,141 @@ public sealed class PressInstrumentTests
         }
     }
 
-    private static void Pump(MainWindow main)
+    /// <summary>
+    /// A plan arrives while a question is on screen, and the plan sheet opened itself on that same pass. Its light-dismiss overlay layer is
+    /// then the control under the pointer, so the first press on the card is spent closing a sheet the person never opened. Nothing in the
+    /// log says which control took the press; this drives the real press and asks the card whether it was answered.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_plan_arriving_with_a_question_on_screen_does_not_take_the_first_press_on_the_card()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-press-plan-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, project) { Ui = new Consent() };
+        var main = new MainWindow(workspace);
+        try
+        {
+            main.Width = 900;
+            main.Height = 700;
+            main.Show();
+            main.Navigate("home");
+            Pump(main);
+            // A run that has a plan, so the bar is on screen, and a question waiting for an answer: both land in the same refresh.
+            workspace.ShowSession(new Session
+            {
+                Id = "plan-and-question-" + Guid.NewGuid().ToString("N"),
+                Project = project,
+                Status = SessionStatus.Running,
+                Request = "goal",
+                Tasks =
+                [
+                    new() { Id = "t1", Title = "One", State = TaskState.Running, Started = DateTimeOffset.UtcNow },
+                    new() { Id = "t2", Title = "Two", State = TaskState.Queued },
+                ],
+            });
+            Pump(main);
+            var pending = workspace.RequestApprovalAsync(new ApprovalRequest("Allow OpenCode to run #1?",
+                "Create r55a.txt", ["OpenCode"]) { Capability = "task-access:write;", Risk = ApprovalRisk.WorkspaceWrite, TaskId = "task-a", ToolId = "task-access" },
+                CancellationToken.None);
+            for (var pass = 0; pass < 6; pass++) { Pump(main); await Task.Delay(20); }
+            // The curtain opens from the one-second clock, and that clock only runs while a run has an engine, which a headless window
+            // never has. So its body is called directly: everything inside it is the production code, and the plan and the question are
+            // on screen for real.
+            var page = main.Page<HomePage>("home");
+            var clock = typeof(HomePage).GetMethod("RefreshClock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            for (var pass = 0; pass < 4; pass++) { Pump(main); clock.Invoke(page, null); }
+
+            var bar = main.GetVisualDescendants().OfType<LivePlanBar>().Single();
+            Assert.True(bar.IsVisible, "the plan bar was not on screen, so this test did not reproduce the case");
+
+            var allow = main.GetVisualDescendants().OfType<Button>()
+                .Single(button => AutomationProperties.GetName(button) == "Allow once");
+            var centre = allow.TranslatePoint(new Point(allow.Bounds.Width / 2, allow.Bounds.Height / 2), main);
+            Assert.NotNull(centre);
+            main.MouseMove(centre!.Value);
+            Pump(main);
+            main.MouseDown(centre.Value, MouseButton.Left);
+            main.MouseUp(centre.Value, MouseButton.Left);
+            Pump(main);
+
+            ApprovalDecision? decision = null;
+            try { decision = await pending.WaitAsync(TimeSpan.FromSeconds(2)); } catch (TimeoutException) { }
+            if (decision is null)
+            {
+                var log = File.Exists(core.Log.CurrentFile) ? File.ReadAllText(core.Log.CurrentFile) : "";
+                var readings = string.Join("\n", log.Split('\n').Where(line => line.Contains("window_press") || line.Contains("overlay_state")));
+                Assert.True(false, "the first press on the card was swallowed and the card never answered: something was over the button\n" + readings);
+                return;
+            }
+            Assert.Equal(ApprovalDecision.Allow, decision);
+            // And the sheet the press was spent on was never opened by the person.
+            Assert.False(bar.IsExpanded, "the plan sheet opened by itself while a question was waiting for an answer");
+        }
+        finally
+        {
+            main.Close();
+            workspace.Shutdown();
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// The sheet is no longer a light-dismiss popup, so it has to be closed by the window instead: a press outside it and Escape both close
+    /// it, and the press that closes it still reaches what it landed on. Losing outside-click close would be a second way to lose a click.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_plan_sheet_closes_on_a_press_outside_it_and_on_Escape_and_the_press_still_lands()
+    {
+        var bar = new LivePlanBar(id => id);
+        bar.Refresh(new Session
+        {
+            Request = "goal", Status = SessionStatus.Running,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Running, Started = DateTimeOffset.UtcNow },
+                new() { Id = "t2", Title = "Two", State = TaskState.Queued },
+            ],
+        }, running: true);
+        var presses = 0;
+        var elsewhere = new Button { Content = "Somewhere else", Width = 160, Height = 40, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
+        elsewhere.Click += (_, _) => presses++;
+        // The bar is laid out the way Home lays it out, in a stack, so it keeps its own height and the sheet hangs below it.
+        DockPanel.SetDock(bar, Dock.Top);
+        DockPanel.SetDock(elsewhere, Dock.Bottom);
+        var window = new Window { Width = 500, Height = 700, Content = new DockPanel { LastChildFill = false, Children = { bar, elsewhere } } };
+        try
+        {
+            window.Show();
+            Pump(window);
+            bar.Toggle();
+            Pump(window);
+            Assert.True(bar.IsExpanded, "the sheet did not open on its own toggle");
+
+            var target = elsewhere.TranslatePoint(new Point(elsewhere.Bounds.Width / 2, elsewhere.Bounds.Height / 2), window);
+            Assert.NotNull(target);
+            window.MouseMove(target!.Value);
+            Pump(window);
+            window.MouseDown(target.Value, MouseButton.Left);
+            window.MouseUp(target.Value, MouseButton.Left);
+            Pump(window);
+            Assert.True(!bar.IsExpanded, $"a press outside the sheet did not close it (expanded={bar.IsExpanded} presses={presses})");
+            Assert.Equal(1, presses); // the press that closed the sheet still reached the button under it
+
+            bar.Toggle();
+            Pump(window);
+            Assert.True(bar.IsExpanded, "the sheet did not reopen");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Pump(window);
+            Assert.False(bar.IsExpanded, "Escape did not close the sheet");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Pump(Window main)
     {
         for (var pass = 0; pass < 3; pass++) { main.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
     }
