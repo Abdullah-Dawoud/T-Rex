@@ -141,6 +141,14 @@ internal sealed class MemoryFactsView
         _ => null,
     };
 
+    /// <summary>
+    /// What a record is, where its text alone does not say. A run's output file is stored as a memory, and a person
+    /// offered Pin and Delete on "Latest result: pass1.txt" is owed the sentence that says it is a file name.
+    /// </summary>
+    internal static string? WhatItIs(MemoryRecord record) => record.Content.StartsWith("Latest result: ", StringComparison.Ordinal)
+        ? "The file the last run produced. Deleting this removes the note, not the file."
+        : null;
+
     private Control Card(MemoryRecord record)
     {
         var pinned = record.Tags.Contains(PinTag);
@@ -166,7 +174,11 @@ internal sealed class MemoryFactsView
             AutomationProperties.SetName(button, verb + " memory: " + (record.Content.Length > 40 ? record.Content[..40] : record.Content));
         var actions = Kit.Row(4, edit, pin, delete);
         if (conflict is not null) actions.Children.Add(Kit.Button("Review both records", () => Review?.Invoke(), "subtle"));
-        var card = Kit.Card(Kit.Column(6, text, meta, actions), 14);
+        var body = Kit.Column(6, text);
+        // A saved line a person cannot place is not something they can pin or delete with confidence: the card says what
+        // kind of thing it is holding, and the whole stored text stays above it.
+        if (WhatItIs(record) is { } what) body.Children.Add(Kit.Text(what, "caption", "Text3Brush"));
+        var card = Kit.Card(Kit.Column(6, body, meta, actions), 14);
         AutomationProperties.SetName(card, "Memory: " + record.Content);
         return card;
     }

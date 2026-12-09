@@ -1,4 +1,5 @@
 using Trex.Core;
+using Trex.Core.Memory;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
 using Trex.Desktop;
@@ -769,6 +770,43 @@ public sealed class TrexUserFindingsVisualTests
             // The entry that needs setup is listed on Discover with both the install and the details action.
             Assert.Contains("Install: eSpeak NG", offered["Discover"]);
             Assert.Contains("Details: eSpeak NG", offered["Discover"]);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 22: the only saved memory was a card reading "Latest result: pass1.txt" with Edit, Pin and Delete and
+    // nothing else, so a person was offered three actions on a line they could not place. The card now carries the whole
+    // stored text and the sentence that says what it is, and the page names the project whose memory it is showing.
+    [AvaloniaFact]
+    public void Finding22_a_saved_memory_can_be_read_before_it_is_pinned_or_deleted()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-findings-memory-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "trex-demo"); Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var grant = MemoryGrant.User(core.Memory.Project(project).Id);
+        core.Memory.Record(grant, new() { Content = "Latest result: pass1.txt", Kind = MemoryKind.Workflow, Source = new("session", "run", "Finished run") });
+        core.Memory.Record(grant, new() { Content = "The client is Al Noor Contracting and their drawings arrive in Arabic and English.", Kind = MemoryKind.Terminology, Source = new("user", "statement", "Explicit user statement") });
+        var workspace = new Workspace(core, project);
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("memory");
+            main.Show();
+            var page = main.Page<MemoryPage>("memory");
+            var view = page.View;
+            page.OnShown();
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (view.GetLogicalDescendants().OfType<TextBlock>().Any(item => (item.Text ?? "").Contains("Deleting this removes the note"))) break;
+                Thread.Sleep(50);
+            }
+            Save(main, "finding22-memory-card-1100");
+            var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            Assert.Contains(texts, text => text == "Latest result: pass1.txt");
+            Assert.Contains(texts, text => text.Contains("The file the last run produced. Deleting this removes the note, not the file."));
+            Assert.Contains(texts, text => text == "Showing trex-demo's saved memory.");
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
