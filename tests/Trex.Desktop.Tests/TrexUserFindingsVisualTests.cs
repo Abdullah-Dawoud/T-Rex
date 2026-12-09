@@ -338,4 +338,44 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [Fact]
+    public void Finding1_B_a_draft_comes_back_after_a_restart_in_the_chat_it_was_typed_in()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-restart-" + Guid.NewGuid().ToString("N"));
+        var profile = Path.Combine(home, "profile");
+        var chatA = new Session { Title = "A", Request = "first", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var chatB = new Session { Title = "B", Request = "second", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var core = new TrexCore(PlatformFactory.Create(profile));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core);
+        try
+        {
+            workspace.ShowSession(chatA);
+            workspace.SaveDraft("typed in A");
+            workspace.ShowSession(chatB);
+            workspace.SaveDraft("typed in B");
+            Assert.Equal("typed in A", workspace.DraftFor(chatA.Id));
+            Assert.Equal("typed in B", workspace.DraftFor(chatB.Id));
+            workspace.SaveState();
+        }
+        finally { workspace.Shutdown(); }
+
+        // A restart: a fresh core over the same profile, so nothing carries over in memory.
+        var reopened = new TrexCore(PlatformFactory.Create(profile));
+        var restored = new Workspace(reopened);
+        try
+        {
+            Assert.Equal("typed in A", restored.DraftFor(chatA.Id));
+            Assert.Equal("typed in B", restored.DraftFor(chatB.Id));
+            // The box comes back on the chat it was last in, holding that chat's own text and nothing else.
+            Assert.Equal(chatB.Id, restored.ComposerChatId);
+            Assert.Equal("typed in B", restored.DraftFor(restored.ComposerChatId));
+            restored.ShowSession(chatA);
+            Assert.Equal(chatA.Id, restored.ComposerChatId);
+            Assert.Equal("typed in A", restored.DraftFor(restored.ComposerChatId));
+        }
+        finally { restored.Shutdown(); }
+    }
 }
