@@ -565,7 +565,8 @@
       ],
       "servers": [
         "duckduckgo-mcp-server",
-        "web-fetch"
+        "web-fetch",
+        "mcp-searxng"
       ],
       "note": ""
     },
@@ -646,6 +647,110 @@
         "server-sequential-thinking"
       ],
       "note": ""
+    },
+    {
+      "id": "time",
+      "name": "Clock and time",
+      "group": "system",
+      "keywords": [
+        "time",
+        "timezone",
+        "date",
+        "clock"
+      ],
+      "servers": [
+        "mcp-server-time"
+      ],
+      "note": ""
+    },
+    {
+      "id": "terminal",
+      "name": "Terminal",
+      "group": "development",
+      "keywords": [
+        "terminal",
+        "shell",
+        "command",
+        "process"
+      ],
+      "servers": [
+        "desktop-commander-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "nextjs",
+      "name": "Next.js",
+      "group": "development",
+      "keywords": [
+        "nextjs",
+        "react",
+        "web",
+        "dev server"
+      ],
+      "servers": [
+        "next-devtools-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "code",
+      "name": "Source code",
+      "group": "development",
+      "keywords": [
+        "code",
+        "symbols",
+        "refactor",
+        "analysis"
+      ],
+      "servers": [
+        "serena-mcp",
+        "fallow-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "svelte",
+      "name": "Svelte",
+      "group": "development",
+      "keywords": [
+        "svelte",
+        "sveltekit",
+        "web"
+      ],
+      "servers": [
+        "svelte-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "database",
+      "name": "SQL database",
+      "group": "documents",
+      "keywords": [
+        "sql",
+        "database",
+        "query",
+        "schema"
+      ],
+      "servers": [
+        "dbhub-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "clickhouse",
+      "name": "ClickHouse",
+      "group": "documents",
+      "keywords": [
+        "clickhouse",
+        "analytics",
+        "warehouse"
+      ],
+      "servers": [
+        "mcp-clickhouse"
+      ],
+      "note": ""
     }
   ],
   "servers": [
@@ -707,7 +812,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Blender through a socket: build and change scenes, run Python inside the open session, and render. A good fit when the work is 3D inside Blender. A poor fit when a file only needs converting or previewing, which needs no running Blender."
       },
       "verify": {
         "repository": "ahujasid/blender-mcp",
@@ -788,7 +894,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "FreeCAD documents: sketch, model, measure and export through the running application. A good fit for parametric CAD work in FreeCAD. A poor fit for a mesh that needs no CAD operations."
       },
       "verify": {
         "repository": "neka-nat/freecad-mcp",
@@ -867,7 +974,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Revit models through the Revit plug-in: read and change elements in the open model. A good fit for BIM work in Revit. A poor fit when no Revit session is running, and nothing it reports is an engineering certification."
       },
       "verify": {
         "repository": "zedmoster/revit-mcp",
@@ -946,7 +1054,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Python inside the open Fusion 360 session: model, measure and export. A good fit for parametric work in Fusion 360. A poor fit for another CAD application."
       },
       "verify": {
         "repository": "artapo/fusion360-mcp",
@@ -1025,7 +1134,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "SOLIDWORKS parts, assemblies and drawings: read and change them. A good fit for work in SOLIDWORKS. A poor fit for another CAD application."
       },
       "verify": {
         "repository": "andrewbartels1/SolidworksMCP-python",
@@ -1106,7 +1216,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Inkscape drawings: convert, export and edit objects. A good fit for vector work on an SVG. A poor fit for a raster image, which needs an image tool."
       },
       "verify": {
         "repository": "aravindev/inkscape_mcp",
@@ -1188,7 +1299,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "An open QGIS project: layers, features, processing and map output. A good fit for GIS work in QGIS. A poor fit for a map that only needs a static image."
       },
       "verify": {
         "repository": "wiseman/qgis_mcp",
@@ -1270,7 +1382,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A Godot project: scenes, scripts and runtime errors. A good fit for Godot game work. A poor fit for another engine."
       },
       "verify": {
         "repository": "craigsteyn/godot-mcp",
@@ -1372,7 +1485,8 @@
             "GOOGLE_OAUTH_CLIENT_ID": "Sign in to Google, keep the Desktop app client, and copy the client ID. If the link does not take you straight there: Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, Desktop app.",
             "GOOGLE_OAUTH_CLIENT_SECRET": "The secret shown beside the client ID when the client is created, so copy it at that moment."
           }
-        }
+        },
+        "guidance": "Gmail, Drive, Calendar, Docs and Sheets under the person's own Google sign-in. A good fit when the task touches their mail, files or calendar. A poor fit for an account nobody has authorised, and its writes still pass the agent's own permission check."
       },
       "verify": {
         "repository": "taylorwilsdon/google_workspace_mcp",
@@ -1476,7 +1590,8 @@
             "JIRA_USERNAME": "The email on your Atlassian account.",
             "JIRA_API_TOKEN": "Sign in to Atlassian, click Create API token, name it, then Copy."
           }
-        }
+        },
+        "guidance": "Jira issues, sprints and Confluence pages. A good fit for a team that runs on Atlassian. A poor fit for another tracker."
       },
       "verify": {
         "repository": "sooperset/mcp-atlassian",
@@ -1570,7 +1685,8 @@
           "secret_labels": {
             "OBSIDIAN_API_KEY": "Obsidian Local REST API key"
           }
-        }
+        },
+        "guidance": "Notes in an Obsidian vault: read and write. A good fit for a vault the person keeps locally. A poor fit for notes in another application."
       },
       "verify": {
         "repository": "MarkusPfundstein/mcp-obsidian",
@@ -1665,7 +1781,8 @@
           "secret_labels": {
             "DATABASE_URI": "Database connection string"
           }
-        }
+        },
+        "guidance": "A PostgreSQL database: queries, schema, indexes and plans. A good fit for real Postgres work. A poor fit for another engine."
       },
       "verify": {
         "repository": "crystaldba/postgres-mcp",
@@ -1746,7 +1863,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A SQLite file: queries and schema. A good fit for a local .db or .sqlite file. A poor fit for a server database."
       },
       "verify": {
         "repository": "panasenco/mcp-sqlite",
@@ -1842,7 +1960,8 @@
           "secret_labels": {
             "GITLAB_PERSONAL_ACCESS_TOKEN": "GitLab personal access token"
           }
-        }
+        },
+        "guidance": "GitLab merge requests, issues, pipelines and files. A good fit for a GitLab project the token can reach. A poor fit for GitHub."
       },
       "verify": {
         "repository": "zereight/gitlab-mcp",
@@ -1923,7 +2042,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Turns PDF, Word, Excel, PowerPoint and images into clean text. A good fit when a document has to be read as text. A poor fit when the document has to be edited, which needs the office server for that format."
       },
       "verify": {
         "repository": "microsoft/markitdown",
@@ -2004,7 +2124,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Reads, splits, merges, fills and creates PDF files. A good fit when a PDF is the input or the output. A poor fit for a Word or spreadsheet file."
       },
       "verify": {
         "repository": "rsp2k/mcp-pdf",
@@ -2087,7 +2208,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Word documents: text, tables, styles and comments. A good fit when a .docx is the deliverable. A poor fit for a PDF or a spreadsheet."
       },
       "verify": {
         "repository": "GongRzhe/Office-Word-MCP-Server",
@@ -2168,7 +2290,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "PowerPoint decks: slides, layouts, tables and charts. A good fit when a deck is the deliverable. A poor fit for a document or a web page."
       },
       "verify": {
         "repository": "GongRzhe/Office-PowerPoint-MCP-Server",
@@ -2250,7 +2373,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Excel workbooks: sheets, formulas, tables and charts. A good fit when a workbook is the deliverable or the input. A poor fit for a CSV that a script already reads in one line."
       },
       "verify": {
         "repository": "haris-musa/excel-mcp-server",
@@ -2331,7 +2455,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "draw.io diagrams, drawn and edited in their own files. A good fit for a diagram that has to stay editable in draw.io. A poor fit for a one-off sketch."
       },
       "verify": {
         "repository": "lgazo/drawio-mcp-server",
@@ -2426,7 +2551,8 @@
           "secret_labels": {
             "MDB_MCP_CONNECTION_STRING": "MongoDB connection string"
           }
-        }
+        },
+        "guidance": "MongoDB collections: inspect and query. A good fit for a MongoDB database. A poor fit for a relational one."
       },
       "verify": {
         "repository": "mongodb-js/mongodb-mcp-server",
@@ -2507,7 +2633,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Redis keys, streams and data. A good fit for inspecting a Redis instance. A poor fit for durable records that belong in a relational store."
       },
       "verify": {
         "repository": "redis/mcp-redis",
@@ -2616,7 +2743,8 @@
             "MYSQL_PASSWORD": "Its password. The test connects with all four, so a wrong password or an unreachable server shows up before an agent uses it.",
             "MYSQL_DATABASE": "The database you want agents to work in."
           }
-        }
+        },
+        "guidance": "A MySQL database: queries and schema. A good fit for MySQL or MariaDB. A poor fit for PostgreSQL."
       },
       "verify": {
         "repository": "designcomputer/mysql_mcp_server",
@@ -2696,7 +2824,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Docker containers: list, start, stop and read logs. A good fit for containers the person runs on this machine. A poor fit for a cluster, which needs the Kubernetes server."
       },
       "verify": {
         "repository": "ckreiling/mcp-server-docker",
@@ -2777,7 +2906,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A Kubernetes cluster: inspect and manage. A good fit for cluster work with a kubeconfig in place. A poor fit for a single local container."
       },
       "verify": {
         "repository": "flux159/mcp-server-kubernetes",
@@ -2859,7 +2989,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Terraform providers, modules and registry documentation. A good fit while writing or reviewing Terraform. It does not apply infrastructure; it looks things up."
       },
       "verify": {
         "repository": "hashicorp/terraform-mcp-server",
@@ -2955,7 +3086,8 @@
           "secret_labels": {
             "AIRTABLE_API_KEY": "Airtable personal access token"
           }
-        }
+        },
+        "guidance": "Airtable bases: read and write records. A good fit for a base the token can reach. A poor fit for a spreadsheet file."
       },
       "verify": {
         "repository": "domdomegg/airtable-mcp-server",
@@ -3056,7 +3188,8 @@
             "TRELLO_API_KEY": "Trello only makes the key inside a Power-Up: open your Power-Up, Trello Auth tab, Generate a new API Key.",
             "TRELLO_TOKEN": "Then click the Token link next to the key and copy the token it shows."
           }
-        }
+        },
+        "guidance": "Trello boards: read and move cards. A good fit for a board the key can reach. A poor fit for another tracker."
       },
       "verify": {
         "repository": "delorenj/mcp-server-trello",
@@ -3138,7 +3271,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "arXiv papers: search and download them for reading. A good fit for a research question with a paper behind it. A poor fit for general web search."
       },
       "verify": {
         "repository": "blazickjp/arxiv-mcp-server",
@@ -3220,7 +3354,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Wikipedia: search and read. A good fit for a settled fact with a reference. A poor fit for anything current or disputed."
       },
       "verify": {
         "repository": "Rudra-ravi/wikipedia-mcp",
@@ -3301,7 +3436,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A Zotero library: search items and read them. A good fit when the person keeps references in Zotero. A poor fit for a library nobody has connected."
       },
       "verify": {
         "repository": "54yyyu/zotero-mcp",
@@ -3383,7 +3519,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Web search and page fetch with no account and no key. A good fit when search is needed without any account. A poor fit for a claim that has to be authoritative, since it returns what the engine returns."
       },
       "verify": {
         "repository": "nickclyde/duckduckgo-mcp-server",
@@ -3484,7 +3621,8 @@
             "HASS_HOST": "The address you open Home Assistant at, like http://homeassistant.local:8123.",
             "HASS_TOKEN": "Click your name at the bottom of the sidebar, open Security, and create a long-lived access token."
           }
-        }
+        },
+        "guidance": "Home Assistant devices and states: read and control. A good fit for a home already on Home Assistant. A poor fit for another smart-home hub."
       },
       "verify": {
         "repository": "robbrad/homeassistant-mcp",
@@ -3565,7 +3703,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "Files in the folders it is given: read and write. A good fit when a task needs files outside the project folder the agent already sees. A poor fit as a general file tool for a project the coding agent can read itself."
       },
       "verify": {
         "repository": "modelcontextprotocol/servers",
@@ -3646,7 +3785,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A knowledge graph that persists between requests. A good fit for facts that must survive a session. A poor fit for project notes that belong in the repository."
       },
       "verify": {
         "repository": "modelcontextprotocol/servers",
@@ -3727,7 +3867,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A scratchpad for step-by-step reasoning. A good fit for a problem that benefits from an explicit chain. A poor fit as a way to look busy on a task with one step."
       },
       "verify": {
         "repository": "modelcontextprotocol/servers",
@@ -3807,7 +3948,8 @@
           "secret_headers": {},
           "secret_env": [],
           "secret_labels": {}
-        }
+        },
+        "guidance": "A Git repository: history, diffs and status. A good fit when the agent has no shell and needs the history. A poor fit when the agent already runs git itself."
       },
       "verify": {
         "repository": "modelcontextprotocol/servers",
@@ -3828,6 +3970,791 @@
         },
         "checked": "2026-12-09",
         "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-server-time",
+      "programs": [
+        "time"
+      ],
+      "path_argument": "",
+      "setup": "",
+      "manifest": {
+        "id": "mcp-server-time",
+        "name": "Time",
+        "kind": "mcp",
+        "description": "Answers clock questions: the current time in a named timezone, and conversions between zones and offsets.",
+        "guidance": "Clock questions: the current time in a named timezone, and conversion between zones and offsets. A good fit when a task needs a date or time in a specific place, or a deadline in another zone. A poor fit for calendars and events, which need the calendar server.",
+        "author": "Model Context Protocol project",
+        "version": "2026.12.5",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/modelcontextprotocol/servers",
+        "categories": [
+          "System"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "time",
+          "timezone"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-server-time 2026.12.5, published 2026-12-05. The licence file at the pinned commit records the project's move from MIT to Apache-2.0.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-server-time==2026.12.5"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-server-time",
+          "version": "2026.12.5"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa92dbfc1ca3a809be3e4b19f7a0d3314c8d499ebd86893ce074d0bec2dbc6c2"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "desktop-commander-mcp",
+      "programs": [
+        "terminal"
+      ],
+      "path_argument": "",
+      "setup": "",
+      "manifest": {
+        "id": "desktop-commander-mcp",
+        "name": "Desktop Commander",
+        "kind": "mcp",
+        "description": "Runs terminal commands and edits files on this computer, keeps long-running processes alive, and searches a folder tree.",
+        "guidance": "Terminal and file work on this computer: run commands, keep long-running processes alive, read and edit files, search a folder tree. A good fit when a task needs a command line or a process that outlives one call. A poor fit for a change inside the project folder the coding agent already reads, and it is the widest permission in this catalog.",
+        "author": "wonderwhy-er",
+        "version": "0.3.5",
+        "license": "MIT",
+        "homepage": "https://github.com/wonderwhy-er/DesktopCommanderMCP",
+        "categories": [
+          "Automation",
+          "Files"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "terminal",
+          "files",
+          "processes"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @wonderwhy-er/desktop-commander 0.3.5, published 2026-12-03.",
+        "last_updated": "2026-12-03",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "@wonderwhy-er/desktop-commander@0.3.5"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "wonderwhy-er/DesktopCommanderMCP",
+        "commit": "d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b",
+        "package": {
+          "kind": "npm",
+          "name": "@wonderwhy-er/desktop-commander",
+          "version": "0.3.5"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e77cff545e0506903bf6a4bf29169fa40911eb76d70d239267df10c5c59370dd",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "a3feea8354f8552d52f9cafb10c552b72108f500ae97329f280d223e2c9467bd"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "next-devtools-mcp",
+      "programs": [
+        "nextjs"
+      ],
+      "path_argument": "",
+      "setup": "Needs a running Next.js 16+ dev server in the folder it is started from.",
+      "manifest": {
+        "id": "next-devtools-mcp",
+        "name": "Next.js DevTools",
+        "kind": "mcp",
+        "description": "Connects to a running Next.js dev server for live build errors, routes and logs, plus version-accurate Next.js documentation.",
+        "guidance": "A connector to a running Next.js 16+ dev server: live build errors, routes and logs, plus Next.js documentation at the installed version. A good fit while working in a Next.js app whose dev server is up. A poor fit for another framework, or when no dev server is running, since there is then nothing to connect to.",
+        "author": "Vercel",
+        "version": "0.4.2",
+        "license": "MIT",
+        "homepage": "https://github.com/vercel/next-devtools-mcp",
+        "categories": [
+          "Developer",
+          "Web"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "web",
+          "debugging"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package next-devtools-mcp 0.4.2, published 2026-11-28.",
+        "last_updated": "2026-11-28",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "next-devtools-mcp@0.4.2"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "vercel/next-devtools-mcp",
+        "commit": "1b212fcfcdcbe258fde6a1111ae75a3d522692bf",
+        "package": {
+          "kind": "npm",
+          "name": "next-devtools-mcp",
+          "version": "0.4.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "ee765244e2d59f5234d474f62e0766fa0c8b99af967fdd4c0cb8dcb0c76ea224",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "977660cbe8c9aaf0d77a73c52c819ef27ea8fde7bca677390b14d6740c2b59e6"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "serena-mcp",
+      "programs": [
+        "code"
+      ],
+      "path_argument": "",
+      "setup": "Start it in the project folder; a language server for that language has to be available on the computer.",
+      "manifest": {
+        "id": "serena-mcp",
+        "name": "Serena",
+        "kind": "mcp",
+        "description": "Semantic code navigation and editing across a codebase through language servers: find a symbol, its references, and change it precisely.",
+        "guidance": "Code intelligence at the symbol level: find a function or class, its references and its callers, then edit or rename it through a language server instead of by line. A good fit in a larger codebase where reading whole files to find one symbol costs more than the answer. A poor fit for a one-file script, or for a language with no language server installed.",
+        "author": "Oraios AI",
+        "version": "2.1.0",
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://github.com/oraios/serena",
+        "categories": [
+          "Developer"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "code",
+          "refactor"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package serena-agent 2.1.0, published 2026-10-19. The licence file splits the project: the language-server layer is MIT, the application is GPL-3.0-or-later.",
+        "last_updated": "2026-10-19",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "--from",
+            "serena-agent==2.1.0",
+            "serena",
+            "start-mcp-server",
+            "--project-from-cwd"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "oraios/serena",
+        "commit": "ea2578fd3a9e4c6e4ecd6ecabca5b303a5621950",
+        "package": {
+          "kind": "pypi",
+          "name": "serena-agent",
+          "version": "2.1.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "6239f4be78ccff409aedfbce88ac89b26f488f76aac7ab199fb6876dc7fdeb4c",
+          "spdx": "GPL-3.0-or-later"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "47f4105dd3c6a9eb84896bb50fb0d51189c27e2c3cb6e0ea0ff2e3c1916a3c00"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-searxng",
+      "programs": [
+        "search"
+      ],
+      "path_argument": "",
+      "setup": "Needs a SearXNG instance with JSON search turned on; this server connects to one, it does not install one.",
+      "manifest": {
+        "id": "mcp-searxng",
+        "name": "SearXNG search",
+        "kind": "mcp",
+        "description": "Web search through a SearXNG instance, returning titles, links and snippets without an API key.",
+        "guidance": "Web search through a SearXNG instance the person runs or trusts, with no key and no account. A good fit when search is wanted without a paid API or a third-party account. A poor fit when no SearXNG instance exists, and it is not a page reader: a fetch server reads the page it finds.",
+        "author": "Ihor Sokoliuk",
+        "version": "2.13.0",
+        "license": "MIT",
+        "homepage": "https://github.com/ihor-sokoliuk/mcp-searxng",
+        "categories": [
+          "Research"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "search",
+          "web"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package mcp-searxng 2.13.0, published 2026-12-08.",
+        "last_updated": "2026-12-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "mcp-searxng@2.13.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "SEARXNG_URL"
+          ],
+          "secret_labels": {
+            "SEARXNG_URL": "SearXNG address"
+          },
+          "secret_notes": {
+            "SEARXNG_URL": "The address of a SearXNG instance with JSON search enabled, for example https://search.example.com."
+          }
+        }
+      },
+      "verify": {
+        "repository": "ihor-sokoliuk/mcp-searxng",
+        "commit": "87554701cd0c3896957d2199c4b86c73daf105b6",
+        "package": {
+          "kind": "npm",
+          "name": "mcp-searxng",
+          "version": "2.13.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "d5d54589b2be70312c163de0716cc3da4109bf3ed05c1e4d4d5b633025312e5f",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa91c1f1ec298a1b4721d7906ee7c158c71696f7c30c7cb1b83702009369cdaf"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "dbhub-mcp",
+      "programs": [
+        "database"
+      ],
+      "path_argument": "",
+      "setup": "Needs a database connection string; a read-only account keeps the server from writing.",
+      "manifest": {
+        "id": "dbhub-mcp",
+        "name": "DBHub",
+        "kind": "mcp",
+        "description": "Runs SQL against PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, ClickHouse or SQLite and reads their schemas.",
+        "guidance": "One gateway for PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, ClickHouse and SQLite: run SQL, read schemas, inspect plans. A good fit when a task needs data from a database the person already has, whatever the engine. A poor fit for an engine it does not speak, and its writes are real: a read-only connection string is the safer default.",
+        "author": "Bytebase",
+        "version": "2.1.0",
+        "license": "MIT",
+        "homepage": "https://github.com/bytebase/dbhub",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "sql"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @bytebase/dbhub 2.1.0, published 2026-11-21.",
+        "last_updated": "2026-11-21",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "@bytebase/dbhub@2.1.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "DSN"
+          ],
+          "secret_labels": {
+            "DSN": "Database connection string"
+          },
+          "secret_notes": {
+            "DSN": "The connection string from the database's own settings, for example postgres://user:password@host:5432/dbname. A read-only account keeps writes out."
+          }
+        }
+      },
+      "verify": {
+        "repository": "bytebase/dbhub",
+        "commit": "e66d252d20120e512064eec6575399f2074b3b8d",
+        "package": {
+          "kind": "npm",
+          "name": "@bytebase/dbhub",
+          "version": "2.1.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "4c4b71ccdeaea87bdde160d0fc1d4187e3f7495ca122b9bef78fa0175d9054ba",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "e61ff2be9e3fb2fbedd98d21f2f785363615c9e72ded668610433fccea4704e7"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "mcp-clickhouse",
+      "programs": [
+        "clickhouse"
+      ],
+      "path_argument": "",
+      "setup": "Needs the host, user and password of a ClickHouse database.",
+      "manifest": {
+        "id": "mcp-clickhouse",
+        "name": "ClickHouse",
+        "kind": "mcp",
+        "description": "Queries a ClickHouse database and reads its schema and tables.",
+        "guidance": "SQL against ClickHouse: query tables, read the schema, explore a warehouse. A good fit for analytics data already in ClickHouse. A poor fit for a transactional database on another engine, which needs its own server.",
+        "author": "ClickHouse",
+        "version": "0.9.0",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/ClickHouse/mcp-clickhouse",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "sql"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-clickhouse 0.9.0, published 2026-12-07.",
+        "last_updated": "2026-12-07",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-clickhouse==0.9.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "CLICKHOUSE_HOST",
+            "CLICKHOUSE_USER",
+            "CLICKHOUSE_PASSWORD"
+          ],
+          "secret_labels": {
+            "CLICKHOUSE_HOST": "ClickHouse host",
+            "CLICKHOUSE_USER": "ClickHouse user",
+            "CLICKHOUSE_PASSWORD": "ClickHouse password"
+          },
+          "secret_notes": {
+            "CLICKHOUSE_HOST": "The host name of the ClickHouse server, from its own connection details.",
+            "CLICKHOUSE_USER": "The user the server connects as; the default user is default.",
+            "CLICKHOUSE_PASSWORD": "The password for that user, from the ClickHouse server's own settings."
+          }
+        }
+      },
+      "verify": {
+        "repository": "ClickHouse/mcp-clickhouse",
+        "commit": "4a220a84f0802fec824897e17a45bcaaa84674d1",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-clickhouse",
+          "version": "0.9.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "6139ef67d48dfc1207f90001e740166d903abf8cc09ab645b15977a0afb6f1b1"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "svelte-mcp",
+      "programs": [
+        "svelte"
+      ],
+      "path_argument": "",
+      "setup": "Start it in a Svelte or SvelteKit project.",
+      "manifest": {
+        "id": "svelte-mcp",
+        "name": "Svelte",
+        "kind": "mcp",
+        "description": "Svelte and SvelteKit documentation and code checks for a Svelte project.",
+        "guidance": "Svelte and SvelteKit knowledge for a project that uses them: documentation at the installed version and checks on the code written for it. A good fit while building or reviewing a Svelte app. A poor fit for React, Vue or a plain HTML page.",
+        "author": "Svelte",
+        "version": "0.1.31",
+        "license": "MIT",
+        "homepage": "https://github.com/sveltejs/ai-tools",
+        "categories": [
+          "Developer",
+          "Web"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "web",
+          "docs"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @sveltejs/mcp 0.1.31, published 2026-11-17.",
+        "last_updated": "2026-11-17",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "@sveltejs/mcp@0.1.31"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "sveltejs/ai-tools",
+        "commit": "5c3ad9bac30f332e3e539d0a36a2c7822c44def2",
+        "package": {
+          "kind": "npm",
+          "name": "@sveltejs/mcp",
+          "version": "0.1.31"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "b94e2313723c4920d2919417a85261d02123a9ee3a0deb79a43c2cd960d5dd1d",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "181ccde66e3eeb52a3f7e3e854fdabb3c16af2896076e2a982b7d0c022a56876"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "fallow-mcp",
+      "programs": [
+        "code"
+      ],
+      "path_argument": "",
+      "setup": "Start it in a TypeScript or JavaScript project.",
+      "manifest": {
+        "id": "fallow-mcp",
+        "name": "Fallow",
+        "kind": "mcp",
+        "description": "Analyses a TypeScript or JavaScript codebase for dead code, duplication, import cycles and architecture rule breaks, and hands back the exact places.",
+        "guidance": "Static analysis for TypeScript and JavaScript: dead code, duplication, import cycles, complexity hotspots and broken architecture rules, with the exact places. A good fit before a refactor, or as a check on a large front end or Node codebase. A poor fit for another language, and it reports problems rather than fixing them.",
+        "author": "Fallow",
+        "version": "3.55.0",
+        "license": "MIT",
+        "homepage": "https://github.com/fallow-rs/fallow",
+        "categories": [
+          "Developer"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "code",
+          "analysis"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package fallow 3.55.0, published 2026-12-08. The package ships the fallow-mcp launcher.",
+        "last_updated": "2026-12-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "--yes",
+            "--package",
+            "fallow@3.55.0",
+            "fallow-mcp"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {},
+          "secret_notes": {}
+        }
+      },
+      "verify": {
+        "repository": "fallow-rs/fallow",
+        "commit": "46fcd7ac78197f18796714302a1eae215073aba7",
+        "package": {
+          "kind": "npm",
+          "name": "fallow",
+          "version": "3.55.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "b291c8e1e0cac7a3646cd5539d7c728f2ce425678eedd1afeeea3c35838c29a9",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "80ca0e750edfde42e93309bc45ece3edbf255683ce3e36d40d70d1aa05e56f67"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
       }
     }
   ]

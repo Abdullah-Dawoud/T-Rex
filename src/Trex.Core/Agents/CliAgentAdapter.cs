@@ -144,6 +144,8 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         {
             builder.Append("- ").Append(skill.Name).Append(": ").Append(skill.Description)
                 .Append(" (instructions: ").Append(Path.Combine(skill.Folder, "SKILL.md")).Append(")\n");
+            // What the entry is and when it fits, so a choice in Auto or Full access is made on the tool's own terms instead of its name.
+            if (skill.Guidance is { Length: > 0 } guidance) builder.Append("  ").Append(guidance).Append('\n');
             if (skill.InlineInstructions is { Length: > 0 } inline)
                 builder.Append("  Instructions:\n").Append(inline).Append('\n');
         }

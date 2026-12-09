@@ -13,6 +13,7 @@ public static class ReviewedSkillPackages
         new()
         {
             Id = CavemanId, Name = "Caveman · General response style (Microsoft HVE)", Kind = SkillKind.Instructions,
+            Guidance = "Microsoft HVE's version of the compressed answer style: shorter answers in lite, full, ultra, wenyan or off modes, chosen in the conversation. A good fit when a long technical exchange is being read on a small screen or the output tokens matter. A poor fit for a document, a report or a message someone outside the conversation will read.",
             Description = "General-purpose concise answers with lite, full, ultra, wenyan and off modes. Microsoft HVE's original specification, based on Julius Brussee's Caveman concept; this is a separate package, not a coding-only or ultra-only variant.",
             Author = "Microsoft / hve-core", Version = Commit[..7], License = "MIT", Trust = SkillTrust.Curated,
             Homepage = $"https://github.com/microsoft/hve-core/tree/{Commit}/.github/skills/experimental/caveman",

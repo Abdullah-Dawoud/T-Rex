@@ -199,6 +199,8 @@ public static partial class McpCatalog
         var manifest = entry.Manifest;
         if (entry.Id.Length == 0 || !entry.Id.Equals(manifest.Id, StringComparison.Ordinal)) problems.Add("The entry id and the manifest id differ.");
         if (manifest.Kind != SkillKind.Mcp || manifest.Mcp is null) { problems.Add("It is not an MCP server."); return problems; }
+        // An agent that never sees the card still has to understand the server before it calls it.
+        if ((manifest.Guidance ?? "").Length < 40) problems.Add("The entry has no guidance for the agent that chooses it.");
         if (entry.Programs.Count == 0) problems.Add("It belongs to no program.");
         if (entry.PathArgument is not ("" or "folder" or "file")) problems.Add("The path argument is not folder or file.");
         // Free is a hard rule, not a label: anything that needs a paid plan is not in this catalog.
