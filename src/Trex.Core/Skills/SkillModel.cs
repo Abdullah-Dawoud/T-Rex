@@ -61,6 +61,8 @@ public enum SkillAuthType
     ApiKey,
     /// <summary>The skill uses a command-line tool that the user signs in to with that tool's own login command.</summary>
     CliLogin,
+    /// <summary>A hosted server that signs the person in through the provider's own page; the token takes the place of a pasted key.</summary>
+    OAuth,
 }
 
 /// <summary>A read-only request that proves a key works (for example GitHub's /user). The key goes only to this https host.</summary>
@@ -73,6 +75,26 @@ public sealed class SkillAuthTest
     public Dictionary<string, string> ExtraHeaders { get; set; } = new();
     /// <summary>Top-level JSON field shown as the connected identity (e.g. "login"). Empty = none.</summary>
     public string IdentityField { get; set; } = "";
+}
+
+/// <summary>
+/// A hosted MCP server that signs people in instead of taking a pasted key: the scopes to ask for and, when the provider's documentation
+/// names them, the two endpoints. The person registers T-Rex with the provider and types their own client id, so T-Rex ships none.
+/// </summary>
+public sealed class SkillOAuth
+{
+    public List<string> Scopes { get; set; } = [];
+    /// <summary>The provider's page where a person registers an application and reads its client id (https).</summary>
+    public string RegistrationUrl { get; set; } = "";
+    public string AuthorizationEndpoint { get; set; } = "";
+    public string TokenEndpoint { get; set; } = "";
+    /// <summary>
+    /// What goes between scopes in the authorization request. A space is the OAuth default; Linear's documentation asks for commas,
+    /// so an entry whose provider does that says so here instead of the client guessing.
+    /// </summary>
+    public string ScopeSeparator { get; set; } = " ";
+    /// <summary>Plain-language line saying what the sign-in grants.</summary>
+    public string Note { get; set; } = "";
 }
 
 public sealed class SkillAuth
@@ -89,6 +111,8 @@ public sealed class SkillAuth
     public List<string> LoginArgs { get; set; } = [];
     public string Note { get; set; } = "";
     public SkillAuthTest? Test { get; set; }
+    /// <summary>Set when the account is connected by signing in rather than by pasting a key; the token still goes in <see cref="Secret"/>.</summary>
+    public SkillOAuth? OAuth { get; set; }
 }
 
 /// <summary>A named selection of catalog skills (installing a pack installs each skill once).</summary>

@@ -123,6 +123,10 @@ column has no paid server worth listing yet.
 These were looked for and left out. An empty slot beats a plausible link. The servers that were once on this list for their price are no
 longer here: they are in the catalog with their cost on the row, and the coverage table above says what sits beside each one.
 
+This table is descriptive, not authoritative. The set that decides what the app offers is `McpCatalog.Unproven` in
+`src/Trex.Core/Skills/McpCatalog.cs`, which the app and `McpCatalogTests` both read, and the catalogue lane's scripts read it from there
+rather than keeping a copy. If the two ever disagree, the code is right and this table is stale.
+
 | Program | Why it is not here |
 | --- | --- |
 | SketchUp | The published servers are desktop-extension bundles (`.mcpb`) that T-Rex cannot start; no npm or PyPI package exists. |
@@ -143,6 +147,7 @@ longer here: they are in the catalog with their cost on the row, and the coverag
 | Microsoft Learn | A hosted service with no published repository: there is no commit, licence file or package to check, so nothing about it can be verified. |
 | DeepWiki | Same: a hosted service described only on its vendor's own page. |
 | Linear | Same: Linear's hosted server, with no public source. |
+| Linear (browser sign-in) | The same hosted server as the row above, connected by signing in rather than with a key. The OAuth flow is real and the endpoints are cited from Linear's own metadata, but there is still no repository to pin, so it stays out of the tab for evidence, not for doubt about the flow. |
 
 ## Related
 

@@ -143,6 +143,9 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
     private async Task<McpProbeResult> TestRemoteAsync(McpServerSpec spec, CancellationToken cancellationToken, string? tool = null, JsonElement? arguments = null)
     {
         var watch = Stopwatch.StartNew();
+        // A token that expired since the person signed in is renewed here, so the call goes out with a working one.
+        try { spec = await McpOAuthRenewal.EnsureFreshAsync(platform.SecureStore, spec, new McpOAuthFlow(log), cancellationToken).ConfigureAwait(false); }
+        catch (McpOAuthException ex) { return new(false, "", [], "The sign-in for this server expired and could not be renewed: " + ex.Message + " Sign in again to connect it.", watch.Elapsed); }
         var token = spec.BearerEnvironmentVariable is { Length: > 0 } variable ? spec.SecretEnvironment.GetValueOrDefault(variable) : null;
         string? session = null;
         async Task<JsonElement?> PostAsync(string body, int id)

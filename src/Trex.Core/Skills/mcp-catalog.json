@@ -816,6 +816,71 @@
         "libretranslate-mcp"
       ],
       "note": ""
+    },
+    {
+      "id": "video",
+      "name": "Video editing",
+      "group": "documents",
+      "keywords": [
+        "video",
+        "ffmpeg",
+        "trim",
+        "clip",
+        "edit"
+      ],
+      "servers": [
+        "kinocut-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "email",
+      "name": "Email (non-Google)",
+      "group": "work",
+      "keywords": [
+        "email",
+        "imap",
+        "smtp",
+        "icloud",
+        "outlook",
+        "yahoo",
+        "mail"
+      ],
+      "servers": [
+        "mcp-email-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "semgrep",
+      "name": "Semgrep",
+      "group": "development",
+      "keywords": [
+        "security",
+        "sast",
+        "scan",
+        "code security"
+      ],
+      "servers": [
+        "semgrep-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "code-search",
+      "name": "Code search (ripgrep)",
+      "group": "development",
+      "keywords": [
+        "ripgrep",
+        "rg",
+        "grep",
+        "search code",
+        "find in files"
+      ],
+      "servers": [
+        "mcp-ripgrep"
+      ],
+      "note": ""
     }
   ],
   "servers": [
@@ -6050,6 +6115,347 @@
         "endpoint": "",
         "checked": "2026-12-09",
         "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "kinocut-mcp",
+      "programs": [
+        "video"
+      ],
+      "path_argument": "",
+      "setup": "Needs FFmpeg on the computer's PATH.",
+      "manifest": {
+        "id": "kinocut-mcp",
+        "name": "Kinocut",
+        "kind": "mcp",
+        "description": "Lets agents edit video with FFmpeg through typed tools: trim, merge, overlay, mix audio and export.",
+        "author": "KyaniteLabs",
+        "version": "2.2.0",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/KyaniteLabs/kinocut",
+        "categories": [
+          "Media"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "video"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Files are read and written on this computer.",
+        "release_notes": "Pinned PyPI package kinocut 2.2.0, published 2026-11-25. Read at commit f98904b on 2026-12-09; the licence and README hashes are recorded with the entry. Formerly named mcp-video.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "--from",
+            "kinocut==2.2.0",
+            "kino",
+            "--mcp"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Edits video files with FFmpeg behind typed, checked tools, and writes new files rather than overwriting the source. A good fit for trimming, joining, adding captions or audio, and exporting. A poor fit for timeline-style creative editing, and it needs FFmpeg installed."
+      },
+      "verify": {
+        "repository": "KyaniteLabs/kinocut",
+        "commit": "f98904b05500f67307d87d8d99523c08a9e3ff1b",
+        "package": {
+          "kind": "pypi",
+          "name": "kinocut",
+          "version": "2.2.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "733474b93e5df2016fac0b6ddaf0471850da64f2abdb5b45c410c96ec170d837",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "5a4ffb6c10c42240b9a146eeebea4994cbb0933e5a058383e1411871f46853d5"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-email-server",
+      "programs": [
+        "email"
+      ],
+      "path_argument": "",
+      "setup": "Needs an account on your own mail provider and its app password; set it up once in the server's own page.",
+      "manifest": {
+        "id": "mcp-email-server",
+        "name": "Email (IMAP and SMTP)",
+        "kind": "mcp",
+        "description": "Lets agents read and search mail in any IMAP mailbox and send through SMTP, for providers other than Google.",
+        "author": "Wh1isper",
+        "version": "1.19.1",
+        "license": "BSD-3-Clause",
+        "homepage": "https://github.com/Wh1isper/mcp-email-server",
+        "categories": [
+          "Work",
+          "Email"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "email"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Mail is read from and sent through the account you add.",
+        "release_notes": "Pinned PyPI package mcp-email-server 1.19.1, published 2026-12-09. Read at commit b4b1ec4 on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-email-server==1.19.1",
+            "stdio"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Reads, searches and sends mail over IMAP and SMTP for iCloud, Yahoo, Fastmail, Zoho, Proton Mail Bridge and any custom server. A good fit for triaging a non-Google inbox or sending a note from it. Sending needs an allowed recipient added in its settings; Outlook and Microsoft 365 need OAuth2, which this entry does not set up."
+      },
+      "verify": {
+        "repository": "Wh1isper/mcp-email-server",
+        "commit": "b4b1ec43538eac57620dc7e37198974c2d445b97",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-email-server",
+          "version": "1.19.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "c13c4bbcaf32c0325cd3005e53a713913848b610206cf3713f431276cfdad92d",
+          "spdx": "BSD-3-Clause"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "2faf0956c9ea404debf1357edecbeae35cc4f8b6f0d2b7e7f64241b470a2159c"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "semgrep-mcp",
+      "programs": [
+        "semgrep"
+      ],
+      "path_argument": "",
+      "setup": "Needs nothing beyond the package; it runs Semgrep rules on this computer.",
+      "manifest": {
+        "id": "semgrep-mcp",
+        "name": "Semgrep",
+        "kind": "mcp",
+        "description": "Lets agents scan code for security problems with Semgrep and read the findings.",
+        "author": "Semgrep",
+        "version": "1.188.0",
+        "license": "LGPL-2.1-or-later",
+        "homepage": "https://github.com/semgrep/semgrep",
+        "categories": [
+          "Developer",
+          "Security"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "security",
+          "code"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Scans run on this computer.",
+        "release_notes": "Pinned PyPI package semgrep 1.188.0, published 2026-12-02. The server now ships inside the semgrep package as the mcp subcommand; the standalone semgrep/mcp repository is deprecated and is not used. Read at tag v1.188.0 (commit 009c041) on 2026-12-09.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "--from",
+            "semgrep==1.188.0",
+            "semgrep",
+            "mcp"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Runs Semgrep scans on code and returns the findings. A good fit for checking a change for common security bugs. A poor fit for dependency or licence checks, which need a different tool."
+      },
+      "verify": {
+        "repository": "semgrep/semgrep",
+        "commit": "009c04115dde67c5ebc25d35e19a00507067b7f2",
+        "package": {
+          "kind": "pypi",
+          "name": "semgrep",
+          "version": "1.188.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+          "spdx": "LGPL-2.1-or-later"
+        },
+        "readme": {
+          "path": "cli/src/semgrep/mcp/README.md",
+          "sha256": "a0593c89122396e3825df6c7c89cfd928551d1ec98aeef248cb57d7d5e3dc078"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-ripgrep",
+      "programs": [
+        "code-search"
+      ],
+      "path_argument": "",
+      "setup": "Needs ripgrep (rg) installed and on the PATH.",
+      "manifest": {
+        "id": "mcp-ripgrep",
+        "name": "Ripgrep search",
+        "kind": "mcp",
+        "description": "Lets agents search the text of files across a folder tree with ripgrep: patterns, file types, context lines.",
+        "author": "Matteo Collina",
+        "version": "0.4.0",
+        "license": "MIT",
+        "homepage": "https://github.com/mcollina/mcp-ripgrep",
+        "categories": [
+          "Developer",
+          "Files"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "search",
+          "code"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Searches run on this computer.",
+        "release_notes": "Pinned npm package mcp-ripgrep 0.4.0, published 2025-04-29. Read at commit f76ae1c on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "mcp-ripgrep@0.4.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Searches file contents with ripgrep and returns matching lines with their paths. A good fit for finding where a name, error or setting is used across a project. It needs ripgrep installed separately, and it searches text, not meaning."
+      },
+      "verify": {
+        "repository": "mcollina/mcp-ripgrep",
+        "commit": "f76ae1c4b7913ad1e471950a1c33b2974e1e6325",
+        "package": {
+          "kind": "npm",
+          "name": "mcp-ripgrep",
+          "version": "0.4.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "feb341ac91bd521466bc9997397903759dc380f21232386b13c3fe760525000d",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "0a8ce9e4f40befd86d7717dcb3059c42724213e15ce14010bd0a1a12ed5f96ff"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
       }
     }
   ]

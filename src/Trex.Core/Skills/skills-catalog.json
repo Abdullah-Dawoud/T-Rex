@@ -9091,6 +9091,73 @@
       "guidance": "Finds, creates and updates Linear issues, projects and comments. A good fit for a Linear workspace the key belongs to. It does not touch another tracker."
     },
     {
+      "id": "linear-mcp-oauth",
+      "name": "Linear (browser sign-in)",
+      "kind": "mcp",
+      "description": "Find, create and update Linear issues, projects and comments after signing in with your Linear account.",
+      "author": "Linear",
+      "version": "remote",
+      "license": "Hosted service (Linear terms)",
+      "homepage": "https://linear.app/docs/mcp",
+      "categories": [
+        "Productivity",
+        "Git & GitHub"
+      ],
+      "recommended": false,
+      "trust": "verified",
+      "capabilities": [
+        "mcp"
+      ],
+      "permissions": [
+        "network",
+        "mcp"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "required_tools": [],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+      "popularity": null,
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "cost": "free-tier",
+      "cost_note": "Linear's own hosted server is free on every plan; the limits come from Linear's API rate, not from a price.",
+      "auth": {
+        "type": "oauth",
+        "secret": "MCP_ACCESS_TOKEN",
+        "label": "Linear account",
+        "setup_url": "",
+        "note": "Signing in is a browser step: there is no key to paste and no password is typed into T-Rex. Linear's own description of the server is https://linear.app/docs/mcp.",
+        "test": null,
+        "oauth": {
+          "scopes": [
+            "read",
+            "write"
+          ],
+          "registration_url": "",
+          "authorization_endpoint": "",
+          "token_endpoint": "",
+          "scope_separator": " ",
+          "note": "OAuth 2.1, read from Linear's own metadata at https://mcp.linear.app/.well-known/oauth-authorization-server: authorization endpoint https://mcp.linear.app/authorize, token endpoint https://mcp.linear.app/token, registration endpoint https://mcp.linear.app/register (T-Rex registers itself there), scopes read and write, PKCE S256. Linear documents the flow at https://linear.app/docs/mcp, which names https://mcp.linear.app/mcp as the read-write server and says a client that requests only read is granted read-only access."
+        }
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.linear.app/mcp",
+        "bearer_secret": "MCP_ACCESS_TOKEN",
+        "secret_env": [
+          "MCP_ACCESS_TOKEN"
+        ]
+      },
+      "guidance": "Finds, creates and updates Linear issues, projects and comments after you sign in to your Linear account in the browser. A good fit for a Linear workspace you can already open. It does not touch another tracker."
+    },
+    {
       "id": "sentry-mcp",
       "name": "Sentry",
       "kind": "mcp",

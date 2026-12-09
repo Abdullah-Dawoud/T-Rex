@@ -27,6 +27,13 @@ public sealed class McpSession : IAsyncDisposable
     public static async Task<McpSession> OpenAsync(IPlatformService platform, ProcessRunner runner, McpServerSpec spec, CancellationToken cancellationToken)
     {
         Process? process = null;
+        if (spec.IsRemote)
+        {
+            // One renewal attempt, on the way into every session: an expired token is replaced before the first call, and a refused
+            // refresh is said plainly here rather than turning into a 401 the person cannot explain.
+            try { spec = await McpOAuthRenewal.EnsureFreshAsync(platform.SecureStore, spec, new McpOAuthFlow(), cancellationToken).ConfigureAwait(false); }
+            catch (McpOAuthException ex) { throw new InvalidOperationException("The sign-in for " + spec.Name + " expired and could not be renewed: " + ex.Message, ex); }
+        }
         if (!spec.IsRemote)
         {
             var target = runner.ResolveLaunchTarget(spec.Command, spec.Arguments);

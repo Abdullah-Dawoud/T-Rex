@@ -275,8 +275,18 @@ public sealed partial class SkillManager
     public IReadOnlyList<ToolRequirement> MissingTools(SkillManifest manifest) =>
         manifest.RequiredTools.Where(tool => !string.IsNullOrWhiteSpace(tool) && FindTool(tool) is null).Select(Tool).ToList();
 
+    /// <summary>
+    /// Whether the account this skill needs is connected: for a pasted key or for a sign-in, that a token is actually stored under
+    /// <see cref="AccountSecretName"/>. A skill that declares a sign-in needs the token whatever its auth type says, so one that declares
+    /// OAuth never reads as connected before anyone has signed in.
+    /// </summary>
     public bool HasAccountKey(string skillId, SkillManifest manifest) =>
-        manifest.Auth is not { Type: SkillAuthType.ApiKey } auth || !string.IsNullOrEmpty(_platform.SecureStore.Get(SecretKey(skillId, auth.Secret)));
+        manifest.Auth is not { } auth || (auth.Type != SkillAuthType.ApiKey && auth.OAuth is null)
+        || !string.IsNullOrEmpty(_platform.SecureStore.Get(SecretKey(skillId, AccountSecretName(auth))));
+
+    /// <summary>The name an account's key or token is stored under: its own secret name, or the shared access-token name for a sign-in that names none.</summary>
+    public static string AccountSecretName(SkillAuth auth) =>
+        auth.Secret.Length > 0 ? auth.Secret : auth.OAuth is not null ? Trex.Core.Connections.McpOAuthStore.AccessToken : "";
 
     /// <summary>The one thing the user should do next for this skill, if anything.</summary>
     public SkillState State(SkillManifest manifest, InstalledSkill? installed, IEnumerable<string> enabledAgents)
