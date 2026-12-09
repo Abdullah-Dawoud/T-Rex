@@ -143,6 +143,7 @@ longer here: they are in the catalog with their cost on the row, and the coverag
 | Microsoft Learn | A hosted service with no published repository: there is no commit, licence file or package to check, so nothing about it can be verified. |
 | DeepWiki | Same: a hosted service described only on its vendor's own page. |
 | Linear | Same: Linear's hosted server, with no public source. |
+| Linear (browser sign-in) | The same hosted server as the row above, connected by signing in rather than with a key. The OAuth flow is real and the endpoints are cited from Linear's own metadata, but there is still no repository to pin, so it stays out of the tab for evidence, not for doubt about the flow. |
 
 ## Related
 

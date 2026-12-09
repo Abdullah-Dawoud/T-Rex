@@ -144,6 +144,9 @@ public static partial class McpCatalog
     public static IReadOnlySet<string> Unproven { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "microsoft-learn", "deepwiki", "linear-mcp",
+        // The same hosted server as the row above, reached by signing in instead of with a key: still no repository, no commit and no
+        // package to check, so it is named here rather than left looking verified.
+        "linear-mcp-oauth",
     };
 
     /// <summary>Programs with at least one server the tab can show.</summary>
