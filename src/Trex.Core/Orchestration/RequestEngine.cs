@@ -2133,6 +2133,16 @@ public sealed partial class RequestEngine
             if (task is null) SetStatus(SessionStatus.Running);
             _writesAllowed = ApprovalCoordinator.Allows(decision);
             AddTimeline(TimelineKind.Approval, _writesAllowed.Value ? "You allowed file changes" : "You did not allow file changes");
+            // The decision is an event, not only a line in the timeline: a chat whose log has nothing about the answer reads as a run that
+            // failed on its own, and the person's own choice disappears from the record.
+            RuntimeEvents.Append(Session, new()
+            {
+                Kind = RuntimeEventKind.ApprovalUsed, NativeType = "write_approval", Agent = "You",
+                State = _writesAllowed.Value ? "Allowed" : "Denied",
+                Title = _writesAllowed.Value ? "You allowed file changes" : "You denied the change",
+                Detail = _writesAllowed.Value ? "File changes were allowed for this request." : "You did not allow file changes, so nothing was written.",
+                TaskId = task?.Id ?? "",
+            });
         }
         else _writesAllowed = true;
         if (_writesAllowed.Value)
@@ -3716,8 +3726,9 @@ public sealed partial class RequestEngine
     /// or was skipped is OutputReadyReviewIncomplete, and a request whose tasks did not all finish is Partial rather than Failed.
     /// </summary>
     internal static SessionStatus DecideStatus(bool cancelled, string leaderStatus, bool leaderSucceeded, string reviewStatus, bool recovered,
-        bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted, bool partialAnswer = false) =>
-        cancelled ? SessionStatus.Cancelled
+        bool productionEvidence, int taskCount, int done, int unfinished, bool providerStarted, bool partialAnswer = false, bool denied = false) =>
+        // A person who says no has decided the request. That is a stop, not a failure: the run must never tell them their own answer broke it.
+        cancelled || denied ? SessionStatus.Cancelled
         // A failed review never reads as complete: the outputs may be ready, but the gate that was meant to check them failed, and the
         // user is told both. A skipped optional review keeps the older rule and needs production evidence to hold completion back.
         : leaderStatus == "COMPLETE" && reviewStatus == "Review Failed" ? SessionStatus.OutputReadyReviewIncomplete
@@ -3728,6 +3739,9 @@ public sealed partial class RequestEngine
         : done == 0 && partialAnswer ? SessionStatus.OutputReadyReviewIncomplete
         : done == 0 ? SessionStatus.Failed
         : SessionStatus.Unverified;
+
+    /// <summary>What a run that stopped because the person refused the file change says. Not a failure, and it names the decision.</summary>
+    internal const string DenialHeadline = "Stopped by you: you did not allow file changes.";
 
     private async Task CompleteAsync(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
     {
@@ -3781,8 +3795,10 @@ public sealed partial class RequestEngine
         // The final media check runs first, so the status reflects it: a deliverable that passed it is production evidence.
         var mediaNote = cancelled ? null : await VerifyMediaDeliverablesAsync().ConfigureAwait(false);
         var productionEvidence = HasVerifiedDeliverable(Session);
+        // A refusal of the file change is the person's decision, so the run ends as stopped by them rather than as a failure of its own.
+        var denied = !cancelled && _writesAllowed == false;
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
-            Session.Events.Any(item => item.NativeType == "provider_initialization") || Session.Runs.Any(run => run.HostTermination == "stalled"), _deliveryStalled && Session.PartialResponse.Length > 0);
+            Session.Events.Any(item => item.NativeType == "provider_initialization") || Session.Runs.Any(run => run.HostTermination == "stalled"), _deliveryStalled && Session.PartialResponse.Length > 0, denied);
         // The app was closed, not the request cancelled: the saved state says so, so reopening does not report a cancel the user never asked for.
         if (cancelled && _closing) status = SessionStatus.Interrupted;
         // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial
@@ -3809,7 +3825,7 @@ public sealed partial class RequestEngine
             SessionStatus.Partial => $"Request partly completed: {done} of {tasks.Count} tasks done" + (openTasks.Length > 0 ? $"; {openTasks} did not finish." : "."),
             SessionStatus.Failed => "Request could not be completed.",
             SessionStatus.StartFailed => "Request could not start.",
-            SessionStatus.Cancelled => "Request cancelled.",
+            SessionStatus.Cancelled => denied ? DenialHeadline : "Request cancelled.",
             SessionStatus.Interrupted => "T-Rex was closed during this request.",
             _ => "Tasks finished, but the leader did not confirm the goal.",
         };
