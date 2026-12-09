@@ -13330,6 +13330,1753 @@
           }
         ]
       }
+    },
+    {
+      "id": "diagram-design",
+      "name": "Diagram Design",
+      "kind": "instructions",
+      "description": "Draws diagrams as self-contained HTML with inline SVG: fifty-four types, from architecture and sequence to Sankey, Wardley, UML class and packet structure, with Mermaid, .drawio, PlantUML and Excalidraw import, and a style guide you set per project.",
+      "author": "Cathryn Lavery",
+      "version": "28471cd",
+      "license": "MIT",
+      "homepage": "https://github.com/cathrynlavery/diagram-design/tree/28471cd234817497e551aac4bbbdd4120ea800ef/skills/diagram-design",
+      "categories": [
+        "Design",
+        "Documents"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "design"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "release_notes": "Pinned to commit 28471cd of cathrynlavery/diagram-design (2026-12-09).",
+      "guidance": "Diagrams as one self-contained HTML file with inline SVG, in an editorial design system with light and dark themes. Fifty-four types, including architecture, data flow, sequence, state machine, ER, swimlane, timeline, Gantt, Sankey, Wardley, fishbone, UML class and packet structure, with import from Mermaid, .drawio, PlantUML and Excalidraw, and PNG export. The style guide is customised per project, so a diagram carries the project's own colours and type rather than a template's. A good fit for a diagram a person will read or share, and for a flow that a Mermaid block cannot carry.",
+      "source": {
+        "repository": "cathrynlavery/diagram-design",
+        "commit": "28471cd234817497e551aac4bbbdd4120ea800ef",
+        "base_path": "skills/diagram-design",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "4442bacbc29c60a2b5ef1c831f5109bbceee7238db79d016467112a6eaf6e640",
+            "size": 36755
+          },
+          {
+            "path": "assets/example-arc-diagram-dark.html",
+            "sha256": "acd6b0c9d174b7d915d1e4e1a98a6019c30b02b8e5264f53f4ef2657dcbde77e",
+            "size": 8288
+          },
+          {
+            "path": "assets/example-arc-diagram-full.html",
+            "sha256": "e785227378c5bde8a09d323ba743cf0f53b8dccb5e029325e99cccaed6a8f669",
+            "size": 11761
+          },
+          {
+            "path": "assets/example-arc-diagram.html",
+            "sha256": "49044919cbfcdbd2b4b6025df2d52e42a553dddbf2fde2523e5185ba8d5cec08",
+            "size": 8203
+          },
+          {
+            "path": "assets/example-architecture-containment-dark.html",
+            "sha256": "853399a330a541d63d5ca05834bb9f1545364fff61546754190899a49e54d28a",
+            "size": 14552
+          },
+          {
+            "path": "assets/example-architecture-containment-full.html",
+            "sha256": "4b96ed9774d236c3b4968a10be0f7b5c8805095b0206d249bd8e53b4e893debe",
+            "size": 17524
+          },
+          {
+            "path": "assets/example-architecture-containment.html",
+            "sha256": "10013c62e6449880627c2271edacfdc094f006a16e365a55f117e844097fe2de",
+            "size": 14411
+          },
+          {
+            "path": "assets/example-architecture-dark.html",
+            "sha256": "b471f857f2d8745705925ee49659d8506de291c3a7b3761a3fb47a0394b9c8df",
+            "size": 12036
+          },
+          {
+            "path": "assets/example-architecture-delta-dark.html",
+            "sha256": "d3f0984c7ff145656bb400ff294e9595d7f5f1209d156edbb5e5676e8ee199b9",
+            "size": 20558
+          },
+          {
+            "path": "assets/example-architecture-delta-full.html",
+            "sha256": "cd23ff4b3dcc2a734a13ab31807ce46c1e26dd82c3a91bac7b161f0d3abaeea0",
+            "size": 22225
+          },
+          {
+            "path": "assets/example-architecture-delta.html",
+            "sha256": "0a88e1e44fcac97be87accccb429c4930380938f59534468090e82c45ceabfc6",
+            "size": 20459
+          },
+          {
+            "path": "assets/example-architecture-full.html",
+            "sha256": "6c3951cbb3cdb94b1825efbfabbf5dda996c20106f00fa1d06511d58792b0248",
+            "size": 14981
+          },
+          {
+            "path": "assets/example-architecture.html",
+            "sha256": "a9e8b59854d31e70288abba522509494f82a319bc684c3694e08e67dfc990bc5",
+            "size": 12099
+          },
+          {
+            "path": "assets/example-axonometric-plan-campus-animated.html",
+            "sha256": "72420915d79afb6daaa6f6215ac08754b4d2dc02b8c844cb5e25b52771002350",
+            "size": 47875
+          },
+          {
+            "path": "assets/example-axonometric-plan-campus-dark.html",
+            "sha256": "7d13e33fcfa93e177179c357c0ad884fbb73d826ba79123420ad513ea174ba7c",
+            "size": 31662
+          },
+          {
+            "path": "assets/example-axonometric-plan-campus-full.html",
+            "sha256": "e1d28913537b8e206af137c8e6fbc212cb47203de3f69baa4fac2cee96beea19",
+            "size": 34299
+          },
+          {
+            "path": "assets/example-axonometric-plan-campus.html",
+            "sha256": "5d03a724dd85ec929dd17643294dbec7a6fd6165ee010fd0fef44dc72bdf1e31",
+            "size": 31659
+          },
+          {
+            "path": "assets/example-axonometric-plan-coffee-shop-animated.html",
+            "sha256": "7c948dc5daf9c9568c6ce1b22fae4c2b0c0c330794785f767655ebaf7da6e70e",
+            "size": 55593
+          },
+          {
+            "path": "assets/example-axonometric-plan-coffee-shop-dark.html",
+            "sha256": "0d5836e9b4ca2f85c4a1fd976ef0b7f89a29a29fb169dcb59b483a4e731bd46b",
+            "size": 39572
+          },
+          {
+            "path": "assets/example-axonometric-plan-coffee-shop-full.html",
+            "sha256": "ba03f90070b4bda66dc8cdbe3ba8334fadfa77e94f8ddde3d3aa3aa6b4d97e5a",
+            "size": 42146
+          },
+          {
+            "path": "assets/example-axonometric-plan-coffee-shop.html",
+            "sha256": "90f8f78c306ea5b96b64c6c5c5e68c85e13fdd9a4f40aecc25dccf1f9b34283e",
+            "size": 39381
+          },
+          {
+            "path": "assets/example-axonometric-plan-dark.html",
+            "sha256": "fa041519f9e71e518069334397886c6e545f9286b28dcdbc254a6aaa96a1034a",
+            "size": 28850
+          },
+          {
+            "path": "assets/example-axonometric-plan-full.html",
+            "sha256": "13a7506ec0f4576a4f10313ba954b9c85a88bda258542c0c2017189f15a06adc",
+            "size": 31351
+          },
+          {
+            "path": "assets/example-axonometric-plan-warehouse-animated.html",
+            "sha256": "e43acc91d852143ea615cd30b4251627a3e1224c95e433565c185bb4045620f6",
+            "size": 54978
+          },
+          {
+            "path": "assets/example-axonometric-plan-warehouse-dark.html",
+            "sha256": "a85d79254ec2e1813a13055efb9951b84ea55a04f43aa6fb6c880aa448924d38",
+            "size": 39154
+          },
+          {
+            "path": "assets/example-axonometric-plan-warehouse-full.html",
+            "sha256": "596cf38433b5c5a3c0a1af348863a61e6c31ecff3c1b46e04d989b10822c37a5",
+            "size": 41540
+          },
+          {
+            "path": "assets/example-axonometric-plan-warehouse.html",
+            "sha256": "aed38ba8afc9c560fe22c7cbba1448e3c8f0efe43853d2c457b32e76d1bfef76",
+            "size": 38780
+          },
+          {
+            "path": "assets/example-axonometric-plan.html",
+            "sha256": "1ffd4767dbb9c0fd49190582a7304d0aac4cd6df7cd7d538eb6e84cd1803f30a",
+            "size": 28651
+          },
+          {
+            "path": "assets/example-bar-dark.html",
+            "sha256": "fb96534eff0910a006dabca940d71aeb1019076abfbe9a020758747c2e2cbb0a",
+            "size": 9122
+          },
+          {
+            "path": "assets/example-bar-full.html",
+            "sha256": "ac8eff087cc5f2f04cffda1cb63b4e95641e9b05ca151a580e4df0016ddd08e1",
+            "size": 11252
+          },
+          {
+            "path": "assets/example-bar.html",
+            "sha256": "b82fea59d393f0754f1543cf1e8d9189542fb93cf458bcd256a0c56fa060461b",
+            "size": 8917
+          },
+          {
+            "path": "assets/example-beeswarm-dark.html",
+            "sha256": "597cf05ad582eb0dbe8040949c6f164096ce84631e6d3ba85d5fbf778d2b1dc7",
+            "size": 32654
+          },
+          {
+            "path": "assets/example-beeswarm-full.html",
+            "sha256": "515edbc59376ad9bc99afc8cf9d55c0fa6a7e68f8eca95a02cf282086857e6cc",
+            "size": 36450
+          },
+          {
+            "path": "assets/example-beeswarm.html",
+            "sha256": "e69a9b7ac33fae509c02a1ef06b39e1a548cd3925644e7cefd3ff2119a88a060",
+            "size": 32180
+          },
+          {
+            "path": "assets/example-box-plot-dark.html",
+            "sha256": "28bc2a9b9df1e715b07c11a57b2ab8d0ee59ed5ebc782dacd74f3401e0cdd39b",
+            "size": 11533
+          },
+          {
+            "path": "assets/example-box-plot-full.html",
+            "sha256": "a9bf7fc36d4db874b0fda6d27140fb6d3b9e51b06b13ca657e8dfb414a5fe617",
+            "size": 15046
+          },
+          {
+            "path": "assets/example-box-plot.html",
+            "sha256": "16449419e0cca7dc153bc23c9c416dcb149ddcdfe4ca45c9535708719aa0b909",
+            "size": 11399
+          },
+          {
+            "path": "assets/example-bubble-dark.html",
+            "sha256": "e5297625f2a81cebcd63250dcd7455f5c84160da501354f530dfcf59baf0ab9e",
+            "size": 11428
+          },
+          {
+            "path": "assets/example-bubble-full.html",
+            "sha256": "6aaf526da9c9eccb82c3f88d502e831268003c01f1de6cdc171b2a8970b03b99",
+            "size": 15124
+          },
+          {
+            "path": "assets/example-bubble.html",
+            "sha256": "48f6b009e1a05d780a66a8f9f3c3c9323da5aa3a6f7f6c50003558b4ba163657",
+            "size": 11335
+          },
+          {
+            "path": "assets/example-bump-dark.html",
+            "sha256": "0e1ed31a2850405f60a00df02942532642bcd1bd5c2d728721e2087045c12840",
+            "size": 12926
+          },
+          {
+            "path": "assets/example-bump-full.html",
+            "sha256": "aa62110a0d9dc11b19477013de1da1e09d37efb58f1b56b4af47fe9e80a7de0f",
+            "size": 16635
+          },
+          {
+            "path": "assets/example-bump.html",
+            "sha256": "cdf62733836ff70f2b04e3a9062609b24f17d3b8be60d110a8182f9bc12a02a7",
+            "size": 12807
+          },
+          {
+            "path": "assets/example-data-flow-dark.html",
+            "sha256": "a3f5f27b4a690a6d806c735bf2db42b1e3d7f235387018200830329379829917",
+            "size": 12966
+          },
+          {
+            "path": "assets/example-data-flow-full.html",
+            "sha256": "606d1f7650ea6db8e84f977beb591616fa32df9bc3085c09072da81885db5133",
+            "size": 15830
+          },
+          {
+            "path": "assets/example-data-flow.html",
+            "sha256": "f65978b77410fff9993fc099f4cf0d25bcaf67ce98fea2e281976e2406783b99",
+            "size": 12798
+          },
+          {
+            "path": "assets/example-datalake-dark.html",
+            "sha256": "7eb08a81b703a1fb87877d33c79c0f31fcbd9a8fbc1dac20646e3f68aff93404",
+            "size": 25092
+          },
+          {
+            "path": "assets/example-datalake-full.html",
+            "sha256": "f978706df71ffcdd6b2408aaeab78360ad68010487b9a849459219cd8cb8f5a3",
+            "size": 28598
+          },
+          {
+            "path": "assets/example-datalake.html",
+            "sha256": "311b9143dc66cb96d7fe1ca3fa6d9cbf17b864976b8168ee3e8e8c497fe264d6",
+            "size": 26674
+          },
+          {
+            "path": "assets/example-db-schema-dark.html",
+            "sha256": "c1f566f092642c8c58969b7609598272ea78eae5beb172f35afe1d1366078c6a",
+            "size": 24740
+          },
+          {
+            "path": "assets/example-db-schema-full.html",
+            "sha256": "897c88e8cde6537409e0b0359495dfa33e658dc40581fdf0039bc65a0433cd25",
+            "size": 27627
+          },
+          {
+            "path": "assets/example-db-schema.html",
+            "sha256": "5b65adae081c31b8f4a9772d8ba4a4066e759625197e2111885ac503cf8c2104",
+            "size": 24523
+          },
+          {
+            "path": "assets/example-dependency-dark.html",
+            "sha256": "2e7f6d263d67bd751ca8d00111dcccd4a6a18d4d4241a709321cd043b630785d",
+            "size": 17822
+          },
+          {
+            "path": "assets/example-dependency-full.html",
+            "sha256": "8498d290f2a74e85e99836ca1146879c6068e476ac8f2a847daa837c4cd1cd7d",
+            "size": 21122
+          },
+          {
+            "path": "assets/example-dependency.html",
+            "sha256": "c75e1d72834ed4bbdd57f7470136d272f13d0cc7c41b02e84ae187553a6e893b",
+            "size": 17607
+          },
+          {
+            "path": "assets/example-deployment-dark.html",
+            "sha256": "2c0c99d16f6d85fac54552bd4fe102ce9e0286fdf8eabd97ab4d90e5a97667e6",
+            "size": 13554
+          },
+          {
+            "path": "assets/example-deployment-full.html",
+            "sha256": "9187eaafb9107e979c2e43bcde77edf63e974fc59cf72a50fef33ea8df460650",
+            "size": 16827
+          },
+          {
+            "path": "assets/example-deployment.html",
+            "sha256": "8e4cee0bc1105dcd040b19d0000f84c69f81bde75d4cb16d2261fab617a7aee5",
+            "size": 13448
+          },
+          {
+            "path": "assets/example-dp-integration-dark.html",
+            "sha256": "d28f525d2c7d0666b61d6e80133d006da942f1dfeefa41b0c8d32faf2120ca64",
+            "size": 14898
+          },
+          {
+            "path": "assets/example-dp-integration-full.html",
+            "sha256": "fa9393528e19170873437c3f661fb7aa3cbaa94fa4001985f9d8faa7479708c6",
+            "size": 17415
+          },
+          {
+            "path": "assets/example-dp-integration.html",
+            "sha256": "d521d09532183ee10d5ebdcea9cbc509a45d90cd85c35973ba40dbe94f338291",
+            "size": 14867
+          },
+          {
+            "path": "assets/example-dp-security-matrix-dark.html",
+            "sha256": "1d93ac4553013cbb5d5fe962517601a0dadf03a8d1bf9ae522f10d7a83e05968",
+            "size": 10279
+          },
+          {
+            "path": "assets/example-dp-security-matrix-full.html",
+            "sha256": "8f34f504368ba9fd13c2bb20b028d2fc27800fbb46c238e73b0aa65101ca4ad0",
+            "size": 12601
+          },
+          {
+            "path": "assets/example-dp-security-matrix.html",
+            "sha256": "9ae674dcec652483ea75a9368f88fd4c61a447b34354b2f2386049c10491e83f",
+            "size": 10905
+          },
+          {
+            "path": "assets/example-er-dark.html",
+            "sha256": "c007c14d88a48a8ea30b1144dd4ac392ee7891a2278262e2a6f6836b43aa7fdf",
+            "size": 14198
+          },
+          {
+            "path": "assets/example-er-full.html",
+            "sha256": "e778b7e790c3fd3f9219807aef3115bda4d7b1efb9998df413bcd224f77ed163",
+            "size": 17123
+          },
+          {
+            "path": "assets/example-er.html",
+            "sha256": "dcbca24c5eeeb84711510a60fae190754503f9b57d9551936b086f3fb589f617",
+            "size": 14134
+          },
+          {
+            "path": "assets/example-event-modeling-dark.html",
+            "sha256": "367030eae9b906d2553b2e54cf83ce676b48d14dc219d29f51fd1cd6526810de",
+            "size": 9401
+          },
+          {
+            "path": "assets/example-event-modeling-full.html",
+            "sha256": "d36023c30ecc3a7c1af61ead4fcb6fb2ddafb1793731bd71d1ee55eb3941a6f0",
+            "size": 9690
+          },
+          {
+            "path": "assets/example-event-modeling.html",
+            "sha256": "142b4e758159448e05d31a3b3c55e0da12662920bd22bc9bd21c01cd85abeb74",
+            "size": 9231
+          },
+          {
+            "path": "assets/example-exploded-ai-stack-animated.html",
+            "sha256": "f8448f23ac359dc698cf19a1288080f1f804fb8f157fbc830aa7d50fc1c930a0",
+            "size": 53486
+          },
+          {
+            "path": "assets/example-exploded-ai-stack-dark.html",
+            "sha256": "2c249164a0959ad426b7d6e071c5c66fc05037e6a425601ea1b90025b81f29b0",
+            "size": 36043
+          },
+          {
+            "path": "assets/example-exploded-ai-stack-full.html",
+            "sha256": "0f1ba200c4f6391fde4e1b350889ec50d63c4c1ead0fee680b1bcf4b4e9cce6f",
+            "size": 38911
+          },
+          {
+            "path": "assets/example-exploded-ai-stack.html",
+            "sha256": "d2ac4530f8e3fb8eb9b4f344704ab9c36c3e983e6e5f8725250df1aa06b0ef2b",
+            "size": 36058
+          },
+          {
+            "path": "assets/example-exploded-dark.html",
+            "sha256": "408cdc4779bf0db7456cdda4651cd1678adbb129c5c06ba6bf0d6632b544770c",
+            "size": 8543
+          },
+          {
+            "path": "assets/example-exploded-full.html",
+            "sha256": "3f1ab91f536a6dd3547a61e2150b31a49bf9ba154ecc6f3bb813fd3d9269f16c",
+            "size": 11447
+          },
+          {
+            "path": "assets/example-exploded-keyboard-animated.html",
+            "sha256": "7fac285e6daf22592a35cf1dedd6c54673923815b6c1f2ab20477464978e7566",
+            "size": 208294
+          },
+          {
+            "path": "assets/example-exploded-keyboard-dark.html",
+            "sha256": "95ab0d91853a75c45e8b66de73373ae55bcd71fb722fda15ad586b6b0c04b0b4",
+            "size": 180795
+          },
+          {
+            "path": "assets/example-exploded-keyboard-full.html",
+            "sha256": "8b1fb4cee1d8a80f710296cdf25e3985ae4041a3b6a3084b35e8e695de3527ca",
+            "size": 193684
+          },
+          {
+            "path": "assets/example-exploded-keyboard.html",
+            "sha256": "858d60f2af6025301751a296125aca03cd7ea253d3efa8fef0e74df953992dc8",
+            "size": 190868
+          },
+          {
+            "path": "assets/example-exploded-phone-animated.html",
+            "sha256": "de0bb80121f68b34449a08f028da0d1b5007aae88848ae79c8db7419a8d77067",
+            "size": 34616
+          },
+          {
+            "path": "assets/example-exploded-phone-dark.html",
+            "sha256": "7dc2c3785b4456b54229f8c5fe56a22253614fc464ba7550e7f73c0619c21731",
+            "size": 17431
+          },
+          {
+            "path": "assets/example-exploded-phone-full.html",
+            "sha256": "87c750c84a4e8811e09eef44cb9fba5567ff7fbc559718683b92922b954f6c4f",
+            "size": 20048
+          },
+          {
+            "path": "assets/example-exploded-phone.html",
+            "sha256": "3866a52045df1b95333b09347b010871a73422f785bd7aad5de14fcf1f2189ef",
+            "size": 17302
+          },
+          {
+            "path": "assets/example-exploded-unboxing-animated.html",
+            "sha256": "b0b081c3435ec728c776638757f69b8bbe286d40eadcafb0c1816d65b315eb00",
+            "size": 34065
+          },
+          {
+            "path": "assets/example-exploded-unboxing-dark.html",
+            "sha256": "3bbe1e9be1c611e49796bdfe47bf69c714ec5e0ff5a13921cce548cfafe94f0b",
+            "size": 16707
+          },
+          {
+            "path": "assets/example-exploded-unboxing-full.html",
+            "sha256": "601554b9fc46d378031b89f78454a595821a0a693d4eeb916c088d2ec157c628",
+            "size": 19391
+          },
+          {
+            "path": "assets/example-exploded-unboxing.html",
+            "sha256": "9cbec60cb42ca24315f5e3392485699d24a3d22cd0879e128eae5d3988b4333f",
+            "size": 16644
+          },
+          {
+            "path": "assets/example-exploded.html",
+            "sha256": "07eb320afdaa31516c221a80a9ae6a8e72be62185a8b790841237db823ef638a",
+            "size": 8724
+          },
+          {
+            "path": "assets/example-fishbone-dark.html",
+            "sha256": "f884b81b83f7ce40cf85b8aa6c3a55db99b7fb2d38502deff222aaff36d7db47",
+            "size": 8675
+          },
+          {
+            "path": "assets/example-fishbone-full.html",
+            "sha256": "cb55d2df262eec426d61503758aaef8c1f31322e71ac8fec5a2912655bfc337c",
+            "size": 11407
+          },
+          {
+            "path": "assets/example-fishbone.html",
+            "sha256": "d0925f006f7ae339b7e3467886dc069e73def905e1316a5de00b2baeb61a63b2",
+            "size": 8648
+          },
+          {
+            "path": "assets/example-flowchart-dark.html",
+            "sha256": "9b69415f880744d1c3dff23cf1dfa6bfbcc3bf38178456ce6668a74b783647ef",
+            "size": 9446
+          },
+          {
+            "path": "assets/example-flowchart-full.html",
+            "sha256": "68bdada8201f46df8c76aa27be10194bc8d870a683696d400435817a19f0b696",
+            "size": 12295
+          },
+          {
+            "path": "assets/example-flowchart.html",
+            "sha256": "f9c92596d77b010417b78f710ae96cf161395831ad8e51153caa41fa4a31446c",
+            "size": 9395
+          },
+          {
+            "path": "assets/example-gantt-dark.html",
+            "sha256": "777c051f19001dbfdf9ced01d836622bda2ee5ad9d2d753012cd6f23fdde70d4",
+            "size": 10331
+          },
+          {
+            "path": "assets/example-gantt-full.html",
+            "sha256": "171c7bed870d24976124e3f56aa884bd107d46380dd212bb0300fd92badd91b2",
+            "size": 11895
+          },
+          {
+            "path": "assets/example-gantt.html",
+            "sha256": "4e017a543771aec9338e15df3be5f9278fa4883e306373c4ea0555b65c7c43a4",
+            "size": 10072
+          },
+          {
+            "path": "assets/example-git-graph-dark.html",
+            "sha256": "6b7334c101f6c626706d020eece580c44acd7ce8c9e66d0de96286de575faa2a",
+            "size": 7045
+          },
+          {
+            "path": "assets/example-git-graph-full.html",
+            "sha256": "702a368f8a46d28dbb2a69d3bb710d1fb434b0081877a17e2f8fcc9b7257e6ec",
+            "size": 10007
+          },
+          {
+            "path": "assets/example-git-graph.html",
+            "sha256": "ea63cd687bd0cf1789e187469778f85ef06dbbb2daaa4c8f46849148933d8813",
+            "size": 7009
+          },
+          {
+            "path": "assets/example-heatmap-dark.html",
+            "sha256": "6ec2953db65dbabcdbd5abe3d43f7e001524317ddd3e1230398f9de927e547c0",
+            "size": 18248
+          },
+          {
+            "path": "assets/example-heatmap-full.html",
+            "sha256": "f3b92bf979a5504fd2c5bc4c107830ec50b43cc6685f662976a28739c9691f2d",
+            "size": 22036
+          },
+          {
+            "path": "assets/example-heatmap.html",
+            "sha256": "18ee707bd2235b0530250218a4aa98574db42abcbfa02dae92c70b48cb0261da",
+            "size": 18108
+          },
+          {
+            "path": "assets/example-high-level-dark.html",
+            "sha256": "d47d9056f2972d8ae68ddaabefdaf65c644cfafa2e19123e9ee0a675d19a0438",
+            "size": 24080
+          },
+          {
+            "path": "assets/example-high-level-full.html",
+            "sha256": "359dc10e77c8de97550dbfab993c4ce4d683bd089a44302e20c1dcd4ad27501e",
+            "size": 28360
+          },
+          {
+            "path": "assets/example-high-level-vertical-dark.html",
+            "sha256": "aabf08d05808d96ef6c5b16395830234022ce1f48abf8c56b2719acdde9a8aa2",
+            "size": 24854
+          },
+          {
+            "path": "assets/example-high-level-vertical-full.html",
+            "sha256": "70a7fd733caba9e8c1bd05ea96b10bb22cb15594f24435058acfd4735f6fa3ae",
+            "size": 28619
+          },
+          {
+            "path": "assets/example-high-level-vertical.html",
+            "sha256": "371385a4fd00a7d9f3896ac44417352bd7276e86488c3f4eaa72bd6df2902ae7",
+            "size": 30380
+          },
+          {
+            "path": "assets/example-high-level.html",
+            "sha256": "7fc2cd00413de7a5221dde192403f87a8bef883984f8331f64c56f3bc387fa5e",
+            "size": 26902
+          },
+          {
+            "path": "assets/example-import-drawio.html",
+            "sha256": "4404af257bf1216ef9959f3340cd82f2117d29d548b571e94ccf7931d4dd6bcd",
+            "size": 12079
+          },
+          {
+            "path": "assets/example-import-excalidraw.html",
+            "sha256": "457081f92b45f30cf4de85e114801fd44ba31824190d95cc10ab2b58375869ab",
+            "size": 7689
+          },
+          {
+            "path": "assets/example-import-mermaid.html",
+            "sha256": "3bbd9f4f86fc833f3f55876063e965747649ad4b493eaed4c40f9d61e2a2b24c",
+            "size": 8105
+          },
+          {
+            "path": "assets/example-import-plantuml.html",
+            "sha256": "95cc95bca1bbfc327e442783c71427fabe02383a0d0793bd91fd7b2e5c474106",
+            "size": 10239
+          },
+          {
+            "path": "assets/example-it-state-dark.html",
+            "sha256": "3b571ce2bc0810586d8c125936fa1d90a898bad74b1079a6d8c6699024ae4c15",
+            "size": 11992
+          },
+          {
+            "path": "assets/example-it-state-full.html",
+            "sha256": "ca864942c8d70da13e2ee19a35661c45be8c42ae79317eb08da2b1f5689a51ba",
+            "size": 14223
+          },
+          {
+            "path": "assets/example-it-state.html",
+            "sha256": "9a91ec8959b77734745ddfa19f3dbf2992a3bf1134cb7352b9778ab3253e8d5b",
+            "size": 12498
+          },
+          {
+            "path": "assets/example-journey-dark.html",
+            "sha256": "c1866ca355d8859d27f6e99d9e2415daf204c313ed4463ae9663ba9e930a9949",
+            "size": 9153
+          },
+          {
+            "path": "assets/example-journey-full.html",
+            "sha256": "e739a7a1dbdd24bd3d9faae798ca02ed7d25b6e6944db1f43307287d541b348d",
+            "size": 11721
+          },
+          {
+            "path": "assets/example-journey.html",
+            "sha256": "3703a5f553e1daabbf17d9785626ab63508bde326967bbce1390c1a72a0f2b37",
+            "size": 9109
+          },
+          {
+            "path": "assets/example-kanban-dark.html",
+            "sha256": "30809cae8600a1852131362df275d9ab1c6aeedc65d3855caed264d48e19f5dc",
+            "size": 11036
+          },
+          {
+            "path": "assets/example-kanban-full.html",
+            "sha256": "e557f78ae75b4f088f148ff7e3006d8c4aa0f8dfc0824e237ba656eb566021f8",
+            "size": 13899
+          },
+          {
+            "path": "assets/example-kanban.html",
+            "sha256": "9171e229f6ca68c228a8ab3f47bd4a4b69f2ea77c2738282713a5f6271b32e1e",
+            "size": 10945
+          },
+          {
+            "path": "assets/example-layers-dark.html",
+            "sha256": "412df7b0710cf14cd95c1e806e708241bda6b3bc8e1f142107adf857ed6aa7d1",
+            "size": 6913
+          },
+          {
+            "path": "assets/example-layers-full.html",
+            "sha256": "6d9a2dc1eaa4f2d7309d93b8dedb9e379bb9debe42787030ee474725d26e68d8",
+            "size": 10023
+          },
+          {
+            "path": "assets/example-layers.html",
+            "sha256": "e4edabd125d9d9de3e27d2a530b7e791042910e97ec71c3d8e23912eafda5082",
+            "size": 6875
+          },
+          {
+            "path": "assets/example-line-dark.html",
+            "sha256": "552abdcac08788dac5ee7fa419ab854c5e09451b69822eb48935712880382a9d",
+            "size": 7608
+          },
+          {
+            "path": "assets/example-line-full.html",
+            "sha256": "d121a15bc242986e2ce490ea34623ceba4eca96d6e16a531ab985fbc60dfd079",
+            "size": 10051
+          },
+          {
+            "path": "assets/example-line.html",
+            "sha256": "8d53adb388306a8593a72c4eea063b8a95a0ba79d2134f51313a645c2554e227",
+            "size": 7440
+          },
+          {
+            "path": "assets/example-loop-dark.html",
+            "sha256": "8ef6feecb47dc6043e1a7714fd0a795e357d484d38df35b594be85105029eb01",
+            "size": 6821
+          },
+          {
+            "path": "assets/example-loop-full.html",
+            "sha256": "975a0d3e2954b928473fdc4e6e1720c84ebf23a84cc295434ea2ec74894d4cc5",
+            "size": 9964
+          },
+          {
+            "path": "assets/example-loop-terminal.html",
+            "sha256": "93a2f86cca043537bf472973c6c1d51de54d85208ec54cd448c40e3f09aa73e8",
+            "size": 9993
+          },
+          {
+            "path": "assets/example-loop.html",
+            "sha256": "7346157c67b6994b274772d0ffeb6c5ae2e935991246bd541e4aab84e31f3a8d",
+            "size": 6789
+          },
+          {
+            "path": "assets/example-marimekko-dark.html",
+            "sha256": "91371c8c9915cd5a9fa5d04ddd425d2a17df8b495e2c1a195de8e73130bb3f44",
+            "size": 13604
+          },
+          {
+            "path": "assets/example-marimekko-full.html",
+            "sha256": "e809f059a9df5634a62bcf0444311bb391b2168b45f4c4d4842a2692f1ff48b5",
+            "size": 17040
+          },
+          {
+            "path": "assets/example-marimekko.html",
+            "sha256": "2b1407bcdc69114d3c74ac4a7e257d5081212b87c2aff05913044fc622c46b4a",
+            "size": 13496
+          },
+          {
+            "path": "assets/example-medallion-dark.html",
+            "sha256": "de936de0ee480c4fe9d789f576e1f9bbbc69613c903b73435879f5cbf02cb23e",
+            "size": 13052
+          },
+          {
+            "path": "assets/example-medallion-full.html",
+            "sha256": "8d75d30cb7ae0d3a5479a929d0b288b8ec8cc9072e1ed167d68e97c64321b376",
+            "size": 15894
+          },
+          {
+            "path": "assets/example-medallion.html",
+            "sha256": "ccd63d89878af1f9d1bcc83e126ea11254f4bbfedb3d87a21e7242793cb2c526",
+            "size": 12861
+          },
+          {
+            "path": "assets/example-nested-dark.html",
+            "sha256": "8c9862a5a41d2fc5485b51cb9aab318595ceadd2f799ccab7b57e3183906c4c5",
+            "size": 6735
+          },
+          {
+            "path": "assets/example-nested-full.html",
+            "sha256": "2b87e484fee759346562080dc7639549176af7998389cb0a8be7303649246494",
+            "size": 9844
+          },
+          {
+            "path": "assets/example-nested.html",
+            "sha256": "fd4001be8af64a8aeae2c9b46e6f476030fcd8791ea3f9b508a503fc5bc70ffb",
+            "size": 6854
+          },
+          {
+            "path": "assets/example-org-chart-dark.html",
+            "sha256": "2cb9f912a9ab635fe72924425a23aabb3ddfcbc704e6fdbc12cd0399b2d1de5f",
+            "size": 11599
+          },
+          {
+            "path": "assets/example-org-chart-full.html",
+            "sha256": "f74b14ed6e30a7cf8bcdc8e78dd97c7549d6c73187dea81a13c06edb6e6b1d78",
+            "size": 12049
+          },
+          {
+            "path": "assets/example-org-chart.html",
+            "sha256": "82356766f5d5af0c10fa60a728c784674138c45416933c15f58d5553a7f4b9b4",
+            "size": 11527
+          },
+          {
+            "path": "assets/example-packet-structure-dark.html",
+            "sha256": "d82434fa6dca50db908e1d5134f12101607e0768a1bcafcd61003938bd2e2ce4",
+            "size": 6268
+          },
+          {
+            "path": "assets/example-packet-structure-full.html",
+            "sha256": "25e974027d02533626999ce18dfedf3b7dccafa4cebea6acf566e08be42e12ed",
+            "size": 6735
+          },
+          {
+            "path": "assets/example-packet-structure.html",
+            "sha256": "117deee77abecd1e2790874bca514bde01a6ebbf0f3130390573f9c6972b9715",
+            "size": 6248
+          },
+          {
+            "path": "assets/example-paved-road-animated.html",
+            "sha256": "a17f220a610f0616a1d416bde05cb8591182293ac6cd25e3746eaaf08663fc19",
+            "size": 28321
+          },
+          {
+            "path": "assets/example-polar-dark.html",
+            "sha256": "7c284696cfed61e832dd4dde814840901967cca64bd54a4cddfff7cbeaddb04e",
+            "size": 10447
+          },
+          {
+            "path": "assets/example-polar-full.html",
+            "sha256": "be8080fa08a05dd27191d3a26585d1246153f9fbdcd5122533833ae57eb016b0",
+            "size": 12653
+          },
+          {
+            "path": "assets/example-polar.html",
+            "sha256": "3bbfe08f63c9be96cecfdb7432b8236d2f0788bf6008e69254cbbef18cd3fc39",
+            "size": 10385
+          },
+          {
+            "path": "assets/example-policy-trace-animated.html",
+            "sha256": "1303da75c366e6013dadbc4be0126ab9db34ed0c7a2fdae507c9bd449e871307",
+            "size": 25465
+          },
+          {
+            "path": "assets/example-procedure-chart-dark.html",
+            "sha256": "e7d24296ed32dd0dea26bbdab2cd0bbaf01f8ba59f4e126776e52f2c6b2f2c22",
+            "size": 26758
+          },
+          {
+            "path": "assets/example-procedure-chart-full.html",
+            "sha256": "b13a36dad4fe8af9794900907cac9ada8f18c39b2f57712a2c5543c1bfa72ab8",
+            "size": 32964
+          },
+          {
+            "path": "assets/example-procedure-chart.html",
+            "sha256": "2b867b88459dd4bfc2578791fc1ec3bf11d8416a7d52dce86aaab1c2a9837894",
+            "size": 26713
+          },
+          {
+            "path": "assets/example-process-dark.html",
+            "sha256": "eb0a12c31ab57cce1f300e03c40aedb6d1a2d035320901688b12f32a3805475d",
+            "size": 15033
+          },
+          {
+            "path": "assets/example-process-full.html",
+            "sha256": "801c93a1cde612566800cf6a07dd77ce5c030d4d065153946bdb84d2d88b8bf8",
+            "size": 17467
+          },
+          {
+            "path": "assets/example-process.html",
+            "sha256": "7c336a00d6a63fbebd2f9055af8df1b421f25a209900aa70c4028cd747982fb5",
+            "size": 14997
+          },
+          {
+            "path": "assets/example-pyramid-dark.html",
+            "sha256": "831bc6531d0b3b0eba1b348722a0b3e4d5548f287f5380ddb7e26d3f5edcb80c",
+            "size": 6682
+          },
+          {
+            "path": "assets/example-pyramid-full.html",
+            "sha256": "ca4c4c9a61072c25ec6e3446c8247f201b89d781d3d2000783fb7a4d50680e1f",
+            "size": 9731
+          },
+          {
+            "path": "assets/example-pyramid.html",
+            "sha256": "a49c1dd8f932ea82253c7fbbec54365cb722ae65fba975a15c2aa392c27c5fbf",
+            "size": 6576
+          },
+          {
+            "path": "assets/example-quadrant-consultant.html",
+            "sha256": "0eff4b878e56a0ca3104457128254b1c5b329dc7ed6f891c10807063ccdfb983",
+            "size": 11881
+          },
+          {
+            "path": "assets/example-quadrant-dark.html",
+            "sha256": "ac1edf5d9c1251a51a93eb82db17fc1820811f1934ec59c1272ea7f89c501465",
+            "size": 6606
+          },
+          {
+            "path": "assets/example-quadrant-full.html",
+            "sha256": "b4182d3f570e7379b0124667a3268b41f704541d6c6b2e44a4bede954b851457",
+            "size": 9620
+          },
+          {
+            "path": "assets/example-quadrant.html",
+            "sha256": "95f6100d6059a773bcce44d42a9eedba925226c65cacf6613b8488330ae09934",
+            "size": 6573
+          },
+          {
+            "path": "assets/example-queue-animated.html",
+            "sha256": "826566166454ba86fafd1731f6e591bbdbae0cb6bb49f5968222c49660d5535f",
+            "size": 30003
+          },
+          {
+            "path": "assets/example-radar-dark.html",
+            "sha256": "e24eabbc722e67b83ac498407247e1c09d162ff19e047944a323d44594a68258",
+            "size": 7687
+          },
+          {
+            "path": "assets/example-radar-full.html",
+            "sha256": "5a95adc1d24f5f02b0e5f2c27d901b8c221f50d5586da0e387cc58ecbf34976b",
+            "size": 10429
+          },
+          {
+            "path": "assets/example-radar.html",
+            "sha256": "9572164b5aa0d8d1e0e713e8ffb7ef750d0b04e06d3eb842829fa4bdaaaff2c1",
+            "size": 7863
+          },
+          {
+            "path": "assets/example-requirement-traceability-dark.html",
+            "sha256": "57d580a3afc4d55b417c75ec74bb515823f7fe852151f757c6e4d870a83c742d",
+            "size": 10882
+          },
+          {
+            "path": "assets/example-requirement-traceability-full.html",
+            "sha256": "add40cda3a230d2f46a0f8e0b84a993505dd1221a0fe198cf996e8558205016d",
+            "size": 11216
+          },
+          {
+            "path": "assets/example-requirement-traceability.html",
+            "sha256": "2714f14ef1b15264a566997ae523b46ca0c13a4f2cc145817f43eb78ae56de39",
+            "size": 10727
+          },
+          {
+            "path": "assets/example-ridgeline-dark.html",
+            "sha256": "b430c4ec58ab69c044cba2eb39e20adbc8769cbd85fb5f41d8c3f75136d62f90",
+            "size": 10354
+          },
+          {
+            "path": "assets/example-ridgeline-full.html",
+            "sha256": "33fd98b39d5316ca4b65a65c8cd331c55d032ae5d7de3c94feb5e506168718b9",
+            "size": 14273
+          },
+          {
+            "path": "assets/example-ridgeline.html",
+            "sha256": "8c6a17edea0742642bfa991ba353c414d2e7608fff09c073d52c3f9de2d71337",
+            "size": 10281
+          },
+          {
+            "path": "assets/example-sankey-dark.html",
+            "sha256": "4c2a4ff17cfba1412aee8b6569e76c1d314d9ce64d6038c99e89505225b9baf1",
+            "size": 8969
+          },
+          {
+            "path": "assets/example-sankey-full.html",
+            "sha256": "33f52288399db22c20374ecbfd26ec597b77f3512c03115cea240ece21485bb9",
+            "size": 11814
+          },
+          {
+            "path": "assets/example-sankey.html",
+            "sha256": "5997eca7d06b41cc779abed904ef1b782a5d9be160f9dffcb0fef067142b904f",
+            "size": 8921
+          },
+          {
+            "path": "assets/example-sbgn-dark.html",
+            "sha256": "66a7bd8d24698ac6be39b5446ccfcf85b30febaa1624e4f2d494428be377de10",
+            "size": 14584
+          },
+          {
+            "path": "assets/example-sbgn-full.html",
+            "sha256": "9d9abbea9421019070d088212cc05760b69b739213315b97f4dece24732ef410",
+            "size": 17468
+          },
+          {
+            "path": "assets/example-sbgn.html",
+            "sha256": "58fb8b36be1a47d0bcf9a0eaefd4e9eabb3988f69024a184ec740726bc483253",
+            "size": 14476
+          },
+          {
+            "path": "assets/example-scatter-dark.html",
+            "sha256": "347bea032f65f2698f1ce0fe2a5fc01b02dfa03e4fadd84c7a4260369d95fb80",
+            "size": 9666
+          },
+          {
+            "path": "assets/example-scatter-full.html",
+            "sha256": "af03bf90e91b1a4449ee5b776f08df07a40dec1c1fa27457dc75540c8fa4e379",
+            "size": 11577
+          },
+          {
+            "path": "assets/example-scatter.html",
+            "sha256": "baa3fe5115e6a0448fd90629c20729b78eb735d5d95b74501f8d3d0fd8183980",
+            "size": 9423
+          },
+          {
+            "path": "assets/example-schedule-network-dark.html",
+            "sha256": "af2895af046fb61946facf400f83985c9238f998fbfb8beed6b71a3fda4d4f2e",
+            "size": 10645
+          },
+          {
+            "path": "assets/example-schedule-network-full.html",
+            "sha256": "2ef5c8e630d839c40323772f0299acc01e70d1a3086c2d29522d4b0bd2981a1e",
+            "size": 10952
+          },
+          {
+            "path": "assets/example-schedule-network.html",
+            "sha256": "b5694bbc7a480455d4059c7e839127d2fc3f08d7dd0ffdee225c443b4d5fe7dd",
+            "size": 10610
+          },
+          {
+            "path": "assets/example-sequence-dark.html",
+            "sha256": "f2c0fc2e127bce07c78ff09e6b8540f4993d1d85deafbca73af4834b8944e89b",
+            "size": 13794
+          },
+          {
+            "path": "assets/example-sequence-full.html",
+            "sha256": "8e891b0498e318431dbf0a87c7e5a15d4ab51ff513cfea1fc7a71a68642143c9",
+            "size": 18212
+          },
+          {
+            "path": "assets/example-sequence-oauth-dark.html",
+            "sha256": "5d4755a698aa868126b51049445d3468a7b40401e902a80319a62a31a7969e64",
+            "size": 12113
+          },
+          {
+            "path": "assets/example-sequence-oauth-full.html",
+            "sha256": "f067c6bce636a823ac0aaa66c035bb31d75f793f77fb36729110fd9287213fe9",
+            "size": 16581
+          },
+          {
+            "path": "assets/example-sequence-oauth.html",
+            "sha256": "40b38df11cb54fe055c223a44ddaa7363a2ec0c030dc995e7951a1fb8df42083",
+            "size": 14362
+          },
+          {
+            "path": "assets/example-sequence.html",
+            "sha256": "aac9bfcad5a001206567a577e9816e3d0904bb3e1afc9d8505fb576b93292db8",
+            "size": 13723
+          },
+          {
+            "path": "assets/example-service-blueprint-dark.html",
+            "sha256": "b09196833e457a760a435bbee90d21d09525b42ea467e0c0484b8573eb67f6bb",
+            "size": 14978
+          },
+          {
+            "path": "assets/example-service-blueprint-full.html",
+            "sha256": "23a36032d1f4ed031c1bd353a03504e4a53b29a766f2020f9619949f3fd67f53",
+            "size": 19464
+          },
+          {
+            "path": "assets/example-service-blueprint.html",
+            "sha256": "e7c29fa4e09c5a7cff1ec75ee2310e3f1d623f4df80854dc2d72a2dd87c31c87",
+            "size": 15842
+          },
+          {
+            "path": "assets/example-slopegraph-dark.html",
+            "sha256": "36cdffff3d70fa34b091dd0e7814a8892cc6c3436525c666402d790cbbdc5ecc",
+            "size": 10452
+          },
+          {
+            "path": "assets/example-slopegraph-full.html",
+            "sha256": "1815f1854f486c5163780f2d8f9cf9c0b96a7e42594099dfb31bd14c453a1f55",
+            "size": 13992
+          },
+          {
+            "path": "assets/example-slopegraph.html",
+            "sha256": "c20f22a1ba7ae6388d3fae506927242173475f6447da655a96f06f92adfd706e",
+            "size": 10370
+          },
+          {
+            "path": "assets/example-state-dark.html",
+            "sha256": "d5a29f22ee80fef6fe6f857e767fb0bf4afca8bc8f8cbb478f33286d76f88706",
+            "size": 8698
+          },
+          {
+            "path": "assets/example-state-full.html",
+            "sha256": "683febd8bf1c1658f52f44829d2e72e73453484b54d36409737961718fa2a83c",
+            "size": 11623
+          },
+          {
+            "path": "assets/example-state-lifecycle-dark.html",
+            "sha256": "caf933ffcfffd7cc46e4354d5d3dd4d2c0ea8fc5c56e5fefb9b0ec63dc3358d9",
+            "size": 9633
+          },
+          {
+            "path": "assets/example-state-lifecycle-full.html",
+            "sha256": "6b354ce8290c458d3fdce5d30f8f759c8879c9ca490c115156ff6e746c4d3cc2",
+            "size": 12624
+          },
+          {
+            "path": "assets/example-state-lifecycle.html",
+            "sha256": "0c8406d87facec01143bc4356d896a3ffdc7c429ae481e7ee9fbcd06bfae674c",
+            "size": 10236
+          },
+          {
+            "path": "assets/example-state.html",
+            "sha256": "33a210ded8261c3117222a7d897a17ccddae89267c4779f19eeaf868a5545a15",
+            "size": 8662
+          },
+          {
+            "path": "assets/example-steps-dark.html",
+            "sha256": "8b843dc4b13dab50ee21655c3fda409a391e8b2c4e57a9e1e677a1388d2c6bcc",
+            "size": 8377
+          },
+          {
+            "path": "assets/example-steps-full.html",
+            "sha256": "7b61dc17af1da242c6ddbb3957b592975a400482b359cb7649355ac82f77cda5",
+            "size": 10612
+          },
+          {
+            "path": "assets/example-steps.html",
+            "sha256": "86c1a6acba504c9d04237c5a66d94dce01ef64ec4f89edca16a5fa8a74f6f14d",
+            "size": 8370
+          },
+          {
+            "path": "assets/example-story-map-dark.html",
+            "sha256": "0c288216307ff36b43b513445e0e63fa83ed5902695ead17fdd507a470acc6b7",
+            "size": 12247
+          },
+          {
+            "path": "assets/example-story-map-full.html",
+            "sha256": "fd3a8394c161f8db01c51eb8c3e89b3e0e6fbc85da45c221820dc4ff18036362",
+            "size": 15483
+          },
+          {
+            "path": "assets/example-story-map.html",
+            "sha256": "2e8765e83ee8fb3c62bd31105d3a73b9f11400035036466d14ec59874e194dde",
+            "size": 12186
+          },
+          {
+            "path": "assets/example-streamgraph-dark.html",
+            "sha256": "986d4485111c165a18f0eb86055aa326f932c618d26c32f90d6b9457f9189515",
+            "size": 13002
+          },
+          {
+            "path": "assets/example-streamgraph-full.html",
+            "sha256": "dbc513480b04e07056c6ca0532017ea56b107c278eb70360868fa484b762aedc",
+            "size": 16442
+          },
+          {
+            "path": "assets/example-streamgraph.html",
+            "sha256": "92f45dca6ce38436d1a790424ec1212b4b5eed74a1a309f85fa037c68facbff5",
+            "size": 12941
+          },
+          {
+            "path": "assets/example-swimlane-dark.html",
+            "sha256": "d7038fab163c5fc5f56b58502a0d1e07d2961d08a6f6cd10a729864d670186de",
+            "size": 10580
+          },
+          {
+            "path": "assets/example-swimlane-full.html",
+            "sha256": "dc7bf931bb2ee07072f0fe1e151b0b39a79e0da0317836f897c46b5d2a88953d",
+            "size": 13524
+          },
+          {
+            "path": "assets/example-swimlane.html",
+            "sha256": "c044be167127091b9bc442fdfe7d1dea439a7de23ea2c9819fb8382e511bb6e9",
+            "size": 10534
+          },
+          {
+            "path": "assets/example-timeline-dark.html",
+            "sha256": "fb9a45991b281e7937e8288abbfeb6eb12e0140ee5dcac17821721d5129fb647",
+            "size": 7390
+          },
+          {
+            "path": "assets/example-timeline-full.html",
+            "sha256": "03b38d6dc44286113cf6680ece546affa53ff13092118fb8b4a68b671f55069f",
+            "size": 10391
+          },
+          {
+            "path": "assets/example-timeline.html",
+            "sha256": "d853c86bfd40491d5b747a07ca10b9d55d3349701ca01f508d83ba972b805788",
+            "size": 7338
+          },
+          {
+            "path": "assets/example-tree-block-decomposition-dark.html",
+            "sha256": "1a862a84bb85391a850e6c6cc5d657dd019a1c2a4efe8e7d05f6045b876856df",
+            "size": 8303
+          },
+          {
+            "path": "assets/example-tree-block-decomposition-full.html",
+            "sha256": "9c315f8dcb3693c6c79e9057198e13cb6bd10eb2faa6ed2a5a1956f489271543",
+            "size": 11639
+          },
+          {
+            "path": "assets/example-tree-block-decomposition.html",
+            "sha256": "c5f3051ea93495e6b040d25642ca7a5e67664678bb5e3147509404ed068551da",
+            "size": 8224
+          },
+          {
+            "path": "assets/example-tree-dark.html",
+            "sha256": "43aa056d0761d323cad0bd6205de3083fe7413af4e10639cad5e92c8ed41beac",
+            "size": 11029
+          },
+          {
+            "path": "assets/example-tree-full.html",
+            "sha256": "ee52773ac71a12d584fbe33569da0a64481e05c94ac1ab4729653552e631d8cc",
+            "size": 13990
+          },
+          {
+            "path": "assets/example-tree.html",
+            "sha256": "6812d3e99c21ddc29d346cfb3713ea997bd6ac1fcb5b29b5c764c200afa0ea20",
+            "size": 10913
+          },
+          {
+            "path": "assets/example-treemap-dark.html",
+            "sha256": "43cbbb2ec7c30a71edf5f5436e51dd8369cedb1da80f6e6241b62278ea4e5698",
+            "size": 7651
+          },
+          {
+            "path": "assets/example-treemap-full.html",
+            "sha256": "9339c9007d81969f6d04c30edcf9d3ef558f753ecf9cd8f401978551cfc5c069",
+            "size": 10737
+          },
+          {
+            "path": "assets/example-treemap.html",
+            "sha256": "224c33a048dc64cbbd687bd826a3a09c8178dcd3d311ea3b53bc43f767f420f6",
+            "size": 7579
+          },
+          {
+            "path": "assets/example-uml-class-dark.html",
+            "sha256": "eca2e26603714d4df494532a2a712101321a484cc2d1263f7629b8f0e214357d",
+            "size": 12400
+          },
+          {
+            "path": "assets/example-uml-class-full.html",
+            "sha256": "0c73c3f1b9b4dd569d264a0caff859bf0a3a82849432294c73fed8435a4772e7",
+            "size": 15679
+          },
+          {
+            "path": "assets/example-uml-class.html",
+            "sha256": "98e58c2833cc6b4f2b3e176bbf173907e7168aedf5310cb900d7bdfeb6e22c8d",
+            "size": 12355
+          },
+          {
+            "path": "assets/example-unit-grid-dark.html",
+            "sha256": "5d7accc0bfe99114f1ada56883406d25bf5db9fc5ea8792a45e11ca16ea8cbb6",
+            "size": 19605
+          },
+          {
+            "path": "assets/example-unit-grid-full.html",
+            "sha256": "29edee8fd8e0a05475dc44af632e101fbb840fda3ce6fe751d814f64b3322fea",
+            "size": 20066
+          },
+          {
+            "path": "assets/example-unit-grid.html",
+            "sha256": "a09af380f38271521a32d5f0959a440d736071d0a96ebf97586d19e2c96c83e0",
+            "size": 19024
+          },
+          {
+            "path": "assets/example-venn-dark.html",
+            "sha256": "ea604fc7ff3c2da573bba856b54b0ac6a95491f26cb707caefda94ac64215a4f",
+            "size": 6699
+          },
+          {
+            "path": "assets/example-venn-full.html",
+            "sha256": "7dc6a440cc8881f70f6184200e3557a7501d21f93495a5aa209c6c8c479dd0ba",
+            "size": 9901
+          },
+          {
+            "path": "assets/example-venn.html",
+            "sha256": "a9f6ab1f15906f7618a2f876bc9cd998a1b0be9b31b7e49eeaf42c3c156340f6",
+            "size": 5079
+          },
+          {
+            "path": "assets/example-wardley-dark.html",
+            "sha256": "80aff4e268d3775541eca4cf1c1cac918f0895637cd79568d4895e84b9f2046b",
+            "size": 8924
+          },
+          {
+            "path": "assets/example-wardley-full.html",
+            "sha256": "1986784529ddb529a3d321e6dbc2add1046abccba5fd8bcab23679742731769d",
+            "size": 11344
+          },
+          {
+            "path": "assets/example-wardley.html",
+            "sha256": "a386727c65063f36df75e096f963c305ca540799c5005daf079ff05e05428436",
+            "size": 8881
+          },
+          {
+            "path": "assets/example-waterfall-dark.html",
+            "sha256": "ce4eb6038b09b87eca88b6981a7b43d19f603f480b6e91fb16d5d7c58a9103a6",
+            "size": 9844
+          },
+          {
+            "path": "assets/example-waterfall-full.html",
+            "sha256": "5a5987e9988cad66b26f769e07eca805796895a951a8cc084f0e0aa8503fca09",
+            "size": 11594
+          },
+          {
+            "path": "assets/example-waterfall.html",
+            "sha256": "501231921ae5065423f75efa6a37fbfc4753ef76d26b9ab116902dc9964ad818",
+            "size": 9760
+          },
+          {
+            "path": "assets/icons.html",
+            "sha256": "8301219558a40abce2d739def01feda6a8b72adce00f8d60154c989dfb581090",
+            "size": 108545
+          },
+          {
+            "path": "assets/index.html",
+            "sha256": "d9328bf2c8432f1abc49062e782e945f044e57e668376c8c7814e32946122f35",
+            "size": 28772
+          },
+          {
+            "path": "assets/template-dark.html",
+            "sha256": "98428c8de2c4fe8e799d7110606421effb876e2e788f8639140854c1033d82d5",
+            "size": 4080
+          },
+          {
+            "path": "assets/template-full.html",
+            "sha256": "bfe0aa003eb264f4a2b6f10c540d9d7a53950574ed0f5dba2af3cac61fc2f52a",
+            "size": 23154
+          },
+          {
+            "path": "assets/template-motion.html",
+            "sha256": "0dc228e58e5810fe99d80b0895515bb9a7f129ced1de2960d343f1e9539d5359",
+            "size": 20935
+          },
+          {
+            "path": "assets/template-terminal.html",
+            "sha256": "d449b50f439214cef9025b91f7ad4d8f786c0f329496aa95b5ea864c1586708d",
+            "size": 5481
+          },
+          {
+            "path": "assets/template.html",
+            "sha256": "f6978a9d50dd286f32ab149bcf505261b9fc331df7320071f87509a285dee7f4",
+            "size": 4202
+          },
+          {
+            "path": "references/animation.md",
+            "sha256": "32c42b24832bfea8a5ee8a7e44b2fec0a9243bb7b8afe408caa379ad5f74774a",
+            "size": 12967
+          },
+          {
+            "path": "references/doctor.md",
+            "sha256": "3df848b2431ea9cacc0898ef774c92d58dd7c2e6da26f474ea18d0266e445ff8",
+            "size": 6329
+          },
+          {
+            "path": "references/export-registry.md",
+            "sha256": "409238517814eddd986cb9fbd6308d27111733d8e8d2263d74663539fa7738fa",
+            "size": 7353
+          },
+          {
+            "path": "references/export.md",
+            "sha256": "686f69f4f48e0cad9c10423ec4150b6a23575756cdf16f7fc50da9f03e899e56",
+            "size": 33898
+          },
+          {
+            "path": "references/import-drawio.md",
+            "sha256": "55e340657f7c2f54c9be2349b4b71786779e4ae5d89fb4c1ce4f31de5e49ec08",
+            "size": 14476
+          },
+          {
+            "path": "references/import-excalidraw.md",
+            "sha256": "323260ca813c3ee5c196362d6424779ee1d3cfcc1afb23329f60d59674a3aeec",
+            "size": 11490
+          },
+          {
+            "path": "references/import-mermaid.md",
+            "sha256": "29fb3a127ee1626a1b8b2b1302981faaa79bfa2687e34caa2384848626e9106a",
+            "size": 16425
+          },
+          {
+            "path": "references/import-plantuml.md",
+            "sha256": "12b98f00c25fa417489e8ae6a9daf2e4accc8c2450d2f1ed3511fcb55567a3ed",
+            "size": 12554
+          },
+          {
+            "path": "references/layout-budget.md",
+            "sha256": "1e34cc5cf8e41cd4d5c57206c576550c5f46f92ef5ff0b375b3aca8d575324aa",
+            "size": 6028
+          },
+          {
+            "path": "references/onboarding.md",
+            "sha256": "a94be549785f93b6368d2067539d60aee4f95281bec8fc0c0963c5bf9e67d3c6",
+            "size": 18171
+          },
+          {
+            "path": "references/output-spec.md",
+            "sha256": "c4f47cbe340cd6020ced888c1bf1a96a91c975b78fe4704564ff89bfa6667d24",
+            "size": 19340
+          },
+          {
+            "path": "references/presets/blueprint.md",
+            "sha256": "390b00eba5161327572beb384c24050944de47fb0d1d570a924bcc59e9f1badb",
+            "size": 20826
+          },
+          {
+            "path": "references/presets/graphite.md",
+            "sha256": "98ec35b412a2a90d911ac282d51fee19d470e6175a18b2813a0af807db3e2dca",
+            "size": 20930
+          },
+          {
+            "path": "references/presets/mono-print.md",
+            "sha256": "12d6c5bfe13fc83a1853bd2eabfae0e57cc4e5e763fc8ad4f0fe0cbedb7f0381",
+            "size": 21176
+          },
+          {
+            "path": "references/primitive-annotation.md",
+            "sha256": "c4cab11c4660375856a8bea668922b07932199dc26a695ebcf95c5a23ba03ec5",
+            "size": 1661
+          },
+          {
+            "path": "references/primitive-icons.md",
+            "sha256": "ea768a2b2f169ff3cd98ed41da9ad3a30ed92374bc2da44a8ba83f1f3d453c43",
+            "size": 105941
+          },
+          {
+            "path": "references/primitive-sketchy.md",
+            "sha256": "8859f0d70c10f46f59817cb348346e7fb9e1609b70a4a513d297b8c850c866a4",
+            "size": 1700
+          },
+          {
+            "path": "references/primitive-terminal.md",
+            "sha256": "7b52c2fb229c822a60b0061caa64ae6a68aacd4f1c22a1a98d1d0eaaa2333b55",
+            "size": 3915
+          },
+          {
+            "path": "references/primitives-core.md",
+            "sha256": "601305baed49217870dda15a0ebc879a6a560608cb63fe2108aaebee1abefbc9",
+            "size": 13125
+          },
+          {
+            "path": "references/profiles.md",
+            "sha256": "2b2741a8c01ca4fcc4515dc58f9d1b4d74a9f60eca6022ad19724ac24b3e4db0",
+            "size": 17955
+          },
+          {
+            "path": "references/semantic-patterns.md",
+            "sha256": "3a93421378e1f291b5d349e4c8d875da305e24bc389cc6e093352941265e0822",
+            "size": 16679
+          },
+          {
+            "path": "references/style-guide.md",
+            "sha256": "f7c6863281dbd7399a41473d4b3621257cbf442671a2b511464566b330ee9239",
+            "size": 20933
+          },
+          {
+            "path": "references/type-architecture-delta.md",
+            "sha256": "e5813f26e1fb924863efe70db36f112e1b9570e47335d7f6fa6e46473136e4e5",
+            "size": 14595
+          },
+          {
+            "path": "references/type-architecture.md",
+            "sha256": "28260c9c0a72fe17ddf6eed7b1fff01c04f58f62bbb7147c45372574c9e38eea",
+            "size": 10485
+          },
+          {
+            "path": "references/type-axonometric-plan.md",
+            "sha256": "be8ead6d582df5c19fdf611f7540c058f166929293155ab40ddc3ef524232ba6",
+            "size": 7184
+          },
+          {
+            "path": "references/type-bar.md",
+            "sha256": "0e4d2c7b1df4b1c7a1c47c27db1d298f810bc73f4eb30186eda9827518d38f5b",
+            "size": 14056
+          },
+          {
+            "path": "references/type-data-flow.md",
+            "sha256": "ad1cd8358c9360663200f5100a199e57e43a4e6702982752220ad423127941e8",
+            "size": 20858
+          },
+          {
+            "path": "references/type-db-schema.md",
+            "sha256": "91f017b8813cfc63d775809d18659971d0aa5982967af94d47def31690713083",
+            "size": 4954
+          },
+          {
+            "path": "references/type-dependency.md",
+            "sha256": "1ed31b9888c79533e42da4b5ba5bf3ddad71fc843fb6beab797a99456cb64c08",
+            "size": 10899
+          },
+          {
+            "path": "references/type-deployment.md",
+            "sha256": "296adfee79069e8fd8f9a19012cca731c5cc237990a0274ca1a8a807173c9fec",
+            "size": 4295
+          },
+          {
+            "path": "references/type-dp-integration.md",
+            "sha256": "b84195582b3daa1139dced192253ba97dd6984cfd7ba9a0da76a44588f744119",
+            "size": 22215
+          },
+          {
+            "path": "references/type-dp-security-matrix.md",
+            "sha256": "209f4870ec19d90eff1ab80ecfe0062f3a5075c3b666b1a3a900a27260ba8832",
+            "size": 19086
+          },
+          {
+            "path": "references/type-er.md",
+            "sha256": "d1495abeb6f5004bd89fface17d3767ebab71c8450dca195b055e18bf3132c57",
+            "size": 1531
+          },
+          {
+            "path": "references/type-event-modeling.md",
+            "sha256": "b0d8d8a5ba2064cedde94db16c01986e72ac2a22536270635a59710cf6591a76",
+            "size": 3596
+          },
+          {
+            "path": "references/type-exploded.md",
+            "sha256": "785b904ce1a1be806824c97a5719578a2c32c931fb424d0a1a69c4480a527152",
+            "size": 11157
+          },
+          {
+            "path": "references/type-fishbone.md",
+            "sha256": "3441d3c73334813bf55cf1d0d96ea1aa4f9e46a60001ba83dfe9442be1745f8b",
+            "size": 5796
+          },
+          {
+            "path": "references/type-flowchart.md",
+            "sha256": "231b9890e4bdf5afb51ccfbeafb45d01d1d3e13b3970d8494e37450b113f1185",
+            "size": 1367
+          },
+          {
+            "path": "references/type-gantt.md",
+            "sha256": "3580a844aadd48d36e5190485fb9a2f369f592a26184eadb964eb916dbc0e42a",
+            "size": 2629
+          },
+          {
+            "path": "references/type-git-graph.md",
+            "sha256": "ebfd6b561fe25f20a7550bdca895350438568e81f6e6fb112da15f9b9737de3a",
+            "size": 12773
+          },
+          {
+            "path": "references/type-heatmap.md",
+            "sha256": "9ea18de9d461abd8afddef34c7658812ea7f2b22e45fbc3b03caa1099765966a",
+            "size": 7696
+          },
+          {
+            "path": "references/type-high-level.md",
+            "sha256": "f9629c9b3dd4b85da3a19c762d0f5fd58213b5e3994ad783b2033f4e83260264",
+            "size": 28325
+          },
+          {
+            "path": "references/type-it-state.md",
+            "sha256": "b5c35f1703a53e3ca4196352912898e5ea5f1fce054a40d4a3568629535cd7ec",
+            "size": 29677
+          },
+          {
+            "path": "references/type-journey.md",
+            "sha256": "85be7b12d841aec1638d67ad9a599d313a9d42300e35af675a87a0a3e67d9b6f",
+            "size": 5385
+          },
+          {
+            "path": "references/type-kanban.md",
+            "sha256": "447a8a231d5bb1e822945a02e8bd4adc219b0791bb0182cab48680fbbd88d045",
+            "size": 4531
+          },
+          {
+            "path": "references/type-layers.md",
+            "sha256": "a822afe4e06ffaf9793f5466810e2504c020e6ae3abd0b9e53c6f7b1368f2609",
+            "size": 1570
+          },
+          {
+            "path": "references/type-line.md",
+            "sha256": "f29a97ab0e72b23365304dfda6640503e37244eaad2c3851069585a569814089",
+            "size": 43216
+          },
+          {
+            "path": "references/type-loop.md",
+            "sha256": "9ac996dfa83f41064477f10b61b6bdd2b0ceaefa6053b87432554668adf22af6",
+            "size": 12609
+          },
+          {
+            "path": "references/type-medallion.md",
+            "sha256": "a1af03521adb53431766a559e05c984ee07871fd3cf495cf63146999f56f6f42",
+            "size": 22226
+          },
+          {
+            "path": "references/type-nested.md",
+            "sha256": "c16da375df52f047748c65276f564a1b0d7d2dd420170b92dbf7cdac68981516",
+            "size": 1363
+          },
+          {
+            "path": "references/type-org-chart.md",
+            "sha256": "fd64716f3f419f41785c40fbabb96b36cfddcdfd0cc7ee444585f3e2b528f9c9",
+            "size": 3101
+          },
+          {
+            "path": "references/type-packet-structure.md",
+            "sha256": "2e5364a34819c686140abe10520643966f96bd1d38e1853374fd5b8a6fae4b6c",
+            "size": 5889
+          },
+          {
+            "path": "references/type-polar.md",
+            "sha256": "11237fa0be82c3c6e963bc1aaed20283d839c7570dadfd0805e202ea129edba0",
+            "size": 7998
+          },
+          {
+            "path": "references/type-procedure-chart.md",
+            "sha256": "101f8780b93d64dc6eb4c03e1a30b80508d485b294f908329f13332649464dcc",
+            "size": 12176
+          },
+          {
+            "path": "references/type-process.md",
+            "sha256": "cefb9669074ecbc7cd4c78dccb941db1ae52b5bbdc5f20b66edcdf05ea7e2928",
+            "size": 28224
+          },
+          {
+            "path": "references/type-pyramid.md",
+            "sha256": "c21ef0c6f3832eb30f0cd1aef0e0ec72b6758abbb1b8128acf36e81384679714",
+            "size": 1805
+          },
+          {
+            "path": "references/type-quadrant.md",
+            "sha256": "eb7d542ddac72e2e1a75cb7ca64ddb67901283859413a133a332137e7fb9e5b1",
+            "size": 6256
+          },
+          {
+            "path": "references/type-radar.md",
+            "sha256": "49c66e7921e1fd7575cf879852c41aa86e0db7f98b0c8105e3103202af49f563",
+            "size": 5626
+          },
+          {
+            "path": "references/type-requirement-traceability.md",
+            "sha256": "7e4861050a1a3edb93bdc1f05c2fd8578186bfe29e24158b93de580cc90720eb",
+            "size": 4006
+          },
+          {
+            "path": "references/type-sankey.md",
+            "sha256": "874866a0867e56525f11f38a11b442b9c33f02f416b632ee76aced7f3bfc2bb5",
+            "size": 9389
+          },
+          {
+            "path": "references/type-sbgn.md",
+            "sha256": "56de1ca4d3b2a8e3bf9b6b490bbe8165d963875213a67960a1c67cf3bb8036a8",
+            "size": 6953
+          },
+          {
+            "path": "references/type-scatter.md",
+            "sha256": "e0066ff48cf7af900eea5570abeb060ca8ebbbc60676ac677cfca997c2062b6c",
+            "size": 28072
+          },
+          {
+            "path": "references/type-schedule-network.md",
+            "sha256": "f4b5dbff04a02377b8ba90a9a4b00a3421bb014e89c157e6623c8b7a0cb9ea76",
+            "size": 7859
+          },
+          {
+            "path": "references/type-sequence.md",
+            "sha256": "e3a109d4983a951ff670346c352529e48619c1e81db1774edfa6f05d3e93f778",
+            "size": 6798
+          },
+          {
+            "path": "references/type-service-blueprint.md",
+            "sha256": "ae0475dc5972273d3ff2ab0bf53ae9947e8e35f59decef85f4422459c60c64ca",
+            "size": 7700
+          },
+          {
+            "path": "references/type-state.md",
+            "sha256": "9c8ed85762d5bbb3672907bc1664ebf94bcc72850efbacf33d5ee12731053122",
+            "size": 1958
+          },
+          {
+            "path": "references/type-steps.md",
+            "sha256": "2eb15d75d99d0ef37659c417a2730194cae7804f320953cd04096aa6fc0e6c23",
+            "size": 10160
+          },
+          {
+            "path": "references/type-story-map.md",
+            "sha256": "0ab4fae3de1f9909e20f27ca30414c5574fd8af583c28e1f55ba2af1b50f51fc",
+            "size": 4882
+          },
+          {
+            "path": "references/type-swimlane.md",
+            "sha256": "b4c38b21b508e7fa32ab70b2ab605784cdf74bbb2492f200b1539e4247fb6fc5",
+            "size": 1359
+          },
+          {
+            "path": "references/type-timeline.md",
+            "sha256": "a6b4ad26c05957835705229579f8c733b32791de9d01f9f268fea8a70228f501",
+            "size": 1091
+          },
+          {
+            "path": "references/type-tree.md",
+            "sha256": "60194950ef4e46725d7670d93e405a7d4b9af44bf775c549b8f3ce63ca6ce15c",
+            "size": 1517
+          },
+          {
+            "path": "references/type-treemap.md",
+            "sha256": "7c80b1aa7f3fff205ec74261d874971f5bb09324e3cd357d58c0214acdbbf2de",
+            "size": 18520
+          },
+          {
+            "path": "references/type-uml-class.md",
+            "sha256": "2940353d4c0afeb25b8d5e830e3408d5fdec3c4c89504739f5d847e064ad12c2",
+            "size": 4902
+          },
+          {
+            "path": "references/type-unit-grid.md",
+            "sha256": "f27f319d8d68348adcf99221f9c3e54bfca6fa2c9cf20c4afab5222719b26eca",
+            "size": 4955
+          },
+          {
+            "path": "references/type-venn.md",
+            "sha256": "7ead49ed70f1b2506beb83e9c84862d7dbc63f1225f0e50ecc6e2b1b4a632b38",
+            "size": 1659
+          },
+          {
+            "path": "references/type-wardley.md",
+            "sha256": "4060402f648fa2ec858850f532675f52ac5d5df0b209c9c9450cc3df332114fb",
+            "size": 5778
+          },
+          {
+            "path": "references/type-waterfall.md",
+            "sha256": "07db1d30ce52356884b9c7005ad473434c6104257eee0252e3487209e59d0da9",
+            "size": 8987
+          },
+          {
+            "path": "scripts/drawio_extract.py",
+            "sha256": "7d914cc6995b90dbf62fb9ad5b290a91823be954037d66de1d6140e4d0329721",
+            "size": 35679
+          },
+          {
+            "path": "scripts/excalidraw_extract.py",
+            "sha256": "348c21ca0df162c4c338d81aa4e586f9b0d14d13e13fe5543bc4e9d6522da9c9",
+            "size": 30222
+          },
+          {
+            "path": "scripts/export_pdf.py",
+            "sha256": "99a3f142a4c17af04749b01b1702f3cf7e97f8031634d629469cb75987bd64f6",
+            "size": 15238
+          },
+          {
+            "path": "scripts/export_png.py",
+            "sha256": "430ddcc2d39441808bd4217fbdeb944dbb6de0be281782705a81747986d7d348",
+            "size": 3682
+          },
+          {
+            "path": "scripts/export_svg.py",
+            "sha256": "30df4d5685224119610de43522340a5b54d73a7de5a4bb9f1d7ed938f8890fe9",
+            "size": 69394
+          },
+          {
+            "path": "scripts/mcp_server.py",
+            "sha256": "4bd7fb959fd458e60e0bf59835ed5bf56456e6ab29c39fc320447fad756e89dc",
+            "size": 12577
+          },
+          {
+            "path": "scripts/mermaid_extract.py",
+            "sha256": "aab160406a80125c24648c63cc01936306b76623a20dead3b89fe715bc7a6a88",
+            "size": 80291
+          },
+          {
+            "path": "scripts/plantuml_extract.py",
+            "sha256": "9b6938223482ca410bd61949a9700b1ad1292c60d22d75b1564ba53f37998fcc",
+            "size": 83361
+          },
+          {
+            "path": "scripts/report_issue.py",
+            "sha256": "e1dd50b7086bc49b5bc35ea45fc76a580cd0bafceaf918f70ab71ceae196a81e",
+            "size": 18764
+          },
+          {
+            "path": "scripts/self_check.py",
+            "sha256": "7e7b8bb1fbcac8aeba7998d449b9108422be22212e558c72a68f9829f590c52f",
+            "size": 51879
+          },
+          {
+            "path": "scripts/verify_geometry.py",
+            "sha256": "84b55d62c5640860108fdb51778f504324135558bfcf3f6f97d52e2bc5eead99",
+            "size": 46642
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "bb7e12e91fecef43024111123ff784cec6c485585561d8b552557c0173b3ed29",
+            "size": 1071
+          }
+        ]
+      }
     }
   ],
   "packs": [
