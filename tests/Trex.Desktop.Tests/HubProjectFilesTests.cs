@@ -56,7 +56,11 @@ public sealed class HubProjectFilesTests
             await load;
             Dispatcher.UIThread.RunJobs();
             // The page is fully built and shows no problem for a readable folder.
-            Assert.Contains(page.View.GetLogicalDescendants().OfType<TextBlock>(), block => block.Text?.Contains("shown") == true);
+            // 84ee58d23 (surfaces lane, "Sidebar and Tools: the highlight follows the page, and a count is stated once") states the
+            // count only when the list is cut short, so a folder that fits says nothing rather than "3 shown". The page being
+            // built is what this asserts, and no problem for a readable folder is what it asserts next.
+            Assert.NotEmpty(page.View.GetLogicalDescendants().OfType<TextBlock>());
+            Assert.DoesNotContain(page.View.GetLogicalDescendants().OfType<TextBlock>(), block => block.IsVisible && (block.Text ?? "").EndsWith(" shown", StringComparison.Ordinal));
             Assert.DoesNotContain(page.View.GetLogicalDescendants().OfType<TextBlock>(), block => block.IsVisible && block.Text == ConnectionsPage.ProjectFilesProblemText);
         }
         finally { main.Close(); workspace.Shutdown(); }
