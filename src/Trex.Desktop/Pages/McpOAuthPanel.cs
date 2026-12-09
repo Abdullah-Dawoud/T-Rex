@@ -48,8 +48,10 @@ public sealed class McpOAuthPanel(MainWindow window)
             var installed = Workspace.Core.Skills.AddRemoteMcpServer(seed.Name, seed.ServerUrl, outcome.Tokens.AccessToken, seed.Description);
             McpOAuthStore.Save(Workspace.Core.Platform, installed.Id, outcome.Tokens, outcome.Request, outcome.Tokens.TokenEndpoint);
             Workspace.NotifyConnectionsChanged();
+            // Nothing renews a token yet, so the message says what is stored and not what will happen to it.
             window.Toast(seed.Name + " connected",
-                outcome.Tokens.HasRefreshToken ? "Signed in. The token renews on its own." : "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".",
+                "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + "." +
+                (outcome.Tokens.HasRefreshToken ? " A refresh token is stored beside it." : ""),
                 ToastKind.Success);
             return installed;
         }
