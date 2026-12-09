@@ -10039,6 +10039,1484 @@
           }
         ]
       }
+    },
+    {
+      "id": "icm-architect",
+      "name": "ICM Architect",
+      "kind": "instructions",
+      "description": "Designs any process, idea or problem into an ICM workspace, a folder structure that works as the agent's architecture, or restructures an existing folder into one.",
+      "author": "RinDig",
+      "version": "8bc2f56",
+      "license": "MIT",
+      "homepage": "https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "planning"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "Writes a folder structure into the project it is pointed at.",
+      "compatibility_note": "Instructions and reference files read at 8bc2f56; the tools they name are checked separately.",
+      "release_notes": "Read at commit 8bc2f5610d3843b3ffa31a142effe6b6337fef3c on 2026-12-09: 23 files, each with its SHA-256, plus the repository licence and README.",
+      "guidance": "Turns a process, an idea or an existing folder into a workspace whose structure carries the work: folders and files as the agent's architecture rather than a prompt describing one. A good fit when a project's shape is still being decided, or when an existing folder has become unreadable. A poor fit for a single file, and it decides structure rather than content.",
+      "source": {
+        "repository": "RinDig/icm-architect",
+        "commit": "8bc2f5610d3843b3ffa31a142effe6b6337fef3c",
+        "base_path": "",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "f655cd999ab3181ed04e00ad5eaa2733b69481765d5231b6cfe79a9b6222e96a",
+            "size": 13319
+          },
+          {
+            "path": "assets/templates/CONTEXT.md",
+            "sha256": "796986da1d3d8033728b3473f85f7338561d14de1d54ebce80f937ad41cbc0c5",
+            "size": 615
+          },
+          {
+            "path": "assets/templates/bundle-schema.md",
+            "sha256": "47dc45325ae63f7169452390e57570d51bf1eb877d46f4e610fa36a7e86a1590",
+            "size": 2089
+          },
+          {
+            "path": "assets/templates/claim.md",
+            "sha256": "5d106bd372da8e21daf838620aedb94db589d4fdbf9ca64f45ad13264e327e27",
+            "size": 775
+          },
+          {
+            "path": "assets/templates/concept.md",
+            "sha256": "eaac757f2b49329ecb9c8b4b32497510e1c4cb4ff1137dd3157c9e9410d02d01",
+            "size": 690
+          },
+          {
+            "path": "assets/templates/context-map-node.md",
+            "sha256": "fb24127842997ef26df255725fedca524e7126b2106d0652342a6cdf2a154a6b",
+            "size": 1033
+          },
+          {
+            "path": "assets/templates/context-map-schema.md",
+            "sha256": "dcb86b14c2c4c0c33248028b18f49bde0442bb14e5b952a504f93939778f417f",
+            "size": 1425
+          },
+          {
+            "path": "assets/templates/entry.md",
+            "sha256": "4ec16bd656ee04c726bf354cc053ec7c7fd8b913bc44843bfdfc04255e0abe0f",
+            "size": 983
+          },
+          {
+            "path": "assets/templates/keep-out.txt",
+            "sha256": "54ef9c8d7cf863a4273faa2e735b8650281c281b1fe2573164caf29a285328f6",
+            "size": 508
+          },
+          {
+            "path": "assets/templates/object.md",
+            "sha256": "614bf1620533c2b0f48fde415caf3d0158b6b4847b80aa7e992b46a1bb1b1a3a",
+            "size": 581
+          },
+          {
+            "path": "assets/templates/plan.md",
+            "sha256": "ab792e8c0ef28b31b5ed161bc61b3493b3d65a62322b0b21bc44a92b853208b9",
+            "size": 1385
+          },
+          {
+            "path": "assets/templates/process.md",
+            "sha256": "f29f4b4460f1634cf58324dd48e0c510eda34031026c8eb7da009219ee2a9707",
+            "size": 533
+          },
+          {
+            "path": "assets/templates/questionnaire.md",
+            "sha256": "69d31e7e17035948fa2c7b52e2d6096c770390c6bea06e9ff04b2ffe9b29b021",
+            "size": 797
+          },
+          {
+            "path": "assets/templates/source.md",
+            "sha256": "1711a98459b984771eb8302e31958ae87722d2c3e4620632676770c04a2f8f3c",
+            "size": 976
+          },
+          {
+            "path": "assets/templates/stage-CONTEXT.md",
+            "sha256": "29d1bd63ff41782dae4054d30a343f09156de1164d5063008f605e541b4e2e19",
+            "size": 1377
+          },
+          {
+            "path": "references/bundle-from-sources.md",
+            "sha256": "332b6be8d0f6d3a70e692ab6c6fa9e198acc61c35f6b05fce430b9cbfc5ebf53",
+            "size": 11393
+          },
+          {
+            "path": "references/core.md",
+            "sha256": "ac179d2fad14ded9bc727a28d4cfc1e215535870e8002cddf05c07d619c6001b",
+            "size": 5449
+          },
+          {
+            "path": "references/forms.md",
+            "sha256": "2fa1b9f3409902ef3b5b81b103bb50d0e44eb06209c971e443d741e9a7df291d",
+            "size": 9127
+          },
+          {
+            "path": "references/system-map.md",
+            "sha256": "233a45b4714f4c3f1f6a68c6100e7e6a5d3308837887f82625de03f9495df21a",
+            "size": 7556
+          },
+          {
+            "path": "scripts/index.py",
+            "sha256": "7455d768c55b62251c10e0c89a18681d4672b9dc95c12e5613cb7114f0f4676d",
+            "size": 3063
+          },
+          {
+            "path": "scripts/links.py",
+            "sha256": "c2bf754759e241300525d47bf01a584b22d4acd7f4e05a6867af6b89e9cf9d6b",
+            "size": 6521
+          },
+          {
+            "path": "scripts/quotes.py",
+            "sha256": "c0c4c6f988604158869d9c0ccd1cf6fc1d78af49f11dbca1d927dbf95443d959",
+            "size": 10234
+          },
+          {
+            "path": "scripts/viz.py",
+            "sha256": "87468fa256780e32be7384d2e4a1d36761f313487fb11f3b5557f22bbbfaea24",
+            "size": 18245
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "e13cd56a64956720629206c84499871594585bb3e17b6ef01ccca570cf38ce1d",
+            "size": 1071
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "c5dd20a5e01f003ea86f3a603fcf3fb358724f29a741adc763d40631802f93a1",
+            "size": 3997
+          }
+        ]
+      }
+    },
+    {
+      "id": "ponytail",
+      "name": "Ponytail · Write Less Code",
+      "kind": "instructions",
+      "description": "A discipline for writing the least code that solves the problem: the laziest senior engineer in the room, where the best code is the code nobody had to write.",
+      "author": "Dietrich Gebert",
+      "version": "ebd8654",
+      "license": "MIT",
+      "homepage": "https://github.com/DietrichGebert/ponytail/tree/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10/.openclaw/skills/ponytail",
+      "categories": [
+        "Developer"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files read at ebd8654; the tools they name are checked separately.",
+      "release_notes": "Read at commit ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10 on 2026-12-09: 1 files, each with its SHA-256, plus the repository licence and README.",
+      "guidance": "A minimal-code discipline: before adding a file, a dependency or an abstraction, check whether the problem can be solved by deleting or reusing something. A good fit when a codebase is growing faster than its problems, and for review passes that ask whether each new piece earns its place. A poor fit for work that genuinely needs new machinery, and it says nothing about correctness or tests.",
+      "source": {
+        "repository": "DietrichGebert/ponytail",
+        "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+        "base_path": ".openclaw/skills/ponytail",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "3868c7aa7cc721b7391a6a136ce609bc1e08a2b29d393fe2e637297d8d45f379",
+            "size": 3267
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+            "size": 1071
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "12557e69530425f97d22ffe2929560a37d8c390e66d9f4d20a392890f60527bb",
+            "size": 15073
+          }
+        ]
+      }
+    },
+    {
+      "id": "last30days",
+      "name": "Last 30 Days · Social Research",
+      "kind": "instructions",
+      "description": "Researches what people have been saying about a topic across Reddit, X, YouTube, Hacker News and other communities, with the last thirty days as the default window.",
+      "author": "Matt Van Horn",
+      "version": "7b4eb89",
+      "license": "MIT",
+      "homepage": "https://github.com/mvanhorn/last30days-skill/tree/7b4eb89f74979945734c6c8601ef25f78e5ce476/skills/last30days",
+      "categories": [
+        "Research"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "web_research"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "Reads public posts from third-party platforms; some of them rate-limit or require a key.",
+      "compatibility_note": "Instructions and reference files read at 7b4eb89; the tools they name are checked separately.",
+      "release_notes": "Read at commit 7b4eb89f74979945734c6c8601ef25f78e5ce476 on 2026-12-09: 203 files, each with its SHA-256, plus the repository licence and README.",
+      "guidance": "Collects what communities have said about a topic over a recent window, from Reddit, X, YouTube, Hacker News and similar sources, and reports it with links back to the posts. A good fit for gauging how a tool, a launch or a problem is being received right now, which a general web search answers poorly. A poor fit for settled facts or for anything needing a primary source, and it reports what people say rather than what is true.",
+      "source": {
+        "repository": "mvanhorn/last30days-skill",
+        "commit": "7b4eb89f74979945734c6c8601ef25f78e5ce476",
+        "base_path": "skills/last30days",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "243f4429d45e53d45b3126278bc1c32f21e207101563b96a6048e07a04c4bd69",
+            "size": 31675
+          },
+          {
+            "path": "references/agent-mode.md",
+            "sha256": "72fd3e5772c9113a936084bbdf13e503c52231f46bfbababef90adc4e1e8118b",
+            "size": 2294
+          },
+          {
+            "path": "references/category-peers.md",
+            "sha256": "a973e60f03ed242e769767b24c85c6a1fe412bc853796ada75f25eab68152bd0",
+            "size": 3485
+          },
+          {
+            "path": "references/comparison.md",
+            "sha256": "b081f6d6904e30f8ad01d3d86ce5f6030b02bc7282bbff575605cdad251e9937",
+            "size": 19209
+          },
+          {
+            "path": "references/competitors.md",
+            "sha256": "a3d971de89c5c00685b3ad86b63b8c14b35a9603ee2a3fbc3f1c55c8c3c8c7d2",
+            "size": 5258
+          },
+          {
+            "path": "references/discovery.md",
+            "sha256": "add4aa7763ec20c4249b259e7e1714e720ce0e6aa1f1c4ef1ddb1a269f549726",
+            "size": 9323
+          },
+          {
+            "path": "references/followups.md",
+            "sha256": "8eb061d6748737e77ae98bffd2ec06a4574c6d99d6898833a450ae9112d96208",
+            "size": 10287
+          },
+          {
+            "path": "references/grok-bot-x.md",
+            "sha256": "c195ee2b8419c9e9cbab9e26e253c44ef858de05f4260d714e10657ca8abd6a8",
+            "size": 9671
+          },
+          {
+            "path": "references/hiring-signals.md",
+            "sha256": "cdc8b79d13ad771fc08ec78466e39f19fe79ae23e8d7c432e7a04d9e1034cf8f",
+            "size": 16980
+          },
+          {
+            "path": "references/library-queue.md",
+            "sha256": "5a85c4cd5f051f21f47aa7d668feb12adc9d19eec0b2893bc2ae4f87cd315ace",
+            "size": 5225
+          },
+          {
+            "path": "references/opencode-browse-lane.md",
+            "sha256": "20e65526cbdc5c36bfbb50dbe3da208dbd4964e852efd963529dc88893d8ab15",
+            "size": 8819
+          },
+          {
+            "path": "references/patent-signals.md",
+            "sha256": "7b6360147fd7a8670ada697c5feb144970752e043eec62236b7ba09527977191",
+            "size": 13921
+          },
+          {
+            "path": "references/recommendations.md",
+            "sha256": "c32213bdb6c39689795be0727301e5773ce13bee7679f7f1dfc991347c7219e0",
+            "size": 5032
+          },
+          {
+            "path": "references/reddit-session.md",
+            "sha256": "463f8a5a8883731962368952edd91a0a4c94192c9d2ca1d588a28d6ab83e0a86",
+            "size": 3504
+          },
+          {
+            "path": "references/research-runbook.md",
+            "sha256": "3b0bf48e3e8da92620143d6a71e106557d4318da69c56bad7f0a169f2b486d8a",
+            "size": 75281
+          },
+          {
+            "path": "references/runtime.md",
+            "sha256": "a83958b94271a4566d0f0718a48625ac51329d81004db90f42eb339888521faf",
+            "size": 11558
+          },
+          {
+            "path": "references/save-html-brief.md",
+            "sha256": "071505d2819b43743484832678f33c5e0a24606ba717be1748e61f32937b09e5",
+            "size": 15939
+          },
+          {
+            "path": "references/setup-wizard.md",
+            "sha256": "d323ed7d58c0b01dc70263d0bc93a42c787ec06ad7a7825cca85202962c09fcb",
+            "size": 45521
+          },
+          {
+            "path": "references/synthesis.md",
+            "sha256": "4eb4810a16d5eedcc049c676fb42a8ab40162ab16ecb4aca05e33d5925e229e7",
+            "size": 27172
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "f46e7f09d3118dee7324ac165391ccb7ffe55323d1d75304e34062017913939c",
+            "size": 448
+          },
+          {
+            "path": "scripts/box_chrome_login.py",
+            "sha256": "636c75e85ee4ec98b0013618e27a28350160b0861db64cca2f603fd6d5f74d77",
+            "size": 19104
+          },
+          {
+            "path": "scripts/briefing.py",
+            "sha256": "b6edcba169b8c51d34c94ced1d52ed5190d7c4ad5d30fc50eb7d19055cad80bb",
+            "size": 11191
+          },
+          {
+            "path": "scripts/build-skill.sh",
+            "sha256": "dc3694e4b464859710e562ddad40e9e8665dad250e37f2a4f9612639819b0c53",
+            "size": 1968
+          },
+          {
+            "path": "scripts/capture_brief_hook.py",
+            "sha256": "89ca9a713ab6bec7ad1834f2b7efe791a819f9b2ee337533f9e7862d4613fd15",
+            "size": 8825
+          },
+          {
+            "path": "scripts/compare.sh",
+            "sha256": "88e7100c6c6759a811521155cb4664ae8b0886eb0b455072c4df2b34a8d46c12",
+            "size": 2229
+          },
+          {
+            "path": "scripts/evaluate_search_quality.py",
+            "sha256": "d06369508f5c017c50a1bb39e2efcbefea97464039e2c9c154f9284d8052930f",
+            "size": 33445
+          },
+          {
+            "path": "scripts/last30days.py",
+            "sha256": "6bfa17c88999e496c8ecb99f783bb3f8a9111348ccfb6ba9e6b0e1ba711e517f",
+            "size": 281262
+          },
+          {
+            "path": "scripts/reddit_canary.py",
+            "sha256": "02cd8efb31a0382452f03ae3a51665802b43b9f715fa8b87d3877991ad81fb18",
+            "size": 17195
+          },
+          {
+            "path": "scripts/setup-keychain.sh",
+            "sha256": "6b4135209d2703630bc906936ebc758d35edd9b2a8bf0bd4d4d06dc3cc1096e1",
+            "size": 5271
+          },
+          {
+            "path": "scripts/setup-pass.sh",
+            "sha256": "02d33cc2552526d552e901b666e86f3471be578ffbf5d273689f934bdcf758e3",
+            "size": 5464
+          },
+          {
+            "path": "scripts/store.py",
+            "sha256": "89807c144269204c31503a8015c6bcf7efdb4123cac3eebfb7da49c989e47e3f",
+            "size": 55851
+          },
+          {
+            "path": "scripts/test-v1-vs-v2.sh",
+            "sha256": "65d9c05d5c478263f8307379c234ad0f0c927900186b74633b6e1eaad6ed1e72",
+            "size": 5918
+          },
+          {
+            "path": "scripts/test_device_auth.py",
+            "sha256": "98b5f350936bf1664afd0cf40a668b0ab04c3b3da28f8dbf36d52e74a7ec6a74",
+            "size": 3943
+          },
+          {
+            "path": "scripts/verify_v3.py",
+            "sha256": "d154d5c670d315d48ca10073eeac0c804b23b46c8e4f60704621cdf21d078370",
+            "size": 6356
+          },
+          {
+            "path": "scripts/watchlist.py",
+            "sha256": "093853b0353dd1cb080795932e42e92c6413af2e04c2287fd94b2e3e0a7d93f2",
+            "size": 20184
+          },
+          {
+            "path": "scripts/x_lane_parity.py",
+            "sha256": "84c67104874856ebe0faa063345d4c3f042fd4ba17e8b76b15f18680ce2d1767",
+            "size": 3894
+          },
+          {
+            "path": "scripts/lib/__init__.py",
+            "sha256": "3fb925405f898201188f9b5eea04e214ea8c8a64643397fd727f08ffeea234d9",
+            "size": 29
+          },
+          {
+            "path": "scripts/lib/agentcookie.py",
+            "sha256": "f3bd2afb73836322d5d5e391031ffb234c9078447c27971fc812e4f81e247972",
+            "size": 9457
+          },
+          {
+            "path": "scripts/lib/amazon.py",
+            "sha256": "57541c9fe40f718406f23c1be12d90c30e395a7952a7acf824316107dbb7c609",
+            "size": 35834
+          },
+          {
+            "path": "scripts/lib/arxiv.py",
+            "sha256": "56776e0a24bd98ff7cc176725fb182b24b9da592ad0a045338a107f5c2235fb5",
+            "size": 13410
+          },
+          {
+            "path": "scripts/lib/auth_safety.py",
+            "sha256": "6db272f52d1d24a506f3dabcca10eaeb3557a42284f8790166fa970d1b953eba",
+            "size": 2432
+          },
+          {
+            "path": "scripts/lib/backends.py",
+            "sha256": "65da2d7d1ccc055c415b7ba94c859f9a65f115c147ca1a11f3ff5352ca59167a",
+            "size": 35482
+          },
+          {
+            "path": "scripts/lib/bird_x.py",
+            "sha256": "02815f433afd27f493d919fb21ba3ae5b768eac61706fe06fa03d45d11266da3",
+            "size": 51775
+          },
+          {
+            "path": "scripts/lib/bluesky.py",
+            "sha256": "779d7e8310a9366d85979e1676787077c3f1e481f85bc86199fe3d983948a146",
+            "size": 30286
+          },
+          {
+            "path": "scripts/lib/bounded_get.py",
+            "sha256": "9eeef821e781fba0c0fb2e9eba19a903f871636a3c79a21ff215517a36a070dc",
+            "size": 17672
+          },
+          {
+            "path": "scripts/lib/brief_capture.py",
+            "sha256": "ccfc49adaecf67b9fcd35053e12227be52e91f86cca590bb84ca2eb01be66db9",
+            "size": 12771
+          },
+          {
+            "path": "scripts/lib/brightdata.py",
+            "sha256": "9f3dc552a378b51c75c7fe1de10d7bca6ffac471a48f63b95275b317e802a966",
+            "size": 18410
+          },
+          {
+            "path": "scripts/lib/categories.py",
+            "sha256": "49f6ceb48912b9395a494d392746a3495988a0605db90c4861b6ae45ef73dc36",
+            "size": 8355
+          },
+          {
+            "path": "scripts/lib/chrome_cdp.py",
+            "sha256": "949dc09c57ee151785a1488e9cb8b659b0ba5f809fe6b13cb703c5b1c238ac86",
+            "size": 23655
+          },
+          {
+            "path": "scripts/lib/chrome_cookies.py",
+            "sha256": "0f19b495860a23ff7ebb5a512c20b1568004052e2ccf6d53cc0232b9bf8aa431",
+            "size": 30615
+          },
+          {
+            "path": "scripts/lib/cjk.py",
+            "sha256": "92279dd6d6643b1d4e95793f23e082579c18392114ee19b27a3cdb48cb67d890",
+            "size": 4843
+          },
+          {
+            "path": "scripts/lib/cluster.py",
+            "sha256": "e081ea2c973ea48cdadced212e4ca5155e8146351d4293774621792f68b8d0c1",
+            "size": 14006
+          },
+          {
+            "path": "scripts/lib/cluster_diversity.py",
+            "sha256": "90a5a87fc5d97ddf4683c545976b0fdce1a0811d9fbcf3095f1cbef928f677ec",
+            "size": 12002
+          },
+          {
+            "path": "scripts/lib/company_names.py",
+            "sha256": "f2ff75e47826693677a328d0fff65d2e81861f019be0ef9485017c2f3aa42ec2",
+            "size": 3635
+          },
+          {
+            "path": "scripts/lib/company_resolve.py",
+            "sha256": "284b8ec3b374fd4ac010eca8e9887e3ed6dfa39b80e197b6e23e70fe919f813a",
+            "size": 29108
+          },
+          {
+            "path": "scripts/lib/competitors.py",
+            "sha256": "574d0ec4bb9c8f271b530a3c127ea76f74524df27f517b587a619c8c45e326a1",
+            "size": 13828
+          },
+          {
+            "path": "scripts/lib/cookie_extract.py",
+            "sha256": "4a6e8aa83d8739cdf69ce8ac957f2de2e67897c83701cd316e763102e92db606",
+            "size": 32041
+          },
+          {
+            "path": "scripts/lib/cookie_paths.py",
+            "sha256": "dd2d36cf9335b22a4db36294995a07e4cfb36b6c4ab2a7088e739bb8d4a47857",
+            "size": 570
+          },
+          {
+            "path": "scripts/lib/corpus.py",
+            "sha256": "875bdeceddd502a4a8e7bd93a68a80307510142f7224b7ed352981b929315262",
+            "size": 22420
+          },
+          {
+            "path": "scripts/lib/dates.py",
+            "sha256": "59e82db5775674be5041cc0a19ef11e71b7d099fa3cf00c3f5170252eb556053",
+            "size": 8782
+          },
+          {
+            "path": "scripts/lib/dedupe.py",
+            "sha256": "743a177796a4513a406fea27da3f9fefb307e7ca7f90f6c3a489ddb4510e4349",
+            "size": 8097
+          },
+          {
+            "path": "scripts/lib/deepline.py",
+            "sha256": "611b3d1e02ee88575a198ce1fc055b31fafb03da2d3f353f6f811446b5da02c3",
+            "size": 16714
+          },
+          {
+            "path": "scripts/lib/devto.py",
+            "sha256": "87a56d6ef5ae34c92ba603575597286df2311447712edaa8d7e7c6db2c98a104",
+            "size": 17196
+          },
+          {
+            "path": "scripts/lib/digg.py",
+            "sha256": "e1140d93228f1c72e91cac5d40166dca736f06b96f0b5b718c86522506d08fae",
+            "size": 60500
+          },
+          {
+            "path": "scripts/lib/discovery_handoff.py",
+            "sha256": "2049b940cc818d2a18e953f1fdf224be4455aa37ba541af025dbca043d061bdd",
+            "size": 46497
+          },
+          {
+            "path": "scripts/lib/doctor.py",
+            "sha256": "49d3cc5d173ab2eb0cc49a118046b45c2203c5a186fae474ad20da9da8fe7c5b",
+            "size": 125743
+          },
+          {
+            "path": "scripts/lib/dripstack.py",
+            "sha256": "1a9fb0c84fc811c7b2419f007b63edda19732a3ac1d7519175d0f8f3de9c4d16",
+            "size": 8141
+          },
+          {
+            "path": "scripts/lib/employer_site.py",
+            "sha256": "727c760dfed522e3c63e27a50c6189feec991553d188be81674c63cb1f9f1ddd",
+            "size": 17301
+          },
+          {
+            "path": "scripts/lib/entity_extract.py",
+            "sha256": "0a56050ad540de884451357bd9b9b30579748266eb3e4ce350ffd1cb7730ec1f",
+            "size": 8030
+          },
+          {
+            "path": "scripts/lib/env.py",
+            "sha256": "7a9c82548c76ebbbcfb779f2ed126e6ea807674f81699fff404eb99f53c08a37",
+            "size": 119736
+          },
+          {
+            "path": "scripts/lib/fanout.py",
+            "sha256": "f4231ff42cf1f7ff47d9729422640e79d178a78fe8425822705b1a2beac97a9e",
+            "size": 3800
+          },
+          {
+            "path": "scripts/lib/feed.py",
+            "sha256": "16750daf5f70e19268159a5641b254d6d0c24d730bbacfb29749a8b48ea745ae",
+            "size": 2861
+          },
+          {
+            "path": "scripts/lib/fetch_memo.py",
+            "sha256": "3fca3694b5ec169c6487769374c74159d3f1856e2eb419947dbc163b7bb7d97f",
+            "size": 6352
+          },
+          {
+            "path": "scripts/lib/freshness.py",
+            "sha256": "b22b4cdb457663320c801764f308205f88a844308fd0800eb8584cf2300e84ca",
+            "size": 32237
+          },
+          {
+            "path": "scripts/lib/fusion.py",
+            "sha256": "bb0b77c317a5591729ecce7dd6e3de47f4ee0be13ef269a9960d2bf7e6188514",
+            "size": 46170
+          },
+          {
+            "path": "scripts/lib/github.py",
+            "sha256": "96b4bff02a1a9d32390596f3d1bbf0fec31a851b8759d54d68d181e4e64ed276",
+            "size": 71428
+          },
+          {
+            "path": "scripts/lib/grok_audit.py",
+            "sha256": "751b5841d58b7ebf8d780febf150ec865f6c439396f06ed3ba87a4e4548e6187",
+            "size": 27275
+          },
+          {
+            "path": "scripts/lib/grok_x.py",
+            "sha256": "33a738d4f4ca57d51bdd252ab10e49af4af739731539fa2bb4776e3a4ff38b96",
+            "size": 57452
+          },
+          {
+            "path": "scripts/lib/grounding.py",
+            "sha256": "3fe4ac01447911d94aa3ff0145f130cdc5ee26bfb1b91c723d4690ccd955fced",
+            "size": 31051
+          },
+          {
+            "path": "scripts/lib/hackernews.py",
+            "sha256": "51b387b350a3b2620d72f3d013d213192066d3455546aea6f8918783e8c86985",
+            "size": 19359
+          },
+          {
+            "path": "scripts/lib/health.py",
+            "sha256": "1e92bdd078471494a7760d60a9a6108e3e16c9054f855c2e2257904fe879c5d5",
+            "size": 26744
+          },
+          {
+            "path": "scripts/lib/hiring_signals.py",
+            "sha256": "e8b45db41e0fd2109234c8d7d4687f6b6a1820ea2b74f00b57efec80ce579647",
+            "size": 18900
+          },
+          {
+            "path": "scripts/lib/hook_installer.py",
+            "sha256": "7c9ca1221938910eb0944e10f683da1d49291d98fa1f7309561e01538ce18274",
+            "size": 13749
+          },
+          {
+            "path": "scripts/lib/hosted.py",
+            "sha256": "ae07069e204fe60e1607f97229418c3a656366a8cd5235bfe4bab8e4838dacf0",
+            "size": 18477
+          },
+          {
+            "path": "scripts/lib/html_publish.py",
+            "sha256": "608a47a3c727d83a27f4102af8093e87575194f2c6e17f3f361f5a0a468ac461",
+            "size": 7961
+          },
+          {
+            "path": "scripts/lib/html_render.py",
+            "sha256": "df227f6b1d56b5b43ce48576244381312e721c6dfb0114a368ee884bc39f47a4",
+            "size": 38303
+          },
+          {
+            "path": "scripts/lib/http.py",
+            "sha256": "5641a8eb541a64cccc481160427ba63b8535a4a63b439374fc45034e59598d93",
+            "size": 112882
+          },
+          {
+            "path": "scripts/lib/instagram.py",
+            "sha256": "406679526b126a0b0ecd82e057a5081b944c903bdb08eb824af2b5f58038461d",
+            "size": 41898
+          },
+          {
+            "path": "scripts/lib/job_boilerplate.py",
+            "sha256": "9eb3766dd0aec1ce3a7c1020eb2debb6a57c47b3348ae80613c11c089f075103",
+            "size": 2345
+          },
+          {
+            "path": "scripts/lib/jobs.py",
+            "sha256": "980b66b9d16abf588eeec3743bec91ccb2ced4d968a2dd5826e949b29366c241",
+            "size": 175741
+          },
+          {
+            "path": "scripts/lib/jobs_digest.py",
+            "sha256": "be674c59818608b9a571c74c6f8c2c3764dbeaf54c6bcb9e4d458df46869abf2",
+            "size": 16168
+          },
+          {
+            "path": "scripts/lib/jobs_story.py",
+            "sha256": "a75f4e5eaa3333729098ac8878d507df2f7c3412b0bd31c835f9a88c2db415fa",
+            "size": 4986
+          },
+          {
+            "path": "scripts/lib/jobs_teams.py",
+            "sha256": "90ddc33995b332ad26a961a7aae44fc7f9f4b52afe920f92a585aba6cde508c5",
+            "size": 8684
+          },
+          {
+            "path": "scripts/lib/juejin.py",
+            "sha256": "f1210045d5a6f8c39d5eee7cae3675855724564dda4a74eb683c0e8dbd0c4525",
+            "size": 14167
+          },
+          {
+            "path": "scripts/lib/library.py",
+            "sha256": "a82cc4dbfe7a28b5a4d3532a14141c98e4f4b82ba98031efb6bd5ac1ae623261",
+            "size": 69877
+          },
+          {
+            "path": "scripts/lib/library_index.py",
+            "sha256": "2776235a843aa0bd9bcdd4b4a5589a259efc30c36bacbb577fe627c292fd7ffc",
+            "size": 31437
+          },
+          {
+            "path": "scripts/lib/linkedin.py",
+            "sha256": "0b0539638204f05cfe520ec62a3bdda37d8298cd9f956ec3be8002ace641d111",
+            "size": 30802
+          },
+          {
+            "path": "scripts/lib/log.py",
+            "sha256": "89baf1f424d36685358fdd1b0aaea9fce6c722675506f3bc1a063a3c4dbf2159",
+            "size": 2847
+          },
+          {
+            "path": "scripts/lib/meta_ads.py",
+            "sha256": "3f6cbeb8f729a1dfb3fca3357a069b88e55db4318014a017c655b5db9b1eeeca",
+            "size": 38578
+          },
+          {
+            "path": "scripts/lib/news_rss.py",
+            "sha256": "bd4cb0fa7ddd1a3c0714ad308637268acd4ac2361aae7db4140324bec3eee72f",
+            "size": 15559
+          },
+          {
+            "path": "scripts/lib/normalize.py",
+            "sha256": "44ee1ac42144e28e7e911a7398e1612c4f3c4a87cddd6bd64f54af32043366a5",
+            "size": 59226
+          },
+          {
+            "path": "scripts/lib/parallel_mcp.py",
+            "sha256": "c8aea39bcc5c08f24807230b595f0e8a21e6a4b3133ca1c524764911f82e01a6",
+            "size": 29030
+          },
+          {
+            "path": "scripts/lib/patent_digest.py",
+            "sha256": "c2881de120175dc22c0641c4c15ff081f4e6681c7af69d563334b55eecacd693",
+            "size": 11800
+          },
+          {
+            "path": "scripts/lib/patents.py",
+            "sha256": "f51fd2c8a1f7088f3fbb61583238a58dd8f70ed45e0119c0331e3bfd20d6dc9b",
+            "size": 36466
+          },
+          {
+            "path": "scripts/lib/permission_preflight.py",
+            "sha256": "7ef59fedc61cbe4a6249ff6a5535fcb82263a23f0f88eab3c1bef7507b878a62",
+            "size": 20824
+          },
+          {
+            "path": "scripts/lib/perplexity.py",
+            "sha256": "2dd3263c9ba36d5c2a4f1d1a300c3d1ddecf72e16ccd1cf30dab74ad343209df",
+            "size": 44669
+          },
+          {
+            "path": "scripts/lib/person.py",
+            "sha256": "81a9fc494838372ee2ad2338be6d0350a05ccb7db1071324714f66c897a30edf",
+            "size": 12607
+          },
+          {
+            "path": "scripts/lib/person_linkedin.py",
+            "sha256": "30baa430b37d39517c2549fb98342516f27a1eb1995c883b233a4c993b6af07a",
+            "size": 14010
+          },
+          {
+            "path": "scripts/lib/pinterest.py",
+            "sha256": "e097c2f575b9832b7f3f5ac76ceba0306cc2d544aa9d7b3495475930f5418620",
+            "size": 5587
+          },
+          {
+            "path": "scripts/lib/pipeline.py",
+            "sha256": "8367193b7641fc913e30218e2e32086750af4575b04b863ca484450a3b1dbacb",
+            "size": 453385
+          },
+          {
+            "path": "scripts/lib/planner.py",
+            "sha256": "a130493ce07a41429c44c09a04c61c31c1a5dafd9d89f736a5aa3dac3711dc8e",
+            "size": 68857
+          },
+          {
+            "path": "scripts/lib/podcasts.py",
+            "sha256": "da7dbdaf7ebd98d0e91678568bda2496614fd0d2097bbb56b17bd2c7911a439e",
+            "size": 52110
+          },
+          {
+            "path": "scripts/lib/polymarket.py",
+            "sha256": "2c80ee93f63798200bb5b04fb7f47cf883328bc39bb4803adf1bce709d25fc23",
+            "size": 99433
+          },
+          {
+            "path": "scripts/lib/preflight.py",
+            "sha256": "0fafa53bc63a44ad4525d99d6bb37080b0693e2d45265ce36af09b4a0e9b2c9b",
+            "size": 4541
+          },
+          {
+            "path": "scripts/lib/prescriptions.py",
+            "sha256": "77cc79e689e24aa487898bf9440cb82585bcd35a7921f8db8834bed7ce8f5430",
+            "size": 18907
+          },
+          {
+            "path": "scripts/lib/private_files.py",
+            "sha256": "395eb7954172a2f31042e1a24263ea1310e1822fbda8b6c42ff92d66ea42073d",
+            "size": 11927
+          },
+          {
+            "path": "scripts/lib/providers.py",
+            "sha256": "6f1039b8196bcb1f38de9c927a37588c8595d61271c0093064a8eb0b88b7fe6f",
+            "size": 27759
+          },
+          {
+            "path": "scripts/lib/proxy.py",
+            "sha256": "16b73afbfc438591556fd1ff7af12cf5155dd64dd231c44be5a108153e58b6e1",
+            "size": 13391
+          },
+          {
+            "path": "scripts/lib/public_host.py",
+            "sha256": "37ad054f3a833b979f41b53c20e3ed37fbb510108ad15744cff7d209544e4e80",
+            "size": 7717
+          },
+          {
+            "path": "scripts/lib/quality_nudge.py",
+            "sha256": "e87dcc9fde42b1697c01bec4e7cc623219aaab1d9c73d657c10d152feb8b80ea",
+            "size": 24387
+          },
+          {
+            "path": "scripts/lib/query.py",
+            "sha256": "9177e3d20a6613724c0164b4df401b6a1876e62f288dd342b90400ead61afb56",
+            "size": 13817
+          },
+          {
+            "path": "scripts/lib/reddit.py",
+            "sha256": "e09efd3a84f740accbda55a92805047787929db1477bc2af470ed6aa02f6249a",
+            "size": 57616
+          },
+          {
+            "path": "scripts/lib/reddit_arctic.py",
+            "sha256": "205219922f02707addd5cf8af8c969e349c0df723dad4ff8a358aa42eeafe868",
+            "size": 41144
+          },
+          {
+            "path": "scripts/lib/reddit_discover.py",
+            "sha256": "734b1856382b8410195465d1b9cc9d305f32329f4c035fc3fba50613e555552c",
+            "size": 16781
+          },
+          {
+            "path": "scripts/lib/reddit_enrich.py",
+            "sha256": "4e4e31a09cfc40c90557a7dc2c982885ed7d20df2d3d5b94167249da9123e2de",
+            "size": 17040
+          },
+          {
+            "path": "scripts/lib/reddit_envelope.py",
+            "sha256": "3094804ec48bd0c3014f665dbd655d71d58c70df4f3b489efbb2ef6349b30e4f",
+            "size": 22412
+          },
+          {
+            "path": "scripts/lib/reddit_health.py",
+            "sha256": "f47eb299cb20e70dace69772364c8eb8022962ebf2ac1f17a7b1d405ab7e64c0",
+            "size": 16675
+          },
+          {
+            "path": "scripts/lib/reddit_hydrate.py",
+            "sha256": "6e3ed7cddb4c4c7a58a50c11e241cdd2f5a690839179668486423c1e75118117",
+            "size": 21691
+          },
+          {
+            "path": "scripts/lib/reddit_keyless.py",
+            "sha256": "edc7f229e09e1036ded8172d5dd53b26d343074a418a77448b601b8a8873d97c",
+            "size": 52213
+          },
+          {
+            "path": "scripts/lib/reddit_listing.py",
+            "sha256": "f8c066f683e86c24fd1a17710f8140a8a7d26442bec22c9409af14f4c7810c5d",
+            "size": 18052
+          },
+          {
+            "path": "scripts/lib/reddit_public.py",
+            "sha256": "474339dedba3ae58a7db1ef420cb78aad50928c0f43821ef278fffe3904ab356",
+            "size": 10502
+          },
+          {
+            "path": "scripts/lib/reddit_refs.py",
+            "sha256": "427b49375f18cd5b3dc6bd2033f6e7f8a98f6b1c2fff46f581afda991d96d37e",
+            "size": 8194
+          },
+          {
+            "path": "scripts/lib/reddit_search.py",
+            "sha256": "c09a85f101583118045c442f12d2610179fd1df5d8adc14ecc22402aeaaa3d0c",
+            "size": 23388
+          },
+          {
+            "path": "scripts/lib/reddit_session.py",
+            "sha256": "da966a9ced06db82987a8bbece6633cfb84bf947dc592902fcf94816c86c3aad",
+            "size": 44854
+          },
+          {
+            "path": "scripts/lib/reddit_shreddit.py",
+            "sha256": "0e9f7224d206a0b35be0a7e4e5c0d50d953c09b898d5993041416633a5754ee0",
+            "size": 17862
+          },
+          {
+            "path": "scripts/lib/registers.py",
+            "sha256": "ade22de39ae86766c678baa492719e830cab60e31863f3d67d48a36dbd65c484",
+            "size": 3716
+          },
+          {
+            "path": "scripts/lib/relevance.py",
+            "sha256": "9a600fee63e73966d27d8cc486f21ff2c9260b6957439ab9f773407811a74771",
+            "size": 9046
+          },
+          {
+            "path": "scripts/lib/render.py",
+            "sha256": "e5ecf736595a13f5502e136a28318f5676560a0b5bde8353bdacfb0b6f482e65",
+            "size": 273757
+          },
+          {
+            "path": "scripts/lib/report_checklist.py",
+            "sha256": "a3fc5c53b2ed11d24aab174071331e853ed1d01788b09da3a26e9dbaeb9bcc8e",
+            "size": 10736
+          },
+          {
+            "path": "scripts/lib/rerank.py",
+            "sha256": "3780c2adf664ec3828c0e3e358658bcb8e45fe98831a716957c05c71004a71ce",
+            "size": 72166
+          },
+          {
+            "path": "scripts/lib/resolve.py",
+            "sha256": "f759714a79277fcd2ff083da5489366b6b6edf4693b3452268ac7b89748c1d59",
+            "size": 24999
+          },
+          {
+            "path": "scripts/lib/rust_accel.py",
+            "sha256": "86b362ee28921432d2e725cc2612ded3681ef3694dbb027e3355c6cddeb39204",
+            "size": 34574
+          },
+          {
+            "path": "scripts/lib/safari_cookies.py",
+            "sha256": "6920ee3c6dac1af26f79099ce2278c1e62525c8700cde30d7e965e254f91c682",
+            "size": 6741
+          },
+          {
+            "path": "scripts/lib/schema.py",
+            "sha256": "2cfceb3850e38ee1351cebad82a9cf391ac60a3bbf60e4d7609326d9d4588887",
+            "size": 55717
+          },
+          {
+            "path": "scripts/lib/setup_wizard.py",
+            "sha256": "2444282bdde92146da7b4d42f625bb62db93ab6262b6d1b566ee33eef0f62dab",
+            "size": 88994
+          },
+          {
+            "path": "scripts/lib/shortform_envelope.py",
+            "sha256": "2b0fb8aec6b5097ec5daf9dc2d2b7c445aaa41283d63700ad5798475508b6c65",
+            "size": 9472
+          },
+          {
+            "path": "scripts/lib/shortform_oss.py",
+            "sha256": "3fb2109908b4990d081a4f6745a26636490a30dd0ce5506386bd473a8b920646",
+            "size": 31620
+          },
+          {
+            "path": "scripts/lib/signals.py",
+            "sha256": "69cca3b9d5cbca03f2172ed0f8159ae2c83f75049f0c93b79a946010443c1c1e",
+            "size": 32650
+          },
+          {
+            "path": "scripts/lib/skill_meta.py",
+            "sha256": "41502f6cccff432fe598af5e56c8fe1672f25155f39c07c4b08358a96cd83acd",
+            "size": 1223
+          },
+          {
+            "path": "scripts/lib/snippet.py",
+            "sha256": "1f6d626dc05993e5d13c367a08e42cdf5787ae7288c4e7ae7c0419a5ebae8055",
+            "size": 2944
+          },
+          {
+            "path": "scripts/lib/sqlite_snapshot.py",
+            "sha256": "247b6426cd2294bec0d764f5d5a8d4f34d5488e8c814ae4ab1a03f31e4216579",
+            "size": 5473
+          },
+          {
+            "path": "scripts/lib/stocktwits.py",
+            "sha256": "50d8723132770484f8f63d5f7a4bd82f498dcf34171d65ff964c70b4e478db25",
+            "size": 18235
+          },
+          {
+            "path": "scripts/lib/subproc.py",
+            "sha256": "619457d3f326c9de4d0615a315acb3d2b7281661598d66643fd7f8cee45c732a",
+            "size": 14743
+          },
+          {
+            "path": "scripts/lib/techmeme.py",
+            "sha256": "66b02f894fefe8180c284a8ebc1c274106bc2dc1606a2a1f66a7651c54e4fa73",
+            "size": 14916
+          },
+          {
+            "path": "scripts/lib/telegram.py",
+            "sha256": "80df8629eea697abf1a6032d7f4997efeb8bdb0277d24a6ccc4b646461899c4c",
+            "size": 12418
+          },
+          {
+            "path": "scripts/lib/threads.py",
+            "sha256": "aeaf347887131daa0aa1902f6165f90b4987357b70343748a796a44245924ab9",
+            "size": 7439
+          },
+          {
+            "path": "scripts/lib/tiktok.py",
+            "sha256": "754198cecfc6ddc350b1d1f1680046a2ac1bc6eaa5dc1078e4b4cc6bf25bc20d",
+            "size": 27391
+          },
+          {
+            "path": "scripts/lib/topic_shape.py",
+            "sha256": "c5ed0dc374818a9925e6f76bf650438ee670191f429d0fb05647455ac79029f9",
+            "size": 14345
+          },
+          {
+            "path": "scripts/lib/transcribe.py",
+            "sha256": "6b788066fedd23086c26089314a37fb996af513c32443907c817ef530edbae0d",
+            "size": 31041
+          },
+          {
+            "path": "scripts/lib/transcript_harvest.py",
+            "sha256": "60d0c37c11bbfbcd277a32704f9195d6abff2a37d8dfecb4e96fdb8bf32819d2",
+            "size": 9560
+          },
+          {
+            "path": "scripts/lib/trustpilot.py",
+            "sha256": "8ae1b7df2700503a633ff884402c3007bd5cd4efa78d67c281361c202787b291",
+            "size": 31170
+          },
+          {
+            "path": "scripts/lib/truthsocial.py",
+            "sha256": "79da79e0cd75280a2cb1c6f0435a6d8fc2942b6991879fd295ca99955ef27f7a",
+            "size": 6059
+          },
+          {
+            "path": "scripts/lib/ui.py",
+            "sha256": "0cd7ceca5692c51b3d4662c0d47546b82583b15744a759b54334f4816494b1ee",
+            "size": 28999
+          },
+          {
+            "path": "scripts/lib/usage.py",
+            "sha256": "bbe39800fa475ea3edba070112d992e3802e17701d40c1c143411ece4a5c0d08",
+            "size": 10833
+          },
+          {
+            "path": "scripts/lib/v2ex.py",
+            "sha256": "d16b097624f14bff64a35f00c8e3edb5c8d4610262c25cd6ee82c6f96b46a577",
+            "size": 10808
+          },
+          {
+            "path": "scripts/lib/web_fetch_keyless.py",
+            "sha256": "018eeeb80f99bbcbbb99de3fe2de6f5bf6da6446bd31a958ffa84006d32655ad",
+            "size": 5837
+          },
+          {
+            "path": "scripts/lib/web_search_keyless.py",
+            "sha256": "ca8112435640beaa020c5eb1212aba0c496b9204780745b7309ce66b67002de4",
+            "size": 35922
+          },
+          {
+            "path": "scripts/lib/windows_job.py",
+            "sha256": "3a7077172e393baa4bf35663ad9d6055746aa0d3677968083d6fa989fbe67d58",
+            "size": 5368
+          },
+          {
+            "path": "scripts/lib/x_api.py",
+            "sha256": "fb7245a4070ec08a78b39ad20c3bfdc3c44473924f862c783b5885ad6c6fc42e",
+            "size": 32901
+          },
+          {
+            "path": "scripts/lib/x_envelope.py",
+            "sha256": "b7bb4d0f0598322ad9ce8d3304e7896e0731f8106d7ebff36d8e45844a3c1ff6",
+            "size": 29194
+          },
+          {
+            "path": "scripts/lib/x_judge.py",
+            "sha256": "7ca3cad676beb86b7d462e707b27cdd43817e7fdf41eb24b0a174a1dccdfce88",
+            "size": 10467
+          },
+          {
+            "path": "scripts/lib/xai_x.py",
+            "sha256": "bb693cfaed8020d282feb676022af178ac16f1f5dfe9ab32859dc8eb80282130",
+            "size": 17914
+          },
+          {
+            "path": "scripts/lib/xiaohongshu_api.py",
+            "sha256": "f56fa18cb2aea0770503fb2d7496a9cb4fc6721013b304a9f6cb534b33818bef",
+            "size": 10928
+          },
+          {
+            "path": "scripts/lib/xquik.py",
+            "sha256": "4da4bf9123743ca34928eb63e3e7e9137a6c124abd02f9fef15d12899c96c97f",
+            "size": 28547
+          },
+          {
+            "path": "scripts/lib/xurl_x.py",
+            "sha256": "366aa929e9a437f3468228d1e672fabd440165b555dba76bd09c1e547ef07b62",
+            "size": 18596
+          },
+          {
+            "path": "scripts/lib/yahoo_finance.py",
+            "sha256": "cbf8b6235a69a6f43658021ea414421f760af0c4160e6d228bf3b4372f897542",
+            "size": 26249
+          },
+          {
+            "path": "scripts/lib/youtube_yt.py",
+            "sha256": "e35cb7e4116206314022d56fbfb425f52eb145aacf308e9c705c555039800453",
+            "size": 112158
+          },
+          {
+            "path": "scripts/lib/job_boards/__init__.py",
+            "sha256": "c11873e231229b52ba84476318dc3cfa93ad7f2f46c5ce62da06344e95d40831",
+            "size": 78
+          },
+          {
+            "path": "scripts/lib/job_boards/detect.py",
+            "sha256": "8451fbc02b87f3fd6aa9089bd6e9d9c58ea365d1b977bdf4c33e9d0b52e7d70b",
+            "size": 23091
+          },
+          {
+            "path": "scripts/lib/job_boards/google.py",
+            "sha256": "55ec27872053359e272d19cc35d3323ae4ca31598b7e72c93bb5e24239d40941",
+            "size": 4614
+          },
+          {
+            "path": "scripts/lib/job_boards/ibm.py",
+            "sha256": "3b7dd0a92738c4092be474f4b6f4a83917b02b4b5eccfd305ff69427c4459dce",
+            "size": 3418
+          },
+          {
+            "path": "scripts/lib/job_boards/jibe.py",
+            "sha256": "fc80938ece8b1dc67c23fb5a822ca75633447da7352a66c9a9cad15c045c0282",
+            "size": 4709
+          },
+          {
+            "path": "scripts/lib/job_boards/kula.py",
+            "sha256": "a843c11cdfdb6302c6fb0b64334c100fe67bc04b9bf59be4d1155574bd8d9d77",
+            "size": 10853
+          },
+          {
+            "path": "scripts/lib/job_boards/oracle.py",
+            "sha256": "38008976b7c5edf748935bef6688b2e610d5250ac468789f966ef539d52447dd",
+            "size": 5925
+          },
+          {
+            "path": "scripts/lib/job_boards/phenom.py",
+            "sha256": "bb53fb236b05189ed9b94f35f42ab521612bf2ddd8bd7e2dd0b8e772af987d1b",
+            "size": 6672
+          },
+          {
+            "path": "scripts/lib/job_boards/robots.py",
+            "sha256": "62dc0a03b5f451b294c604e4cece774e8ed61d1692e357d4eb1f79c014f8d7b7",
+            "size": 6454
+          },
+          {
+            "path": "scripts/lib/job_boards/sitemap.py",
+            "sha256": "6c372b333770643df874f597398a6f0cf99eb7c138143a6c4745779c33774478",
+            "size": 16276
+          },
+          {
+            "path": "scripts/lib/job_boards/talentbrew.py",
+            "sha256": "539337d3609c73b009e3ced34b349c4a97c5cc7fc8f3d984646c5e07f835d5d6",
+            "size": 9298
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/LICENSE",
+            "sha256": "62316704df7426e5a79d2827ff8aca36e9abb3a73b8e68557030749ebefec667",
+            "size": 1074
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/bird-search.mjs",
+            "sha256": "f14083634af8a2d77dc26e46a03a70506ae845b066ed38125aa1903e9be17b5c",
+            "size": 6544
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/package.json",
+            "sha256": "96b65305969a179ee7a7735f1b475599d6035f32fda1fd030ea57ee09380cdb5",
+            "size": 331
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/cookies.js",
+            "sha256": "99cbe2b9d80997d0ee4696c56fbc198b9147d802d75644293fb918922cbacbdd",
+            "size": 11715
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/features.json",
+            "sha256": "36361f4cae0040255f84709459ebb1f0131566a567269ed7b99d073cad930f66",
+            "size": 523
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/paginate-cursor.js",
+            "sha256": "d46d2ec1fe2d6c229c9518f3d906edaa455509e2480943943ea28ea66798b899",
+            "size": 2064
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/query-ids.json",
+            "sha256": "eba47a9d26f87d0b4eb8a4f554833ed8d11b3d8728e363deeae702d09f87fc02",
+            "size": 815
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/runtime-features.js",
+            "sha256": "4678082a2474c58b47f2e5471582a340659b95ede5db10d20886b2cbbaf8ce61",
+            "size": 4989
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/runtime-query-ids.js",
+            "sha256": "9004c0b9cc5bdc1573c9af22ed239df99772e39d1f8b739b7881e046cbe38431",
+            "size": 26395
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-base.js",
+            "sha256": "13105f30a9ceeae512457741ab2a3309df328a371a0f97bc933e1e0b7faa2f56",
+            "size": 9082
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-constants.js",
+            "sha256": "97a2671a988d18c49fb58b08c37d6a117398539eaa962f6dd7beb3066fe2f967",
+            "size": 2597
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-features.js",
+            "sha256": "4b4f2048069f751a821777cb2084f3b9126d99a958494fef71f0699d8145c4dd",
+            "size": 18400
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-search.js",
+            "sha256": "c905b7f69bd5419c00badcaf79e10c32a0abcefa333795e1e2bf93544813c13a",
+            "size": 12279
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-types.js",
+            "sha256": "6450f74c664db958d703e09288184ef1ca5f622782f9e11a5a9bfa3d3c78c534",
+            "size": 59
+          },
+          {
+            "path": "scripts/lib/vendor/bird-search/lib/twitter-client-utils.js",
+            "sha256": "0f21728cc03ba7b1d8b8f20ce2eb59b17beca5c0b0e5c3194f928cb4df55fc56",
+            "size": 22489
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "31803213a789825dc419de43542381e1d570b4408cf2bcf2e8a9947a6d3fd2ab",
+            "size": 1070
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "c169817a7a9a4bbcc3983e56cd18c05274f17e15c591fbe7360c228701c81e4b",
+            "size": 36604
+          }
+        ]
+      }
+    },
+    {
+      "id": "humanizer",
+      "name": "Humanizer · Take the AI Out of the Prose",
+      "kind": "instructions",
+      "description": "Rewrites text that reads as machine-written into prose a person would write: no stock phrasing, no inflated vocabulary, no list-shaped padding.",
+      "author": "blader",
+      "version": "a32f244",
+      "license": "MIT",
+      "homepage": "https://github.com/blader/humanizer/tree/a32f24407364c74c812b43c15926d638bee1e072",
+      "categories": [
+        "Productivity",
+        "Writing"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "writing"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files read at a32f244; the tools they name are checked separately.",
+      "release_notes": "Read at commit a32f24407364c74c812b43c15926d638bee1e072 on 2026-12-09: 6 files, each with its SHA-256, plus the repository licence and README.",
+      "guidance": "Rewrites machine-sounding prose into plain writing: it removes the stock phrases, the inflated vocabulary, the three-item padding and the summary that repeats the paragraph above it. A good fit for a document, a message or a page a person will read and judge as written by a human. A poor fit for text that must stay verbatim, such as a quotation, a licence or a specification.",
+      "source": {
+        "repository": "blader/humanizer",
+        "commit": "a32f24407364c74c812b43c15926d638bee1e072",
+        "base_path": "",
+        "files": [
+          {
+            "path": "AGENTS.md",
+            "sha256": "0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344",
+            "size": 3616
+          },
+          {
+            "path": "CHANGELOG.md",
+            "sha256": "553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173",
+            "size": 8780
+          },
+          {
+            "path": "SKILL.md",
+            "sha256": "3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc",
+            "size": 33628
+          },
+          {
+            "path": "package.json",
+            "sha256": "5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336",
+            "size": 278
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736",
+            "size": 201
+          },
+          {
+            "path": "scripts/validate-package.py",
+            "sha256": "5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069",
+            "size": 5851
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
+            "size": 1066
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707",
+            "size": 13801
+          }
+        ]
+      }
+    },
+    {
+      "id": "obsidian-markdown",
+      "name": "Obsidian Markdown",
+      "kind": "instructions",
+      "description": "Writes and edits Obsidian's Markdown: internal links, embeds, callouts, properties and the vault conventions that keep notes connected.",
+      "author": "Obsidian",
+      "version": "9c9560a",
+      "license": "MIT",
+      "homepage": "https://github.com/obsidianmd/obsidian-skills/tree/9c9560a870fd490b0e1a847f2c8401a50e2d931d/plugins/obsidian/skills/obsidian-markdown",
+      "categories": [
+        "Documents",
+        "Writing"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "writing"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files read at 9c9560a; the tools they name are checked separately.",
+      "release_notes": "Read at commit 9c9560a870fd490b0e1a847f2c8401a50e2d931d on 2026-12-09: 4 files, each with its SHA-256, plus the repository licence and README.",
+      "guidance": "Obsidian's own conventions for notes: wikilinks and block references, embeds, callouts, frontmatter properties and the file naming that keeps a vault navigable. A good fit for writing into a vault that a person will read in Obsidian, where plain Markdown would lose the links. A poor fit for Markdown that has to render elsewhere, since the syntax is Obsidian's.",
+      "source": {
+        "repository": "obsidianmd/obsidian-skills",
+        "commit": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+        "base_path": "plugins/obsidian/skills/obsidian-markdown",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "f1c4ff5257d3f9743af797d755cabeef129f553704d5ff67ebf1239f9569f081",
+            "size": 6120
+          },
+          {
+            "path": "references/CALLOUTS.md",
+            "sha256": "9912ec2e3f8711f65b8ceb82cc19cbffc5e6f8ccf2ab627e18926c522c383d8b",
+            "size": 1238
+          },
+          {
+            "path": "references/EMBEDS.md",
+            "sha256": "63b6205507e28fb58cf200bc348a2b139e50ae739743e2e6316732148973cb7a",
+            "size": 861
+          },
+          {
+            "path": "references/PROPERTIES.md",
+            "sha256": "f2d01b096a1c981a675e86b6a8c46bab271b278497646d465467b8120043b87c",
+            "size": 1461
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567",
+            "size": 1077
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "c0691010d98796838a25f6a4e767e610b70e52b59dc7eeafeb2b9a37579565c7",
+            "size": 5614
+          }
+        ]
+      }
     }
   ],
   "packs": [
