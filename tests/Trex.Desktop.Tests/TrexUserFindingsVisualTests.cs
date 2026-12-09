@@ -224,7 +224,8 @@ public sealed class TrexUserFindingsVisualTests
             main.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
-            Assert.Contains(texts, text => text.StartsWith("Add your own capabilities"));
+            // The sentence the wording lane put here in 82ad27bbe; the assertion used to name the copy that commit replaced.
+            Assert.Contains(texts, text => text.StartsWith("Add your own. Nothing here installs until it has shown you what it will do."));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
