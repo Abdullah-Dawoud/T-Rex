@@ -123,7 +123,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             var sessions = Workspace.Core.Sessions.List();
             if (sessions.Count == 0) { _list.Children.Add(Kit.EmptyState(Icons.History, "No chats yet", "Your requests appear here.")); _detail.Content = null; return; }
             foreach (var session in sessions.Take(300))
-                _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Chat" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} tasks", session.Status, session.ProductionReady, session.ReviewStatus));
+                _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Chat" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} task{(session.Tasks == 1 ? "" : "s")}", session.Status, session.ProductionReady, session.ReviewStatus));
             _selected ??= sessions[0].Id;
         }
         _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected) : null;
