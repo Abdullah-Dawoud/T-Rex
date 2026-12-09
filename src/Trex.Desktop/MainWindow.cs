@@ -647,7 +647,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _panelToggle.IsVisible = false;
     }
 
-    private const double PanelMinWidth = 280, PanelMaxWidth = 900, ReadingMinWidth = 360;
+    private const double PanelMinWidth = 280, PanelMaxWidth = 900, ReadingMinWidth = 420;
 
     private readonly Trex.Core.Connections.TrexControlBridge _controlBridge;
     public Trex.Core.Connections.TrexControlBridge ControlBridge => _controlBridge;

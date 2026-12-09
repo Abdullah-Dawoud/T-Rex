@@ -165,7 +165,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             {
                 child.Margin = new Thickness(0, 0, 8, 0);
                 // A chip is a short label: it moves to its own line rather than breaking a word in half.
-                if (child is Border { Child: TextBlock label }) label.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+                foreach (var label in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(child).OfType<TextBlock>())
+                    label.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
             }
             var title = Kit.Column(2, nameAndChips,
                 Kit.Text($"{adapter.Provider} · {adapter.Description}", "small"));
@@ -210,7 +211,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             // the answer area as the detail of the run's first event, where it filled the space an answer should take.
             var capabilityBlock = Kit.Column(6, Kit.Text("What this agent can do", "caption"),
                 Kit.Selectable(Trex.Core.Agents.AgentNativeCapabilities.For(adapter).Summary, "caption"));
+            // A card is never squeezed below the width its own text needs: the panel gives way instead, and the page never shrinks
+            // until words break mid-word.
             var detail = Kit.Column(10, top);
+            detail.MinWidth = 300;
             if (auth is { State: AuthState.SignedOut or AuthState.Unknown or AuthState.Unusable, Detail.Length: > 0 }) detail.Children.Add(Kit.Text(auth.Detail, "small"));
             else if (item?.Detail is { Length: > 0 } reason && ShowsReasonLine(installed, status)) detail.Children.Add(Kit.Text(reason, "small"));
             if (ShowsHealthRow(installed, health.Healthy))

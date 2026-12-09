@@ -482,16 +482,16 @@ public sealed class TrexUserFindingsVisualTests
             main.Show();
             main.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
-            // At 900 the panel docks beside the page, which is the state the frames at 900 show.
+            // 946 is the narrowest width at which the panel still docks, so that is the case that has to look right.
             workspace.Settings.WorkspacePanelOpen = true;
             main.SetPanelOpen(true);
-            main.Width = 900;
+            main.Width = 946;
             foreach (var page in pages)
             {
                 main.Navigate(page);
                 main.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                Save(main, $"finding13-{page}-900");
+                Save(main, $"finding13-{page}-946");
             }
             // At 720 the page keeps its width and the panel floats over it as a sheet, which the frame on Home shows.
             main.Width = 720;
