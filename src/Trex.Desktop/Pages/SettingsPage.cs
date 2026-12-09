@@ -394,7 +394,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         var includeProjects = new CheckBox { Content = "Include project list and project settings in export and import", IsChecked = true };
         return Kit.Column(10,
-            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Export writes a file you choose, for moving settings to another computer. A restore point is a copy kept in T-Rex's own folder on this computer: it undoes a change you regret, and it goes when this computer goes. A backup is a copy kept somewhere else, so losing this computer does not lose it."),
+            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Export writes a file you choose, for moving settings to another computer. This page makes two different kinds of copy: a restore point kept on this computer, and a backup you keep somewhere else. The rows below say what each one is for."),
             includeProjects,
             RestorePointRow(),
             BackupRow(),

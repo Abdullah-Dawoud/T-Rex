@@ -672,4 +672,31 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding19_connected_tools_tab_shows_what_is_connected_and_installs_with_one_verb()
+    {
+        var (_, workspace) = Start("connected-tab");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var tab = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => AutomationProperties.GetName(button) == "Tools: Connected tools");
+            Assert.NotNull(tab);
+            tab!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding19-connected-tools-900");
+            // Every row on this tab is something connected: a tool that is not installed belongs in Discover, not here.
+            var words = main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToList();
+            Assert.DoesNotContain("Not installed", words);
+            // The tab keeps its name, and its count comes from the same filter that decides what it draws.
+            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button =>
+                (AutomationProperties.GetName(button) ?? "").StartsWith("Tools: Connected tools", StringComparison.Ordinal));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

@@ -176,7 +176,7 @@ public static class ToolsCatalog
         "Installed" => row.Installed || row.UnregisteredFolder is not null,
         "Discover" => !row.Installed && row.UnregisteredFolder is null,
         "Skills" => row.Type == ToolType.Skill,
-        "Connected tools" => row.Type is ToolType.McpServer or ToolType.Connector,
+        "Connected tools" => row.Type is ToolType.McpServer or ToolType.Connector && row.Installed,
         "Needs attention" => row.NeedsAttention,
         _ => true,
     };
