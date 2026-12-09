@@ -29,7 +29,9 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         _search.TextChanged += (_, _) => RefreshList();
         Workspace.SessionChanged += () => { if (!Workspace.IsRunning) { RefreshList(); RefreshUsage(); } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("360,*"), ColumnSpacing = 20 };
-        grid.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 2000 });
+        // The list scrolls inside its own box, so the detail beside or below it is never cut off by the window edge.
+        var listScroll = new ScrollViewer { Content = _list, MaxHeight = 2000 };
+        grid.Children.Add(listScroll);
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
         var retention = Workspace.Settings.Sessions.RetentionDays == 0
@@ -49,6 +51,9 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Grid.SetColumn(_detail, narrow ? 0 : 1);
             Grid.SetRow(_detail, narrow ? 1 : 0);
             grid.RowSpacing = 20;
+            // Narrow: the detail goes under the list, so the list gives up the height the detail needs instead of pushing
+            // its top edge past the bottom of the window.
+            listScroll.MaxHeight = narrow ? Math.Max(240, e.NewSize.Height * 0.45) : 2000;
         };
         RefreshList();
         return view;

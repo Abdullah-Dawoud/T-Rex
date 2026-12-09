@@ -122,9 +122,25 @@ public sealed class LiveActivityHeader : Border
     /// nothing, and names the last thing it did hear as the last thing, not as the current step. It never claims the
     /// agent is still working: the only evidence for that is an event, and the whole point of this line is that none came.
     /// </summary>
-    internal static string QuietLine(TimeSpan quiet, string step) =>
+    /// <param name="last">The newest thing the run recorded, or empty.</param>
+    /// <param name="at">When that thing was recorded. Without it the line names nothing: an unnamed silence is better than a
+    /// line that names the run's first event as if it were the last one.</param>
+    internal static string QuietLine(TimeSpan quiet, string last, DateTimeOffset? at = null) =>
         "No update for " + HomeLiveView.ClockText(quiet) + "."
-        + (step.Length > 0 ? " Last heard: " + step + "." : "");
+        + (last.Length > 0 && at is not null ? " Last heard " + at.Value.ToLocalTime().ToString("HH:mm") + ": " + last + "." : "");
+
+    /// <summary>
+    /// The newest thing the run recorded, and when. Silence is measured from this, so it is the same evidence the plan bar
+    /// reads: a warning that says nothing is happening may only appear when nothing has happened.
+    /// </summary>
+    internal static (DateTimeOffset? At, string Title) NewestActivity(Session? session)
+    {
+        if (session is null) return (null, "");
+        RuntimeEvent? newest = null;
+        foreach (var item in session.Events)
+            if (newest is null || item.At >= newest.At) newest = item;
+        return newest is null ? (null, "") : (newest.At, newest.Title);
+    }
 
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
     internal static string TeamLine(string teams) => teams.Length == 0 ? "" : "Auto team · " + teams;
@@ -177,12 +193,15 @@ public sealed class LiveActivityHeader : Border
         var live = _workspace.IsRunning;
         var phase = session is null ? "" : HomeLiveProjection.Build(session, live).State;
         var running = live && session is { Status: SessionStatus.Running } && phase is not ("Waiting" or "Paused");
-        if (_working && !running && _doneIn.Length == 0)
-            _doneIn = TaskContributionProjection.Duration(_workspace.Engine?.LiveElapsedSeconds ?? _live.Elapsed.TotalSeconds);
+        // The header reads the elapsed value the stats column reads, from the same projection, so one run cannot show two
+        // different lengths of time. Words here because the header is a sentence; the column keeps its clock.
+        if (_working && !running && _doneIn.Length == 0 && session is not null)
+            _doneIn = Spoken(HomeLiveProjection.Build(session, false).Usage.Elapsed);
         if (!_working) _doneIn = running ? "" : _doneIn;
         _working = running;
         SyncLimits();
         _live.Work(running, DateTimeOffset.UtcNow);
+        FeedNewestEvent(session);
         Apply(session);
         if (running) { if (!_tick.IsEnabled) _tick.Start(); }
         else _tick.Stop();
@@ -193,6 +212,7 @@ public sealed class LiveActivityHeader : Border
         if (!_working) { _tick.Stop(); return; }
         SyncLimits();
         _live.Work(true, DateTimeOffset.UtcNow);
+        FeedNewestEvent(_workspace.Session);
         Apply(_workspace.Session);
     }
 
@@ -203,6 +223,25 @@ public sealed class LiveActivityHeader : Border
         var minutes = total / 60;
         var seconds = total % 60;
         return minutes > 0 ? minutes + " min " + seconds + " s" : seconds + " s";
+    }
+
+    private DateTimeOffset? _lastActivity;
+
+    /// <summary>An event the run recorded is activity, whatever kind it was: it resets the silence clock.</summary>
+    private void FeedNewestEvent(Session? session)
+    {
+        if (NewestActivity(session) is not { At: { } at } newest) return;
+        if (_lastActivity is { } seen && at <= seen) return;
+        _lastActivity = at;
+        _live.Event(DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>How long the run has recorded nothing, from the newest event's own time.</summary>
+    private TimeSpan QuietFor(Session? session)
+    {
+        if (NewestActivity(session) is not { At: { } at }) return TimeSpan.Zero;
+        var now = DateTimeOffset.UtcNow;
+        return now > at ? now - at : TimeSpan.Zero;
     }
 
     /// <summary>The person's own time limits decide when quiet becomes a stall, not a constant in this file.</summary>
@@ -219,17 +258,20 @@ public sealed class LiveActivityHeader : Border
         var snapshot = session is null ? null : HomeLiveProjection.Build(session, _workspace.IsRunning);
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
-        Apply(_working, _live.Stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
-            _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, _live.QuietFor,
+        var quiet = _working ? QuietFor(session) : TimeSpan.Zero;
+        var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter;
+        Apply(_working, stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
+            _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, quiet,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
-            reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback);
+            reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
+            lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null)
     {
         var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean);
         _state = state;
@@ -251,7 +293,7 @@ public sealed class LiveActivityHeader : Border
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         _team.IsVisible = !_simple && _team.Text.Length > 0;
         _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter;
-        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, step) : "";
+        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, lastHeard, lastHeardAt) : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled

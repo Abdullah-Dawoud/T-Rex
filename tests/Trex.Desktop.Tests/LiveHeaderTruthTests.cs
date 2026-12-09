@@ -39,11 +39,14 @@ public sealed class LiveHeaderTruthTests
     {
         // The line reports the silence it measured and the last thing it heard. It does not say the agent is still working:
         // with no event, "still working" is a claim the app has no evidence for.
-        Assert.Equal("No update for 01:04. Last heard: Editing HomeLiveView.cs.",
-            LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
-        Assert.Equal("No update for 06:00. Last heard: Running the tests.",
-            LiveActivityHeader.QuietLine(TimeSpan.FromMinutes(6), "Running the tests"));
+        var at = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
+        Assert.Equal("No update for 01:04. Last heard 02:41: Editing HomeLiveView.cs.",
+            LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs", at));
+        Assert.Equal("No update for 06:00. Last heard 02:41: Running the tests.",
+            LiveActivityHeader.QuietLine(TimeSpan.FromMinutes(6), "Running the tests", at));
         Assert.Equal("No update for 00:30.", LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(30), ""));
+        // Without a time it names nothing rather than naming an event as if it were the newest one.
+        Assert.Equal("No update for 01:04.", LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
     }
 
     [AvaloniaFact]

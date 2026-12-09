@@ -414,6 +414,15 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshAgents();
     }
 
+    /// <summary>The part of a model selection the pill can hold: the model label, plus a model problem when there is one.</summary>
+    private static string ShortModel(string selection)
+    {
+        var parts = selection.Split(" · ", StringSplitOptions.TrimEntries);
+        return parts.Length > 1 && parts[^1].Equals("Model problem", StringComparison.OrdinalIgnoreCase)
+            ? parts[0] + " · Model problem"
+            : parts[0];
+    }
+
     /// <summary>Keeps the chips in step when the Team or mode is changed elsewhere (Teams page, Settings, tips).</summary>
     private void SyncPickers()
     {
@@ -429,7 +438,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 return CardModelLabel(member) + " · " + provider + (member.ModelConfigurationProblem.Length > 0 ? " · Model problem" : "");
             }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var refreshing = members.Any(member => Workspace.IsRefreshingModels(member.Id));
-            var label = (selections.Count == 1 ? selections[0] : "Models") + (refreshing ? " · Refreshing…" : "");
+            // The pill carries the short form - the model, and only the model. Provider, reasoning effort and any model
+            // problem stay in the tooltip, so the pill shortens instead of being cut mid-word.
+            var label = (selections.Count == 1 ? ShortModel(selections[0]) : "Models") + (refreshing ? " · Refreshing…" : "");
             _modelButton.Content = Kit.Row(4, refreshing ? Kit.Icon(Icons.Refresh, 13) : null,
                 Kit.Text(label, "small").Trimmed(220), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
             ToolTip.SetTip(_modelButton, selections.Count > 0 ? string.Join("\n", selections) : "Choose models, providers and reasoning settings.");
