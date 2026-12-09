@@ -41,6 +41,15 @@ public sealed partial class WorkspacePanel
     /// </summary>
     internal static string LivePageSource(string path, string readPath) => File.Exists(path) ? path : readPath;
 
+    /// <summary>What the badge means, in words a person who is not a build system would use.</summary>
+    public static string ModeTip(string mode) => mode switch
+    {
+        "LIVE" => "This file is still being written by the run that is going.",
+        "Checkpoint" => "A version the run saved on the way. The finished file comes later.",
+        "Converted" => "A readable copy of the file, made so it can be shown here.",
+        _ => "The finished file this chat made.",
+    };
+
     private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
     {
         _selectedFile = path;
@@ -86,9 +95,11 @@ public sealed partial class WorkspacePanel
         };
         var capture = _artifactCaptures.GetValueOrDefault(path);
         var live = _workspace.IsRunning && capture is { Current: true };
-        var mode = Kit.Badge(live ? "LIVE" : _previewIsGeometryConversion ? "Converted" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final",
-            live ? Tone.Success : Tone.Neutral);
+        var modeWord = live ? "LIVE" : _previewIsGeometryConversion ? "Converted" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
+        var mode = Kit.Badge(modeWord, live ? Tone.Success : Tone.Neutral);
         mode.VerticalAlignment = VerticalAlignment.Center;
+        // The badge is one word of jargon; the tip says in plain words what the file in front of the person actually is.
+        ToolTip.SetTip(mode, ModeTip(modeWord));
         var tabRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
         tabRow.Children.Add(tabs);
         Grid.SetColumn(mode, 1);

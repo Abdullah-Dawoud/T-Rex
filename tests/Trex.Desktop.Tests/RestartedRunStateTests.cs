@@ -3,6 +3,9 @@ using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Sessions;
 using Trex.Desktop.Pages;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Xunit;
 
 namespace Trex.Desktop.Tests;
@@ -68,5 +71,40 @@ public sealed class RestartedRunStateTests
         var workspace = new Workspace(core, null);
         try { AssertNothingDrawsAsAlive(workspace); }
         finally { workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public async Task The_column_on_a_dead_record_reads_Interrupted_its_working_time_and_says_the_number_is_working_time()
+    {
+        // The tester's screen: an interrupted chat whose 17.509 s of work read "Interrupted 00:35", with one bare number and no waited line.
+        var root = Path.Combine(Path.GetTempPath(), "trex-restart-col-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var dead = DeadRunWithOpenApproval();
+        var sent = DateTimeOffset.UtcNow.AddMinutes(-3);
+        dead.CreatedAt = sent;
+        dead.CurrentRequestStartedAt = sent;
+        dead.Runs.Add(new RunRecord { Agent = "OpenCode", Provider = "fixture", At = sent.AddSeconds(17.5), Seconds = 17.5 });
+        dead.Timing = new TaskTimingLedger { StartedAt = sent, LastObservedAt = sent.AddSeconds(17.5), PhaseSeconds = new() { [TaskTimingPhase.Active] = 17.5 } };
+        core.Sessions.Save(dead);
+        var state = core.SettingsStore.LoadState(); state.LastChatSessionId = dead.Id; core.SettingsStore.SaveState(state);
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace) { Width = 1200, Height = 750 };
+        try
+        {
+            main.Navigate("home"); main.Show();
+            RunStatsColumn? column = null;
+            for (var index = 0; index < 200 && column is null; index++)
+            {
+                main.UpdateLayout(); Dispatcher.UIThread.RunJobs(); await Task.Delay(20);
+                column = main.GetVisualDescendants().OfType<RunStatsColumn>().FirstOrDefault();
+            }
+            Assert.NotNull(column);
+            var texts = column.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToList();
+            Assert.Contains("Interrupted", texts);
+            Assert.Contains("00:17", texts);
+            Assert.Contains("Working time", texts);
+            Assert.DoesNotContain(texts, text => text.StartsWith("Waited on you"));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
     }
 }

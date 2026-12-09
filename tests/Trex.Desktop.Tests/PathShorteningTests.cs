@@ -42,4 +42,15 @@ public sealed class PathShorteningTests
             Assert.Contains("the temporary workspace folder", Kit.Selectable(raw).Text ?? "");
         }
     }
+
+    [Fact]
+    public void The_preview_badge_says_in_plain_words_what_the_file_is()
+    {
+        Assert.Equal("The finished file this chat made.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("Final"));
+        Assert.Equal("This file is still being written by the run that is going.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("LIVE"));
+        Assert.Contains("on the way", Trex.Desktop.Pages.WorkspacePanel.ModeTip("Checkpoint"));
+        // No jargon words in a tip.
+        foreach (var word in new[] { "Final", "LIVE", "Checkpoint", "Converted" })
+            Assert.DoesNotContain(word, Trex.Desktop.Pages.WorkspacePanel.ModeTip(word));
+    }
 }
