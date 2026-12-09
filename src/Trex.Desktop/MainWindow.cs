@@ -353,6 +353,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
     internal void NewRequest()
     {
         Navigate("home");
+        // A new chat starts with no project. It used to inherit the folder of the chat it followed, so an empty chat was bound to a project
+        // nobody picked and its header read "Working in trex-demo" instead of offering a choice.
+        if (_workspace.Project is not null) _workspace.ClearProject();
         Page<HomePage>("home").NewConversation();
     }
 
