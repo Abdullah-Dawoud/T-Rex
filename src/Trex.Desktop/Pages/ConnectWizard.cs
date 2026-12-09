@@ -415,7 +415,7 @@ public sealed class ConnectWizard(MainWindow window)
                 test.Set(null, "Waiting for sign-in.");
                 return false;
             }
-            skills.SetSecret(installed.Id, manifest.Auth.Secret.Length > 0 ? manifest.Auth.Secret : McpOAuthStore.AccessToken, signedIn.Tokens.AccessToken);
+            skills.SetSecret(installed.Id, SkillManager.AccountSecretName(manifest.Auth), signedIn.Tokens.AccessToken);
             McpOAuthStore.Save(Workspace.Core.Platform.SecureStore, installed.Id, signedIn.Tokens, signedIn.Request, signedIn.Tokens.TokenEndpoint);
             secret.Set(true, "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".");
         }
