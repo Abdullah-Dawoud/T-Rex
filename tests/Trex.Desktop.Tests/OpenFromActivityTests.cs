@@ -8,6 +8,7 @@ using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Runtime;
 using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
 using Xunit;
 
 namespace Trex.Desktop.Tests;

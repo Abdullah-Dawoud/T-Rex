@@ -515,6 +515,9 @@ public sealed class SessionStore
     /// approval to change files"), so matching on state == "Waiting" alone found nothing and left a chat claiming someone was still being
     /// waited on. An approval with a resolution recorded is not open.
     /// </summary>
+    /// <summary>True when the chat records an approval that nothing has answered yet, live run or not.</summary>
+    public static bool HasOpenApproval(Session session) => session.Events.Any(item => OpenApproval(item, session));
+
     private static bool OpenApproval(RuntimeEvent item, Session session)
     {
         if (item.Kind != RuntimeEventKind.ApprovalRequired) return false;

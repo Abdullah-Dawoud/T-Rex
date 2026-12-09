@@ -46,7 +46,11 @@ public sealed partial class Workspace
     /// True when the open chat is parked on the person: a question with no answer, or an approval waiting for one. One rule, so every panel
     /// that says what the run is doing reads the same state and the run cannot read "Queued" in one place and "Needs your approval" in another.
     /// </summary>
-    public bool OpenChatAwaitsThePerson => Session is { } session && (Question is not null || PendingApprovals.Any(item => item.SessionId == session.Id));
+    public bool OpenChatAwaitsThePerson => Session is { } session && (Question is not null
+        || PendingApprovals.Any(item => item.SessionId == session.Id)
+        // A chat loaded from disk has no live approval to read, so the record decides: the approval it saved is open until a decision
+        // follows it. Without this the header said "Working" with a Stop and a clock over a chat that was waiting on the person since 08:48.
+        || Trex.Core.Sessions.SessionStore.HasOpenApproval(session));
 
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
     private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId));

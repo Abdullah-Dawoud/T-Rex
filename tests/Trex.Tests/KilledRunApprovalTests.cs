@@ -68,6 +68,19 @@ public sealed class KilledRunApprovalTests
     }
 
     [Fact]
+    public void A_saved_chat_with_an_unanswered_approval_reads_as_waiting_until_a_decision_follows()
+    {
+        // The rule the header, the plan line and the numbers column all read. A chat loaded from disk has no live approval to look at, so the
+        // record decides: the ask it saved is open until a decision follows it in the same chat.
+        var saved = Recorded();
+        Assert.True(SessionStore.HasOpenApproval(saved));
+
+        saved.Events.Add(new RuntimeEvent { Kind = RuntimeEventKind.ApprovalRequired, Title = "You allowed file changes" });
+
+        Assert.False(SessionStore.HasOpenApproval(saved));
+    }
+
+    [Fact]
     public void Marking_the_recorded_chat_stopped_closes_the_approval_and_the_wait_it_was_drawn_from()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-killed-" + Guid.NewGuid().ToString("N"));

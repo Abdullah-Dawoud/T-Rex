@@ -22,13 +22,16 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     /// </summary>
     /// <param name="status">The run's status. The header no longer infers an ending from a sentence or a flag.</param>
     /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
-    public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false)
+    public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false, bool reviewing = false)
     {
         if (status is not { } value) return new("", "Text3Brush", StopVisible: false, Animating: false);
         // A chat waiting for an answer is not working. It says what it needs, offers no Stop, and does not animate: the header used to
         // read "Working" with a Stop button and a frozen clock beside a row that said "waiting for your answer".
         if (value is SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval)
             return new(SessionStatusText.Label(value), "WarningBrush", StopVisible: false, Animating: false);
+        // A review that is running is work, and it keeps its clock and its Stop, but the header says what the run is doing instead of
+        // "Working" over a row that says "Reviewing the saved result".
+        if (reviewing) return new("Reviewing", "AccentBrush", StopVisible: true, Animating: true);
         if (SessionStatusText.IsActive(value))
             return stalled ? new("Stalled", "DangerBrush", StopVisible: true, Animating: false)
                            : new("Working", "AccentBrush", StopVisible: true, Animating: true);
@@ -295,18 +298,19 @@ public sealed class LiveActivityHeader : Border
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
             lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor,
-            awaitingApproval: awaiting);
+            awaitingApproval: awaiting,
+            reviewing: snapshot?.State is WorkflowPhase.Reviewing or WorkflowPhase.OutputReadyReviewing);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false, bool reviewing = false)
     {
         // A wait on the person ends the working state: no clock, no step, no Stop. Both waiting states are read the same way.
         if (awaitingApproval) { working = false; status = SessionStatus.WaitingForApproval; }
-        var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean);
+        var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean, reviewing);
         _state = state;
         IsVisible = state.Label.Length > 0;
         if (!IsVisible) return;
