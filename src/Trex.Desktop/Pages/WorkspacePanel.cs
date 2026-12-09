@@ -734,28 +734,40 @@ public sealed partial class WorkspacePanel : UserControl
         return row;
     }
 
+    /// <summary>
+    /// Where a save is asked for: the window's own file picker in the app. Replaced in a test, which has no picker, so the real Save Copy button can be
+    /// driven end to end. Arguments are the suggested name and extension; the result is the chosen path, or null when the person cancels.
+    /// </summary>
+    internal Func<string, string, Task<string?>>? AskSavePath { get; set; }
+
     public async Task SaveOutputAsync(string source, string? suggestedName = null)
     {
         // The dialog opens where a person keeps their work: the project folder, or Downloads when there is no project. It used to open where the source
         // file lives, which for a saved output is T-Rex's own version store - so pressing Save without touching anything wrote the copy into a hidden
         // folder of hash-named files the person would never find.
-        IStorageFolder? start = null;
-        if (SaveStartFolder(_workspace.Project?.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is { } folder)
-        {
-            try { start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(folder)); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
-        }
-        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Save output",
-            SuggestedStartLocation = start,
-            // The picker adds the default extension when the name has none. A suggested name that already carried it was saved as "name.txt.txt".
-            SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source)),
-            DefaultExtension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.'),
-        });
-        if (file?.TryGetLocalPath() is not { } chosen) return;
         var name = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source));
         var extension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.');
+        string? chosen;
+        if (AskSavePath is { } ask) chosen = await ask(name, extension);
+        else
+        {
+            IStorageFolder? start = null;
+            if (SaveStartFolder(_workspace.Project?.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is { } folder)
+            {
+                try { start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(folder)); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
+            }
+            var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save output",
+                SuggestedStartLocation = start,
+                // The picker adds the default extension when the name has none. A suggested name that already carried it was saved as "name.txt.txt".
+                SuggestedFileName = name,
+                DefaultExtension = extension,
+            });
+            chosen = file?.TryGetLocalPath();
+        }
+        if (chosen is null) return;
         var destination = ResolveSaveDestination(chosen, name, extension);
         try
         {
@@ -765,11 +777,14 @@ public sealed partial class WorkspacePanel : UserControl
             if (File.Exists(destination) && !await _window.ConfirmAsync($"Replace {Path.GetFileName(destination)}?",
                     destination + " already exists. Replacing it cannot be undone.", "Replace", "Cancel")) return;
             File.Copy(source, destination, overwrite: true);
+            // A toast lives five seconds: without a line in the log, a save that worked and a save that said nothing look the same afterwards.
+            _workspace.Core.Log.Write("save_copy", new { destination });
             // The folder is part of where it went; a bare file name leaves the person looking for it.
             _window.Toast("Output saved", destination, ToastKind.Success);
         }
         catch (Exception ex)
         {
+            _workspace.Core.Log.Write("save_copy_failed", new { destination, reason = ex.Message });
             // A plain sentence first, then the system's own words: the raw message alone named a file the person never typed.
             _window.Toast("Could not save output",
                 $"T-Rex could not write {Path.GetFileName(destination)} into {Path.GetDirectoryName(destination)}. {ex.Message}", ToastKind.Error);
