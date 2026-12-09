@@ -170,6 +170,11 @@ public static class HomeLiveProjection
             var live = session.Timing is { CompletedAt: null, RunningStamp: not null };
             // A record nothing is running and with no finished run ends where the ledger last observed it, not at "now": a stopped chat's clock does not run on.
             if (!live && settledAt is null && session.Timing is { } stopped && stopped.LastObservedAt > (boundary ?? session.CreatedAt)) settledAt = stopped.LastObservedAt;
+            // A request that ended by the person's Stop or by finishing ends where the ledger closed it. The last run record is written when that run
+            // ENDS, which for a run parked on an approval is long before the person answers: taking the request's end from it cut a 43 s request
+            // to 10 s and the 32 s wait was capped to the same 10. A request cut by a crash is not closed by the person, so its restart-time
+            // stamp is never an end.
+            if (!live && session.Status != Trex.Core.Sessions.SessionStatus.Interrupted && session.Timing is { CompletedAt: { } closed } && closed > (settledAt ?? boundary ?? session.CreatedAt)) settledAt = closed;
             var elapsed = (live ? now : settledAt ?? now) - (boundary ?? session.CreatedAt);
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
             // Working time, not wall time: the clock the person reads excludes the time the run spent waiting on them (an approval, an

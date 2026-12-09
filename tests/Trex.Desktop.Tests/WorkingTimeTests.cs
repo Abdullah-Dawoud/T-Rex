@@ -118,4 +118,21 @@ public sealed class WorkingTimeTests
         var usage = HomeLiveProjection.RequestUsage(session, Sent.AddDays(1));
         Assert.Equal(17.5, usage.Elapsed.TotalSeconds, 0.2);
     }
+
+    [Fact]
+    public void A_run_stopped_while_it_waited_on_an_approval_counts_the_whole_request_not_only_the_run_that_ended_first()
+    {
+        // The tester's stop: 10.4 s of work, then 32.6 s parked on the approval, then Stop. The run record was written when the run parked (10 s in);
+        // the header read "Stopped by you after 0 s" and the column "Waited on you 00:10", because the request's end was taken from that record.
+        long Tick(double seconds) => (long)(seconds * System.Diagnostics.Stopwatch.Frequency);
+        var session = new Session { CreatedAt = Sent, Status = SessionStatus.Cancelled };
+        TaskTiming.Start(session, Sent, Tick(0));
+        TaskTiming.Transition(session, TaskTimingPhase.Active, Sent, Tick(0));
+        TaskTiming.Transition(session, TaskTimingPhase.Waiting, Sent.AddSeconds(10.4), Tick(10.4));
+        session.Runs.Add(new RunRecord { At = Sent.AddSeconds(10.4), Seconds = 10.4 });
+        TaskTiming.Complete(session, Sent.AddSeconds(43), Tick(43));
+        var usage = HomeLiveProjection.RequestUsage(session, Sent.AddSeconds(60));
+        Assert.Equal(10.4, usage.Elapsed.TotalSeconds, 0.5);
+        Assert.Equal(32.6, usage.Waited.TotalSeconds, 0.5);
+    }
 }
