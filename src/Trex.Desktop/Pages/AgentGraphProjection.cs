@@ -92,7 +92,7 @@ public static class AgentGraphProjection
             // that went through it would flatten every distinct terminal state into that word as the table grows, until a
             // person looking at the graph could no longer tell what happened to an agent. The node keeps its own words.
             var state = terminal?.State switch { "Cancelled" => "Cancelled", "Interrupted" => "Interrupted", "TimedOut" => "Timed out",
-                "Unavailable" => "Unavailable", "AuthRequired" => "Authentication required", "StartFailed" => "Could not start",
+                "Unavailable" => "Unavailable", "AuthRequired" => "Authentication required", "StartFailed" => "Failed to start",
                 _ => terminal?.Kind == RuntimeEventKind.Error ? "Failed"
                 : terminal is not null ? "Finished"
                 : active && (last.Kind == RuntimeEventKind.ApprovalRequired || task?.State == TaskState.Waiting || status is SessionStatus.WaitingForApproval or SessionStatus.WaitingForInput or SessionStatus.Paused or SessionStatus.Stopping) ? "Waiting"
@@ -101,7 +101,7 @@ public static class AgentGraphProjection
             nodes.Add(new(actorKey, AgentGraphNodeKind.Agent,
                 start.Agent, start.Agent, state, task?.Label ?? (start.Title.Length > 0 ? start.Title : start.TaskId),
                 last.Kind == RuntimeEventKind.TaskCompleted ? "Result in Home" : last.Title,
-                detail, terminal?.Id ?? last.Id, allEvidence, active && state == "Working", state is "Failed" or "Timed out" or "Could not start"));
+                detail, terminal?.Id ?? last.Id, allEvidence, active && state == "Working", state is "Failed" or "Timed out" or "Failed to start"));
         }
         // The bounded event buffer may evict a start while retaining observed operations.
         // That proves participation, never a running invocation or agent-wide failure.
@@ -127,7 +127,7 @@ public static class AgentGraphProjection
             var run = group.Last(); var task = tasks.FirstOrDefault(task => task.Id == run.TaskId);
             // Same reason as the terminal state above: an agent's recorded run keeps its own word here.
             var state = run.Outcome switch { "Ok" => "Finished", "Cancelled" => "Cancelled", "TimedOut" => "Timed out",
-                "Failed" => "Failed", "StartFailed" => "Could not start", "AuthRequired" => "Authentication required",
+                "Failed" => "Failed", "StartFailed" => "Failed to start", "AuthRequired" => "Authentication required",
                 "Unavailable" => "Unavailable", "NoResult" => "No result", _ => "Run recorded" };
             var stableIdentity = group.Where(run => run.AgentId.Length > 0 && run.Provider.Length > 0)
                 .Select(run => (run.AgentId, run.Provider)).Distinct().Take(2).ToArray();
@@ -136,7 +136,7 @@ public static class AgentGraphProjection
             nodes.Add(new(recordKey, AgentGraphNodeKind.Agent, group.Key, group.Key, state,
                 task?.Label ?? (run.Purpose.Length > 0 ? RunWords.Purpose(run.Purpose) : run.TaskId), "Record of a past call",
                 "A record of a past call. Nothing is inferred about what is running now." + (run.Reason.Length > 0 ? " " + run.Reason : ""),
-                "", [], false, state is "Failed" or "Timed out" or "Could not start"));
+                "", [], false, state is "Failed" or "Timed out" or "Failed to start"));
         }
         // Task records retain queued/waiting/failure information even before any invocation is observed.
         foreach (var group in tasks.Where(task => task.Id.Length > 0).GroupBy(task => Logical(task.Id)))
