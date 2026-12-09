@@ -93,6 +93,14 @@ public sealed class PendingCardInViewTests
             Assert.NotNull(top);
             // The answers are inside the visible area of the panel the person is looking at.
             Assert.True(top!.Value.Y >= -1 && top.Value.Y + allow.Bounds.Height <= viewport + 1, what);
+
+            // Scrolling to the answers leaves the card's top above the fold. The page says so rather than ending the card on a sentence.
+            var cue = main.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(border => AutomationProperties.GetName(border) == "More of this request above");
+            Assert.True(cue is not null, "no control on the page tells the person there is more of the card above: " + what);
+            Assert.True(cue!.IsEffectivelyVisible, "the card's top is above the fold and the cue that says so is hidden: " + what);
+            var cardTop = card.TranslatePoint(new Point(0, 0), scroller);
+            Assert.True(cardTop!.Value.Y < -1, "the card fits after all, so there is nothing above to warn about: " + what);
             Assert.Equal(ApprovalDecision.Deny, await Cancel(workspace, first, followUp));
         }
         finally

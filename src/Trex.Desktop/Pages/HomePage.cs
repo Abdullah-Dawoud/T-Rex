@@ -155,6 +155,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         };
         _conversationScroll = scroll;
         _conversationFollow = new FollowScrollView(scroll, animateAppends: true) { Name = "ConversationFollow" };
+        // A card that cannot fit is scrolled to its answers, which leaves its top above the fold. That is only honest if the page says so.
+        scroll.ScrollChanged += (_, _) => RefreshMoreAbove();
         // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
         var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -178,6 +180,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             GradientStops = { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.White, 1) },
         };
         body.Children.Add(fade);
+        // The other edge of the same idea: when a pending card is taller than the panel, the part above the fold is not silent.
+        var moreText = Kit.Text("Scroll up for the rest of the request", "caption");
+        moreText.HorizontalAlignment = HorizontalAlignment.Center;
+        _moreAbove = new Border
+        {
+            MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false, IsVisible = false, Padding = new Thickness(0, 6), Child = moreText,
+        };
+        _moreAbove.Res(Border.BackgroundProperty, "AppBgBrush");
+        AutomationProperties.SetName(_moreAbove, "More of this request above");
+        body.Children.Add(_moreAbove);
         Grid.SetColumn(_stats, 1);
         body.Children.Add(_stats);
         Grid.SetRow(body, 1);
@@ -208,6 +221,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     private ScrollViewer? _conversationScroll;
     private FollowScrollView? _conversationFollow;
+    private Border? _moreAbove;
     private string? _displayedSession;
 
     private Control BuildComposerFooter()
@@ -1030,6 +1044,19 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _conversationFollow?.ContentChanged();
     }
 
+    /// <summary>
+    /// True while the newest card that needs an answer has its top above the visible area: the page then says there is more, instead of a card
+    /// that looks complete because the part that would say otherwise is out of sight.
+    /// </summary>
+    private void RefreshMoreAbove()
+    {
+        if (_moreAbove is null) return;
+        var card = _approvalCards.Children.Count > 0 ? _approvalCards.Children[^1] : null;
+        var top = card?.TranslatePoint(new Point(0, 0), _conversationScroll!);
+        var show = top is { } point && point.Y < -1;
+        if (_moreAbove.IsVisible != show) _moreAbove.IsVisible = show;
+    }
+
     public static (string Text, Tone Tone, string Icon) StatusLook(SessionStatus status, bool productionReady = false, string reviewStatus = "", bool declined = false) => status switch
     {
         SessionStatus.Running => ("Working", Tone.Accent, Icons.Refresh),
@@ -1115,6 +1142,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                     var answers = card.GetVisualDescendants().OfType<Button>()
                         .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
                     (answers as Control ?? card).BringIntoView();
+                    RefreshMoreAbove();
                 }, Avalonia.Threading.DispatcherPriority.Loaded);
             }
         }
