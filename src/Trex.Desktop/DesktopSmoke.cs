@@ -37,14 +37,22 @@ internal static class DesktopSmoke
                     .Any(item => item.IsVisible && item.Text?.Contains("TREX_RENDER_PROBE", StringComparison.Ordinal) == true),
                 _ => false,
             };
-            Program.StartupLog("smoke_preview", $"{Path.GetExtension(path)}; rendered={rendered}");
+            var mesh = panel.GetVisualDescendants().OfType<WebMeshPreview>().FirstOrDefault()?.Report;
+            var timing = mesh is { Ready: true } ? $"; frameMs={mesh.FrameMs:0.0}; triangles={mesh.Triangles}; animated={mesh.Animated}" : "";
+            Program.StartupLog("smoke_preview", $"{Path.GetExtension(path)}; rendered={rendered}{timing}");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
             or ArgumentException or NotSupportedException)
         {
             Program.StartupLog("smoke_preview_failed", error.Message);
         }
-        finally { window.Close(); }
+        finally
+        {
+            // A screenshot run keeps the window up for a moment so the drawn frame can be captured; an ordinary smoke run closes at once.
+            if (int.TryParse(Environment.GetEnvironmentVariable("TREX_SMOKE_HOLD_MS"), out var hold) && hold > 0)
+                await Task.Delay(Math.Min(hold, 30_000));
+            window.Close();
+        }
     }
 
     private static async Task<bool> VerifyMediaAsync(WorkspacePanel panel)
