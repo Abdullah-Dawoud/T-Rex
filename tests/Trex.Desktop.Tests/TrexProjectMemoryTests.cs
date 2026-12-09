@@ -138,7 +138,8 @@ public sealed class TrexProjectMemoryTests
             await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? "").Contains("source-changed"))
                 && host.GetVisualDescendants().OfType<Button>().Any(button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction")), 700);
             var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
-            Assert.Contains(labels, label => label.StartsWith("No verified facts in this view."));
+            // The wording lane reworded this line; the assertion named the sentence that was replaced.
+            Assert.Contains(labels, label => label.StartsWith("No verified facts here."));
             Assert.Contains(labels, label => label.Contains("Source changed"));
             Assert.Contains(host.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").Contains("Original source claim requiring correction"));
         }
