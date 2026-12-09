@@ -27,7 +27,7 @@ public static class UsageContributionView
         panel.Children.Add(new Expander { Header = "About these numbers", Content = about, HorizontalAlignment = HorizontalAlignment.Stretch });
         foreach (var row in snapshot.Models)
         {
-            var model = row.AttributionOmitted ? "Identity in the original chat" : row.Model is "" or "Auto" ? "Model not reported" : row.Model;
+            var model = row.AttributionOmitted ? "Identity in the original chat" : row.Model is "" or "Auto" ? "Model not reported (automatic selection)" : row.Model;
             // What the person came for: who, which model, what it used.
             var name = Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body");
             name.FontWeight = Avalonia.Media.FontWeight.SemiBold;
@@ -86,7 +86,7 @@ public static class AgentStatusView
         var models = record?.AdapterCalls.Select(call => call.ReportedModel).Where(model => model.Length > 0).Distinct(StringComparer.Ordinal).ToArray() ?? [];
         if (models.Length == 0 && record?.ModelReported == true) models = [record.Model];
         return models.Length > 0 ? string.Join(" · ", models.Take(3)) + (models.Length > 3 ? $" +{models.Length - 3}" : "") + " (provider reported)"
-            : start.Model is "" or "Auto" ? "Model not reported" : start.Model + " (selected; unconfirmed)";
+            : start.Model is "" or "Auto" ? "Model not reported (automatic selection)" : start.Model + " (selected; unconfirmed)";
     }
 
     public static Control Build(Session session, RuntimeEvent[] events, bool compact = false, ISet<string>? expandedAgents = null)
