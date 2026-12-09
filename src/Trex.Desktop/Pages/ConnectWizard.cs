@@ -134,7 +134,7 @@ public sealed class ConnectWizard(MainWindow window)
                 if (declared.Label.Length > 0) label = declared.Label;
                 if (declared.Note.Length > 0 && !manifest.Mcp!.SecretNotes.ContainsKey(name)) note = declared.Note;
             }
-            var box = new TextBox { PasswordChar = '•', PlaceholderText = label, MinWidth = 300 };
+            var box = new TextBox { PasswordChar = '•', PlaceholderText = FieldPrompt(label), MinWidth = 300 };
             AutomationProperties.SetName(box, label);
             settings.Children.Add(Kit.SettingRow(label, note, box));
             secretFields.Add((name, box));
@@ -736,6 +736,34 @@ public sealed class ConnectWizard(MainWindow window)
         block.TextWrapping = TextWrapping.Wrap;
         return block;
     }
+
+    /// <summary>What to do in the field, in two words. The label above it already says what the value is, so the
+    /// placeholder says what to do rather than repeating the label back inside an empty box.</summary>
+    private static string FieldPrompt(string label)
+    {
+        var name = label.ToLowerInvariant();
+        foreach (var (ending, prompt) in FieldPrompts)
+            if (name.EndsWith(ending, StringComparison.Ordinal)) return prompt;
+        return "Paste it here";
+    }
+
+    private static readonly (string Ending, string Prompt)[] FieldPrompts =
+    [
+        ("connection string", "Paste the connection string"),
+        ("client id", "Paste the client ID"),
+        ("client secret", "Paste the secret"),
+        ("access token", "Paste the token"),
+        ("api token", "Paste the token"),
+        ("token", "Paste the token"),
+        ("api key", "Paste the key"),
+        ("key", "Paste the key"),
+        ("password", "Paste the password"),
+        ("database", "Paste the database name"),
+        ("address", "Paste the address"),
+        ("host", "Paste the host"),
+        ("email", "Paste the email"),
+        ("user", "Paste the user"),
+    ];
 
     /// <summary>The one quiet line over the folded details: open source, which licence, and where it comes from.</summary>
     private static string Origin(SkillManifest manifest)
