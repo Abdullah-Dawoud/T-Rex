@@ -35,13 +35,13 @@ public static class TaskContributionProjection
                 var duration = runs.Where(run => double.IsFinite(run.Seconds) && run.Seconds > 0).ToArray();
                 var tokens = Reported(models.Select(row => row.Usage));
                 var partial = models.Length == 0 || models.Any(row => row.Coverage != "Provider report") || snapshot.OmittedRuns > 0;
+                // The run's own word, from the one table, so this table and the card cannot drift apart.
                 var state = last?.Outcome switch
                 {
-                    "Ok" => "Finished", "Running / completion not recorded" => "Completion not observed",
-                    "Unavailable" => "Unavailable", "AuthRequired" => "Needs sign-in", "TimedOut" => "Timed out",
-                    "Cancelled" => "Cancelled", "Interrupted" => "Interrupted",
-                    "Failed" or "NoResult" or "StartFailed" => "Failed",
-                    _ => events.LastOrDefault()?.Kind is RuntimeEventKind.AgentCompleted or RuntimeEventKind.SubAgentCompleted ? "Completion recorded" : "Completion not observed",
+                    "Running / completion not recorded" => RunOutcomeWords.Incomplete + " · completion not observed",
+                    "Ok" or "Unavailable" or "AuthRequired" or "TimedOut" or "Cancelled" or "Interrupted" or "Failed" or "NoResult" or "StartFailed"
+                        => Trex.Core.Sessions.RunOutcomeWords.For(last.Outcome),
+                    _ => events.LastOrDefault()?.Kind is RuntimeEventKind.AgentCompleted or RuntimeEventKind.SubAgentCompleted ? RunOutcomeWords.Completed : RunOutcomeWords.Incomplete + " · completion not observed",
                 };
                 var contribution = string.Join(" · ", runs.Select(run => RunWords.Purpose(run.Purpose)).Where(value => value.Length > 0).Distinct().Take(2));
                 if (contribution.Length == 0) contribution = session.Tasks.FirstOrDefault(task => task.Agent == agent)?.Title ?? "Observed participation";
@@ -116,8 +116,8 @@ public static class TaskContributionView
         table.Children.Add(Line(Row(true, "Agent / Provider", "Model", "Status", "Elapsed Time", "Tokens", "Orchestration / Queue"), header: true));
         foreach (var row in snapshot.Participants)
         {
-            var tone = row.State is "Finished" or "Completion recorded" ? Tone.Success
-                : row.State is "Failed" or "Timed out" ? Tone.Warning : Tone.Neutral;
+            var tone = row.State.StartsWith("Completed", StringComparison.Ordinal) ? Tone.Success
+                : row.State.StartsWith("Failed", StringComparison.Ordinal) ? Tone.Warning : Tone.Neutral;
             var agent = Kit.Column(0, Kit.Selectable(row.Agent, "small"), row.Providers.Length > 0 ? Kit.Selectable(row.Providers, "caption", "Text2Brush") : null);
             var badge = Kit.Badge(row.State, tone, selectable: true);
             badge.HorizontalAlignment = HorizontalAlignment.Left;
