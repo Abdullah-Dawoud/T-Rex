@@ -235,11 +235,16 @@ public sealed class MainWindow : Window, IWorkspaceUi
         {
             var source = e.Source as Control;
             var button = source as Button ?? source?.GetVisualAncestors().OfType<Button>().FirstOrDefault();
+            var target = source?.GetType().Name ?? e.Source?.GetType().Name ?? "none";
             _workspace.Core.Log.Write("window_press", new
             {
-                target = source?.GetType().Name ?? e.Source?.GetType().Name ?? "none",
+                target,
                 button = button is null ? "" : AutomationProperties.GetName(button),
                 active = IsActive,
+                // A press on the light-dismiss overlay is the tester's swallowed click. Naming what the overlay is carrying says which popup took it.
+                overlay = target == "LightDismissOverlayLayer" && source is not null
+                    ? string.Join(",", source.GetVisualChildren().Select(child => child.GetType().Name))
+                    : "",
             });
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
     }

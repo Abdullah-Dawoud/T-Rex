@@ -308,7 +308,9 @@ public static class PermissionsView
             scopeHelp.Text = sentence;
             appliesLine.Text = sentence;
         };
-        var moreChoices = Kit.Button("More choices", () => { }, "link", tooltip: "Choose how long this approval lasts");
+        // No hover tip on this one: a tip opens a popup over the card, and the popup's light-dismiss overlay then takes the first press meant for the
+        // buttons. The label already says what it does, and the scopes it reveals explain the rest in place.
+        var moreChoices = Kit.Button("More choices", () => { }, "link");
         AutomationProperties.SetName(moreChoices, "More choices");
         // The card answers one question, so it reads in the order the person decides: what is being asked, the exact
         // action, the two answers, and only then the facts that qualify the choice. The facts stay on the card, they
