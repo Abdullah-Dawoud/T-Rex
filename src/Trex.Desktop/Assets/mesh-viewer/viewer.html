@@ -91,9 +91,17 @@ function frame(object3d) {
   resetView();
 }
 
+// The model's bounding sphere has to fit both ways round: a tall, narrow pane has a much smaller horizontal field of view than a
+// vertical one, and fitting only the vertical one left a dense model running off both sides.
+function fitDistance() {
+  const vertical = (camera.fov * Math.PI) / 180;
+  const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
+  return radius / Math.sin(Math.min(vertical, horizontal) / 2) * 1.06;
+}
+
 function resetView() {
   if (!camera || !controls) return;
-  const distance = radius / Math.tan((camera.fov * Math.PI) / 360) * 1.15;
+  const distance = fitDistance();
   camera.position.set(distance * 0.62, distance * 0.42, distance * 0.66);
   controls.target.set(0, 0, 0);
   controls.minDistance = radius * 0.2;
@@ -188,7 +196,9 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  render();
+  // A pane that changes shape refits the model, so it is never left half outside the frame; orbit and zoom work as usual afterwards.
+  if (object) resetView();
+  else render();
 });
 
 if (!modelUrl) fail('unreadable');
