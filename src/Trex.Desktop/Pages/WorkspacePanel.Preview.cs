@@ -127,7 +127,7 @@ public sealed partial class WorkspacePanel
             ShowPreview(path, _previewReadPath, _previewIsGeometryConversion);
         }, 180));
         var details = Kit.Column(6,
-            Kit.Selectable(Trex.Core.Runtime.Redactor.RedactPaths(path), "caption").Trimmed(320),
+            Kit.Selectable(Trex.Core.Runtime.Redactor.ForReading(path), "caption").Trimmed(320),
             PreviewMetadata(_previewReadPath ?? path, path),
             RelatedOutputs(path),
             editorPicker,

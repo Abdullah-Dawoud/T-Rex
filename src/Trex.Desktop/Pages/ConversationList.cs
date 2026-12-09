@@ -163,7 +163,7 @@ public sealed class ConversationList : UserControl
             actions.Click += (_, e) => { e.Handled = true; menu.Open(folder); };
             menu.Closed += (_, _) => Reveal();
         }
-        ToolTip.SetTip(folder, key.StartsWith('*') ? name : Trex.Core.Runtime.Redactor.RedactPaths(key));
+        ToolTip.SetTip(folder, key.StartsWith('*') ? name : Trex.Core.Runtime.Redactor.ForReading(key));
         AutomationProperties.SetName(folder, $"{name} folder, {chats.Count} chat{(chats.Count == 1 ? "" : "s")}, {(open ? "expanded" : "collapsed")}");
         folder.Click += (_, _) => { if (!_collapsed.Remove(key)) _collapsed.Add(key); Refresh(true); };
         _items.Children.Add(folder);

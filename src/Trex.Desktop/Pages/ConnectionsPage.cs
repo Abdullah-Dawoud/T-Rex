@@ -69,7 +69,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         Kit.AddCapped(list, servers, 30, server =>
         {
             var captured = server;
-            var summary = Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "caption");
+            var summary = Kit.Text(Trex.Core.Runtime.Redactor.ForReading(server.Summary), "caption");
             summary.TextWrapping = TextWrapping.Wrap;
             var names = server.EnvNames.Concat(server.HeaderNames).ToList();
             var settings = server.HasSettings ? Kit.Text($"{names.Count} setting{(names.Count == 1 ? "" : "s")}: " + string.Join(", ", names.Take(4)) + (names.Count > 4 ? $" and {names.Count - 4} more" : "") + " (values stay in that file until you import)", "caption") : null;
@@ -132,18 +132,18 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         Workspace.SaveSettings();
         // The toast used to describe only what the other tool does with the server. It now says that T-Rex uses it too, what will run, and that
         // it runs on this computer and sees the requests it is given.
-        Window.Toast(server.Name, $"T-Rex gives it to your agents too: {Trex.Core.Runtime.Redactor.RedactPaths(server.Summary)} runs on this computer and sees what it is asked for. {server.Source} keeps its own copy.", ToastKind.Info);
+        Window.Toast(server.Name, $"T-Rex gives it to your agents too: {Trex.Core.Runtime.Redactor.ForReading(server.Summary)} runs on this computer and sees what it is asked for. {server.Source} keeps its own copy.", ToastKind.Info);
         Refresh();
     }
 
     private Task DetailsAsync(ExternalMcpServer server)
     {
         var lines = Kit.Column(6,
-            Fact("Found in", server.Source), Fact("File", Trex.Core.Runtime.Redactor.RedactPaths(server.ConfigPath)), Fact("Kind", server.Transport == "http" ? "Hosted (https)" : "Local command"),
-            Fact(server.Transport == "http" ? "Address" : "Command", Trex.Core.Runtime.Redactor.RedactPaths(server.Summary)),
+            Fact("Found in", server.Source), Fact("File", Trex.Core.Runtime.Redactor.ForReading(server.ConfigPath)), Fact("Kind", server.Transport == "http" ? "Hosted (https)" : "Local command"),
+            Fact(server.Transport == "http" ? "Address" : "Command", Trex.Core.Runtime.Redactor.ForReading(server.Summary)),
             Fact("Settings", server.HasSettings ? string.Join(", ", server.EnvNames.Concat(server.HeaderNames)) + " (values are not shown)" : "None"),
             McpConsent.ChangedFrom(server, Workspace.Settings.AcknowledgedMcp) is { } approved
-                ? Fact("Changed since you approved it", "Was: " + Trex.Core.Runtime.Redactor.RedactPaths(approved) + "\nNow: " + Trex.Core.Runtime.Redactor.RedactPaths(McpConsent.Definition(server)))
+                ? Fact("Changed since you approved it", "Was: " + Trex.Core.Runtime.Redactor.ForReading(approved) + "\nNow: " + Trex.Core.Runtime.Redactor.ForReading(McpConsent.Definition(server)))
                 : null);
         return Window.Dialogs.ShowAsync(server.Name, lines, ["Close"]);
     }
@@ -177,7 +177,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         var mapping = server.Transport == "http" && settings.Count > 0 ? RemoteMcpCredentials.Map(settings, server.HeaderNames) : null;
         var body = Kit.Column(10,
             Kit.Text($"T-Rex will add \"{server.Name}\" from {server.Source} to your connected tools. T-Rex asks before each use. {server.Source} keeps its own copy; nothing is changed there.", "body"),
-            Kit.Text((server.Transport == "http" ? "Address: " : "Runs: ") + Trex.Core.Runtime.Redactor.RedactPaths(server.Summary), "small"),
+            Kit.Text((server.Transport == "http" ? "Address: " : "Runs: ") + Trex.Core.Runtime.Redactor.ForReading(server.Summary), "small"),
             copy,
             mapping is null ? null : Kit.Text("Sent with each request when copied:\n" + string.Join("\n", mapping.Describe()), "small"),
             server.HasSettings && !sourceKnown ? Kit.Text(UnknownSettingsSource, "small") : null);
@@ -186,7 +186,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
         try
         {
             var values = copy.IsChecked == true ? settings : new Dictionary<string, string>();
-            var description = $"Imported from {server.Source} ({Trex.Core.Runtime.Redactor.RedactPaths(server.ConfigPath)}).";
+            var description = $"Imported from {server.Source} ({Trex.Core.Runtime.Redactor.ForReading(server.ConfigPath)}).";
             if (server.Transport == "http")
             {
                 // Only settings named as headers are sent, each under its own name; nothing is promoted to a bearer token.

@@ -448,7 +448,7 @@ public sealed partial class Workspace : IEngineHost
     {
         if (!Directory.Exists(path))
         {
-            Ui?.Toast("Folder not found", Trex.Core.Runtime.Redactor.RedactPaths(path) + ". Restore the folder, or remove the project from T-Rex.", ToastKind.Error);
+            Ui?.Toast("Folder not found", Trex.Core.Runtime.Redactor.ForReading(path) + ". Restore the folder, or remove the project from T-Rex.", ToastKind.Error);
             return;
         }
         App.OpenProjectWindow(path);

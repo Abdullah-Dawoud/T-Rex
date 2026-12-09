@@ -45,10 +45,12 @@ public sealed class AssignmentReadsAsATaskTests
         Assert.Contains("ROLE: executor", brief);
         Assert.DoesNotContain("ROLE: executor", details);
         Assert.StartsWith("In ", details);
-        // The brief is kept, and the absolute path in it is written the way the rest of the app writes paths: home shortened to ~.
+        // The brief is kept, and its folder is written the way a person reads it. This recorded chat has no project, so the folder is T-Rex's own
+        // 32-character workspace and Details calls it "the temporary workspace folder" (it used to print "~/.local/share/trex/workspaces/<id>").
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.DoesNotContain(home, details);
-        Assert.Contains("~", details);
+        Assert.Contains("the temporary workspace folder", details);
+        Assert.DoesNotMatch("[0-9a-f]{32}", details);
     }
 
     [AvaloniaFact]

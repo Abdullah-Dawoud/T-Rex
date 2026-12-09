@@ -262,7 +262,7 @@ public static class PermissionsView
         var facts = Kit.Column(2,
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
             !projectless && approval.Request.Target.Length > 0
-                ? Kit.Selectable("Target · " + Trex.Core.Runtime.Redactor.RedactPaths(approval.Request.Target), "caption") : null,
+                ? Kit.Selectable("Target · " + Trex.Core.Runtime.Redactor.ForReading(approval.Request.Target), "caption") : null,
             project,
             Kit.Text(WaitCaption(approval), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
@@ -273,7 +273,7 @@ public static class PermissionsView
             Kit.Selectable("Risk · " + RiskText(approval.Request), "caption"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
             approval.Request.Payload.Length > 0
-                ? Kit.Selectable(Trex.Core.Runtime.Redactor.RedactPaths(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload)), "small") : null,
+                ? Kit.Selectable(Trex.Core.Runtime.Redactor.ForReading(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload)), "small") : null,
             // Two answers, then the longer list of scopes only if it is asked for. Deny is a real choice, so it carries
             // the weight of a button rather than the look of a footnote.
             Kit.Wrap(Kit.Button("Allow once", () => Decide(workspace, approval, ApprovalScope.Once), "primary"),

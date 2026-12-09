@@ -214,7 +214,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             _projects = projects;
             _loadingProjects = true;
             _project.ItemsSource = _projects.Select(p => _projects.Count(other => other.Name == p.Name) > 1
-                ? p.Name + " · " + Trex.Core.Runtime.Redactor.RedactPaths(p.Path) : p.Name).ToList();
+                ? p.Name + " · " + Trex.Core.Runtime.Redactor.ForReading(p.Path) : p.Name).ToList();
             _project.SelectedIndex = requested is not null ? _projects.ToList().FindIndex(p => p.Id == requested)
                 : active is null ? (_projects.Count > 0 ? 0 : -1) : _projects.ToList().FindIndex(p => Trex.Core.Sessions.SessionStore.SamePath(p.Path, active));
             // An empty dropdown at the top of the page reads as a broken control, so it only appears when there is a choice to make,

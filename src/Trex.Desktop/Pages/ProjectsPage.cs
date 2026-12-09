@@ -87,7 +87,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10),
                 Content = Kit.Column(2,
                     Kit.Row(8, Kit.Text(profile.Name, "body"), isCurrent ? Kit.Badge("Current", Tone.Accent) : null, !exists ? Kit.Badge("Folder missing", Tone.Danger) : null, profile.Trusted ? Kit.Badge("Trusted", Tone.Success, Icons.Shield) : null),
-                    Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(profile.Path), "caption").Trimmed(300)),
+                    Kit.Text(Trex.Core.Runtime.Redactor.ForReading(profile.Path), "caption").Trimmed(300)),
             };
             button.Classes.Add("nav");
             if (profile.Path == _selected) button.Classes.Add("active");
@@ -135,7 +135,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         var exists = Directory.Exists(profile.Path);
         void Save() { Workspace.SaveProject(profile); }
-        var header = Kit.Column(4, Kit.Text(profile.Name, "title"), Kit.Text(Trex.Core.Runtime.Redactor.RedactPaths(profile.Path), "small"));
+        var header = Kit.Column(4, Kit.Text(profile.Name, "title"), Kit.Text(Trex.Core.Runtime.Redactor.ForReading(profile.Path), "small"));
         var remove = Kit.Button("Remove from list", async () =>
         {
             if (!await Window.ConfirmAsync($"Remove {System.IO.Path.GetFileName(profile.Path)} from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;

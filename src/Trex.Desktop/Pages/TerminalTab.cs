@@ -183,7 +183,7 @@ public sealed class TerminalTab : UserControl
     private void RefreshPrompt()
     {
         var directory = _session?.CurrentDirectory ?? _window.Workspace.Project?.Path;
-        _directory.Text = directory is null ? "Choose a project to open a terminal" : Redactor.RedactPaths(directory);
+        _directory.Text = directory is null ? "Choose a project to open a terminal" : Redactor.ForReading(directory);
         ToolTip.SetTip(_directory, directory is null ? null : Redactor.Redact(directory));
         _shell.Text = _session?.ShellName ?? "User terminal";
         if (_session is { IsRunning: false }) _status.Text = "Stopped";
@@ -202,7 +202,7 @@ public sealed class TerminalTab : UserControl
         session.Output += (_, text) => Enqueue(text);
         session.PromptChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_session, session)) RefreshPrompt(); });
         session.Start(); _session = session; _started = true;
-        if (_showWelcome) { Enqueue(session.ShellName + " · user session\n" + Redactor.RedactPaths(session.CurrentDirectory) + "\n\n"); _showWelcome = false; }
+        if (_showWelcome) { Enqueue(session.ShellName + " · user session\n" + Redactor.ForReading(session.CurrentDirectory) + "\n\n"); _showWelcome = false; }
         RefreshPrompt(); _ = ObserveExitAsync(session);
     }
 
@@ -221,7 +221,7 @@ public sealed class TerminalTab : UserControl
         {
             if (!_started) StartSession();
             if (_session is not { IsRunning: true } session) throw new InvalidOperationException("Shell stopped.");
-            Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
+            Enqueue("\n" + Redactor.ForReading(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
             await session.SendCommandAsync(text);
             RefreshPrompt();
         }
@@ -243,7 +243,7 @@ public sealed class TerminalTab : UserControl
             if (programInput) await session.SendLineAsync(text);
             else
             {
-                Enqueue("\n" + Redactor.RedactPaths(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
+                Enqueue("\n" + Redactor.ForReading(session.CurrentDirectory) + " > " + Redactor.Redact(text) + "\n");
                 var sending = session.SendCommandAsync(text);
                 // Show the running-input state before yielding to the UI. Otherwise
                 // the cleared prompt briefly still claims it is ready for history.
@@ -374,7 +374,7 @@ public sealed class ObservedTerminalTab : UserControl
             Padding = new Thickness(12, 8),
             Content = Kit.Column(6,
                 title,
-                Kit.Text($"{agent} · {Redactor.RedactPaths(directory)}", "caption"),
+                Kit.Text($"{agent} · {Redactor.ForReading(directory)}", "caption"),
                 Kit.Row(8, _status, clear),
                 _output),
         };

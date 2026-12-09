@@ -601,7 +601,7 @@ public sealed partial class ConnectionsPage
         void Fact(string label, string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
-            var text = Kit.Selectable(label + ": " + Trex.Core.Runtime.Redactor.RedactPaths(value), "caption");
+            var text = Kit.Selectable(label + ": " + Trex.Core.Runtime.Redactor.ForReading(value), "caption");
             text.TextWrapping = TextWrapping.Wrap;
             fields.Children.Add(text);
         }

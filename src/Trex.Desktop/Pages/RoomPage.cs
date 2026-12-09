@@ -306,7 +306,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var task = lines[0].Trim();
         var details = StripRole(string.Join("\n", lines.Skip(1)).Trim());
-        return (task.Length > 0 ? task : text.Trim(), details.Length > 0 ? Trex.Core.Runtime.Redactor.RedactPaths(details) : "");
+        return (task.Length > 0 ? task : text.Trim(), details.Length > 0 ? Trex.Core.Runtime.Redactor.ForReading(details) : "");
     }
 
     /// <summary>
@@ -330,7 +330,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         {
             // Compact single line for tool events.
             // The grid's last column takes the remaining width so long commands end in an ellipsis instead of overflowing.
-            var shown = Trex.Core.Runtime.Redactor.RedactPaths(message.Text);
+            var shown = Trex.Core.Runtime.Redactor.ForReading(message.Text);
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*"), ColumnSpacing = 8 };
             Control[] cells = [Kit.Icon(Icons.Tool, 13, "Text3Brush"), Kit.Text($"{message.At.ToLocalTime():HH:mm:ss}", "caption"), Kit.Text(DisplayAgent(message.From), "caption"), Kit.Text(shown, "small")];
             for (var i = 0; i < cells.Length; i++) { Grid.SetColumn(cells[i], i); cells[i].VerticalAlignment = VerticalAlignment.Center; line.Children.Add(cells[i]); }
@@ -346,7 +346,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         var long_ = details.Length == 0 && (message.Text.Length > 600 || message.Text.Count(ch => ch == '\n') > 8);
         // Every path that reaches the conversation is written the short way, including text the agent wrote itself: the tester read
         // "Created a1.txt in /home/sandbox/trex-demo containing exactly one line..." and "Verification: Read /home/sandbox/trex-demo/a1.txt".
-        var body = details.Length == 0 ? Trex.Core.Runtime.Redactor.RedactPaths(message.Text) : expanded ? task + "\n" + details : task;
+        var body = details.Length == 0 ? Trex.Core.Runtime.Redactor.ForReading(message.Text) : expanded ? task + "\n" + details : task;
         var text = Kit.Selectable(body, "body");
         if (long_ && !expanded) text.MaxLines = 8;
         var header = Kit.Row(8,

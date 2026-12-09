@@ -590,7 +590,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
             _projectName,
             Kit.Icon(Icons.ChevronDown, 12, "Text3Brush"));
         UpdateTopBar();
-        ToolTip.SetTip(_projectButton, project is null ? "Chat works without a project. Choose a folder when agents should work on files." : Trex.Core.Runtime.Redactor.RedactPaths(project.Path));
+        ToolTip.SetTip(_projectButton, project is null ? "Chat works without a project. Choose a folder when agents should work on files." : Trex.Core.Runtime.Redactor.ForReading(project.Path));
         UpdateTitle();
     }
 
@@ -796,7 +796,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         var known = _workspace.Core.SettingsStore.AllProjects().Any(profile =>
             string.Equals(profile.Path.TrimEnd('/', '\\'), path.TrimEnd('/', '\\'), StringComparison.Ordinal));
         if (!known && !await ConfirmAsync("Create a project in this folder?",
-                Trex.Core.Runtime.Redactor.RedactPaths(path) + "\n\nEverything the agents do for this project happens in this folder.",
+                Trex.Core.Runtime.Redactor.ForReading(path) + "\n\nEverything the agents do for this project happens in this folder.",
                 "Create project", "Cancel")) return;
         _workspace.OpenProject(path);
     }
@@ -806,7 +806,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         var menu = new ContextMenu();
         foreach (var path in _workspace.Settings.RecentProjects.Take(8))
         {
-            var item = new MenuItem { Header = $"{Path.GetFileName(path.TrimEnd('/', '\\'))}  —  {Trex.Core.Runtime.Redactor.RedactPaths(path)}" };
+            var item = new MenuItem { Header = $"{Path.GetFileName(path.TrimEnd('/', '\\'))}  —  {Trex.Core.Runtime.Redactor.ForReading(path)}" };
             item.Click += (_, _) => _workspace.OpenProject(path);
             menu.Items.Add(item);
         }

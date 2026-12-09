@@ -97,7 +97,7 @@ public sealed class ConnectWizard(MainWindow window)
         var enabled = Workspace.Settings.EnabledAgents.Select(Workspace.Core.Registry.Get).OfType<IAgentAdapter>().Select(adapter => adapter.Name).ToList();
         var package = Package(manifest);
         var runs = manifest.Mcp?.Transport == "http" ? "Hosted service at " + manifest.Mcp.Url + ". Nothing is installed on this computer."
-            : package is not null ? $"{package.Spec} from {(package.Kind == "npm" ? "the npm registry" : "PyPI")}, installed at this pinned version into {Redactor.RedactPaths(Workspace.Core.Packages.Location(manifest.Id))}. Started only while an agent uses it; removed when you disconnect."
+            : package is not null ? $"{package.Spec} from {(package.Kind == "npm" ? "the npm registry" : "PyPI")}, installed at this pinned version into {Redactor.ForReading(Workspace.Core.Packages.Location(manifest.Id))}. Started only while an agent uses it; removed when you disconnect."
             : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])} (on this computer, started only while an agent uses it)";
         var missing = skills.MissingTools(manifest);
         var secretFields = new List<(string Name, TextBox Box)>();
@@ -195,7 +195,7 @@ public sealed class ConnectWizard(MainWindow window)
         var from = Workspace.Core.Packages.Installed(skillId)?.Version ?? installed.Manifest.Version;
         var package = Package(manifest);
         var text = Wrapped($"{manifest.Name} {from} is installed. T-Rex installs {manifest.Version}"
-            + (package is not null ? $" ({package.Spec}) into {Redactor.RedactPaths(Workspace.Core.Packages.Location(skillId))}" : "")
+            + (package is not null ? $" ({package.Spec}) into {Redactor.ForReading(Workspace.Core.Packages.Location(skillId))}" : "")
             + ". The current version stays until the new one is installed; if that fails nothing changes. Your key and settings are kept.", "body");
         if (await window.Dialogs.ShowAsync($"Update {manifest.Name}?", text, ["Update", "Cancel"]) != 0) return false;
         var agents = Workspace.Settings.EnabledAgents.Select(Workspace.Core.Registry.Get).OfType<IAgentAdapter>().Select(adapter => adapter.Name).ToList();
@@ -225,7 +225,7 @@ public sealed class ConnectWizard(MainWindow window)
         var then = thenConnect is { Length: > 0 } ? Workspace.Core.Skills.ManifestOf(thenConnect) : null;
         if (await Workspace.Core.Dependencies.FindUsableExistingAsync(toolId, CancellationToken.None) is { } existing)
         {
-            window.Toast(tool.Label, $"Using the verified installation in {Redactor.RedactPaths(existing)}.", ToastKind.Success);
+            window.Toast(tool.Label, $"Using the verified installation in {Redactor.ForReading(existing)}.", ToastKind.Success);
             Workspace.NotifyConnectionsChanged();
             return then is null || Installed(then.Id) is not null || await RunAsync(then.Id);
         }
@@ -256,7 +256,7 @@ public sealed class ConnectWizard(MainWindow window)
         try
         {
             var folder = await Task.Run(() => Workspace.Core.Dependencies.InstallAsync(toolId, progress, cancel), cancel);
-            step.Set(true, $"{tool.Label} is available in {Redactor.RedactPaths(folder)}. Close this window to continue.");
+            step.Set(true, $"{tool.Label} is available in {Redactor.ForReading(folder)}. Close this window to continue.");
             done(true);
         }
         catch (OperationCanceledException)
@@ -695,9 +695,9 @@ public sealed class ConnectWizard(MainWindow window)
         else if (!status.HostInstalled)
         {
             // Shown before anything changes; the Install button is the confirmation.
-            var targets = new List<string> { Redactor.RedactPaths(installer.Root) + " (host)" };
+            var targets = new List<string> { Redactor.ForReading(installer.Root) + " (host)" };
             foreach (var product in installer.Detect().Where(item => item.Supported))
-                targets.Add(product.Product == "revit" ? Redactor.RedactPaths(installer.RevitManifest(product.Year)) : Redactor.RedactPaths(installer.AutoCadBundle));
+                targets.Add(product.Product == "revit" ? Redactor.ForReading(installer.RevitManifest(product.Year)) : Redactor.ForReading(installer.AutoCadBundle));
             bridge.Set(null, $"Not installed. Install downloads the prebuilt Autodesk AI Bridge (MIT licence) from the T-Rex {Trex.Core.TrexInfo.Version} release on GitHub, checks its SHA-256, "
                 + "and installs it for your user only (no administrator rights, nothing to compile). It writes: " + string.Join("; ", targets.Distinct())
                 + ". It needs no account and no internet after installing: the host talks to Revit and AutoCAD on this computer through a private pipe.", InstallButton());

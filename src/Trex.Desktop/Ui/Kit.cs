@@ -31,7 +31,7 @@ public static class Kit
     /// The one place a path is written for a person to read. Every readable string built through Kit passes through this, so a raw absolute
     /// home path cannot reach a surface because someone forgot to shorten it there: the fix is a choke point, not one per screen.
     /// </summary>
-    internal static string Readable(string text) => Trex.Core.Runtime.Redactor.RedactPaths(text);
+    internal static string Readable(string text) => Trex.Core.Runtime.Redactor.ForReading(text);
 
     public static TextBlock Text(string text, string classes = "body", string? foregroundKey = null)
     {

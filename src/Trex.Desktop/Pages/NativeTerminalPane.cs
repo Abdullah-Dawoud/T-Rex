@@ -238,7 +238,7 @@ public sealed class NativeTerminalPane : UserControl, IAsyncDisposable
 
     private void UpdateDirectory()
     {
-        _directory.Text = Redactor.RedactPaths(CurrentDirectory);
+        _directory.Text = Redactor.ForReading(CurrentDirectory);
         ToolTip.SetTip(_directory, Redactor.Redact(CurrentDirectory));
     }
 

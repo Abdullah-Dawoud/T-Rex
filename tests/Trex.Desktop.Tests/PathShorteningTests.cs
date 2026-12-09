@@ -28,4 +28,18 @@ public sealed class PathShorteningTests
         var shortOne = "~/trex-demo/a1.txt";
         Assert.Equal(shortOne, Kit.Readable(shortOne));
     }
+
+    [AvaloniaFact]
+    public void The_temporary_workspace_folder_id_never_reaches_a_readable_control()
+    {
+        // Details on a chat without a project: the brief and every tool line named the 32-character folder.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var folder = $"{home}/.local/share/trex/workspaces/50a2000efcd44287973c99f0190b98d4";
+        foreach (var raw in new[] { $"In {folder} create a file named r20a.txt containing exactly one line: hello r20a.", $"bash: ls -la {folder}", $"write: {folder}/r20a.txt" })
+        {
+            Assert.DoesNotContain("50a2000efcd4", Kit.Text(raw).Text ?? "");
+            Assert.DoesNotContain("50a2000efcd4", Kit.Selectable(raw).Text ?? "");
+            Assert.Contains("the temporary workspace folder", Kit.Selectable(raw).Text ?? "");
+        }
+    }
 }

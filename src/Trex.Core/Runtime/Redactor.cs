@@ -155,5 +155,15 @@ public static partial class Redactor
         return text.Replace(home, "~", OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex OwnedWorkspace =
+        new(@"(?:~|[A-Za-z]:|/)[^\s""'`<>|]*?[\\/]workspaces[\\/][0-9a-fA-F]{32}(?![0-9a-fA-F])", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// The text as a person reads it on a screen: the home folder is "~", and the folder T-Rex makes for a chat without a project, whose name is a
+    /// 32-character id, is "the temporary workspace folder". The id names nothing a person knows and was the loudest thing on the line. Diagnostics
+    /// that are shared keep the id (ForSharing); every surface a person reads goes through this.
+    /// </summary>
+    public static string ForReading(string text) => OwnedWorkspace.Replace(RedactPaths(text), "the temporary workspace folder");
+
     public static string ForSharing(string? text) => RedactPaths(Redact(text));
 }

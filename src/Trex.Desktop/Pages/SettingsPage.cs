@@ -468,7 +468,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 {
                     var folder = Workspace.Core.SettingsStore.Backup("manual");
                     Window.Toast(folder is null ? "Could not save a restore point" : "Restore point saved",
-                        folder is null ? "See Diagnostics." : Trex.Core.Runtime.Redactor.RedactPaths(folder), folder is null ? ToastKind.Error : ToastKind.Success);
+                        folder is null ? "See Diagnostics." : Trex.Core.Runtime.Redactor.ForReading(folder), folder is null ? ToastKind.Error : ToastKind.Success);
                     Show();
                 }, "", Icons.Shield),
                 Kit.Button("Open restore points folder", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.Backups); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.Backups); }, "subtle", Icons.Folder)));
@@ -478,7 +478,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     private Control BackupRow()
     {
         var last = Workspace.Settings.LastBackupAt is { } at && Workspace.Settings.LastBackupPath.Length > 0
-            ? $"Last backup: {at.LocalDateTime: d MMM yyyy, HH:mm} · {Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Settings.LastBackupPath)}"
+            ? $"Last backup: {at.LocalDateTime: d MMM yyyy, HH:mm} · {Trex.Core.Runtime.Redactor.ForReading(Workspace.Settings.LastBackupPath)}"
             : "No backup taken yet. A backup is a copy kept somewhere this computer's failure cannot reach: a folder you choose, a drive, or a file you keep.";
         return Kit.SettingRow("Backup", last, Kit.Button("Back up to a folder you choose...", () => _ = BackUpToFolderAsync(), "", Icons.Shield));
     }
@@ -495,7 +495,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Workspace.Settings.LastBackupAt = DateTimeOffset.Now;
         Workspace.Settings.LastBackupPath = written;
         Workspace.SaveSettings();
-        Window.Toast("Backup saved", Trex.Core.Runtime.Redactor.RedactPaths(written), ToastKind.Success);
+        Window.Toast("Backup saved", Trex.Core.Runtime.Redactor.ForReading(written), ToastKind.Success);
         Show();
     }
 
@@ -506,8 +506,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             () => RestartWithMode(!safeMode), "", Icons.Shield);
         return Kit.Column(8,
             Kit.SectionHeader("Performance"),
-            Kit.SettingRow("T-Rex data folder", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.DataRoot), Kit.Button("Open", () => Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.DataRoot), "subtle", Icons.Folder)),
-            Kit.SettingRow("Logs", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.LogsRoot), Kit.Button("Open", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.LogsRoot); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.LogsRoot); }, "subtle", Icons.Folder)),
+            Kit.SettingRow("T-Rex data folder", Trex.Core.Runtime.Redactor.ForReading(Workspace.Core.Platform.Paths.DataRoot), Kit.Button("Open", () => Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.DataRoot), "subtle", Icons.Folder)),
+            Kit.SettingRow("Logs", Trex.Core.Runtime.Redactor.ForReading(Workspace.Core.Platform.Paths.LogsRoot), Kit.Button("Open", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.LogsRoot); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.LogsRoot); }, "subtle", Icons.Folder)),
             Kit.SettingRow("Safe mode", safeMode ? "Safe mode is active. Restart normally to use third-party skills again."
                 : "Start once with third-party skills off and only the agents built into T-Rex. Your preferences are kept.", restart),
             Kit.SettingRow("Agent routing and limits", "Manage model selection, request timeouts and parallel work.",

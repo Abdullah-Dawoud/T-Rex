@@ -196,7 +196,7 @@ public sealed class ModelStatusOrbs : UserControl
         }
     }
 
-    private static string Safe(string text) { var safe = Trex.Core.Runtime.Redactor.RedactPaths(text); return safe.Length > 160 ? safe[..160] + "…" : safe; }
+    private static string Safe(string text) { var safe = Trex.Core.Runtime.Redactor.ForReading(text); return safe.Length > 160 ? safe[..160] + "…" : safe; }
     /// <summary>
     /// The one thing this strip is for: is the agent working, or is it waiting on the person?
     /// A state we cannot describe honestly says so rather than printing its stored name.

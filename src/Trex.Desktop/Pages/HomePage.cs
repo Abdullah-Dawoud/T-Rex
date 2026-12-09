@@ -674,7 +674,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private void RefreshTrustBanner()
     {
         _trustBanner.IsVisible = Workspace.NeedsTrustDecision;
-        if (Workspace.Project is { } project) ToolTip.SetTip(_trustBanner, Trex.Core.Runtime.Redactor.RedactPaths(project.Path));
+        if (Workspace.Project is { } project) ToolTip.SetTip(_trustBanner, Trex.Core.Runtime.Redactor.ForReading(project.Path));
     }
 
     public void NewConversation()
