@@ -282,7 +282,9 @@ public sealed partial class WorkspacePanel
             if (token.IsCancellationRequested || _workspace.IsRunning || !CanReadArtifacts || versions.Length == 0
                 || _selectedFile is not { } selected || !SessionStore.SamePath(selected, path) || _artifactCaptures.ContainsKey(path)) return;
             var observation = new ArtifactPreviewObservation(path, artifact.ModifiedUtc, artifact.Bytes, artifact.Sha256, artifact.Intermediate);
-            var current = artifact.ModifiedUtc == versions[0].Modified && artifact.Bytes == versions[0].Bytes;
+            // The word over the file follows the bytes, not the delivery record: identical content means the screen shows the file, so Final is honest
+            // whatever the record says about when it was written. A file that cannot be read is not current, and then no surface says Final.
+            var current = await ArtifactPreviewCache.SameContentAsync(path, versions[0], token);
             _artifactCaptures[path] = new(observation, versions, current);
             if (_previewTimelineSlot is not null) _previewTimelineSlot.Content = PreviewTimeline(path);
         }

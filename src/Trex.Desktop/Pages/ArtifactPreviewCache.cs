@@ -112,6 +112,23 @@ internal sealed class ArtifactPreviewCache(string root)
         finally { if (staging is not null) TryDelete(staging); }
     }
 
+    /// <summary>
+    /// Whether the live file and a saved version hold the same bytes: the length and the SHA-256, never a timestamp. A copied file keeps its old
+    /// time and a touched file gets a new one without changing a byte, so time cannot decide whether what is on screen is the file.
+    /// </summary>
+    internal static async Task<bool> SameContentAsync(string path, ArtifactPreviewVersion version, CancellationToken token)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != version.Bytes || version.Digest.Length != 64) return false;
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
+            var digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
+            return digest.Equals(version.Digest, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
+    }
+
     private static string Identity(string path)
     {
         var full = Path.GetFullPath(path);
