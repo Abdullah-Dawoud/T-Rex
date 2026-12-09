@@ -16,6 +16,9 @@ public enum RoutingPreset { Automatic, Balanced, Fast, BestQuality, LowCost, Loc
 public sealed class TrexSettings
 {
     public bool AutoScanSkills { get; set; }
+    /// <summary>When the last backup was written somewhere other than this computer, and where it went.</summary>
+    public DateTimeOffset? LastBackupAt { get; set; }
+    public string LastBackupPath { get; set; } = "";
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
     public const int CurrentSchema = 8;
