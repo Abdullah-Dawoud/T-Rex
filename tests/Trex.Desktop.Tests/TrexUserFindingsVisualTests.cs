@@ -612,4 +612,26 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding17_settings_sections_are_named_once_and_hold_settings()
+    {
+        var (_, workspace) = Start("settings-names");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            main.Navigate("settings");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding17-settings-900");
+            var names = SettingsPage.Sections.Select(section => section.Title).ToList();
+            Assert.DoesNotContain("Tools", names);
+            Assert.Contains("Performance", names);
+            Assert.Contains("Privacy & Security", names);
+            Assert.Contains("Notifications & Sounds", names);
+            Assert.Contains("Advanced Diagnostics", names);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

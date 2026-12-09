@@ -60,7 +60,7 @@ public sealed partial class SettingsPage
         AutomationProperties.SetName(volume, "Completion sound volume");
 
         return Kit.Column(6,
-            Kit.SectionHeader("Notifications"),
+            Kit.SectionHeader("Notifications & Sounds"),
             Kit.SettingRow("Allow notifications", "Controls visual notifications and completion sounds.", master),
             Kit.SectionHeader("Visual notifications", OperatingSystem.IsWindows()
                 ? "In the background, T-Rex flashes the taskbar button and shows the message in the window."

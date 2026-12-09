@@ -15,8 +15,9 @@ public sealed class SettingsSectionsAndPermissionsNameTests
         var ids = SettingsPage.Sections.Select(section => section.Id).ToArray();
         Assert.DoesNotContain("memory", ids);
         Assert.DoesNotContain("teams", ids);
-        // "tools" stays until the copy lane's rename lands; it is their string, not mine.
-        Assert.Contains("tools", ids);
+        // "tools" held one line of text and a button to the Tools page, so it was not a setting either: the sidebar entry is the
+        // way in now.
+        Assert.DoesNotContain("tools", ids);
         Assert.Contains("safety", ids);
     }
 
