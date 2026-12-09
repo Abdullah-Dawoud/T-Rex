@@ -235,10 +235,17 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         titleRow.Children.Add(statusBadge);
         var header = Kit.Column(6, titleRow,
             Kit.Text($"{session.CreatedAt.ToLocalTime():d MMM yyyy HH:mm} · AI team: {string.Join(", ", session.Agents)}" + (session.Agents.Count > 1 && session.Leader.Length > 0 ? $" · led by {session.Leader}" : ""), "small"));
+        // The state is written on this row, so the cure is here too. It used to live only on a Home card that, for a saved message,
+        // did not draw it: the row said "Needs a review" and offered six actions, none of which cleared it.
+        var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
         var actions = Kit.Wrap(
+            blocked ? Kit.Button("I checked the files · clear this", () => { Workspace.ClearRecoveryBlocks(session); RefreshList(); }, "", Icons.Check,
+                "Clear the block this chat recorded, so its next message runs instead of being saved again") : null,
             Kit.Button("Show in Live work", () => { Workspace.ShowSession(session); Window.Navigate("room"); }, "", Icons.Room),
             Kit.Button("Open in Home", () => { Workspace.ShowSession(session); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(clear: true); }, "", Icons.Send, "Open this chat in Home, where you can continue it"),
-            Kit.Button("Run again from here", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh, "Run this chat's request again, carrying on from where it stopped"),
+            // Re-running a row that is still blocked lands in the same place, so the block is cleared first and the tooltip says so.
+            Kit.Button("Run again from here", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); if (blocked) Workspace.ClearRecoveryBlocks(session); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh,
+                blocked ? "Clears the block this chat recorded, then runs the request again from where it stopped" : "Run this chat's request again, carrying on from where it stopped"),
             Kit.Button("Clone", () => { if (session.Projectless) Workspace.ClearProject(); else if (Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest(session.Request); }, "", Icons.Copy, "Copy the request into a new draft you can edit"),
             Kit.Button("Export summary", () => _ = ExportAsync(session), "", Icons.Download),
             session.SnapshotRef.Length > 0 ? Kit.Button("Undo", () => RunUndo(session), "danger", Icons.Undo) : null,

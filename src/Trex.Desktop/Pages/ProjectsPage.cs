@@ -208,7 +208,10 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         { memory.Children.Add(Kit.Text("Memory is unavailable. You can continue working from current files.", "small")); }
         return Kit.Column(16, header, !exists ? Kit.Badge("This folder no longer exists. Remove it or restore the folder.", Tone.Danger) : null,
             Kit.Wrap(Kit.Button("Ask T-Rex", () => { Workspace.OpenProject(profile.Path); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(); }, "primary", Icons.Send),
-                Kit.Button("Continue previous work", () => { Workspace.OpenProject(profile.Path); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest("Review recent project work and current files, then help me continue. Ask before making changes."); }, "subtle")),
+                // It used to promise "Continue previous work" and then open a new message, or drop the person into whatever old chat
+                // the project remembered. It now says what it does.
+                Kit.Button("Start in Home", () => { Workspace.OpenProject(profile.Path); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest("Review recent project work and current files, then help me continue. Ask before making changes."); }, "subtle",
+                    Icons.Send, "Opens this project in Home with a new message. It does not reopen the previous chat.")),
             // A label with nothing after it reads as a broken line: name the choice in force, or leave the line out.
             agentNames.Count > 0 ? Kit.Text("AI: " + string.Join(", ", agentNames), "small") : null,
             Kit.Button("View available tools", () => { Workspace.OpenProject(profile.Path); Window.Navigate("connections"); }, "subtle"),
