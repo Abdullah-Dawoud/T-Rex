@@ -51,12 +51,20 @@ public sealed class LiveHeaderEndsTests
     {
         // The defect: a queued or working run, with elapsed time already in hand, read "Stopped after 21s" while the
         // panel beside it said "Working 00:20". The status decides the word; a measured duration cannot make a live run stopped.
-        foreach (var status in new[] { SessionStatus.Running, SessionStatus.WaitingForInput, SessionStatus.WaitingForApproval,
-                     SessionStatus.Paused, SessionStatus.Stopping })
+        foreach (var status in new[] { SessionStatus.Running, SessionStatus.Paused, SessionStatus.Stopping })
         {
             var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
             Assert.Equal("Working", state.Label);
             Assert.True(state.StopVisible);
+        }
+        // A chat waiting on the person is not working, whatever duration is in hand: 51bfc04595 made both waiting states say what they
+        // need and drop the Stop, which is the rule this same test was written for. It listed the waiting states as "Working" because
+        // that was true before that commit.
+        foreach (var (status, label) in new[] { (SessionStatus.WaitingForInput, "Needs your answer"), (SessionStatus.WaitingForApproval, "Needs your approval") })
+        {
+            var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
+            Assert.Equal(label, state.Label);
+            Assert.False(state.StopVisible);
         }
     }
 
