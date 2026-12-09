@@ -65,9 +65,17 @@ public sealed class Sandbox : IDisposable
         }
     }
 
+    /// <summary>
+    /// What the fake agent does when it is run. Every test that sets a mode and then asserts the state that follows is only as strong as this
+    /// fixture and <see cref="LeaderPlans"/>: if a mode stops producing the failure it names, the test keeps passing while proving nothing, so
+    /// change these two with the same care as production code, and never to make a red test green.
+    /// </summary>
     public void Mode(string agent, string mode) => Environment.SetEnvironmentVariable($"FAKE_{agent.ToUpperInvariant()}_MODE", mode);
 
-    /// <summary>Leader replies in order: the first call gets plans[0], and so on.</summary>
+    /// <summary>
+    /// Leader replies in order: the first call gets plans[0], and so on. Load-bearing the same way <see cref="Mode"/> is: a test that asserts
+    /// what the engine did with a plan is only as strong as the plan text this writes.
+    /// </summary>
     public void LeaderPlans(params string[] plans)
     {
         for (var index = 0; index < plans.Length; index++)
