@@ -50,7 +50,9 @@ public sealed partial class Workspace
         || PendingApprovals.Any(item => item.SessionId == session.Id)
         // A chat loaded from disk has no live approval to read, so the record decides: the approval it saved is open until a decision
         // follows it. Without this the header said "Working" with a Stop and a clock over a chat that was waiting on the person since 08:48.
-        || Trex.Core.Sessions.SessionStore.HasOpenApproval(session));
+        // Only a chat this app owns can be waiting on the person. An ask recorded inside a run that nothing owns was closed by the stop,
+        // and drawing it as answerable invites the person to answer a question whose run is gone.
+        || (RunningSessionIds.Contains(session.Id) && Trex.Core.Sessions.SessionStore.HasOpenApproval(session)));
 
     /// <summary>
     /// The status the header may draw for a chat. A record whose owner process is gone is not Running, whatever it saved: the header runs the
@@ -62,7 +64,9 @@ public sealed partial class Workspace
         if (session is not { } saved) return null;
         if (RunningSessionIds.Contains(saved.Id)) return saved.Status;
         if (!SessionStatusText.IsActive(saved.Status)) return saved.Status;
-        return awaiting ? SessionStatus.WaitingForApproval : SessionStatus.Interrupted;
+        // A record nothing owns is Interrupted everywhere, header included: the stop closed whatever ask it had saved, so it is not a chat
+        // waiting on the person. The body, the numbers column and the header take the one word from this.
+        return SessionStatus.Interrupted;
     }
 
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>

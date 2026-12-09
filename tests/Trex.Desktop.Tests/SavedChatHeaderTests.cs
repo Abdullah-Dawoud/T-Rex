@@ -72,7 +72,9 @@ public sealed class SavedChatHeaderTests
             Assert.False(header.StopVisible);
             // And it says what the chat actually needs, not that it is working. The load path marks a record nothing owns as Interrupted and
             // closes the wait it saved, so the word here is Interrupted; a live chat parked on the same approval reads "Needs your approval".
-            Assert.True(header.StateText is "Interrupted" or "Needs your approval", header.StateText);
+            Assert.Equal("Interrupted", header.StateText);
+            // And the chat is not offering itself as something the person can answer: the stop closed the ask it had saved.
+            Assert.False(workspace.OpenChatAwaitsThePerson);
         }
         finally
         {
@@ -93,7 +95,7 @@ public sealed class SavedChatHeaderTests
         {
             var session = Recorded();
             Assert.Equal(SessionStatus.Interrupted, workspace.DrawnStatus(session, awaiting: false));
-            Assert.Equal(SessionStatus.WaitingForApproval, workspace.DrawnStatus(session, awaiting: true));
+            Assert.Equal(SessionStatus.Interrupted, workspace.DrawnStatus(session, awaiting: true));
             session.Status = SessionStatus.Complete;
             Assert.Equal(SessionStatus.Complete, workspace.DrawnStatus(session, awaiting: false));
             Assert.Null(workspace.DrawnStatus(null, awaiting: false));
