@@ -1,0 +1,184 @@
+using Trex.Core;
+using Trex.Core.Platform;
+using Trex.Desktop;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>Frames for the findings the real-user trial reported at 1747cf9f, at the width where each one appears.</summary>
+public sealed class TrexUserFindingsVisualTests
+{
+    private static string? Output => Environment.GetEnvironmentVariable("TREX_VISUAL_OUTPUT");
+
+    private static void Save(MainWindow window, string name)
+    {
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (Output is not { Length: > 0 }) return;
+        Directory.CreateDirectory(Output);
+        frame!.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    private static (TrexCore Core, Workspace Workspace) Start(string tag)
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-" + tag + "-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        return (core, new Workspace(core, null));
+    }
+
+    [AvaloniaFact]
+    public void Finding1_Skills_page_landing_state()
+    {
+        var (_, workspace) = Start("skills");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            Save(main, "finding1-skills-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding2_Tools_page_header()
+    {
+        var (_, workspace) = Start("tools");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            Save(main, "finding2-tools-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding3_Agents_page_buttons()
+    {
+        var (_, workspace) = Start("agents");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("agents");
+            main.Show();
+            Save(main, "finding3-agents-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900()
+    {
+        var (_, workspace) = Start("narrow");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4-900-no-project");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900_with_a_project()
+    {
+        var (_, workspace) = Start("narrow-project");
+        var project = Path.Combine(Path.GetTempPath(), "trex-findings-project-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            workspace.OpenProject(project);
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4-900-with-project");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_Skills_installed_tab_with_nothing_installed()
+    {
+        var (_, workspace) = Start("skills-installed");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var tabs = main.GetVisualDescendants().OfType<TabControl>().First();
+            tabs.SelectedIndex = 0;
+            Save(main, "finding1b-skills-installed-tab");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding2_Tools_page_at_900()
+    {
+        var (_, workspace) = Start("tools-narrow");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            Save(main, "finding2b-tools-900");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900_with_the_panel_open()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-panel-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        core.Settings.WorkspacePanelOpen = true;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4c-900-panel-open");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_The_installed_tab_counts_and_the_counter_names_what_it_hides()
+    {
+        var (_, workspace) = Start("skills-behaviour");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains("Installed (0)", texts);
+            Assert.Contains(texts, text => text.StartsWith("73 of 75 skills \u00b7 2 are for other systems"));
+            var showAll = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show all skills");
+            showAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var after = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains("All 75 skills", after);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+}

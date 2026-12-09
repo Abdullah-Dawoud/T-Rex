@@ -32,6 +32,9 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     private string _account = "Any";
     private string _cost = "All";
     private bool _thisSystemOnly = true;
+    private CheckBox? _systemOnlyBox;
+    private Button? _showAll;
+    private TabItem? _installedTab;
     private string _sort = "Recommended";
     private string _context = "All";
     private TabControl? _tabs;
@@ -48,13 +51,17 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         AutomationProperties.SetName(_search, "Search skills");
         _search.TextChanged += (_, _) => RefreshCatalog();
         BuildFilters();
+        // The counter can name the skills the system filter is holding back; this is the one click that shows them.
+        _showAll = Kit.Button("Show all skills", () => { if (_systemOnlyBox is not null) _systemOnlyBox.IsChecked = false; }, "link");
+        _showAll.IsVisible = false;
+        ToolTip.SetTip(_showAll, "Include skills that are made for other systems.");
         var packs = new Expander
         {
             Header = "Skill packs: install a ready-made selection",
             Content = Kit.Column(8, Kit.Text("A pack selects several skills at once. Skills you already have are not installed twice.", "caption"), _packs),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var discover = Kit.Column(12, Kit.Row(12, _search, _count), new Expander { Header = "Filters", Content = _filters },
+        var discover = Kit.Column(12, Kit.Row(12, _search, _count, _showAll), new Expander { Header = "Filters", Content = _filters },
             Kit.Text("Every skill here is one fixed version, checked when it installs. Popularity comes from the repository's own record, with its date; T-Rex does not count downloads.", "caption"), _cards);
         var addOwn = BuildAddOwn();
         _tabs = new TabControl
@@ -62,7 +69,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             SelectedIndex = Workspace.Core.Skills.Installed().Count == 0 ? 1 : 0,
             ItemsSource = new[]
             {
-                new TabItem { Header = "Installed", Content = _installed },
+                _installedTab = new TabItem { Header = "Installed", Content = _installed },
                 new TabItem { Header = "Available", Content = discover },
                 new TabItem { Header = "Recommended", Content = _recommended },
                 new TabItem { Header = "Needs setup", Content = _needsSetup },
@@ -94,8 +101,14 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     /// that tab's list. "73 of 75 skills" named neither the numerator nor the denominator, so a person on the Available tab read the 75 as
     /// available when it was the whole catalog.
     /// </summary>
-    internal static string CountText(int matching, int total) =>
-        matching == total ? $"All {total} skills" : $"{matching} of {total} skills match the search and filters";
+    internal static string CountText(int matching, int total, int forOtherSystems = 0) =>
+        matching == total ? $"All {total} skills"
+        : forOtherSystems > 0 ? $"{matching} of {total} skills · {forOtherSystems} {(forOtherSystems == 1 ? "is" : "are")} for other systems"
+        : $"{matching} of {total} skills match the search and filters";
+
+    /// <summary>True when the search box is empty and every filter is at its default, so the system filter is the only thing narrowing the list.</summary>
+    private bool NothingElseNarrows(string query) => query.Length == 0 && _category == "All" && _tier == "All" && _trust == "All"
+        && _account == "Any" && _cost == "All" && _context == "All";
 
     /// <summary>Carry the composer's discovery query into the available catalog without changing its draft.</summary>
     public void BrowseAvailable(string query)
@@ -110,6 +123,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         _filters.Children.Clear();
         var systemOnly = new CheckBox { Content = "Only skills for this system", IsChecked = _thisSystemOnly };
+        _systemOnlyBox = systemOnly;
         systemOnly.IsCheckedChanged += (_, _) => { _thisSystemOnly = systemOnly.IsChecked == true; RefreshCatalog(); };
         _filters.Children.Add(Kit.Wrap(
             Labeled("Category", Kit.Combo(Categories.Select(c => (c, c)), _category, value => { _category = value; RefreshCatalog(); }, 160)),
@@ -207,7 +221,12 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             _ => skills.OrderByDescending(skill => skill.Recommended).ThenBy(skill => skill.Trust).ThenByDescending(skill => skill.Tags.Contains("popular")).ThenBy(skill => skill.Name, StringComparer.CurrentCultureIgnoreCase),
         };
         var list = skills.ToList();
-        _count.Text = CountText(list.Count, tabSkills.Count);
+        // What the system filter holds back, and only while nothing else is narrowing the list: an empty search box over a counter
+        // that reads "73 of 75" leaves a person guessing what the other two are and whether their own skills are missing.
+        var forOtherSystems = _thisSystemOnly && NothingElseNarrows(query)
+            ? tabSkills.Count(skill => !installed.ContainsKey(skill.Id) && skill.SupportedPlatforms.Count > 0 && !skill.SupportedPlatforms.Contains(OsId)) : 0;
+        _count.Text = CountText(list.Count, tabSkills.Count, forOtherSystems);
+        if (_showAll is not null) _showAll.IsVisible = forOtherSystems > 0;
         // Routers and model providers are connections, not skills: they are set up per agent on the Agents page.
         var providers = Trex.Core.Agents.ProviderPresets.All.Where(provider => _category == "Routing & Providers"
             || ProviderMatches(query, provider.Name, provider.Notes)).ToList();
@@ -625,7 +644,16 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         _installed.Children.Clear();
         var skills = Workspace.Core.Skills.Installed();
-        if (skills.Count == 0) { _installed.Children.Add(Kit.EmptyState(Icons.Skills, "No installed skills", "Browse Available to review and install a skill. Global enablement, team attachment and request selection are separate choices.")); return; }
+        // The tab says how many are installed, so a person can see they have none without opening it and guessing from an empty list.
+        if (_installedTab is not null) _installedTab.Header = $"Installed ({skills.Count})";
+        if (skills.Count == 0)
+        {
+            var total = Workspace.Core.Skills.Catalog().Skills.Count;
+            _installed.Children.Add(Kit.EmptyState(Icons.Skills, "No installed skills",
+                "Nothing is installed in this profile yet. Global enablement, team attachment and request selection are separate choices you make after installing.",
+                Kit.Button($"Browse the {total} skills", () => { if (_tabs is not null) _tabs.SelectedIndex = 1; }, "primary", Icons.Download)));
+            return;
+        }
         foreach (var skill in skills)
         {
             try { _installed.Children.Add(InstalledCard(skill)); }
