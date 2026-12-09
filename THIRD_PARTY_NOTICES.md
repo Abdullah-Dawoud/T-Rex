@@ -70,3 +70,11 @@ The reviewed Caveman General skill is bundled from Microsoft HVE Core at commit 
 Competitor projects reviewed for [reports/competitive-analysis.md](reports/competitive-analysis.md) were studied for features only.
 
 The T-Rex brand images originate from user-supplied JPEGs. The active transparent PNG is a background-extraction edit of the replacement supplied on 2026-11-03; see `src/Trex.Desktop/Assets/TREX-IDENTITY.md` for provenance. Creator and public redistribution rights remain unverified. This notice is not a license grant. See [the T-Rex release-readiness report](reports/trex-product-recovery-release-readiness.md).
+
+## Bundled Spec Kit files
+
+`src/Trex.Core/Skills/Reviewed/spec-kit/` carries GitHub's Spec Kit command texts and document templates, copied unmodified from
+`github/spec-kit` at commit 80556f5d4e9c12ae1d0ea99118ce8d28495245b3 (2026-12-08), under the MIT licence reproduced in `LICENSE`. The
+`SKILL.md` in that folder is T-Rex's own entry point that says where those files are and in what order the steps run; it is not GitHub's
+text. Every vendored file is pinned by size and SHA-256 in `package.json` beside them, and a copy that does not match is refused before it is
+installed. Component: Spec Kit, MIT, https://github.com/github/spec-kit.

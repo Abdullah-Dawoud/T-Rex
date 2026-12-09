@@ -8638,6 +8638,1302 @@
           }
         ]
       }
+    },
+    {
+      "id": "egm-draft",
+      "name": "Elephant-Goldfish: Draft",
+      "kind": "instructions",
+      "description": "The Elephant half: an agent holding the project's context drafts the design document section by section from an agreed brief, and the person reviews it before any code is written.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-draft",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-draft folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "The Elephant half: an agent holding the project's context drafts the design document section by section from an agreed brief, and the person reviews it before any code is written. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-draft",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "5a0f6ffa979c40c173227b0a42a707bf9b7aa63824524b4da4ebf9a7a3ebea83",
+            "size": 17648
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "700b94b10584290280662e43caafa06363272d2711c131151c8fdbe6951adc0e",
+            "size": 595
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "eafc643897b5a4ea7a849bd4211acaf8f3bc31a079f199ef5d04d08b410705b7",
+            "size": 198
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "0cca32ed85b4198fdf3566198f92a17c943ee3d9a72d38c2898132b67130aebd",
+            "size": 545
+          },
+          {
+            "path": "references/design_doc.md",
+            "sha256": "309246562d1ffd801b3a2cd81f5cbc767d36f7530046f6ac681b6db40c6c7965",
+            "size": 5432
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "6558ddf2c4567bb26ea233bcff8eb1ec704d511a9497410d4041383d28ed57b3",
+            "size": 8592
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-brainstorm",
+      "name": "Elephant-Goldfish: Brainstorm",
+      "kind": "instructions",
+      "description": "The step before drafting: requirements and trade-offs are argued out with the person, fresh reviewers challenge the proposal, and the agreed direction is written to a brief.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-brainstorm",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-brainstorm folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "The step before drafting: requirements and trade-offs are argued out with the person, fresh reviewers challenge the proposal, and the agreed direction is written to a brief. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-brainstorm",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "871eb932324ab45dd909c197d1935d7cb12d41dd1c293d5ff44640bac5ffeba5",
+            "size": 15354
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "400a936f1b8a622a8ac461c8c21e5b48f28bc32be2b1c3484a9fb64440b1a1fa",
+            "size": 970
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "2b858c20f9d3b54cc1e02410a4fd6f7989b36d6d5d152cc87cd0d1082ce3bfc9",
+            "size": 199
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "89d894e7e9c10c2ad955ef1964049e508b718e96e8a177f547b240c774498b49",
+            "size": 496
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "db99fcf40a4fbc505ac95e231b21805b583c9c1675aee43eb8ec23ab0dc76769",
+            "size": 9102
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-resolve",
+      "name": "Elephant-Goldfish: Resolve",
+      "kind": "instructions",
+      "description": "Works through the open trade-offs a review raised, one decision at a time, with the person choosing.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-resolve",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-resolve folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "Works through the open trade-offs a review raised, one decision at a time, with the person choosing. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-resolve",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "c611f39a2442e6bde5fc73dd55300a987b23e24b22e744d4fb7b30c2baaa7a9a",
+            "size": 8611
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "e4e0723be01ade8a2cd270c5b49a2f1c35b36c28dccbc5ce9374d3b31604030a",
+            "size": 871
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "7ad63dc69777e6e8b2e3d33cf4105149043038ffb489e750b3f483be7836cf30",
+            "size": 193
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "14ac0ad863fc6ab83ba5fd5f7bd46fd11b609d65f9e482b3fcddd7a139834733",
+            "size": 506
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "6d667608097ff4c80fb861da2c7580cf7b7f5d01290895ea74422890254a0570",
+            "size": 1941
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-review-loop",
+      "name": "Elephant-Goldfish: Review Loop",
+      "kind": "instructions",
+      "description": "Runs review rounds over a document of any kind with reviewers chosen per round, for work that is not a software specification.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-review-loop",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-review-loop folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "Runs review rounds over a document of any kind with reviewers chosen per round, for work that is not a software specification. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-review-loop",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "8981014017244a1dfd50a94faab843201c660e2500f08a1d3d33dbc8273d6438",
+            "size": 10395
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "c065b1b0fe6ff5663e52f6c63fd4b5312d97a8055cd8698614eefd843e8b81e8",
+            "size": 1180
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "2073f27ed2c084c8db710f72dac367d26cb8cbc16aa2195546feb732b47a23ce",
+            "size": 204
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "d6d5537843253fe634d248b6eadd5a5bcd2ef7742e016896eb11c583174eb530",
+            "size": 544
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "6dfa8d74a74f1a65d195cca0787b801e78e061f6517d1400c80bf9ab989ec0b8",
+            "size": 5179
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-drift-report",
+      "name": "Elephant-Goldfish: Drift Report",
+      "kind": "instructions",
+      "description": "Compares a folder of design documents with the current code and writes the differences to a dated report, for each one a choice between updating the document or the code.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-drift-report",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-drift-report folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "Compares a folder of design documents with the current code and writes the differences to a dated report, for each one a choice between updating the document or the code. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-drift-report",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "fb1103dbc233bffbdddd7bf8e046950deec29b5c875df5b646cae2879392313a",
+            "size": 3239
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "2ea7bf6d3ca5dab25f65ba923a24cceb98ad33b231d210d79a6f869b69ab6699",
+            "size": 130
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "b54c32c1badc9a73e507f097377324dc31f2839cfef9c426d4dba1c622d5673c",
+            "size": 204
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "47bc4ecbe493f4454f9b7642f42de9fe41f8a93cbb86aa3ffbb5d58532ea0e2d",
+            "size": 281
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "e688d8129d32bc90ad23a86da017175036695fa0872a04dbce591a890ea70788",
+            "size": 1327
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-bootstrap",
+      "name": "Elephant-Goldfish: Bootstrap",
+      "kind": "instructions",
+      "description": "Reads an existing codebase and writes the context documents the other steps start from.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-bootstrap",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-bootstrap folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "Reads an existing codebase and writes the context documents the other steps start from. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-bootstrap",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "c02ab9f62a463f8b34f474f7ab17cfdf1f4f87ab74e121e4f2ceb611b0b69c52",
+            "size": 14079
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "3eaab8391d63792f82f17259f3e14495f0c8cb54c6dcf03dcb54c7ab22896335",
+            "size": 1136
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "e5f83ece63fce8c73329efedd990f912ab395e1e8339f89f83f9e6efef00fb27",
+            "size": 198
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "e1f021c3074bc22d982301bff8374cf1c2ff7c032d1834b66fed91a9ab57d370",
+            "size": 601
+          },
+          {
+            "path": "references/templates.md",
+            "sha256": "f49793727cccbd72afdc4a0569a1d8e8138e943d2fc9b0df772b09deaca80437",
+            "size": 2064
+          },
+          {
+            "path": "references/worker-return.schema.json",
+            "sha256": "f5fcc188feeb22a44ab6642f1102ac829f08bf41e779c854c28be55bb8748ccb",
+            "size": 906
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "9f58f78aec9ceec62357b391ee7ba8f7bef93cab329fd93895a9e1de3b23b45e",
+            "size": 11012
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
+    },
+    {
+      "id": "egm-lite",
+      "name": "Elephant-Goldfish: Lite",
+      "kind": "instructions",
+      "description": "The short form of the loop for a change small enough not to need the full set of review passes.",
+      "author": "Google",
+      "version": "1843d18",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/google/elephant-goldfish-model/tree/1843d1877abbb0da77f71497558fbf83a4ece7be/skills/egm-lite",
+      "categories": [
+        "Developer",
+        "Planning"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "specification",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
+      "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-lite folder and the plugin-root files it reads, each with its SHA-256.",
+      "last_updated": "2026-12-08",
+      "tags": [],
+      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "cost": "free",
+      "cost_note": "",
+      "auth": null,
+      "mcp": null,
+      "guidance": "The short form of the loop for a change small enough not to need the full set of review passes. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "source": {
+        "repository": "google/elephant-goldfish-model",
+        "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
+        "base_path": "skills/egm-lite",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "a4401aa29c381a386951b2046147ef26f8a50437eb58fd5e9a13029fb1a3f7f2",
+            "size": 24516
+          },
+          {
+            "path": "TEST.md",
+            "sha256": "1a73c2149f65c64cfb3849a1aa42d9165dc552aa1d9f509503b8a4d7aec85815",
+            "size": 5454
+          },
+          {
+            "path": "agents/openai.yaml",
+            "sha256": "f01b6d29d142a293ba3c4966e6894f892e29b47ff96e694bd37f3bc26ef9ac09",
+            "size": 194
+          },
+          {
+            "path": "assets/icon.svg",
+            "sha256": "ca4569a1b5a8bd9eef3ab4f48acc26ce88c154eb2c420cd2ced70b5026d64d90",
+            "size": 477
+          },
+          {
+            "path": "test_scenarios.yaml",
+            "sha256": "556dda1450cff6db766d417949ec3f52f6ee41fef553cd10684a93bad9b9179c",
+            "size": 34690
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "size": 11358
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "b21040ed33c34c9881c24cc1500188b5dfed3ac6182c5fddaade10a26903e9bb",
+            "size": 12221
+          },
+          {
+            "from": "resources/execution_instructions.md",
+            "to": "resources/execution_instructions.md",
+            "sha256": "268462ff295605a350435221f009f863b1bef352a1bfdcd8278692af17ba31f9",
+            "size": 7831
+          },
+          {
+            "from": "resources/document_standards/feature-spec-standard.md",
+            "to": "resources/document_standards/feature-spec-standard.md",
+            "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4",
+            "size": 1659
+          },
+          {
+            "from": "resources/document_standards/heilmeier-standard.md",
+            "to": "resources/document_standards/heilmeier-standard.md",
+            "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174",
+            "size": 1155
+          },
+          {
+            "from": "resources/document_standards/implementation-readiness-standard.md",
+            "to": "resources/document_standards/implementation-readiness-standard.md",
+            "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642",
+            "size": 1654
+          },
+          {
+            "from": "resources/document_standards/re-implementation-standard.md",
+            "to": "resources/document_standards/re-implementation-standard.md",
+            "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46",
+            "size": 1535
+          },
+          {
+            "from": "resources/document_standards/zoom-out-standard.md",
+            "to": "resources/document_standards/zoom-out-standard.md",
+            "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799",
+            "size": 2884
+          },
+          {
+            "from": "agents/zoom_out.md",
+            "to": "agents/zoom_out.md",
+            "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f",
+            "size": 4903
+          },
+          {
+            "from": "agents/comprehension.md",
+            "to": "agents/comprehension.md",
+            "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5",
+            "size": 4748
+          },
+          {
+            "from": "agents/design_critic.md",
+            "to": "agents/design_critic.md",
+            "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f",
+            "size": 3843
+          },
+          {
+            "from": "agents/implementation_readiness.md",
+            "to": "agents/implementation_readiness.md",
+            "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f",
+            "size": 3929
+          },
+          {
+            "from": "agents/structural.md",
+            "to": "agents/structural.md",
+            "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87",
+            "size": 3954
+          },
+          {
+            "from": "agents/style.md",
+            "to": "agents/style.md",
+            "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58",
+            "size": 4879
+          },
+          {
+            "from": "agents/inventive_catalyst.md",
+            "to": "agents/inventive_catalyst.md",
+            "sha256": "e766638298dfa42859172df62d1c0a4faa9ade143bcfc92837b5843a684e1da4",
+            "size": 7355
+          },
+          {
+            "from": "agents/codebase_details.md",
+            "to": "agents/codebase_details.md",
+            "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc",
+            "size": 4683
+          },
+          {
+            "from": "agents/synthesizer.md",
+            "to": "agents/synthesizer.md",
+            "sha256": "44d1288c03ec829acafd8af0226ce1d0603f4cf04e9f8438b5b36a451be8f8b6",
+            "size": 4860
+          },
+          {
+            "from": "agents/bootstrap_orchestrator.md",
+            "to": "agents/bootstrap_orchestrator.md",
+            "sha256": "28f24717be88d9544411b8af209ea562c8ccc90739dfa056103376cbe0e285e9",
+            "size": 1862
+          }
+        ]
+      }
     }
   ],
   "packs": [
