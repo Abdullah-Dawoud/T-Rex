@@ -159,6 +159,11 @@ public sealed record AgentInvocation
     public Trex.Core.Memory.MemoryTools? MemoryTools { get; init; }
     public required string Prompt { get; init; }
     public required string WorkingDirectory { get; init; }
+    /// <summary>
+    /// The folder the request is about, when it is not the folder the agent starts in (a chat reply starts in a scratch folder).
+    /// An adapter that can be told which folders are the work may use it; empty for a request with no project.
+    /// </summary>
+    public string ProjectFolder { get; init; } = "";
     public bool AllowWrites { get; init; }
     public bool AllowNativeWorkspaceAutonomy { get; init; }
     /// <summary>

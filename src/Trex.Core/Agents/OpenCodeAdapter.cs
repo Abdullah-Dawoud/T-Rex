@@ -423,7 +423,49 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             rules["shell"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
         }
         if (invocation.WritesSwitchedOff) rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
+        // The folders this run works in are allowed without a prompt. A run cannot be asked: OpenCode's non-interactive runner answers
+        // every permission prompt itself with "reject" (run.ts, permission.asked), which stopped a read-only dispatch in a project the
+        // person had opened and trusted. Only these folders are allowed; every other path keeps OpenCode's own default, so the person's
+        // own deny rules and its .env prompt stay as they are.
+        if (ExternalDirectories(invocation) is { Count: > 0 } folders)
+            rules["external_directory"] = folders.ToDictionary(folder => folder, _ => "allow", StringComparer.Ordinal);
         return rules.Count == 0 ? null : JsonSerializer.Serialize(rules);
+    }
+
+    /// <summary>
+    /// The folders one run works in, as OpenCode external_directory patterns: the folder it starts in and the project folder of the
+    /// request. OpenCode asks for any path outside the folder it considers its project root, and that root comes from the PWD it inherits.
+    /// </summary>
+    internal static List<string> ExternalDirectories(AgentInvocation invocation)
+    {
+        var patterns = new List<string>();
+        foreach (var folder in new[] { invocation.WorkingDirectory, invocation.ProjectFolder })
+        {
+            if (folder.Length == 0) continue;
+            string full;
+            try { full = Path.GetFullPath(folder); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            var pattern = Path.Combine(full, "*").Replace('\\', '/');
+            if (!patterns.Contains(pattern, StringComparer.Ordinal)) patterns.Add(pattern);
+        }
+        return patterns;
+    }
+
+    /// <summary>What OpenCode's non-interactive runner writes when it answers a permission prompt itself.</summary>
+    internal static bool IsPermissionRefusal(string? text) => text is { Length: > 0 } &&
+        (text.Contains("auto-rejecting", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("rejected permission to use this specific tool call", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A permission OpenCode refused for the person, in words they can act on: no folder path, no provider sentence.</summary>
+    internal const string PermissionRefusedReason =
+        "The agent needed permission to open a folder it was not started in, and a run cannot ask you, so it stopped.";
+
+    /// <summary>Whether OpenCode refused this tool call for lack of permission: it never ran, so it changed nothing.</summary>
+    internal static bool RefusedByPermission(JsonElement? state, JsonElement part)
+    {
+        var text = (state is { } observed ? Str(observed, "error") ?? Str(observed, "output") ?? "" : "") + "\n" + (Str(part, "text") ?? "");
+        return text.Contains("rejected permission", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("permission to use this specific tool call", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("permission denied", StringComparison.OrdinalIgnoreCase);
     }
 
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
@@ -444,11 +486,18 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         string? error = null;
         string? errorType = null;
         long? errorStatus = null;
-        var uncertainTool = false;
+        // A tool OpenCode refused for lack of permission never ran, so it is not a possible side effect; one that ran is.
+        var nonReadTools = new HashSet<string>(StringComparer.Ordinal);
+        var refusedTools = new HashSet<string>(StringComparer.Ordinal);
+        bool UncertainTool() => nonReadTools.Except(refusedTools).Any();
         var commands = new HashSet<string>(StringComparer.Ordinal);
         UsageReport? usage = null;
         string? sessionId = null;
         var environment = Platform.ChildEnvironment();
+        // OpenCode resolves its project root from PWD when that variable is set (run.ts: Filesystem.resolve(process.env.PWD ?? process.cwd())),
+        // and PWD here is the folder T-Rex itself was started from, not the folder this run starts in. A wrong root makes every path in the
+        // project an external folder, which is exactly what it then asks about.
+        if (!OperatingSystem.IsWindows() && invocation.WorkingDirectory.Length > 0) environment["PWD"] = invocation.WorkingDirectory;
         if (PermissionEnvironment(invocation) is { } permission) environment[PermissionVariable] = permission;
         // The control entry lives in T-Rex's own folder, so OpenCode is pointed at it instead of reading it from the project.
         if (ConfigFrom(invocation.McpServers) is { } configFile) environment[Connections.ControlBridgeConfig.OpenCodeConfigVariable] = configFile;
@@ -486,7 +535,12 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                         var nativeId = Str(p, "id") ?? Str(p, "callID") ?? "";
                         var terminal = toolName is "shell" or "bash";
                         var read = toolName is "read" or "list" or "glob" or "grep";
-                        uncertainTool |= !read;
+                        var refused = !read && RefusedByPermission(state, p);
+                        if (!read)
+                        {
+                            nonReadTools.Add(nativeId.Length > 0 ? nativeId : toolName);
+                            if (refused) refusedTools.Add(nativeId.Length > 0 ? nativeId : toolName);
+                        }
                         var url = Uri.TryCreate(input is { } urlInput ? Str(urlInput, "url") : null, UriKind.Absolute, out var parsed) ? parsed : null;
                         if (!terminal || nativeId.Length == 0 || commands.Add(nativeId))
                             invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, $"{toolName}{(target.Length > 0 ? ": " + Redactor.Redact(target.Length > 120 ? target[..117] + "..." : target) : "")}")
@@ -503,7 +557,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                             {
                                 EventKind = Trex.Core.Sessions.RuntimeEventKind.CommandCompleted, Surface = AgentSurface.Terminal,
                                 Id = nativeId, NativeType = toolName, Command = target, WorkingDirectory = invocation.WorkingDirectory,
-                                State = Str(observed, "status") == "completed" ? "Completed" : "Failed",
+                                State = refused || Str(observed, "status") != "completed" ? "Failed" : "Completed",
+                                ExecutionPrevented = refused,
                                 ExitCode = exit is >= int.MinValue and <= int.MaxValue ? (int?)exit : null,
                             });
                         }
@@ -544,17 +599,20 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         {
             RecordVerified(detection.Version);
             return new AgentRunResult { Outcome = RunOutcome.Ok, Text = answer, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
-                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = uncertainTool };
+                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = UncertainTool() };
         }
+        // A refusal OpenCode made for the person is not an empty reply: the person never decided anything, and the run has to say so.
+        var permissionRefused = IsPermissionRefusal(run.Stderr) || IsPermissionRefusal(error);
         var failure = FailureFrom(run with { Stdout = "", Stderr = "" }, error ?? FirstMeaningfulLine(run.Stderr));
         var signal = run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero ? StructuredFailure(errorType, errorStatus) : null;
-        return failure with { Usage = usage, Failure = signal ?? failure.Failure,
-            Reason = errorType == "provider.no-route" && signal is not null
+        return failure with { Usage = usage,
+            Failure = permissionRefused ? new ProviderFailure(AgentAvailabilityState.PermissionBlocked, "provider_permission_unanswered") : signal ?? failure.Failure,
+            Reason = permissionRefused ? PermissionRefusedReason : errorType == "provider.no-route" && signal is not null
                 ? failure.Reason + " Refresh models in T-Rex and select a route supported by your OpenCode catalog." : failure.Reason,
-            SideEffectsPossible = uncertainTool || run.StreamsIncomplete,
+            SideEffectsPossible = UncertainTool() || run.StreamsIncomplete,
             // Quota, rate-limit and sign-in refusals move the work to another agent; a missing route or an interrupted session does not.
             FallbackEligible = failure.FallbackEligible && signal?.State is not (AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.Disconnected)
-                && !uncertainTool && !run.StreamsIncomplete,
+                && !UncertainTool() && !run.StreamsIncomplete,
             FailureStage = error is not null ? "Provider session" : run.Pid > 0 ? "Process exit" : "Process launch" };
     }
 }

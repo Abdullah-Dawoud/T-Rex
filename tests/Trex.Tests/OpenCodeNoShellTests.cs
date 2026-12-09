@@ -43,8 +43,13 @@ public sealed class OpenCodeNoShellTests
         var json = OpenCodeAdapter.PermissionEnvironment(invocation);
         if (!closed && !writesOff)
         {
-            // Nothing is switched off: OpenCode keeps its own configuration, exactly as before this change.
-            Assert.Null(json);
+            // Nothing is switched off, so no shell and no edit rule is added: OpenCode's own configuration decides those. The folder rule is
+            // still there, because a run cannot be asked for permission (see OpenCodeProjectFolderTests).
+            using var only = JsonDocument.Parse(json!);
+            Assert.False(only.RootElement.TryGetProperty("bash", out _));
+            Assert.False(only.RootElement.TryGetProperty("shell", out _));
+            Assert.False(only.RootElement.TryGetProperty("edit", out _));
+            Assert.True(only.RootElement.TryGetProperty("external_directory", out _));
             return;
         }
         using var document = JsonDocument.Parse(json!);
@@ -88,10 +93,14 @@ public sealed class OpenCodeNoShellTests
         Assert.Equal("deny", document.RootElement.GetProperty("bash").GetProperty("*").GetString());
         Assert.Equal("deny", document.RootElement.GetProperty("shell").GetProperty("*").GetString());
 
-        // A run that may use the shell gets no rules of its own: OpenCode's own configuration decides, exactly as before this change.
+        // A run that may use the shell gets no shell rule of its own: OpenCode's own configuration decides. It still gets the folder rule.
         var open = await adapter.RunAsync(detection,
             new() { Prompt = "List the files", WorkingDirectory = box.Project, AllowWrites = true, AllowCommands = true }, default);
         Assert.True(open.Success, open.Reason);
-        Assert.Single(box.FakeLog(), entry => entry.StartsWith("opencode-permission|", StringComparison.Ordinal));
+        var sent = box.FakeLog().Where(entry => entry.StartsWith("opencode-permission|", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, sent.Length);
+        using var openRules = JsonDocument.Parse(sent[1]["opencode-permission|".Length..]);
+        Assert.False(openRules.RootElement.TryGetProperty("bash", out _));
+        Assert.True(openRules.RootElement.TryGetProperty("external_directory", out _));
     }
 }
