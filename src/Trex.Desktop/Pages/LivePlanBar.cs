@@ -110,7 +110,7 @@ public sealed class LivePlanBar : Border
     public static string StatusWord(PlanStatus status) => PlanStatusWords.Look(status).Text;
 
     /// <summary>Shows the bar for a session that has a plan and unfinished work or is still running.</summary>
-    public void Refresh(Session? session, bool running)
+    public void Refresh(Session? session, bool running, bool awaiting = false)
     {
         if (session is null || session.Tasks.Count == 0) { IsVisible = false; return; }
         // Whether the run is still going is the session's own status. The engine's running flag outlives the run by the
@@ -129,8 +129,9 @@ public sealed class LivePlanBar : Border
         // "Planning the next step" is only true while a step is still to come. With every step done the run is finishing,
         // not planning, and the line goes: the summary above it already says the plan is complete.
         // The step is named here; the time belongs to the run header, which is the one place a person reads the clock.
+        // A chat parked on the person is not planning anything: it is waiting for them, and the line says so. Same rule as the header.
         _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)}"
-            : live && plan.Unfinished ? "Planning the next step…" : "";
+            : awaiting ? "Waiting for you" : live && plan.Unfinished ? "Planning the next step…" : "";
         _active.IsVisible = _active.Text.Length > 0;
         // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.
         _pendingPlan = plan;

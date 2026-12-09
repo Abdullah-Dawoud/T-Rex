@@ -58,7 +58,8 @@ public sealed class RunStatsColumn : Border
         IsVisible = session is not null;
         if (session is null) { _running = false; _tick.Stop(); return; }
         var live = _workspace.IsRunning;
-        var snapshot = HomeLiveProjection.Build(session, live);
+        // The same rule the header uses: a chat parked on the person is waiting, not queued, and not working.
+        var snapshot = HomeLiveProjection.Build(session, live, _workspace.OpenChatAwaitsThePerson);
         // A chat waiting for an answer is not working. Same rule as the live header, so the two cannot disagree: the phase already says
         // Waiting, and this column used to call it "Working" with a frozen clock beside a row that said "waiting for your answer".
         _running = live && session.Status == Trex.Core.Sessions.SessionStatus.Running

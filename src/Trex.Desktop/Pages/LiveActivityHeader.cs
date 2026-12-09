@@ -289,7 +289,7 @@ public sealed class LiveActivityHeader : Border
         var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter;
         // An approval that is waiting on the person is a waiting state, whatever the run's own status says: the engine keeps the session
         // Running while it waits for the answer, so the header read "Working" with a live Stop and a clock beside a card asking for a decision.
-        var awaiting = session is { } open && _workspace.PendingApprovals.Any(item => item.SessionId == open.Id);
+        var awaiting = _workspace.OpenChatAwaitsThePerson;
         Apply(_working, stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, quiet,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),

@@ -156,6 +156,14 @@ public sealed partial class WorkspacePanel : UserControl
 
         _workspace.SessionChanged += () =>
         {
+            if (_shownSessionId != (_workspace.Session?.Id ?? ""))
+            {
+                _shownSessionId = _workspace.Session?.Id ?? "";
+                // The files the panel carries belong to one chat. The captures were kept across a chat change, so a brand new chat opened
+                // with the previous chats' file tabs and a LIVE or Final badge over a file this chat never produced.
+                ResetArtifactPreviews();
+                DropPreviewFromAnotherChat();
+            }
             ResetObservedPagesIfScopeChanged();
             QueueArtifactCapture();
             BuildStrip(); // keeps the LIVE badge in step with the run
@@ -220,6 +228,26 @@ public sealed partial class WorkspacePanel : UserControl
     public void SetExpanded(bool expanded)
     {
         _isWide = expanded;
+    }
+
+    private string _shownSessionId = "";
+
+    /// <summary>
+    /// The preview belongs to the open chat. A file the previous chat produced is not this chat's file, and the LIVE badge over it describes a
+    /// disk state that belongs to another conversation, so it goes when the chat changes. A file this chat produced, or one the person is
+    /// looking at because this chat put it there, stays.
+    /// </summary>
+    private void DropPreviewFromAnotherChat()
+    {
+        if (_previewReadPath is not { Length: > 0 } path) return;
+        var session = _workspace.Session;
+        var produced = session is not null
+            && (ArtifactDelivery.Files(session).Any(item => Trex.Core.Sessions.SessionStore.SamePath(item.Path, path))
+                || session.Changes.Any(change => Trex.Core.Sessions.SessionStore.SamePath(change.Path, path)));
+        if (produced) return;
+        _previewReadPath = null;
+        _previewTimelineSlot = null;
+        _preview.Content = null;
     }
 
     private void RefreshSoon()

@@ -1050,7 +1050,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         using var perfTiming = PerfDiagnostics.Time("home.clock");
         PerfDiagnostics.Mark("home.clock");
-        _planBar?.Refresh(Workspace.Session, Workspace.IsRunning);
+        _planBar?.Refresh(Workspace.Session, Workspace.IsRunning, Workspace.OpenChatAwaitsThePerson);
         // A plan that appears for the first time opens the curtain on its own, so it is never missed. Only once: the
         // person opens and closes it after that, and nothing about the plan ever forces the agent to make one.
         if (!_curtainOpened && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
@@ -1091,7 +1091,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var rosterKey = RosterKey(Workspace.Session, Workspace.ChatAgents?.Count ?? 0, Workspace.Settings.AgentOptions.Count);
         if (_rosterKey != rosterKey) { _rosterKey = rosterKey; RefreshAgentRoster(); }
         var planKey = PlanKey(Workspace.Session);
-        if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning); }
+        if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning, Workspace.OpenChatAwaitsThePerson); }
         _liveHeader?.Sync();
         if (Workspace.Session is null)
         {
