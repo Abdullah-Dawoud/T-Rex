@@ -322,8 +322,12 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Kit.Row(8, PrimaryAction(skill, installed, state, busy),
                 state.Readiness == SkillReadiness.Ready ? Kit.Button("Keep active", () => UseNow(skill.Id), "subtle", Icons.Send, "Use across messages until you remove it") : null,
                 Kit.Button("Details", () => _ = DetailsAsync(skill), "subtle")));
-        if (Workspace.Settings.ActiveJobTeam is { Length: > 0 } teamId)
-            body.Children.Add(Kit.Button("Set up for team", () => _ = SetupSkillForTeamAsync(skill.Id, teamId), "subtle"));
+        // Only a skill that is installed can be added to a team, and the button says what it does to which team.
+        if (Workspace.Settings.ActiveJobTeam is { Length: > 0 } teamId && installed is not null)
+        {
+            var teamName = Workspace.Settings.Teams.FirstOrDefault(team => team.Id == teamId)?.Name ?? "this team";
+            body.Children.Add(Kit.Button($"Add to {teamName}'s skills", () => _ = SetupSkillForTeamAsync(skill.Id, teamId), "subtle"));
+        }
         var card = Kit.Card(body);
         card.Width = 340;
         card.Margin = new Thickness(0, 0, 12, 12);
@@ -335,7 +339,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         Button? button = state.Readiness switch
         {
-            SkillReadiness.NotInstalled => Kit.Button(busy ? "Installing..." : "Review and install", () => _ = InstallAsync(skill), "primary", Icons.Download),
+            SkillReadiness.NotInstalled => Kit.Button(busy ? "Installing..." : "Install", () => _ = InstallAsync(skill), "primary", Icons.Download),
             SkillReadiness.AccountRequired when installed is not null => Kit.Button(skill.Auth?.Type == SkillAuthType.ApiKey ? "Add key" : "Connect", () => _ = ConnectAsync(installed), "primary", Icons.Shield),
             SkillReadiness.DependencyMissing when state.MissingTools.FirstOrDefault(tool => tool.InstallUrl.Length > 0) is { } tool => Kit.Button($"Get {tool.Label}", () => Workspace.Core.Platform.OpenUrl(new Uri(tool.InstallUrl)), "", Icons.External, "Opens the official download page"),
             SkillReadiness.Disabled when installed is not null => Kit.Button("Turn on", () => { Workspace.Core.Skills.SetEnabled(installed.Id, true); Refresh(); }, ""),

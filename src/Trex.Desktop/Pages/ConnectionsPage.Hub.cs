@@ -252,9 +252,13 @@ public sealed partial class ConnectionsPage
         {
             var filtered = (_search.Text ?? "").Trim().Length > 0 || _type != "All types" || _source != "All sources" || _team != "Any team";
             var empty = Kit.Card(Kit.Column(6, Kit.Text(EmptyTitle(_tab, filtered), "subtitle"),
-                Kit.Text(_tab == "Installed" && !filtered ? "Open Discover to find something, or Add to import your own."
-                    : "Change the search or filters. Nothing was installed or started.", "small"),
-                Kit.Wrap(Kit.Button("Open Discover", () => SelectTab("Discover"), "subtle"), Kit.Button("Add your own connection", () => SelectTab(AddTab), "subtle"))), 14);
+                Kit.Text((_tab, filtered) switch
+                {
+                    ("Installed", false) => "Open Discover to find something, or Add to import your own.",
+                    ("Connected tools", false) => "A connected tool gives agents a service they can use. Add one, or open Discover.",
+                    _ => "Change the search or filters. Nothing was installed or started.",
+                }, "small"),
+                Kit.Wrap(Kit.Button("Open Discover", () => SelectTab("Discover"), "subtle"), Kit.Button("Add your own", () => SelectTab(AddTab), "subtle"))), 14);
             ResponsiveGrid.SetSpan(empty, true);
             _list.Children.Add(empty);
         }
@@ -331,7 +335,13 @@ public sealed partial class ConnectionsPage
     /// What the empty card says. On a fresh install the Installed tab is empty because nothing is installed yet,
     /// not because a search failed, so it must not say "Nothing matches."
     /// </summary>
-    internal static string EmptyTitle(string tab, bool filtered) => tab == "Installed" && !filtered ? "Nothing installed yet" : "Nothing matches.";
+    internal static string EmptyTitle(string tab, bool filtered) => (tab, filtered) switch
+    {
+        ("Installed", false) => "Nothing installed yet",
+        // A tab that only shows what is connected says so when nothing is, rather than reporting a failed search.
+        ("Connected tools", false) => "Nothing connected yet",
+        _ => "Nothing matches.",
+    };
 
     private void BuildSummary()
     {
@@ -565,7 +575,7 @@ public sealed partial class ConnectionsPage
                     return (view.Status == IntegrationStatus.Failed ? "Retry install" : "Install", () => { StartInstall(view.Entry); return Task.CompletedTask; });
                 return ("Install guide", Expand);
             default:
-                return (row.Installed ? "Manage" : "Set up", Expand);
+                return (row.Installed ? "Manage" : "Install", Expand);
         }
     }
 
