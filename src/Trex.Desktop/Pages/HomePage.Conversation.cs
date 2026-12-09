@@ -27,6 +27,19 @@ public sealed partial class HomePage
         return table is null && details is null ? null : Kit.Column(8, table, details);
     }
 
+    /// <summary>
+    /// Every turn of a conversation has its own table, so the table says whose it is: the turn's own request, in the person's words. Two tables in
+    /// one scroll with different totals read as one record disagreeing with itself.
+    /// </summary>
+    private static Control TurnName(Session session)
+    {
+        var name = SessionStore.MakeTitle(session.Request);
+        var text = Kit.Text("· " + name, "caption", "Text3Brush");
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.MaxWidth = 360;
+        return text;
+    }
+
     private Control SummaryTable(Session session, ExecutionSummary summary)
     {
         var open = !_collapsedSummaries.Contains(session.Id);
@@ -66,7 +79,7 @@ public sealed partial class HomePage
 
         var chevron = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
         chevron.RenderTransform = new RotateTransform(open ? 0 : -90);
-        var header = new Button { Content = Kit.Row(8, Kit.Text("Execution summary", "small"), Kit.Text(TaskContributionProjection.Precise(summary.TotalSeconds), "caption", "Text2Brush"), chevron),
+        var header = new Button { Content = Kit.Row(8, Kit.Text("Execution summary", "small"), Kit.Text(TaskContributionProjection.Precise(summary.TotalSeconds), "caption", "Text2Brush"), TurnName(session), chevron),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(12, 8) };
         header.Classes.Add("subtle");
         Avalonia.Automation.AutomationProperties.SetName(header, "Execution summary, " + (open ? "shown" : "hidden"));

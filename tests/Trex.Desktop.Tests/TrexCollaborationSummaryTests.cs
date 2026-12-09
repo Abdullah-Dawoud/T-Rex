@@ -123,6 +123,23 @@ public sealed class TrexCollaborationSummaryTests
         });
     }
 
+    [AvaloniaFact]
+    public void Each_turns_execution_summary_names_the_request_it_belongs_to()
+    {
+        WithWindow((main, workspace) =>
+        {
+            var start = DateTimeOffset.UtcNow.AddMinutes(-3);
+            var session = new Session { Mode = "ask", CreatedAt = start, Status = SessionStatus.Complete,
+                Request = RevisionRequest.Prefix + "create a file named r30.txt with one line: hello r30", Outcome = new() { Reason = "Done", Seconds = 43 } };
+            session.Runs.Add(new() { RunId = "maker", Agent = "Local maker", Model = "m", At = start, Seconds = 10, Outcome = "Ok", Usage = new() { InputTokens = 100, OutputTokens = 20 } });
+            workspace.ShowSession(session); main.UpdateLayout();
+            var summary = main.GetVisualDescendants().OfType<Control>().Single(control => AutomationProperties.GetName(control) == "Execution summary");
+            var labels = summary.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
+            Assert.Contains(labels, text => text.Contains("create a file named r30.txt"));
+            Assert.DoesNotContain(labels, text => text.Contains("Revise the existing"));
+        });
+    }
+
     private static void WithWindow(Action<MainWindow, Workspace> action)
     {
         var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-contribution-" + Guid.NewGuid().ToString("N"))));
