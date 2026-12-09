@@ -92,12 +92,21 @@ public sealed class LivePlanBar : Border
     private void Collapse()
     {
         IsVisible = false;
+        CloseList();
+    }
+
+    /// <summary>Closes the list and leaves the bar where it is.</summary>
+    private void CloseList()
+    {
         if (!_expanded) return;
         _expanded = false;
         _sheet.IsVisible = false;
         Unhook();
         _chevron.RenderTransform = new RotateTransform(0);
     }
+
+    /// <summary>Raised once the list has opened, so the page can keep a question's answers in view after the layout moved.</summary>
+    public Action? Opened { get; set; }
 
     /// <summary>True while the task list is open.</summary>
     public bool IsExpanded => _expanded;
@@ -110,6 +119,7 @@ public sealed class LivePlanBar : Border
             if (_pendingPlan is { } plan) BuildList(plan);
             _sheet.IsVisible = true;
             Hook();
+            Opened?.Invoke();
         }
         else { _sheet.IsVisible = false; Unhook(); }
         _chevron.RenderTransform = new RotateTransform(_expanded ? 180 : 0);
@@ -194,6 +204,9 @@ public sealed class LivePlanBar : Border
         // A card left open after the run ended is not a wait on the person either: the record says the run is over.
         awaiting &= Trex.Core.Sessions.SessionStatusText.IsActive(session.Status);
         var plan = PlanSnapshot.Build(session);
+        // A run that has ended takes the list with it. The bar itself may stay on screen showing what the plan did - that is the finished
+        // record - but an open list over a finished run is a panel nobody asked for, and the next plan would inherit it.
+        if (!SessionStatusText.IsActive(session.Status)) CloseList();
         if (!live && !plan.Unfinished) { Collapse(); return; }
         IsVisible = true;
         _summary.Text = SummaryLine(plan, session.Status == Trex.Core.Sessions.SessionStatus.Interrupted);

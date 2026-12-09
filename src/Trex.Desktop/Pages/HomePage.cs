@@ -161,6 +161,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
+        // Opening the list moves the page, so a question already waiting is brought back into view in the same pass.
+        _planBar.Opened = BringAnswersIntoView;
         _liveHeader = new LiveActivityHeader(Workspace);
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
@@ -1126,6 +1128,24 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }
     }
 
+    /// <summary>
+    /// Puts a pending question's answers back in view. The card is the thing that needs answering, and anything that moves the page - a plan
+    /// list opening, the roster growing, a long summary - must not leave its buttons below the composer with only a hint saying so.
+    /// </summary>
+    private void BringAnswersIntoView()
+    {
+        if (_approvalCards.Children.Count == 0) return;
+        var card = _approvalCards.Children[^1];
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (card.Parent is null) return;
+            var answers = card.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
+            (answers as Control ?? card).BringIntoView();
+            RefreshAnswerCue();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private void RefreshLive()
     {
         using var perfTiming = PerfDiagnostics.Time("home.live");
@@ -1162,15 +1182,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             // sentence and a person read that as the app being stuck.
             if (_approvalCards.Children.Count > 0)
             {
-                var card = _approvalCards.Children[^1];
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    if (card.Parent is null) return;
-                    var answers = card.GetVisualDescendants().OfType<Button>()
-                        .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
-                    (answers as Control ?? card).BringIntoView();
-                    RefreshAnswerCue();
-                }, Avalonia.Threading.DispatcherPriority.Loaded);
+                // A question arriving closes the plan list: the list is the person's to open, and a list that opens under a card pushes the
+                // card's answers towards the composer. The card is the thing that needs answering, so it keeps the room.
+                if (_planBar is { IsExpanded: true } planBar) planBar.Toggle();
+                BringAnswersIntoView();
             }
         }
         // Each of these depends on something the event stream rarely changes, so each keeps its own cheap key and is
