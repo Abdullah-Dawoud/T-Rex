@@ -56,4 +56,18 @@ public sealed class McpOAuthTests
         Assert.False(new McpOAuthRequest { AuthorizationEndpoint = "https://provider.example.com/authorize" }.HasTypedEndpoints);
         Assert.False(new McpOAuthRequest { AuthorizationEndpoint = "http://provider.example.com/authorize", TokenEndpoint = "https://provider.example.com/token" }.HasTypedEndpoints);
     }
+
+    [Fact]
+    public async Task The_loopback_listener_answers_with_the_code_and_ignores_another_attempts_state()
+    {
+        using var listener = McpOAuthFlow.LoopbackListener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var waiting = listener.WaitForCallbackAsync("state-123", timeout.Token);
+        using var http = new HttpClient();
+        // Another sign-in's answer, and then this one's: only the code carrying our state is returned.
+        using var ignored = await http.GetAsync(new Uri(listener.RedirectUri + "?state=someone-else&code=wrong"), timeout.Token);
+        using var accepted = await http.GetAsync(new Uri(listener.RedirectUri + "?state=state-123&code=right"), timeout.Token);
+        Assert.Equal("right", await waiting);
+        Assert.Equal(System.Net.HttpStatusCode.OK, accepted.StatusCode);
+    }
 }

@@ -342,7 +342,7 @@ public sealed class McpOAuthFlow(IPlatformService platform, TrexLog? log = null)
     /// person to go back to T-Rex. A raw socket is used rather than an HTTP listener because a listener needs a URL reservation on
     /// Windows that an installed application cannot make for itself.
     /// </summary>
-    private sealed class LoopbackListener : IDisposable
+    internal sealed class LoopbackListener : IDisposable
     {
         private readonly TcpListener _listener;
         private LoopbackListener(TcpListener listener) => _listener = listener;
