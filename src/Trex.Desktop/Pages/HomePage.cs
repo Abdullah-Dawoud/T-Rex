@@ -156,7 +156,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _conversationScroll = scroll;
         _conversationFollow = new FollowScrollView(scroll, animateAppends: true) { Name = "ConversationFollow" };
         // A card that cannot fit is scrolled to its answers, which leaves its top above the fold. That is only honest if the page says so.
-        scroll.ScrollChanged += (_, _) => RefreshMoreAbove();
+        scroll.ScrollChanged += (_, _) => RefreshAnswerCue();
         // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
         var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -180,17 +180,28 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             GradientStops = { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.White, 1) },
         };
         body.Children.Add(fade);
-        // The other edge of the same idea: when a pending card is taller than the panel, the part above the fold is not silent.
-        var moreText = Kit.Text("Scroll up for the rest of the request", "caption");
-        moreText.HorizontalAlignment = HorizontalAlignment.Center;
-        _moreAbove = new Border
+        // The other edge of the same idea: a card whose answers are out of sight says so, at the edge they are past. The state a person is actually
+        // stranded in is the answers below the composer, so that cue is the one that matters; the one above is for a card taller than the panel.
+        _cueBelowText = Kit.Text(CueBelowText, "caption");
+        _cueAboveText = Kit.Text(CueAboveText, "caption");
+        _cueBelowText.HorizontalAlignment = HorizontalAlignment.Center;
+        _cueAboveText.HorizontalAlignment = HorizontalAlignment.Center;
+        _cueBelow = new Border
+        {
+            MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false, IsVisible = false, Padding = new Thickness(0, 6), Margin = new Thickness(0, 0, 0, 28), Child = _cueBelowText,
+        };
+        _cueBelow.Res(Border.BackgroundProperty, "AppBgBrush");
+        AutomationProperties.SetName(_cueBelow, "Answers below the panel");
+        body.Children.Add(_cueBelow);
+        _cueAbove = new Border
         {
             MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false, IsVisible = false, Padding = new Thickness(0, 6), Child = moreText,
+            IsHitTestVisible = false, IsVisible = false, Padding = new Thickness(0, 6), Child = _cueAboveText,
         };
-        _moreAbove.Res(Border.BackgroundProperty, "AppBgBrush");
-        AutomationProperties.SetName(_moreAbove, "More of this request above");
-        body.Children.Add(_moreAbove);
+        _cueAbove.Res(Border.BackgroundProperty, "AppBgBrush");
+        AutomationProperties.SetName(_cueAbove, "More of this request above");
+        body.Children.Add(_cueAbove);
         Grid.SetColumn(_stats, 1);
         body.Children.Add(_stats);
         Grid.SetRow(body, 1);
@@ -221,7 +232,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     private ScrollViewer? _conversationScroll;
     private FollowScrollView? _conversationFollow;
-    private Border? _moreAbove;
+    private Border? _cueAbove, _cueBelow;
+    private TextBlock? _cueAboveText, _cueBelowText;
+    internal const string CueAboveText = "Scroll up for the rest of the request";
+    internal const string CueBelowText = "Scroll down to answer this request";
     private string? _displayedSession;
 
     private Control BuildComposerFooter()
@@ -1048,14 +1062,25 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// True while the newest card that needs an answer has its top above the visible area: the page then says there is more, instead of a card
     /// that looks complete because the part that would say otherwise is out of sight.
     /// </summary>
-    private void RefreshMoreAbove()
+    private void RefreshAnswerCue()
     {
-        if (_moreAbove is null) return;
-        var card = _approvalCards.Children.Count > 0 ? _approvalCards.Children[^1] : null;
-        var top = card?.TranslatePoint(new Point(0, 0), _conversationScroll!);
-        var show = top is { } point && point.Y < -1;
-        if (_moreAbove.IsVisible != show) _moreAbove.IsVisible = show;
+        if (_cueAbove is null || _cueBelow is null) return;
+        var answers = AnswersOfNewestCard();
+        var panel = _conversationScroll;
+        var top = answers is null || panel is null ? null : answers.TranslatePoint(new Point(0, 0), panel);
+        // The state that strands someone is the answers not fully inside the panel: below it is where the composer hides them, above it is where a card
+        // taller than the panel puts them. The cue says which way to go, and it is on the edge they are past.
+        var below = top is { } low && panel is not null && low.Y + answers!.Bounds.Height > panel.Viewport.Height + 1;
+        var above = top is { } high && high.Y < -1;
+        if (_cueBelow.IsVisible != below) _cueBelow.IsVisible = below;
+        if (_cueAbove.IsVisible != above) _cueAbove.IsVisible = above;
     }
+
+    /// <summary>The button that answers the newest pending card, or null when the newest card carries no such button.</summary>
+    private Button? AnswersOfNewestCard() => _approvalCards.Children.Count == 0
+        ? null
+        : _approvalCards.Children[^1].GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
 
     public static (string Text, Tone Tone, string Icon) StatusLook(SessionStatus status, bool productionReady = false, string reviewStatus = "", bool declined = false) => status switch
     {
@@ -1142,7 +1167,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                     var answers = card.GetVisualDescendants().OfType<Button>()
                         .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
                     (answers as Control ?? card).BringIntoView();
-                    RefreshMoreAbove();
+                    RefreshAnswerCue();
                 }, Avalonia.Threading.DispatcherPriority.Loaded);
             }
         }

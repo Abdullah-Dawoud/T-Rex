@@ -94,13 +94,23 @@ public sealed class PendingCardInViewTests
             // The answers are inside the visible area of the panel the person is looking at.
             Assert.True(top!.Value.Y >= -1 && top.Value.Y + allow.Bounds.Height <= viewport + 1, what);
 
-            // Scrolling to the answers leaves the card's top above the fold. The page says so rather than ending the card on a sentence.
-            var cue = main.GetVisualDescendants().OfType<Border>()
+            // The answers are inside the panel, so nothing on the page claims otherwise.
+            var cueAbove = main.GetVisualDescendants().OfType<Border>()
                 .FirstOrDefault(border => AutomationProperties.GetName(border) == "More of this request above");
-            Assert.True(cue is not null, "no control on the page tells the person there is more of the card above: " + what);
-            Assert.True(cue!.IsEffectivelyVisible, "the card's top is above the fold and the cue that says so is hidden: " + what);
-            var cardTop = card.TranslatePoint(new Point(0, 0), scroller);
-            Assert.True(cardTop!.Value.Y < -1, "the card fits after all, so there is nothing above to warn about: " + what);
+            var cueBelow = main.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(border => AutomationProperties.GetName(border) == "Answers below the panel");
+            Assert.True(cueAbove is not null && cueBelow is not null, "the page carries no cue for a card whose answers are out of sight");
+            Assert.False(cueBelow!.IsEffectivelyVisible, "the answers are in view and the page still points below: " + what);
+
+            // Now the person scrolls up to read the top of the request. The answers leave the panel below it, which is the state that strands someone.
+            main.MouseMove(over.Value);
+            for (var notch = 0; notch < 12; notch++) main.MouseWheel(over.Value, new Vector(0, 1));
+            for (var pass = 0; pass < 4; pass++) { Pump(main); await Task.Delay(20); }
+            var answersTop = allow.TranslatePoint(new Point(0, 0), scroller);
+            var stranded = $"answersTop={answersTop?.Y:F0} viewport={viewport:F0} offset={scroller.Offset.Y:F0}";
+            Assert.True(answersTop!.Value.Y > viewport, "the answers are still inside the panel, so there is nothing to point at: " + stranded);
+            Assert.True(cueBelow.IsEffectivelyVisible, "the answers are below the panel and nothing on the page says so: " + stranded);
+
             Assert.Equal(ApprovalDecision.Deny, await Cancel(workspace, first, followUp));
         }
         finally
