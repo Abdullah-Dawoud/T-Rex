@@ -25,6 +25,10 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false)
     {
         if (status is not { } value) return new("", "Text3Brush", StopVisible: false, Animating: false);
+        // A chat waiting for an answer is not working. It says what it needs, offers no Stop, and does not animate: the header used to
+        // read "Working" with a Stop button and a frozen clock beside a row that said "waiting for your answer".
+        if (value is SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval)
+            return new(SessionStatusText.Label(value), "WarningBrush", StopVisible: false, Animating: false);
         if (SessionStatusText.IsActive(value))
             return stalled ? new("Stalled", "DangerBrush", StopVisible: true, Animating: false)
                            : new("Working", "AccentBrush", StopVisible: true, Animating: true);
