@@ -15,7 +15,7 @@ public sealed class AskEveryTimeWriteTests
     private const string Plan = """{"goal_status":"CONTINUE","reason":"Fixture","tasks":[{"id":"one","title":"Write A","objective":"Write a.txt","executor":"first","dependencies":[],"affected_files":["a.txt"]},{"id":"two","title":"Write B","objective":"Write b.txt","executor":"first","dependencies":["one"],"affected_files":["b.txt"]}]}""";
     private const string WriteTitle = "Allow agents to change files?";
 
-    private static async Task<ScriptedHost> RunAsync(Sandbox box, ScriptedHost host)
+    private static async Task<ScriptedHost> RunAsync(Sandbox box, ScriptedHost host, bool projectless = false)
     {
         var adapter = new FixtureAdapter("first", box.Platform, invocation =>
         {
@@ -29,7 +29,7 @@ public sealed class AskEveryTimeWriteTests
         var engine = new RequestEngine(new()
         {
             Project = box.Project, Request = "Write a.txt and b.txt", Members = [leader], Leader = leader, AskBeforeWrites = true, SnapshotBeforeWrites = false,
-            MaxRounds = 1, AutomaticRecovery = false, ApprovalMode = ApprovalMode.AskEveryTime,
+            MaxRounds = 1, AutomaticRecovery = false, ApprovalMode = ApprovalMode.AskEveryTime, Projectless = projectless,
         }, new AgentRegistry(box.Platform, [adapter]), host);
         await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(90));
         return host;
@@ -42,6 +42,21 @@ public sealed class AskEveryTimeWriteTests
         var host = await RunAsync(box, new ScriptedHost(ApprovalDecision.Allow));
         Assert.Equal(2, host.ApprovalTitles.Count(title => title == WriteTitle));
         Assert.True(File.Exists(Path.Combine(box.Project, "b.txt")));
+    }
+
+    [Fact]
+    public async Task A_projectless_write_card_names_no_folder_in_its_sentence_summary_or_payload()
+    {
+        // The tester's card read "in the project \"<32-char id>\"" and "write-project ~/.local/share/trex/workspaces/<32-char id>" for a chat with no project.
+        using var box = new Sandbox("ask-every-time-projectless");
+        var host = await RunAsync(box, new ScriptedHost(ApprovalDecision.Allow), projectless: true);
+        var card = host.ApprovalList.First(request => request.Title == WriteTitle);
+        var folder = Path.GetFileName(box.Project.TrimEnd('/', '\\'));
+        Assert.Equal("The plan changes files in a temporary workspace folder.", card.Detail);
+        Assert.Equal("write-project in the temporary workspace folder", card.Payload);
+        Assert.DoesNotContain(folder, card.Summary);
+        Assert.DoesNotContain(folder, card.Detail + card.Payload);
+        Assert.DoesNotContain(box.Project, card.Detail + card.Payload + card.Summary);
     }
 
     [Fact]

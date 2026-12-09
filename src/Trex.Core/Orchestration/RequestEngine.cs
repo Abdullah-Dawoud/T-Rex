@@ -2128,7 +2128,7 @@ public sealed partial class RequestEngine
                 (_options.Projectless ? "The plan changes files in a temporary workspace folder." : $"The plan changes files in the project \"{Path.GetFileName(_options.Project.TrimEnd('/', '\\'))}\".") + (_git?.IsRepository(_options.Project) == true && _options.SnapshotBeforeWrites ? " T-Rex saves a Git snapshot first so you can undo." : ""),
                 writers) { Capability = "write-project", CapabilityLabel = "Project file changes", Risk = ApprovalRisk.WorkspaceWrite,
                     CanUndo = _options.SnapshotBeforeWrites && _git?.IsRepository(_options.Project) == true,
-                    Summary = "Agents change files in " + (_options.Projectless ? "a temporary workspace folder" : Path.GetFileName(_options.Project.TrimEnd('/', '\\'))), Payload = "write-project " + _options.Project,
+                    Summary = "Agents change files in " + (_options.Projectless ? "a temporary workspace folder" : Path.GetFileName(_options.Project.TrimEnd('/', '\\'))), Payload = _options.Projectless ? "write-project in the temporary workspace folder" : "write-project " + _options.Project,
                     Target = _options.Project, TaskId = task?.Id ?? "" }, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
             if (task is null) SetStatus(SessionStatus.Running);
             _writesAllowed = ApprovalCoordinator.Allows(decision);
