@@ -246,20 +246,36 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         // there, and pressing it then says "Nothing to clear", which reads as broken. The detail is loaded from disk, so this list is the
         // saved state, block and all.
         var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
+        // A run spends the person's money and a navigation does not, so the controls that start work do not sit in the row of controls that
+        // only look at the chat. They have a section of their own, under a label that says what they do, and each one names the agent and the
+        // model it will run with and says that it spends before anything starts.
+        var model = string.Join(", ", session.Runs.Select(run => run.Model).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase));
+        var runner = session.Leader.Length > 0 ? session.Leader : session.Agents.FirstOrDefault() ?? "the agents this chat used";
+        var spending = "This starts a new run with " + runner + (model.Length > 0 ? " (" + model + ")" : "")
+            + " and spends tokens. It carries on from where this chat stopped.";
+        var runAgain = Kit.Button("Run again from here", async () =>
+        {
+            if (!await Window.ConfirmAsync("Run this chat again?", spending, "Run again", "Cancel")) return;
+            if (session.Projectless) Workspace.ClearProject();
+            else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project);
+            if (blocked) Workspace.ClearRecoveryBlocks(session);
+            _ = Workspace.StartAsync(session.Request, continueFrom: session);
+            Window.Navigate("home");
+        }, "", Icons.Refresh, blocked ? "Asks first, then clears the block this chat recorded and runs its request again" : "Asks first, then runs this chat's request again from where it stopped");
+        var clearAndRun = blocked ? Kit.Button("I checked the files · clear and run", async () =>
+        {
+            if (!await Window.ConfirmAsync("Run this chat again?", spending, "Run again", "Cancel")) return;
+            Workspace.ClearRecoveryBlocks(session);
+            if (session.Projectless) Workspace.ClearProject();
+            else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project);
+            _ = Workspace.StartAsync(session.Request, continueFrom: session);
+            Window.Navigate("home");
+        }, "", Icons.Check, "Asks first, then clears the block this chat recorded and runs its request again") : null;
+        var runSection = Kit.Column(6, Kit.Text("Run this chat again", "caption", "Text3Brush"), Kit.Wrap(clearAndRun, runAgain));
+        // Everything below only looks at the chat. Nothing in this row starts a run.
         var actions = Kit.Wrap(
-            blocked ? Kit.Button("I checked the files · clear and run", () =>
-            {
-                Workspace.ClearRecoveryBlocks(session);
-                if (session.Projectless) Workspace.ClearProject();
-                else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project);
-                _ = Workspace.StartAsync(session.Request, continueFrom: session);
-                Window.Navigate("home");
-            }, "", Icons.Check, "Clear the block this chat recorded and run its request again, instead of saving the message again") : null,
             Kit.Button("Show in Live work", () => { Workspace.ShowSession(session); Window.Navigate("room"); }, "", Icons.Room),
             Kit.Button("Open in Home", () => { Workspace.ShowSession(session); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(clear: true); }, "", Icons.Send, "Open this chat in Home, where you can continue it"),
-            // Re-running a row that is still blocked lands in the same place, so the block is cleared first and the tooltip says so.
-            Kit.Button("Run again from here", () => { if (session.Projectless) Workspace.ClearProject(); else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); if (blocked) Workspace.ClearRecoveryBlocks(session); _ = Workspace.StartAsync(session.Request, continueFrom: session); Window.Navigate("home"); }, "", Icons.Refresh,
-                blocked ? "Clears the block this chat recorded, then runs the request again from where it stopped" : "Run this chat's request again, carrying on from where it stopped"),
             Kit.Button("Clone", () => { if (session.Projectless) Workspace.ClearProject(); else if (Directory.Exists(session.Project)) Workspace.OpenProject(session.Project); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest(session.Request); }, "", Icons.Copy, "Copy the request into a new draft you can edit"),
             Kit.Button("Export summary", () => _ = ExportAsync(session), "", Icons.Download),
             session.SnapshotRef.Length > 0 ? Kit.Button("Undo", () => RunUndo(session), "danger", Icons.Undo) : null,
@@ -307,7 +323,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Kit.Button("Retry memory capture", () => _ = RetryMemoryCaptureAsync(session), "", Icons.Refresh)), 12);
         var plan = session.Tasks.Count > 0
             ? Kit.Card(TaskPlanView.Build(PlanSnapshot.Build(session), id => Workspace.Core.Registry.Get(id)?.Name ?? id), 12) : null;
-        return Kit.Card(Kit.Column(14, header, actions, request, result, plan, captureNotice,
+        return Kit.Card(Kit.Column(14, header, actions, runSection, request, result, plan, captureNotice,
             new Expander { Header = $"Timeline ({session.Timeline.Count})", Content = timeline, IsExpanded = session.Timeline.Count <= 20, HorizontalAlignment = HorizontalAlignment.Stretch },
             new Expander { Header = $"Artifacts and changed files ({session.Artifacts.Count})", Content = artifacts.Children.Count > 0 ? artifacts : Kit.Text("None.", "small"), HorizontalAlignment = HorizontalAlignment.Stretch },
             new Expander { Header = $"What ran ({session.Runs.Count} agent runs)", Content = runs.Children.Count > 0 ? runs : Kit.Text("None.", "small"), HorizontalAlignment = HorizontalAlignment.Stretch }), 20);
