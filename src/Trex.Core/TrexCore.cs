@@ -763,6 +763,7 @@ public sealed class TrexCore : IAgentStatistics
             WorkspacePlatform = Platform,
             SnapshotBeforeWrites = Settings.Approvals.SnapshotBeforeWrites, MaxParallel = Settings.MaxParallelTasks,
             MaxRounds = 1 + Math.Clamp(Settings.ProgressReviewRounds, 0, 5),
+            IndependentReview = Settings.IndependentReview,
             Budget = new()
             {
                 MaximumInvocations = Math.Clamp(Math.Min(Settings.MaximumAgentInvocations, department?.MaximumInvocations ?? 100), 1, 100),

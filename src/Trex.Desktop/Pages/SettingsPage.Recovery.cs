@@ -37,6 +37,8 @@ public sealed partial class SettingsPage
             Kit.SettingRow("Automatic recovery", "Retry failures it can retry, and switch agents only where you have allowed it.", Toggle(limits.AutomaticRecovery, value => { limits.AutomaticRecovery = value; Save(); })),
             Kit.SectionHeader("Agent recovery", "Preserve checkpoints and continue within your approved destinations and permissions."),
             Kit.SettingRow("Progress review rounds", "Maximum follow-up reviews after planning. Required sensitive-work checks still run.", reviews),
+            Kit.SettingRow("Independent review before you accept", "When on, a member on a provider that did none of the work reads the result and reports what the evidence does not support, what falls outside the request, and what could not be checked. Off is the review round as it has always been.",
+                Toggle(S.IndependentReview, value => { S.IndependentReview = value; Save(); })),
             Kit.SettingRow("Agent calls per request", "How many times the AI may be asked in one request, including retries.", calls),
             Kit.SettingRow("When an agent becomes unavailable", "T-Rex can hand the work to another agent on your team, a limited number of times per agent. Ask before switching asks once per agent in a request; hand off without asking switches straight away. Every handoff is recorded with its reason in the request history.",
                 Kit.Combo(RecoveryChoices, S.Recovery.Mode,

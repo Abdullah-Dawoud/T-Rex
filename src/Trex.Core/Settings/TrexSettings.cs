@@ -64,6 +64,12 @@ public sealed class TrexSettings
     };
     public int MaxParallelTasks { get; set; } = 3;
     public int ProgressReviewRounds { get; set; } = 1;
+    /// <summary>
+    /// When on, the review round goes to a member on a provider that did none of the work and asks only what the evidence does not
+    /// support, what falls outside the request and what could not be checked, and the answer is shown where the result is accepted.
+    /// Off is the review round exactly as it has always been.
+    /// </summary>
+    public bool IndependentReview { get; set; }
     public int MaximumExecutionMinutes { get; set; } = 30;
     public int MaximumPlanningMinutes { get; set; } = 5;
     public int MaximumReviewMinutes { get; set; } = 2;

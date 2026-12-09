@@ -1368,6 +1368,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             Who(session, outcome),
             BuildExecutionSummary(session),
             ChangesTable(session),
+            IndependentReviewBox(session),
             DeliverableActions(session),
             PersistenceWarning(session),
             PartialResponse(session),
@@ -1485,6 +1486,26 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     /// <summary>Whether the review outcome is one the person's own setting caused, so the setting is worth reaching.</summary>
     internal static bool ShowsReviewSetting(string reviewStatus) => reviewStatus is "Review Skipped";
+
+    /// <summary>
+    /// The independent review sits with the changes and the Accept button, not only in the activity feed: the three lists are what
+    /// the person is deciding about.
+    /// </summary>
+    private Control? IndependentReviewBox(Session session)
+    {
+        if (session.IndependentReview is not { } review) return null;
+        var column = Kit.Column(6, Kit.Selectable(Trex.Core.Orchestration.IndependentReview.Line(review), "small"));
+        void Add(string heading, List<string> items)
+        {
+            if (items.Count == 0) return;
+            column.Children.Add(Kit.Selectable(heading, "caption"));
+            foreach (var item in items) column.Children.Add(Wrapped("• " + item, "small"));
+        }
+        Add("Claims the evidence does not support", review.UnsupportedClaims);
+        Add("Changes outside the request", review.OutsideRequest);
+        Add("Could not be checked", review.Unchecked);
+        return Kit.Card(column);
+    }
 
     private Control? ReviewSettingLink(string reviewStatus) => ShowsReviewSetting(reviewStatus)
         ? Kit.Button("Change in Settings", () =>

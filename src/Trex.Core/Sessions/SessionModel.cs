@@ -336,6 +336,12 @@ public sealed class PendingQuestion
 
 public sealed class Session
 {
+    /// <summary>
+    /// The independent review recorded for this result, when the person has that setting on and a member on a different provider
+    /// could give one. Null when the setting is off, and when no independent reviewer existed, in which case the outcome's review
+    /// status says so instead.
+    /// </summary>
+    public Trex.Core.Orchestration.IndependentReviewResult? IndependentReview { get; set; }
     /// <summary>The skills this one conversation added or removed. They belong to the chat and never carry over into another chat.</summary>
     public Dictionary<string, bool>? SkillOverrides { get; set; }
     /// <summary>Agents chosen for this chat (null = the project's or app's usual agents). Another chat never sees this choice.</summary>

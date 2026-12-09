@@ -225,6 +225,8 @@ public sealed class RequestOptions
     /// <summary>How many automatic handoffs one request may make to the same agent.</summary>
     public int MaximumAutomaticHandoffs { get; init; } = 3;
     public int MaxRounds { get; init; } = 6;
+    /// <summary>Ask an independent reviewer the narrow review question before the result is accepted (see TrexSettings.IndependentReview).</summary>
+    public bool IndependentReview { get; init; }
     /// <summary>
     /// How many times another enabled agent may take over a failed agent's work without a prompt. TrexCore sets 0 when the user's
     /// "Auto failover" setting is off, which makes every switch ask first; this is the only failover switch the engine reads.

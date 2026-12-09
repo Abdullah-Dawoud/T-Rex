@@ -618,7 +618,25 @@ public sealed partial class RequestEngine
                 var purpose = round == 0 ? "planning" : "the progress review";
                 AddTimeline(TimelineKind.Start, round == 0 ? $"{_leader.Name} is planning" : $"{_leader.Name} is checking the work (round {round + 1}).");
                 SetAgent(_leader, round == 0 ? AgentWorkState.Planning : AgentWorkState.Reviewing, "", round == 0 ? "Planning the request" : "Reviewing results");
-                var responsibleMember = round > 0 ? PinnedDepartmentMember("reviewer") ?? _leader : PinnedDepartmentMember("lead") ?? _leader;
+                // The person asked for an independent review, so the round goes to a member on a provider that did none of the work and
+                // asks the narrow question as well. The repair planning it already did stays: the setting adds a signal, it does not
+                // take one away. When no such member exists the round cannot be an independent review at all, and the result says so.
+                var independentReviewer = round > 0 && _options.IndependentReview ? IndependentReviewer() : null;
+                if (round > 0 && _options.IndependentReview && independentReviewer is null)
+                {
+                    _reviewStatus = IndependentReview.NoReviewerStatus;
+                    _reviewDetail = IndependentReview.NoReviewer;
+                    verification = IndependentReview.NoReviewer;
+                    leaderStatus = "COMPLETE";
+                    AddTimeline(TimelineKind.Warning, IndependentReview.NoReviewer);
+                    break;
+                }
+                if (independentReviewer is not null)
+                {
+                    prompt = prompt + "\n\n" + IndependentReview.Section();
+                    Emit(new() { Kind = RuntimeEventKind.ReviewStarted, Title = "Independent review", Agent = independentReviewer.Name });
+                }
+                var responsibleMember = independentReviewer ?? (round > 0 ? PinnedDepartmentMember("reviewer") ?? _leader : PinnedDepartmentMember("lead") ?? _leader);
                 if (round > 0) Emit(new() { Kind = RuntimeEventKind.ReviewStarted, Title = "Reviewing results", Agent = responsibleMember.Name });
                 var call = await CallAgentAsync(responsibleMember, prompt, purpose, "", allowFallback: !BlenderWorkspaceRoute, needsWrite: false, allowWrites: false, requirePlanning: true, cancellationToken).ConfigureAwait(false);
                 if (!call.Result.Success)
@@ -648,6 +666,7 @@ public sealed partial class RequestEngine
                 LeaderPlan? parsedPlan = null;
                 PlanException? planFailure = null;
                 var planText = call.Result.Text;
+                if (independentReviewer is not null) RecordIndependentReview(call.Member, planText);
                 try { parsedPlan = ParsePlan(planText); }
                 catch (PlanException ex) { planFailure = ex; }
                 if (parsedPlan is not null) RecordPlannerTeams(parsedPlan);
@@ -801,6 +820,50 @@ public sealed partial class RequestEngine
 
         await CompleteAsync(reason, leaderStatus, leaderSucceeded, verification, cancellationToken.IsCancellationRequested, started);
         return Session;
+    }
+
+    /// <summary>
+    /// The member who reviews this result when the person has asked for an independent review: one whose provider did none of the work.
+    /// Null when there is no such member, which the caller reports as unreviewed rather than asking the same provider to mark its own work.
+    /// </summary>
+    private TeamMember? IndependentReviewer()
+    {
+        var workerIds = new HashSet<string>(StringComparer.Ordinal);
+        var workerProviders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        lock (Session)
+            foreach (var agentId in Session.Dispatches.Where(dispatch => dispatch.AgentId.Length > 0 && (dispatch.Purpose == "planning" || dispatch.TaskId.Length > 0)).Select(dispatch => dispatch.AgentId))
+                workerIds.Add(agentId);
+        foreach (var task in Tasks())
+            if (task.Agent.Length > 0) workerIds.Add(task.Agent);
+        foreach (var member in _options.Members.Where(member => workerIds.Contains(member.Id))) workerProviders.Add(member.Adapter.Provider);
+        workerProviders.Add(_leader.Adapter.Provider);
+        var pinned = PinnedDepartmentMember("reviewer");
+        var chosen = IndependentReview.ChooseReviewer(
+            _options.Members.Select(member => (member.Id, member.Adapter.Provider, member.Adapter.FollowsPlanningProtocol)).ToList(),
+            pinned?.Id, workerIds, workerProviders);
+        return chosen is null ? null : _options.Members.FirstOrDefault(member => member.Id == chosen);
+    }
+
+    /// <summary>
+    /// Reads the three lists out of the review round's reply and records them where the person accepts the work. A reply without them
+    /// is not a review, and the result says it is unreviewed instead of treating the round's prose as a verdict.
+    /// </summary>
+    private void RecordIndependentReview(TeamMember reviewer, string text)
+    {
+        if (IndependentReview.Parse(text) is not { } review)
+        {
+            _reviewStatus = IndependentReview.FailedStatus;
+            _reviewDetail = IndependentReview.Unreadable;
+            AddTimeline(TimelineKind.Warning, IndependentReview.Unreadable);
+            return;
+        }
+        review.Reviewer = reviewer.Name;
+        review.Provider = reviewer.Adapter.Provider;
+        lock (Session) Session.IndependentReview = review;
+        var words = IndependentReview.Line(review);
+        _reviewStatus = IndependentReview.StatusFor(review);
+        _reviewDetail = words;
+        AddTimeline(review.Empty ? TimelineKind.Start : TimelineKind.Warning, words);
     }
 
     private LeaderPlan ParsePlan(string text)
