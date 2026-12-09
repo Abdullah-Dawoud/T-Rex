@@ -248,11 +248,16 @@ public static class PermissionsView
         // The card answers one question, so it reads in the order the person decides: what is being asked, the exact
         // action, the two answers, and only then the facts that qualify the choice. The facts stay on the card, they
         // simply do not stand between the evidence and the decision.
-        var project = Kit.Text("Project · " + ProjectLabel(approval.Project, workspace.Core.Platform.Paths.DataRoot), "caption");
+        var dataRoot = workspace.Core.Platform.Paths.DataRoot;
+        // A chat without a project runs in a T-Rex-owned folder whose name is a 32-character id. Naming that folder as the target told the person
+        // nothing and read like a leak, so a projectless card carries no target line at all; a real project's target is written the short way.
+        var projectless = approval.Project.Length > 0 && Trex.Core.Sessions.ConversationWorkspace.IsOwned(dataRoot, approval.Project);
+        var project = Kit.Text("Project · " + ProjectLabel(approval.Project, dataRoot), "caption");
         if (approval.Project.Length > 0) ToolTip.SetTip(project, approval.Project);
         var facts = Kit.Column(2,
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
-            approval.Request.Target.Length > 0 ? Kit.Selectable("Target · " + approval.Request.Target, "caption") : null,
+            !projectless && approval.Request.Target.Length > 0
+                ? Kit.Selectable("Target · " + Trex.Core.Runtime.Redactor.RedactPaths(approval.Request.Target), "caption") : null,
             project,
             Kit.Text(WaitCaption(approval), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,

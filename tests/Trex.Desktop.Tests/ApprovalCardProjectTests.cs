@@ -45,6 +45,8 @@ public sealed class ApprovalCardProjectTests
             Assert.DoesNotContain(texts, text => text.StartsWith("Project · ", StringComparison.Ordinal) && text != "Project · No project");
             // And the exact action no longer prints an absolute home path.
             Assert.DoesNotContain(texts, text => text.Contains(home));
+            // Nor is the chat's own folder offered as a target: a 32-character id tells the person nothing.
+            Assert.DoesNotContain(texts, text => text.StartsWith("Target · ", StringComparison.Ordinal));
             Assert.Contains(texts, text => text.Contains("z9.txt"));
         }
         finally
