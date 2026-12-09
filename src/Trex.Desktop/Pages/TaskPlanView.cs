@@ -26,9 +26,9 @@ public static class TaskPlanView
             root.Children.Add(objective);
         }
         root.Children.Add(new ProgressBar { Minimum = 0, Maximum = Math.Max(1, plan.Total), Value = plan.Completed, Height = 5 });
+        // One count, said once: the line above already states "how many of how many complete". The badges carry only what
+        // that line cannot - the steps that are somewhere else than done.
         var counts = Kit.Wrap(); counts.ItemSpacing = 6; counts.LineSpacing = 6;
-        counts.Children.Add(Kit.Badge($"{plan.Total} task{(plan.Total == 1 ? "" : "s")}", Tone.Neutral));
-        counts.Children.Add(Kit.Badge($"{plan.Completed} completed", Tone.Success));
         if (plan.Verifying > 0) counts.Children.Add(Kit.Badge($"{plan.Verifying} awaiting verification", Tone.Info));
         if (plan.Running > 0) counts.Children.Add(Kit.Badge($"{plan.Running} running", Tone.Accent));
         if (plan.Pending > 0) counts.Children.Add(Kit.Badge($"{plan.Pending} pending", Tone.Neutral));
