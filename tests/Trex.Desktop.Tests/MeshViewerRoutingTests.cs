@@ -1,3 +1,4 @@
+using System.Text;
 using Trex.Core.Attachments;
 using Trex.Desktop.Pages;
 using Trex.Desktop.Ui;
@@ -77,6 +78,34 @@ public sealed class MeshViewerRoutingTests
         Assert.Equal("fbx", WebMeshPreview.MeshLoaderFor(".fbx"));
         Assert.Null(WebMeshPreview.MeshLoaderFor(".blend"));
         Assert.Null(WebMeshPreview.MeshLoaderFor(".step"));
+    }
+
+    [Fact]
+    public async Task A_captured_FBX_or_PLY_is_kept_instead_of_being_read_as_glTF()
+    {
+        var root = Directory.CreateTempSubdirectory("trex-mesh-capture-").FullName;
+        try
+        {
+            var fbx = Path.Combine(root, "part.fbx");
+            await File.WriteAllBytesAsync(fbx, [.. Encoding.Latin1.GetBytes("Kaydara FBX Binary  \0\u001a\0"), .. new byte[64]]);
+            var ply = Path.Combine(root, "part.ply");
+            await File.WriteAllTextAsync(ply, "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 0 0\n0 1 0\n");
+            var cache = new ArtifactPreviewCache(Path.Combine(root, "versions"));
+            foreach (var path in new[] { fbx, ply })
+            {
+                var file = new FileInfo(path);
+                Assert.True((await cache.CaptureAsync(root, new(path, file.LastWriteTimeUtc, file.Length, "", true), CancellationToken.None)).Current);
+            }
+
+            var damaged = Path.Combine(root, "damaged.ply");
+            await File.WriteAllTextAsync(damaged, "this file is not a model at all");
+            var broken = new FileInfo(damaged);
+            Assert.False((await cache.CaptureAsync(root, new(damaged, broken.LastWriteTimeUtc, broken.Length, "", true), CancellationToken.None)).Current);
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     [Fact]

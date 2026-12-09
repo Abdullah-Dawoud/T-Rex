@@ -163,7 +163,11 @@ internal sealed class ArtifactPreviewCache(string root)
                     return codec.GetPixels(pixels.Info, pixels.GetPixels()) == SKCodecResult.Success;
                 }
             case ArtifactViewer.Mesh:
-                var mesh = Path.GetExtension(path) switch
+                var extension = Path.GetExtension(path).ToLowerInvariant();
+                // FBX and PLY are read by the bundled web viewer, not by the built-in readers, so their own opening bytes are checked
+                // here instead of the file being decoded as glTF and thrown away as unreadable.
+                if (extension is ".fbx" or ".ply") return HasMeshSignature(path, extension);
+                var mesh = extension switch
                 {
                     ".stl" => StlMesh.Read(path, token),
                     ".obj" => StlMesh.ReadObj(path, token),
@@ -182,6 +186,21 @@ internal sealed class ArtifactPreviewCache(string root)
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Whether a file opens the way its own format has to open. A PLY begins with its "ply" line and a format line; an FBX begins with
+    /// either the binary header or the ASCII comment line. Nothing here decodes the model, so a damaged one is reported by the viewer.
+    /// </summary>
+    private static bool HasMeshSignature(string path, string extension)
+    {
+        using var file = File.OpenRead(path);
+        var head = new byte[128];
+        var read = file.Read(head, 0, head.Length);
+        var text = Encoding.Latin1.GetString(head, 0, read);
+        return extension == ".ply"
+            ? text.StartsWith("ply", StringComparison.Ordinal) && text.Contains("format", StringComparison.Ordinal)
+            : text.StartsWith("Kaydara FBX Binary", StringComparison.Ordinal) || text.StartsWith("; FBX", StringComparison.Ordinal);
     }
 
     private static bool CompleteDocument(string path)
