@@ -2689,9 +2689,16 @@ public sealed partial class RequestEngine
         });
     }
 
+    /// <summary>
+    /// A provider that refused before doing any work: no quota, no rate limit, no sign-in, or a permission the run could not ask for.
+    /// The permission case matters as much as the others and was missing: a tool OpenCode refused never ran, and the checkpoint it
+    /// left blocked every later message in that conversation, so the first thing a person tried could not be tried again.
+    /// <see cref="AgentRunResult.SideEffectsPossible"/> is what keeps this honest: a refusal that came after a tool ran is not this.
+    /// </summary>
     internal static bool ProviderRefusedBeforeWork(AgentRunResult result) => !result.SideEffectsPossible && !result.Success
         && (result.Outcome == RunOutcome.AuthRequired
-            || result.Failure?.State is AgentAvailabilityState.UsageExhausted or AgentAvailabilityState.RateLimited or AgentAvailabilityState.AuthenticationRequired);
+            || result.Failure?.State is AgentAvailabilityState.UsageExhausted or AgentAvailabilityState.RateLimited
+                or AgentAvailabilityState.AuthenticationRequired or AgentAvailabilityState.PermissionBlocked);
 
     private sealed record AgentCall(TeamMember Member, AgentRunResult Result, bool RecoveredOutput = false);
 

@@ -240,7 +240,10 @@ public sealed class TrexCore : IAgentStatistics
         CleanTemp();
         InstallMarker.MigrateRepository(AppContext.BaseDirectory, Log);
         LoadStatistics();
-        Log.Write("app_start", new { version = TrexInfo.Version, os = Platform.RuntimeId, safe_mode = SafeMode });
+        // The path and the process id are part of the line because two copies of T-Rex can be running at once, and a file written by
+        // the old one looks exactly like a file the new one failed to refresh. With this, one log line says which build is serving.
+        Log.Write("app_start", new { version = TrexInfo.Version, build = TrexInfo.BuildId, os = Platform.RuntimeId, safe_mode = SafeMode,
+            path = Environment.ProcessPath ?? "", pid = Environment.ProcessId });
     }
 
     /// <summary>Stops every program T-Rex started and records the stop in the log. <paramref name="clean"/> is false when the app is crashing.</summary>
