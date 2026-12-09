@@ -183,8 +183,10 @@ public sealed class PressInstrumentTests
     }
 
     /// <summary>
-    /// The sheet is no longer a light-dismiss popup, so it has to be closed by the window instead: a press outside it and Escape both close
-    /// it, and the press that closes it still reaches what it landed on. Losing outside-click close would be a second way to lose a click.
+    /// The list closes on the row toggle, on Escape, on a terminal run state and when a question arrives - and on nothing else. It used to
+    /// close on a press anywhere outside it, which is a handler that closes a panel on the way into a press and takes that press from the
+    /// control it landed on: with a card waiting under an open list, that press was Allow once, the list closed, the card moved up under the
+    /// pointer, and the answer was never given. This asserts the outside press is left alone and Escape still closes.
     /// </summary>
     [AvaloniaFact]
     public void The_plan_sheet_closes_on_a_press_outside_it_and_on_Escape_and_the_press_still_lands()
@@ -221,12 +223,12 @@ public sealed class PressInstrumentTests
             window.MouseDown(target.Value, MouseButton.Left);
             window.MouseUp(target.Value, MouseButton.Left);
             Pump(window);
-            Assert.True(!bar.IsExpanded, $"a press outside the sheet did not close it (expanded={bar.IsExpanded} presses={presses})");
-            Assert.Equal(1, presses); // the press that closed the sheet still reached the button under it
+            // A press outside the list leaves it open and reaches what it landed on. Closing on that press was the swallow: with a question
+            // waiting under an open list, the handler closed the list before the button got the press, the card moved up under the pointer,
+            // and the answer was never given.
+            Assert.True(bar.IsExpanded, $"a press outside the list closed it (expanded={bar.IsExpanded} presses={presses})");
+            Assert.Equal(1, presses); // and the press still reached the button under it
 
-            bar.Toggle();
-            Pump(window);
-            Assert.True(bar.IsExpanded, "the sheet did not reopen");
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Pump(window);
             Assert.False(bar.IsExpanded, "Escape did not close the sheet");

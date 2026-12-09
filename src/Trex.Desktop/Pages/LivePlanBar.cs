@@ -92,18 +92,22 @@ public sealed class LivePlanBar : Border
     private void Collapse()
     {
         IsVisible = false;
-        CloseList();
+        Close("hidden");
     }
 
-    /// <summary>Closes the list and leaves the bar where it is.</summary>
-    private void CloseList()
+    /// <summary>Closes the list and leaves the bar where it is. Every close names its reason, so a session reads in order.</summary>
+    public void Close(string reason)
     {
         if (!_expanded) return;
         _expanded = false;
         _sheet.IsVisible = false;
         Unhook();
         _chevron.RenderTransform = new RotateTransform(0);
+        Log?.Invoke("plan_list_close", new { reason });
     }
+
+    /// <summary>Where the list's open and close lines go: one line each, carrying the reason.</summary>
+    public Action<string, object?>? Log { get; set; }
 
     /// <summary>Raised once the list has opened, so the page can keep a question's answers in view after the layout moved.</summary>
     public Action? Opened { get; set; }
@@ -111,43 +115,43 @@ public sealed class LivePlanBar : Border
     /// <summary>True while the task list is open.</summary>
     public bool IsExpanded => _expanded;
 
-    public void Toggle()
+    /// <summary>
+    /// Opens or closes the list. The reasons are the person's press on the row, Escape, a run that ended, a question arriving and the bar
+    /// going away. Nothing else closes it: in particular a press anywhere else in the window is left alone, because a handler that closes a
+    /// panel on the way into a press takes the press from whatever it landed on.
+    /// </summary>
+    public void Toggle(string reason = "toggled")
     {
-        _expanded = !_expanded;
-        if (_expanded)
-        {
-            if (_pendingPlan is { } plan) BuildList(plan);
-            _sheet.IsVisible = true;
-            Hook();
-            Opened?.Invoke();
-        }
-        else { _sheet.IsVisible = false; Unhook(); }
-        _chevron.RenderTransform = new RotateTransform(_expanded ? 180 : 0);
+        if (_expanded) { Close(reason); return; }
+        _expanded = true;
+        if (_pendingPlan is { } plan) BuildList(plan);
+        _sheet.IsVisible = true;
+        Hook();
+        _chevron.RenderTransform = new RotateTransform(180);
+        Log?.Invoke("plan_list_open", new { reason });
+        Opened?.Invoke();
     }
 
     private TopLevel? _root;
     private bool _hooked;
 
     /// <summary>
-    /// While the sheet is open it is closed by a press outside it or by Escape, observed at the window and never swallowing the press: the
-    /// press that closes the sheet still reaches whatever it landed on, so closing a panel can never cost a person their click.
+    /// While the list is open, Escape closes it, observed at the window so it works wherever the focus is. There is deliberately no press
+    /// handler at the window: a handler that closes the list on the way into a press takes that press from the control under it. With the
+    /// list open and a question waiting, that was a press on Allow once which closed the list and answered nothing, and the card then moved
+    /// up under the pointer so the next press landed on empty space.
     /// </summary>
     private void Hook()
     {
         _root ??= TopLevel.GetTopLevel(this);
         if (_root is null || _hooked) return;
-        _root.AddHandler(PointerPressedEvent, WindowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         _root.AddHandler(KeyDownEvent, WindowKey, RoutingStrategies.Tunnel, handledEventsToo: true);
         _hooked = true;
     }
 
     private void Unhook()
     {
-        if (_root is not null && _hooked)
-        {
-            _root.RemoveHandler(PointerPressedEvent, WindowPressed);
-            _root.RemoveHandler(KeyDownEvent, WindowKey);
-        }
+        if (_root is not null && _hooked) _root.RemoveHandler(KeyDownEvent, WindowKey);
         _hooked = false;
     }
 
@@ -158,19 +162,11 @@ public sealed class LivePlanBar : Border
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void WindowPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!_expanded) return;
-        // The bar opens and closes the sheet itself, and a press inside the sheet is a press on the plan.
-        if (e.Source is Visual source && (source == this || this.IsVisualAncestorOf(source))) return;
-        Toggle();
-    }
-
     private void WindowKey(object? sender, KeyEventArgs e)
     {
         if (!_expanded || e.Key != Key.Escape) return;
         e.Handled = true;
-        Toggle();
+        Toggle("escape");
     }
 
     /// <summary>The line the bar shows beside the counters, for the check that reads it without a window.</summary>
@@ -206,7 +202,7 @@ public sealed class LivePlanBar : Border
         var plan = PlanSnapshot.Build(session);
         // A run that has ended takes the list with it. The bar itself may stay on screen showing what the plan did - that is the finished
         // record - but an open list over a finished run is a panel nobody asked for, and the next plan would inherit it.
-        if (!SessionStatusText.IsActive(session.Status)) CloseList();
+        if (!SessionStatusText.IsActive(session.Status)) Close("terminal");
         if (!live && !plan.Unfinished) { Collapse(); return; }
         IsVisible = true;
         _summary.Text = SummaryLine(plan, session.Status == Trex.Core.Sessions.SessionStatus.Interrupted);

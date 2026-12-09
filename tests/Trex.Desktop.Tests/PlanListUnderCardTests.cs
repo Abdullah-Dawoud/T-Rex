@@ -97,6 +97,17 @@ public sealed class PlanListUnderCardTests
             typeof(HomePage).GetMethod("RefreshClock", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
         }
 
+        /// <summary>
+        /// The page's own Refresh: HomePage.cs:127 binds Workspace.SessionChanged to it, and the engine raises SessionChanged from SetStatus
+        /// when a run reaches its end. This is the path the app takes at request_end, with no clock tick anywhere in it.
+        /// </summary>
+        public void Refresh()
+        {
+            var page = Main.Page<HomePage>("home");
+            typeof(HomePage).GetMethod("Refresh", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
+            Pump();
+        }
+
         public void Settle(int passes = 6)
         {
             for (var pass = 0; pass < passes; pass++) { Pump(); Clock(); }
@@ -151,10 +162,12 @@ public sealed class PlanListUnderCardTests
         Assert.True(bar.IsVisible, "the plan bar was not on screen, so the case was not reproduced");
         Assert.True(bar.IsExpanded, "the list was not open, so the case the tester hit was not reproduced");
 
-        // The run ends and the plan stays on screen: a failed run still has a step left to show. The list stayed open over it, on the finished
-        // record, and stayed open on the next plan too because nothing had closed it.
+        // The run ends and the plan stays on screen, because a failed run still has a step left to show. Nothing about the plan changed at
+        // that moment, only the session's status, so the plan's own key did not move and the bar was never told. The page's Refresh is the
+        // method the session's change event is bound to (HomePage.cs:127) and what runs at request_end, and the one-second clock is
+        // deliberately not ticked here: that clock is stopped by the same ending.
         session.Status = SessionStatus.Failed;
-        screen.Settle();
+        screen.Refresh();
         Assert.True(bar.IsVisible, "the finished plan went off screen, so this is not the shape that was reported");
         Assert.False(bar.IsExpanded, "the list stayed open over a run that had ended");
 
@@ -163,6 +176,78 @@ public sealed class PlanListUnderCardTests
         screen.Settle();
         Assert.True(screen.Bar.IsVisible);
         Assert.False(screen.Bar.IsExpanded, "the next plan came back with a list open that the person never opened");
+    }
+
+    [AvaloniaFact]
+    public void Every_open_and_close_of_the_list_writes_one_line_naming_its_reason()
+    {
+        // The tester had to infer whether the list was open from the time of his own press, because nothing logged it. One line each, with
+        // the reason, so a session reads in order: toggled, escape, terminal, card, hidden.
+        var lines = new List<string>();
+        var bar = new LivePlanBar(id => id) { Log = (name, data) => lines.Add($"{name} {data}") };
+        var running = new Session
+        {
+            Request = "goal", Status = SessionStatus.Running,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Running, Started = DateTimeOffset.UtcNow },
+                new() { Id = "t2", Title = "Two", State = TaskState.Queued },
+            ],
+        };
+        bar.Refresh(running, running: true);
+        bar.Toggle();
+        Assert.Contains(lines, line => line.Contains("plan_list_open") && line.Contains("toggled"));
+        bar.Toggle("escape");
+        Assert.Contains(lines, line => line.Contains("plan_list_close") && line.Contains("escape"));
+
+        bar.Toggle();
+        running.Status = SessionStatus.Complete;
+        bar.Refresh(running, running: false);
+        Assert.Contains(lines, line => line.Contains("plan_list_close") && line.Contains("terminal"));
+
+        // Every step done and the run over: the bar goes and takes the list with it, whatever the engine's running flag still says.
+        foreach (var task in running.Tasks) task.State = TaskState.Done;
+        bar.Toggle();
+        bar.Refresh(running, running: true);
+        Assert.False(bar.IsVisible);
+        Assert.False(bar.IsExpanded);
+        Assert.Contains(lines, line => line.Contains("plan_list_close") && line.Contains("terminal"));
+
+        bar.Refresh(running, running: false);
+        bar.Toggle();
+        bar.Close("card");
+        Assert.Contains(lines, line => line.Contains("plan_list_close") && line.Contains("card"));
+
+        bar.Toggle();
+        bar.Refresh(null, running: false);
+        Assert.Contains(lines, line => line.Contains("plan_list_close") && line.Contains("hidden"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_card_that_does_not_fit_brings_its_answer_row_inside_a_panel_the_height_of_a_real_one()
+    {
+        // The same measurement the tester complained about, at a panel height that resembles his window rather than a 190 px test viewport: the
+        // card is taller than the space above the composer, so its answer row is the thing that has to be inside the band the person can see.
+        using var screen = new Screen(height: 1100);
+        screen.ShowPlan(SessionStatus.Running, TaskState.Running);
+        screen.Settle();
+
+        var pending = screen.Workspace.RequestApprovalAsync(Request("Allow OpenCode to run #1?"), CancellationToken.None);
+        for (var pass = 0; pass < 6; pass++) { screen.Pump(); await Task.Delay(20); }
+
+        var allow = screen.Main.GetVisualDescendants().OfType<Button>()
+            .Last(button => AutomationProperties.GetName(button) == "Allow once");
+        var scroller = allow.GetVisualAncestors().OfType<ScrollViewer>().Last(view => view.Extent.Height > view.Viewport.Height);
+        var card = allow.GetVisualAncestors().OfType<Border>().First(border => border.GetVisualDescendants().Contains(allow));
+        var top = allow.TranslatePoint(new Point(0, 0), scroller);
+        var what = $"viewport={scroller.Viewport.Height:F0} extent={scroller.Extent.Height:F0} cardHeight={card.Bounds.Height:F0} "
+            + $"offset={scroller.Offset.Y:F0} allowTop={top?.Y:F0} allowHeight={allow.Bounds.Height:F0}";
+        Assert.True(scroller.Viewport.Height >= 700, "the panel is not the height of a real one, so this measures a test viewport: " + what);
+        Assert.True(card.Bounds.Height > scroller.Viewport.Height, "the card fits, so this is not the shape the tester was in: " + what);
+        Assert.NotNull(top);
+        Assert.True(top!.Value.Y >= -1 && top.Value.Y + allow.Bounds.Height <= scroller.Viewport.Height + 1,
+            "the answer row is not fully inside the panel: " + what);
+        await Cancel(screen.Workspace, pending);
     }
 
     [AvaloniaFact]

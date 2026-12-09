@@ -161,6 +161,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
+        // Every open and close of the plan list writes one line with its reason, so a session can be read in order instead of guessed at
+        // from the time of a press.
+        _planBar.Log = (name, data) => Workspace.Core.Log.Write(name, data);
         // Opening the list moves the page, so a question already waiting is brought back into view in the same pass.
         _planBar.Opened = BringAnswersIntoView;
         _liveHeader = new LiveActivityHeader(Workspace);
@@ -909,6 +912,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     private bool _chipsPending, _livePending;
     private string _rosterKey = "", _planKey = "";
+    private Trex.Core.Sessions.SessionStatus? _planStatus;
 
     /// <summary>
     /// What the agent roster depends on: the session, the agents in it, the configured agents and the chat selection.
@@ -1184,7 +1188,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             {
                 // A question arriving closes the plan list: the list is the person's to open, and a list that opens under a card pushes the
                 // card's answers towards the composer. The card is the thing that needs answering, so it keeps the room.
-                if (_planBar is { IsExpanded: true } planBar) planBar.Toggle();
+                if (_planBar is { IsExpanded: true } planBar) planBar.Close("card");
                 BringAnswersIntoView();
             }
         }
@@ -1192,8 +1196,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // skipped when that key is unchanged. A fast stream then costs the live view only.
         var rosterKey = RosterKey(Workspace.Session, Workspace.ChatAgents?.Count ?? 0, Workspace.Settings.AgentOptions.Count);
         if (_rosterKey != rosterKey) { _rosterKey = rosterKey; RefreshAgentRoster(); }
+        // The plan's key says what the list shows; the session's status is what the bar has to react to. A run that ends with every step
+        // already done changes nothing in the key, and the one-second clock that would otherwise refresh the bar is stopped by that same
+        // ending, so the status is compared here in its own right: a run that reached a terminal state is shown as one, list closed,
+        // whether or not anything else about the plan moved.
         var planKey = PlanKey(Workspace.Session);
-        if (_planKey != planKey) { _planKey = planKey; _planBar?.Refresh(Workspace.Session, Workspace.IsRunning, Workspace.OpenChatAwaitsThePerson); }
+        var planStatus = Workspace.Session?.Status;
+        if (_planKey != planKey || _planStatus != planStatus)
+        {
+            _planKey = planKey;
+            _planStatus = planStatus;
+            _planBar?.Refresh(Workspace.Session, Workspace.IsRunning, Workspace.OpenChatAwaitsThePerson);
+        }
         _liveHeader?.Sync();
         if (Workspace.Session is null)
         {
