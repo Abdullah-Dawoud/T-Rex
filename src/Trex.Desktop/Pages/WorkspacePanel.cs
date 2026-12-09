@@ -752,7 +752,8 @@ public sealed partial class WorkspacePanel : UserControl
         else
         {
             IStorageFolder? start = null;
-            if (SaveStartFolder(_workspace.Project?.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is { } folder)
+            if (SaveStartFolder(_workspace.Project?.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), source,
+                    _workspace.Core.Platform.Paths.DataRoot, AppContext.BaseDirectory) is { } folder)
             {
                 try { start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(folder)); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
@@ -792,18 +793,34 @@ public sealed partial class WorkspacePanel : UserControl
     }
 
     /// <summary>
-    /// Where a save dialog opens: the project folder, or Downloads when there is no project. Never T-Rex's own store of artifact versions, which is
-    /// bookkeeping rather than the person's files.
+    /// Where a save dialog opens: the folder the file being saved lives in, then the project, then Downloads. Never T-Rex's own store of artifact
+    /// versions, which is bookkeeping rather than the person's files, and never the application's own folder, which is where a session's working
+    /// folder can point: pressing Save there put the person's copy among the dlls.
     /// </summary>
-    internal static string? SaveStartFolder(string? projectPath, string? userProfile)
+    internal static string? SaveStartFolder(string? projectPath, string? userProfile, string? sourcePath = null, string? artifactStore = null,
+        string? appFolder = null)
     {
-        if (projectPath is { Length: > 0 } project && Directory.Exists(project)) return project;
+        var store = artifactStore is { Length: > 0 } ? Path.GetFullPath(artifactStore) : null;
+        var app = appFolder is { Length: > 0 } ? Path.GetFullPath(appFolder) : null;
+        bool Usable(string? folder) => folder is { Length: > 0 } && Directory.Exists(folder)
+            && (store is null || !IsInside(folder, store)) && (app is null || !IsInside(folder, app));
+
+        if (Usable(sourcePath is { Length: > 0 } source ? Path.GetDirectoryName(source) : null)) return Path.GetDirectoryName(sourcePath!)!;
+        if (Usable(projectPath)) return Path.GetFullPath(projectPath!);
         if (userProfile is { Length: > 0 })
         {
             var downloads = Path.Combine(userProfile, "Downloads");
-            if (Directory.Exists(downloads)) return downloads;
+            if (Usable(downloads)) return downloads;
         }
         return null;
+
+        static bool IsInside(string folder, string root)
+        {
+            var full = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
+            var rootFull = root.TrimEnd(Path.DirectorySeparatorChar);
+            return full.Equals(rootFull, StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>

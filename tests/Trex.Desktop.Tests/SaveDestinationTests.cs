@@ -27,6 +27,33 @@ public sealed class SaveDestinationTests
     }
 
     [Fact]
+    public void The_save_dialog_opens_beside_the_file_and_never_in_the_app_folder_or_the_artifact_store()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-save-beside-" + Guid.NewGuid().ToString("N"));
+        var home = Path.Combine(root, "home");
+        var downloads = Path.Combine(home, "Downloads");
+        var project = Path.Combine(root, "project");
+        var app = Path.Combine(root, "app");
+        var store = Path.Combine(app, "artifact-versions-v1");
+        foreach (var folder in new[] { downloads, project, app, store }) Directory.CreateDirectory(folder);
+        try
+        {
+            var beside = Path.Combine(project, "r52a.txt");
+            File.WriteAllText(beside, "x");
+            Assert.Equal(project, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(app, home, beside, store, app));
+            var stored = Path.Combine(store, "abc.txt");
+            File.WriteAllText(stored, "x");
+            Assert.Equal(project, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(project, home, stored, store, app));
+            var dll = Path.Combine(app, "T-Rex.dll");
+            File.WriteAllText(dll, "x");
+            Assert.Equal(project, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(project, home, dll, store, app));
+            Assert.Equal(downloads, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(app, home, dll, store, app));
+            Assert.NotEqual(app, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(app, home, null, store, app));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [Fact]
     public void The_save_dialog_opens_on_the_project_or_Downloads_and_never_on_the_artifact_store()
     {
         // The tester pressed Save without touching anything and the copy landed in ~/.cache/trex/artifact-versions-v1 among 36 hash-named files.
