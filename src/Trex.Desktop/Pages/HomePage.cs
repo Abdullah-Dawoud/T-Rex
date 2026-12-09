@@ -1103,6 +1103,20 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 _approvalCards.Children.Add(card);
             }
             ReportApprovalCards(approvals.Select(item => item.Id).ToList());
+            // A card that needs an answer is scrolled into view with its buttons. The tester's follow-up card was taller than the space above the composer,
+            // so its risk line and the whole action row sat below the fold, the panel did not move, and nothing said there was more: the card ended on a
+            // sentence and a person read that as the app being stuck.
+            if (_approvalCards.Children.Count > 0)
+            {
+                var card = _approvalCards.Children[^1];
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (card.Parent is null) return;
+                    var answers = card.GetVisualDescendants().OfType<Button>()
+                        .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
+                    (answers as Control ?? card).BringIntoView();
+                }, Avalonia.Threading.DispatcherPriority.Loaded);
+            }
         }
         // Each of these depends on something the event stream rarely changes, so each keeps its own cheap key and is
         // skipped when that key is unchanged. A fast stream then costs the live view only.
