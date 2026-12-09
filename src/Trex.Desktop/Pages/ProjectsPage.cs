@@ -29,7 +29,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         grid.Children.Add(Kit.Column(12, Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
-        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents and permissions. Settings are stored on this computer, not in the project."), grid);
+        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents and settings. Settings are stored on this computer, not in the project."), grid);
         var view = Kit.Page(page, 1200);
         view.SizeChanged += (_, e) =>
         {
@@ -51,7 +51,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         _selected = path;
         Refresh();
-        if (_detail.GetLogicalDescendants().OfType<Expander>().FirstOrDefault(item => Equals(item.Header, "Project settings and permissions")) is { } permissions)
+        if (_detail.GetLogicalDescendants().OfType<Expander>().FirstOrDefault(item => Equals(item.Header, "Project settings")) is { } permissions)
         {
             permissions.IsExpanded = true;
             permissions.BringIntoView();
@@ -177,7 +177,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.Text("AI: " + string.Join(", ", (profile.PreferredAgents.Count > 0 ? profile.PreferredAgents : Workspace.Settings.EnabledAgents).Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id)), "small"),
             Kit.Button("View available tools", () => { Workspace.OpenProject(profile.Path); Window.Navigate("connections"); }, "subtle"),
             work, memory,
-            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, open, settings)));
+            _sections.Build(profile.Path + "/settings", "Project settings", Kit.Column(12, open, settings)));
     }
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)
