@@ -179,8 +179,10 @@ public static class HomeLiveProjection
             var runs = session.Runs.Where(run => activeRuns.Count > 0 ? activeRuns.Contains(run.RunId) : true).TakeLast(4).ToArray();
             return runs.Select(run => new HomeRunDetail(
                 run.Agent.Length > 0 ? run.Agent : "Unknown agent",
-                run.Provider.Length > 0 ? run.Provider : HomeRunDetail.NotReported,
-                run.ModelReported && run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported,
+                // A figure that is known is stated; a figure that is not is left out rather than printed as a word that
+                // reads like a value. The line only says "Not reported" when it has nothing else to say.
+                run.Provider.Length > 0 ? run.Provider : "",
+                run.ModelReported && run.Model.Length > 0 ? run.Model : "",
                 run.Seconds > 0 ? TaskContributionProjection.Duration(run.Seconds) : "",
                 Usage(run.Usage),
                 run.ModelReported && run.Model.Length > 0)).ToArray();
@@ -188,12 +190,13 @@ public static class HomeLiveProjection
 
         static string Usage(Trex.Core.Agents.UsageReport? usage)
         {
-            if (usage is null) return HomeRunDetail.NotReported;
+            if (usage is null) return "";
             var parts = new List<string>();
             if (usage.InputTokens is { } input) parts.Add($"{input:N0} in");
             if (usage.OutputTokens is { } output) parts.Add($"{output:N0} out");
-            if (usage.CostUsd is { } cost) parts.Add($"${cost:0.00}");
-            return parts.Count == 0 ? HomeRunDetail.NotReported : string.Join(" · ", parts);
+            // The same words the Usage view uses: a reported zero says it was reported, and an unreported cost is not a zero.
+            if (usage.CostUsd is not null) parts.Add(Trex.Core.Agents.ProviderUsage.Cost(usage));
+            return string.Join(" · ", parts);
         }
     }
 
@@ -764,8 +767,10 @@ public sealed class HomeLiveView : UserControl
                 row.Problem = step.Problem;
             }
             var first = step.Group.Events[0];
+            // The row says what the step did. The exact command is evidence and lives in the step's own detail, not in a
+            // line a person scans.
             var context = item.Kind == RuntimeEventKind.Error ? item.Title
-                : first.Command.Length > 0 ? first.Command : item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted
+                : first.Title.Length > 0 ? first.Title : first.Command.Length > 0 ? first.Command : item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted
                     or RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall or RuntimeEventKind.TestStarted
                     or RuntimeEventKind.PlanCreated or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted
                     ? first.Title : "";
