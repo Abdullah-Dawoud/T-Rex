@@ -750,10 +750,24 @@ public sealed class MainWindow : Window, IWorkspaceUi
         return folders.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    /// <summary>
+    /// Where a project folder comes from. The native folder dialog cannot be driven from a test, so the picker sits behind
+    /// this hook: it is null in the program and uses the real dialog, and a test hands back a path instead. That is what
+    /// lets the confirmation that guards project creation be exercised end to end rather than only read.
+    /// </summary>
+    internal Func<string, Task<string?>>? ProjectFolderPicker { get; set; }
+
+    /// <summary>Asks for the folder a project will be created in, through the test hook when one is set.</summary>
+    internal async Task<string?> ChooseProjectFolderAsync()
+    {
+        if (ProjectFolderPicker is { } picker) return await picker("Choose a project folder");
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a project folder", AllowMultiple = false });
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public async Task PickProjectAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a project folder", AllowMultiple = false });
-        if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        if (await ChooseProjectFolderAsync() is not { } path) return;
         // The folder becomes a project, and everything the agents do afterwards happens in it, so the full path is shown and
         // confirmed before the project exists. A picker that adds a character nobody typed would otherwise create it in the
         // wrong place silently.
