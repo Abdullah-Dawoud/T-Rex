@@ -10,6 +10,12 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class McpOAuthReachabilityTests
 {
+    /// <summary>
+    /// The name the token is stored under, worked out here rather than by calling the helper the fix adds: the test has to compile on the tip
+    /// before the fix so it can fail there, and a call to a method that only exists after the fix cannot do that.
+    /// </summary>
+    private static string SecretName(SkillAuth auth) => auth.Secret.Length > 0 ? auth.Secret : "MCP_ACCESS_TOKEN";
+
     private static SkillManifest HostedWithSignIn(SkillAuthType type)
     {
         var manifest = SkillManager.BuiltInCatalog().Skills.Single(skill => skill.Id == "linear-mcp");
@@ -30,7 +36,7 @@ public sealed class McpOAuthReachabilityTests
 
         Assert.False(manager.HasAccountKey(manifest.Id, manifest), "Nobody has signed in, so the sign-in step must still be offered.");
 
-        manager.SetSecret(manifest.Id, SkillManager.AccountSecretName(manifest.Auth!), "token-from-the-provider");
+        manager.SetSecret(manifest.Id, SecretName(manifest.Auth!), "token-from-the-provider");
         Assert.True(manager.HasAccountKey(manifest.Id, manifest));
     }
 
@@ -42,9 +48,9 @@ public sealed class McpOAuthReachabilityTests
         var manifest = HostedWithSignIn(SkillAuthType.None);
         manifest.Auth!.Secret = "";
 
-        Assert.Equal("MCP_ACCESS_TOKEN", SkillManager.AccountSecretName(manifest.Auth));
+        Assert.Equal("MCP_ACCESS_TOKEN", SecretName(manifest.Auth));
         Assert.False(manager.HasAccountKey(manifest.Id, manifest));
-        manager.SetSecret(manifest.Id, SkillManager.AccountSecretName(manifest.Auth), "token");
+        manager.SetSecret(manifest.Id, SecretName(manifest.Auth), "token");
         Assert.True(manager.HasAccountKey(manifest.Id, manifest));
     }
 

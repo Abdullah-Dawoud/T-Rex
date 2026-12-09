@@ -19,8 +19,10 @@ namespace Trex.Tests;
 /// window or the system browser opening. A real provider and a real browser click remain the last mile; a green run here does not close them.
 ///
 /// The stub (Fixtures/oauth_stub_provider.py) refuses a wrong client secret, an expired code, a replayed code, a redirect URI that differs
-/// from the one the code was issued for, a wrong PKCE verifier and a replayed refresh token. The tests below fail if the client sends the
-/// wrong thing (the stub refuses) or treats a refusal as success (a token appears). Skipped when Python or OpenSSL is not installed.
+/// from the one the code was issued for, a wrong PKCE verifier, a replayed refresh token, and a registration request that is malformed or
+/// asks for a client authentication it does not support. It also advertises itself the way a hosted MCP server does: 401 on /mcp with a
+/// WWW-Authenticate naming its metadata, then the well-known documents. The tests below fail if the client sends the wrong thing (the stub
+/// refuses) or treats a refusal as success (a token appears). Skipped when Python or OpenSSL is not installed.
 /// </summary>
 public sealed class McpOAuthStubProviderTests
 {
@@ -68,6 +70,98 @@ public sealed class McpOAuthStubProviderTests
         // The provider rotates refresh tokens: sending the old one again is refused and the client says so.
         var replay = await Assert.ThrowsAsync<McpOAuthException>(() => flow.RefreshAsync(renewal!, oldRefresh, tokens.TokenEndpoint, CancellationToken.None));
         Assert.Contains("invalid_grant", replay.Message, StringComparison.Ordinal);
+    }
+
+    [StubFact]
+    public async Task A_provider_that_registers_clients_is_driven_from_discovery_to_a_token()
+    {
+        await using var stub = await Stub.StartAsync("normal");
+        var flow = new McpOAuthFlow(handler: stub.Handler());
+        // No client id and no typed endpoints: everything has to come from the provider, which is what a hosted server does.
+        var request = new McpOAuthRequest { ServerUrl = stub.Base + "/mcp", Scopes = ["read"] };
+        var lines = new List<string>();
+
+        var tokens = await flow.AuthorizeAsync(request, stub.Browser, lines.Add, CancellationToken.None);
+
+        Assert.StartsWith("at-", tokens.AccessToken);
+        Assert.StartsWith("dcr-", tokens.ClientId);
+        Assert.Equal("none", tokens.ClientAuthMethod);
+        Assert.Equal("", tokens.ClientSecret);
+        Assert.Contains(lines, line => line.Contains("Registering", StringComparison.Ordinal));
+
+        // What T-Rex asked the provider to register: itself, and the address the listener actually bound.
+        var state = await stub.StateAsync();
+        Assert.Equal(1, state.GetProperty("registrations").GetInt32());
+        var registration = state.GetProperty("last_registration");
+        Assert.Equal("T-Rex", registration.GetProperty("client_name").GetString());
+        Assert.Equal("none", registration.GetProperty("token_endpoint_auth_method").GetString());
+        var redirect = registration.GetProperty("redirect_uris")[0].GetString()!;
+        Assert.StartsWith("http://127.0.0.1:", redirect);
+        Assert.EndsWith("/callback", redirect);
+
+        // The authorization request used the registered client at the same address.
+        var seen = state.GetProperty("last_authorize");
+        Assert.Equal(tokens.ClientId, seen.GetProperty("client_id").GetString());
+        Assert.Equal(redirect, seen.GetProperty("redirect_uri").GetString());
+
+        // The registered client is stored with the token, and renewal works from what was stored.
+        var store = new MemoryStore();
+        McpOAuthStore.Save(store, SkillId, tokens, request, tokens.TokenEndpoint);
+        Assert.Equal(tokens.ClientId, store.Get(SkillManager.SecretKey(SkillId, McpOAuthStore.ClientId)));
+        Assert.Equal("none", store.Get(SkillManager.SecretKey(SkillId, McpOAuthStore.ClientAuthMethod)));
+        var renewal = McpOAuthStore.RenewalRequest(store, SkillId, request.ServerUrl);
+        Assert.NotNull(renewal);
+        Assert.Equal(tokens.ClientId, renewal!.ClientId);
+        Assert.Equal("none", renewal.ClientAuthMethod);
+        var renewed = await flow.RefreshAsync(renewal, McpOAuthStore.RefreshTokenOf(store, SkillId)!, tokens.TokenEndpoint, CancellationToken.None);
+        Assert.StartsWith("at-", renewed.AccessToken);
+    }
+
+    [StubFact]
+    public async Task A_provider_without_registration_asks_for_a_pasted_client_id()
+    {
+        await using var stub = await Stub.StartAsync("no-registration");
+        var flow = new McpOAuthFlow(handler: stub.Handler());
+        var request = new McpOAuthRequest { ServerUrl = stub.Base + "/mcp", Scopes = ["read"] };
+        var opened = false;
+
+        var failure = await Assert.ThrowsAsync<McpOAuthException>(() => flow.AuthorizeAsync(request, _ => { opened = true; return true; }, _ => { }, CancellationToken.None));
+
+        Assert.Contains("client id", failure.Message, StringComparison.Ordinal);
+        Assert.False(opened, "no consent page should open when there is no client to authorize");
+        var state = await stub.StateAsync();
+        Assert.Equal(0, state.GetProperty("registrations").GetInt32());
+        Assert.Equal(0, state.GetProperty("authorize_requests").GetInt32());
+    }
+
+    [StubFact]
+    public async Task The_provider_refuses_a_registration_that_is_malformed()
+    {
+        await using var stub = await Stub.StartAsync("normal");
+        using var client = new HttpClient(stub.Handler(), disposeHandler: true);
+
+        // No redirect_uris: a provider that accepted this would be a mirror, and the test below would prove nothing.
+        using var body = new StringContent("""{"client_name":"T-Rex"}""", System.Text.Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync(stub.Base + "/register", body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("invalid_client_metadata", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        var refusals = (await stub.StateAsync()).GetProperty("refusals").EnumerateArray().Select(entry => entry.GetString() ?? "").ToList();
+        Assert.Contains(refusals, entry => entry.StartsWith("invalid_client_metadata", StringComparison.Ordinal));
+    }
+
+    [StubFact]
+    public async Task Scopes_are_sent_with_the_separator_the_provider_asks_for()
+    {
+        await using var stub = await Stub.StartAsync("normal");
+        var flow = new McpOAuthFlow(handler: stub.Handler());
+        var request = stub.Request() with { Scopes = ["read", "write"], ScopeSeparator = "," };
+
+        var tokens = await flow.AuthorizeAsync(request, stub.Browser, _ => { }, CancellationToken.None);
+
+        Assert.StartsWith("at-", tokens.AccessToken);
+        var seen = (await stub.StateAsync()).GetProperty("last_authorize");
+        Assert.Equal("read,write", seen.GetProperty("scope").GetString());
     }
 
     [StubFact]

@@ -14,6 +14,10 @@ namespace Trex.Core.Connections;
 /// </summary>
 public sealed record McpOAuthEndpoints(string AuthorizationEndpoint, string TokenEndpoint, string Issuer, string Source)
 {
+    /// <summary>Where the provider registers a new client (RFC 7591). Empty means the provider does not offer it.</summary>
+    public string RegistrationEndpoint { get; init; } = "";
+    /// <summary>The client authentication the provider says its token endpoint accepts; empty when its metadata does not say.</summary>
+    public string TokenEndpointAuthMethod { get; init; } = "";
     /// <summary>True when the server itself advertised the endpoints rather than the person typing them.</summary>
     public bool Discovered => Source.Length > 0 && Source != TypedSource;
     internal const string TypedSource = "typed";
@@ -31,6 +35,15 @@ public sealed record McpOAuthRequest
     public IReadOnlyList<string> Scopes { get; init; } = [];
     public string AuthorizationEndpoint { get; init; } = "";
     public string TokenEndpoint { get; init; } = "";
+    /// <summary>Where to register a client when the server does not advertise it; empty means it is read from the server.</summary>
+    public string RegistrationEndpoint { get; init; } = "";
+    /// <summary>How the provider authenticates the client at its token endpoint; empty keeps the secret in the form body.</summary>
+    public string ClientAuthMethod { get; init; } = "";
+    /// <summary>What goes between scopes: a space, or a comma for providers whose documentation asks for one.</summary>
+    public string ScopeSeparator { get; init; } = " ";
+
+    /// <summary>The separator actually used, so a caller can never end up with an empty one.</summary>
+    internal string ScopeJoin => ScopeSeparator.Length > 0 ? ScopeSeparator : " ";
 
     public bool HasTypedEndpoints =>
         Uri.TryCreate(AuthorizationEndpoint, UriKind.Absolute, out var a) && a.Scheme == Uri.UriSchemeHttps &&
@@ -42,6 +55,10 @@ public sealed record McpOAuthTokens(string AccessToken, string TokenType, string
 {
     /// <summary>The token endpoint the token came from, so it can be stored and used to renew it later.</summary>
     public string TokenEndpoint { get; init; } = "";
+    /// <summary>The client the token was issued to: the pasted one, or the one T-Rex registered itself.</summary>
+    public string ClientId { get; init; } = "";
+    public string ClientSecret { get; init; } = "";
+    public string ClientAuthMethod { get; init; } = "";
     public bool HasRefreshToken => !string.IsNullOrEmpty(RefreshToken);
     public bool Expired(DateTimeOffset now) => ExpiresAt is { } at && now >= at.AddMinutes(-1);
 }
@@ -59,17 +76,21 @@ public static class McpOAuthDiscovery
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>Reads the endpoints for a server, or null when it advertises nothing this can use.</summary>
-    public static async Task<McpOAuthEndpoints?> DiscoverAsync(string serverUrl, CancellationToken cancellationToken)
+    public static Task<McpOAuthEndpoints?> DiscoverAsync(string serverUrl, CancellationToken cancellationToken) =>
+        DiscoverAsync(serverUrl, Http, cancellationToken);
+
+    /// <summary>The same discovery over a client the caller supplies, so a test can trust a certificate this computer made.</summary>
+    public static async Task<McpOAuthEndpoints?> DiscoverAsync(string serverUrl, HttpClient http, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var server) || server.Scheme != Uri.UriSchemeHttps) return null;
-        var metadata = await ResourceMetadataUrlAsync(server, cancellationToken).ConfigureAwait(false);
+        var metadata = await ResourceMetadataUrlAsync(server, http, cancellationToken).ConfigureAwait(false);
         if (metadata is null) return null;
-        var issuer = await IssuerFromAsync(metadata, cancellationToken).ConfigureAwait(false);
-        return issuer is null ? null : await EndpointsFromAsync(issuer, metadata.ToString(), cancellationToken).ConfigureAwait(false);
+        var issuer = await IssuerFromAsync(metadata, http, cancellationToken).ConfigureAwait(false);
+        return issuer is null ? null : await EndpointsFromAsync(issuer, metadata.ToString(), http, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The protected-resource metadata address: from the server's own 401 when it gives one, else the well-known paths of RFC 9728.</summary>
-    private static async Task<Uri?> ResourceMetadataUrlAsync(Uri server, CancellationToken cancellationToken)
+    private static async Task<Uri?> ResourceMetadataUrlAsync(Uri server, HttpClient http, CancellationToken cancellationToken)
     {
         try
         {
@@ -80,17 +101,17 @@ public static class McpOAuthDiscovery
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.Accept.ParseAdd("text/event-stream");
             request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2025-06-18");
-            using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)) return null;
             var advertised = AdvertisedMetadata(response);
-            if (advertised is not null && await ExistsAsync(advertised, cancellationToken).ConfigureAwait(false)) return advertised;
+            if (advertised is not null && await ExistsAsync(advertised, http, cancellationToken).ConfigureAwait(false)) return advertised;
         }
         catch (HttpRequestException) { }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { }
         // A server that answers without naming its metadata still publishes it at the well-known address of RFC 9728.
         foreach (var candidate in WellKnown(server, "oauth-protected-resource"))
         {
-            if (await ExistsAsync(candidate, cancellationToken).ConfigureAwait(false)) return candidate;
+            if (await ExistsAsync(candidate, http, cancellationToken).ConfigureAwait(false)) return candidate;
         }
         return null;
     }
@@ -114,9 +135,9 @@ public static class McpOAuthDiscovery
     }
 
     /// <summary>The first authorization server named by the protected-resource metadata.</summary>
-    private static async Task<Uri?> IssuerFromAsync(Uri metadata, CancellationToken cancellationToken)
+    private static async Task<Uri?> IssuerFromAsync(Uri metadata, HttpClient http, CancellationToken cancellationToken)
     {
-        using var document = await ReadJsonAsync(metadata, cancellationToken).ConfigureAwait(false);
+        using var document = await ReadJsonAsync(metadata, http, cancellationToken).ConfigureAwait(false);
         if (document is null) return null;
         if (!document.RootElement.TryGetProperty("authorization_servers", out var servers) || servers.ValueKind != JsonValueKind.Array) return null;
         foreach (var entry in servers.EnumerateArray())
@@ -127,11 +148,11 @@ public static class McpOAuthDiscovery
     }
 
     /// <summary>The authorization and token endpoints of one issuer, from RFC 8414 metadata or OpenID configuration.</summary>
-    private static async Task<McpOAuthEndpoints?> EndpointsFromAsync(Uri issuer, string source, CancellationToken cancellationToken)
+    private static async Task<McpOAuthEndpoints?> EndpointsFromAsync(Uri issuer, string source, HttpClient http, CancellationToken cancellationToken)
     {
         foreach (var candidate in WellKnown(issuer, "oauth-authorization-server").Concat(WellKnown(issuer, "openid-configuration")))
         {
-            using var document = await ReadJsonAsync(candidate, cancellationToken).ConfigureAwait(false);
+            using var document = await ReadJsonAsync(candidate, http, cancellationToken).ConfigureAwait(false);
             if (document is null) continue;
             var root = document.RootElement;
             var authorization = Text(root, "authorization_endpoint");
@@ -139,7 +160,13 @@ public static class McpOAuthDiscovery
             if (authorization.Length == 0 || token.Length == 0) continue;
             if (!Uri.TryCreate(authorization, UriKind.Absolute, out var a) || a.Scheme != Uri.UriSchemeHttps) continue;
             if (!Uri.TryCreate(token, UriKind.Absolute, out var t) || t.Scheme != Uri.UriSchemeHttps) continue;
-            return new McpOAuthEndpoints(authorization, token, Text(root, "issuer") is { Length: > 0 } named ? named : issuer.ToString(), source + " (" + candidate + ")");
+            var registration = Text(root, "registration_endpoint");
+            if (registration.Length > 0 && (!Uri.TryCreate(registration, UriKind.Absolute, out var r) || r.Scheme != Uri.UriSchemeHttps)) registration = "";
+            return new McpOAuthEndpoints(authorization, token, Text(root, "issuer") is { Length: > 0 } named ? named : issuer.ToString(), source + " (" + candidate + ")")
+            {
+                RegistrationEndpoint = registration,
+                TokenEndpointAuthMethod = ClientAuthFrom(root),
+            };
         }
         return null;
     }
@@ -153,19 +180,33 @@ public static class McpOAuthDiscovery
         if (path.Length > 1) yield return new Uri(origin + "/.well-known/" + name + path);
     }
 
-    private static async Task<bool> ExistsAsync(Uri address, CancellationToken cancellationToken)
+    /// <summary>
+    /// The client authentication to ask for, taken from the provider's own list: none when it is offered, so no secret is invented,
+    /// then a secret in the form body, then HTTP Basic.
+    /// </summary>
+    private static string ClientAuthFrom(JsonElement root)
     {
-        using var document = await ReadJsonAsync(address, cancellationToken).ConfigureAwait(false);
+        if (!root.TryGetProperty("token_endpoint_auth_methods_supported", out var methods) || methods.ValueKind != JsonValueKind.Array) return "";
+        var offered = methods.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.String).Select(m => m.GetString() ?? "").ToList();
+        if (offered.Contains("none")) return "none";
+        if (offered.Contains("client_secret_post")) return "client_secret_post";
+        if (offered.Contains("client_secret_basic")) return "client_secret_basic";
+        return "";
+    }
+
+    private static async Task<bool> ExistsAsync(Uri address, HttpClient http, CancellationToken cancellationToken)
+    {
+        using var document = await ReadJsonAsync(address, http, cancellationToken).ConfigureAwait(false);
         return document is not null;
     }
 
-    private static async Task<JsonDocument?> ReadJsonAsync(Uri address, CancellationToken cancellationToken)
+    private static async Task<JsonDocument?> ReadJsonAsync(Uri address, HttpClient http, CancellationToken cancellationToken)
     {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
             request.Headers.Accept.ParseAdd("application/json");
-            using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return null;
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             return text.Length == 0 ? null : JsonDocument.Parse(text);
@@ -201,9 +242,6 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
     {
         if (!Uri.TryCreate(request.ServerUrl, UriKind.Absolute, out var server) || server.Scheme != Uri.UriSchemeHttps)
             throw new McpOAuthException("The server address has to be an https address.");
-        if (request.ClientId.Trim().Length == 0)
-            throw new McpOAuthException("A client id is needed. Register T-Rex with the provider and paste the id it gives you.");
-
         var endpoints = await ResolveEndpointsAsync(request, status, cancellationToken).ConfigureAwait(false);
         var verifier = PkceVerifier();
         var challenge = PkceChallenge(verifier);
@@ -212,6 +250,8 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
         timeout.CancelAfter(Timeout);
         using var listener = LoopbackListener.Start();
         var redirect = listener.RedirectUri;
+        // Registration happens after the listener binds, because the provider is given the address it actually bound.
+        request = await EnsureClientAsync(request, endpoints, redirect, status, cancellationToken).ConfigureAwait(false);
         var authorize = AuthorizeUrl(endpoints.AuthorizationEndpoint, request, redirect, challenge, state);
         status(endpoints.Discovered ? "Sign-in page ready. Waiting for the provider." : "Sign-in page ready from the endpoints you typed. Waiting for the provider.");
         if (!openBrowser(authorize))
@@ -231,7 +271,7 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
         status("Signed in. Exchanging the code for a token.");
         var tokens = await ExchangeAsync(endpoints.TokenEndpoint, request, code, redirect, verifier, cancellationToken).ConfigureAwait(false);
         log?.Write("mcp_oauth_connected", new { host = server.Host, issuer = endpoints.Issuer, discovered = endpoints.Discovered });
-        return tokens;
+        return tokens with { ClientId = request.ClientId, ClientSecret = request.ClientSecret, ClientAuthMethod = request.ClientAuthMethod };
     }
 
     /// <summary>A new access token from a stored refresh token, for a server that expires its tokens.</summary>
@@ -250,10 +290,76 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
     private async Task<McpOAuthEndpoints> ResolveEndpointsAsync(McpOAuthRequest request, Action<string> status, CancellationToken cancellationToken)
     {
         if (request.HasTypedEndpoints)
-            return new McpOAuthEndpoints(request.AuthorizationEndpoint, request.TokenEndpoint, new Uri(request.AuthorizationEndpoint).GetLeftPart(UriPartial.Authority), McpOAuthEndpoints.TypedSource);
+            return new McpOAuthEndpoints(request.AuthorizationEndpoint, request.TokenEndpoint, new Uri(request.AuthorizationEndpoint).GetLeftPart(UriPartial.Authority), McpOAuthEndpoints.TypedSource)
+            {
+                RegistrationEndpoint = request.RegistrationEndpoint,
+                TokenEndpointAuthMethod = request.ClientAuthMethod,
+            };
         status("Asking the server where its sign-in lives.");
-        var discovered = await McpOAuthDiscovery.DiscoverAsync(request.ServerUrl, cancellationToken).ConfigureAwait(false);
+        var discovered = await McpOAuthDiscovery.DiscoverAsync(request.ServerUrl, _http, cancellationToken).ConfigureAwait(false);
         return discovered ?? throw new McpOAuthException("This server does not advertise an authorization server, so its two endpoints have to be typed. Its documentation names them.");
+    }
+
+    /// <summary>
+    /// The client to authorize with: the one the person pasted, or a new one registered with the provider at the address the loopback
+    /// listener actually bound. A provider that offers no registration keeps the paste flow, and says so in plain words instead of failing later.
+    /// </summary>
+    private async Task<McpOAuthRequest> EnsureClientAsync(McpOAuthRequest request, McpOAuthEndpoints endpoints, Uri redirect, Action<string> status, CancellationToken cancellationToken)
+    {
+        if (request.ClientId.Trim().Length > 0) return request;
+        var registration = request.RegistrationEndpoint.Length > 0 ? request.RegistrationEndpoint : endpoints.RegistrationEndpoint;
+        if (registration.Length == 0)
+            throw new McpOAuthException("This server does not register apps itself, so a client id has to be pasted. Its documentation says where to create one.");
+        status("Registering T-Rex with the provider.");
+        var registered = await RegisterAsync(registration, redirect, endpoints.TokenEndpointAuthMethod, cancellationToken).ConfigureAwait(false);
+        log?.Write("mcp_oauth_registered", new { host = new Uri(registration).Host, method = registered.AuthMethod });
+        return request with
+        {
+            ClientId = registered.ClientId,
+            ClientSecret = registered.ClientSecret,
+            ClientAuthMethod = registered.AuthMethod,
+        };
+    }
+
+    /// <summary>A client a provider issued to T-Rex itself; the secret is empty when the provider issues none.</summary>
+    private sealed record RegisteredClient(string ClientId, string ClientSecret, string AuthMethod);
+
+    /// <summary>
+    /// Registers T-Rex with the provider (RFC 7591): its name, the redirect address the listener bound, and the client authentication the
+    /// provider's own metadata accepts. Nothing is assumed about the answer beyond the client id the specification requires.
+    /// </summary>
+    private async Task<RegisteredClient> RegisterAsync(string endpoint, Uri redirect, string offeredMethod, CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps)
+            throw new McpOAuthException("The registration endpoint has to be an https address.");
+        var method = offeredMethod.Length > 0 ? offeredMethod : "none";
+        var body = new Dictionary<string, object>
+        {
+            ["client_name"] = "T-Rex",
+            ["redirect_uris"] = new[] { redirect.ToString() },
+            ["grant_types"] = new[] { "authorization_code", "refresh_token" },
+            ["response_types"] = new[] { "code" },
+            ["token_endpoint_auth_method"] = method,
+        };
+        using var message = new HttpRequestMessage(HttpMethod.Post, address)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
+        };
+        message.Headers.Accept.ParseAdd("application/json");
+        using var response = await _http.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = ErrorDetail(text);
+            throw new McpOAuthException("The provider refused to register T-Rex (HTTP " + (int)response.StatusCode + ")" + (detail.Length > 0 ? ": " + detail : "."));
+        }
+        using var document = Parse(text);
+        var root = document.RootElement;
+        var clientId = Text(root, "client_id");
+        if (clientId.Length == 0) throw new McpOAuthException("The provider answered the registration without a client id.");
+        var secret = Text(root, "client_secret");
+        var issued = Text(root, "token_endpoint_auth_method");
+        return new RegisteredClient(clientId, secret, issued.Length > 0 ? issued : (secret.Length > 0 ? "client_secret_post" : "none"));
     }
 
     private static Uri AuthorizeUrl(string endpoint, McpOAuthRequest request, Uri redirect, string challenge, string state)
@@ -268,7 +374,7 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
             "code_challenge_method=S256",
             "resource=" + Escape(request.ServerUrl),
         };
-        if (request.Scopes.Count > 0) query.Add("scope=" + Escape(string.Join(' ', request.Scopes)));
+        if (request.Scopes.Count > 0) query.Add("scope=" + Escape(string.Join(request.ScopeJoin, request.Scopes)));
         return new Uri(endpoint + (endpoint.Contains('?') ? "&" : "?") + string.Join('&', query));
     }
 
@@ -290,8 +396,18 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps)
             throw new McpOAuthException("The token endpoint has to be an https address.");
-        using var content = new FormUrlEncodedContent(form);
-        using var response = await _http.PostAsync(address, content, cancellationToken).ConfigureAwait(false);
+        // HTTP Basic instead of a form field, when that is what the provider's metadata says it accepts.
+        string? basic = null;
+        if (request.ClientAuthMethod == "client_secret_basic" && request.ClientId.Length > 0 && request.ClientSecret.Length > 0)
+        {
+            form.Remove("client_secret");
+            basic = Convert.ToBase64String(Encoding.UTF8.GetBytes(request.ClientId + ":" + request.ClientSecret));
+        }
+        using var message = new HttpRequestMessage(HttpMethod.Post, address) { Content = new FormUrlEncodedContent(form) };
+        // GitHub answers a form body unless JSON is asked for, so this header is what makes the reply readable at all.
+        message.Headers.Accept.ParseAdd("application/json");
+        if (basic is not null) message.Headers.TryAddWithoutValidation("Authorization", "Basic " + basic);
+        using var response = await _http.SendAsync(message, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -316,6 +432,10 @@ public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handle
         try { return JsonDocument.Parse(text); }
         catch (JsonException) { throw new McpOAuthException("The provider answered with something that is not a token response."); }
     }
+
+    /// <summary>One string field of a JSON answer, or empty when the provider did not send it.</summary>
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
 
     /// <summary>The provider's own error code and description, when it sent them.</summary>
     private static string ErrorDetail(string text)
@@ -440,6 +560,7 @@ public static class McpOAuthStore
     public const string RefreshToken = "MCP_OAUTH_REFRESH_TOKEN";
     public const string ClientId = "MCP_OAUTH_CLIENT_ID";
     public const string ClientSecret = "MCP_OAUTH_CLIENT_SECRET";
+    public const string ClientAuthMethod = "MCP_OAUTH_CLIENT_AUTH";
     public const string TokenEndpoint = "MCP_OAUTH_TOKEN_ENDPOINT";
     public const string Scopes = "MCP_OAUTH_SCOPES";
     public const string ExpiresAt = "MCP_OAUTH_EXPIRES_AT";
@@ -448,8 +569,12 @@ public static class McpOAuthStore
     {
         store.Set(Skills.SkillManager.SecretKey(skillId, AccessToken), tokens.AccessToken);
         if (tokens.RefreshToken is { Length: > 0 } refresh) store.Set(Skills.SkillManager.SecretKey(skillId, RefreshToken), refresh);
-        if (request.ClientId.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientId), request.ClientId);
-        if (request.ClientSecret.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientSecret), request.ClientSecret);
+        var clientId = request.ClientId.Length > 0 ? request.ClientId : tokens.ClientId;
+        var clientSecret = request.ClientSecret.Length > 0 ? request.ClientSecret : tokens.ClientSecret;
+        var clientAuth = request.ClientAuthMethod.Length > 0 ? request.ClientAuthMethod : tokens.ClientAuthMethod;
+        if (clientId.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientId), clientId);
+        if (clientSecret.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientSecret), clientSecret);
+        if (clientAuth.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientAuthMethod), clientAuth);
         if (tokenEndpoint.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, TokenEndpoint), tokenEndpoint);
         if (tokens.Scope.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, Scopes), tokens.Scope);
         if (tokens.ExpiresAt is { } at) store.Set(Skills.SkillManager.SecretKey(skillId, ExpiresAt), at.ToString("O"));
@@ -466,6 +591,7 @@ public static class McpOAuthStore
             ServerUrl = serverUrl,
             ClientId = clientId,
             ClientSecret = store.Get(Skills.SkillManager.SecretKey(skillId, ClientSecret)) ?? "",
+            ClientAuthMethod = store.Get(Skills.SkillManager.SecretKey(skillId, ClientAuthMethod)) ?? "",
             Scopes = (store.Get(Skills.SkillManager.SecretKey(skillId, Scopes)) ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries),
             TokenEndpoint = endpoint,
         };

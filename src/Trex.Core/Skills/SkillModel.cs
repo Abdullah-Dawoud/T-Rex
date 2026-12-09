@@ -61,6 +61,8 @@ public enum SkillAuthType
     ApiKey,
     /// <summary>The skill uses a command-line tool that the user signs in to with that tool's own login command.</summary>
     CliLogin,
+    /// <summary>A hosted server that signs the person in through the provider's own page; the token takes the place of a pasted key.</summary>
+    OAuth,
 }
 
 /// <summary>A read-only request that proves a key works (for example GitHub's /user). The key goes only to this https host.</summary>
@@ -86,6 +88,11 @@ public sealed class SkillOAuth
     public string RegistrationUrl { get; set; } = "";
     public string AuthorizationEndpoint { get; set; } = "";
     public string TokenEndpoint { get; set; } = "";
+    /// <summary>
+    /// What goes between scopes in the authorization request. A space is the OAuth default; Linear's documentation asks for commas,
+    /// so an entry whose provider does that says so here instead of the client guessing.
+    /// </summary>
+    public string ScopeSeparator { get; set; } = " ";
     /// <summary>Plain-language line saying what the sign-in grants.</summary>
     public string Note { get; set; } = "";
 }

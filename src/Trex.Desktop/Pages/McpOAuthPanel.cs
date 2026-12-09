@@ -23,6 +23,7 @@ public sealed class McpOAuthPanel(MainWindow window)
         public string RegistrationUrl { get; init; } = "";
         public string AuthorizationEndpoint { get; init; } = "";
         public string TokenEndpoint { get; init; } = "";
+        public string ScopeSeparator { get; init; } = " ";
 
         public static Seed From(SkillManifest manifest) => new(
             manifest.Name,
@@ -30,9 +31,10 @@ public sealed class McpOAuthPanel(MainWindow window)
             manifest.Description,
             manifest.Auth?.OAuth?.Scopes ?? [])
         {
-            RegistrationUrl = manifest.Auth?.OAuth?.RegistrationUrl ?? manifest.Auth?.SetupUrl ?? "",
+            RegistrationUrl = manifest.Auth?.OAuth?.RegistrationUrl ?? "",
             AuthorizationEndpoint = manifest.Auth?.OAuth?.AuthorizationEndpoint ?? "",
             TokenEndpoint = manifest.Auth?.OAuth?.TokenEndpoint ?? "",
+            ScopeSeparator = string.IsNullOrEmpty(manifest.Auth?.OAuth?.ScopeSeparator) ? " " : manifest.Auth!.OAuth!.ScopeSeparator,
         };
     }
 
@@ -70,7 +72,7 @@ public sealed class McpOAuthPanel(MainWindow window)
     {
         var name = new TextBox { Text = seed.Name, PlaceholderText = "Name shown in your tools" };
         var url = new TextBox { Text = seed.ServerUrl, PlaceholderText = "https://server.example.com/mcp" };
-        var clientId = new TextBox { PlaceholderText = "Client id from the provider" };
+        var clientId = new TextBox { PlaceholderText = "Client id, only when the provider does not register apps itself" };
         var clientSecret = new TextBox { PlaceholderText = "Client secret, when the provider issues one", PasswordChar = '•' };
         var scopes = new TextBox { Text = string.Join(' ', seed.Scopes), PlaceholderText = "Scopes, space separated" };
         var authorization = new TextBox { Text = seed.AuthorizationEndpoint, PlaceholderText = "Authorization endpoint (only when the server does not advertise it)" };
@@ -89,7 +91,7 @@ public sealed class McpOAuthPanel(MainWindow window)
             Kit.Text(seed.ServerUrl.Length > 0
                 ? $"\"{seed.Name}\" signs you in through the provider's own page. Your password stays with the provider."
                 : "A hosted server that signs you in through the provider's own page. Your password stays with the provider.", "body"),
-            Kit.Text("The client id is yours: the provider issues it when you register T-Rex as an application. T-Rex ships no client id and sees no password.", "small"),
+            Kit.Text("T-Rex registers itself with the provider when the provider allows it, so there is nothing to paste. Where it does not, the provider issues you a client id and you paste that. T-Rex ships no client id of its own and never sees your password.", "small"),
             seed.RegistrationUrl.Length > 0
                 ? Kit.Button("Open the page where the client id is created", () =>
                 {
@@ -114,6 +116,7 @@ public sealed class McpOAuthPanel(MainWindow window)
                 Scopes = (scopes.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries),
                 AuthorizationEndpoint = (authorization.Text ?? "").Trim(),
                 TokenEndpoint = (tokenEndpoint.Text ?? "").Trim(),
+                ScopeSeparator = seed.ScopeSeparator,
             };
             signIn.IsEnabled = false;
             try
@@ -121,7 +124,12 @@ public sealed class McpOAuthPanel(MainWindow window)
                 var flow = new McpOAuthFlow(Workspace.Core.Log);
                 var tokens = await flow.AuthorizeAsync(request, uri => { Workspace.Core.Platform.OpenUrl(uri); return true; }, text => status.Text = text, cancel.Token);
                 clientSecret.Text = "";
-                outcome = new Outcome(tokens, request);
+                outcome = new Outcome(tokens, request with
+                {
+                    ClientId = tokens.ClientId,
+                    ClientSecret = tokens.ClientSecret,
+                    ClientAuthMethod = tokens.ClientAuthMethod,
+                });
                 window.Dialogs.Close(0);
             }
             catch (McpOAuthException ex) { status.Text = ex.Message; }
