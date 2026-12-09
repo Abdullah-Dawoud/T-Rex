@@ -89,4 +89,20 @@ public sealed class WorkingTimeTests
         var column = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Trex.Desktop", "Pages", "RunStatsColumn.cs"));
         Assert.Contains("if (_running || waitingOnPerson)", column);
     }
+
+    [Fact]
+    public void While_the_request_waits_the_clock_ends_now_and_not_at_the_last_finished_run()
+    {
+        // The tester's screen: an earlier run of the request ended after 16 s, then the next step asked for an approval. At 28 s of waiting the
+        // column read 00:16 and at 88 s it still read 00:16, because the request's end was taken as that earlier run's end and the waited figure
+        // was capped by it. Here the ledger holds 80 s of Waiting and is still live; the request is 88 s old.
+        var session = new Session { CreatedAt = Sent };
+        session.CurrentRequestStartedAt = Sent;
+        session.Runs.Add(new RunRecord { At = Sent, Seconds = 16 });
+        session.Timing = new TaskTimingLedger { StartedAt = Sent, LastObservedAt = Sent, Phase = TaskTimingPhase.Waiting,
+            RunningStamp = System.Diagnostics.Stopwatch.GetTimestamp(), PhaseSeconds = new() { [TaskTimingPhase.Active] = 8, [TaskTimingPhase.Waiting] = 80 } };
+        var usage = HomeLiveProjection.RequestUsage(session, Sent.AddSeconds(88));
+        Assert.Equal(80, usage.Waited.TotalSeconds, 1.0);
+        Assert.Equal(8, usage.Elapsed.TotalSeconds, 1.0);
+    }
 }

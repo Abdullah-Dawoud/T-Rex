@@ -162,7 +162,11 @@ public static class HomeLiveProjection
             // so the settled figure is the same span the execution summary measures.
             var settledAt = requestRuns.Count > 0 && requestRuns[^1].Seconds > 0
                 ? requestRuns[^1].At + TimeSpan.FromSeconds(requestRuns[^1].Seconds) : (DateTimeOffset?)null;
-            var elapsed = (settledAt ?? now) - (boundary ?? session.CreatedAt);
+            // While the request is still live (the ledger is running and not completed) the clock ends now, not at the last finished run: a run
+            // that ended while the next one waits on an approval left the figure frozen at that run's end, and "Waited on you" was capped by
+            // it (00:16 at 28 s and still 00:16 at 88 s on the tester's screen).
+            var live = session.Timing is { CompletedAt: null, RunningStamp: not null };
+            var elapsed = (live ? now : settledAt ?? now) - (boundary ?? session.CreatedAt);
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
             // Working time, not wall time: the clock the person reads excludes the time the run spent waiting on them (an approval, an
             // answer) or paused. The ledger already records those phases; the header, the stats column and the disclosure all read this
