@@ -36,8 +36,6 @@ public sealed partial class WorkspacePanel : UserControl
     private readonly MainWindow _window;
     private readonly ContentControl _host = new();
     private readonly Button _surfacePicker;
-    private readonly Dictionary<WorkspaceSurface, Button> _quickButtons = new();
-    private readonly UniformGrid _quickSwitches = new() { Columns = 2, Margin = new Thickness(6, 0, 6, 2) };
     private readonly Dictionary<WorkspaceSurface, Control> _surfaces = new();
     private WorkspaceSurface _selected = WorkspaceSurface.Activity;
     private readonly TabControl _browserTabs = new();
@@ -62,7 +60,6 @@ public sealed partial class WorkspacePanel : UserControl
     private readonly ContentControl _webHeader = new();
     private DockPanel? _webPage;
     private bool _pending;
-    private readonly Button _expandButton;
     private readonly Button _runControl;
     private WorkspaceSurface? _headerSurface;
     private bool _headerLive;
@@ -119,7 +116,6 @@ public sealed partial class WorkspacePanel : UserControl
         _surfacePicker.HorizontalAlignment = HorizontalAlignment.Stretch;
         Avalonia.Automation.AutomationProperties.SetName(_surfacePicker, "More workspace utilities");
         _surfacePicker.Click += (_, _) => ShowMore(_surfacePicker);
-        _expandButton = Kit.IconButton(Icons.Expand, "Wider panel", () => ExpandRequested?.Invoke());
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(4, 1, 2, 1) };
         header.Children.Add(_surfacePicker);
         _idePill = Kit.Button("IDE", () => { }, "subtle", Icons.Keyboard);
@@ -142,22 +138,14 @@ public sealed partial class WorkspacePanel : UserControl
         header.Children.Add(actions);
         var divider = new Border { Height = 1 };
         divider.Res(Border.BackgroundProperty, "BorderBrush");
-        var primary = QuickSurfaces;
-        for (var index = 0; index < primary.Count; index++)
+        // The utilities keep their shortcuts (Ctrl+Shift+1-4) but are not drawn as a second row of tabs: the picker above
+        // is the one visible way in, and a grid that is built and never placed in the window is not a control at all.
+        for (var index = 0; index < QuickSurfaces.Count; index++)
         {
-            var surface = primary[index];
-            var shortcut = QuickShortcut(index);
-            var button = Kit.Button(SurfaceName(surface), () => Select(surface), "tab", SurfaceIcon(surface), "Open " + SurfaceName(surface) + " utility", shortcut);
-            button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            button.HorizontalContentAlignment = HorizontalAlignment.Center;
-            button.Padding = new Thickness(8, 3); button.Margin = new Thickness(1); button.MinHeight = 28;
-            Avalonia.Automation.AutomationProperties.SetName(button, "Open " + SurfaceName(surface) + " utility");
-            _quickButtons[surface] = button; _quickSwitches.Children.Add(button);
-            var binding = new KeyBinding { Gesture = new KeyGesture((Key)((int)Key.D1 + index), KeyModifiers.Control | KeyModifiers.Shift),
-                Command = new RelayCommand(() => { _window.SetPanelOpen(true); Select(surface); }) };
-            KeyBindings.Add(binding);
+            var surface = QuickSurfaces[index];
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture((Key)((int)Key.D1 + index), KeyModifiers.Control | KeyModifiers.Shift),
+                Command = new RelayCommand(() => { _window.SetPanelOpen(true); Select(surface); }) });
         }
-        _quickSwitches.SizeChanged += (_, args) => _quickSwitches.Columns = args.NewSize.Width >= 480 ? 4 : 2;
         // The selector owns utility navigation. Keyboard shortcuts remain available.
         var top = Kit.Column(0, header, _artifactNotice, divider);
         var layout = new DockPanel();
@@ -232,9 +220,6 @@ public sealed partial class WorkspacePanel : UserControl
     public void SetExpanded(bool expanded)
     {
         _isWide = expanded;
-        _expandButton.Content = Kit.Icon(Icons.Expand, 16);
-        Avalonia.Automation.AutomationProperties.SetName(_expandButton, expanded ? "Narrower panel" : "Wider panel");
-        ToolTip.SetTip(_expandButton, expanded ? "Narrower panel" : "Wider panel");
     }
 
     private void RefreshSoon()
@@ -306,7 +291,6 @@ public sealed partial class WorkspacePanel : UserControl
             _surfacePicker.Content = content;
             ToolTip.SetTip(_surfacePicker, "More panels: agents, memory, usage, graph, problems and tools");
         }
-        foreach (var pair in _quickButtons) pair.Value.Classes.Set("active", pair.Key == _selected);
         // "Preview live output" is a pointer to the preview. Inside the preview it only repeats the file name, so it gives its row back.
         _artifactNotice.IsVisible = _artifactNotice.Content is not null && _selected != WorkspaceSurface.Preview;
         UpdateIdePill();
