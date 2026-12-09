@@ -31,6 +31,23 @@ public sealed class MarkStoppedTests
     }
 
     [Fact]
+    public void An_approval_stored_with_no_state_is_still_closed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-markstopped-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var store = new SessionStore(root);
+        var session = new Session { Status = SessionStatus.Running, Mode = "build", Request = "Change the files" };
+        // What a killed run leaves behind: a title and no state.
+        session.Events.Add(new RuntimeEvent { Kind = RuntimeEventKind.ApprovalRequired, State = "", NativeId = "approve1", Title = "Waiting for your approval to change files" });
+        Assert.True(store.Save(session));
+
+        Assert.True(store.MarkStopped(session));
+
+        var saved = store.Load(session.Id);
+        Assert.Contains(saved!.Events, item => item.Kind == RuntimeEventKind.ApprovalUsed && item.State == "Expired" && item.NativeId == "approve1");
+    }
+
+    [Fact]
     public void A_finished_session_is_left_alone()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-markstopped-" + Guid.NewGuid().ToString("N"));

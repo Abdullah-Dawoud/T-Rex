@@ -455,6 +455,17 @@ public sealed class SessionStore
     }
 
     /// <summary>
+    /// An approval that was open when the app stopped. The stored event can carry no state at all and only a title ("Waiting for your
+    /// approval to change files"), so matching on state == "Waiting" alone found nothing and left a chat claiming someone was still being
+    /// waited on. An approval with a resolution recorded is not open.
+    /// </summary>
+    private static bool OpenApproval(RuntimeEvent item, Session session) =>
+        item.Kind == RuntimeEventKind.ApprovalRequired
+        && (item.State.Length == 0 || item.State == "Waiting")
+        && (item.NativeId.Length == 0 || !session.Events.Any(resolution =>
+            resolution.Kind == RuntimeEventKind.ApprovalUsed && resolution.NativeId == item.NativeId));
+
+    /// <summary>
     /// Marks one session that nothing is running any more as interrupted, with the warning and the expired approval the startup pass
     /// records. The startup pass walks the index; a session it misses leaves a chat that looks like it is waiting for an answer nobody can
     /// give, so the screen that opens it can call this too.
@@ -464,7 +475,7 @@ public sealed class SessionStore
         if (!SessionStatusText.IsActive(session.Status)) return false;
         session.Status = SessionStatus.Interrupted;
         session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
-        foreach (var open in session.Events.Where(item => item.Kind == RuntimeEventKind.ApprovalRequired && item.State == "Waiting").ToArray())
+        foreach (var open in session.Events.Where(item => OpenApproval(item, session)).ToArray())
             RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
                 open.Title, open.TaskId, open.Provider);
         return Save(session);
@@ -483,7 +494,7 @@ public sealed class SessionStore
             session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
             // The approval that was open when T-Rex stopped can never be answered now. It is recorded as expired, so no row keeps claiming
             // that someone is being waited on for a session that is already dead.
-            foreach (var open in session.Events.Where(item => item.Kind == RuntimeEventKind.ApprovalRequired && item.State == "Waiting").ToArray())
+            foreach (var open in session.Events.Where(item => OpenApproval(item, session)).ToArray())
                 RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
                     open.Title, open.TaskId, open.Provider);
             var dispatched = session.Dispatches.Select(dispatch => dispatch.TaskId).Concat(session.Runs.Select(run => run.TaskId))
