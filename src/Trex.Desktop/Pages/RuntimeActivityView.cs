@@ -66,8 +66,8 @@ public sealed class RuntimeActivityView : UserControl
         _productionMonitor = productionMonitor;
         _modelOrbs = new ModelStatusOrbs(_workspace) { IsVisible = !compact && initialTab == "Activity" };
         _disclosure = ActivityDisclosure.Simple;
-        Avalonia.Automation.AutomationProperties.SetName(_events, "T-Rex runtime activity");
-        Avalonia.Automation.AutomationProperties.SetName(_search, "Filter runtime activity");
+        Avalonia.Automation.AutomationProperties.SetName(_events, "Activity");
+        Avalonia.Automation.AutomationProperties.SetName(_search, "Filter activity");
         _events.ItemTemplate = new FuncDataTemplate<ActivityGroup>((item, _) => item is null ? null : _raw
             ? Kit.Column(3, Row(item), Kit.Text(item.Representative.Kind + " · " + RuntimeEvents.SourceLabel(item.Representative.Source), "caption"))
             : _disclosure == ActivityDisclosure.Simple && item.Id == _simpleCurrentId && item.Representative.Kind is
@@ -92,7 +92,7 @@ public sealed class RuntimeActivityView : UserControl
         _navigation = tabs;
         _disclosurePicker = new ComboBox { ItemsSource = new[] { "Simple", "Detailed", "Diagnostic" }, SelectedIndex = (int)_disclosure, MinWidth = 126 };
         Avalonia.Automation.AutomationProperties.SetName(_disclosurePicker, "Activity detail level");
-        ToolTip.SetTip(_disclosurePicker, "Simple: major progress. Detailed: grouped evidence. Diagnostic: retained source events.");
+        ToolTip.SetTip(_disclosurePicker, "Simple: the main steps. Detailed: the steps with what proved them. Diagnostic: the raw events T-Rex recorded.");
         _disclosurePicker.SelectionChanged += (_, _) =>
         {
             if (_disclosurePicker.SelectedIndex is < 0 or > 2) return;
@@ -189,7 +189,7 @@ public sealed class RuntimeActivityView : UserControl
             RuntimeGraph.CloseWorkspace(_graph);
             _graph = null; _graphSession = ""; _runtimeSession = ""; ClearDetails();
             _visibleGroups.Clear();
-            _body.Content = Kit.EmptyState(Icons.Pulse, "No active task", "Plans, memory, files, commands and provider activity appear here when work starts.");
+            _body.Content = Kit.EmptyState(Icons.Pulse, "Nothing is running", "Plans, memory, files, commands and AI service activity appear here when work starts.");
             _summary.Text = "Ready when you are"; return;
         }
         var conversationChain = _workspace.ConversationGraphTurns(session);
@@ -252,7 +252,7 @@ public sealed class RuntimeActivityView : UserControl
             while (_visibleGroups.Count > visible.Length) _visibleGroups.RemoveAt(_visibleGroups.Count - 1);
             var retainedHosts = visible.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var id in _inlineHosts.Keys.Where(id => !retainedHosts.Contains(id)).ToArray()) _inlineHosts.Remove(id);
-            _body.Content = visible.Length > 0 ? _eventLayer : Kit.EmptyState(Icons.Pulse, "No matching activity", "Change the filter or inspect raw events.");
+            _body.Content = visible.Length > 0 ? _eventLayer : Kit.EmptyState(Icons.Pulse, "No matching activity", "Change the filter, or switch to Diagnostic to see the raw events.");
             _eventFollow?.ContentChanged();
             _refreshing = false;
         }
@@ -405,7 +405,7 @@ public sealed class RuntimeActivityView : UserControl
         if (selected.Kind == RuntimeEventKind.TaskCompleted)
         {
             _detailView = null; _detailKey = "";
-            _details.Content = Inspector(Kit.Button("View result in Home", () => _window.Navigate("home"), "link"));
+            _details.Content = Inspector(Kit.Button("Open the result in Home", () => _window.Navigate("home"), "link"));
             return;
         }
         var group = _groups.FirstOrDefault(item => item.Events.Any(value => value.Id == selected.Id)) ?? new(ActivityProjection.Category(selected.Kind), selected.Title, new[] { selected });
@@ -428,7 +428,7 @@ public sealed class RuntimeActivityView : UserControl
     {
         var close = Kit.IconButton(Icons.Close, "Close selected evidence", ClearDetails);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        header.Children.Add(Kit.Text(title.Length > 0 ? "Selected evidence · " + title : "Selected evidence", "small")); Grid.SetColumn(close, 1); header.Children.Add(close);
+        header.Children.Add(Kit.Text(title.Length > 0 ? "Evidence · " + title : "Evidence", "small")); Grid.SetColumn(close, 1); header.Children.Add(close);
         var inline = Kit.Column(6, header, content); inline.Classes.Add("inline-detail"); return inline;
     }
 
@@ -486,7 +486,7 @@ public sealed class RuntimeActivityView : UserControl
         {
             if (session.Projectless || _workspace.Project is null || !SessionStore.SamePath(session.Project, _workspace.Project.Path))
             {
-                panel.Children.Add(Kit.Text("Select this session's project to inspect its retained project usage.", "small"));
+                panel.Children.Add(Kit.Text("Choose this chat's project to see what it has used.", "small"));
                 return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
             }
             var since = _usageScope == 4 ? new DateTimeOffset(DateTime.Today, DateTimeOffset.Now.Offset) : _usageScope == 5 ? DateTimeOffset.Now.AddDays(-7) : (DateTimeOffset?)null;
@@ -495,7 +495,7 @@ public sealed class RuntimeActivityView : UserControl
             summaries.RemoveAll(item => item.Id == session.Id);
             summaries.Add(new SessionSummary { Id = session.Id, Project = session.Project, Projectless = session.Projectless, Team = session.Team, CreatedAt = session.CreatedAt, Contributions = UsageLedger.Contributions(session) });
             snapshot = UsageLedger.ProjectContributions(summaries, session.Project, _usageScope == 3 ? session.Team : null, since);
-            panel.Children.Add(Kit.Text($"{snapshot.Sessions:N0} sessions kept for this project. Older sessions do not record which model ran them, so they are left out of the model breakdown.", "caption"));
+            panel.Children.Add(Kit.Text($"{snapshot.Sessions:N0} chats kept for this project. Older chats do not record which model ran them, so they are left out of the breakdown by model.", "caption"));
         }
         else
         {
@@ -506,7 +506,7 @@ public sealed class RuntimeActivityView : UserControl
                 lock (session) tasks = session.Tasks.ToArray();
                 if (tasks.Length == 0)
                 {
-                    panel.Children.Add(Kit.Text("No separate task records. Open a session to see what it used.", "small"));
+                    panel.Children.Add(Kit.Text("There is no task-by-task record for this. Open the chat to see what it used.", "small"));
                     return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
                 }
                 if (!tasks.Any(task => task.Id == _usageTaskId)) _usageTaskId = tasks.First().Id;
@@ -528,13 +528,13 @@ public sealed class RuntimeActivityView : UserControl
     }
     private static Control Memory(Session session, RuntimeEvent[] events)
     {
-        var panel = Kit.Column(10, Kit.Text("T-Rex Memory used", "subtitle"), Kit.Text("Live activity, session record, working handoff and durable memory remain separate. Current source/tests retain authority.", "caption"));
+        var panel = Kit.Column(10, Kit.Text("What T-Rex remembered", "subtitle"), Kit.Text("This shows what ran. Memory keeps what was learned, and the files in your project are always the final word.", "caption"));
         // The engine records memory uses under the session lock while a run is active; copy them under the same lock.
         MemoryUse[] uses;
         lock (session) uses = session.MemoryUses.TakeLast(12).ToArray();
         foreach (var use in uses)
         {
-            panel.Children.Add(Kit.Text($"{use.Agent} · {use.Provider} · {use.Context.Items.Count} selected · {(use.Context.Submitted ? "submitted" : "prepared, not submitted")}", "small"));
+            panel.Children.Add(Kit.Text($"{use.Agent} · {use.Provider} · {use.Context.Items.Count} selected · {(use.Context.Submitted ? "sent" : "prepared, not sent")}", "small"));
             panel.Children.Add(new Expander { Header = "Sources, scope and verification", Content = Kit.Selectable(use.Context.Text, "small") });
         }
         foreach (var item in events.TakeLast(12)) panel.Children.Add(new Expander { Header = item.Title + " · " + RuntimeEvents.SourceLabel(item.Source), Content = Kit.Selectable(item.Detail, "small") });

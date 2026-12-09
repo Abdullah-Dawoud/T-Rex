@@ -1458,7 +1458,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     /// <summary>Tokens per agent as the agents reported them (inside Details).</summary>
     private Control UsageDetail(Session session)
-        => UsageContributionView.Build(UsageLedger.Contributions(session), "Model contributions");
+        => UsageContributionView.Build(UsageLedger.Contributions(session), "Model usage");
 
     private void ContinueFrom(Session session)
     {
