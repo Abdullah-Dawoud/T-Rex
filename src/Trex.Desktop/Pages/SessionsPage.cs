@@ -169,20 +169,25 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         foreach (var group in hits.GroupBy(hit => hit.SessionId))
         {
             var first = group.First();
-            var button = ListButton(first.SessionId, first.SessionTitle, $"{group.Count()} match{(group.Count() == 1 ? "" : "es")} · {Path.GetFileName(first.Project.TrimEnd('/', '\\'))}", null);
+            // The same row found by searching carried no verdict while the same row reached by scrolling did. A search result is a row,
+            // so it gets the row's badge from the same summary the list uses.
+            var summary = Workspace.Core.Sessions.Summarize(first.SessionId);
+            var button = ListButton(first.SessionId, first.SessionTitle, $"{group.Count()} match{(group.Count() == 1 ? "" : "es")} · {Path.GetFileName(first.Project.TrimEnd('/', '\\'))}",
+                summary?.Status, summary?.ProductionReady ?? false, summary?.ReviewStatus ?? "");
             ((StackPanel)button.Content!).Children.Add(Kit.Text($"{first.Where}: {first.Snippet}", "caption"));
             _list.Children.Add(button);
         }
     }
 
     /// <summary>
-    /// The one phrase the Activity page uses for a finished run whose check did not pass. The row and the card beside it
-    /// read the same words, so the two cannot disagree about the state; the row's meta line names which check it was.
+    /// One phrase for the state, used by the row and the chat card alike: "Needs a review". The row used to say "Finished without a
+    /// check" for the same state the card called "Needs a review", and two names for one state read as two different problems. What
+    /// kind of check was missing belongs in the row's meta line, which names it.
     /// </summary>
     private static (string Text, Tone Tone, string Icon) VerdictLook(SessionStatus status, bool productionReady, string reviewStatus)
     {
         var look = HomePage.StatusLook(status, productionReady, reviewStatus);
-        return status == SessionStatus.OutputReadyReviewIncomplete ? ("Finished without a check", look.Tone, look.Icon) : look;
+        return status == SessionStatus.OutputReadyReviewIncomplete ? ("Needs a review", look.Tone, look.Icon) : look;
     }
 
     /// <summary>What makes two rows the same request: the words asked for, ignoring case, spacing and a cut-off tail.</summary>
@@ -237,7 +242,11 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Kit.Text($"{session.CreatedAt.ToLocalTime():d MMM yyyy HH:mm} · AI team: {string.Join(", ", session.Agents)}" + (session.Agents.Count > 1 && session.Leader.Length > 0 ? $" · led by {session.Leader}" : ""), "small"));
         // The state is written on this row, so the cure is here too. It used to live only on a Home card that, for a saved message,
         // did not draw it: the row said "Needs a review" and offered six actions, none of which cleared it.
-        var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
+        // The row's own verdict is what puts the cure on it: a finished run that needs a review, or a chat whose message was saved,
+        // is exactly the row someone opens when the next message will not run. The block itself can be in the saved copy rather than
+        // the copy in memory, and ClearRecoveryBlocks clears both.
+        var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired)
+            || session.Status is SessionStatus.ExecutionReview or SessionStatus.OutputReadyReviewIncomplete;
         var actions = Kit.Wrap(
             blocked ? Kit.Button("I checked the files · clear this", () => { Workspace.ClearRecoveryBlocks(session); RefreshList(); }, "", Icons.Check,
                 "Clear the block this chat recorded, so its next message runs instead of being saved again") : null,

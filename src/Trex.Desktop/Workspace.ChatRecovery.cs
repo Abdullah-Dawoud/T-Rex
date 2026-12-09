@@ -157,10 +157,20 @@ public sealed partial class Workspace
     public void ClearRecoveryBlocks(Session session)
     {
         var cleared = session.RecoveryCheckpoints.RemoveAll(item => item.BlocksWrites || item.WriteInspectionRequired);
-        if (cleared > 0) Core.Sessions.Save(session);
-        Ui?.Toast(cleared > 0 ? "Cleared" : "Nothing to clear", cleared > 0
-            ? "The earlier changes are marked as reviewed. Send your message again and it will run."
-            : "There was no block to clear.", ToastKind.Success);
+        // The saved copy can still hold the block after the one on screen is gone: a run in this chat wrote the block to disk, and a
+        // later copy of the session never carried it forward. Only clearing the copy in memory left the file saying
+        // "write inspection required" with an unchanged timestamp, so a restart brought the block back and the chat was stuck again.
+        // Clearing means the saved copy is clear too, whichever side still had something to clear.
+        var stored = Core.Sessions.Load(session.Id);
+        var storedBlocked = stored is not null
+            && stored.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
+        var anything = cleared > 0 || storedBlocked;
+        if (anything && !Core.Sessions.Save(session))
+            Ui?.Toast("The clear could not be saved", "History could not be written, so this chat may be blocked again after a restart. Check free storage and history-folder access, then clear it again.", ToastKind.Error);
+        else
+            Ui?.Toast(anything ? "Cleared" : "Nothing to clear", anything
+                ? "The earlier changes are marked as reviewed. Send your message again and it will run."
+                : "There was no block to clear.", ToastKind.Success);
         RuntimeChanged?.Invoke();
         SettingsChanged?.Invoke();
     }

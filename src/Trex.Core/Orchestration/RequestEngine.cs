@@ -858,7 +858,15 @@ public sealed partial class RequestEngine
             _reviewStatus = "Review Skipped";
             _reviewDetail = "The requested file passed local validation. Optional semantic review was not completed.";
         }
-        return "Planned tasks finished and output files are available. File checks were performed during execution.";
+        // The row said "File checks were performed during execution" while a task under it said a file was not checked. The sentence
+        // now names what was left unchecked instead of claiming a check that did not happen.
+        var uncheckedFiles = tasks.SelectMany(task => task.ArtifactChecks)
+            .Where(check => check.Contains("NotChecked", StringComparison.Ordinal))
+            .Select(check => check.Split(':')[0].Trim())
+            .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return uncheckedFiles.Length == 0
+            ? "Planned tasks finished and output files are available. File checks were performed during execution."
+            : $"Planned tasks finished and output files are available. {uncheckedFiles.Length} of {outputs.Length} files had no structural check: {string.Join(", ", uncheckedFiles.Take(3))}.";
     }
 
     /// <summary>

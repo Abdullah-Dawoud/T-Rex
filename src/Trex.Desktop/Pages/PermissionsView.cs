@@ -246,7 +246,7 @@ public static class PermissionsView
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
             // The risk is part of the decision, not context for it: it is the reason someone might say no, so it sits
             // above the answers where it cannot be approved past.
-            Kit.Selectable("Risk · " + RiskText(approval.Request.Risk), "caption"),
+            Kit.Selectable("Risk · " + RiskText(approval.Request), "caption"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
             approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
             // Two answers, then the longer list of scopes only if it is asked for. Deny is a real choice, so it carries
@@ -281,7 +281,7 @@ public static class PermissionsView
         {
             var request = approval.Request;
             var detail = string.Join(" · ", new[] { request.CapabilityLabel, request.Target }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            rows.Children.Add(Kit.Row(8, Kit.Text("Risk · " + RiskText(request.Risk), "caption", request.Routine ? "Text3Brush" : "WarningBrush"),
+            rows.Children.Add(Kit.Row(8, Kit.Text("Risk · " + RiskText(request), "caption", request.Routine ? "Text3Brush" : "WarningBrush"),
                 Kit.Text(request.Title + (detail.Length > 0 ? " — " + detail : ""), "small")));
         }
         var routine = approvals.Where(item => item.Request.Routine).Select(item => item.Id).ToArray();
@@ -299,6 +299,14 @@ public static class PermissionsView
         content.Classes.Add("inline-detail");
         return content;
     }
+
+    /// <summary>
+    /// What this request can actually do. A read outside the project is stored as sensitive because of where the data comes from, but
+    /// it copies files and changes nothing there; saying "touches private or account data" for an empty folder taught people to click
+    /// through the line that is supposed to make them stop.
+    /// </summary>
+    public static string RiskText(ApprovalRequest request) =>
+        request.ReadOnlyCopy ? "reads a folder outside this project, as read-only copies" : RiskText(request.Risk);
 
     /// <summary>The stored risk is a classification name. The card says what the action can do instead.</summary>
     public static string RiskText(ApprovalRisk risk) => risk switch

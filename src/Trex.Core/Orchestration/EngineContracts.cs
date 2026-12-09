@@ -65,6 +65,11 @@ public sealed record ApprovalRequest(string Title, string Detail, IReadOnlyList<
     public string CapabilityLabel { get; init; } = "";
     public string ProviderLabel { get; init; } = "";
     public bool SessionOnly { get; init; }
+    /// <summary>
+    /// True when the action only reads a copy of something and changes nothing where it lives, such as a folder outside the project.
+    /// The risk line uses it so the card describes what the action can do instead of the class it was stored under.
+    /// </summary>
+    public bool ReadOnlyCopy { get; init; }
     public ApprovalRisk Risk { get; init; }
     public string Target { get; init; } = "";
     /// <summary>

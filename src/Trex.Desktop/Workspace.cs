@@ -1236,7 +1236,8 @@ public sealed partial class Workspace : IEngineHost
             members = members.Where(member => member.Adapter.CanEnforceReadOnly).ToList();
             if (members.Count == 0)
                 return SaveRecoveryMessage(request, continueFrom ?? cloneOf!, unresolvedWrites,
-                    "Your message is saved. Select an agent with enforced read-only access for a provider answer. "
+                    "Your message is saved, not run: this chat recorded changes that were never checked, and no agent here can enforce read-only. "
+                    + "Press \"I checked the files · clear this\" on this card, then send the message again. "
                     + Shorten(Redactor.Redact(unresolvedWrites.Last().Reason), 450)
                     + " Files and recorded changes remain available.");
         }

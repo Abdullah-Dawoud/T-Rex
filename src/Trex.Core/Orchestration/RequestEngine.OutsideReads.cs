@@ -46,7 +46,7 @@ public sealed partial class RequestEngine
                     $"The request names {path}, which is outside the project. Agents get read-only copies of what they need from {folder}; nothing there is changed. Protected locations (keys, credentials, browser profiles, password stores, T-Rex's secret store) are never read. Allow reading {folder} for this request?",
                     _options.Members.Select(member => member.Name).ToList())
                 {
-                    Risk = ApprovalRisk.Sensitive, Summary = "Read " + folder, Payload = folder, Target = folder, SessionOnly = true,
+                    Risk = ApprovalRisk.Sensitive, Summary = "Read " + folder, Payload = folder, Target = folder, SessionOnly = true, ReadOnlyCopy = true,
                 }, cancellationToken).ConfigureAwait(false);
                 SetStatus(SessionStatus.Running);
                 // Decide again against the folder just allowed: a link below it is still refused.
