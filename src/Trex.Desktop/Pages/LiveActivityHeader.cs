@@ -293,7 +293,12 @@ public sealed class LiveActivityHeader : Border
         // An approval that is waiting on the person is a waiting state, whatever the run's own status says: the engine keeps the session
         // Running while it waits for the answer, so the header read "Working" with a live Stop and a clock beside a card asking for a decision.
         var awaiting = _workspace.OpenChatAwaitsThePerson;
-        Apply(_working, stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
+        // The clock and the Stop belong to a run this app is actually running. A record whose owner is gone is not Working, whatever its
+        // stored status says, so the header runs the same ownership test the store runs before it draws either of them. A saved chat with an
+        // unanswered approval reads as waiting on the person; any other saved chat that still says Running reads Interrupted.
+        var working = _working && session is { } open && _workspace.RunningSessionIds.Contains(open.Id);
+        var status = _workspace.DrawnStatus(session, awaiting);
+        Apply(working, stalled, status, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, quiet,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,

@@ -52,6 +52,19 @@ public sealed partial class Workspace
         // follows it. Without this the header said "Working" with a Stop and a clock over a chat that was waiting on the person since 08:48.
         || Trex.Core.Sessions.SessionStore.HasOpenApproval(session));
 
+    /// <summary>
+    /// The status the header may draw for a chat. A record whose owner process is gone is not Running, whatever it saved: the header runs the
+    /// same ownership test the store runs when it marks a chat Interrupted, so a clock and a Stop can never be drawn for a run nothing owns. A
+    /// chat waiting on the person reads as waiting, because that is what it is; any other saved chat that still says it is working reads Interrupted.
+    /// </summary>
+    public SessionStatus? DrawnStatus(Session? session, bool awaiting)
+    {
+        if (session is not { } saved) return null;
+        if (RunningSessionIds.Contains(saved.Id)) return saved.Status;
+        if (!SessionStatusText.IsActive(saved.Status)) return saved.Status;
+        return awaiting ? SessionStatus.WaitingForApproval : SessionStatus.Interrupted;
+    }
+
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
     private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId));
 

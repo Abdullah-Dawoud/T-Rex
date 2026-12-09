@@ -779,6 +779,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     // ---------------------------------------------------------------- steering
 
     internal void ShowSteerPromptForTest(string text) => ShowSteerPrompt(text);
+    internal LiveActivityHeader? LiveHeaderForTest => _liveHeader;
 
     private void ShowSteerPrompt(string text)
     {
