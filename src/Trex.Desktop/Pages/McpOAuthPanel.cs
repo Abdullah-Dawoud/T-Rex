@@ -46,7 +46,7 @@ public sealed class McpOAuthPanel(MainWindow window)
         try
         {
             var installed = Workspace.Core.Skills.AddRemoteMcpServer(seed.Name, seed.ServerUrl, outcome.Tokens.AccessToken, seed.Description);
-            McpOAuthStore.Save(Workspace.Core.Platform, installed.Id, outcome.Tokens, outcome.Request, outcome.Tokens.TokenEndpoint);
+            McpOAuthStore.Save(Workspace.Core.Platform.SecureStore, installed.Id, outcome.Tokens, outcome.Request, outcome.Tokens.TokenEndpoint);
             Workspace.NotifyConnectionsChanged();
             // Nothing renews a token yet, so the message says what is stored and not what will happen to it.
             window.Toast(seed.Name + " connected",
@@ -118,7 +118,7 @@ public sealed class McpOAuthPanel(MainWindow window)
             signIn.IsEnabled = false;
             try
             {
-                var flow = new McpOAuthFlow(Workspace.Core.Platform, Workspace.Core.Log);
+                var flow = new McpOAuthFlow(Workspace.Core.Log);
                 var tokens = await flow.AuthorizeAsync(request, uri => { Workspace.Core.Platform.OpenUrl(uri); return true; }, text => status.Text = text, cancel.Token);
                 clientSecret.Text = "";
                 outcome = new Outcome(tokens, request);

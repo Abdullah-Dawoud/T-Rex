@@ -416,7 +416,7 @@ public sealed class ConnectWizard(MainWindow window)
                 return false;
             }
             skills.SetSecret(installed.Id, oauth.Secret.Length > 0 ? oauth.Secret : McpOAuthStore.AccessToken, signedIn.Tokens.AccessToken);
-            McpOAuthStore.Save(Workspace.Core.Platform, installed.Id, signedIn.Tokens, signedIn.Request, signedIn.Tokens.TokenEndpoint);
+            McpOAuthStore.Save(Workspace.Core.Platform.SecureStore, installed.Id, signedIn.Tokens, signedIn.Request, signedIn.Tokens.TokenEndpoint);
             secret.Set(true, "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".");
         }
         else if (manifest.Auth is { Type: SkillAuthType.ApiKey } auth)

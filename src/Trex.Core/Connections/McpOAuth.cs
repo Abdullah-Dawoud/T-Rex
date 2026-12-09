@@ -184,12 +184,15 @@ public static class McpOAuthDiscovery
 /// a loopback listener on 127.0.0.1 for the redirect, and the code exchanged for a token. Nothing is stored here; the caller decides
 /// where the token goes.
 /// </summary>
-public sealed class McpOAuthFlow(IPlatformService platform, TrexLog? log = null)
+public sealed class McpOAuthFlow(TrexLog? log = null, HttpMessageHandler? handler = null)
 {
     /// <summary>How long the person has to finish signing in before the attempt is abandoned.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    /// <summary>The client this flow uses; a handler is given only by tests, so a token exchange can be checked without a provider.</summary>
+    private readonly HttpClient _http = handler is null ? Http : new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <param name="openBrowser">Opens the consent page. Returns false when no browser could be opened, so the flow can say so and
     /// still show the address for copying.</param>
@@ -283,12 +286,12 @@ public sealed class McpOAuthFlow(IPlatformService platform, TrexLog? log = null)
         return await PostTokenAsync(endpoint, form, request, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<McpOAuthTokens> PostTokenAsync(string endpoint, Dictionary<string, string> form, McpOAuthRequest request, CancellationToken cancellationToken)
+    private async Task<McpOAuthTokens> PostTokenAsync(string endpoint, Dictionary<string, string> form, McpOAuthRequest request, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps)
             throw new McpOAuthException("The token endpoint has to be an https address.");
         using var content = new FormUrlEncodedContent(form);
-        using var response = await Http.PostAsync(address, content, cancellationToken).ConfigureAwait(false);
+        using var response = await _http.PostAsync(address, content, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -441,9 +444,8 @@ public static class McpOAuthStore
     public const string Scopes = "MCP_OAUTH_SCOPES";
     public const string ExpiresAt = "MCP_OAUTH_EXPIRES_AT";
 
-    public static void Save(IPlatformService platform, string skillId, McpOAuthTokens tokens, McpOAuthRequest request, string tokenEndpoint)
+    public static void Save(ISecureStore store, string skillId, McpOAuthTokens tokens, McpOAuthRequest request, string tokenEndpoint)
     {
-        var store = platform.SecureStore;
         store.Set(Skills.SkillManager.SecretKey(skillId, AccessToken), tokens.AccessToken);
         if (tokens.RefreshToken is { Length: > 0 } refresh) store.Set(Skills.SkillManager.SecretKey(skillId, RefreshToken), refresh);
         if (request.ClientId.Length > 0) store.Set(Skills.SkillManager.SecretKey(skillId, ClientId), request.ClientId);
@@ -454,9 +456,8 @@ public static class McpOAuthStore
     }
 
     /// <summary>The request needed to renew a token, rebuilt from what was stored when the server was connected.</summary>
-    public static McpOAuthRequest? RenewalRequest(IPlatformService platform, string skillId, string serverUrl)
+    public static McpOAuthRequest? RenewalRequest(ISecureStore store, string skillId, string serverUrl)
     {
-        var store = platform.SecureStore;
         var clientId = store.Get(Skills.SkillManager.SecretKey(skillId, ClientId));
         var endpoint = store.Get(Skills.SkillManager.SecretKey(skillId, TokenEndpoint));
         if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(endpoint)) return null;
@@ -470,10 +471,10 @@ public static class McpOAuthStore
         };
     }
 
-    public static string? RefreshTokenOf(IPlatformService platform, string skillId) =>
-        platform.SecureStore.Get(Skills.SkillManager.SecretKey(skillId, RefreshToken));
+    public static string? RefreshTokenOf(ISecureStore store, string skillId) =>
+        store.Get(Skills.SkillManager.SecretKey(skillId, RefreshToken));
 
-    public static bool Expired(IPlatformService platform, string skillId, DateTimeOffset now) =>
-        platform.SecureStore.Get(Skills.SkillManager.SecretKey(skillId, ExpiresAt)) is { } text &&
+    public static bool Expired(ISecureStore store, string skillId, DateTimeOffset now) =>
+        store.Get(Skills.SkillManager.SecretKey(skillId, ExpiresAt)) is { } text &&
         DateTimeOffset.TryParse(text, null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) && now >= at.AddMinutes(-1);
 }
