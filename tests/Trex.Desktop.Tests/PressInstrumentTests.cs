@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Trex.Core;
@@ -229,6 +230,56 @@ public sealed class PressInstrumentTests
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Pump(window);
             Assert.False(bar.IsExpanded, "Escape did not close the sheet");
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>
+    /// The list opens in the page: a press anywhere on the row toggles it, not only the chevron, and opening it pushes what is below the bar
+    /// down instead of painting over it. As a floating sheet it painted underneath the Agents row beside it and that row showed through the list.
+    /// </summary>
+    [AvaloniaFact]
+    public void A_press_on_the_bar_row_toggles_the_list_and_the_open_list_pushes_the_page_down()
+    {
+        var bar = new LivePlanBar(id => id);
+        bar.Refresh(new Session
+        {
+            Request = "goal", Status = SessionStatus.Running,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Running, Started = DateTimeOffset.UtcNow },
+                new() { Id = "t2", Title = "Two", State = TaskState.Queued },
+            ],
+        }, running: true);
+        var below = new Border { Height = 40, Background = Avalonia.Media.Brushes.Gray };
+        DockPanel.SetDock(bar, Dock.Top);
+        DockPanel.SetDock(below, Dock.Top);
+        var window = new Window { Width = 500, Height = 700, Content = new DockPanel { LastChildFill = false, Children = { bar, below } } };
+        try
+        {
+            window.Show();
+            Pump(window);
+            var closedY = below.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+
+            // The row's words, not the chevron: a press on the text has to work like a press on the bar.
+            var onTheRow = bar.TranslatePoint(new Point(24, bar.Bounds.Height / 2), window);
+            Assert.NotNull(onTheRow);
+            window.MouseMove(onTheRow!.Value);
+            Pump(window);
+            window.MouseDown(onTheRow.Value, MouseButton.Left);
+            window.MouseUp(onTheRow.Value, MouseButton.Left);
+            Pump(window);
+            Assert.True(bar.IsExpanded, "a press on the bar's words did not open the list");
+
+            var openY = below.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            Assert.True(openY > closedY + 20, $"the open list did not push the page down (closed {closedY}, open {openY})");
+
+            // The same press closes it, which is the handler path the tester proved on the real app.
+            window.MouseDown(onTheRow.Value, MouseButton.Left);
+            window.MouseUp(onTheRow.Value, MouseButton.Left);
+            Pump(window);
+            Assert.False(bar.IsExpanded, "a second press on the row did not close the list");
+            Assert.Equal(closedY, below.TranslatePoint(new Point(0, 0), window)!.Value.Y);
         }
         finally { window.Close(); }
     }

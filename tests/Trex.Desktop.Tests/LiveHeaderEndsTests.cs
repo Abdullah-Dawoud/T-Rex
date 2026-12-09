@@ -50,11 +50,15 @@ public sealed class LiveHeaderEndsTests
     {
         // The defect: a queued or working run, with elapsed time already in hand, read "Stopped after 21s" while the
         // panel beside it said "Working 00:20". The status decides the word; a measured duration cannot make a live run stopped.
-        foreach (var status in new[] { SessionStatus.Running, SessionStatus.Paused, SessionStatus.Stopping })
-        {
-            var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
-            Assert.Equal("Working", state.Label);
-        }
+        // Each active status says the word the rest of the screen says, and none of them says the run stopped. Asserted one by one: the
+        // loop this replaces expected "Working" for all three, which hid that a paused run was being called working and left whatever a
+        // stopping run says untested. The column beside the header names the same two states "Paused" and "Stopping" (HomePage.StatusLook).
+        Assert.Equal("Working", LiveHeaderState.From(SessionStatus.Running, stalled: false, doneIn: "21s").Label);
+        Assert.Equal("Paused", LiveHeaderState.From(SessionStatus.Paused, stalled: false, doneIn: "21s").Label);
+        Assert.Equal("Stopping", LiveHeaderState.From(SessionStatus.Stopping, stalled: false, doneIn: "21s").Label);
+        // A paused or stopping run is not working, so it does not animate and offers no sign that work is going on.
+        Assert.False(LiveHeaderState.From(SessionStatus.Paused, stalled: false, doneIn: "21s").Animating);
+        Assert.False(LiveHeaderState.From(SessionStatus.Stopping, stalled: false, doneIn: "21s").Animating);
         // A chat waiting on the person is not working, whatever duration is in hand: 51bfc04595 made both waiting states say what they
         // need and drop the Stop, which is the rule this same test was written for. It listed the waiting states as "Working" because
         // that was true before that commit.

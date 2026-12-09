@@ -19,13 +19,16 @@ public sealed class RequestUsageScopeTests
     {
         var session = new Session { CreatedAt = Now.AddMinutes(-40) };
         session.Runs.Add(new RunRecord { At = Now.AddMinutes(-30), Seconds = 12, Usage = new UsageReport { InputTokens = 1000, OutputTokens = 100 } });
-        session.CurrentRequestStartedAt = Now.AddMinutes(-2);
+        // The request's clock is its own span, and a run record's At is when that run ENDED: this request started 14.6 s before its last run
+        // ended, so the figure is the 14.6 s of work and not the 40 minutes of chat behind it.
+        session.CurrentRequestStartedAt = Now.AddMinutes(-2).AddSeconds(-14.6);
         session.Runs.Add(new RunRecord { At = Now.AddMinutes(-2), Seconds = 14.6, Usage = new UsageReport { InputTokens = 8000, OutputTokens = 176 } });
 
         var usage = HomeLiveProjection.RequestUsage(session, Now);
 
         Assert.Equal(8176, usage.Tokens);
-        Assert.Equal(TimeSpan.FromSeconds(14.6), usage.Elapsed);
+        // A hair either side of the work: the span is carried in ticks, and a chat-wide figure would be 40 minutes, nowhere near this.
+        Assert.InRange(usage.Elapsed.TotalSeconds, 14.59, 14.61);
     }
 
     [Fact]

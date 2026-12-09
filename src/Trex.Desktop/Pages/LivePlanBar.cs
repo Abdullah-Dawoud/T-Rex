@@ -25,7 +25,7 @@ public sealed class LivePlanBar : Border
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 4 };
     private readonly StackPanel _list = Kit.Column(4);
     private readonly Control _chevron = Kit.Icon(Icons.ChevronDown, 14, "Text3Brush");
-    private readonly Popup _curtain;
+    private readonly Border _sheet;
     private bool _expanded;
     private string? _listKey;
     /// <summary>The plan the list was last asked to show; the list is built from it only while the curtain is open.</summary>
@@ -53,34 +53,39 @@ public sealed class LivePlanBar : Border
         Grid.SetColumn(_chevron, 2);
         header.Children.Add(_chevron);
         _list.Margin = new Thickness(0);
-        // The whole bar is one hit target (a transparent background makes empty areas clickable), and the task list
-        // opens as a floating curtain over the content below, so opening it never moves the conversation.
+        // The whole row is one hit target: a transparent background makes the empty space beside the words clickable, so a press anywhere on
+        // the bar opens or closes the list instead of only the chevron at its end.
         _progress.IsHitTestVisible = false;
-        var surface = new Border { Background = Brushes.Transparent, Child = Kit.Column(6, header, _progress), Cursor = new Cursor(StandardCursorType.Hand) };
-        var sheet = new Border { Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Child = new ScrollViewer { MaxHeight = 360, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _list } };
-        sheet.Classes.Add("panel");
-        // The sheet stays on the overlay layer so nothing can clip it, but it is not a light-dismiss popup: a light-dismiss surface puts a
-        // layer over the whole window that takes the next press anywhere, which is how the first press on an approval card was being spent
-        // closing a sheet nobody had opened. A press outside the sheet closes it from the window's own handler, which only observes.
-        _curtain = new Popup
+        Background = Brushes.Transparent;
+        Focusable = true;
+        // The list opens in the page rather than over it. As a floating sheet it painted underneath the Agents row beside it and that row
+        // showed through the list, and a sheet that covers what it is meant to replace is worse than one that moves it: in the page, the list
+        // pushes the rest of the page down and nothing behind it is left half visible.
+        _sheet = new Border
         {
-            Placement = PlacementMode.Bottom, PlacementTarget = this, IsLightDismissEnabled = false,
-            OverlayInputPassThroughElement = this, Child = sheet, ShouldUseOverlayLayer = true,
+            Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 6, 0, 0), IsVisible = false,
+            Child = new ScrollViewer
+            {
+                MaxHeight = 360, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _list,
+            },
         };
-        Child = new Panel { Children = { surface, _curtain } };
-        surface.PointerPressed += (_, e) =>
-        {
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-            e.Handled = true;
-            Toggle();
-        };
-        surface.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle(); } };
-        surface.Focusable = true;
-        _curtain.Closed += (_, _) => { _expanded = false; Unhook(); _chevron.RenderTransform = new RotateTransform(0); };
+        _sheet.Classes.Add("panel");
+        Child = Kit.Column(6, header, _progress, _sheet);
+        // Tunnel, and handled events too: a child inside the row that answers the press must not make the row dead to it.
+        AddHandler(PointerPressedEvent, RowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle(); } };
     }
 
-    /// <summary>True while the floating task list is open.</summary>
+    private void RowPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed && point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
+        e.Handled = true;
+        Toggle();
+    }
+
+    /// <summary>True while the task list is open.</summary>
     public bool IsExpanded => _expanded;
 
     public void Toggle()
@@ -88,14 +93,12 @@ public sealed class LivePlanBar : Border
         _expanded = !_expanded;
         if (_expanded)
         {
-            sheetWidth();
             if (_pendingPlan is { } plan) BuildList(plan);
-            _curtain.IsOpen = true;
+            _sheet.IsVisible = true;
             Hook();
         }
-        else { _curtain.IsOpen = false; Unhook(); }
+        else { _sheet.IsVisible = false; Unhook(); }
         _chevron.RenderTransform = new RotateTransform(_expanded ? 180 : 0);
-        void sheetWidth() { if (_curtain.Child is Border sheet && Bounds.Width > 0) sheet.Width = Bounds.Width; }
     }
 
     private TopLevel? _root;
@@ -136,7 +139,6 @@ public sealed class LivePlanBar : Border
         if (!_expanded) return;
         // The bar opens and closes the sheet itself, and a press inside the sheet is a press on the plan.
         if (e.Source is Visual source && (source == this || this.IsVisualAncestorOf(source))) return;
-        if (e.Source is Visual inside && _curtain.Child is Visual child && (inside == child || child.IsVisualAncestorOf(inside))) return;
         Toggle();
     }
 

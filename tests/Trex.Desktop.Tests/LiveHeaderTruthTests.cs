@@ -46,10 +46,21 @@ public sealed class LiveHeaderTruthTests
         // The boundary that made it visible: just under a minute.
         Assert.Equal("59 s", LiveActivityHeader.Spoken(TimeSpan.FromSeconds(59.6)));
         Assert.Equal("00:59", HomeLiveView.ClockText(TimeSpan.FromSeconds(59.6)));
-        var session = new Session { Status = SessionStatus.Complete };
-        session.Runs.Add(new() { RunId = "r", Agent = "Builder", Seconds = 6.6 });
+        // The fixture is the shape the code documents: a run record's At is stamped when the run ENDED and its Seconds is the work, so a
+        // request that started 6.6 s before that stamp reads 6.6 s. Adding the run's own Seconds on top of its end stamp read 13.2 s, which
+        // is the double count this pins down.
+        var started = new DateTimeOffset(2026, 12, 9, 17, 0, 0, TimeSpan.Zero);
+        var session = new Session { Status = SessionStatus.Complete, CreatedAt = started, CurrentRequestStartedAt = started };
+        session.Runs.Add(new() { RunId = "r", Agent = "Builder", At = started.AddSeconds(6.6), Seconds = 6.6 });
         var reported = HomeLiveProjection.Build(session, false).Usage.Elapsed;
-        Assert.InRange(reported.TotalSeconds, 6.6, 6.7);
+        // A tolerance a hair either side of the work, because the span is carried in ticks: a double count reads 13.2 s, nowhere near this.
+        Assert.InRange(reported.TotalSeconds, 6.59, 6.61);
+        // The case that made the old shape wrong: an interrupted request restarts, and the restart stamp is not an end, so the figure stays
+        // the work that was actually done instead of growing to the moment it was restarted.
+        var crashed = new Session { Status = SessionStatus.Interrupted, CreatedAt = started, CurrentRequestStartedAt = started };
+        crashed.Runs.Add(new() { RunId = "r", Agent = "Builder", At = started.AddSeconds(6.6), Seconds = 6.6 });
+        crashed.Timing = new TaskTimingLedger { StartedAt = started, LastObservedAt = started.AddSeconds(6.6), CompletedAt = started.AddSeconds(60) };
+        Assert.InRange(HomeLiveProjection.Build(crashed, false).Usage.Elapsed.TotalSeconds, 6.59, 6.61);
         // Whatever the projection hands back, the two surfaces render that one value the same way.
         Assert.Equal("6 s", LiveActivityHeader.Spoken(reported));
         Assert.Equal("00:06", HomeLiveView.ClockText(reported));
