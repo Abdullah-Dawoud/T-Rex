@@ -836,6 +836,12 @@ public sealed class HomeLiveView : UserControl
             // A download already states its own word as the line's state, so it is not repeated in the text.
             var aside = step.Problem && _window.Workspace.Session?.Status is not (SessionStatus.Cancelled or SessionStatus.Interrupted) ? " (failed)" : "";
             var shown = verb + aside;
+            // One word once: when the row's state and its label say the same thing, it is printed in one place, not twice ("Failed Failed").
+            if (statusText.Length > 0 && string.Equals(statusText, shown, StringComparison.OrdinalIgnoreCase))
+            {
+                statusText = "";
+                row.StatusBase = "";
+            }
             if (row.Label.Text != shown) row.Label.Text = shown;
             var preview = OutputPreview(step);
             if (row.Output.Text != preview) { row.Output.Text = preview; row.Output.IsVisible = preview.Length > 0; }
