@@ -61,7 +61,10 @@ public sealed class RunStatsColumn : Border
         // Waiting, and this column used to call it "Working" with a frozen clock beside a row that said "waiting for your answer".
         _running = live && session.Status == Trex.Core.Sessions.SessionStatus.Running
             && snapshot.State is not ("Waiting" or "Paused" or "Queued");
-        if (_running) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
+        // The column also ticks while the run is parked on the person: "Waited on you" is the number they are costing themselves while they decide,
+        // so it counts up every second instead of freezing at the value of the first draw and jumping when they answer.
+        var waitingOnPerson = live && snapshot.State is "Waiting" or "Paused";
+        if (_running || waitingOnPerson) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
         var usage = snapshot.Usage;
         _state.Text = _running ? "Working" : snapshot.State;
         // The time is the request's, from the send: the same number the finished state settles on.

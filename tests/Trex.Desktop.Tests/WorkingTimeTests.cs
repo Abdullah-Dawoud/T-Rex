@@ -66,4 +66,27 @@ public sealed class WorkingTimeTests
         Assert.Equal(20, usage.Elapsed.TotalSeconds, 0.5);
         Assert.Equal(0, usage.Waited.TotalSeconds, 0.5);
     }
+
+    [Fact]
+    public async Task Waited_on_you_counts_up_while_the_run_is_parked_on_the_person()
+    {
+        // Real clocks: the ledger is live (running stamp set) and in the Waiting phase, so each read checkpoints the time so far. The column's own
+        // tick re-reads this once a second; it must also be running while the run waits (pinned below), or the figure freezes at the first draw.
+        var session = new Session { CreatedAt = DateTimeOffset.UtcNow };
+        TaskTiming.Start(session);
+        TaskTiming.Transition(session, TaskTimingPhase.Waiting);
+        var first = HomeLiveProjection.RequestUsage(session, DateTimeOffset.UtcNow).Waited;
+        await Task.Delay(1300);
+        var later = HomeLiveProjection.RequestUsage(session, DateTimeOffset.UtcNow).Waited;
+        Assert.True(later - first >= TimeSpan.FromSeconds(1.0), $"first {first.TotalSeconds:0.00}s later {later.TotalSeconds:0.00}s");
+    }
+
+    [Fact]
+    public void The_stats_column_keeps_its_tick_running_while_the_run_waits_on_the_person()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
+        var column = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Trex.Desktop", "Pages", "RunStatsColumn.cs"));
+        Assert.Contains("if (_running || waitingOnPerson)", column);
+    }
 }
