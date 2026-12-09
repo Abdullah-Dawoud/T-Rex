@@ -391,11 +391,22 @@ public sealed class ConversationList : UserControl
         menu.Closed += (_, _) => Reveal();
         button.Click += (_, _) =>
         {
-            if (Workspace.Core.Sessions.Load(head.Id) is not { } loaded) return;
+            // A click that opens nothing has to say so. Both of the early returns below used to be silent, and a row that only highlights
+            // reads as broken: this is the main way a person gets back to their own work.
+            if (Workspace.Core.Sessions.Load(head.Id) is not { } loaded)
+            {
+                _window.Toast("This chat could not be opened", "Its saved file could not be read. It is left on disk and still listed; check free storage and history-folder access, then restart T-Rex.", ToastKind.Error);
+                return;
+            }
             // A running chat stays running in the background when another one opens. A chat of a different project opens in that project's own
-            // window, silently, so this window's run is never disturbed.
+            // window so this window's run is never disturbed, and the row says where it went.
             if (Workspace.IsRunning && !loaded.Projectless && !SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project))
-            { App.OpenProjectWindow(loaded.Project); return; }
+            {
+                App.OpenProjectWindow(loaded.Project);
+                _window.Toast("Opened in its own window", "A chat is working in this window, so \"" + root.Title + "\" opens in the window for "
+                    + Path.GetFileName(loaded.Project.TrimEnd('/', '\\')) + ".", ToastKind.Info);
+                return;
+            }
             if (loaded.Projectless) Workspace.ClearProject();
             else if (!SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project)) Workspace.OpenProject(loaded.Project);
             Workspace.ShowSession(loaded);

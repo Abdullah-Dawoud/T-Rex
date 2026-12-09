@@ -1,0 +1,65 @@
+using System.Reflection;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Trex.Core;
+using Trex.Core.Platform;
+using Trex.Core.Sessions;
+using Trex.Desktop.Pages;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>
+/// The conversation list is the main way back to a person's own work. Clicking a row has to open that conversation: the tester saw
+/// rows that only highlighted, which reads as a broken list.
+/// </summary>
+public sealed class ConversationRowOpensTests
+{
+    private static IReadOnlyList<Button> Rows(ConversationList list)
+    {
+        var items = (StackPanel)typeof(ConversationList).GetField("_items", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(list)!;
+        return Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(items).OfType<Button>().ToList();
+    }
+
+    [AvaloniaFact]
+    public void Clicking_a_conversation_row_opens_that_conversation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-row-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "profile")));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            workspace.OpenProject(project);
+            var first = new Session { Project = project, Request = "First chat", Title = "First chat" };
+            var second = new Session { Project = project, Request = "Second chat", Title = "Second chat" };
+            Assert.True(core.Sessions.Save(first));
+            Assert.True(core.Sessions.Save(second));
+            workspace.ShowSession(first);
+            main.Show();
+            main.Navigate("home");
+            var list = new ConversationList(main);
+            list.Refresh(force: true);
+            Button? row = null;
+            for (var attempt = 0; attempt < 60 && row is null; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(10);
+                row = Rows(list).FirstOrDefault(button =>
+                    AutomationProperties.GetName(button).StartsWith("Second chat", StringComparison.Ordinal));
+            }
+            Assert.True(row is not null, "no row for Second chat; buttons found: " + string.Join(" | ", Rows(list).Select(AutomationProperties.GetName)));
+            row!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(second.Id, workspace.Session?.Id);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+}

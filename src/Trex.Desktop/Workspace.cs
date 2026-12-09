@@ -457,7 +457,14 @@ public sealed partial class Workspace : IEngineHost
     public void ClearProject()
     {
         // A running request is parked, never refused: it keeps working in the background. Only a pending question keeps it in front.
-        if (IsRunning && !ParkRunning()) { Ui?.Toast("Answer the question first", "This chat is waiting for your answer. Answer it, then switch chats.", ToastKind.Info); return; }
+        // The chat in front is waiting for an answer, so it stays in front and the question is never lost. The refusal names it, because a
+        // row that only highlights while a toast goes unread reads as a broken list.
+        if (IsRunning && !ParkRunning())
+        {
+            Ui?.Toast("Answer the question first", (Session?.Title is { Length: > 0 } waiting ? "\"" + waiting + "\" is" : "This chat is")
+                + " waiting for your answer. Answer it, then open another conversation.", ToastKind.Info);
+            return;
+        }
         SaveState(); // Preserve this project's draft before returning to the projectless draft.
         ClearDraftFullAccess();
         Project = null;
