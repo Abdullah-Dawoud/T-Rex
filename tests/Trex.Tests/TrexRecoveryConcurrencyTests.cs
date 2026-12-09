@@ -104,7 +104,11 @@ public sealed class TrexRecoveryConcurrencyTests
             Project = box.Project, Request = "Summarize existing source and create a report.",
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"),
             Members = [planner, Member(reader), Member(writer) with { CanWrite = true }], Leader = planner,
-            AskBeforeWrites = false, AllowCommands = false, ApprovalMode = ApprovalMode.AskEveryTime, MaxParallel = 2,
+            // Ask every time means the file-changes question is asked (TrexCore.cs derives ask-before-writes from the mode: AskEveryTime => true),
+            // and since 8eaab26b06 the card after the file-changes card asks only what is new, so a write task whose writes are already allowed
+            // raises no card at all. This fixture used AskBeforeWrites = false with Ask every time, a pair the app never builds, so the approval it
+            // holds open was never asked for and the test waited for a question that does not exist.
+            AskBeforeWrites = true, AllowCommands = false, ApprovalMode = ApprovalMode.AskEveryTime, MaxParallel = 2,
         }, new AgentRegistry(box.Platform, [leader, reader, writer]), new FailingApprovalHost(readerStarted.Task));
 
         var result = await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
@@ -141,7 +145,11 @@ public sealed class TrexRecoveryConcurrencyTests
             Project = box.Project, Request = "Summarize source and create a report.",
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"),
             Members = [planner, Member(reader), Member(writer) with { CanWrite = true }], Leader = planner,
-            AskBeforeWrites = false, AllowCommands = false, ApprovalMode = ApprovalMode.AskEveryTime, MaxParallel = 2, MaxRounds = 1,
+            // Ask every time means the file-changes question is asked (TrexCore.cs derives ask-before-writes from the mode: AskEveryTime => true),
+            // and since 8eaab26b06 the card after the file-changes card asks only what is new, so a write task whose writes are already allowed
+            // raises no card at all. This fixture used AskBeforeWrites = false with Ask every time, a pair the app never builds, so the approval it
+            // holds open was never asked for and the test waited for a question that does not exist.
+            AskBeforeWrites = true, AllowCommands = false, ApprovalMode = ApprovalMode.AskEveryTime, MaxParallel = 2, MaxRounds = 1,
         }, new AgentRegistry(box.Platform, [leader, reader, writer]), host);
         engine.TaskChanged += task => { if (task.Agent == reader.Id && task.State == TaskState.Done) readerDone.TrySetResult(); };
         var request = engine.RunAsync(stop.Token);
@@ -153,8 +161,8 @@ public sealed class TrexRecoveryConcurrencyTests
         finally { host.Decision.TrySetResult(ApprovalDecision.Deny); }
         var result = await request.WaitAsync(stop.Token);
         Assert.Equal(0, writer.Calls);
-        Assert.Contains(result.Events, item => item.NativeType == "scheduler_wait" && item.Title == "Waiting for task approval" && item.Agent == "You");
-        Assert.Contains(result.Events, item => item.NativeType == "scheduler_wait" && item.State == "Resolved" && item.Detail == "Waiting for task approval" && item.Seconds >= 0);
+        Assert.Contains(result.Events, item => item.NativeType == "scheduler_wait" && item.Title == "Waiting for workspace write approval" && item.Agent == "You");
+        Assert.Contains(result.Events, item => item.NativeType == "scheduler_wait" && item.State == "Resolved" && item.Detail == "Waiting for workspace write approval" && item.Seconds >= 0);
     }
 
     private sealed class HeldApprovalHost : IEngineHost
