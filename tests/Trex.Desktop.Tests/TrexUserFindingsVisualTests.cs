@@ -1,0 +1,547 @@
+using Trex.Core;
+using Trex.Core.Platform;
+using Trex.Core.Sessions;
+using Trex.Desktop;
+using Trex.Desktop.Pages;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>Frames for the findings the real-user trial reported at 1747cf9f, at the width where each one appears.</summary>
+public sealed class TrexUserFindingsVisualTests
+{
+    private static string? Output => Environment.GetEnvironmentVariable("TREX_VISUAL_OUTPUT");
+
+    private static void Save(MainWindow window, string name)
+    {
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (Output is not { Length: > 0 }) return;
+        Directory.CreateDirectory(Output);
+        frame!.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    private static (TrexCore Core, Workspace Workspace) Start(string tag)
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-" + tag + "-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        return (core, new Workspace(core, null));
+    }
+
+    [AvaloniaFact]
+    public void Finding1_Skills_page_landing_state()
+    {
+        var (_, workspace) = Start("skills");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            Save(main, "finding1-skills-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding2_Tools_page_header()
+    {
+        var (_, workspace) = Start("tools");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            Save(main, "finding2-tools-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding3_Agents_page_buttons()
+    {
+        var (_, workspace) = Start("agents");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("agents");
+            main.Show();
+            Save(main, "finding3-agents-1280");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900()
+    {
+        var (_, workspace) = Start("narrow");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4-900-no-project");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900_with_a_project()
+    {
+        var (_, workspace) = Start("narrow-project");
+        var project = Path.Combine(Path.GetTempPath(), "trex-findings-project-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            workspace.OpenProject(project);
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4-900-with-project");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_Skills_installed_tab_with_nothing_installed()
+    {
+        var (_, workspace) = Start("skills-installed");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var tabs = main.GetVisualDescendants().OfType<TabControl>().First();
+            tabs.SelectedIndex = 0;
+            Save(main, "finding1b-skills-installed-tab");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding2_Tools_page_at_900()
+    {
+        var (_, workspace) = Start("tools-narrow");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            Save(main, "finding2b-tools-900");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding4_Top_bar_at_900_with_the_panel_open()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-panel-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        core.Settings.WorkspacePanelOpen = true;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            Save(main, "finding4c-900-panel-open");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_The_installed_tab_counts_and_the_counter_names_what_it_hides()
+    {
+        var (_, workspace) = Start("skills-behaviour");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains("Installed (0)", texts);
+            Assert.Contains(texts, text => text.StartsWith("73 of 75 skills \u00b7 2 are for other systems"));
+            var showAll = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show all skills");
+            showAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var after = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains("All 75 skills", after);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding2_The_tools_actions_are_not_part_of_the_badge_row_or_the_tab_strip()
+    {
+        var (_, workspace) = Start("tools-behaviour");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var buttons = main.GetVisualDescendants().OfType<Button>().ToList();
+            Button Find(string name) => buttons.First(button => Avalonia.Automation.AutomationProperties.GetName(button) == name);
+            var refresh = Find("Refresh");
+            var permissions = Find("Permissions");
+            var installedTab = Find("Tools: Installed");
+            var add = Find("Tools: Add");
+            // "Permissions" belongs with the other page actions, so a wrapped badge row cannot leave it alone above the tabs.
+            Assert.Same(refresh.Parent, permissions.Parent);
+            // "Add" is an action beside the tabs, so the wrapped tab strip cannot leave it on a line of its own.
+            Assert.NotSame(installedTab.Parent, add.Parent);
+            Assert.Same(installedTab.Parent, Find("Tools: Discover").Parent);
+            add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains(texts, text => text.StartsWith("Add your own capabilities"));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding3_A_card_that_was_never_installed_offers_two_moves_not_three()
+    {
+        var (_, workspace) = Start("agents-behaviour");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("agents");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var names = main.GetVisualDescendants().OfType<Button>()
+                .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
+            // Nothing is installed on this machine, so no card has a failed detection to retry.
+            Assert.DoesNotContain("Retry detection", names);
+            // The two moves a not-installed agent offers, and the one control that rescans the machine.
+            Assert.Contains(names, name => name is "Install" or "Install manually");
+            Assert.Contains("Setup instructions", names);
+            Assert.Contains("Scan again", names);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [Fact]
+    public void Finding3_Only_a_failed_detection_offers_a_retry()
+    {
+        Assert.True(Trex.Desktop.Pages.AgentsPage.ShowsRetryDetection(Trex.Core.Agents.AgentReadiness.InstalledBroken));
+        foreach (var readiness in new[]
+        {
+            Trex.Core.Agents.AgentReadiness.NotInstalled,
+            Trex.Core.Agents.AgentReadiness.InstalledReady,
+            Trex.Core.Agents.AgentReadiness.InstalledAuthRequired,
+            Trex.Core.Agents.AgentReadiness.InstalledUnverified,
+            Trex.Core.Agents.AgentReadiness.Checking,
+            Trex.Core.Agents.AgentReadiness.PlatformUnsupported,
+            Trex.Core.Agents.AgentReadiness.DetectedUnsupported,
+        })
+            Assert.False(Trex.Desktop.Pages.AgentsPage.ShowsRetryDetection(readiness), readiness.ToString());
+    }
+
+    [AvaloniaFact]
+    public void Finding4_At_900_the_search_keeps_its_icon_and_the_name_keeps_its_distance()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-topbar-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        core.Settings.WorkspacePanelOpen = true;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            List<Button> Named(string name) => main.GetVisualDescendants().OfType<Button>()
+                .Where(button => Avalonia.Automation.AutomationProperties.GetName(button) == name).ToList();
+            // Two controls with the same name exist; only the icon form is shown at this width.
+            var shown = Named("Search and commands").Where(button => button.IsEffectivelyVisible).ToList();
+            Assert.Single(shown);
+            Assert.True(shown[0].Content is not StackPanel, "the search keeps its words at 900, where they read as part of the project name");
+            var project = Named("Current project").Single(button => button.IsEffectivelyVisible);
+            var nameEnd = project.TranslatePoint(new Point(project.Bounds.Width, 0), main)!.Value.X;
+            var searchStart = shown[0].TranslatePoint(new Point(0, 0), main)!.Value.X;
+            Assert.True(searchStart - nameEnd >= 11, $"the project name ends {searchStart - nameEnd:0.#}px before the search");
+            // The wide window goes back to the search that says its name.
+            var compact = shown[0];
+            main.Width = 1280;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var wide = Named("Search and commands").Where(button => button.IsEffectivelyVisible).ToList();
+            Assert.Single(wide);
+            Assert.NotSame(compact, wide[0]);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_A_draft_belongs_to_one_chat_and_the_store_keeps_it_that_way()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-drafts-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(home));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var chatA = new Session { Title = "A", Request = "first", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var chatB = new Session { Title = "B", Request = "second", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            // The composer itself: the text box inside the border that carries the composer's own class. Text is typed through the headless
+            // keyboard, because a value assigned to Text from code is not a keystroke and does not raise TextChanged.
+            TextBox Composer() => main.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("composer")));
+            void Type(string text) { Composer().Focus(); main.KeyTextInput(text); }
+            // Typed in chat A, then chat B opens: B's composer is empty and A's text has not moved.
+            workspace.ShowSession(chatA); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(chatA.Id, workspace.ComposerChatId);
+            Type("zz1");
+            Assert.Equal("zz1", workspace.DraftFor(chatA.Id));
+            workspace.ShowSession(chatB); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("", Composer().Text);
+            // Typed in B, then back to A: A still holds its own draft, and B kept its own.
+            Type("zz2");
+            Assert.Equal("zz2", workspace.DraftFor(chatB.Id));
+            workspace.ShowSession(chatA); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("zz1", Composer().Text);
+            // A new chat starts empty and inherits nothing.
+            main.Page<HomePage>("home").NewConversation(); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("", Composer().Text);
+            // The stored state keeps drafts per chat and no shared draft field is left behind.
+            workspace.SaveState();
+            var files = Directory.GetFiles(home, "*.json", SearchOption.AllDirectories);
+            Assert.NotEmpty(files);
+            Assert.DoesNotContain(files, file => File.ReadAllText(file).Contains("draft_request", StringComparison.Ordinal));
+            Assert.Contains(files, file => File.ReadAllText(file).Contains("\"drafts\"", StringComparison.Ordinal));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [Fact]
+    public void Finding1_B_a_draft_comes_back_after_a_restart_in_the_chat_it_was_typed_in()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-restart-" + Guid.NewGuid().ToString("N"));
+        var profile = Path.Combine(home, "profile");
+        var chatA = new Session { Title = "A", Request = "first", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var chatB = new Session { Title = "B", Request = "second", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var core = new TrexCore(PlatformFactory.Create(profile));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core);
+        try
+        {
+            workspace.ShowSession(chatA);
+            workspace.SaveDraft("typed in A");
+            workspace.ShowSession(chatB);
+            workspace.SaveDraft("typed in B");
+            Assert.Equal("typed in A", workspace.DraftFor(chatA.Id));
+            Assert.Equal("typed in B", workspace.DraftFor(chatB.Id));
+            workspace.SaveState();
+        }
+        finally { workspace.Shutdown(); }
+
+        // A restart: a fresh core over the same profile, so nothing carries over in memory.
+        var reopened = new TrexCore(PlatformFactory.Create(profile));
+        var restored = new Workspace(reopened);
+        try
+        {
+            Assert.Equal("typed in A", restored.DraftFor(chatA.Id));
+            Assert.Equal("typed in B", restored.DraftFor(chatB.Id));
+            // The box comes back on the chat it was last in, holding that chat's own text and nothing else.
+            Assert.Equal(chatB.Id, restored.ComposerChatId);
+            Assert.Equal("typed in B", restored.DraftFor(restored.ComposerChatId));
+            restored.ShowSession(chatA);
+            Assert.Equal(chatA.Id, restored.ComposerChatId);
+            Assert.Equal("typed in A", restored.DraftFor(restored.ComposerChatId));
+        }
+        finally { restored.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding3_b_the_sending_strip_never_pushes_the_text_line_down()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-strip-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(home));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 760 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            TextBox Composer() => main.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("composer")));
+            var text = Composer();
+            text.Focus();
+            main.KeyTextInput("half a sentence");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var before = text.TranslatePoint(new Point(0, 0), main);
+            Assert.NotNull(before);
+            // The strip the app shows when someone sends while a task is running: it lives inside the box, so it may not take
+            // room above the line being typed on.
+            main.Page<HomePage>("home").ShowSteerPromptForTest("Steer the running task with this");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var after = text.TranslatePoint(new Point(0, 0), main);
+            Assert.NotNull(after);
+            // Measured at 900x760: the line sits at y=593 before the strip and y=593 after it. The box grows upward from the bottom
+            // of the page, so the strip takes its room from the conversation and not from the line being typed on.
+            Assert.True(Math.Abs(after!.Value.Y - before!.Value.Y) <= 0.5,
+                $"the text line moved {after.Value.Y - before.Value.Y:0.#}px when the strip appeared");
+            Assert.Equal("half a sentence", text.Text);
+            Assert.Contains(main.GetVisualDescendants().OfType<Border>(), border => AutomationProperties.GetName(border) == "Confirm sending while the task runs");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding12_the_project_settings_expander_shows_its_settings_at_720_and_900()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "trex-findings-project-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var (_, workspace) = Start("projectsettings");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            workspace.OpenProject(folder);
+            main.Navigate("projects");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            main.Page<ProjectsPage>("projects").ShowPermissionSettings(folder);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding12-projects-expander-900");
+            var at900 = main.GetVisualDescendants().OfType<ToggleSwitch>().Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null).Select(point => point!.Value).ToList();
+            Console.WriteLine("DIAG 900 toggles=" + at900.Count + " ys=" + string.Join(",", at900.Select(point => point.Y.ToString("0"))));
+            main.Width = 720;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding12-projects-expander-720");
+            var at720 = main.GetVisualDescendants().OfType<ToggleSwitch>().Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null).Select(point => point!.Value).ToList();
+            Console.WriteLine("DIAG 720 toggles=" + at720.Count + " ys=" + string.Join(",", at720.Select(point => point.Y.ToString("0"))));
+            Assert.NotEmpty(at720);
+            // The expander is named for its settings, so the first thing under its header is a setting row, not a row of buttons.
+            foreach (var width in new[] { 720.0, 900.0 })
+            {
+                main.Width = width;
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                // A frame with the two switches the tester was looking for actually on screen, not below the fold.
+                var trusted = main.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text => text.Text == "Trusted project");
+                Assert.NotNull(trusted);
+                trusted!.BringIntoView();
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding12-projects-expander-{(int)width}-trusted");
+                double Top(Func<Control, bool> match) => main.GetVisualDescendants().OfType<Control>().Where(match)
+                    .Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null)
+                    .Select(point => point!.Value.Y).DefaultIfEmpty(double.MaxValue).Min();
+                var setting = Top(item => item is TextBlock text && text.Text == "Let agents change files");
+                var button = Top(item => item is Button button && AutomationProperties.GetName(button) == "Show in file manager");
+                Assert.True(setting < button, $"at {width:0}px the settings start at y={setting:0} and the buttons at y={button:0}");
+            }
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding13_every_page_keeps_a_readable_column_at_720_and_900_with_the_panel_open()
+    {
+        var (_, workspace) = Start("widths");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        var pages = new[] { "home", "agents", "skills", "sessions", "projects" };
+        try
+        {
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            // At 900 the panel docks beside the page, which is the state the frames at 900 show.
+            workspace.Settings.WorkspacePanelOpen = true;
+            main.SetPanelOpen(true);
+            main.Width = 900;
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding13-{page}-900");
+            }
+            // At 720 the page keeps its width and the panel floats over it as a sheet, which the frame on Home shows.
+            main.Width = 720;
+            main.Navigate("home");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding13-home-720-panel-open");
+            main.SetPanelOpen(false);
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding13-{page}-720");
+            }
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                AppPage shown = page switch
+                {
+                    "home" => main.Page<HomePage>("home"),
+                    "agents" => main.Page<AgentsPage>("agents"),
+                    "skills" => main.Page<SkillsPage>("skills"),
+                    "sessions" => main.Page<SessionsPage>("sessions"),
+                    _ => main.Page<ProjectsPage>("projects"),
+                };
+                Assert.True(shown.View.Bounds.Width >= 420, $"{page} keeps only {shown.View.Bounds.Width:0}px of width at 720");
+            }
+            // And with the panel open at 720 the page is still not squeezed: the panel floats over it.
+            main.SetPanelOpen(true);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                AppPage shown = page switch
+                {
+                    "home" => main.Page<HomePage>("home"),
+                    "agents" => main.Page<AgentsPage>("agents"),
+                    "skills" => main.Page<SkillsPage>("skills"),
+                    "sessions" => main.Page<SessionsPage>("sessions"),
+                    _ => main.Page<ProjectsPage>("projects"),
+                };
+                Assert.True(shown.View.Bounds.Width >= 360, $"{page} keeps only {shown.View.Bounds.Width:0}px of width at 720 with the panel open");
+            }
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+}

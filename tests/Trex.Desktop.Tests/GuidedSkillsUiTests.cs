@@ -107,11 +107,11 @@ public sealed class GuidedSkillsUiTests
             var page = main.Page<SkillsPage>("skills");
             var controls = page.View.GetLogicalDescendants().OfType<TabControl>().Single().Items.OfType<TabItem>().ToList();
             var tabs = controls.Select(tab => tab.Header?.ToString()).ToList();
-            Assert.Contains("Installed", tabs);
+            Assert.Contains("Installed (1)", tabs);
             Assert.Contains("Available", tabs);
             Assert.Contains("Recommended", tabs);
             Assert.Contains("Needs setup", tabs);
-            var installed = Assert.IsType<StackPanel>(controls.Single(tab => tab.Header?.ToString() == "Installed").Content);
+            var installed = Assert.IsType<StackPanel>(controls.Single(tab => tab.Header?.ToString()?.StartsWith("Installed") == true).Content);
             Assert.Contains(installed.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Fixture workflow");
         }
         finally { main.Close(); workspace.Shutdown(); }

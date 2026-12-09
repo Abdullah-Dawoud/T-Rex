@@ -23,6 +23,13 @@ public sealed class SkillsCounterTests
     }
 
     [Fact]
+    public void A_counter_that_hides_skills_says_which_ones_it_hid()
+    {
+        Assert.Equal("73 of 75 skills · 2 are for other systems", SkillsPage.CountText(73, 75, 2));
+        Assert.Equal("73 of 75 skills · 1 is for other systems", SkillsPage.CountText(73, 75, 1));
+    }
+
+    [Fact]
     public void An_empty_result_still_names_both_sides()
     {
         Assert.Equal("0 of 75 skills match the search and filters", SkillsPage.CountText(0, 75));

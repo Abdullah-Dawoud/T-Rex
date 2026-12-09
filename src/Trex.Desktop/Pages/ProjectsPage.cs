@@ -153,6 +153,8 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.Divider(),
             SkillChoices(profile));
 
+        var agentNames = (profile.PreferredAgents.Count > 0 ? profile.PreferredAgents : Workspace.Settings.EnabledAgents)
+            .Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id).ToList();
         var recent = Workspace.Core.Sessions.List(profile.Path).Take(3).ToList();
         var work = Kit.Column(8, Kit.Text("Recent AI work", "subtitle"));
         foreach (var session in recent)
@@ -174,10 +176,13 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         return Kit.Column(16, header, !exists ? Kit.Badge("This folder no longer exists. Remove it or restore the folder.", Tone.Danger) : null,
             Kit.Wrap(Kit.Button("Ask T-Rex", () => { Workspace.OpenProject(profile.Path); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(); }, "primary", Icons.Send),
                 Kit.Button("Continue previous work", () => { Workspace.OpenProject(profile.Path); Window.Navigate("home"); Window.Page<HomePage>("home").SetRequest("Review recent project work and current files, then help me continue. Ask before making changes."); }, "subtle")),
-            Kit.Text("AI: " + string.Join(", ", (profile.PreferredAgents.Count > 0 ? profile.PreferredAgents : Workspace.Settings.EnabledAgents).Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id)), "small"),
+            // A label with nothing after it reads as a broken line: name the choice in force, or leave the line out.
+            agentNames.Count > 0 ? Kit.Text("AI: " + string.Join(", ", agentNames), "small") : null,
             Kit.Button("View available tools", () => { Workspace.OpenProject(profile.Path); Window.Navigate("connections"); }, "subtle"),
             work, memory,
-            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, open, settings)));
+            // The settings come first: this expander is named for them. With the buttons on top, opening it showed three or four
+            // buttons and pushed every switch below the fold, which reads as a settings panel with no settings in it.
+            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, settings, Kit.Divider(), open)));
     }
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)

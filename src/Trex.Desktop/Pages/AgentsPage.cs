@@ -285,10 +285,17 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (installed && !checkSignIn) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
-        if (readiness is AgentReadiness.NotInstalled or AgentReadiness.InstalledBroken)
+        if (ShowsRetryDetection(readiness))
             Add(Kit.Button("Retry detection", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
         return row;
     }
+
+    /// <summary>
+    /// Only a card whose detection actually failed offers to retry it. A program that was never installed is not a failed detection: the
+    /// card's Install (or Install manually) and Setup instructions are the two moves it offers, and a person who installed the program
+    /// themselves gets the page's Scan again. A third button of equal weight next to Install made the first move ambiguous.
+    /// </summary>
+    internal static bool ShowsRetryDetection(AgentReadiness readiness) => readiness == AgentReadiness.InstalledBroken;
 
     private async Task InstallAsync(IAgentAdapter adapter)
     {
@@ -341,7 +348,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Account and data", null, Kit.Text(setup.AccountNote, "small")),
             Kit.Text("Official command for this system:", "small"),
             Kit.Card(Kit.Text(command, "small"), 10),
-            Kit.Text("After installing, come back and press Retry detection.", "caption"));
+            Kit.Text("After installing, come back and press Scan again at the top of the page.", "caption"));
         // Without a recorded command there is nothing to copy: the sentence above must not end up in a terminal.
         var choice = await Window.Dialogs.ShowAsync($"Install {adapter.Name}", body, ManualInstallButtons(recorded is not null));
         if (choice == 0) Workspace.Core.Platform.OpenUrl(new Uri(setup.OfficialUrl));

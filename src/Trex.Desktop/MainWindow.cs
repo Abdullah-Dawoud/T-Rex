@@ -150,6 +150,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private int _downloadRefreshQueued;
     private (int Active, int Failed)? _downloadNavigationState;
     private readonly Button _projectButton = new();
+    private TextBlock? _projectName;
+    private Button? _commandButton;
+    private Button? _commandIcon;
+    private StackPanel? _topBarActions;
+    private Grid? _topBar;
     private readonly CommandPalette _palette;
     private WindowNotificationManager? _toasts;
     private AppPage? _current;
@@ -542,11 +547,20 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _projectButton.Click += (_, _) => ShowProjectMenu();
         AutomationProperties.SetName(_projectButton, "Current project");
         ToolTip.SetTip(_projectButton, "Projects and recent folders");
-        var search = _topSearch = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
+        // At a narrow width two text buttons side by side at the top of the window read as one control, so the search keeps only its icon
+        // there and says its name in a tooltip. Both forms open the same palette.
+        _commandButton = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
+        _commandIcon = Kit.IconButton(Icons.Search, "Search and commands", () => _palette.Open(), Kit.ShortcutText("K"));
+        _commandIcon.IsVisible = false;
+        _topSearch = _commandButton;
         var theme = Kit.IconButton(Icons.Moon, "Switch light or dark theme", ToggleTheme, Kit.ShortcutText("L", shift: true));
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(20, 10, 16, 6) };
+        _topBar = bar;
+        // A fixed gap, so the project name never touches the actions beside it whatever it says.
+        _projectButton.Margin = new Thickness(0, 0, 12, 0);
         bar.Children.Add(_projectButton);
-        var right = Kit.Row(4, search, _panelToggle, theme);
+        var right = Kit.Row(4, _commandButton, _commandIcon, _panelToggle, theme);
+        _topBarActions = right;
         Grid.SetColumn(right, 1);
         bar.Children.Add(right);
         return bar;
@@ -556,10 +570,12 @@ public sealed class MainWindow : Window, IWorkspaceUi
     {
         var project = _workspace.Project;
         // One quiet line: chat works without a project; the folder matters only for work on files.
+        _projectName = Kit.Text(project?.Name ?? "No project", "small").Trimmed(320);
         _projectButton.Content = Kit.Row(6,
             Kit.Icon(Icons.Folder, 16, project is null ? "Text3Brush" : "AccentBrush"),
-            Kit.Text(project?.Name ?? "No project", "small").Trimmed(320),
+            _projectName,
             Kit.Icon(Icons.ChevronDown, 12, "Text3Brush"));
+        UpdateTopBar();
         ToolTip.SetTip(_projectButton, project is null ? "Chat works without a project. Choose a folder when agents should work on files." : Trex.Core.Runtime.Redactor.RedactPaths(project.Path));
         UpdateTitle();
     }
@@ -571,21 +587,40 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Title = _workspace.Project is { } project ? $"{project.Name} - {TrexInfo.DisplayName}{running}" : TrexInfo.DisplayName;
     }
 
+    /// <summary>
+    /// The room the project name may use, and whether the search shows its words. Below 1000 wide the two text controls left the search
+    /// flush against the project name, which read as one control; the search keeps its icon there, the name is cut to the space that is
+    /// left, and the fixed gap between them is never given away.
+    /// </summary>
+    private void UpdateTopBar()
+    {
+        if (_commandButton is null || _commandIcon is null) return;
+        var compact = Bounds.Width is > 0 and < 1000;
+        // A search button cut in half ("Search and comman") is worse than no button: with the panel docked there is no room for
+        // the text form below a wide window, and Ctrl+K still opens the palette. The icon form keeps it one tap away.
+        var noRoom = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen && !_overlay && Bounds.Width < 1100;
+        if (_topSearch is not null) _topSearch.IsVisible = !compact && !noRoom;
+        _commandIcon.IsVisible = compact;
+        if (_projectName is null || _topBarActions is null) return;
+        var room = _topBar is { Bounds.Width: > 0 } bar ? bar.Bounds.Width : Bounds.Width;
+        _topBarActions.Measure(Size.Infinity);
+        var actions = _topBarActions.DesiredSize.Width;
+        // The bar's own margins (20 left, 16 right) and the 12px gap that keeps the name off the actions.
+        _projectName.MaxWidth = Math.Clamp(room - actions - 48, 60, 320);
+    }
+
     private void UpdateLayoutForWidth()
     {
         var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
-        // A search button cut in half ("Search and comman") is worse than no button: with the panel docked there is no room
-        // for it below a wide window, and Ctrl+K still opens the palette.
-        if (_topSearch is not null) _topSearch.IsVisible = !open || Bounds.Width >= 1100;
-        // Keep the composer and answer reachable beside utilities throughout the supported window range.
-        // Below this width the panel floats over the page instead of taking a column of it. 1020 is where the reading column
-        // stops holding a sentence: sidebar 246 + the panel's default 380 leaves 394 px for prose, about the narrowest a
-        // paragraph line reads at. Under it the composer lost its pills and the transcript fell to a letter a line.
-        _overlay = Bounds.Width is > 0 and < 1020;
+        // The panel docks only while the page keeps a readable width beside it: the sidebar, the panel's own minimum and the
+        // reading column. Narrower than that it floats over the page, because an empty panel taking the room from the work is
+        // what squeezed the content column to about 150 px at 720 wide.
+        _overlay = Bounds.Width > 0 && Bounds.Width < SidebarWidth + PanelMinWidth + ReadingMinWidth;
         _rail.IsVisible = !(open && !_overlay);
         _sidePanel.IsVisible = open;
         _splitter.IsVisible = open && !_overlay;
         var column = _shell.ColumnDefinitions[3];
+        UpdateTopBar();
         _panel.SetExpanded(_workspace.Settings.WorkspacePanelWide);
         if (!open || _overlay)
         {
@@ -620,7 +655,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _panelToggle.IsVisible = false;
     }
 
-    private const double PanelMinWidth = 280, PanelMaxWidth = 900;
+    private const double PanelMinWidth = 280, PanelMaxWidth = 900, ReadingMinWidth = 360;
 
     private readonly Trex.Core.Connections.TrexControlBridge _controlBridge;
     public Trex.Core.Connections.TrexControlBridge ControlBridge => _controlBridge;

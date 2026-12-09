@@ -13,6 +13,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 
 namespace Trex.Desktop.Pages;
 
@@ -66,6 +67,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly Avalonia.Threading.DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     /// <summary>The last stop-window answer shown, so the clock only rebuilds the actions when the answer changes.</summary>
     private bool _stopUnconfirmed;
+    /// <summary>The chat the box currently holds. When the open chat changes, the box swaps to that chat's own draft and nothing else.</summary>
+    private string _composerChatId = "";
 
     public override string Id => "home";
     public override string Title => "Home";
@@ -76,7 +79,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         AutomationProperties.SetName(_composer, "Request");
         _composer.Classes.Add("bare");
         _composer.MinHeight = 44;
-        _composer.Text = Workspace.State.DraftRequest;
+        // The box opens on the draft of the chat it belongs to, and on no other chat's.
+        _composerChatId = Workspace.ComposerChatId;
+        _composer.Text = Workspace.DraftFor(_composerChatId);
         _composer.TextChanged += (_, _) =>
         {
             // From the first keystroke the box belongs to the person. A draft arriving later must not touch it.
@@ -99,9 +104,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (e.Key == Key.V && e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) _ = PasteAttachmentsAsync();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // Nothing is matched against the text while it is typed: skills and tools follow the submitted request, not substrings.
+        // The text line is the first thing in the box and everything that appears inside it sits below, so a strip or a button
+        // arriving can never push the line the person is typing on down under their hands.
         var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, _voiceRow, BuildComposerFooter()) };
         BuildSlashAndContext();
         composer.Classes.Add("composer");
+        // The notice strip and the pickers live inside the box, so the text line moves when they appear. A click that lands on the box
+        // itself, and not on one of its controls, puts the caret back where the person meant to click.
+        composer.PointerPressed += (_, e) =>
+        {
+            if (ShouldFocusComposer(e.Source)) _composer.Focus();
+        };
         DragDrop.SetAllowDrop(composer, true);
         composer.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) && !Workspace.IsRunning ? DragDropEffects.Copy : DragDropEffects.None);
         composer.AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -113,12 +126,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshChips();
 
         Workspace.SessionChanged += Refresh;
+        Workspace.SessionChanged += SwitchComposerToOpenChat;
         Workspace.SessionChanged += RefreshUsageStrip;
         Workspace.SessionChanged += () => PerfDiagnostics.Mark("ev.session");
         _connectionClock.Tick += (_, _) => RefreshConnectionStatus();
         composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
         composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
-        Workspace.ProjectChanged += () => { RestoreDraft(Workspace.State.DraftRequest); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); Refresh(); };
+        Workspace.ProjectChanged += () => { RestoreDraft(Workspace.DraftFor(Workspace.ComposerChatId)); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); Refresh(); };
         Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
         Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
         _clock.Tick += (_, _) => RefreshClock();
@@ -653,7 +667,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         Workspace.ClearSession();
         if (Workspace.IsRunning) return;
-        _composer.Text = "";
+        SwitchComposerToOpenChat();
         _continue = null;
         RefreshPlaceholder();
         Refresh();
@@ -669,7 +683,28 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         if (_composerTouched || !string.IsNullOrEmpty(_composer.Text)) return;
         _composer.Text = draft;
+        _composerTouched = false;
     }
+
+    /// <summary>
+    /// The composer belongs to one chat. When the open chat changes, the box shows that chat's own unsent text and nothing else: what was
+    /// typed in another chat never travels here, and a draft is still in the box when its own chat is opened again.
+    /// </summary>
+    private void SwitchComposerToOpenChat()
+    {
+        if (Workspace.ComposerChatId == _composerChatId) return;
+        _composerChatId = Workspace.ComposerChatId;
+        _composer.Text = Workspace.DraftFor(_composerChatId);
+        _composerTouched = false;
+    }
+
+    /// <summary>True for a click that landed on the composer box rather than on a control inside it.</summary>
+    internal static bool ShouldFocusComposer(object? source) =>
+        source is Visual visual
+        && visual.FindAncestorOfType<TextBox>(includeSelf: true) is null
+        && visual.FindAncestorOfType<Button>(includeSelf: true) is null
+        && visual.FindAncestorOfType<ComboBox>(includeSelf: true) is null
+        && visual.FindAncestorOfType<ToggleSwitch>(includeSelf: true) is null;
 
     public void FocusComposer(bool clear = false)
     {
@@ -728,6 +763,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     // ---------------------------------------------------------------- steering
+
+    internal void ShowSteerPromptForTest(string text) => ShowSteerPrompt(text);
 
     private void ShowSteerPrompt(string text)
     {

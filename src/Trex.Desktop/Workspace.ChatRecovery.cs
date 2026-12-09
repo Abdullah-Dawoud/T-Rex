@@ -115,7 +115,7 @@ public sealed partial class Workspace
 
     internal void QueueComposerMessage(string request, string reason)
     {
-        State.DraftRequest = request;
+        SaveDraft(request);
         SetDraftQueueReason(reason);
         SaveState();
     }
@@ -175,7 +175,7 @@ public sealed partial class Workspace
             return false;
         }
         SetDraftQueueReason("");
-        State.DraftRequest = "";
+        ClearDraft(ComposerChatId);
         try { ShowSession(message); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ReportPersistenceFailure(error); }
         SaveState();

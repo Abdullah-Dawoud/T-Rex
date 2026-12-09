@@ -60,7 +60,7 @@ public sealed class TrexChatRecoveryTests
             if (workspace.Members().Count == 0) return; // Needs the agent installed on this machine; CI runners have none.
             Assert.False(await workspace.StartAsync(message, agentIds: ["antigravity"], mode: ChatMode.Ask));
             Assert.Equal("network", workspace.DraftQueueReason);
-            Assert.Equal(message, workspace.State.DraftRequest);
+            Assert.Equal(message, workspace.DraftFor(workspace.ComposerChatId));
             Assert.Empty(core.Sessions.List(project.FullName));
         }
         finally { workspace.Shutdown(); }
@@ -68,7 +68,7 @@ public sealed class TrexChatRecoveryTests
         var next = new Workspace(new TrexCore(PlatformFactory.Create(profile), releaseUpdatesEnabled: false), project.FullName);
         try
         {
-            Assert.Equal(message, next.State.DraftRequest);
+            Assert.Equal(message, next.DraftFor(next.ComposerChatId));
             Assert.Equal("network", next.DraftQueueReason);
             Assert.False(next.IsRunning);
         }
