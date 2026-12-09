@@ -109,7 +109,8 @@ public static class PermissionsView
     }
 
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
-    public static Control Build(Workspace workspace, Action? changed = null)
+    public static Control Build(Workspace workspace, Action? changed = null, bool commitOnDone = false,
+        IDictionary<string, (ApprovalScope From, ApprovalScope To, string Project)>? pending = null)
     {
         var group = Guid.NewGuid().ToString("N");
         var modes = Kit.Column(6);
@@ -216,7 +217,7 @@ public static class PermissionsView
             // The promise text describes what the switch does, and read on its own it sounds like what is already happening. A row
             // that says "Off." first cannot be mistaken for the current state (trial: a new install read it as already on).
             Kit.SettingRow("Full Access for this folder", workspace.FullAccessActive ? FullAccessRowHelp : "Off. " + FullAccessRowHelp, Kit.Column(4, fullAccess, fullAccessWhy)),
-            always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
+            always, Saved(workspace, commitOnDone, pending), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
 
     /// <summary>
@@ -434,8 +435,9 @@ public static class PermissionsView
         ApprovalScope.ProviderInProject => "This provider in this project", ApprovalScope.AskEveryTime => "Ask every time", _ => "Once"
     };
 
-    public static Control Saved(Workspace workspace)
+    public static Control Saved(Workspace workspace, bool commitOnDone = false, IDictionary<string, (ApprovalScope From, ApprovalScope To, string Project)>? pending = null)
     {
+        var changes = pending ?? new Dictionary<string, (ApprovalScope, ApprovalScope, string)>(StringComparer.Ordinal);
         var rows = Kit.Column(6);
         void Refresh()
         {
@@ -453,44 +455,75 @@ public static class PermissionsView
                     AutomationProperties.SetName(picker, "New scope for this saved approval");
                     // A wheel event over this picker is handled before the control sees it, so a scroll past a saved permission cannot move its value.
                     Trex.Desktop.Ui.WheelScroll.NoWheel(picker);
-                    var pending = Kit.Text("", "caption", "DangerBrush");
+                    var heading = Kit.Text((grant.Label.Length > 0 ? grant.Label : "Task capabilities") + " \u00b7 " + ScopeLabel(grant.Scope), "small");
+                    var warning = Kit.Text("", "caption", "DangerBrush");
                     var commit = Kit.Button("Done", () => { }, "primary");
                     commit.IsEnabled = false;
-                    commit.Click += (_, _) =>
+                    void Commit(ApprovalScope chosen)
                     {
-                        if (picker.SelectedIndex < 0) return;
-                        var chosen = scopes[picker.SelectedIndex];
                         if (chosen == grant.Scope) return;
                         // A saved permission changing is a permission event: it leaves a line, so a change nobody meant can be found afterwards.
                         workspace.Core.Log.Write("approval_scope_changed",
                             new { id = grant.Id, from = grant.Scope.ToString(), to = chosen.ToString(), project = grant.Project });
                         workspace.ChangeApprovalScope(grant.Id, chosen);
+                    }
+                    commit.Click += (_, _) =>
+                    {
+                        if (picker.SelectedIndex < 0) return;
+                        Commit(scopes[picker.SelectedIndex]);
                         Refresh();
                     };
-                    // Choosing a value is not the change: nothing is written until Done. A wheel notch, a stray arrow key or a click that lands on the
-                    // list can no longer hand out or withdraw a permission, and a choice nobody confirmed says so.
+                    // Choosing a value is not the change: nothing is written until the one Done on this screen is pressed. A wheel notch, a stray arrow
+                    // key or a click that lands on the list can no longer hand out or withdraw a permission, and a choice nobody confirmed says so.
                     picker.SelectionChanged += (_, _) =>
                     {
                         var chosen = picker.SelectedIndex >= 0 ? scopes[picker.SelectedIndex] : grant.Scope;
                         var differs = chosen != grant.Scope;
                         commit.IsEnabled = differs;
-                        pending.Text = differs ? "Not saved yet. Press Done to change this permission." : "";
+                        if (differs) changes[grant.Id] = (grant.Scope, chosen, grant.Project); else changes.Remove(grant.Id);
+                        // The saved value is not stated as if it were current while a different one is chosen: the heading says which is which, here,
+                        // where the person is looking, instead of only in a line below the fold.
+                        heading.Text = differs
+                            ? $"{grant.Label} \u00b7 saved: {ScopeLabel(grant.Scope)} \u00b7 not saved yet: {ScopeLabel(chosen)}"
+                            : (grant.Label.Length > 0 ? grant.Label : "Task capabilities") + " \u00b7 " + ScopeLabel(grant.Scope);
+                        warning.Text = differs && commitOnDone ? "Not saved yet. The Done at the bottom of this window applies it." : "";
                     };
                     // Leaving without saving is a real answer: Cancel puts the displayed value back to the saved one, so the only way out of a changed
                     // picker is never "commit it".
                     var cancel = Kit.Button("Cancel", () => { }, "link");
                     cancel.Click += (_, _) => picker.SelectedIndex = scopes.IndexOf(grant.Scope);
-                    edit = Kit.Column(4, picker, Kit.Wrap(commit, cancel, pending));
+                    // One Done on the screen: inside the dialog the bottom button is the only one, so the row does not draw its own.
+                    edit = commitOnDone
+                        ? Kit.Column(4, picker, Kit.Wrap(cancel, warning))
+                        : Kit.Column(4, picker, Kit.Wrap(commit, cancel, warning));
+                    rows.Children.Add(Kit.Column(4, heading,
+                        Kit.Text(grant.Project + (grant.Provider.Length > 0 ? " \u00b7 " + (grant.ProviderLabel.Length > 0 ? grant.ProviderLabel : grant.Provider) : ""), "caption"), edit,
+                        Kit.Button("Revoke approval", () => { workspace.RevokeApproval(grant.Id); Refresh(); }, "link")));
+                    continue;
                 }
                 rows.Children.Add(Kit.Column(4, Kit.Text((grant.Label.Length > 0 ? grant.Label : "Task capabilities") + " \u00b7 " + ScopeLabel(grant.Scope), "small"),
                     Kit.Text(grant.Project + (grant.Provider.Length > 0 ? " \u00b7 " + (grant.ProviderLabel.Length > 0 ? grant.ProviderLabel : grant.Provider) : ""), "caption"), edit,
                     Kit.Button("Revoke approval", () => { workspace.RevokeApproval(grant.Id); Refresh(); }, "link")));
+                continue;
             }
             if (workspace.ScopedApprovals.Count == 0) rows.Children.Add(Kit.Text("No saved approvals", "caption"));
         }
         Refresh(); return rows;
     }
 
-    public static async Task ShowAsync(MainWindow window, Action? changed = null) =>
-        await window.Dialogs.ShowAsync("Permissions", new ScrollViewer { Content = Build(window.Workspace, changed), MaxHeight = 480 }, ["Done"], maxWidth: 640);
+    public static async Task ShowAsync(MainWindow window, Action? changed = null)
+    {
+        // One Done on the screen: the bottom button is it. A changed picker records what it would change and the bottom Done applies it; Cancel
+        // inside the row puts the displayed value back.
+        var pending = new Dictionary<string, (ApprovalScope From, ApprovalScope To, string Project)>(StringComparer.Ordinal);
+        var body = new ScrollViewer { Content = Build(window.Workspace, changed, commitOnDone: true, pending: pending), MaxHeight = 480 };
+        var pressed = await window.Dialogs.ShowAsync("Permissions", body, ["Done"], maxWidth: 640);
+        if (pressed != 0 || pending.Count == 0) return;
+        foreach (var (id, change) in pending.ToArray())
+        {
+            window.Workspace.Core.Log.Write("approval_scope_changed", new { id, from = change.From.ToString(), to = change.To.ToString(), project = change.Project });
+            window.Workspace.ChangeApprovalScope(id, change.To);
+        }
+        changed?.Invoke();
+    }
 }
