@@ -29,7 +29,7 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
             return stalled ? new("Stalled", "DangerBrush", StopVisible: true, Animating: false)
                            : new("Working", "AccentBrush", StopVisible: true, Animating: true);
         if (SessionStatusText.IsSuccessful(value))
-            return new((doneIn.Length > 0 ? "Finished in " : "Finished") + doneIn,
+            return new((doneIn.Length > 0 ? "Completed in " : "Completed") + doneIn,
                 reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         // Every status that ends a run without a delivered result, named one by one. No arm below stands for "anything
         // else stopped": a state added later has to be given a word here before the header will claim it ended.

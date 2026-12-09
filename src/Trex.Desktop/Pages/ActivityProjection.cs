@@ -3,7 +3,7 @@ using Trex.Core.Sessions;
 namespace Trex.Desktop.Pages;
 
 /// <summary>How a finished task ended, independent of the words used to show it.</summary>
-public enum ActivityOutcome { Recorded, Completed, OutputReady, OutputReadyReviewIncomplete, CouldNotStart, Failed, ReviewNeeded, Stopped }
+public enum ActivityOutcome { Recorded, Completed, OutputReady, OutputReadyReviewIncomplete, CouldNotStart, Failed, ReviewNeeded, Stopped, Interrupted }
 
 /// <summary>A lossless presentation group. Counts describe retained evidence, never inferred execution.</summary>
 public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<RuntimeEvent> Events)
@@ -28,7 +28,10 @@ public static class ActivityProjection
         "StartFailed" => ActivityOutcome.CouldNotStart,
         "Failed" => ActivityOutcome.Failed,
         "Partial" or "Unverified" => ActivityOutcome.ReviewNeeded,
-        "Cancelled" or "Interrupted" => ActivityOutcome.Stopped,
+        // Stopped is the person's own act. A run that ended without them is a different ending and gets its own value, so
+        // no screen can say "Stopped by you" over it.
+        "Cancelled" => ActivityOutcome.Stopped,
+        "Interrupted" => ActivityOutcome.Interrupted,
         _ => ActivityOutcome.Recorded,
     };
 
@@ -37,13 +40,16 @@ public static class ActivityProjection
         // The verdict the run recorded, word for word: this screen does not write its own version of it.
         ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title,
         ActivityOutcome.OutputReadyReviewIncomplete => SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete),
-        ActivityOutcome.OutputReady => "Output ready",
-        ActivityOutcome.Completed => "Done",
-        ActivityOutcome.CouldNotStart => "Could not start",
-        ActivityOutcome.Failed => "Failed",
-        ActivityOutcome.ReviewNeeded => "Needs a review",
-        ActivityOutcome.Stopped => "Cancelled",
-        _ => "No result recorded",
+        // One word per run, from the four in RunOutcomeWords, with the detail after a separator. Only the person's own
+        // stop may say "Stopped by you": a run that ended without them is Incomplete.
+        ActivityOutcome.OutputReady => RunOutcomeWords.Completed + " · output ready",
+        ActivityOutcome.Completed => RunOutcomeWords.Completed,
+        ActivityOutcome.CouldNotStart => RunOutcomeWords.For("StartFailed"),
+        ActivityOutcome.Failed => RunOutcomeWords.Failed,
+        ActivityOutcome.ReviewNeeded => RunOutcomeWords.Incomplete + " · needs a review",
+        ActivityOutcome.Stopped => RunOutcomeWords.StoppedByYou,
+        ActivityOutcome.Interrupted => RunOutcomeWords.Incomplete,
+        _ => RunOutcomeWords.Incomplete,
     };
 
     /// <summary>A finished task that needs the user's eye: it failed or its result needs review.</summary>

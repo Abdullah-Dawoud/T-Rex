@@ -22,7 +22,7 @@ internal sealed partial class RuntimeDetailsView
     /// <summary>The session's file changes, so a changed-file chip can carry the real added and removed counts.</summary>
     public IReadOnlyList<FileChange> Changes { get; set; } = [];
 
-    /// <summary>The state badges for a group: Failed, Warning (with its count), Fallback, Done.</summary>
+    /// <summary>The state badges for a group: Failed, Warning (with its count), Fallback, Completed.</summary>
     public static (string Text, Tone Tone, int Count)[] Badges(ActivityGroup group)
     {
         var badges = new List<(string Text, Tone Tone, int Count)>();
@@ -35,7 +35,7 @@ internal sealed partial class RuntimeDetailsView
         if (failures > 0) badges.Add(("Failed", Tone.Danger, failures));
         if (retries > 0) badges.Add(("Warning", Tone.Warning, retries));
         if (fallback > 0) badges.Add(("After a retry", Tone.Warning, fallback));
-        if (done && failures == 0) badges.Add(("Finished", Tone.Success, 0));
+        if (done && failures == 0) badges.Add((RunOutcomeWords.Completed, Tone.Success, 0));
         return badges.ToArray();
     }
 

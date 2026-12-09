@@ -63,18 +63,20 @@ public static class SessionStatusText
         SessionStatus.WaitingForApproval => "Needs your approval",
         SessionStatus.Paused => "Paused",
         SessionStatus.Stopping => "Stopping. Waiting for the agent to confirm.",
-        SessionStatus.Complete => "Finished",
-        SessionStatus.CompleteWithFallback => "Finished after a retry",
-        SessionStatus.Partial => "Partly finished",
-        SessionStatus.Failed => "Failed",
-        SessionStatus.StartFailed => "Failed to start",
-        SessionStatus.Unverified => "Finished, not checked",
-        SessionStatus.Cancelled => "Cancelled",
-        SessionStatus.Interrupted => "Interrupted",
-        SessionStatus.ExecutionReview => "Needs a review",
+        SessionStatus.Complete => RunOutcomeWords.Completed,
+        SessionStatus.CompleteWithFallback => RunOutcomeWords.Completed + " after a retry",
+        SessionStatus.Partial => RunOutcomeWords.Incomplete,
+        SessionStatus.Failed => RunOutcomeWords.Failed,
+        // One word for the run, from the four in RunOutcomeWords; the reason, where there is one, follows a separator.
+        SessionStatus.StartFailed => RunOutcomeWords.Failed + " · could not start",
+        SessionStatus.Unverified => RunOutcomeWords.Completed + " · not checked",
+        // Only a run the person stopped says this. Nothing else may claim they did something they did not do.
+        SessionStatus.Cancelled => RunOutcomeWords.StoppedByYou,
+        SessionStatus.Interrupted => RunOutcomeWords.Incomplete + " · interrupted",
+        SessionStatus.ExecutionReview => RunOutcomeWords.Completed + " · needs a review",
         // One status word for a delivered result, and the review outcome said once, as detail (finding 218). The four
         // sentences this used to produce were one concept wearing four labels, in two cases and two separators.
-        SessionStatus.OutputReadyReviewIncomplete => "Finished · " + ReviewDetail(reviewStatus),
+        SessionStatus.OutputReadyReviewIncomplete => RunOutcomeWords.Completed + " · " + ReviewDetail(reviewStatus),
         _ => status.ToString(),
     };
 

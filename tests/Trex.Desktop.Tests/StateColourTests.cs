@@ -30,9 +30,9 @@ public sealed class StateColourTests
     [InlineData("CompleteWithFallback", true, ActivityOutcome.OutputReady, false)]
     [InlineData("Complete", true, ActivityOutcome.OutputReady, false)]
     [InlineData("Failed", false, ActivityOutcome.Failed, true)]
-    [InlineData("StartFailed", false, ActivityOutcome.Failed, true)]
+    [InlineData("StartFailed", false, ActivityOutcome.CouldNotStart, true)]
     [InlineData("Unverified", false, ActivityOutcome.ReviewNeeded, true)]
-    [InlineData("Interrupted", false, ActivityOutcome.Stopped, false)]
+    [InlineData("Interrupted", false, ActivityOutcome.Interrupted, false)]
     [InlineData("OutputReadyReviewIncomplete", false, ActivityOutcome.OutputReadyReviewIncomplete, false)]
     [InlineData("Something new", false, ActivityOutcome.Recorded, false)]
     public void A_task_outcome_comes_from_its_state(string state, bool outputReady, ActivityOutcome outcome, bool attention)
@@ -43,13 +43,15 @@ public sealed class StateColourTests
     }
 
     [Fact]
-    public void Labels_are_unchanged()
+    public void Labels_come_from_the_closed_set_and_keep_their_detail()
     {
-        Assert.Equal("Finished", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
-        // "Needs a review" follows the app's "Needs verification" and "Needs sign-in"; the state did not change.
-        Assert.Equal("Needs a review", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
-        // "No result recorded" says the same thing without the noun "outcome" standing in for a result.
-        Assert.Equal("No result recorded", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
-        Assert.Equal("Could not start", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "StartFailed" }));
+        // One word for the run, from the same four the header and the card use; the detail follows a separator.
+        Assert.Equal("Completed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
+        Assert.Equal("Incomplete · needs a review", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
+        Assert.Equal("Incomplete", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
+        Assert.Equal("Failed · could not start", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "StartFailed" }));
+        // Only the person's own stop says "Stopped by you"; a run that ended without them is Incomplete.
+        Assert.Equal("Stopped by you", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Cancelled" }));
+        Assert.Equal("Incomplete", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Interrupted" }));
     }
 }
