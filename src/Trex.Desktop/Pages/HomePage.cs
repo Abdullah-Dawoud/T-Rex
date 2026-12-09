@@ -853,6 +853,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         {
             _displayedSession = Workspace.Session?.Id;
             _conversationFollow?.Reset();
+            // The totals belong to the open chat. The column only ever resynced on its own tick, and that tick stops when nothing is
+            // running, so after a switch it kept drawing the previous chat's numbers.
+            _stats?.Sync();
         }
         RefreshWelcome();
         RefreshThread();
