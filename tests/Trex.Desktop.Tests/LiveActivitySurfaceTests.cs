@@ -293,10 +293,14 @@ public sealed class LiveActivitySurfaceTests
             Assert.NotEqual(1, header.Pulse);
             Assert.Equal("", header.QuietText);
 
-            header.Apply(true, true, Trex.Core.Sessions.SessionStatus.Running, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64));
+            var heardAt = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
+            header.Apply(true, true, Trex.Core.Sessions.SessionStatus.Running, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64),
+                lastHeard: "Edited HomeLiveView.cs", lastHeardAt: heardAt);
             Assert.Equal("Stalled", header.StateText);
-            Assert.Contains("No update for 01:04", header.QuietText);
-            Assert.Contains("Last heard: Editing HomeLiveView.cs", header.QuietText);
+            // No second duration in the sentence: the row above carries the clock for this wait.
+            Assert.Equal("No update since 02:41: Edited HomeLiveView.cs.", header.QuietText);
+            // A stalled run is not working, so nothing on the header says that it is.
+            Assert.DoesNotContain("is working", header.TeamText);
             Assert.Equal(1, header.Pulse);
 
             header.Apply(false, false, Trex.Core.Sessions.SessionStatus.Complete, "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);

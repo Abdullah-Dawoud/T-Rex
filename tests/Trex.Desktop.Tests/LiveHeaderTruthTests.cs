@@ -40,13 +40,15 @@ public sealed class LiveHeaderTruthTests
         // The line reports the silence it measured and the last thing it heard. It does not say the agent is still working:
         // with no event, "still working" is a claim the app has no evidence for.
         var at = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
-        Assert.Equal("No update for 01:04. Last heard 02:41: Editing HomeLiveView.cs.",
-            LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs", at));
-        Assert.Equal("No update for 06:00. Last heard 02:41: Running the tests.",
-            LiveActivityHeader.QuietLine(TimeSpan.FromMinutes(6), "Running the tests", at));
-        Assert.Equal("No update for 00:30.", LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(30), ""));
+        // No duration in the sentence: the row above carries the run's clock, and two numbers for one wait read as a bug.
+        Assert.Equal("No update since 02:41: Editing HomeLiveView.cs.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs", at));
+        Assert.Equal("No update since 02:41: Running the tests.", LiveActivityHeader.QuietLine("Running the tests", at));
+        Assert.Equal("No update.", LiveActivityHeader.QuietLine(""));
         // Without a time it names nothing rather than naming an event as if it were the newest one.
-        Assert.Equal("No update for 01:04.", LiveActivityHeader.QuietLine(TimeSpan.FromSeconds(64), "Editing HomeLiveView.cs"));
+        Assert.Equal("No update.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs"));
+        // Stalled: the line says nothing has come back from the agent instead of repeating that it is working.
+        Assert.Equal("Nothing has come back from OpenCode since 02:41: Ran ls -la q3.txt.",
+            LiveActivityHeader.QuietLine("Ran ls -la q3.txt", at, "OpenCode"));
     }
 
     [AvaloniaFact]

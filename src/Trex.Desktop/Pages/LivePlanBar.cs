@@ -128,7 +128,8 @@ public sealed class LivePlanBar : Border
         // the summary above it already says how many steps are done and how many are left.
         // "Planning the next step" is only true while a step is still to come. With every step done the run is finishing,
         // not planning, and the line goes: the summary above it already says the plan is complete.
-        _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}"
+        // The step is named here; the time belongs to the run header, which is the one place a person reads the clock.
+        _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)}"
             : live && plan.Unfinished ? "Planning the next step…" : "";
         _active.IsVisible = _active.Text.Length > 0;
         // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.

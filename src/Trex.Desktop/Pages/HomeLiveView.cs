@@ -192,7 +192,8 @@ public static class HomeLiveProjection
             var parts = new List<string>();
             if (usage.InputTokens is { } input) parts.Add($"{input:N0} in");
             if (usage.OutputTokens is { } output) parts.Add($"{output:N0} out");
-            if (usage.CostUsd is { } cost) parts.Add($"${cost:0.00}");
+            // The same words the Usage view uses: a reported zero says it was reported, and an unreported cost is not a zero.
+            if (usage.CostUsd is not null) parts.Add(Trex.Core.Agents.ProviderUsage.Cost(usage));
             return parts.Count == 0 ? HomeRunDetail.NotReported : string.Join(" · ", parts);
         }
     }
@@ -652,8 +653,25 @@ public sealed class HomeLiveView : UserControl
         return true;
     }
 
-    private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => string.Join(" · ",
-        new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model", run.Usage }.Where(value => value.Length > 0))));
+    private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => RunLine(run)));
+
+    /// <summary>
+    /// One run on one line: what was reported, then what was not, in that order. A run whose model or figures were never
+    /// reported used to open with the word "Not reported" and then print numbers, which reads as a contradiction; the
+    /// numbers come first and the gap is named in words at the end.
+    /// </summary>
+    private static string RunLine(HomeRunDetail run, bool withElapsed = false)
+    {
+        var known = new List<string> { run.Agent };
+        if (run.Provider.Length > 0 && run.Provider != HomeRunDetail.NotReported) known.Add(run.Provider);
+        if (run.Model.Length > 0 && run.Model != HomeRunDetail.NotReported) known.Add(run.Model);
+        if (withElapsed && run.Elapsed.Length > 0) known.Add(run.Elapsed);
+        if (run.Usage.Length > 0 && run.Usage != HomeRunDetail.NotReported) known.Add(run.Usage);
+        if (run.Provider == HomeRunDetail.NotReported) known.Add("provider not reported");
+        if (run.Model == HomeRunDetail.NotReported) known.Add("model not reported");
+        if (run.Usage == HomeRunDetail.NotReported) known.Add("usage not reported");
+        return string.Join(" · ", known);
+    }
 
     private void SyncRuns(HomeWorkSnapshot snapshot)
     {
@@ -663,8 +681,7 @@ public sealed class HomeLiveView : UserControl
         _runsKey = key;
         _runs.Children.Clear();
         foreach (var run in snapshot.Runs)
-            _runs.Children.Add(Kit.Text(string.Join(" · ", new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model",
-                run.Elapsed, run.Usage }.Where(value => value.Length > 0)), "caption", "Text3Brush"));
+            _runs.Children.Add(Kit.Text(RunLine(run, withElapsed: true), "caption", "Text3Brush"));
     }
 
     /// <summary>Opens or closes the full step history behind the bounded row window.</summary>
@@ -766,8 +783,10 @@ public sealed class HomeLiveView : UserControl
                 row.Problem = step.Problem;
             }
             var first = step.Group.Events[0];
+            // The row says what the step did. The exact command is evidence and lives in the step's own detail, not in a
+            // line a person scans.
             var context = item.Kind == RuntimeEventKind.Error ? item.Title
-                : first.Command.Length > 0 ? first.Command : item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted
+                : first.Title.Length > 0 ? first.Title : first.Command.Length > 0 ? first.Command : item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted
                     or RuntimeEventKind.ToolStarted or RuntimeEventKind.ToolCompleted or RuntimeEventKind.McpCall or RuntimeEventKind.TestStarted
                     or RuntimeEventKind.PlanCreated or RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted
                     ? first.Title : "";
