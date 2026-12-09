@@ -1089,9 +1089,20 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             _approvalCards.Children.Clear();
             // Routine items can share one checklist. Anything else is approved on its own card.
             var routine = approvals.Where(item => item.Request.Routine).ToList();
-            if (routine.Count > 1) _approvalCards.Children.Add(PermissionsView.Checklist(Workspace, routine));
+            if (routine.Count > 1)
+            {
+                var checklist = PermissionsView.Checklist(Workspace, routine);
+                checklist.Tag = string.Join(",", routine.Select(item => item.Id));
+                _approvalCards.Children.Add(checklist);
+            }
             foreach (var approval in approvals.Where(item => routine.Count <= 1 || !item.Request.Routine))
-                _approvalCards.Children.Add(PermissionsView.Prompt(Workspace, approval));
+            {
+                var card = PermissionsView.Prompt(Workspace, approval);
+                // The card carries the approval it answers, so the container can be compared with the queue instead of assumed to match it.
+                card.Tag = approval.Id;
+                _approvalCards.Children.Add(card);
+            }
+            ReportApprovalCards(approvals.Select(item => item.Id).ToList());
         }
         // Each of these depends on something the event stream rarely changes, so each keeps its own cheap key and is
         // skipped when that key is unchanged. A fast stream then costs the live view only.
@@ -1144,6 +1155,36 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// Technical detail (task results, usage) stays folded.
     /// </summary>
     private string? _resultKey;
+    /// <summary>
+    /// One line, written only when the cards on screen disagree with the queue: a pending approval for this chat with no card, or a card for an
+    /// approval that is no longer pending. `approval_shown` is written where a card is built and cannot show a card that was later dropped or one that
+    /// was never built, so this is the line that makes a card a person cannot answer visible in the log of the machine where it happens.
+    /// </summary>
+    private void ReportApprovalCards(List<string> selected)
+    {
+        var drawn = _approvalCards.Children.Select(child => child.Tag as string ?? "")
+            .SelectMany(ids => ids.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToList();
+        var everything = Workspace.PendingApprovals.Select(item => item.Id).ToList();
+        if (!ApprovalCardsDisagree(selected, drawn)) return;
+        Workspace.Core.Log.Write("approval_cards_mismatch", new
+        {
+            session = Workspace.Session?.Id ?? "",
+            thread = string.Join(",", Workspace.Thread.Select(turn => turn.Id)),
+            pending_all = string.Join(",", everything),
+            pending_this_chat = string.Join(",", selected),
+            cards = string.Join(",", drawn),
+            running = Workspace.IsRunning,
+            status = Workspace.Session?.Status.ToString() ?? "",
+        });
+    }
+
+    /// <summary>
+    /// Whether the cards on screen disagree with the approvals this chat is waiting on, in either direction: a pending approval with no card, or a card
+    /// for an approval that is no longer pending. Order is not a disagreement; a missing or extra id is.
+    /// </summary>
+    internal static bool ApprovalCardsDisagree(IEnumerable<string> pending, IEnumerable<string> drawn) =>
+        !pending.OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(drawn.OrderBy(id => id, StringComparer.Ordinal), StringComparer.Ordinal);
+
     private void RefreshResult()
     {
         using var perfTiming = PerfDiagnostics.Time("home.result");
