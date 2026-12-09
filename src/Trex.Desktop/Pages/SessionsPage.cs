@@ -242,11 +242,10 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             Kit.Text($"{session.CreatedAt.ToLocalTime():d MMM yyyy HH:mm} · AI team: {string.Join(", ", session.Agents)}" + (session.Agents.Count > 1 && session.Leader.Length > 0 ? $" · led by {session.Leader}" : ""), "small"));
         // The state is written on this row, so the cure is here too. It used to live only on a Home card that, for a saved message,
         // did not draw it: the row said "Needs a review" and offered six actions, none of which cleared it.
-        // The row's own verdict is what puts the cure on it: a finished run that needs a review, or a chat whose message was saved,
-        // is exactly the row someone opens when the next message will not run. The block itself can be in the saved copy rather than
-        // the copy in memory, and ClearRecoveryBlocks clears both.
-        var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired)
-            || session.Status is SessionStatus.ExecutionReview or SessionStatus.OutputReadyReviewIncomplete;
+        // The action appears only when there is something to clear. Offering it on a chat with no checkpoint promises a thing that is not
+        // there, and pressing it then says "Nothing to clear", which reads as broken. The detail is loaded from disk, so this list is the
+        // saved state, block and all.
+        var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
         var actions = Kit.Wrap(
             blocked ? Kit.Button("I checked the files · clear this", () => { Workspace.ClearRecoveryBlocks(session); RefreshList(); }, "", Icons.Check,
                 "Clear the block this chat recorded, so its next message runs instead of being saved again") : null,

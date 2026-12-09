@@ -67,8 +67,10 @@ public sealed partial class Workspace
     /// <summary>Moves the running request out of the front. Returns false when nothing was running.</summary>
     private bool ParkRunning()
     {
-        // A run that waits for the user's answer stays in front, so the question is never lost.
-        if (Engine is not { } engine || _cancel is not { } cancel || _answer is not null || Session?.Question is { Completed: false }) return false;
+        // A person can move around their own program. A run that waits for an answer is parked like any other, question and all: the
+        // question travels with the parked run and comes back with it, and the row they left says it is waiting. Keeping the chat in
+        // front was a crutch for a missing marker, not a feature.
+        if (Engine is not { } engine || _cancel is not { } cancel || _answer is not null) return false;
         _parked[engine.Session.Id] = new ParkedRun(engine, cancel);
         Engine = null;
         _cancel = null;
@@ -77,6 +79,17 @@ public sealed partial class Workspace
         State.UnfinishedSession = "";
         Core.Log.Write("request_parked", new { session = engine.Session.Id, parked = _parked.Count });
         return true;
+    }
+
+    /// <summary>Chats that are waiting for the person's answer: parked runs and the one in front, each with its question kept.</summary>
+    public IReadOnlyCollection<string> WaitingSessionIds
+    {
+        get
+        {
+            var waiting = _parked.Where(pair => pair.Value.Engine.Session.Question is { Completed: false }).Select(pair => pair.Key).ToList();
+            if (Engine?.Session is { } front && front.Question is { Completed: false } && !waiting.Contains(front.Id)) waiting.Add(front.Id);
+            return waiting;
+        }
     }
 
     /// <summary>Brings a parked request back to the front. Returns the live session, or null when that chat is not parked.</summary>

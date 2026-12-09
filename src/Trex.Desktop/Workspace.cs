@@ -1878,6 +1878,21 @@ public sealed partial class Workspace : IEngineHost
     /// <summary>Shows a stored session in Home and Agent Room (read-only).</summary>
     public void ShowSession(Session session)
     {
+        // Nothing in this process is running it and its recorded owner is gone, yet its saved state still says running: it stopped while
+        // waiting for an answer, and the startup pass missed it. Marked here, where the person meets it, so the chat says what happened
+        // instead of showing a Reply box and no question.
+        if (Trex.Core.Sessions.SessionStatusText.IsActive(session.Status) && Engine?.Session.Id != session.Id
+            && !_parked.ContainsKey(session.Id) && !RunningSessionIds.Contains(session.Id))
+            Core.Sessions.MarkStopped(session);
+        // A saved chat carries the words it was saved with, so a sentence fixed in the source never reaches it. The old line told people to
+        // select an agent that is not offered any more; the saved text is rewritten here, once, when the chat is opened.
+        if (session.Outcome is { } stored && stored.Reason.Contains("Select an agent with enforced read-only access", StringComparison.Ordinal))
+        {
+            stored.Reason = stored.Reason.Replace(
+                "Your message is saved. Select an agent with enforced read-only access for a provider answer. ",
+                "Your message is saved, not run: this chat recorded changes that were never checked, and no agent here can enforce read-only. ");
+            Core.Sessions.Save(session);
+        }
         // Opening the chat that is running in the background brings its live run back to the front.
         if (Engine is { } front && front.Session.Id == session.Id) return;
         if (IsRunning && !ParkRunning()) { Ui?.Toast("Answer the question first", "This chat is waiting for your answer. Answer it, then switch chats.", ToastKind.Info); return; }

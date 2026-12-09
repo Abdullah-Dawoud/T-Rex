@@ -357,9 +357,16 @@ public sealed class ConversationList : UserControl
         grid.Children.Add(text);
         // Blue while working in the background, green once it finished there and has not been opened since. Opening the chat clears the green dot.
         var unread = !running && Workspace.UnreadSessionIds.Contains(head.Id);
-        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : "#4C9AFF")), IsVisible = running || unread, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
-        AutomationProperties.SetName(dot, unread ? "Finished, not opened yet" : "Running");
-        ToolTip.SetTip(dot, unread ? "Finished. Open the chat to read the answer." : "Running");
+        // A parked run keeps its question, so the row it left says so instead of looking like ordinary work in the background.
+        var waiting = Workspace.WaitingSessionIds.Contains(head.Id);
+        if (waiting)
+        {
+            meta.Text = $"{Kit.Ago(head.UpdatedAt)}{(turns > 1 ? $" · {turns} turns" : "")} · waiting for your answer";
+            meta.Foreground = new SolidColorBrush(Color.Parse("#D6A34A"));
+        }
+        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : waiting ? "#D6A34A" : "#4C9AFF")), IsVisible = running || unread || waiting, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
+        AutomationProperties.SetName(dot, waiting ? "Waiting for your answer" : unread ? "Finished, not opened yet" : "Running");
+        ToolTip.SetTip(dot, waiting ? "This chat is waiting for your answer. Open it to answer and carry on." : unread ? "Finished. Open the chat to read the answer." : "Running");
         if (running) Pulse(dot);
         Grid.SetColumn(dot, 1);
         grid.Children.Add(dot);

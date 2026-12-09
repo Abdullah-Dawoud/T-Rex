@@ -864,9 +864,14 @@ public sealed partial class RequestEngine
             .Where(check => check.Contains("NotChecked", StringComparison.Ordinal))
             .Select(check => check.Split(':')[0].Trim())
             .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        return uncheckedFiles.Length == 0
-            ? "Planned tasks finished and output files are available. File checks were performed during execution."
-            : $"Planned tasks finished and output files are available. {uncheckedFiles.Length} of {outputs.Length} files had no structural check: {string.Join(", ", uncheckedFiles.Take(3))}.";
+        // A sentence cannot claim a check that was never recorded. When no check ran at all, the result says that instead of asserting the
+        // checks happened next to a chip saying the review failed.
+        var recordedChecks = tasks.SelectMany(task => task.ArtifactChecks).Count();
+        return uncheckedFiles.Length > 0
+            ? $"Planned tasks finished and output files are available. {uncheckedFiles.Length} of {outputs.Length} files had no structural check: {string.Join(", ", uncheckedFiles.Take(3))}."
+            : recordedChecks == 0
+                ? "Planned tasks finished and output files are available. No file check was recorded for this run."
+                : "Planned tasks finished and output files are available. File checks were performed during execution.";
     }
 
     /// <summary>

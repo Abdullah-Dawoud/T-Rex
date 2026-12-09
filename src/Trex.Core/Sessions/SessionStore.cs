@@ -454,6 +454,22 @@ public sealed class SessionStore
         { return true; }
     }
 
+    /// <summary>
+    /// Marks one session that nothing is running any more as interrupted, with the warning and the expired approval the startup pass
+    /// records. The startup pass walks the index; a session it misses leaves a chat that looks like it is waiting for an answer nobody can
+    /// give, so the screen that opens it can call this too.
+    /// </summary>
+    public bool MarkStopped(Session session)
+    {
+        if (!SessionStatusText.IsActive(session.Status)) return false;
+        session.Status = SessionStatus.Interrupted;
+        session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
+        foreach (var open in session.Events.Where(item => item.Kind == RuntimeEventKind.ApprovalRequired && item.State == "Waiting").ToArray())
+            RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
+                open.Title, open.TaskId, open.Provider);
+        return Save(session);
+    }
+
     /// <summary>Marks sessions left "running" by a crash as interrupted. They are never restarted automatically.</summary>
     public IReadOnlyList<string> MarkInterrupted()
     {
