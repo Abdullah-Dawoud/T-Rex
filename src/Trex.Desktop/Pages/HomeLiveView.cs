@@ -282,7 +282,10 @@ public static class HomeLiveProjection
         var kind = group.Events[0].Kind;
         var reported = item.Source is not (RuntimeEventSource.Trex or RuntimeEventSource.FileWatcher);
         var count = group.Events.Where(value => value.Path.Length > 0).Select(value => value.Path).Distinct(StringComparer.Ordinal).Count();
-        var title = RuntimeEvents.IsRecoveryStep(item) || item.NativeType == "scheduler_wait" ? item.Title : item.Kind == RuntimeEventKind.Error ? "A step needs attention" : kind switch
+        // An error step keeps the name of the step that failed. "A step needs attention" on its own told a person that something
+        // was wrong and nothing about what, so the row is named after the failing step and the reason follows underneath.
+        var attention = item.Title.Length > 0 ? item.Title : "A step needs attention";
+        var title = RuntimeEvents.IsRecoveryStep(item) || item.NativeType == "scheduler_wait" ? item.Title : item.Kind == RuntimeEventKind.Error ? attention : kind switch
         {
             RuntimeEventKind.FileRead => "Inspecting the project",
             RuntimeEventKind.FileChanged => "Updating the project",
@@ -293,7 +296,7 @@ public static class HomeLiveProjection
             RuntimeEventKind.PlanCreated => "Planning the work",
             RuntimeEventKind.ReviewStarted => "Reviewing the changes",
             RuntimeEventKind.ReviewFinding => "Review finding",
-            RuntimeEventKind.Error => "A step needs attention",
+            RuntimeEventKind.Error => attention,
             RuntimeEventKind.Retry => "Recovery update",
             RuntimeEventKind.ApprovalRequired => item.Title,
             RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted => "Parallel work",
@@ -308,6 +311,10 @@ public static class HomeLiveProjection
             || item is { Kind: RuntimeEventKind.DownloadChanged, State: nameof(DownloadState.Failed) };
         var summary = kind switch
         {
+            // The reason the step stopped, said under the step's own name. Without it the row named a problem and gave no cause.
+            RuntimeEventKind.Error when item.Detail.Length > 0 => item.Detail,
+            RuntimeEventKind.Error when item.State.Length > 0 => item.State,
+            RuntimeEventKind.Error => "",
             RuntimeEventKind.CommandCompleted or RuntimeEventKind.CommandStarted when item.State == "Blocked" => "Provider denied permission before execution",
             RuntimeEventKind.Status when RuntimeEvents.IsRecoveryStep(item) => item.Detail,
             RuntimeEventKind.Retry when group.Events.Count > 1 => $"{group.Events.Count} attempts",
