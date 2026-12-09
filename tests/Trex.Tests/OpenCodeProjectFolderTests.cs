@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trex.Core.Agents;
 using Trex.Core.Orchestration;
 using Trex.Core.Runtime;
+using Trex.Core.Sessions;
 
 namespace Trex.Tests;
 
@@ -177,5 +178,35 @@ public sealed class OpenCodeProjectFolderTests
         Assert.Contains("Settings > Permissions", sentence);
         Assert.DoesNotContain("external_directory", sentence);
         Assert.DoesNotContain("auto-rejecting", sentence);
+    }
+
+    [Fact]
+    public async Task A_chat_with_no_project_can_write_in_the_workspace_folder_it_was_given()
+    {
+        using var box = new Sandbox("opencode-chat-workspace");
+        // The tester's chat had no project at all and was refused on T-Rex's own workspace folder for the conversation, so the refusal was
+        // never only about project folders. A chat is still given a folder; the rules have to name that folder exactly as they name a project.
+        box.Mode("opencode", "permission-refused");
+        var core = box.Core();
+        core.Settings.EnabledAgents = ["opencode"];
+        var workspace = ConversationWorkspace.GetOrCreate(core.Platform.Paths.DataRoot);
+        box.LeaderPlans(
+            """{"goal_status":"CONTINUE","reason":"Write the file.","tasks":[{"id":"a","title":"Write note.txt","objective":"Create note.txt with the single line: from the chat","executor":"OpenCode","dependencies":[],"affected_files":["note.txt"]}]}""",
+            """{"goal_status":"COMPLETE","reason":"note.txt is written.","verification":"note.txt contains the single line: from the chat","tasks":[]}""");
+        var profile = core.SettingsStore.LoadProject(workspace);
+        var engine = core.CreateRequest(workspace, "Create a file named note.txt with the single line: from the chat", new ScriptedHost(),
+            core.BuildMembers(profile, agentIds: ["opencode"]), profile, [], [], projectless: true);
+
+        var session = await engine.RunAsync(CancellationToken.None);
+
+        var timeline = string.Join("\n", session.Timeline.Select(entry => entry.Text));
+        Assert.True(File.Exists(Path.Combine(workspace, "note.txt")), timeline);
+        var dispatches = box.FakeLog().Where(entry => entry.StartsWith("opencode-permission|", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(dispatches);
+        Assert.All(dispatches, entry =>
+        {
+            using var rules = JsonDocument.Parse(entry["opencode-permission|".Length..]);
+            Assert.Equal("allow", rules.RootElement.GetProperty("external_directory").GetProperty(Pattern(workspace)).GetString());
+        });
     }
 }
