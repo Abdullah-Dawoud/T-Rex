@@ -153,6 +153,11 @@ public sealed class SkillManifest
     public Popularity? Popularity { get; set; }
     public string ReleaseNotes { get; set; } = "";
     public SkillSource? Source { get; set; }
+    /// <summary>
+    /// What a scanner found in the exact files this entry pins, recorded outside T-Rex. Shown only while it still matches this
+    /// entry's commit and every pinned hash (see <see cref="SkillScanText"/>). Nothing in T-Rex scans anything at runtime.
+    /// </summary>
+    public CatalogScan? Scan { get; set; }
     public McpSpec? Mcp { get; set; }
     public SkillAuth? Auth { get; set; }
     /// <summary>Date of the pinned commit or package release (yyyy-MM-dd).</summary>
@@ -169,6 +174,57 @@ public sealed class SkillManifest
     public string CostNote { get; set; } = "";
 
     public bool RequiresAccount => Auth?.Type is SkillAuthType.ApiKey or SkillAuthType.CliLogin;
+}
+
+/// <summary>
+/// One scan of a catalogue entry's pinned files, produced by a pipeline outside T-Rex and shipped as data. It records what was
+/// scanned (scanner, version, commit, file hashes, date), what was found per severity, and one line per finding. It never records
+/// that a skill is safe, and it is only worth showing while it still describes the entry it sits in.
+/// </summary>
+public sealed class CatalogScan
+{
+    public CatalogScanScanner Scanner { get; set; } = new();
+    /// <summary>Commit the scan ran against. Must equal <see cref="SkillSource.Commit"/> exactly, or the line is not shown.</summary>
+    public string Commit { get; set; } = "";
+    /// <summary>Date the scan ran (yyyy-MM-dd).</summary>
+    public string ScannedOn { get; set; } = "";
+    public CatalogScanCounts Counts { get; set; } = new();
+    /// <summary>The reviewer's one-word outcome for the entry as a whole, for example "reviewed". Not a safety claim.</summary>
+    public string Verdict { get; set; } = "";
+    /// <summary>Every pinned file with the hash it had when it was scanned.</summary>
+    public List<CatalogScanFile> Files { get; set; } = [];
+    public List<CatalogScanFinding> Findings { get; set; } = [];
+}
+
+public sealed class CatalogScanScanner
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+}
+
+public sealed class CatalogScanCounts
+{
+    public int High { get; set; }
+    public int Medium { get; set; }
+    public int Low { get; set; }
+}
+
+public sealed class CatalogScanFile
+{
+    public string Path { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+}
+
+/// <summary>One finding, in the shape the scanner itself reports: severity, title, file, and one line on what to do about it.</summary>
+public sealed class CatalogScanFinding
+{
+    /// <summary>"high", "medium" or "low".</summary>
+    public string Severity { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string File { get; set; } = "";
+    /// <summary>The reviewer's one-line verdict on this finding.</summary>
+    public string Recommendation { get; set; } = "";
 }
 
 public sealed class SkillCatalog

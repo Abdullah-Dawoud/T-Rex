@@ -326,6 +326,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             heading,
             Kit.Text(string.Join(" · ", new[] { skill.Author, SkillText.Version(skill.Version), skill.License }.Where(part => part.Length > 0)), "caption"),
             Kit.Text(skill.Source is { } source ? source.Repository : "From this computer · " + skill.Author, "caption"),
+            CatalogScanText.Line(skill) is { } cardScan ? Kit.Text(cardScan, "caption") : null,
             Kit.Text(skill.Description, "small"),
             Kit.Wrap(
                 Kit.Badge(SkillText.Trust(skill.Trust), TrustTone(skill.Trust), Icons.Shield),
@@ -489,6 +490,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Fact("Cost", null, Kit.Text($"{SkillCosts.Label(SkillCosts.Of(skill))}: {SkillCosts.Explanation(SkillCosts.Of(skill))}" + (skill.Auth?.Type == SkillAuthType.ApiKey ? " Needs an API key from the service." : ""), "small")),
             Fact("Version", null, Kit.Text($"{skill.Version} (updated {skill.LastUpdated})", "small")),
             Fact("Source", null, Kit.Text(source, "small")),
+            CatalogScanText.Line(skill) is { } scanLine ? Fact("Scan", CatalogScanText.Note, Kit.Text(string.Join("\n", new[] { scanLine, CatalogScanText.Findings(skill) }.Where(text => text.Length > 0)), "small")) : null,
             skill.Modes.Count > 0 ? Fact("Supported modes", "Only modes recorded in this package's pinned source. Include the command in your message to choose a mode.", Kit.Text(ModeText(skill), "small")) : null,
             ReviewedInstructions(skill),
             Fact("Works on", null, Kit.Text(string.Join(", ", skill.SupportedPlatforms), "small")),
