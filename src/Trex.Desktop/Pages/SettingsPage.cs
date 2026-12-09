@@ -35,7 +35,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     [
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
         ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
-        ("tools", "Tools"), ("advanced", "Performance"),
+        ("advanced", "Performance"),
         ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
         ("sessions", "Activity"), ("backup", "Backup and import"),
     ];
@@ -289,7 +289,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         Kit.SettingRow("Keep an undo point before the AI changes files", "Lets you undo a task's changes. Needs Git in this project.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
 
     private Control Privacy() => Kit.Column(10,
-        Kit.SectionHeader("Privacy"),
+        Kit.SectionHeader("Privacy & Security"),
         Kit.Text("T-Rex itself sends nothing about you anywhere and needs no account. Your settings, chats and logs stay on this computer.", "body"),
         Kit.Text("What you connect to it is different: cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown on the AI Team page.", "small"),
         Kit.Text("T-Rex connects to sources for tools, models and skills you choose to check or download. Release update checks depend on the build and your settings.", "small"),
@@ -441,7 +441,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var restart = Kit.Button(safeMode ? "Restart normally" : "Restart in safe mode",
             () => RestartWithMode(!safeMode), "", Icons.Shield);
         return Kit.Column(8,
-            Kit.SectionHeader("Advanced"),
+            Kit.SectionHeader("Performance"),
             Kit.SettingRow("T-Rex data folder", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.DataRoot), Kit.Button("Open", () => Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.DataRoot), "subtle", Icons.Folder)),
             Kit.SettingRow("Logs", Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Core.Platform.Paths.LogsRoot), Kit.Button("Open", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.LogsRoot); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.LogsRoot); }, "subtle", Icons.Folder)),
             Kit.SettingRow("Safe mode", safeMode ? "Safe mode is active. Restart normally to use third-party skills again."
@@ -470,7 +470,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var text = Kit.Selectable(report, "mono");
         var repairOutput = Kit.Column(4);
         return Kit.Column(10,
-            Kit.SectionHeader("Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
+            Kit.SectionHeader("Advanced Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
             Kit.Wrap(
                 Kit.Button("Copy diagnostics", () => _ = Window.CopyAsync(report), "primary", Icons.Copy),
                 Kit.Button("Repair T-Rex", async () =>
