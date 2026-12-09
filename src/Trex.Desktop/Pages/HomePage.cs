@@ -1140,9 +1140,14 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _resultKey = key;
         if (session.Status == SessionStatus.ExecutionReview)
         {
+            // The one card a stuck person sees was the one card with no way out: this branch drew its own buttons and never
+            // reached Recovery(). The clear action leads here, and the dead end to AI Team is gone: OpenCode is the only agent
+            // present and it cannot enforce read-only, so that button sent people to a page that could not answer it.
+            var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
             _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"),
-                Kit.Wrap(Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle"),
-                    Kit.Button("Select read-only agent", () => Window.Navigate("agents"), "subtle")),
+                blocked ? Kit.Text("This chat only. Other chats in this project can still run.", "caption", "Text3Brush") : null,
+                Kit.Wrap(blocked ? Kit.Button("I checked the files · clear this", () => Workspace.ClearRecoveryBlocks(session), "primary", Icons.Check) : null,
+                    Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle")),
                 Disclosure("Recorded file evidence", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n',
                     session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
             return;

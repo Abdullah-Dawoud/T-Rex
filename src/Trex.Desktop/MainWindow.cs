@@ -947,8 +947,24 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     // ------------------------------------------------------ IWorkspaceUi
 
-    public void Toast(string title, string message, ToastKind kind) =>
-        _toasts?.Show(new Notification(title, message, kind switch { ToastKind.Success => NotificationType.Success, ToastKind.Error => NotificationType.Error, _ => NotificationType.Information }, TimeSpan.FromSeconds(kind == ToastKind.Error ? 10 : 5)));
+    public void Toast(string title, string message, ToastKind kind)
+    {
+        // The notification control cuts a long message off at its own width, mid-word ("Starting as a ne…"), which reads as a bug
+        // rather than as a short message. The text is shortened here at a word boundary instead, and the whole sentence is logged so
+        // nothing is lost.
+        var shown = ToastText(message);
+        if (!string.Equals(shown, message, StringComparison.Ordinal)) _workspace.Core.Log.Write("toast_shortened", new { title, message });
+        _toasts?.Show(new Notification(title, shown, kind switch { ToastKind.Success => NotificationType.Success, ToastKind.Error => NotificationType.Error, _ => NotificationType.Information }, TimeSpan.FromSeconds(kind == ToastKind.Error ? 10 : 5)));
+    }
+
+    /// <summary>A toast message that fits the toast: cut at a word boundary, never mid-word, and only when it has to be.</summary>
+    internal static string ToastText(string message)
+    {
+        const int limit = 110;
+        if (message.Length <= limit) return message;
+        var cut = message.LastIndexOf(' ', Math.Min(limit, message.Length - 1));
+        return (cut > 40 ? message[..cut] : message[..limit]).TrimEnd(' ', ',', ';', ':') + "…";
+    }
 
     public void Notify(string title, string message, ToastKind kind, bool onlyWhenInactive = false)
     {
