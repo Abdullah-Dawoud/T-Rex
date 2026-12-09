@@ -907,20 +907,25 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Avalonia.Threading.DispatcherTimer.RunOnce(() => { _chipsPending = false; RefreshSkillChips(); }, TimeSpan.FromMilliseconds(400));
     }
 
+    /// <summary>Stopping a run asks first, and the confirmation is the same one every surface uses.</summary>
+    private async Task StopRunAsync()
+    {
+        if (!await Workspace.ConfirmStopAsync()) return;
+        Workspace.Cancel();
+    }
+
     private void RefreshActions()
     {
         // Built off-screen first: whatever fails while building, the Send button and the left-hand toolbar always stay on screen.
         var built = new List<Control>();
         if (Workspace.IsRunning)
         {
-            // One Stop, in the header, and it asks before it stops. The composer offers Pause and Resume, which are not
-            // destructive. Pause was implemented and had a caller in the workspace panel only, so the composer had no
-            // way to hold a run and no way to let it go again.
-            var paused = Workspace.Session?.Status == SessionStatus.Paused;
-            var pause = Kit.Button("", () => { if (Workspace.Session?.Status == SessionStatus.Paused) Workspace.Resume(); else Workspace.Pause(); },
-                "round", paused ? Icons.Play : Icons.Pause, paused ? "Resume" : "Pause");
-            AutomationProperties.SetName(pause, paused ? "Resume this run" : "Pause this run");
-            built.Add(pause);
+            // One control stops a run, and it lives here, where the person's hand already is. It says Stop because that is what it does, and
+            // it asks first. The header reports state and carries nothing pressable, so there is exactly one Stop on the screen and one word
+            // for the action. If pause-and-resume becomes a real capability it goes behind this control, not beside it.
+            var stop = Kit.Button("", () => _ = StopRunAsync(), "round", Icons.Stop, "Stop this run");
+            AutomationProperties.SetName(stop, "Stop this run");
+            built.Add(stop);
             // A stop that the agent has not confirmed yet offers one way out: stop waiting and close.
             if (Workspace.StopUnconfirmed)
             {
@@ -930,7 +935,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 AutomationProperties.SetName(close, "Stop waiting and close this");
                 built.Add(close);
             }
-            // No second Stop here: the one Stop lives in the header and asks first (finding 228), and the composer offers Pause.
         }
         // While dictating, the recording strip gets its own row above the toolbar, so it can never squeeze the chips or Send out of view.
         Control voice;

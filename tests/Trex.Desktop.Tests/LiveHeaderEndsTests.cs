@@ -18,7 +18,6 @@ public sealed class LiveHeaderEndsTests
         var state = LiveHeaderState.From(SessionStatus.Failed, stalled: false, doneIn: "3m 12s");
         Assert.Equal("Failed after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
-        Assert.False(state.StopVisible);
     }
 
     [Fact]
@@ -55,7 +54,6 @@ public sealed class LiveHeaderEndsTests
         {
             var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
             Assert.Equal("Working", state.Label);
-            Assert.True(state.StopVisible);
         }
         // A chat waiting on the person is not working, whatever duration is in hand: 51bfc04595 made both waiting states say what they
         // need and drop the Stop, which is the rule this same test was written for. It listed the waiting states as "Working" because
@@ -64,8 +62,7 @@ public sealed class LiveHeaderEndsTests
         {
             var state = LiveHeaderState.From(status, stalled: false, doneIn: "21s");
             Assert.Equal(label, state.Label);
-            Assert.False(state.StopVisible);
-        }
+            }
     }
 
     [Fact]
@@ -74,6 +71,5 @@ public sealed class LiveHeaderEndsTests
         // No default arm stands for "anything else ended": an unknown state is not knowing, not stopping.
         var state = LiveHeaderState.From((SessionStatus)999, stalled: false, doneIn: "21s");
         Assert.Equal("", state.Label);
-        Assert.False(state.StopVisible);
     }
 }

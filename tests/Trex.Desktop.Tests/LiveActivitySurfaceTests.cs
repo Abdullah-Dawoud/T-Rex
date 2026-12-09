@@ -238,18 +238,16 @@ public sealed class LiveActivitySurfaceTests
     public void The_live_header_reads_working_stalled_done_and_nothing_else()
     {
         var working = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Running, stalled: false, "");
-        Assert.Equal(("Working", "AccentBrush", true, true), (working.Label, working.DotBrush, working.StopVisible, working.Animating));
+        Assert.Equal(("Working", "AccentBrush", true), (working.Label, working.DotBrush, working.Animating));
 
         var stalled = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Running, stalled: true, "");
         Assert.Equal("Stalled", stalled.Label);
         Assert.Equal("DangerBrush", stalled.DotBrush);
-        Assert.True(stalled.StopVisible);
         Assert.False(stalled.Animating);
 
         var done = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s", reviewClean: true);
         Assert.Equal("Completed in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
-        Assert.False(done.StopVisible);
         // The colour reads the review, not the phase word: a finished run whose review was skipped or failed keeps the label and warns.
         var unreviewed = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s");
         Assert.Equal("Completed in 2m 14s", unreviewed.Label);
@@ -289,7 +287,8 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal("01:42", header.ClockText);
             // No counter while it runs: a number with no total reads as progress and is not one.
             Assert.Equal("", header.CounterText);
-            Assert.True(header.StopVisible);
+            // The header carries nothing pressable: the one Stop is in the composer.
+            Assert.Empty(header.GetVisualDescendants().OfType<Button>());
             Assert.NotEqual(1, header.Pulse);
             Assert.Equal("", header.QuietText);
 
@@ -309,7 +308,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal("12 steps", header.CounterText);
             Assert.Equal("", header.QuietText);
             Assert.Equal("", header.ClockText);
-            Assert.False(header.StopVisible);
+            Assert.Empty(header.GetVisualDescendants().OfType<Button>());
             Assert.Equal(1, header.Pulse);
         }
         finally { workspace.Shutdown(); }

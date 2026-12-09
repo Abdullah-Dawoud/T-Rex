@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Runtime;
@@ -69,7 +71,7 @@ public sealed class SavedChatHeaderTests
             Assert.NotNull(header);
             // No clock and no Stop: there is no run here to measure or to stop.
             Assert.Equal("", header!.ClockText);
-            Assert.False(header.StopVisible);
+            Assert.Empty(header.GetVisualDescendants().OfType<Button>());
             // And it says what the chat actually needs, not that it is working. The load path marks a record nothing owns as Interrupted and
             // closes the wait it saved, so the word here is Interrupted; a live chat parked on the same approval reads "Needs your approval".
             Assert.Equal("Interrupted", header.StateText);

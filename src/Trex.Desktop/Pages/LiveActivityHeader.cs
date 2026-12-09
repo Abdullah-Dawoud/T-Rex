@@ -12,7 +12,7 @@ namespace Trex.Desktop.Pages;
 /// <summary>
 /// What the live header reads. Kept separate from the control so the states are checkable without a window.
 /// </summary>
-public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVisible, bool Animating)
+public sealed record LiveHeaderState(string Label, string DotBrush, bool Animating)
 {
     /// <summary>
     /// The header for the current run, read from the run's own status: Working while the run is live, Stalled once the
@@ -24,20 +24,20 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
     /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
     public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false, bool reviewing = false)
     {
-        if (status is not { } value) return new("", "Text3Brush", StopVisible: false, Animating: false);
+        if (status is not { } value) return new("", "Text3Brush", Animating: false);
         // A chat waiting for an answer is not working. It says what it needs, offers no Stop, and does not animate: the header used to
         // read "Working" with a Stop button and a frozen clock beside a row that said "waiting for your answer".
         if (value is SessionStatus.WaitingForInput or SessionStatus.WaitingForApproval)
-            return new(SessionStatusText.Label(value), "WarningBrush", StopVisible: false, Animating: false);
+            return new(SessionStatusText.Label(value), "WarningBrush", Animating: false);
         // A review that is running is work, and it keeps its clock and its Stop, but the header says what the run is doing instead of
         // "Working" over a row that says "Reviewing the saved result".
-        if (reviewing) return new("Reviewing", "AccentBrush", StopVisible: true, Animating: true);
+        if (reviewing) return new("Reviewing", "AccentBrush", Animating: true);
         if (SessionStatusText.IsActive(value))
-            return stalled ? new("Stalled", "DangerBrush", StopVisible: true, Animating: false)
-                           : new("Working", "AccentBrush", StopVisible: true, Animating: true);
+            return stalled ? new("Stalled", "DangerBrush", Animating: false)
+                           : new("Working", "AccentBrush", Animating: true);
         if (SessionStatusText.IsSuccessful(value))
             return new((doneIn.Length > 0 ? "Completed in " : "Completed") + doneIn,
-                reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
+                reviewClean ? "SuccessBrush" : "WarningBrush", Animating: false);
         // Every status that ends a run without a delivered result, named one by one. No arm below stands for "anything
         // else stopped": a state added later has to be given a word here before the header will claim it ended.
         // One run, one word: the header says the same word the body and the card say, from the status itself. A run that
@@ -47,9 +47,9 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
         {
             var word = SessionStatusText.Label(value);
             var timed = doneIn.Length > 0 && value is not SessionStatus.StartFailed;
-            return new(timed ? word + " after " + doneIn : word, "WarningBrush", StopVisible: false, Animating: false);
+            return new(timed ? word + " after " + doneIn : word, "WarningBrush", Animating: false);
         }
-        return new("", "Text3Brush", StopVisible: false, Animating: false);
+        return new("", "Text3Brush", Animating: false);
     }
 }
 
@@ -65,7 +65,6 @@ public sealed class LiveActivityHeader : Border
         _quiet = Kit.Text("", "caption", "DangerBrush"),
         _team = Kit.Text("", "caption", "Text3Brush");
     private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _stop;
     private readonly LiveActivityClock _live = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private LiveHeaderState _state = LiveHeaderState.From(null, false, "");
@@ -82,18 +81,14 @@ public sealed class LiveActivityHeader : Border
         Classes.Add("panel");
         Margin = new Thickness(Kit.Space4, 4, Kit.Space4, 4);
         Padding = new Thickness(12, 6, 8, 6);
-        _stop = Kit.Button("Stop", () => _ = StopAsync(), "subtle", Icons.Stop, "Stop this run");
-        _stop.IsVisible = false;
         _label.FontWeight = FontWeight.SemiBold;
         _quiet.IsVisible = false;
-        AutomationProperties.SetName(_stop, "Stop this run");
-        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto"), ColumnSpacing = 8 };
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), ColumnSpacing = 8 };
         line.Children.Add(_dot);
         var name = Kit.Row(6, _label, _step);
         Grid.SetColumn(name, 1); line.Children.Add(name);
         Grid.SetColumn(_clock, 3); line.Children.Add(_clock);
         Grid.SetColumn(_counter, 4); line.Children.Add(_counter);
-        Grid.SetColumn(_stop, 5); line.Children.Add(_stop);
         Child = Kit.Column(4, line, _team, _quiet);
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
@@ -112,12 +107,6 @@ public sealed class LiveActivityHeader : Border
     }
 
     /// <summary>Stops the run through the same confirmation the rest of the app uses.</summary>
-    private async Task StopAsync()
-    {
-        if (!await _workspace.ConfirmStopAsync()) return;
-        _workspace.Cancel();
-    }
-
     /// <summary>The label the header shows: Working, Stalled, Done in … or empty when there is nothing live.</summary>
     public string StateText => _label.Text ?? "";
     public string StepText => _step.Text ?? "";
@@ -197,7 +186,6 @@ public sealed class LiveActivityHeader : Border
         var shown = string.Join(", ", agents.Take(3));
         return shown + (agents.Length > 3 ? $" and {agents.Length - 3} more" : "") + " are working";
     }
-    public bool StopVisible => _stop.IsVisible;
     /// <summary>The dot's current opacity: it moves while work runs and holds still when it does not.</summary>
     public double Pulse => _pulse;
 
@@ -330,7 +318,6 @@ public sealed class LiveActivityHeader : Border
         // settled count is what the run took, not progress.
         _counter.Text = working ? planProgress : count > 0 ? count + (count == 1 ? " step" : " steps") : "";
         _counter.IsVisible = !_simple && _counter.Text.Length > 0;
-        _stop.IsVisible = state.StopVisible;
         // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         // A stalled run is not working, so the line that says an agent is working goes while it is stalled.

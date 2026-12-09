@@ -5,8 +5,8 @@ using Xunit;
 namespace Trex.Desktop.Tests;
 
 /// <summary>
-/// Finding 228: two controls named Stop on the same screen, and only one of them asked first. There is now one Stop,
-/// in the header, and it goes through the confirmation; the composer offers Pause.
+/// Finding 228: two controls named Stop on the same screen, and only one of them asked first. There is one Stop now, in the composer,
+/// and it goes through the confirmation; the header carries nothing pressable.
 /// </summary>
 public sealed class OneStopButtonTests
 {
@@ -22,18 +22,24 @@ public sealed class OneStopButtonTests
     }
 
     [Fact]
-    public void Only_the_header_stops_and_it_asks_first()
+    public void Only_the_composer_stops_and_it_asks_first()
     {
+        // The one control moved to the composer (main's decision): the composer is always on screen and it is where the hand already is, and a
+        // status line that carries an action is how a screen ends up with two of them. The header keeps the state word and the step count and
+        // nothing pressable, so this asserts the rule in both directions.
         var header = Read("Pages", "LiveActivityHeader.cs");
-        Assert.Contains("StopAsync()", header);
-        Assert.Contains("ConfirmStopAsync()", header);
-        Assert.DoesNotContain("() => _workspace.Cancel()", header);
+        Assert.DoesNotContain("StopAsync", header);
+        Assert.DoesNotContain("ConfirmStopAsync", header);
+        Assert.DoesNotContain("Icons.Stop", header);
+        Assert.DoesNotContain("StopVisible", header);
 
         var home = Read("Pages", "HomePage.cs");
-        // Finding 74 later made this control toggle, so its name depends on the run's state.
-        Assert.Contains("AutomationProperties.SetName(pause, paused ? \"Resume this run\" : \"Pause this run\")", home);
-        Assert.DoesNotContain("AutomationProperties.SetName(stop, \"Stop\")", home);
-        Assert.DoesNotContain("Workspace.Cancel();\n            }, \"round\", Icons.Stop", home);
+        Assert.Contains("private async Task StopRunAsync()", home);
+        Assert.Contains("if (!await Workspace.ConfirmStopAsync()) return;", home);
+        Assert.Contains("AutomationProperties.SetName(stop, \"Stop this run\")", home);
+        // One control, one word: no Pause beside the Stop.
+        Assert.DoesNotContain("Pause this run", home);
+        Assert.DoesNotContain("Resume this run", home);
     }
 
     private static string Read(params string[] parts)
