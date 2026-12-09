@@ -810,4 +810,25 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    // Finding 23: the Permissions section sent people to an "Approvals button" on Home that does not exist.
+    [AvaloniaFact]
+    public void Finding23_the_permissions_section_says_where_the_same_choices_are()
+    {
+        var (_, workspace) = Start("settings-permissions");
+        var main = new MainWindow(workspace) { Width = 1000, Height = 900 };
+        try
+        {
+            main.Navigate("settings");
+            main.Show();
+            var page = main.Page<SettingsPage>("settings");
+            page.ShowSection("safety");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding23-settings-permissions-1000");
+            var texts = main.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            Assert.Contains(SettingsPage.PermissionsNote, texts);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

@@ -18,6 +18,12 @@ namespace Trex.Desktop.Pages;
 /// <summary>Settings, grouped in plain-language sections. Diagnostics live here too.</summary>
 public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 {
+    /// <summary>
+    /// Where these choices also live. The tester went looking for an "Approvals button" on Home and there is none: the
+    /// approvals live in Home's + menu, so the sentence names the menu and not a button that does not exist.
+    /// </summary>
+    internal const string PermissionsNote = "How often T-Rex asks, and what agents may do. Also in Home, in the + menu, under Approvals.";
+
     private readonly StackPanel _sections = new() { Spacing = 2 };
     private readonly ContentControl _body = new();
     private string _section = "general";
@@ -280,7 +286,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     }
 
     private Control Safety() => Kit.Column(4,
-        Kit.SectionHeader("Permissions", "How often T-Rex asks, and what agents may do. Also in Home, under the Approvals button."),
+        Kit.SectionHeader("Permissions", PermissionsNote),
         PermissionsView.Build(Workspace),
         Kit.Divider(),
         AgentAccess(),
