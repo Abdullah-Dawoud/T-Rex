@@ -157,11 +157,18 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             };
             // A long name and two chips do not fit on one line at 720: the row cut the status chip in half. The chips wrap under
             // the name instead, so what the card says about an agent is never clipped.
+            var versionText = item?.Version is { Length: > 0 } found ? "Version " + found : "Version not reported";
+            var signInText = provenReady ? "Signed in: a run succeeded" : AgentReadinessText.Auth(auth);
             var nameAndChips = Kit.Wrap(Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Still in beta", Tone.Info) : null,
-                Kit.Badge(busy ? "Checking" : StatusWord(readiness, installed, status), busy ? Tone.Info : readinessTone));
-            foreach (var child in nameAndChips.Children) child.Margin = new Thickness(0, 0, 8, 0);
+                    StatusBadge(busy, readiness, installed, status, readinessTone, versionText, signInText));
+            foreach (var child in nameAndChips.Children)
+            {
+                child.Margin = new Thickness(0, 0, 8, 0);
+                // A chip is a short label: it moves to its own line rather than breaking a word in half.
+                if (child is Border { Child: TextBlock label }) label.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+            }
             var title = Kit.Column(2, nameAndChips,
-                Kit.Text($"{adapter.Provider}{(item?.Version is { Length: > 0 } version ? " · version " + version : "")} · {adapter.Description}", "small"));
+                Kit.Text($"{adapter.Provider} · {adapter.Description}", "small"));
             Grid.SetColumn(title, 1);
             top.Children.Add(title);
             var toggle = new ToggleSwitch { IsChecked = enabled, IsEnabled = installed || enabled, OnContent = "Enabled", OffContent = "Off" };
@@ -187,9 +194,12 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 AgentReadinessText.Auth(auth) + (auth is { State: AuthState.SignedIn, Identity.Length: > 0 } ? " · " + auth.Identity : "");
             if (provenReady) authTone = Tone.Success;
             // The status word on the card already says Not installed or Not for this system, so the facts row does not say it a second time.
+            // Version and sign-in are two values on every row, not prose inside a description: a verdict with nothing beside it
+            // is what let a card say Ready all night while every run failed.
             var facts = Kit.Wrap(
                 installed ? Kit.Badge("Installed", Tone.Neutral) : null,
-                installed ? Kit.Badge(authText, authTone) : null,
+                Kit.Badge(versionText, item?.Version is { Length: > 0 } ? Tone.Neutral : Tone.Warning),
+                Kit.Badge(signInText, installed ? authTone : Tone.Neutral),
                 installed ? Kit.Badge("Model: " + modelName, Tone.Neutral) : null,
                 installed ? Kit.Badge(ModelCountText(adapter, discovery), Tone.Neutral) : null,
                 privacyBadge,
@@ -227,6 +237,14 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     }
 
     /// <summary>
+    /// <summary>The status word, carrying the two values it was decided from, so the verdict can be checked against them.</summary>
+    private static Control StatusBadge(bool busy, AgentReadiness readiness, bool installed, AgentStatus status, Tone tone, string versionText, string signInText)
+    {
+        var badge = Kit.Badge(busy ? "Checking" : StatusWord(readiness, installed, status), busy ? Tone.Info : tone);
+        ToolTip.SetTip(badge, $"Rests on {versionText.ToLowerInvariant()} and {signInText.ToLowerInvariant()}.");
+        return badge;
+    }
+
     /// The one word a card leads with. Ready, Needs sign-in, Not installed, Not for this system and Not working mean the
     /// same thing on every card and in every other surface; the detail lives behind the card's expander.
     /// </summary>

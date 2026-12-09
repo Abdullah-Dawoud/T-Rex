@@ -26,7 +26,12 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         Workspace.ProjectChanged += () => { _selected = Workspace.Project?.Path; Refresh(); };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("320,*"), ColumnSpacing = 20 };
-        grid.Children.Add(Kit.Column(12, Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
+        // One way to open a folder per screen. While nothing is open the empty state carries the button, where the person reads
+        // what to do; the page's own button appears once a project is open and the empty state is gone.
+        var open = Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus);
+        open.IsVisible = Workspace.Project is not null;
+        Workspace.ProjectChanged += () => open.IsVisible = Workspace.Project is not null;
+        grid.Children.Add(Kit.Column(12, open, _list));
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
         var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents, rules and instructions. Settings are stored on this computer, not in the project."), grid);
@@ -69,6 +74,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         if (profiles.Count == 0)
         {
             _list.Children.Add(Kit.EmptyState(Icons.Folder, "No projects yet", "Open a project folder to start."));
+            _list.Children.Add(Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Folder));
             _detail.Content = null;
             return;
         }
