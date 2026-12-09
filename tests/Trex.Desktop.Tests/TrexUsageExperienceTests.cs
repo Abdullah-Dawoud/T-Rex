@@ -67,6 +67,38 @@ public sealed class TrexUsageExperienceTests
     }
 
     [AvaloniaFact]
+    public void An_agent_row_states_the_call_outcome_in_words_not_the_engines_code()
+    {
+        // The completion event carries the engine's code for how the call ended. Printed raw it reads like the run's own
+        // outcome spelled the same, so the row states it in the words the rest of the app uses for one.
+        var session = new Session { Status = SessionStatus.Complete };
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, RunId = "c", Agent = "Working agent", Provider = "P", Model = "M", Title = "Implementation", TaskId = "t" });
+        RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentCompleted, RunId = "c", ParentId = "c", Agent = "Working agent", Title = "Implementation: Ok", State = "Ok", Seconds = 12.4 });
+        var view = AgentStatusView.Build(session, RuntimeEvents.Snapshot(session));
+        var host = new Window { Width = 480, Height = 600, Content = view }; host.Show(); host.UpdateLayout();
+        try
+        {
+            var text = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            Assert.Contains("Finished", text);
+            Assert.DoesNotContain("Ok ·", text);
+        }
+        finally { host.Close(); }
+
+        var slow = new Session { Status = SessionStatus.Complete };
+        RuntimeEvents.Append(slow, new() { Kind = RuntimeEventKind.AgentStarted, RunId = "d", Agent = "Working agent", Provider = "P", Model = "M", Title = "Implementation", TaskId = "t" });
+        RuntimeEvents.Append(slow, new() { Kind = RuntimeEventKind.Error, RunId = "d", ParentId = "d", Agent = "Working agent", Title = "Implementation: TimedOut", State = "TimedOut", Seconds = 90 });
+        var slowView = AgentStatusView.Build(slow, RuntimeEvents.Snapshot(slow));
+        var slowHost = new Window { Width = 480, Height = 600, Content = slowView }; slowHost.Show(); slowHost.UpdateLayout();
+        try
+        {
+            var text = string.Join('\n', slowView.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            Assert.Contains("Timed out", text);
+            Assert.DoesNotContain("TimedOut", text);
+        }
+        finally { slowHost.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Agent_status_uses_observed_runs_not_configured_provider_and_exposes_action_and_history()
     {
         var session = new Session { Status = SessionStatus.Running };
