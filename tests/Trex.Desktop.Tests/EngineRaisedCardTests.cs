@@ -81,6 +81,25 @@ public sealed class EngineRaisedCardTests
             main.MouseUp(centre.Value, Avalonia.Input.MouseButton.Left);
             Pump(main);
             Assert.Equal(ApprovalDecision.Allow, await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+
+            // The tester's second card: the same request's follow-up, whose detail says what it adds. It must still carry the answers.
+            var followUp = host.RequestApprovalAsync(new ApprovalRequest("Allow OpenCode to run #1?",
+                "Create r49a.txt\n\nThis is the same request you just allowed to change files. What it adds: run commands.", ["OpenCode"])
+            { Capability = "task-access:write;commands;", Risk = ApprovalRisk.Destructive, Provider = "opencode:default", TaskId = "task-a" }, CancellationToken.None);
+            Pump(main);
+            Pump(main);
+            var second = main.GetVisualDescendants().OfType<Button>()
+                .Where(button => AutomationProperties.GetName(button) == "Allow once").ToArray();
+            Assert.True(second.Length == 1, $"follow-up card: allowButtonsInWindow={second.Length} pending={string.Join(",", workspace.PendingApprovals.Select(item => item.Id))}");
+            Assert.True(second[0].IsEffectivelyVisible && second[0].Bounds.Height > 0, "the follow-up card's Allow once is in the tree but has no size on screen");
+            var followCentre = second[0].TranslatePoint(new Point(second[0].Bounds.Width / 2, second[0].Bounds.Height / 2), main);
+            Assert.NotNull(followCentre);
+            main.MouseMove(followCentre!.Value);
+            Pump(main);
+            main.MouseDown(followCentre.Value, Avalonia.Input.MouseButton.Left);
+            main.MouseUp(followCentre.Value, Avalonia.Input.MouseButton.Left);
+            Pump(main);
+            Assert.Equal(ApprovalDecision.Allow, await followUp.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         finally
         {

@@ -917,6 +917,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
         new("Scan this computer again", Icons.Refresh, "", () => _ = _workspace.ScanAsync()),
         new("Check for updates", Icons.Download, "", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("updates"); }),
         new("Settings", Icons.Settings, Kit.ShortcutText(","), () => Navigate("settings")),
+        // The one page that holds saved approvals had no entry here, so typing its own name found nothing: the tester searched "permissions" and got
+        // an empty list while "settings" returned Settings. The page is reachable by the word a person would type for it.
+        new("Permissions and saved approvals", Icons.Lock, "", () => _ = PermissionsView.ShowAsync(this)),
         new("Keyboard shortcuts", Icons.Keyboard, "", ShowShortcuts),
     ];
 
