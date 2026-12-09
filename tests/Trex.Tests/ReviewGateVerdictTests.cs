@@ -57,12 +57,16 @@ public sealed class ReviewGateVerdictTests
         // separators; this test was still asserting that removed vocabulary. The same five cases are asserted on the desktop side by
         // ReviewOutcomeReadsOneWayTests, which is the wording the product now produces.
         // c7c60eccd (wording lane, "One table says how a run ended") made Completed the word for a run that got its output ready.
-        Assert.Equal("Completed · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Completed · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Completed · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
-        // The agent that did the work checked it: the text says so and never reads as an independent review.
-        Assert.Equal("Completed · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
-        Assert.Equal("Completed · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
+        // Deliberately changed: a delivered result whose review did not pass is named "Needs a review" on every surface, and the review
+        // outcome itself is said once beside it by SessionStatusText.ReviewDetail.
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
+        // The review outcome is still said once, beside the name, so nothing is lost by having one name.
+        Assert.Equal("Review skipped", SessionStatusText.ReviewDetail("Review Skipped"));
+        Assert.Equal("Checked by the agent itself", SessionStatusText.ReviewDetail("SelfChecked"));
     }
 
     [Theory]

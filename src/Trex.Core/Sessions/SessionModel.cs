@@ -72,8 +72,10 @@ public static class SessionStatusText
         SessionStatus.Unverified => RunOutcomeWords.Completed + " · not checked",
         // Only a run the person stopped says this. Nothing else may claim they did something they did not do.
         SessionStatus.Cancelled => RunOutcomeWords.StoppedByYou,
-        SessionStatus.Interrupted => RunOutcomeWords.Incomplete + " · interrupted",
-        SessionStatus.ExecutionReview => RunOutcomeWords.Completed + " · needs a review",
+        // One name for the state. "Incomplete · interrupted" put a prefix in front of the name, and "Completed · needs a review" did the
+        // same: the tester read "Completed" and "Incomplete" as the state and could not tell they described the same kind of outcome.
+        SessionStatus.Interrupted => "Interrupted",
+        SessionStatus.ExecutionReview => "Needs a review",
         // One status word for a delivered result, and the review outcome said once, as detail (finding 218). The four
         // sentences this used to produce were one concept wearing four labels, in two cases and two separators.
         // One name for the state, everywhere it is drawn: a delivered result whose review did not pass is "Needs a review". The

@@ -272,7 +272,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
                 RefreshList();
             }, "subtle danger", Icons.Trash));
         var request = Kit.Card(Kit.Column(6, Kit.Text("Request", "caption"), Kit.Selectable(session.Request, "body")), 12);
-        var result = session.Outcome is { } outcome ? Kit.Card(Kit.Column(6, Kit.Text("Result", "caption"), Kit.Text(outcome.Headline, "subtitle"), outcome.Reason.Length > 0 ? Kit.Selectable(outcome.Reason, "body") : null), 12) : null;
+        var result = session.Outcome is { } outcome ? Kit.Card(Kit.Column(6, Kit.Text("Result", "caption"), Kit.Text(outcome.Headline, "subtitle"), outcome.Reason.Length > 0 ? Kit.Selectable(OutcomeText.Reason(session, outcome.Reason), "body") : null), 12) : null;
         var timeline = Kit.Column(8);
         foreach (var group in TimelineByTask(session.Timeline))
         {
