@@ -30,7 +30,9 @@ internal static class DesktopSmoke
             {
                 ArtifactViewer.Media => await VerifyMediaAsync(panel),
                 ArtifactViewer.Image => panel.GetVisualDescendants().OfType<ImagePreview>().Any(item => item.IsVisible),
-                ArtifactViewer.Mesh => panel.GetVisualDescendants().OfType<MeshPreview>().Any(item => item.IsVisible),
+                // The web viewer draws the model, and the built-in renderer stands in when this machine has no web view to run it.
+                ArtifactViewer.Mesh => panel.GetVisualDescendants().OfType<WebMeshPreview>().Any(item => item.IsVisible)
+                    || panel.GetVisualDescendants().OfType<MeshPreview>().Any(item => item.IsVisible),
                 ArtifactViewer.Text => panel.GetVisualDescendants().OfType<SelectableTextBlock>()
                     .Any(item => item.IsVisible && item.Text?.Contains("TREX_RENDER_PROBE", StringComparison.Ordinal) == true),
                 _ => false,
