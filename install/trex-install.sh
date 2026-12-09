@@ -12,7 +12,7 @@
 #   4. macOS: installs T-Rex.app to ~/Applications. Linux: installs to ~/.local/share/trex.
 #      The previous version is kept until the new one answers "trex version" and, when it is started by the
 #      in-app updater, reports that its window is ready. If a step fails, the previous version is put back.
-#   5. Links the "trex" command into ~/.local/bin (and adds a menu entry on Linux).
+#   5. Links the "trex" command, and "trx" as a short alias for the same binary, into ~/.local/bin (and adds a menu entry on Linux).
 # It never installs, changes or removes agents, and never needs administrator rights.
 #
 # Options: --uninstall [--purge] | --package <file> --sha256 <hash> [--wait-pid <pid>] | --no-launch
@@ -147,6 +147,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
   owned_install || fail "No T-Rex installation found in $APP_DIR."
   require_closed
   if [ -L "$BIN_DIR/trex" ] && [ "$(readlink "$BIN_DIR/trex")" = "$BIN_TARGET" ]; then rm -f "$BIN_DIR/trex"; say "Removed the trex command"; fi
+  if [ -L "$BIN_DIR/trx" ] && [ "$(readlink "$BIN_DIR/trx")" = "$BIN_TARGET" ]; then rm -f "$BIN_DIR/trx"; fi
   if [ -L "$BIN_DIR/T-Rex" ] && [ "$(readlink "$BIN_DIR/T-Rex")" = "$(dirname "$BIN_TARGET")/T-Rex" ]; then rm -f "$BIN_DIR/T-Rex"; fi
   if [ -z "$LOCATION" ]; then
     [ -f "$DESKTOP_FILE" ] && rm -f "$DESKTOP_FILE"
@@ -400,13 +401,13 @@ fi
 say "The new version answers: $(head -n 1 "$WORK/version.out")"
 
 STEP="path"
-# "trex" and "T-Rex" both open the app, for the default and for a custom location. A link that already points here, a dangling link and
+# "trex", "trx" and "T-Rex" all open the app, for the default and for a custom location. A link that already points here, a dangling link and
 # a link to another T-Rex binary (an older install) are replaced; a file or a link to anything else is left alone.
 link_command() {
   dest="$BIN_DIR/$1"
   if [ -L "$dest" ]; then
     case "$(basename "$(readlink "$dest")")" in
-      trex|T-Rex) ;;
+      trex|T-Rex|trx) ;;
       *) [ -e "$dest" ] && { say "Keep existing $dest. Use $2 for this installation."; return 0; } ;;
     esac
   elif [ -e "$dest" ]; then
@@ -416,6 +417,8 @@ link_command() {
 }
 mkdir -p "$BIN_DIR"
 link_command trex "$BIN_TARGET"
+# The same binary under a shorter name: nothing about it differs, so a person who types either gets the same app.
+link_command trx "$BIN_TARGET"
 link_command T-Rex "$(dirname "$BIN_TARGET")/T-Rex"
 # True when a line the shell would actually read puts BIN_DIR on PATH. A comment, a disabled line, or a longer path that merely contains the
 # folder is not an entry: the folder must sit between separators, the same rule the Windows installer applies to whole segments.
