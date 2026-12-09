@@ -646,7 +646,7 @@ public sealed class TrexUserFindingsVisualTests
             Assert.Contains("Performance", names);
             Assert.Contains("Privacy & Security", names);
             Assert.Contains("Notifications & Sounds", names);
-            Assert.Contains("Advanced Diagnostics", names);
+            Assert.Contains("Diagnostics", names);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

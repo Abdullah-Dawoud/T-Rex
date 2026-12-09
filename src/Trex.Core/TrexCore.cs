@@ -869,7 +869,7 @@ public sealed class TrexCore : IAgentStatistics
     public string DiagnosticsReport(DiscoveryResult? scan = null)
     {
         var builder = new StringBuilder();
-        builder.AppendLine($"T-Rex {TrexInfo.Version}{(SafeMode ? " (safe mode)" : "")}");
+        builder.AppendLine($"T-Rex {TrexInfo.VersionLine}{(SafeMode ? " (safe mode)" : "")}");
         builder.AppendLine($"OS: {RuntimeInformation.OSDescription}");
         builder.AppendLine($"Architecture: {Platform.Architecture} ({Platform.RuntimeId}), .NET {Environment.Version}");
         builder.AppendLine($"Data folder: {Platform.Paths.DataRoot}");
@@ -881,7 +881,10 @@ public sealed class TrexCore : IAgentStatistics
         {
             var detection = Registry.LastDetection(adapter.Id) ?? Registry.Detect(adapter.Id);
             var health = Registry.Health(adapter.Id);
-            builder.AppendLine($"  {adapter.Name,-12} {AgentStatusText.Code(detection.Status),-22} {detection.Version,-12} {(Settings.EnabledAgents.Contains(adapter.Id) ? "enabled" : "disabled")}{(health.Healthy ? "" : " cooldown: " + health.Reason)}");
+            // Words, not codes, and no cooldown note for an agent that is switched off: the line already says disabled, and
+            // repeating a reason for every agent made the list read as a wall of problems.
+            var enabled = Settings.EnabledAgents.Contains(adapter.Id);
+            builder.AppendLine($"  {adapter.Name,-12} {AgentStatusText.Label(detection.Status),-22} {detection.Version,-12} {(enabled ? "enabled" : "disabled")}{(!enabled || health.Healthy ? "" : " cooldown: " + health.Reason)}");
             if (detection.Reason.Length > 0) builder.AppendLine("               " + detection.Reason);
         }
         if (scan is not null)

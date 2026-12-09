@@ -52,4 +52,18 @@
     <InternalsVisibleTo Include="Trex.Tests" />
   </ItemGroup>
 
+  <!-- The build id a person can read: a version number alone cannot tell two builds apart, and a tester on an old
+       bundle looked at a bug that was already fixed. Best effort: a package built without git keeps an empty id. -->
+  <Target Name="TrexBuildId" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="TrexGitSha" />
+    </Exec>
+    <ItemGroup Condition="'$(TrexGitSha)' != ''">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>TrexBuildId</_Parameter1>
+        <_Parameter2>$(TrexGitSha)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>

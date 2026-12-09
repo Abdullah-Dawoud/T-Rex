@@ -42,7 +42,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
         ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
         ("advanced", "Performance"),
-        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Advanced Diagnostics"),
+        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Diagnostics"),
         ("sessions", "Activity"), ("backup", "Backup and import"),
     ];
 
@@ -297,7 +297,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     private Control Privacy() => Kit.Column(10,
         Kit.SectionHeader("Privacy & Security"),
         Kit.Text("T-Rex itself sends nothing about you anywhere and needs no account. Your settings, chats and logs stay on this computer.", "body"),
-        Kit.Text("What you connect to it is different: cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown on the AI Team page.", "small"),
+        Kit.Text("What you connect to it is different: cloud agents (Codex, Antigravity, Claude Code, Gemini CLI, OpenCode with a cloud provider, Ollama cloud models) send your requests and the files they read to their providers under the providers' terms. Ollama with local models keeps everything on this computer. Each agent's destination is shown on the AI Team page.", "small"),
         Kit.Text("T-Rex connects to sources for tools, models and skills you choose to check or download. Release update checks depend on the build and your settings.", "small"),
         Kit.SettingRow("Explain cloud use before the first request in a project", "On, T-Rex explains which cloud services receive this project's data before the first request. Off, it goes ahead without that explanation. No agent is switched off and nothing is sent differently.", Toggle(S.Privacy.ExplainCloudUse, value => { S.Privacy.ExplainCloudUse = value; Save(); })),
         Kit.SettingRow("Where passwords and keys are kept", Workspace.Core.Platform.SecureStore.IsOsProtected ? "Protected by the operating system." : "No secure key store was found on this computer, so keys are saved in a private file that is not encrypted. Anyone who can use this computer can read them.", Kit.Text(Workspace.Core.Platform.SecureStore.Mechanism, "small")));
@@ -342,9 +342,9 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         if (!Workspace.Core.Updates.ReleaseUpdatesEnabled)
             return Kit.Column(8, Kit.SectionHeader("Updates"),
-                Kit.Text($"This build uses T-Rex {TrexInfo.Version}. Release updates are disabled. Use a verified T-Rex package to upgrade.", "body"));
+                Kit.Text($"This build uses T-Rex {TrexInfo.VersionLine}. Release updates are disabled. Use a verified T-Rex package to upgrade.", "body"));
 
-        var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.Version}.", "body");
+        var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.VersionLine}.", "body");
         var progress = new ProgressBar { IsVisible = false, Minimum = 0, Maximum = 1, Height = 6 };
         // One step: download, verify (signature over SHA256SUMS.txt, then the package and the release's installer), close, install, start the new version.
         var install = Kit.Button("Restart to update", async () =>
@@ -519,7 +519,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var text = Kit.Selectable(report, "mono");
         var repairOutput = Kit.Column(4);
         return Kit.Column(10,
-            Kit.SectionHeader("Advanced Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
+            Kit.SectionHeader("Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
             Kit.Wrap(
                 Kit.Button("Copy diagnostics", () => _ = Window.CopyAsync(report), "primary", Icons.Copy),
                 Kit.Button("Repair T-Rex", async () =>

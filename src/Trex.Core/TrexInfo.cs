@@ -34,6 +34,19 @@ public static class TrexInfo
 
     public static string Version { get; } = ReadVersion();
 
+    /// <summary>
+    /// The commit this build was made from, short form. A version number is the same on every build of a version, so it
+    /// cannot tell a tester whether they are looking at the fix; this can.
+    /// </summary>
+    public static string BuildId { get; } = ReadBuildId();
+
+    /// <summary>The version and the build id together, for a screen that has to say which build is running.</summary>
+    public static string VersionLine => BuildId.Length == 0 ? Version : Version + " (build " + BuildId + ")";
+
+    private static string ReadBuildId() =>
+        typeof(TrexInfo).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(item => item.Key == "TrexBuildId")?.Value?.Trim() ?? "";
+
     private static string ReadVersion()
     {
         var informational = typeof(TrexInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
