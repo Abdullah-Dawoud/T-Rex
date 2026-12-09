@@ -269,6 +269,19 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}" />
     </Style>
+    <!-- The mode a person is in, on the Permissions line: filled with the accent so it is the most legible thing there, and drawn at full opacity
+         even though it is disabled (the mode you are in is not a choice you press again, and the 45% disabled look made the real state the faintest
+         thing on the line). The mode you are not in is a quiet text button that answers the pointer. -->
+    <Style Selector="Button.modeQuiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource Text3Brush}" />
+    </Style>
+    <Style Selector="Button.modeQuiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
     <!-- An answer that carries the weight of a real choice without claiming to be the default. -->
     <Style Selector="Button.outline">
       <Setter Property="Background" Value="Transparent" />

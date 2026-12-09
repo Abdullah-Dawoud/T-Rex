@@ -3,6 +3,8 @@ using Trex.Core.Settings;
 using Trex.Desktop.Ui;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 namespace Trex.Desktop.Pages;
@@ -88,6 +90,24 @@ public static class PermissionsView
             && grant.Scope is ApprovalScope.Project or ApprovalScope.ProviderInProject
             && Trex.Core.Sessions.SessionStore.SamePath(grant.Project, workspace.Project.Path));
 
+    /// <summary>
+    /// The mode in force, drawn as a filled chip rather than a button: the strongest thing on the line, full opacity, and nothing to press.
+    /// </summary>
+    private static Control ModeChip(string label)
+    {
+        var text = new TextBlock { Text = label, FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        text.Classes.Add("body");
+        text.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("AccentTextBrush"));
+        var chip = new Border
+        {
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 6), MinHeight = 32, Child = text,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        chip.Bind(Border.BackgroundProperty, new DynamicResourceExtension("AccentBrush"));
+        AutomationProperties.SetName(chip, label);
+        return chip;
+    }
+
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
     public static Control Build(Workspace workspace, Action? changed = null)
     {
@@ -100,8 +120,11 @@ public static class PermissionsView
         AutomationProperties.SetName(fullAccess, "Full Access for this folder");
         var projectProfile = Kit.Text("", "body");
         var profileReason = Kit.Text("", "small", "Text2Brush");
-        var readOnly = new Button { Content = "Read Only", Classes = { "subtle" } };
-        var projectWrite = new Button { Content = "Project Write", Classes = { "subtle" } };
+        var readOnly = new Button { Content = "Read Only", Classes = { "modeQuiet" } };
+        var projectWrite = new Button { Content = "Project Write", Classes = { "modeQuiet" } };
+        // The mode in force is not a button at all: it is a chip that says what is on, so it cannot look pressable, answer the pointer, or pick up the
+        // disabled look that made the real state the faintest thing on the line.
+        var modeLine = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
         AutomationProperties.SetName(readOnly, "Read Only");
         AutomationProperties.SetName(projectWrite, "Project Write");
         void SetProjectMode(bool allow)
@@ -116,6 +139,12 @@ public static class PermissionsView
             var canWrite = canChoose && workspace.Project!.AllowWrites != false && workspace.Settings.Permissions.WriteProject;
             readOnly.IsEnabled = canChoose && workspace.Project!.AllowWrites != false;
             projectWrite.IsEnabled = canChoose && workspace.Project!.AllowWrites == false && workspace.Settings.Permissions.WriteProject;
+            // The mode the person is in is the strongest thing on the line; the mode they are not in is a muted button that answers the pointer. Before
+            // this the active mode was a disabled grey capsule at 45% opacity while the inactive one was the legible, hoverable one.
+            var writing = canChoose && workspace.Project!.AllowWrites != false;
+            modeLine.Children.Clear();
+            modeLine.Children.Add(writing ? readOnly : ModeChip("Read Only"));
+            modeLine.Children.Add(writing ? ModeChip("Project Write") : projectWrite);
             // One plain sentence of the current state, then the reason a button cannot be pressed, right under it.
             projectProfile.Text = ProfileState(workspace.Project is not null, workspace.Core.SafeMode, workspace.FullAccessActive, canWrite,
                 workspace.Settings.Permissions.WriteProject, SavedWriteApproval(workspace));
@@ -182,7 +211,7 @@ public static class PermissionsView
         exception.FontWeight = FontWeight.SemiBold;
         var always = Kit.Column(4, Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Headline, "small"), exception,
             Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Detail, "caption"));
-        return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite), profileReason,
+        return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, modeLine, profileReason,
             Kit.Text("Approval mode", "subtitle"), modes,
             // The promise text describes what the switch does, and read on its own it sounds like what is already happening. A row
             // that says "Off." first cannot be mistaken for the current state (trial: a new install read it as already on).
