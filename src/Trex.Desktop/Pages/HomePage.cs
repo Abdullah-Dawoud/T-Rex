@@ -1001,6 +1001,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "busy" when Workspace.IsRunning => "Request running · Messages you send now steer it.",
             "busy" => "Message saved for later · Send to submit.",
             "connection" => "Message saved for later · Send when the provider is available.",
+            // The folder is held by another chat: the reason stays on screen until that chat finishes, instead of a toast that vanished.
+            _ when Workspace.SendBlockedReason.Length > 0 => Workspace.SendBlockedReason,
             "draft" => "Message remains in the composer.",
             _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Check the files from the last task before running it again.",
             _ when !Workspace.IsRunning && InterruptedRun() is { } run => ProviderConnectionStatus.Describe(run),

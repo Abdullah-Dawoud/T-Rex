@@ -69,6 +69,15 @@ public sealed partial class Workspace
         return SessionStatus.Interrupted;
     }
 
+    /// <summary>
+    /// Why a send here cannot start right now, as one line the composer shows. One folder runs one agent task at a time, so a second request
+    /// in the same folder waits; the refusal used to be a toast that vanished, leaving a Send that did nothing with no reason left on screen.
+    /// Empty when the folder is free. Computed from the running chats, so it clears by itself when that chat finishes.
+    /// </summary>
+    public string SendBlockedReason => Project is { } project && BackgroundRunInFolder(project.Path) is { } busy
+        ? $"Another chat is still working in this folder ({busy.Title}). Your message is saved; press Send when that chat finishes."
+        : "";
+
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
     private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId));
 
