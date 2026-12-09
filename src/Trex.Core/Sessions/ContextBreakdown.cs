@@ -58,7 +58,7 @@ public sealed record ContextBreakdown(long Window, IReadOnlyList<ContextItem> It
             new("system-tools", "System tools", input.SystemTools.Count * ToolDefinitionTokens, input.SystemTools),
             new("mcp-tools", "Connected tools", input.McpTools.Count * ToolDefinitionTokens, input.McpTools),
             new("system-prompt", "System prompt", TokensFor(input.SystemPromptChars), []),
-            new("skills", "Skills", TokensFor(input.Skills.Sum(skill => skill.Chars)), input.Skills.Select(skill => $"{skill.Name} · {Compact(TokensFor(skill.Chars))}").ToList()),
+            new("skills", "Skills in the prompt", TokensFor(input.Skills.Sum(skill => skill.Chars)), input.Skills.Select(skill => $"{skill.Name} · {Compact(TokensFor(skill.Chars))}").ToList()),
             new("mcp-instructions", "Connected tool instructions", TokensFor(input.McpInstructionChars), []),
             new("memory", "Memory files", TokensFor(input.MemoryFiles.Sum(file => file.Chars)), input.MemoryFiles.Select(file => $"{file.Path} · {Compact(TokensFor(file.Chars))}").ToList()),
             new("mcp-deferred", "Connected tools (deferred)", input.DeferredMcpTools.Count * ToolDefinitionTokens, input.DeferredMcpTools, Deferred: true),
