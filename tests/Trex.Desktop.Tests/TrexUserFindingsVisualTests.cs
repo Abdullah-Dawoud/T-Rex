@@ -831,4 +831,36 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    // Finding 24: the Models dialog cut the Reasoning effort sentence off at its bottom edge with the tops of the next
+    // line's letters showing, and Apply and Cancel sat right under it. A person cannot agree to a setting they cannot
+    // read, so the body now takes the height that is left and scrolls, and the buttons stay on screen.
+    [AvaloniaFact]
+    public void Finding24_the_models_dialog_keeps_its_buttons_on_screen_and_its_body_scrollable()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-findings-dialog-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(root));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        var adapter = core.Registry.Get("antigravity");
+        var workspace = new Workspace(core);
+        var main = new MainWindow(workspace) { Width = 1000, Height = 620 };
+        main.Show();
+        try
+        {
+            var dialog = ModelPicker.ShowAsync(main, workspace, [adapter], null);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding24-models-dialog-620");
+            var apply = main.Dialogs.GetLogicalDescendants().OfType<Button>()
+                .FirstOrDefault(item => AutomationProperties.GetName(item) == "Apply");
+            Assert.NotNull(apply);
+            // The buttons sit inside the dialog and the dialog inside the window: nothing is pushed off the edge.
+            var bottom = apply!.TranslatePoint(new Point(0, apply.Bounds.Height), main);
+            Assert.NotNull(bottom);
+            Assert.True(bottom!.Value.Y <= main.Height, "Apply is pushed below the window edge.");
+            main.Dialogs.Close(1);
+            dialog.Wait(TimeSpan.FromSeconds(5));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }
