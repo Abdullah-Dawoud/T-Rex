@@ -863,4 +863,27 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    // Finding 26: the Skills page told a person the key store is not encrypted and gave them nothing to do about it.
+    [AvaloniaFact]
+    public void Finding26_the_unencrypted_key_store_says_what_it_means_and_offers_the_one_action()
+    {
+        var (core, workspace) = Start("skills-keystore");
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("skills");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding26-skills-keystore-1100");
+            if (!core.Platform.SecureStore.IsOsProtected)
+            {
+                var texts = main.GetLogicalDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+                Assert.Contains(SkillsPage.KeyStoreConsequence(osProtected: false), texts);
+                Assert.Contains(main.GetLogicalDescendants().OfType<Button>(), item => (AutomationProperties.GetName(item) ?? "") == SkillsPage.KeyStoreAction);
+            }
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

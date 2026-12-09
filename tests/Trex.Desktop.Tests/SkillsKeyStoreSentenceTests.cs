@@ -39,4 +39,18 @@ public sealed class SkillsKeyStoreSentenceTests
     {
         Assert.NotEqual(SkillsPage.KeyStoreSentence(true), SkillsPage.KeyStoreSentence(false));
     }
+
+    /// <summary>
+    /// The tester's finding: the page said the store is not encrypted, in a grey line, with no consequence and nothing to
+    /// do about it. A warning a person cannot act on teaches them to ignore warnings.
+    /// </summary>
+    [Fact]
+    public void An_unencrypted_store_states_the_consequence_and_offers_one_action()
+    {
+        Assert.Equal("", SkillsPage.KeyStoreConsequence(osProtected: true));
+        var consequence = SkillsPage.KeyStoreConsequence(osProtected: false);
+        Assert.Contains("can read those keys", consequence);
+        Assert.True(SkillsPage.KeyStoreAction.Length > 0);
+        Assert.Contains("folder", SkillsPage.KeyStoreAction);
+    }
 }
