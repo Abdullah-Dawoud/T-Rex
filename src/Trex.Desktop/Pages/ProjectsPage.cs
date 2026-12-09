@@ -215,7 +215,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             work, memory,
             // The settings come first: this expander is named for them. With the buttons on top, opening it showed three or four
             // buttons and pushed every switch below the fold, which reads as a settings panel with no settings in it.
-            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, settings, Kit.Divider(), open)));
+            _sections.Build(profile.Path + "/settings", "Project settings", Kit.Column(12, settings, Kit.Divider(), open)));
     }
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)
