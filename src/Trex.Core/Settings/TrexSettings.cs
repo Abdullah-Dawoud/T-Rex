@@ -130,6 +130,11 @@ public sealed class TrexSettings
     public bool LaunchMinimized { get; set; }
     public List<string> RecentProjects { get; set; } = [];
     public string LastProject { get; set; } = "";
+    /// <summary>
+    /// The last install failure for a tool, by tool id, so the card keeps saying it failed after the panel that showed the error is closed. Cleared
+    /// when a retry succeeds. A person who folds the panel must not be left believing nothing happened.
+    /// </summary>
+    public Dictionary<string, string> ToolInstallFailures { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class AgentOptions

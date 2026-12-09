@@ -229,10 +229,26 @@ public sealed partial class ConnectionsPage
             {
                 actions.IsEnabled = false;
                 status.Text = "Working…";
-                try { await change(); RefreshScanner(); }
+                try
+                {
+                    await change();
+                    // A retry that worked clears the mark the card was carrying.
+                    Workspace.Core.Settings.ToolInstallFailures.Remove(CiscoSkillScanner.Id);
+                    Workspace.SaveSettings();
+                    RefreshScanner();
+                }
                 catch (OperationCanceledException) { status.Text = "Cancelled"; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InstallFailedException)
-                { status.Text = Redactor.Redact(ex.Message); }
+                {
+                    // The panel's line alone dies with the panel, and a person who folds it believed nothing had happened. The failure is kept where
+                    // the Tools row reads it, and said once in a toast.
+                    var text = Redactor.Redact(ex.Message);
+                    status.Text = text;
+                    Workspace.Core.Settings.ToolInstallFailures[CiscoSkillScanner.Id] = text;
+                    Workspace.SaveSettings();
+                    Window.Toast("Scanner install failed", "It did not finish. The Tools row keeps saying so until a retry works.", ToastKind.Error);
+                    Workspace.NotifyConnectionsChanged();
+                }
                 finally { actions.IsEnabled = true; }
             }
             if (installed is null || installed.Version != CiscoSkillScanner.Version)

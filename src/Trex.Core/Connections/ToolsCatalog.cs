@@ -104,10 +104,15 @@ public static class ToolsCatalog
             graphify is not null, graphify is not null, [], [], "https://pypi.org/project/graphifyy/", "Graphify Labs · PyPI · needs uv and Python")
         { ExtensionId = GraphifyId });
         var scanner = core.SkillScanner.Installed;
+        var scannerCurrent = scanner is not null && scanner.Version == CiscoSkillScanner.Version;
+        var scannerFailure = scannerCurrent ? "" : core.Settings.ToolInstallFailures.GetValueOrDefault(CiscoSkillScanner.Id) ?? "";
         rows.Add(new("extension:" + ScannerId, "Cisco Skill Scanner", "Static analysis of skill files before installation. It never runs skill code.", ToolType.Extension, "Extensions",
-            scanner is null ? ToolStatus.Available : scanner.Version == CiscoSkillScanner.Version ? ToolStatus.Ready : ToolStatus.NeedsSetup,
-            scanner is null ? "Not installed" : "Installed · " + scanner.Version, scanner is not null, scanner is not null, [], [],
-            "https://github.com/cisco-ai-defense/skill-scanner", "Cisco AI Defense · managed by T-Rex") { ExtensionId = ScannerId });
+            scannerCurrent ? ToolStatus.Ready : scannerFailure.Length > 0 ? ToolStatus.Attention : scanner is null ? ToolStatus.Available : ToolStatus.NeedsSetup,
+            scannerCurrent ? "Installed · " + scanner.Version : scannerFailure.Length > 0 ? "Install failed · " + scannerFailure
+                : scanner is null ? "Not installed" : "Update available · " + scanner.Version,
+            scanner is not null, scanner is not null, [], [],
+            "https://github.com/cisco-ai-defense/skill-scanner", "Cisco AI Defense · managed by T-Rex")
+        { ExtensionId = ScannerId, Failed = scannerFailure.Length > 0 });
 
         // Skills dropped into the skills folder by hand are found here and offered for registration.
         foreach (var found in core.Skills.DiscoverUnregistered())

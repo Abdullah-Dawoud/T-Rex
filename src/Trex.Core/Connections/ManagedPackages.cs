@@ -18,6 +18,8 @@ public sealed record ManagedInstall(string SkillId, string Kind, string Package,
     /// installs and for records written by older versions.
     /// </summary>
     public string PackageRecordSha256 { get; init; } = "";
+    /// <summary>The interpreter T-Rex's private environment actually used, e.g. "3.13.18". Empty for npm installs and for older records.</summary>
+    public string PythonVersion { get; init; } = "";
 }
 
 /// <summary>The pinned package behind an npx or uvx command line from the reviewed catalog.</summary>
@@ -250,12 +252,12 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             if (aside is not null) Directory.Move(target, aside);
             started = true;
             Directory.CreateDirectory(target);
-            var launch = package.Kind == "npm"
-                ? await InstallNpmAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false)
+            var (launch, python) = package.Kind == "npm"
+                ? (await InstallNpmAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false), "")
                 : await InstallPythonAsync(package, target, Combine(progress, external), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var record = new ManagedInstall(skillId, package.Kind, package.Name, package.Version, launch.Command, launch.Arguments, DateTimeOffset.UtcNow)
-                { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(launch.Command) };
+                { CommandSha256 = Trex.Core.Connections.CorePrograms.HashFile(launch.Command), PythonVersion = python };
             if (package.Kind == "pypi" && DistributionRecord(record) is { } distribution) record = record with { PackageRecordSha256 = Trex.Core.Connections.CorePrograms.HashFile(distribution) };
             Json.WriteFile(RecordPath(skillId), record);
             foreach (var old in Directory.GetDirectories(folder).Where(path => !path.Equals(target, StringComparison.OrdinalIgnoreCase)))
@@ -384,47 +386,84 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         return (entries.FirstOrDefault(item => item.Name == unscoped).Value.ValueKind == JsonValueKind.String ? entries.First(item => item.Name == unscoped) : entries.FirstOrDefault()).Value.GetString();
     }
 
-    private async Task<ManagedLaunch> InstallPythonAsync(PackageRef package, string staging, IProgress<string>? progress, CancellationToken cancellationToken)
+    private async Task<(ManagedLaunch Launch, string Python)> InstallPythonAsync(PackageRef package, string staging, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         var uv = platform.FindExecutable("uv") ?? throw new InstallFailedException("uv is needed first.");
         var venv = Path.Combine(staging, "venv");
         var graphify = package.Name == "graphifyy";
         // uv and any build code it runs get the allowlisted environment and the network settings only, never the user's tokens.
         var environment = ManagedPythonLock.InstallEnvironment(platform);
-        var create = new List<string> { "venv", venv, "--quiet" };
-        if (graphify)
-        {
-            var runtime = Path.Combine(platform.Paths.DataRoot, "runtimes", "graphify-python");
-            Directory.CreateDirectory(runtime);
-            Memory.MemorySelectedFiles.DemandRegular(runtime);
-            environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(runtime, "python");
-            environment["UV_CACHE_DIR"] = Path.Combine(runtime, "cache");
-            environment["UV_PYTHON_CACHE_DIR"] = Path.Combine(runtime, "archives");
-            environment["UV_PYTHON_NO_REGISTRY"] = "1";
-            create.AddRange(["--python", ">=3.10,<3.15"]);
-        }
+        // One rule for every managed install: uv fetches the interpreter it needs and keeps it under T-Rex's data root, so the machine's own python
+        // never decides whether a package installs. The graphifyy-only carve-out this replaces is how the fault survived for the other packages.
+        var runtime = Path.Combine(platform.Paths.DataRoot, "runtimes", "python");
+        Directory.CreateDirectory(runtime);
+        Memory.MemorySelectedFiles.DemandRegular(runtime);
+        environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(runtime, "python");
+        environment["UV_CACHE_DIR"] = Path.Combine(runtime, "cache");
+        environment["UV_PYTHON_CACHE_DIR"] = Path.Combine(runtime, "archives");
+        environment["UV_PYTHON_NO_REGISTRY"] = "1";
+        var create = VenvArguments(venv);
         progress?.Report("Creating a private Python environment (uv venv)");
         await RunAsync(uv, create, staging, "uv venv", cancellationToken, environment: environment).ConfigureAwait(false);
         var python = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", "python.exe") : Path.Combine(venv, "bin", "python");
+        var version = await PythonVersionAsync(python, staging, cancellationToken).ConfigureAwait(false);
+        progress?.Report(version.Length > 0 ? $"Using Python {version} (T-Rex provides {ManagedPythonLock.PythonSpec})" : "Using the Python T-Rex provides");
         // Copies instead of hard links: a file held open by a virus scanner cannot break the install.
         var spec = graphify ? $"graphifyy[mcp]=={package.Version}" : package.Spec;
-        if (ManagedPythonLock.For(package.Name, package.Version) is { } locked)
+        try
         {
-            // T-Rex's own packages install from their reviewed lock: every version and hash fixed, no source builds beyond the listed ones.
-            var requirements = Path.Combine(staging, "requirements.lock.txt");
-            await File.WriteAllTextAsync(requirements, locked.Text, cancellationToken).ConfigureAwait(false);
-            progress?.Report($"uv pip install {spec} (locked: {locked.Packages.Count} packages, hashes required)");
-            await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", .. locked.InstallArguments(requirements)], staging, $"Install {spec} (locked)",
-                cancellationToken, environment: environment).ConfigureAwait(false);
+            if (ManagedPythonLock.For(package.Name, package.Version) is { } locked)
+            {
+                // T-Rex's own packages install from their reviewed lock: every version and hash fixed, no source builds beyond the listed ones.
+                var requirements = Path.Combine(staging, "requirements.lock.txt");
+                await File.WriteAllTextAsync(requirements, locked.Text, cancellationToken).ConfigureAwait(false);
+                progress?.Report($"uv pip install {spec} (locked: {locked.Packages.Count} packages, hashes required)");
+                await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", .. locked.InstallArguments(requirements)], staging, $"Install {spec} (locked)",
+                    cancellationToken, environment: environment).ConfigureAwait(false);
+            }
+            else
+            {
+                progress?.Report($"uv pip install {package.Spec}");
+                await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
+            }
         }
-        else
+        catch (InstallFailedException failed) when (version.Length > 0)
         {
-            progress?.Report($"uv pip install {package.Spec}");
-            await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
+            // The tool's own resolver text says nothing a person can act on. The sentence in front names the interpreter T-Rex used.
+            throw new InstallFailedException(PythonFailureLead(version) + " " + failed.Message);
         }
         var executable = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", package.Executable + ".exe") : Path.Combine(venv, "bin", package.Executable);
         if (!File.Exists(executable)) throw new InstallFailedException($"{package.Name} installed but its program '{package.Executable}' was not found.");
-        return new ManagedLaunch(executable, package.RestArguments);
+        return (new ManagedLaunch(executable, package.RestArguments), version);
+    }
+
+    /// <summary>
+    /// The venv command every managed Python install runs. It always names the interpreter, so no install can fall back to whichever python the machine
+    /// happens to have, and it takes nothing but the target path, so no package can carry its own exception.
+    /// </summary>
+    internal static IReadOnlyList<string> VenvArguments(string venv) =>
+        ["venv", venv, "--quiet", "--python", ManagedPythonLock.PythonSpec];
+
+    /// <summary>
+    /// A sentence a person can act on, in front of the tool's own text: which interpreter T-Rex used, and that the package wanted a different one.
+    /// </summary>
+    internal static string PythonFailureLead(string version) =>
+        $"This package needs a Python T-Rex could not provide; T-Rex used Python {version}. The installer's own message follows.";
+
+    /// <summary>The interpreter a private environment actually got, so a failure can name it instead of blaming the package.</summary>
+    private async Task<string> PythonVersionAsync(string python, string directory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await runner.RunAsync(new ProcessRequest
+            {
+                FileName = python, Arguments = ["-c", "import sys;print('%d.%d.%d' % sys.version_info[:3])"],
+                WorkingDirectory = directory, Timeout = TimeSpan.FromSeconds(30), Label = "python version",
+            }, cancellationToken).ConfigureAwait(false);
+            var text = result.Stdout.Trim();
+            return result.Succeeded && text.Length is > 0 and < 32 ? text : "";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { return ""; }
     }
 
     private async Task RunAsync(string file, IReadOnlyList<string> arguments, string directory, string label, CancellationToken cancellationToken,

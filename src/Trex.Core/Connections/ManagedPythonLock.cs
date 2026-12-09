@@ -48,6 +48,13 @@ public sealed partial record ManagedPythonLock(string Name, string Version, stri
     /// download needs (proxies, certificate bundles, the package index). The user's tokens and other variables are not passed, so build code
     /// never sees them.
     /// </summary>
+    /// <summary>
+    /// The interpreter every managed Python install asks uv for. One rule for all packages: uv fetches and keeps it under T-Rex's own data root, so
+    /// no install depends on the python the machine happens to have. A package that needed a newer Python than the machine's was failing with the
+    /// tool's own resolver text and no way for a person to see why.
+    /// </summary>
+    public const string PythonSpec = ">=3.11,<3.15";
+
     public static IDictionary<string, string?> InstallEnvironment(IPlatformService platform)
     {
         var environment = ChildEnvironments.Default(platform);

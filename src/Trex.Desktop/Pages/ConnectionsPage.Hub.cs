@@ -568,7 +568,9 @@ public sealed partial class ConnectionsPage
             case ToolType.Skill or ToolType.McpServer or ToolType.Connector or ToolType.Program when row.Capability is { } entry:
                 return (entry.NextAction switch
                 {
-                    CapabilityNextAction.Install => "Install", CapabilityNextAction.Enable => "Enable", CapabilityNextAction.Permissions => "Review permissions",
+                    // A tool's Install opens the wizard that reviews it; only a skill installs straight from the card, so only a skill may say "Install".
+                    CapabilityNextAction.Install => entry.Kind == CapabilityKind.Tool ? "Review" : "Install",
+                    CapabilityNextAction.Enable => "Enable", CapabilityNextAction.Permissions => "Review permissions",
                     CapabilityNextAction.Profile => "Review limits", CapabilityNextAction.Repair => "Repair", CapabilityNextAction.Account => "Connect account",
                     CapabilityNextAction.Check => "Check connection", CapabilityNextAction.Attach => "Make available to team",
                     CapabilityNextAction.Use => "Use in next task", CapabilityNextAction.Providers => "Agent support", _ => entry.ActionLabel,
@@ -579,7 +581,8 @@ public sealed partial class ConnectionsPage
                     return (view.Status == IntegrationStatus.Failed ? "Retry install" : "Install", () => { StartInstall(view.Entry); return Task.CompletedTask; });
                 return ("Install guide", Expand);
             default:
-                return (row.Installed ? "Manage" : "Install", Expand);
+                // This button only opens the details, and the install lives there. Calling it "Install" lost people two clicks.
+                return (row.Installed ? "Manage" : "Details", Expand);
         }
     }
 
