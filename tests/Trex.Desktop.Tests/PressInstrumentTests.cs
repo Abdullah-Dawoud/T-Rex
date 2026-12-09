@@ -75,6 +75,9 @@ public sealed class PressInstrumentTests
             Assert.Contains("approval_press", log);
             Assert.Equal(ApprovalDecision.Allow, await pending.WaitAsync(TimeSpan.FromSeconds(5)));
 
+            // The overlay is described even when nothing opened one: present=false is a reading too, and it says the layer is not the owner.
+            Assert.Contains("overlay_state", log);
+
             // A press nothing answers is still recorded: this is the case a swallowed click would leave behind.
             var empty = main.TranslatePoint(new Point(main.Bounds.Width - 6, main.Bounds.Height - 6), main);
             Assert.NotNull(empty);

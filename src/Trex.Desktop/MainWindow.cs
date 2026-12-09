@@ -233,6 +233,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         // when no control answers it. The target and the button under the pointer say whether the fault is between the window and the card.
         AddHandler(PointerPressedEvent, (_, e) =>
         {
+            if (_overlayWatch is null) WatchLightDismissOverlay("first-press");
             var source = e.Source as Control;
             var button = source as Button ?? source?.GetVisualAncestors().OfType<Button>().FirstOrDefault();
             var target = source?.GetType().Name ?? e.Source?.GetType().Name ?? "none";
@@ -241,10 +242,13 @@ public sealed class MainWindow : Window, IWorkspaceUi
                 target,
                 button = button is null ? "" : AutomationProperties.GetName(button),
                 active = IsActive,
-                // A press on the light-dismiss overlay is the tester's swallowed click. Naming what the overlay is carrying says which popup took it.
-                overlay = target == "LightDismissOverlayLayer" && source is not null
-                    ? string.Join(",", source.GetVisualChildren().Select(child => child.GetType().Name))
-                    : "",
+                // A press on the light-dismiss overlay is the tester's swallowed click. The overlay itself and the chain that owns it say who took the
+                // press; the children say what, if anything, it was carrying.
+                overlay = target != "LightDismissOverlayLayer" || source is null ? "" : string.Join(",", new[]
+                {
+                    "visible=" + source.IsVisible, "hit=" + source.IsHitTestVisible, "opacity=" + source.Opacity.ToString("0.##"),
+                    "children=" + source.GetVisualChildren().Count(), "chain=" + Chain(source),
+                }),
             });
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
     }
@@ -308,6 +312,56 @@ public sealed class MainWindow : Window, IWorkspaceUi
         PropertyChanged += (_, args) => { if (args.Property == WindowStateProperty || args.Property == WindowDecorationMarginProperty) Dispatcher.UIThread.Post(Apply, DispatcherPriority.Loaded); };
     }
 
+    private Control? _overlayWatch;
+
+    /// <summary>The type chain from a control up to this window, so a log line names who owns what took the press.</summary>
+    private string Chain(Control control)
+    {
+        var parts = new List<string>();
+        for (Visual? step = control; step is not null && parts.Count < 12; step = step.GetVisualParent())
+        {
+            parts.Add(step is Control named && !string.IsNullOrEmpty(AutomationProperties.GetName(named))
+                ? $"{step.GetType().Name}({AutomationProperties.GetName(named)})"
+                : step.GetType().Name);
+            if (ReferenceEquals(step, this)) break;
+        }
+        return string.Join(">", parts);
+    }
+
+    /// <summary>
+    /// The tester's swallowed click lands on the window's light-dismiss overlay, which is hit-testable only in the first moments of a process. This
+    /// records the overlay's own state, who owns it, and every change to its visibility or hit-testability from the moment the window opens, so the
+    /// next cycle shows when it becomes and stops being able to take a press instead of leaving that to inference.
+    /// </summary>
+    private void WatchLightDismissOverlay(string when)
+    {
+        var overlay = this.GetVisualDescendants().OfType<Control>().FirstOrDefault(control => control.GetType().Name == "LightDismissOverlayLayer");
+        if (overlay is null)
+        {
+            _workspace.Core.Log.Write("overlay_state", new { when, present = false });
+            return;
+        }
+        if (ReferenceEquals(overlay, _overlayWatch)) return;
+        _overlayWatch = overlay;
+        WriteOverlayState(when, overlay);
+        overlay.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == Visual.IsVisibleProperty || change.Property == InputElement.IsHitTestVisibleProperty
+                || change.Property == Visual.OpacityProperty) WriteOverlayState("changed", overlay);
+        };
+    }
+
+    private void WriteOverlayState(string when, Control overlay) => _workspace.Core.Log.Write("overlay_state", new
+    {
+        when,
+        present = true,
+        visible = overlay.IsVisible,
+        hitTestable = overlay.IsHitTestVisible,
+        opacity = overlay.Opacity.ToString("0.##"),
+        children = overlay.GetVisualChildren().Count(),
+        chain = Chain(overlay),
+    });
+
     private async void OnOpened(object? sender, EventArgs e)
     {
         _toasts = new WindowNotificationManager(this) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
@@ -317,6 +371,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
             if (_workspace.Settings.FirstRunComplete && _current is HomePage home && !Dialogs.IsOpen)
                 home.FocusComposer();
         }, DispatcherPriority.Input);
+        WatchLightDismissOverlay("opened");
+        DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("after-open"), TimeSpan.FromMilliseconds(400));
+        DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("settled"), TimeSpan.FromMilliseconds(1600));
         foreach (var notice in _workspace.Core.StartupNotices) Toast(TrexInfo.DisplayName, notice, ToastKind.Info);
         _ = ReportUpdateOutcomeAsync();
         // Staged discovery: the window is already usable; results arrive in the background.
