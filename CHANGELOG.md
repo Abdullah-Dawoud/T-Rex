@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The catalog checks can be run by hand from a terminal, and the catalog now says what a version pin means: the pin is the exact version
+  T-Rex starts, not a floor, so a package that has published something newer is reported rather than failed. An entry fails only when its
+  pinned version can no longer be installed, or when its licence or README no longer matches what the catalog records. Run them with
+  `python3 tools/validate-mcp-catalog.py`, `python3 tools/audit-mcp-catalog.py` and `python3 tools/verify-mcp-catalog.py`, or with
+  `python3 tools/check-catalogues.py` to run all three and print one pass or fail line. Nothing in the build calls them yet.
 - Tools has a **Catalog** tab that gathers the free, open-source MCP servers T-Rex can set up, grouped by the program a person actually uses (Revit, AutoCAD, Blender, FreeCAD, Fusion 360, SOLIDWORKS, Inkscape, QGIS, Godot, Google Workspace (Gmail, Drive, Calendar, Docs), GitHub, Notion, browsers, Windows desktop, Jira, GitLab, Obsidian, PostgreSQL, SQLite, MySQL, MongoDB, Redis, Docker, Kubernetes, Terraform, PDF, Word, Excel, draw.io, files, Git, YouTube, and more). It reads both catalogs: 37 servers verified for this page, plus the free MCP entries the skill catalog already carried, each server shown once however many catalogs name it. Servers that need a paid plan or a key you buy stay in the skill catalog and are not offered here. Every entry this page adds is pinned to a package version and carries its repository commit, licence file and SHA-256; `tools/verify-mcp-catalog.py` re-checks them, and an entry that fails is dropped at load. Adding one is a single action: install, key, connect, test.
 - Connecting a tool asks for every setting it declares in the same dialog, so a server that needs an address, a user and a token is still one action instead of one it cannot finish.
 - Dictation uses the speech recognition the operating system already has where it covers the chosen language: on Windows, the built-in recognizer when one is installed for that language. Otherwise it uses the local Whisper model. The choice is automatic and has no setting.

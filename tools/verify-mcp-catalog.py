@@ -4,8 +4,12 @@
     python3 tools/verify-mcp-catalog.py [-v]
 
 For each server it reads the licence file and the README at the pinned commit and compares the SHA-256 recorded in the catalog. A local entry
-must also start the exact npm or PyPI version recorded for it; a hosted entry must record the endpoint it connects to. Exit code 1 means at
-least one entry no longer matches what the catalog says about it; the fix is a review, not a silent re-hash.
+must also start the exact npm or PyPI version recorded for it; a hosted entry must record the endpoint it connects to.
+
+The version a local entry records is the exact version T-Rex starts and the version its evidence was taken against, not a floor. So an
+upstream release newer than the pin is reported as a note, because the entry still works and nothing about it is wrong; it is a hint to
+re-verify when someone has the time. What fails is a pin that can no longer be installed, or evidence that no longer matches. Exit code 1
+means at least one entry is broken; the fix is a review, not a silent re-hash.
 """
 import hashlib
 import json
@@ -33,14 +37,27 @@ def package_version(kind, name):
     return data["info"]["version"]
 
 
+def package_exists(kind, name, version):
+    """True when the registry still serves this exact version, so `npx name@version` or `uvx name==version` can still start it."""
+    try:
+        if kind == "npm":
+            fetch("https://registry.npmjs.org/" + urllib.parse.quote(name, safe="") + "/" + urllib.parse.quote(version, safe=""))
+        else:
+            fetch(f"https://pypi.org/pypi/{name}/{version}/json")
+        return True
+    except Exception:
+        return False
+
+
 def check(entry, verbose):
     problems = []
+    notes = []
     verify = entry.get("verify") or {}
     manifest = entry.get("manifest") or {}
     repository = verify.get("repository", "")
     commit = verify.get("commit", "")
     if not repository or not commit:
-        return [f"{entry.get('id')}: no repository or commit recorded"]
+        return [f"{entry.get('id')}: no repository or commit recorded"], notes
     for key in ("license", "readme"):
         record = verify.get(key) or {}
         path = record.get("path", "")
@@ -65,26 +82,29 @@ def check(entry, verbose):
             problems.append(f"{entry['id']}: no endpoint recorded")
         elif endpoint != (manifest.get("mcp") or {}).get("url", ""):
             problems.append(f"{entry['id']}: the recorded endpoint is not the one the entry connects to")
-        return problems
+        return problems, notes
     package = verify.get("package") or {}
     kind, name, version = package.get("kind", ""), package.get("name", ""), package.get("version", "")
     if kind not in ("npm", "pypi") or not name or not version:
         problems.append(f"{entry['id']}: package not recorded")
-        return problems
+        return problems, notes
     try:
         latest = package_version(kind, name)
     except Exception as error:
         problems.append(f"{entry['id']}: {kind} package {name} could not be read ({error})")
-        return problems
+        return problems, notes
     if latest != version:
-        problems.append(f"{entry['id']}: {kind} {name} is at {latest}, the catalog pins {version}")
+        if package_exists(kind, name, version):
+            notes.append(f"{entry['id']}: pins {kind} {name} {version}, still published; {latest} is newer")
+        else:
+            problems.append(f"{entry['id']}: {kind} {name} {version} is pinned but no longer published (latest {latest}), so it cannot start")
     args = (manifest.get("mcp") or {}).get("args") or []
     pinned = f"{name}@{version}" if kind == "npm" else f"{name}=={version}"
     if pinned not in args:
         problems.append(f"{entry['id']}: the command line does not start {pinned}")
     if manifest.get("version") != version:
         problems.append(f"{entry['id']}: the manifest version is {manifest.get('version')}, the package is {version}")
-    return problems
+    return problems, notes
 
 
 def main():
@@ -92,14 +112,20 @@ def main():
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     servers = catalog.get("servers", [])
     failures = []
+    behind = []
     for entry in servers:
-        found = check(entry, verbose)
+        found, notes = check(entry, verbose)
         failures.extend(found)
+        behind.extend(notes)
         print(f"{'FAIL' if found else 'ok  '} {entry.get('id', '?'):30} {entry.get('verify', {}).get('repository', '')}")
     print()
-    print(f"{len(servers)} entries checked, {len(failures)} problem(s)")
+    print(f"{len(servers)} entries checked, {len(failures)} problem(s), {len(behind)} behind a newer release")
     for line in failures:
         print("  " + line)
+    if behind:
+        print("  reported, not failed: the pin is still published, so the entry still works")
+        for line in behind:
+            print("    " + line)
     return 1 if failures else 0
 
 
