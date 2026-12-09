@@ -311,7 +311,9 @@ public sealed partial class WorkspacePanel
         for (var index = 0; index < versions.Length; index++)
         {
             var checkpoint = versions[index];
-            var label = index == 0 ? captured.Current && !captured.Artifact.Intermediate ? "Final" : "Latest checkpoint" : $"Checkpoint · {checkpoint.Modified.ToLocalTime():g}";
+            // The top row is a button that takes a person to the newest version, so it names the place it goes. The verdict ("Final") is the chip's job,
+            // which says what is on screen; the row used to change its word with the capture's currency, so the same button read two ways.
+            var label = index == 0 ? "Latest checkpoint" : $"Checkpoint · {checkpoint.Modified.ToLocalTime():g}";
             var isLatest = index == 0;
             var button = Kit.Button(label, () =>
             {

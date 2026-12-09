@@ -88,7 +88,7 @@ public sealed class TrexFileWorkspaceTests
             Assert.True(main.WorkspacePanel.OlderCopyOpenFor(note));
             // Going back to the newest version says Final again, so the word follows the version that is open.
             var newest = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(timeline).OfType<Button>()
-                .Single(button => (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text == "Final");
+                .Single(button => (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text == "Latest checkpoint");
             newest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => PreviewText("Validated final output"));
             Assert.Equal("Final", main.WorkspacePanel.OpenFileMode().Word);
@@ -314,6 +314,154 @@ public sealed class TrexFileWorkspaceTests
         Directory.CreateDirectory(output);
         using var frame = host.CaptureRenderedFrame(); Assert.NotNull(frame);
         frame.Save(Path.Combine(output, name), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    /// <summary>
+    /// A chat that was saved and reopened, with the file opened in Preview the way the result card and the Files list open it, and then the newest
+    /// version chosen from the timeline itself. The word over the file comes from the bytes: the delivery record's time and count cannot decide it,
+    /// because a record written at a different moment than the snapshot made a byte-identical file read "Checkpoint" while the first open of the
+    /// same file read "Final". <paramref name="staleRecord"/> rewrites that record after the run; <paramref name="changeTheFile"/> writes
+    /// different bytes to the file after the newest version was saved.
+    /// </summary>
+    private static async Task<(string Word, string[] Words, string Timeline, string Note, WorkspacePanel Panel, Action Close)> Reopen(
+        bool staleRecord, bool changeTheFile)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-reopened-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        var note = Path.Combine(project, "note.txt");
+        var home = Path.Combine(root, "home");
+        var cancellation = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(note, "Text with a typo", cancellation);
+        string sessionId;
+        {
+            var core = new TrexCore(PlatformFactory.Create(home));
+            core.Settings.FirstRunComplete = true;
+            core.Settings.CheckForUpdates = false;
+            core.Settings.Approvals.AskBeforeWrites = false;
+            core.Settings.Approvals.SnapshotBeforeWrites = false;
+            core.Settings.Notifications.Enabled = false;
+            core.Settings.WorkspacePanelOpen = false;
+            var adapter = new OutputAdapter(core.Platform);
+            core.Settings.EnabledAgents = [adapter.Id];
+            var adapters = (List<IAgentAdapter>)core.Registry.Adapters;
+            adapters.Clear();
+            adapters.Add(adapter);
+            var workspace = new Workspace(core, project);
+            var main = new MainWindow(workspace) { Width = 1280, Height = 820 };
+            try
+            {
+                main.Navigate("home");
+                main.Show();
+                Assert.True(await workspace.StartAsync("Fix the typo in note.txt", agentIds: [adapter.Id], mode: ChatMode.Build));
+                await UntilRun(() => adapter.Executing.Task.IsCompleted);
+                await File.WriteAllTextAsync(note, "Validated draft", cancellation);
+                await UntilRun(() => workspace.Session?.Artifacts.Any(artifact => artifact.Path == note && artifact.Intermediate) == true);
+                await File.WriteAllTextAsync(note, "Validated final output", cancellation);
+                adapter.Finish.TrySetResult();
+                await UntilRun(() => !workspace.IsRunning);
+                var session = workspace.Session ?? throw new InvalidOperationException("The run left no session.");
+                sessionId = session.Id;
+                if (staleRecord && session.Artifacts.FirstOrDefault(artifact => artifact.Path == note) is { } record)
+                {
+                    record.ModifiedUtc = (record.ModifiedUtc ?? DateTime.UtcNow).AddHours(-2);
+                    record.Bytes += 7;
+                }
+                Assert.True(core.Sessions.Save(session));
+            }
+            finally
+            {
+                adapter.Finish.TrySetResult();
+                main.Close();
+                workspace.Shutdown();
+            }
+
+            async Task UntilRun(Func<bool> condition)
+            {
+                for (var attempt = 0; attempt < 250 && !condition(); attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    main.UpdateLayout();
+                    await Task.Delay(24, cancellation);
+                }
+                Assert.True(condition(), "The expected run state was not reached.");
+            }
+        }
+
+        if (changeTheFile) await File.WriteAllTextAsync(note, "Something else entirely", cancellation);
+        var reopened = new TrexCore(PlatformFactory.Create(home));
+        reopened.Settings.FirstRunComplete = true;
+        reopened.Settings.CheckForUpdates = false;
+        reopened.Settings.Notifications.Enabled = false;
+        var again = new Workspace(reopened, project);
+        var window = new MainWindow(again) { Width = 1280, Height = 820 };
+        window.Navigate("home");
+        window.Show();
+        try
+        {
+            var saved = reopened.Sessions.Load(sessionId) ?? throw new InvalidOperationException("The saved chat did not load.");
+            again.ShowSession(saved);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            // The result card's preview button and the Files list both open a file this way.
+            window.WorkspacePanel.Open(note);
+            await UntilPreview(() => window.WorkspacePanel.TimelineFor(note) is not null);
+            var timeline = window.WorkspacePanel.TimelineFor(note)!;
+            var rows = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(timeline).OfType<Button>().ToArray();
+            var newest = rows.FirstOrDefault(button =>
+                (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text is "Final" or "Latest checkpoint")
+                ?? throw new InvalidOperationException("The timeline drew no newest-version row: " + string.Join(" | ", rows.Select(row => (row.Content as TextBlock)?.Text)));
+            newest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await UntilPreview(() => window.WorkspacePanel.OpenFileMode().Word.Length > 0);
+            var words = window.WorkspacePanel.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            var timelineText = string.Join(" | ", Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window.WorkspacePanel.TimelineFor(note)!).OfType<TextBlock>().Select(item => item.Text ?? ""));
+            return (window.WorkspacePanel.OpenFileMode().Word, words, timelineText, note, window.WorkspacePanel,
+                () => { window.Close(); again.Shutdown(); });
+        }
+        catch
+        {
+            window.Close();
+            again.Shutdown();
+            throw;
+        }
+
+        async Task UntilPreview(Func<bool> condition)
+        {
+            for (var attempt = 0; attempt < 250 && !condition(); attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Task.Delay(24, cancellation);
+            }
+            Assert.True(condition(), "The expected preview state was not reached.");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_reopened_chat_whose_record_is_stale_but_whose_bytes_match_reads_Final()
+    {
+        var reopened = await Reopen(staleRecord: true, changeTheFile: false);
+        try
+        {
+            Assert.Equal("Final", reopened.Word);
+            Assert.DoesNotContain("Final snapshot unavailable", reopened.Timeline);
+            // The row names the place it goes; the verdict is the chip's word, and both are on screen at once without contradicting.
+            Assert.Contains("Latest checkpoint", reopened.Timeline);
+            Assert.Equal(File.ReadAllText(reopened.Note), File.ReadAllText(reopened.Panel.SourceShownFor(reopened.Note)));
+        }
+        finally { reopened.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task A_reopened_chat_whose_file_changed_after_the_newest_version_reads_Checkpoint_and_never_Final()
+    {
+        var reopened = await Reopen(staleRecord: false, changeTheFile: true);
+        try
+        {
+            Assert.Equal("Checkpoint", reopened.Word);
+            Assert.DoesNotContain("Final", reopened.Words);
+        }
+        finally { reopened.Close(); }
     }
 
     private sealed class OutputAdapter(IPlatformService platform) : CliAgentAdapter(new ProcessRunner(platform), platform)
