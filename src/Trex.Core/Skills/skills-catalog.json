@@ -9934,6 +9934,111 @@
           }
         ]
       }
+    },
+    {
+      "id": "reverse-engineer-anything",
+      "name": "REA · Reverse Engineer Anything",
+      "kind": "instructions",
+      "description": "A reverse-engineering method for agents: watch how a program behaves, then read its packages, its binaries and its runtime until the behaviour is explained, with the evidence written down at each step.",
+      "author": "morluto",
+      "version": "00f6608",
+      "license": "MIT",
+      "homepage": "https://github.com/morluto/rea/tree/00f6608e123df6b599ae9d2884452f462d2929cb/.agents/skills/reverse-engineer-anything",
+      "categories": [
+        "Developer",
+        "Security"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "reverse_engineering",
+        "code_review"
+      ],
+      "permissions": [
+        "read_files",
+        "run_commands"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "Analysing software you do not own can be restricted by its licence and by law. This entry is written for your own software, for software you have permission to audit, and for interoperability with a system you already use.",
+      "compatibility_note": "Instructions only, with reference files per platform: Android applications, JavaScript applications, native binaries and artefacts, runtime observation, evidence workflows, desktop builds and recovery. The tools it names (disassemblers, debuggers, platform SDKs) are not included and are checked separately.",
+      "release_notes": "Read at commit 00f6608 on 2026-12-09: the reverse-engineer-anything skill folder with its reference files, each with its SHA-256. The repository's MIT licence and README were read at the same commit.",
+      "guidance": "A reverse-engineering method: observe the behaviour first, then read the packages, the native binaries and the running process until the behaviour is explained, writing the evidence down at each step so a conclusion can be checked. A good fit for your own software, for software you are auditing with permission, and for making something interoperate with a system you already use. Not a fit for recovering another company's source so it can be reused or shipped, and not a way around a licence or a paywall: that is copying rather than engineering. It reads and explains software; it does not remove protections from someone else's product.",
+      "source": {
+        "repository": "morluto/rea",
+        "commit": "00f6608e123df6b599ae9d2884452f462d2929cb",
+        "base_path": ".agents/skills/reverse-engineer-anything",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "28d379069a87c15a9beb7d74196ef7c327e8896b76dedf1535a39f4a76acf3ed",
+            "size": 37229
+          },
+          {
+            "path": "references/android-applications.md",
+            "sha256": "986822805d66ef34a90bf31dcc8d5767e5580469d1e4bb4606141eb292c7127a",
+            "size": 4092
+          },
+          {
+            "path": "references/connection-and-recovery.md",
+            "sha256": "00ed61fda475dbb18addc99b40a62b1926d512a43a35f2906e9658d19b5f3617",
+            "size": 17880
+          },
+          {
+            "path": "references/desktop-build.md",
+            "sha256": "cebc42b6e07a55d6b66bf245f5910802a339f28476768f3e783fe4326c97a0e3",
+            "size": 51836
+          },
+          {
+            "path": "references/environments.md",
+            "sha256": "1be68bc9b15e5ace9b731a64125b64eb457ab0276c7961a41b6fa1240d179007",
+            "size": 22010
+          },
+          {
+            "path": "references/evidence-workflows.md",
+            "sha256": "ea6eaf1d11bb6d663503017aabc18e4c82b9f1f0277c35fc41ca63dda26ae602",
+            "size": 12418
+          },
+          {
+            "path": "references/javascript-applications.md",
+            "sha256": "2e264fbbb39030affa692553e603f6a28bee0cc822456ebfded836936615fb0c",
+            "size": 16246
+          },
+          {
+            "path": "references/native-and-artifacts.md",
+            "sha256": "858b8f3151573ebb41a0c2339a931be072192b72df240f264e9c8613e9295c59",
+            "size": 96754
+          },
+          {
+            "path": "references/runtime-observation.md",
+            "sha256": "b194179c7fc8d5128b6c77046190a21dbf8c003365e11ad540224f1ddab33a94",
+            "size": 13361
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "798f9e4d18e49b30bf2f12696c8ced73dc4e1413da375a333d01281543a1ea8b",
+            "size": 1064
+          },
+          {
+            "from": "README.md",
+            "to": "README.md",
+            "sha256": "d55c16ac15f80966c5e4d1d04529d772e38e62ec4755bd68f66e4734aab77937",
+            "size": 13836
+          }
+        ]
+      }
     }
   ],
   "packs": [
