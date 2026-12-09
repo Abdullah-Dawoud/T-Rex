@@ -108,7 +108,11 @@ public sealed class TrexProjectMemoryTests
             await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.Archived, 450);
             Assert.Equal(MemoryStatus.Archived, core.Memory.Get(grant, fact.Id)!.Status);
             Assert.DoesNotContain(core.Memory.Search(grant, "invariant units"), hit => hit.Record.Id == fact.Id);
-            host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Archived knowledge").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // Sections are chosen from the section list, not from one button per section: the archived view is
+            // reached by selecting it, and its label is still "Archived knowledge".
+            var section = host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory section");
+            section.SelectedItem = "Archived";
+            Assert.Equal("Archived knowledge", MemorySectionNames.Label(section.SelectedItem as string ?? ""));
             await Until(() => OpenRecord(host, "Restore for review"), 450);
             host.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Restore for review").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => core.Memory.Get(grant, fact.Id)!.Status == MemoryStatus.NeedsVerification, 450);
