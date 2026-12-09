@@ -75,7 +75,34 @@ public sealed partial class WorkspacePanel
             var shown = capture.Versions.ToList().FindIndex(version => string.Equals(version.File, opened, StringComparison.Ordinal));
             if (shown > 0) return "Older copy";
         }
-        return capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
+        // Final only when the timeline agrees: a capture that is not current says "Final snapshot unavailable", so the chip must not claim Final beside it.
+        return capture is { Artifact.Intermediate: true } or { Current: false } ? "Checkpoint" : "Final";
+    }
+
+    /// <summary>
+    /// The file a hand-over control (Save, Save Copy, Save as) must read for <paramref name="path"/>: the version drawn on screen, not the live file.
+    /// Two buttons on one screen used to hand over different bytes, one the old checkpoint and one the current file. Resolved at click time.
+    /// </summary>
+    internal string SourceShownFor(string path) =>
+        !_previewIsGeometryConversion && _selectedFile is { } open && SessionStore.SamePath(open, path) && _previewReadPath is { } read && File.Exists(read) ? read : path;
+
+    /// <summary>True while an older saved version of <paramref name="path"/> is the one drawn. Controls that can only act on the live file are refused then.</summary>
+    internal bool OlderCopyOpenFor(string path) =>
+        _selectedFile is { } open && SessionStore.SamePath(open, path) && ModeWordFor(_artifactCaptures.GetValueOrDefault(path), false) == "Older copy";
+
+    /// <summary>When the open older version was saved, or null when the newest (or an unversioned file) is open.</summary>
+    private DateTimeOffset? OlderCopySavedAt(string path)
+    {
+        if (_artifactCaptures.GetValueOrDefault(path) is not { } capture || _previewReadPath is not { } opened) return null;
+        var shown = capture.Versions.ToList().FindIndex(version => string.Equals(version.File, opened, StringComparison.Ordinal));
+        return shown > 0 ? capture.Versions[shown].Modified : null;
+    }
+
+    private bool RefuseWhileOlderCopyOpen(string path)
+    {
+        if (!OlderCopyOpenFor(path)) return false;
+        _window.Toast("An older copy is open", "This acts on the latest file. Open the latest version first, or use Save to keep the copy you are looking at.", ToastKind.Info);
+        return true;
     }
 
     private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
@@ -125,7 +152,8 @@ public sealed partial class WorkspacePanel
         var live = _workspace.IsRunning && capture is { Current: true };
         var modeWord = ModeWordFor(capture, live);
         // A tick means confirmed and finished, so only the finished file carries one. LIVE has no glyph.
-        var mode = Kit.Badge(modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
+        var olderAt = modeWord == "Older copy" ? OlderCopySavedAt(path) : null;
+        var mode = Kit.Badge(olderAt is { } saved ? $"Older copy · {saved.ToLocalTime():HH:mm}" : modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
         mode.VerticalAlignment = VerticalAlignment.Center;
         // The badge is one word of jargon; the tip says in plain words what the file in front of the person actually is.
         ToolTip.SetTip(mode, ModeTip(modeWord));
@@ -174,6 +202,7 @@ public sealed partial class WorkspacePanel
             Kit.Wrap(
                 Kit.Button("Attach to task", () =>
                 {
+                    if (RefuseWhileOlderCopyOpen(path)) return;
                     if (_workspace.IsRunning) { _window.Toast("A request is running", "Attach files before starting the next task.", ToastKind.Info); return; }
                     if (!_workspace.PendingAttachments.Contains(path) && _workspace.PendingAttachments.Count < AttachmentService.MaxFiles && AttachmentService.Classify(path) != AttachmentKind.Unsupported)
                         _workspace.PendingAttachments.Add(path);
@@ -187,15 +216,20 @@ public sealed partial class WorkspacePanel
         var toolbar = Kit.Row(2, ArtifactRunButton(path), edit, timeline,
             Compact("Native", Icons.External, "Open in the app that owns this file type", () => _ = OpenExternallyAsync(path), iconOnly: true),
             Compact("Folder", Icons.Folder, "Show in the file manager", () => Reveal(path), iconOnly: true),
-            Compact("Save", Icons.Download, "Save a copy", () => _ = SaveOutputAsync(snapshot ?? path, Path.GetFileName(path)), iconOnly: true),
-            Compact("Path", Icons.Copy, "Copy the file path", () => _ = _window.CopyAsync(path), iconOnly: true),
+            Compact("Save", Icons.Download, "Save a copy", () => _ = SaveOutputAsync(SourceShownFor(path), Path.GetFileName(path)), iconOnly: true),
+            Compact("Path", Icons.Copy, "Copy the file path", () => { if (!RefuseWhileOlderCopyOpen(path)) _ = _window.CopyAsync(path); }, iconOnly: true),
             more);
         var toolbarScroll = new ScrollViewer
         {
             Content = toolbar, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         };
-        return Kit.Column(1, tabRow, toolbarScroll);
+        // A persistent line, not a popover: which version is on screen and the way back, so nobody reads an old file as the latest.
+        var olderLine = olderAt is { } at
+            ? Kit.Text($"You are looking at an older copy, saved {at.ToLocalTime():g}. A newer version exists. Open Timeline and choose the latest to go back.", "caption", "WarningBrush")
+            : null;
+        if (olderLine is not null) olderLine.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        return Kit.Column(1, tabRow, olderLine, toolbarScroll);
     }
 
     internal Control ArtifactActions(string path, bool includePreview = true, string? snapshot = null)
@@ -205,8 +239,8 @@ public sealed partial class WorkspacePanel
             Avalonia.Automation.AutomationProperties.SetName(preview, "Open Preview for " + Path.GetFileName(path));
         return Kit.Wrap(preview, Kit.Button("Open Native App", () => _ = OpenExternallyAsync(path), "subtle", Icons.External),
             Kit.Button("Open Folder", () => Reveal(path), "subtle", Icons.Folder),
-            Kit.Button("Save Copy", () => _ = SaveOutputAsync(snapshot ?? path, Path.GetFileName(path)), "subtle"),
-            Kit.Button("Copy Path", () => _ = _window.CopyAsync(path), "subtle", Icons.Copy));
+            Kit.Button("Save Copy", () => _ = SaveOutputAsync(snapshot ?? SourceShownFor(path), Path.GetFileName(path)), "subtle"),
+            Kit.Button("Copy Path", () => { if (!RefuseWhileOlderCopyOpen(path)) _ = _window.CopyAsync(path); }, "subtle", Icons.Copy));
     }
 
     private Control PreviewMetadata(string path, string logicalPath)

@@ -724,7 +724,7 @@ public sealed partial class WorkspacePanel : UserControl
         Avalonia.Automation.AutomationProperties.SetName(open, "Preview " + Path.GetFileName(path));
         var buttons = Kit.Row(0,
             diff && relative is not null ? Kit.IconButton(Icons.Diff, "Show changes", () => _ = ShowFileDiffAsync(relative)) : null,
-            save ? Kit.Button("Save as", () => _ = SaveOutputAsync(path), "subtle") : null,
+            save ? Kit.Button("Save as", () => _ = SaveOutputAsync(SourceShownFor(path), Path.GetFileName(path)), "subtle") : null,
             File.Exists(path) ? Kit.IconButton(Icons.External, "Open with the default app", () => OpenExternally(path)) : null,
             File.Exists(path) || Directory.Exists(Path.GetDirectoryName(path)) ? Kit.IconButton(Icons.Folder, "Show in folder", () => Reveal(path)) : null);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };

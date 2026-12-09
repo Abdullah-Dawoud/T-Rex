@@ -80,14 +80,20 @@ public sealed class TrexFileWorkspaceTests
             // The older saved version is open. It must never carry the Final badge: that let a person copy or send it believing it was the finished file.
             string[] BadgeWords() => main.WorkspacePanel.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
             Assert.Equal("Older copy", main.WorkspacePanel.OpenFileMode().Word);
-            Assert.Contains("Older copy", BadgeWords());
+            Assert.Contains(BadgeWords(), text => text.StartsWith("Older copy · ", StringComparison.Ordinal));
+            Assert.Contains(BadgeWords(), text => text.StartsWith("You are looking at an older copy, saved", StringComparison.Ordinal));
             Assert.DoesNotContain("Final", BadgeWords());
+            // Every hand-over control resolves its source through this one function: with the old version drawn it is the old bytes, not the live file.
+            Assert.Equal("Validated draft", File.ReadAllText(main.WorkspacePanel.SourceShownFor(note)));
+            Assert.True(main.WorkspacePanel.OlderCopyOpenFor(note));
             // Going back to the newest version says Final again, so the word follows the version that is open.
             var newest = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(timeline).OfType<Button>()
                 .Single(button => (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text == "Final");
             newest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => PreviewText("Validated final output"));
             Assert.Equal("Final", main.WorkspacePanel.OpenFileMode().Word);
+            Assert.Equal(File.ReadAllText(note), File.ReadAllText(main.WorkspacePanel.SourceShownFor(note)));
+            Assert.False(main.WorkspacePanel.OlderCopyOpenFor(note));
         }
         finally
         {
