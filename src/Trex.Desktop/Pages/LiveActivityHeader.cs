@@ -303,13 +303,10 @@ public sealed class LiveActivityHeader : Border
         // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         _team.IsVisible = !_simple && _team.Text.Length > 0;
-        // A step in flight is described as running, not as silence: "no update" is a claim about the run being quiet, and
-        // a command that is working has not gone quiet, it has nothing to report until it finishes.
-        var busyLine = working && !_simple && busyStep.Length > 0 && busyFor >= QuietNoticeAfter;
-        _quiet.IsVisible = busyLine || (!_simple && working && quiet >= QuietNoticeAfter);
-        _quiet.Text = !_quiet.IsVisible ? ""
-            : busyLine ? "Running " + busyStep + " · " + HomeLiveView.ClockText(busyFor)
-            : QuietLine(quiet, lastHeard, lastHeardAt);
+        // One step, one clock: the row above already names the step and shows its elapsed time, so while a step is in
+        // flight this line adds nothing and stays away. It exists for the other case, silence with nothing in flight.
+        _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter && busyStep.Length == 0;
+        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, lastHeard, lastHeardAt) : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled
