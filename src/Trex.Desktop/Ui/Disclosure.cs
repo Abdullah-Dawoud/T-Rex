@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 
 namespace Trex.Desktop.Ui;
 
@@ -38,6 +39,24 @@ public static class Disclosure
         void Set(bool isOpen) { if (host.IsVisible == isOpen) return; Show(isOpen); toggled?.Invoke(isOpen); }
         arrow.Click += (_, _) => Set(!host.IsVisible);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), VerticalAlignment = VerticalAlignment.Center };
+        // The whole row is the hit target. The tester pressed the words "Verification and changes" three times and nothing happened, because
+        // only the chevron at the far right was a control; a row that looks like a row and answers only at one end is a defect wherever it
+        // appears, so this is fixed once, here, for every disclosure in the app. The chevron stays as the indicator and the accessible control,
+        // and a header that carries its own button (a link, a copy control) keeps it: a press on one does not toggle the section.
+        row.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+        // A panel with no background is not hit-testable: the row has to be able to receive the press that the chevron used to be the only
+        // control for. Transparent, so nothing about the row looks different.
+        row.Background = Avalonia.Media.Brushes.Transparent;
+        // A plain text title must not swallow the press: a selectable label takes the pointer for its own selection, which is why pressing the
+        // words did nothing at all. A title that is only text is not a target; the row is.
+        if (header is TextBlock) header.IsHitTestVisible = false;
+        // handledEventsToo: a selectable title marks the pointer event handled for its own selection, and a row that answers only when nobody
+        // else wanted the press is the same one-ended row in another costume.
+        row.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, (_, e) =>
+        {
+            if (e.Source is Avalonia.Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+            Set(!host.IsVisible);
+        }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         header.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(header);
         Grid.SetColumn(arrow, 1);
