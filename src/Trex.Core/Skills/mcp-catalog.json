@@ -865,6 +865,22 @@
         "semgrep-mcp"
       ],
       "note": ""
+    },
+    {
+      "id": "code-search",
+      "name": "Code search (ripgrep)",
+      "group": "development",
+      "keywords": [
+        "ripgrep",
+        "rg",
+        "grep",
+        "search code",
+        "find in files"
+      ],
+      "servers": [
+        "mcp-ripgrep"
+      ],
+      "note": ""
     }
   ],
   "servers": [
@@ -6352,6 +6368,91 @@
         "readme": {
           "path": "cli/src/semgrep/mcp/README.md",
           "sha256": "a0593c89122396e3825df6c7c89cfd928551d1ec98aeef248cb57d7d5e3dc078"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-ripgrep",
+      "programs": [
+        "code-search"
+      ],
+      "path_argument": "",
+      "setup": "Needs ripgrep (rg) installed and on the PATH.",
+      "manifest": {
+        "id": "mcp-ripgrep",
+        "name": "Ripgrep search",
+        "kind": "mcp",
+        "description": "Lets agents search the text of files across a folder tree with ripgrep: patterns, file types, context lines.",
+        "author": "Matteo Collina",
+        "version": "0.4.0",
+        "license": "MIT",
+        "homepage": "https://github.com/mcollina/mcp-ripgrep",
+        "categories": [
+          "Developer",
+          "Files"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "search",
+          "code"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Searches run on this computer.",
+        "release_notes": "Pinned npm package mcp-ripgrep 0.4.0, published 2025-04-29. Read at commit f76ae1c on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "mcp-ripgrep@0.4.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Searches file contents with ripgrep and returns matching lines with their paths. A good fit for finding where a name, error or setting is used across a project. It needs ripgrep installed separately, and it searches text, not meaning."
+      },
+      "verify": {
+        "repository": "mcollina/mcp-ripgrep",
+        "commit": "f76ae1c4b7913ad1e471950a1c33b2974e1e6325",
+        "package": {
+          "kind": "npm",
+          "name": "mcp-ripgrep",
+          "version": "0.4.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "feb341ac91bd521466bc9997397903759dc380f21232386b13c3fe760525000d",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "0a8ce9e4f40befd86d7717dcb3059c42724213e15ce14010bd0a1a12ed5f96ff"
         },
         "checked": "2026-12-09",
         "binding": "readme-documents-package"
