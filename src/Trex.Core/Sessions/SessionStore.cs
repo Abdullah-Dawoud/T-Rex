@@ -690,7 +690,7 @@ public sealed class SessionStore
 
     public static string MakeTitle(string request)
     {
-        var line = request.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "Request";
+        var line = RevisionRequest.PersonsWords(request).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "Request revision";
         return line.Length <= 80 ? line : line[..77] + "...";
     }
 

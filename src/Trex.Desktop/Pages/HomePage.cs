@@ -1234,7 +1234,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             session.Mode == "build" ? Kit.Button("Request revision", () =>
             {
                 ContinueFrom(session);
-                _composer.Text = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\nRequested change: ";
+                _composer.Text = Trex.Core.Sessions.RevisionRequest.Prefix;
                 _composer.CaretIndex = _composer.Text.Length;
             }, "subtle") : null,
             failed ? null : Kit.IconButton(Icons.Refresh, "Run again", () => _ = Workspace.StartAsync(session.Request)),

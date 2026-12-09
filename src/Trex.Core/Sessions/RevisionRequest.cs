@@ -1,0 +1,19 @@
+namespace Trex.Core.Sessions;
+
+/// <summary>
+/// The sentence "Request revision" puts in the composer ahead of the person's own words. It is an instruction T-Rex wrote for the agent, so it is
+/// never what a chat or a task is called: the title is the person's own request, which follows the marker.
+/// </summary>
+public static class RevisionRequest
+{
+    public const string Marker = "Requested change:";
+    public const string Prefix = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\n" + Marker + " ";
+
+    /// <summary>The request as the person made it: what follows the marker when the text starts with the revision instruction, otherwise the text itself.</summary>
+    public static string PersonsWords(string request)
+    {
+        if (!request.StartsWith(Prefix[..Prefix.IndexOf('\n')], StringComparison.Ordinal)) return request;
+        var at = request.IndexOf(Marker, StringComparison.Ordinal);
+        return at < 0 ? "" : request[(at + Marker.Length)..].Trim();
+    }
+}
