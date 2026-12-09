@@ -60,6 +60,26 @@ public sealed class AskEveryTimeWriteTests
     }
 
     [Fact]
+    public async Task The_card_that_follows_the_file_changes_card_names_that_request_and_only_what_it_adds()
+    {
+        // The tester saw two cards in a row in Ask every time: "Allow agents to change files?" and then "Allow OpenCode to run #1? - change r45d.txt;
+        // run commands", which asked for the same file again and said nothing about the answer just given. The second card now belongs to that request
+        // and lists only what the first one did not cover.
+        using var box = new Sandbox("ask-every-time-second-card");
+        var host = await RunAsync(box, new ScriptedHost(ApprovalDecision.Allow));
+        Assert.Contains(WriteTitle, host.ApprovalTitles);
+        // A task that needs more than the write card covered still asks, but it says which request it belongs to and lists only what is new.
+        var after = host.ApprovalList.Where(request => request.Title != WriteTitle).ToArray();
+        Assert.NotEmpty(after);
+        foreach (var request in after)
+        {
+            Assert.Contains("same request you just allowed", request.Detail);
+            Assert.DoesNotContain("change a.txt", request.Detail);
+            Assert.DoesNotContain("change b.txt", request.Detail);
+        }
+    }
+
+    [Fact]
     public async Task Trust_this_session_stops_the_questions()
     {
         using var box = new Sandbox("ask-every-time-trust");

@@ -2108,6 +2108,12 @@ public sealed partial class RequestEngine
         if (member.CanWrite && task.NeedsWrite) abilities.Add("change " + string.Join(", ", task.AffectedFiles.Take(5)));
         if (commands) abilities.Add("run commands");
         foreach (var tool in tools) abilities.Add(tool.Kind == ToolServerKind.Browser ? "use a browser (" + tool.Name + ")" : "control the mouse and keyboard (" + tool.Name + ")");
+        // A card that arrives straight after the file-changes card is the same request: it must not ask again for what was just allowed, and when nothing
+        // is left to ask it must not appear at all. Before this, "Allow agents to change files?" was followed by "Allow OpenCode to run #1?" which asked
+        // to change the same file and said nothing about the answer that had just been given.
+        var writesJustAllowed = _writesAllowed == true;
+        if (writesJustAllowed) abilities.RemoveAll(ability => ability.StartsWith("change ", StringComparison.Ordinal));
+        if (writesJustAllowed && abilities.Count == 0) return true;
         string? title = null;
         var mode = ApprovalModeNow;
         if (mode == ApprovalMode.AskEveryTime && abilities.Count > 0) title = $"Allow {member.Name} to run {Number(task.Id)}?";
@@ -2117,6 +2123,9 @@ public sealed partial class RequestEngine
         if (title is null) return true;
         var detail = $"{task.Label}\n\nIt will be able to: {string.Join("; ", abilities)}."
             + (tools.Any(tool => tool.Kind == ToolServerKind.Computer) ? " You can take over or stop at any time from the Computer view." : "");
+        if (writesJustAllowed)
+            detail = $"{task.Label}\n\nThis is the same request you just allowed to change files. What it adds: {string.Join("; ", abilities)}."
+                + (tools.Any(tool => tool.Kind == ToolServerKind.Computer) ? " You can take over or stop at any time from the Computer view." : "");
         var request = new ApprovalRequest(title, detail, [member.Name]) {
             Risk = tools.Any(tool => tool.Kind == ToolServerKind.Computer) ? ApprovalRisk.Sensitive
                 : tools.Count > 0 ? ApprovalRisk.Network : commands ? ApprovalRisk.LocalExecution : ApprovalRisk.WorkspaceWrite,
