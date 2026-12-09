@@ -56,7 +56,8 @@ public sealed class ReviewGateVerdictTests
         // status word with the review outcome beside it, because finding 218 removed four sentences that said the same concept four ways with two
         // separators; this test was still asserting that removed vocabulary. The same five cases are asserted on the desktop side by
         // ReviewOutcomeReadsOneWayTests, which is the wording the product now produces.
-        Assert.Equal("Finished · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
+        // c7c60eccd (wording lane, "One table says how a run ended") made Completed the word for a run that got its output ready.
+        Assert.Equal("Completed · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
         Assert.Equal("Finished · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
         Assert.Equal("Finished · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
         // The agent that did the work checked it: the text says so and never reads as an independent review.
