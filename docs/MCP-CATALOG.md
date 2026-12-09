@@ -1,7 +1,8 @@
 # The MCP catalog
 
-The Tools page has a **Catalog** tab: free, open-source MCP servers grouped by the program a person actually has open, so nobody has to
-know the word "MCP" or a server's package name to find one. Adding a server and connecting it is one action: T-Rex installs the pinned
+The Tools page has a **Catalog** tab: open-source MCP servers grouped by the program a person actually has open, so nobody has to
+know the word "MCP" or a server's package name to find one. Every row says whether the server is free or paid, what the paid part is, and
+what account or key it needs and whose, so a person can decide before they start. Adding a server and connecting it is one action: T-Rex installs the pinned
 package, stores any setting the person enters, hands the tools to the enabled agents, and tests the connection with the MCP handshake and
 one read-only call.
 
@@ -11,21 +12,28 @@ to check, and the program index points at either file's ids.
 
 ## What gets in
 
-1. **Free.** No paid plan, no key you have to buy, no per-seat requirement. A server whose only working form needs a paid service is not
-   in the catalog; it is named in the gaps list below instead of shipped with a warning.
-2. **Open source wherever a free open-source option exists.** The licence is read from the licence file at the pinned commit and recorded
+1. **Cost stated, never assumed.** Every entry says whether it is free, free with a paid tier, or paid, and a paid or free-tier entry says
+   in one sentence what the paid part is: which plan, quota or card the service asks for, and what stays free. Nothing is kept out for cost.
+   A server that needs a subscription is listed with that named on its row, and the free entry that serves the same need sits beside it
+   wherever one exists. `McpCatalog.Problems` refuses an entry that states no cost, and refuses a paid or free-tier entry with no sentence
+   saying what the paid part is. The tab's own count reads "free or paid, said on each row": the old line, "free and open source", stopped
+   being true the moment a paid entry was listed under it.
+2. **Account or key stated, never assumed.** An entry that needs an account carries `auth`: whose account, what the value is, and where it
+   is made. An entry that needs neither carries no `auth` block and no secret setting, so its row shows nothing to enter.
+3. **Open source wherever a free open-source option exists.** The licence is read from the licence file at the pinned commit and recorded
    with its SHA-256. A repository with no licence file is refused.
-3. **Pinnable.** A local entry starts an exact npm or PyPI version, and that version is the one recorded in its evidence. A hosted entry starts
+4. **Pinnable.** A local entry starts an exact npm or PyPI version, and that version is the one recorded in its evidence. A hosted entry starts
    nothing: it records the endpoint it connects to, and the repository's README documents that endpoint.
-4. **For a program a person has.** Every entry belongs to at least one program, and every program belongs to a group.
-5. **Evidenced in the entry, not in the file.** Every server the tab offers records what was checked on the entry itself: a repository
+5. **For a program a person has.** Every entry belongs to at least one program, and every program belongs to a group.
+6. **Evidenced in the entry, not in the file.** Every server the tab offers records what was checked on the entry itself: a repository
    pinned to a commit, the licence file with its SHA-256 and the identifier read from that file, and the README hash. That holds whether
    the entry lives in `mcp-catalog.json` or among the MCP entries `skills-catalog.json` carries. `McpCatalog.Problems` enforces it at load
    for this file and `McpCatalog.Proven` enforces it for the other, so a second path into the tab cannot skip the check. A server no
    repository can vouch for is named in the gaps list below and left out.
 
-Nothing here tells anyone they may not use software they already own. Their own subscriptions, their own copies and their own licences are
-theirs; the catalog only adds a free way for agents to work with what is already open.
+Nothing here tells anyone they may not use software they already own, or that they may not pay for software they want. Their own
+subscriptions, their own copies and their own licences are theirs. What the catalog owes them is the truth about the price on the row they
+are reading, and a free way to do the same work where one exists.
 
 ## What the agent reads
 
@@ -92,24 +100,41 @@ Two entries need the extra line in this file, because their row reads simpler th
   sign-in, so the sentence also carries the path in words (Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client
   ID, Desktop app). If the link ever goes stale the person can still reach the client from that path.
 
+## Coverage: need by need, the free entry and the paid one beside it
+
+A row with **none** in the free column is a gap this catalog still has, not a decision to leave it empty. A row with **none** in the paid
+column has no paid server worth listing yet.
+
+| Need | Free entry | Paid entry beside it | What the paid part is |
+| --- | --- | --- | --- |
+| Web search | DuckDuckGo, SearXNG, Web Research (Fetch) | Brave Search; Exa; Tavily; Firecrawl | Brave needs a card since its free search API ended in 2026; the other three give a monthly credit allowance, then a paid plan |
+| Azure resources | **none**, and none is possible | Microsoft Azure | What is paid for is Azure itself: the subscription and the services it bills. There is no free alternative to an Azure subscription, so this row is a fact about Azure rather than a gap in the catalog |
+| Code security | **none** | Snyk | The free plan caps tests per month |
+| Library documentation | AWS Docs, Cloudflare Docs | Context7 | Free for public libraries, paid for private ones and higher limits |
+| Design files | draw.io diagrams, Inkscape | Figma | Dev Mode needs a paid Figma seat |
+| Databases | PostgreSQL, MySQL, SQLite, MongoDB, Redis | Supabase | The Supabase project it reads is on your own plan |
+| Error monitoring | **none** | Sentry | Your Sentry plan's quota |
+| Team chat | Slack, the community server | **none** | Slack's own hosted server needs an OAuth app T-Rex does not run yet |
+| Translation | LibreTranslate | **none** | The free entry needs a server address you run yourself, or a key from libretranslate.com |
+| Images and OCR, video editing | **none** | **none** | No server with a verifiable repository and a published package was found in this pass. Speech to text is not in this row: T-Rex does its own dictation for the person using the app, so it does not depend on the catalog |
+
 ## What is not in the catalog, and why
 
-These were looked for and left out. An empty slot beats a plausible link.
+These were looked for and left out. An empty slot beats a plausible link. The servers that were once on this list for their price are no
+longer here: they are in the catalog with their cost on the row, and the coverage table above says what sits beside each one.
 
 | Program | Why it is not here |
 | --- | --- |
 | SketchUp | The published servers are desktop-extension bundles (`.mcpb`) that T-Rex cannot start; no npm or PyPI package exists. |
-| Rhino | No free server with a published package was found. |
+| Rhino | No server with a published package and a verifiable repository was found. |
 | KiCad | The PyPI package declares no repository, so there is nothing to verify it against. |
 | OpenSCAD | The npm package's repository has no licence file. |
 | AutoCAD (community) | The most complete community server ships an end-user licence agreement, not an open-source licence. T-Rex's own Autodesk AI Bridge covers AutoCAD instead. |
 | Elasticsearch | The official server is deprecated by its maintainer. |
-| Slack | Slack's server needs an OAuth app; T-Rex does not run OAuth flows for hosted servers yet. |
-| Spotify | Playback control needs a paid Spotify plan. |
-| Unity, Unreal | No free package with a verifiable repository was found. |
+| Slack (Slack's own server) | Slack's hosted server needs an OAuth app, which T-Rex does not run yet. The community server that takes a token you make is in the catalog instead. |
+| Spotify | No server with a published package and a verifiable repository was found. Playback control also needs a paid Spotify plan, which on its own would no longer keep it out. |
+| Unity, Unreal | No package with a verifiable repository was found. |
 | Telegram | The session string has to be generated by the provider's own tooling before the server can start. |
-| Azure | The official server's useful tools need an Azure subscription, and Microsoft Learn already covers Azure documentation with no account. |
-| Snyk | The official server is useful only against a Snyk account, and its free plan limits what it returns. |
 | Unity | Installed from a Git URL inside Unity plus a Python package with no published release, so there is no version to pin. |
 | Storybook | Published from the Storybook monorepo, not from the add-on's own repository, and needs a running Storybook; left for a pass that can pin it honestly. |
 | Grafana | Ships as a container or a binary, never as an npm or PyPI package, so this catalog cannot start it. |
@@ -118,9 +143,6 @@ These were looked for and left out. An empty slot beats a plausible link.
 | Microsoft Learn | A hosted service with no published repository: there is no commit, licence file or package to check, so nothing about it can be verified. |
 | DeepWiki | Same: a hosted service described only on its vendor's own page. |
 | Linear | Same: Linear's hosted server, with no public source. |
-| Brave Search | Brave withdrew the free Search API plan in 2026 and a card is required to subscribe. The entry is marked paid and stays out of this tab. |
-| Sentry | The package now lives in `getsentry/toolkit` under the Functional Source License, which is source-available rather than open source, and it needs a Sentry account. |
-| Exa, Tavily, Firecrawl, Supabase, Figma | Each works against a metered account of its own (credits, a quota or a token). They stay in the skill catalog with their cost labels and out of this tab; Firecrawl's keyless tier is rate-limited and still metered. |
 
 ## Related
 

@@ -2,7 +2,7 @@
   "format": "trex-mcp-catalog",
   "format_version": 1,
   "updated": "2026-12-09",
-  "source": "Curated by T-Rex. Every server is free and open source, pinned to a package version, and recorded with its repository commit, licence file and SHA-256. Entries are checked again before each release and an entry that fails is dropped.",
+  "source": "Curated by T-Rex. Every server is open source, pinned to a package version or to a hosted endpoint, and recorded with its repository commit, licence file and SHA-256. Every entry says on its face whether it is free or paid, what the paid part is, and what account or key it needs. Entries are checked again before each release and an entry that fails is dropped.",
   "groups": [
     {
       "id": "engineering",
@@ -751,6 +751,71 @@
         "mcp-clickhouse"
       ],
       "note": ""
+    },
+    {
+      "id": "azure",
+      "name": "Microsoft Azure",
+      "group": "work",
+      "keywords": [
+        "azure",
+        "cloud",
+        "subscription",
+        "storage",
+        "entra",
+        "deploy"
+      ],
+      "servers": [
+        "azure-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "snyk",
+      "name": "Snyk",
+      "group": "development",
+      "keywords": [
+        "security",
+        "vulnerabilities",
+        "dependencies",
+        "scan",
+        "cve"
+      ],
+      "servers": [
+        "snyk-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "group": "work",
+      "keywords": [
+        "slack",
+        "channel",
+        "thread",
+        "message",
+        "team chat"
+      ],
+      "servers": [
+        "slack-mcp"
+      ],
+      "note": "Slack's own hosted server needs an OAuth app, which T-Rex does not run yet; this one takes a token you make."
+    },
+    {
+      "id": "translation",
+      "name": "Translation",
+      "group": "documents",
+      "keywords": [
+        "translate",
+        "translation",
+        "language",
+        "arabic",
+        "english"
+      ],
+      "servers": [
+        "libretranslate-mcp"
+      ],
+      "note": ""
     }
   ],
   "servers": [
@@ -799,6 +864,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -881,6 +947,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -961,6 +1028,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1041,6 +1109,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1121,6 +1190,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1203,6 +1273,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1285,6 +1356,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1368,6 +1440,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1453,6 +1526,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "GOOGLE_OAUTH_CLIENT_ID",
@@ -1555,6 +1629,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "JIRA_URL",
@@ -1659,6 +1734,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "OBSIDIAN_API_KEY",
@@ -1755,6 +1831,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "DATABASE_URI",
@@ -1850,6 +1927,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -1933,6 +2011,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "GITLAB_PERSONAL_ACCESS_TOKEN",
@@ -2029,6 +2108,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2111,6 +2191,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2193,6 +2274,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2277,6 +2359,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2360,6 +2443,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2441,6 +2525,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2524,6 +2609,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "MDB_MCP_CONNECTION_STRING",
@@ -2620,6 +2706,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2703,6 +2790,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "MYSQL_HOST",
@@ -2811,6 +2899,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2892,6 +2981,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -2975,6 +3065,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3059,6 +3150,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "AIRTABLE_API_KEY",
@@ -3155,6 +3247,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "TRELLO_API_KEY",
@@ -3258,6 +3351,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3341,6 +3435,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3423,6 +3518,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3506,6 +3602,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3589,6 +3686,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "HASS_HOST",
@@ -3689,6 +3787,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3771,6 +3870,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3853,6 +3953,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -3935,6 +4036,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4018,6 +4120,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4103,6 +4206,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4187,6 +4291,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4270,6 +4375,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4358,6 +4464,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4448,6 +4555,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4538,6 +4646,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4634,6 +4743,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4717,6 +4827,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "source": null,
         "mcp": {
@@ -4812,6 +4923,7 @@
         ],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -4904,6 +5016,7 @@
         ],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -4987,6 +5100,7 @@
         "tags": [],
         "risk_note": "Can reach addresses on your local network.",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -5068,6 +5182,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -5146,6 +5261,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "http",
@@ -5228,6 +5344,7 @@
         ],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -5316,6 +5433,7 @@
         ],
         "risk_note": "Full control of your desktop: it can click anything, type anywhere, run PowerShell and change files. The project warns it can perform irreversible operations. T-Rex asks before every use.",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -5402,6 +5520,7 @@
         "tags": [],
         "risk_note": "Sends video IDs to YouTube.",
         "cost": "free",
+        "cost_note": "",
         "auth": null,
         "mcp": {
           "transport": "stdio",
@@ -5483,6 +5602,7 @@
         "tags": [],
         "risk_note": "",
         "cost": "free",
+        "cost_note": "",
         "auth": {
           "type": "api_key",
           "secret": "GITHUB_PERSONAL_ACCESS_TOKEN",
@@ -5526,6 +5646,410 @@
         "endpoint": "https://api.githubcopilot.com/mcp/",
         "checked": "2026-12-09",
         "binding": "readme-documents-endpoint"
+      }
+    },
+    {
+      "id": "azure-mcp",
+      "programs": [
+        "azure"
+      ],
+      "path_argument": "",
+      "setup": "Needs the Azure CLI, signed in once (az login). The tools act on whatever subscription that sign-in can reach.",
+      "manifest": {
+        "id": "azure-mcp",
+        "name": "Microsoft Azure",
+        "kind": "mcp",
+        "description": "Lets agents read and change Azure resources: subscriptions, storage, databases, monitoring and deployments.",
+        "author": "Microsoft",
+        "version": "3.0.3",
+        "license": "MIT",
+        "homepage": "https://github.com/microsoft/mcp/tree/main/servers/Azure.Mcp.Server",
+        "categories": [
+          "Work",
+          "DevOps"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "cloud_management"
+        ],
+        "permissions": [
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node",
+          "az"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The tools act on the subscription the Azure CLI is signed in to.",
+        "popularity": null,
+        "release_notes": "Pinned npm version 3.0.3. Read at commit b07c4a2 on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "The tools can change and delete resources in the signed-in Azure subscription.",
+        "cost": "free-tier",
+        "cost_note": "The server is free and open source. The Azure services it reads or changes are billed by the Azure subscription it is signed in to, and there is no free alternative to that subscription: what is paid for here is Azure itself.",
+        "auth": {
+          "type": "cli_login",
+          "secret": "",
+          "label": "Azure sign-in (az login)",
+          "setup_url": "https://learn.microsoft.com/cli/azure/authenticate-azure-cli",
+          "login_tool": "az",
+          "login_args": [
+            "login"
+          ],
+          "note": "The Azure CLI keeps its own sign-in; T-Rex never sees it.",
+          "test": null
+        },
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@azure/mcp@3.0.3",
+            "server",
+            "start"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Microsoft's own MCP server for Azure. It reads and changes resources in the subscription the Azure CLI is signed in to: storage, databases, monitoring, deployments, and the CLI itself. A good fit for work on a subscription that is already signed in on this computer. A poor fit for a subscription az login cannot reach, and a poor fit for changes you would rather make in the portal.",
+        "source": null
+      },
+      "verify": {
+        "repository": "microsoft/mcp",
+        "commit": "b07c4a21db75fdb9288353e5c895822b2253ccb9",
+        "package": {
+          "kind": "npm",
+          "name": "@azure/mcp",
+          "version": "3.0.3"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "8a5d8efb70942e65032f930c761d097feeb41a7517ebd04c9d2e4ec3764071c5",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "servers/Azure.Mcp.Server/README.md",
+          "sha256": "69f9ad280457eecd6d698c6faf6363f01367e4adfe23856ab0ab1feec6c77b70",
+          "spdx": ""
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "snyk-mcp",
+      "programs": [
+        "snyk"
+      ],
+      "path_argument": "",
+      "setup": "Needs a Snyk account and an API token from it. npm downloads the Snyk CLI the first time it runs.",
+      "manifest": {
+        "id": "snyk-mcp",
+        "name": "Snyk",
+        "kind": "mcp",
+        "description": "Lets agents scan a project for vulnerable dependencies and code issues, and read the findings with their fixes.",
+        "author": "Snyk",
+        "version": "1.1309.1",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/snyk/snyk",
+        "categories": [
+          "Development",
+          "Security"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "code_security"
+        ],
+        "permissions": [
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Scans are sent to Snyk's service.",
+        "popularity": null,
+        "release_notes": "Pinned npm version 1.1309.1. Read at commit a811285 on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free-tier",
+        "cost_note": "Snyk's free plan covers a limited number of tests each month; continuous scanning and larger limits need a paid plan.",
+        "auth": {
+          "type": "api_key",
+          "secret": "SNYK_TOKEN",
+          "label": "Snyk API token",
+          "setup_url": "https://app.snyk.io/account",
+          "login_tool": "",
+          "login_args": [],
+          "note": "",
+          "test": null
+        },
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "snyk@1.1309.1",
+            "mcp",
+            "-t",
+            "stdio"
+          ],
+          "secret_env": [
+            "SNYK_TOKEN"
+          ],
+          "secret_labels": {
+            "SNYK_TOKEN": "Snyk API token"
+          },
+          "secret_notes": {
+            "SNYK_TOKEN": "From your Snyk account settings page, where the auth token is shown."
+          }
+        },
+        "guidance": "Snyk's own MCP server, started from the Snyk CLI. It scans a project's dependencies and code for known vulnerabilities and returns the findings with the fix Snyk suggests. A good fit for checking a repository before a release. A poor fit for a project with no lockfile, and it reports what Snyk's database knows rather than reading the code for new kinds of flaw.",
+        "source": null
+      },
+      "verify": {
+        "repository": "snyk/snyk",
+        "commit": "a811285a69acb88b076aa5e8839b85309feab12a",
+        "package": {
+          "kind": "npm",
+          "name": "snyk",
+          "version": "1.1309.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e5be3529681de6f68e7778ff486c3fea6390a4067b31ea53785a07990475d1c3",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "974a145eed45a81b47ef053da3f2ebb51aa316565a5bd8ef5a625767e01cc7bc",
+          "spdx": ""
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "slack-mcp",
+      "programs": [
+        "slack"
+      ],
+      "path_argument": "",
+      "setup": "Needs a token from your own Slack workspace: a user token, or a bot token with an app token. It reads the channels that token can already reach.",
+      "manifest": {
+        "id": "slack-mcp",
+        "name": "Slack",
+        "kind": "mcp",
+        "description": "Lets agents read Slack channels and threads and post messages in them.",
+        "author": "Community (korotovsky)",
+        "version": "1.3.0",
+        "license": "MIT",
+        "homepage": "https://github.com/korotovsky/slack-mcp-server",
+        "categories": [
+          "Work",
+          "Messaging"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "messaging"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Messages are read from and posted to your own Slack workspace.",
+        "release_notes": "Pinned npm version 1.3.0. Read at commit b88c0de on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "The token can read every channel and message its Slack scopes reach, and can post as the person it belongs to.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": {
+          "type": "api_key",
+          "secret": "SLACK_MCP_XOXP_TOKEN",
+          "label": "Slack user token (starts xoxp-)",
+          "setup_url": "https://api.slack.com/apps",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Made in a Slack app of your own: create the app, add the read and write scopes you want, install it to the workspace, then copy the user token.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "slack-mcp-server@1.3.0",
+            "--transport",
+            "stdio"
+          ],
+          "secret_env": [
+            "SLACK_MCP_XOXP_TOKEN"
+          ],
+          "secret_labels": {
+            "SLACK_MCP_XOXP_TOKEN": "Slack user token"
+          },
+          "secret_notes": {
+            "SLACK_MCP_XOXP_TOKEN": "From your own Slack app at api.slack.com/apps, after installing it to the workspace."
+          }
+        },
+        "guidance": "Reads Slack channels, threads and replies in a workspace the token belongs to, and posts messages as that person. A good fit for summarising a channel, catching up on a thread, or posting a status where the team already talks. A poor fit for a workspace whose admin has not approved the app, and it cannot see channels the token's scopes do not cover."
+      },
+      "verify": {
+        "repository": "korotovsky/slack-mcp-server",
+        "commit": "b88c0de3f706f4f07337c9eda7133c736d1c9524",
+        "package": {
+          "kind": "npm",
+          "name": "slack-mcp-server",
+          "version": "1.3.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "c9c83612abe6c352b95a2fc1146638accdd5b348b21cdef333cc78f756e22397",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "fe5c4cb415eaa4cab4c52dd679214defa2067cc2550bf9b0e7fc39dac9595efd",
+          "spdx": ""
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "libretranslate-mcp",
+      "programs": [
+        "translation"
+      ],
+      "path_argument": "",
+      "setup": "Needs the address of a LibreTranslate server: one you run yourself, or libretranslate.com with its key.",
+      "manifest": {
+        "id": "libretranslate-mcp",
+        "name": "LibreTranslate",
+        "kind": "mcp",
+        "description": "Lets agents translate text between languages with an open-source translation engine.",
+        "author": "LibreTranslate project",
+        "version": "1.0.2",
+        "license": "AGPL-3.0-only",
+        "homepage": "https://github.com/LibreTranslate/LibreTranslate-MCP",
+        "categories": [
+          "Documents",
+          "Translation"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "translation"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The text goes to the LibreTranslate server whose address you give it.",
+        "release_notes": "Pinned npm version 1.0.2. Read at commit 6cf7ab5 on 2026-12-09; the licence and README hashes are recorded with the entry. The licence is AGPL-3.0-only.",
+        "last_updated": "2026-12-09",
+        "tags": [],
+        "risk_note": "Whatever you translate is sent to the server at the address you enter.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": {
+          "type": "api_key",
+          "secret": "LIBRETRANSLATE_URL",
+          "label": "Address of your LibreTranslate server",
+          "setup_url": "https://github.com/LibreTranslate/LibreTranslate",
+          "login_tool": "",
+          "login_args": [],
+          "note": "A server you run yourself is free; libretranslate.com asks for an API key, which goes in the same address field only if your server needs one.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@libretranslate/mcp@1.0.2"
+          ],
+          "secret_env": [
+            "LIBRETRANSLATE_URL"
+          ],
+          "secret_labels": {
+            "LIBRETRANSLATE_URL": "LibreTranslate server address"
+          },
+          "secret_notes": {
+            "LIBRETRANSLATE_URL": "For example http://localhost:5000 for a server you run, or the address libretranslate.com gives you."
+          }
+        },
+        "guidance": "Translates text between languages through a LibreTranslate server at an address you give it. A good fit for translating a document, a message or a page when the text should stay on a server you control. A poor fit when no server address is available, and it translates literal text rather than localising a whole document's layout."
+      },
+      "verify": {
+        "repository": "LibreTranslate/LibreTranslate-MCP",
+        "commit": "6cf7ab55fc2a5ae29468a8208f7260f665931190",
+        "package": {
+          "kind": "npm",
+          "name": "@libretranslate/mcp",
+          "version": "1.0.2"
+        },
+        "license": {
+          "path": "LICENSE.md",
+          "sha256": "20b067f86de375aae6db0f283ab2e65de24d537733b89bd58432c101259d84cf",
+          "spdx": "AGPL-3.0-only"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "57150d6ed0f0eca6941fa68c0c1c6c23eb958c52b1f71f74f1d142268f56a59f",
+          "spdx": ""
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
       }
     }
   ]

@@ -9,7 +9,8 @@ using Avalonia.Media;
 namespace Trex.Desktop.Pages;
 
 /// <summary>
-/// The MCP catalog: browse free, open-source servers by the program a person actually uses. Each card is one action from a working
+/// The MCP catalog: browse open-source servers by the program a person actually uses, each row stating whether it is free or paid and what
+/// the paid part is. Each card is one action from a working
 /// connection, because adding a server runs the same install, key, connect and test path the rest of Tools uses.
 /// </summary>
 public sealed partial class ConnectionsPage
@@ -28,7 +29,7 @@ public sealed partial class ConnectionsPage
         {
             _catalogQuery = search.Text ?? "";
             body.Children.Clear();
-            // Both catalogs: this file's entries and the free ones the skill catalog already carries. Paid servers stay out (McpCatalog.PaidElsewhere).
+            // Both catalogs: this file's entries and the ones the skill catalog already carries. What each one costs is on its row, not in a filter.
             var programs = McpCatalog.ProgramsWith(McpCatalog.Available(Workspace.Core.Skills.Catalog().Skills));
             var shown = 0;
             foreach (var group in McpCatalog.Groups)
@@ -46,7 +47,7 @@ public sealed partial class ConnectionsPage
                     Kit.Text("Nothing matches that program", "subtitle"),
                     Kit.Text("Try the name of the program you have open, or the kind of work: Revit, Gmail, Postgres, PDF, diagrams.", "small")), 14));
             // Programs, not servers: the bridge is one server under both Revit and AutoCAD, and a count nobody can reproduce by looking is worse than no count.
-            count.Text = $"{shown} programs · free and open source";
+            count.Text = $"{shown} programs · free or paid, said on each row";
         }
         search.TextChanged += (_, _) => Render();
         Render();
@@ -61,7 +62,6 @@ public sealed partial class ConnectionsPage
         var rows = new List<(string, string, string, string, bool, McpCatalogEntry?)>();
         foreach (var id in program.Servers.Distinct(StringComparer.Ordinal))
         {
-            if (McpCatalog.PaidElsewhere.Contains(id)) continue;
             if (id == McpCatalog.BridgeServerId)
             {
                 rows.Add((id, "Autodesk AI Bridge", "T-Rex's own bridge into Revit and AutoCAD: agents read and edit models after you confirm each change.", "", true, null));
@@ -116,12 +116,13 @@ public sealed partial class ConnectionsPage
         head.Children.Add(status);
         var text = Kit.Text(description, "small");
         text.TextWrapping = TextWrapping.Wrap;
-        var facts = entry is null
-            ? (builtin ? "Built into T-Rex" : MetaOf(id))
-            : entry.Verify.Package is null
-                ? $"Free · {entry.Manifest.License} · hosted endpoint · checked {entry.Verify.Checked}"
-                : $"Free · {entry.Manifest.License} · v{entry.Manifest.Version} · {KindLabel(entry)}";
+        var manifest = entry?.Manifest ?? Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id);
+        var facts = builtin
+            ? "Built into T-Rex"
+            : manifest is null ? "" : Facts(manifest, entry);
         var meta = Kit.Text(facts, "caption");
+        var costNote = manifest is { CostNote.Length: > 0 } ? Kit.Text(manifest.CostNote, "caption") : null;
+        if (costNote is not null) costNote.TextWrapping = TextWrapping.Wrap;
         meta.TextWrapping = TextWrapping.Wrap;
         if (entry is not null) ToolTip.SetTip(meta, $"Source: {entry.Verify.Repository} at {(entry.Verify.Commit.Length > 7 ? entry.Verify.Commit[..7] : entry.Verify.Commit)}, checked {entry.Verify.Checked}.");
         var actions = Kit.Wrap(
@@ -139,22 +140,31 @@ public sealed partial class ConnectionsPage
         return Kit.Panel(new Border
         {
             Padding = new Thickness(10, 8),
-            Child = Kit.Column(6, head, text, meta, setupText, actions),
+            Child = Kit.Column(6, head, text, meta, costNote, setupText, actions),
         });
     }
 
     private static string KindLabel(McpCatalogEntry entry) => entry.Verify.Package?.Kind switch { "npm" => "npm", "pypi" => "PyPI", _ => "hosted" };
 
-    /// <summary>One factual line for a server the skill catalog already carries: free, then its licence and version when they read as such.</summary>
-    private string MetaOf(string id)
+    /// <summary>Whether it is free or paid, then the licence and version that were checked, then how it starts: one line, in that order.</summary>
+    private static string Facts(SkillManifest manifest, McpCatalogEntry? entry)
     {
-        var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == id);
-        if (manifest is null) return "";
-        var parts = new List<string> { "Free" };
+        var parts = new List<string> { CostWord(manifest) };
         if (ShortField().IsMatch(manifest.License)) parts.Add(manifest.License);
-        if (VersionField().IsMatch(manifest.Version)) parts.Add("v" + manifest.Version);
+        if (entry is not null && entry.Verify.Package is null) parts.Add("hosted endpoint");
+        else if (VersionField().IsMatch(manifest.Version)) parts.Add("v" + manifest.Version);
+        if (entry is not null && entry.Verify.Package is not null) parts.Add(KindLabel(entry));
         return string.Join(" · ", parts);
     }
+
+    /// <summary>The cost in the catalog's own words, so a row never reads "free" for a server that needs a plan.</summary>
+    private static string CostWord(SkillManifest manifest) => SkillCosts.Of(manifest) switch
+    {
+        SkillCost.Paid => "Paid",
+        SkillCost.FreeTier => "Free plan, paid beyond it",
+        SkillCost.Local => "Free, runs on this computer",
+        _ => "Free",
+    };
 
     [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9.+-]{1,20}$")]
     private static partial System.Text.RegularExpressions.Regex ShortField();

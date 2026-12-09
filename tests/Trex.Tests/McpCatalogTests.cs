@@ -97,7 +97,7 @@ public sealed class McpCatalogTests
                 Assert.True(id == McpCatalog.BridgeServerId || mine.Contains(id) || skills.Contains(id),
                     program.Id + " lists " + id + ", which neither catalog carries.");
             // The page shows a program only when it has something to put under it.
-            Assert.Contains(program.Servers, id => available.Contains(id) && !McpCatalog.PaidElsewhere.Contains(id));
+            Assert.Contains(program.Servers, id => available.Contains(id));
         }
         foreach (var entry in Catalog.Servers)
         {
@@ -108,19 +108,29 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
-    public void The_tab_offers_no_server_that_needs_a_paid_plan_or_a_bought_key()
+    public void Every_server_the_tab_offers_says_whether_it_is_free_or_paid_and_what_the_paid_part_is()
     {
+        // Nothing is kept out for cost. A server that needs a plan stays in the catalog and its row says what the paid part is, so a person
+        // can decide for themselves; what is not allowed is a row that leaves the price to be found on the vendor's pricing page, or a tab
+        // that calls a list of mixed prices "free".
         var skills = SkillManager.BuiltInCatalog().Skills;
-        foreach (var program in Catalog.Programs)
-            Assert.DoesNotContain(program.Servers, id => McpCatalog.PaidElsewhere.Contains(id));
-        // Linear and Figma have one server each and it is the paid one, so neither is a heading on this page.
-        Assert.DoesNotContain(Catalog.Programs, program => program.Id is "linear" or "figma");
-        // The paid servers are not lost: they stay in the skill catalog, and this file never claims one of them.
-        foreach (var id in McpCatalog.PaidElsewhere)
+        var available = McpCatalog.Available(skills);
+        var offered = Catalog.Servers.Select(entry => entry.Manifest).Concat(skills.Where(skill => skill.Kind == SkillKind.Mcp))
+            .Where(manifest => available.Contains(manifest.Id)).ToList();
+        Assert.NotEmpty(offered);
+        foreach (var manifest in offered)
         {
-            Assert.Contains(skills, skill => skill.Id == id);
-            Assert.Null(McpCatalog.Entry(id));
+            Assert.True(manifest.Cost is "free" or "free-tier" or "paid", manifest.Id + " does not say whether it is free or paid.");
+            if (manifest.Cost != "free") Assert.True(manifest.CostNote.Length > 20, manifest.Id + " does not say what the paid part is.");
         }
+        // The servers that used to be held back for cost are offered now, each with the paid part written on it. Linear's own server still
+        // has no repository to check, so it is out for evidence rather than for price.
+        foreach (var id in new[] { "brave-search", "tavily-search", "firecrawl", "exa-search", "figma-context", "supabase-mcp", "sentry-mcp" })
+        {
+            Assert.Contains(id, available);
+            Assert.False(string.IsNullOrWhiteSpace(skills.First(skill => skill.Id == id).CostNote), id + " says nothing about what it costs.");
+        }
+        Assert.DoesNotContain("linear-mcp", available);
     }
 
     [Fact]
@@ -151,11 +161,11 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
-    public void Nothing_in_the_catalog_is_paid_or_needs_a_key_that_is_not_one_of_its_settings()
+    public void Every_entry_states_its_cost_and_any_key_it_needs_is_one_of_its_settings()
     {
         foreach (var entry in Catalog.Servers)
         {
-            Assert.Equal("free", entry.Manifest.Cost);
+            Assert.True(entry.Manifest.Cost is "free" or "free-tier" or "paid", entry.Id + " does not say whether it is free or paid.");
             if (entry.Manifest.Auth is { } auth) Assert.Contains(auth.Secret, entry.Manifest.Mcp!.SecretEnv);
         }
     }
@@ -206,7 +216,7 @@ public sealed class McpCatalogTests
         var available = McpCatalog.Available(skills);
         foreach (var skill in skills.Where(item => item.Kind == SkillKind.Mcp))
         {
-            var offered = available.Contains(skill.Id) && !McpCatalog.PaidElsewhere.Contains(skill.Id);
+            var offered = available.Contains(skill.Id);
             Assert.Equal(McpCatalog.Proven(skill) && !McpCatalog.Unproven.Contains(skill.Id), offered);
         }
     }
