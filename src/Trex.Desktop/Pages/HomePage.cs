@@ -1144,7 +1144,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             // reached Recovery(). The clear action leads here, and the dead end to AI Team is gone: OpenCode is the only agent
             // present and it cannot enforce read-only, so that button sent people to a page that could not answer it.
             var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
-            _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"),
+            // One chat, one account of what happened. The card echoed the reason saved with the chat, so a chat saved before a wording fix
+            // showed the old instruction at the top and the new sentence below it. The card states the condition now, and the saved words
+            // stay as evidence behind a disclosure.
+            var banner = blocked
+                ? "This chat recorded changes that were never checked, so its next message is saved instead of run."
+                : "This message was saved and never ran. Nothing is running now.";
+            _result.Content = Kit.Column(8, Wrapped(banner, "small"),
                 blocked ? Kit.Text("This chat only. Other chats in this project can still run.", "caption", "Text3Brush") : null,
                 // The program already has the request, so clearing offers to run it: asking someone to send the same message again is the wrong
                 // end of the loop.
@@ -1155,7 +1161,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 }, "primary", Icons.Check) : null,
                     Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle")),
                 Disclosure("Recorded file evidence", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n',
-                    session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
+                    session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")),
+                outcome.Reason.Length > 0 && !string.Equals(outcome.Reason, banner, StringComparison.Ordinal)
+                    ? Disclosure("What this chat saved at the time", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(outcome.Reason), "small"))
+                    : null);
             return;
         }
         // The same rule the engine builds its options from, so a state that offers a next step in the terminal offers one here too.
