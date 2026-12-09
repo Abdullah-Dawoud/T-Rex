@@ -307,7 +307,11 @@ public sealed class LiveActivityHeader : Border
         var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean, reviewing);
         // One line per change of what the header draws, carrying the chat and the record's own status, so a sighting on screen can be matched to
         // a record without a debugger. A header that reads Working for a chat nothing owns becomes a fact in the log instead of a story.
-        var signature = $"{_sessionId}|{status}|{working}|{awaitingApproval}|{state.Label}";
+        // The ledger's phase and the cards waiting on the person are logged with the state: "Waited on you" counts the ledger's Waiting phase, so a figure
+        // that stops while a card is open shows here as phase Active with a pending card.
+        var ledgerPhase = _workspace.Session is { Timing: { } timing } ? timing.Phase.ToString() : "none";
+        var pendingCards = _workspace.PendingApprovals.Count(item => item.SessionId == _sessionId);
+        var signature = $"{_sessionId}|{status}|{working}|{awaitingApproval}|{state.Label}|{ledgerPhase}|{pendingCards}";
         if (signature != _stateLogged)
         {
             _stateLogged = signature;
@@ -320,6 +324,8 @@ public sealed class LiveActivityHeader : Border
                 drawn = status?.ToString() ?? "",
                 label = state.Label,
                 working,
+                ledgerPhase,
+                pendingCards,
             });
         }
         _state = state;
