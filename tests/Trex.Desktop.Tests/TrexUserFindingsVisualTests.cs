@@ -4,6 +4,7 @@ using Trex.Core.Sessions;
 using Trex.Desktop;
 using Trex.Desktop.Pages;
 using Avalonia;
+using Avalonia.Interactivity;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -29,6 +30,15 @@ public sealed class TrexUserFindingsVisualTests
         if (Output is not { Length: > 0 }) return;
         Directory.CreateDirectory(Output);
         frame!.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+
+    private static string FindRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
+        Assert.NotNull(directory);
+        return directory!.FullName;
     }
 
     private static (TrexCore Core, Workspace Workspace) Start(string tag)
@@ -631,6 +641,34 @@ public sealed class TrexUserFindingsVisualTests
             Assert.Contains("Privacy & Security", names);
             Assert.Contains("Notifications & Sounds", names);
             Assert.Contains("Advanced Diagnostics", names);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding18_backup_section_separates_restore_points_from_backups()
+    {
+        var (_, workspace) = Start("backup-section");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            main.Navigate("settings");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var section = main.GetVisualDescendants().OfType<Button>().First(button =>
+                button.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Backup and import"));
+            section.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding18-backup-900");
+            // The words the screen must and must not use: the copy kept beside the data is a restore point, and the local copy
+            // is never offered as a backup again.
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src", "Trex.Desktop", "Pages", "SettingsPage.cs"));
+            Assert.Contains("Save a restore point", source, StringComparison.Ordinal);
+            Assert.Contains("Back up to a folder you choose", source, StringComparison.Ordinal);
+            Assert.Contains("No backup taken yet", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("Back up now", source, StringComparison.Ordinal);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

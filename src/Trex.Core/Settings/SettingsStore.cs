@@ -374,6 +374,44 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>The newest restore point kept beside the data, or null when none has been taken.</summary>
+    public DateTimeOffset? NewestRestorePoint()
+    {
+        if (!Directory.Exists(_paths.Backups)) return null;
+        return new DirectoryInfo(_paths.Backups).GetDirectories()
+            .Where(dir => dir.Name.Length > 0 && char.IsDigit(dir.Name[0]))
+            .OrderByDescending(dir => dir.Name)
+            .Select(dir => (DateTimeOffset?)new DateTimeOffset(dir.CreationTimeUtc, TimeSpan.Zero))
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Writes a copy into a folder the person chose, so it survives the loss of this computer. Returns the folder written,
+    /// or null when it could not be written.
+    /// </summary>
+    public string? BackupTo(string folder)
+    {
+        try
+        {
+            var target = Path.Combine(folder, $"trex-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}");
+            Directory.CreateDirectory(target);
+            if (File.Exists(_paths.Settings)) File.Copy(_paths.Settings, Path.Combine(target, "settings.json"), overwrite: true);
+            if (Directory.Exists(_paths.Projects))
+            {
+                Directory.CreateDirectory(Path.Combine(target, "projects"));
+                foreach (var file in Directory.GetFiles(_paths.Projects, "*.json")) File.Copy(file, Path.Combine(target, "projects", Path.GetFileName(file)), overwrite: true);
+            }
+            var installed = Path.Combine(_paths.Skills, "installed.json");
+            if (File.Exists(installed)) File.Copy(installed, Path.Combine(target, "skills-installed.json"), overwrite: true);
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log?.Error("backup_to_folder_failed", ex);
+            return null;
+        }
+    }
+
     private void PruneBackups()
     {
         var old = new DirectoryInfo(_paths.Backups).GetDirectories().Where(dir => char.IsDigit(dir.Name[0])).OrderByDescending(dir => dir.Name).Skip(20);

@@ -394,8 +394,10 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         var includeProjects = new CheckBox { Content = "Include project list and project settings in export and import", IsChecked = true };
         return Kit.Column(10,
-            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Export writes a file you choose, for moving settings to another computer. Back up now saves a copy in T-Rex's backups folder on this computer."),
+            Kit.SectionHeader("Backup and import", "Settings files contain no tokens or passwords. Export writes a file you choose, for moving settings to another computer. A restore point is a copy kept in T-Rex's own folder on this computer: it undoes a change you regret, and it goes when this computer goes. A backup is a copy kept somewhere else, so losing this computer does not lose it."),
             includeProjects,
+            RestorePointRow(),
+            BackupRow(),
             Kit.Wrap(
                 Kit.Button("Export settings...", async () =>
                 {
@@ -414,7 +416,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                         if (preview.Changes.Count == 0) { await Window.Dialogs.MessageAsync("Nothing to import", "This file would not change any setting."); return; }
                         var changes = "This import changes:\n" + string.Join("\n", preview.Changes.Take(20))
                             + (preview.Changes.Count > 20 ? $"\nand {preview.Changes.Count - 20} more." : "")
-                            + "\n\nPermission settings are included above. A backup of your current settings is saved first.";
+                            + "\n\nPermission settings are included above. A restore point of your current settings is saved first.";
                         if (!await Window.ConfirmAsync("Import these settings?", changes, "Import", "Cancel")) return;
                         var skills = Workspace.Core.SettingsStore.ApplyImport(preview);
                         Workspace.Core.ReloadSettings();
@@ -422,17 +424,58 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                         App.ApplyTheme(Workspace.Settings.Theme);
                         App.ApplyTextScale(Workspace.Settings.TextScale);
                         var missing = skills.Except(Workspace.Core.Skills.Installed().Select(skill => skill.Id)).ToList();
-                        await Window.Dialogs.MessageAsync("Settings imported", "A backup of your previous settings was saved first." + (missing.Count > 0 ? $"\nThe export also lists skills you do not have yet: {string.Join(", ", missing)}. Install them from Skills." : ""));
+                        await Window.Dialogs.MessageAsync("Settings imported", "A restore point of your previous settings was saved first." + (missing.Count > 0 ? $"\nThe export also lists skills you do not have yet: {string.Join(", ", missing)}. Install them from Skills." : ""));
                         Show();
                     }
                     catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException) { await Window.Dialogs.MessageAsync("Import failed", "Nothing was imported; your settings are unchanged.\n\n" + ex.Message); }
-                }, "", Icons.External),
-                Kit.Button("Back up now", () =>
+                }, "", Icons.External)));
+    }
+
+    /// <summary>
+    /// The copy kept beside the data. It is called a restore point because that is all it is: it undoes a bad change, and it
+    /// is on the same disk as the thing it protects.
+    /// </summary>
+    private Control RestorePointRow()
+    {
+        var newest = Workspace.Core.SettingsStore.NewestRestorePoint();
+        var description = newest is { } when
+            ? $"A copy kept in T-Rex's own folder on this computer, newest from {when.LocalDateTime: d MMM yyyy, HH:mm}. It undoes a change you regret. It does not survive losing this computer."
+            : "No restore point yet. A restore point is a copy kept in T-Rex's own folder on this computer, for undoing a change you regret. It does not survive losing this computer.";
+        return Kit.SettingRow("Restore points", description,
+            Kit.Wrap(
+                Kit.Button("Save a restore point", () =>
                 {
                     var folder = Workspace.Core.SettingsStore.Backup("manual");
-                    Window.Toast(folder is null ? "Backup failed" : "Backup saved", folder is null ? "See Diagnostics." : Trex.Core.Runtime.Redactor.RedactPaths(folder), folder is null ? ToastKind.Error : ToastKind.Success);
+                    Window.Toast(folder is null ? "Could not save a restore point" : "Restore point saved",
+                        folder is null ? "See Diagnostics." : Trex.Core.Runtime.Redactor.RedactPaths(folder), folder is null ? ToastKind.Error : ToastKind.Success);
+                    Show();
                 }, "", Icons.Shield),
-                Kit.Button("Open backups folder", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.Backups); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.Backups); }, "subtle", Icons.Folder)));
+                Kit.Button("Open restore points folder", () => { Directory.CreateDirectory(Workspace.Core.Platform.Paths.Backups); Workspace.Core.Platform.OpenPath(Workspace.Core.Platform.Paths.Backups); }, "subtle", Icons.Folder)));
+    }
+
+    /// <summary>A copy written where the person chooses, with the date and place of the last one always shown.</summary>
+    private Control BackupRow()
+    {
+        var last = Workspace.Settings.LastBackupAt is { } at && Workspace.Settings.LastBackupPath.Length > 0
+            ? $"Last backup: {at.LocalDateTime: d MMM yyyy, HH:mm} · {Trex.Core.Runtime.Redactor.RedactPaths(Workspace.Settings.LastBackupPath)}"
+            : "No backup taken yet. A backup is a copy kept somewhere this computer's failure cannot reach: a folder you choose, a drive, or a file you keep.";
+        return Kit.SettingRow("Backup", last, Kit.Button("Back up to a folder you choose...", () => _ = BackUpToFolderAsync(), "", Icons.Shield));
+    }
+
+    private async Task BackUpToFolderAsync()
+    {
+        IStorageFolder? start = null;
+        try { start = await Window.StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Documents); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
+        var folders = await Window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to keep the backup", AllowMultiple = false, SuggestedStartLocation = start });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
+        var written = Workspace.Core.SettingsStore.BackupTo(folder);
+        if (written is null) { Window.Toast("Backup failed", "See Diagnostics.", ToastKind.Error); return; }
+        Workspace.Settings.LastBackupAt = DateTimeOffset.Now;
+        Workspace.Settings.LastBackupPath = written;
+        Workspace.SaveSettings();
+        Window.Toast("Backup saved", Trex.Core.Runtime.Redactor.RedactPaths(written), ToastKind.Success);
+        Show();
     }
 
     private Control Advanced()
