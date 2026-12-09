@@ -19,3 +19,21 @@ public sealed class RevisionTitleTests
         Assert.Equal("Request revision", SessionStore.MakeTitle(RevisionRequest.Prefix));
     }
 }
+
+public sealed class SavedRevisionTitleTests
+{
+    [Fact]
+    public void A_chat_saved_with_the_revision_sentence_as_its_title_is_listed_by_the_persons_words()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-title-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SessionStore(root);
+            var session = new Session { Id = "old1", Request = RevisionRequest.Prefix + "add a fourth line", Title = "Revise the existing editable project. Reuse completed work and change only wh..." };
+            store.Save(session);
+            var listed = store.List(null).Single(item => item.Id == "old1");
+            Assert.Equal("add a fourth line", listed.Title);
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}

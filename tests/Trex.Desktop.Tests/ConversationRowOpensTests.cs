@@ -62,4 +62,41 @@ public sealed class ConversationRowOpensTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void A_folded_row_names_the_chat_it_shows_in_its_tooltip_not_the_chain_root()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-tip-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "profile")));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            workspace.OpenProject(project);
+            var first = new Session { Project = project, Request = "create r24a", Title = "create r24a" };
+            var second = new Session { Project = project, Request = "create r30", Title = "create r30", ContinuedFrom = first.Id };
+            Assert.True(core.Sessions.Save(first));
+            Assert.True(core.Sessions.Save(second));
+            main.Show();
+            main.Navigate("home");
+            var list = new ConversationList(main);
+            list.Refresh(force: true);
+            Button? row = null;
+            for (var attempt = 0; attempt < 60 && row is null; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(10);
+                row = Rows(list).FirstOrDefault(button => AutomationProperties.GetName(button).StartsWith("create r30", StringComparison.Ordinal));
+            }
+            Assert.True(row is not null, "no row: " + string.Join(" | ", Rows(list).Select(AutomationProperties.GetName)));
+            var tips = Rows(list).Select(button => Avalonia.Controls.ToolTip.GetTip(button)?.ToString() ?? "").Where(text => text.Length > 0).ToList();
+            Assert.Contains(tips, text => text.StartsWith("create r30", StringComparison.Ordinal));
+            Assert.DoesNotContain(tips, text => text.Contains("r24a", StringComparison.Ordinal));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

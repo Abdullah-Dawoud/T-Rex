@@ -387,7 +387,7 @@ public sealed class ConversationList : UserControl
         grid.Children.Add(dot);
         var more = new Button { Content = new TextBlock { Text = "•••", FontSize = 11, LetterSpacing = 1 }, Padding = new Thickness(6, 2), MinHeight = 24, MinWidth = 28, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
         more.Classes.Add("subtle");
-        AutomationProperties.SetName(more, "More actions for " + root.Title);
+        AutomationProperties.SetName(more, "More actions for " + head.Title);
         ToolTip.SetTip(more, "Pin, rename or delete");
         Grid.SetColumn(more, 2);
         grid.Children.Add(more);
@@ -400,14 +400,14 @@ public sealed class ConversationList : UserControl
         button.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
         more.GotFocus += (_, _) => Reveal();
         more.LostFocus += (_, _) => Reveal();
-        ToolTip.SetTip(button, $"{root.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)} · {ModeName(head.Mode)}");
-        AutomationProperties.SetName(button, $"{root.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)}");
+        ToolTip.SetTip(button, $"{head.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)} · {ModeName(head.Mode)}");
+        AutomationProperties.SetName(button, $"{head.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)}");
         var menu = new ContextMenu();
         MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
         var isPinned = Pinned().Contains(head.Id);
         menu.Items.Add(Item(isPinned ? "Unpin" : "Pin to top", () => TogglePin(head.Id)));
-        menu.Items.Add(Item("Rename...", () => _ = RenameAsync(head, ChainOf(head, all), root.Title)));
-        menu.Items.Add(Item("Delete...", () => _ = DeleteAsync(head, ChainOf(head, all), root.Title)));
+        menu.Items.Add(Item("Rename...", () => _ = RenameAsync(head, ChainOf(head, all), head.Title)));
+        menu.Items.Add(Item("Delete...", () => _ = DeleteAsync(head, ChainOf(head, all), head.Title)));
         button.ContextMenu = menu;
         more.Click += (_, e) => { e.Handled = true; menu.Open(button); };  // Avalonia only opens a ContextMenu on the control it is attached to (button), never on a child.
         menu.Closed += (_, _) => Reveal();
@@ -425,7 +425,7 @@ public sealed class ConversationList : UserControl
             if (Workspace.IsRunning && !loaded.Projectless && !SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project))
             {
                 App.OpenProjectWindow(loaded.Project);
-                _window.Toast("Opened in its own window", "A chat is working in this window, so \"" + root.Title + "\" opens in the window for "
+                _window.Toast("Opened in its own window", "A chat is working in this window, so \"" + head.Title + "\" opens in the window for "
                     + Path.GetFileName(loaded.Project.TrimEnd('/', '\\')) + ".", ToastKind.Info);
                 return;
             }

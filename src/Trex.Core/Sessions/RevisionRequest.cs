@@ -11,6 +11,9 @@ public static class RevisionRequest
     public const string Hint = "What should change? Describe it in your own words.";
     public const string Prefix = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\n" + Marker + " ";
 
+    /// <summary>True when the text is T-Rex's own revision sentence rather than something a person wrote.</summary>
+    public static bool IsInstruction(string text) => text.StartsWith(Prefix[..Prefix.IndexOf('\n')][..30], StringComparison.Ordinal);
+
     /// <summary>The request as the person made it: what follows the marker when the text starts with the revision instruction, otherwise the text itself.</summary>
     public static string PersonsWords(string request)
     {

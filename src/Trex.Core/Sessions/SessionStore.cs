@@ -285,8 +285,24 @@ public sealed class SessionStore
             // snapshot for a conversation that no longer exists. A file that is only out of reach for a moment (a share that is slow to mount)
             // is added back by the scan above as soon as it is visible again, so dropping the entry loses nothing.
             if (GoneFiles(index) is { Count: > 0 } gone) index = ForgetGone(index, gone);
-            return index.Where(item => project is null || SamePath(item.Project, project)).OrderByDescending(item => item.CreatedAt).ToList();
+            return index.Where(item => project is null || SamePath(item.Project, project)).Select(RepairTitle).OrderByDescending(item => item.CreatedAt).ToList();
         }
+    }
+
+    /// <summary>
+    /// A chat saved before the person's words were separated from T-Rex's own revision sentence carries that sentence as its title. The list
+    /// reads the person's request from the session instead, so an old chat stops showing the instruction.
+    /// </summary>
+    private SessionSummary RepairTitle(SessionSummary item)
+    {
+        if (!RevisionRequest.IsInstruction(item.Title)) return item;
+        var session = Load(item.Id);
+        if (session is null) return item;
+        var title = MakeTitle(session.Request);
+        if (RevisionRequest.IsInstruction(title) || title == "Request revision")
+            title = session.Messages.Where(message => message.From == "User").Select(message => MakeTitle(message.Text)).FirstOrDefault(text => !RevisionRequest.IsInstruction(text) && text != "Request revision") ?? title;
+        item.Title = title;
+        return item;
     }
 
     /// <summary>
