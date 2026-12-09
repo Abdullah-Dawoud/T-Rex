@@ -126,8 +126,10 @@ public sealed class LivePlanBar : Border
         var active = ActiveTask(plan);
         // A run that has ended has no next step to plan, so the line goes rather than guessing "Planning…" or "Paused":
         // the summary above it already says how many steps are done and how many are left.
+        // "Planning the next step" is only true while a step is still to come. With every step done the run is finishing,
+        // not planning, and the line goes: the summary above it already says the plan is complete.
         _active.Text = active is not null ? $"Now: {Redactor.Redact(active.Task.Label)} · {Elapsed(active.Task)}"
-            : live ? "Planning the next step…" : "";
+            : live && plan.Unfinished ? "Planning the next step…" : "";
         _active.IsVisible = _active.Text.Length > 0;
         // The list lives in a closed popup most of the time: remember the plan and build the list only when it is (or becomes) visible.
         _pendingPlan = plan;

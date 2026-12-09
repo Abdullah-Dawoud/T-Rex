@@ -54,6 +54,20 @@ public sealed class PlanBarListBuildTests
         Assert.Equal("", bar.ActiveText);
         Assert.Equal("Plan · 1 of 2 done · 1 left", LivePlanBar.SummaryLine(Trex.Core.Sessions.PlanSnapshot.Build(finished)));
 
+        // The engine can still report running with every step done, in the moment before it winds down. The bar is then
+        // finishing, not planning, so it says nothing rather than announcing a next step that will never come.
+        var finishing = new Session
+        {
+            Request = "goal", Status = SessionStatus.Running,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Done },
+                new() { Id = "t2", Title = "Two", State = TaskState.Done },
+            ],
+        };
+        bar.Refresh(finishing, running: true);
+        Assert.Equal("", bar.ActiveText);
+
         // And a run that really is going still says what it is doing.
         var live = Running(TaskState.Running);
         bar.Refresh(live, running: true);
