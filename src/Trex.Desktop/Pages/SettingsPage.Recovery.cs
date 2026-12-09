@@ -60,19 +60,25 @@ public sealed partial class SettingsPage
     private Control LimitRow(string name, TimeSpan current, Action<int> accept)
     {
         var custom = current != Timeout.InfiniteTimeSpan;
+        // Unlimited is a state, not a number: the minutes box and its unit are hidden rather than shown disabled with a value, because a
+        // row reading "Unlimited" beside a "5 min" that cannot be edited is two answers to one question (trial finding).
         var input = new NumericUpDown
         {
             Minimum = 0.1m, Maximum = 1440m, Increment = 1m, Value = custom ? Minutes((int)Math.Round(current.TotalSeconds)) : 5m,
-            IsEnabled = custom, Width = 110, FormatString = "0.##"
+            IsEnabled = custom, IsVisible = custom, Width = 110, FormatString = "0.##"
         };
         Avalonia.Automation.AutomationProperties.SetName(input, name + " in minutes");
         input.ValueChanged += (_, _) => { if (input.IsEnabled) Store(); };
+        var unit = Kit.Text("min", "caption");
+        unit.IsVisible = custom;
         var mode = Kit.Combo([("unlimited", "Unlimited"), ("custom", "Custom")], custom ? "custom" : "unlimited", value =>
         {
             input.IsEnabled = value == "custom";
+            input.IsVisible = input.IsEnabled;
+            unit.IsVisible = input.IsEnabled;
             Store();
         });
-        return Kit.SettingRow(name, null, Kit.Wrap(mode, input, Kit.Text("min", "caption")));
+        return Kit.SettingRow(name, null, Kit.Wrap(mode, input, unit));
 
         void Store() { accept(input.IsEnabled ? Seconds(input.Value ?? 5m) : 0); Save(); }
     }
