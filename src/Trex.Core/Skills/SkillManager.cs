@@ -94,6 +94,7 @@ public sealed partial class SkillManager
     /// The catalog is an embedded resource, so it is parsed and validated once per manager and reused; the Skills page
     /// asks for it on every search keystroke. A race between two first calls only builds it twice.
     /// </remarks>
+    /// <summary>The skill catalog alone: use this to LIST skills. To RESOLVE an id, use ManifestOf, which reads both catalogues.</summary>
     public SkillCatalog Catalog() => _catalog ??= WithoutBrokenEntries(BuiltInCatalog());
 
     private SkillCatalog? _catalog;
@@ -122,6 +123,7 @@ public sealed partial class SkillManager
     /// the same way on every page, so a server that lives in the MCP catalog cannot make a lookup come back empty on a page that reads the
     /// skill catalog.
     /// </summary>
+    /// <summary>Both catalogues: use this to RESOLVE an id or to say what an agent can use, never to list skills on a page.</summary>
     public IReadOnlyList<SkillManifest> Everything() => Catalog().Skills.Concat(McpCatalog.Skills()).ToArray();
 
     /// <summary>One manifest from either catalog, by id; null when this build carries no such tool.</summary>

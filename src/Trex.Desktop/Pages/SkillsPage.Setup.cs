@@ -26,7 +26,7 @@ public sealed partial class SkillsPage
         {
             var history = Kit.Column(8, Kit.Text("Completed installations, permissions and accounts remain in their existing owners. Retry checks current state; it does not repeat successful downloads.", "small"));
             var installedNames = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-            var catalogNames = Workspace.Core.Skills.Catalog().Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+            var catalogNames = Workspace.Core.Skills.Everything().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
             string SkillName(string id) => installedNames.GetValueOrDefault(id)?.Manifest.Name ?? catalogNames.GetValueOrDefault(id)?.Name ?? id;
             foreach (var item in previous.Items) history.Children.Add(Kit.Text($"{SkillName(item.SkillId)}: {SetupStateWords(item.State)} · {item.Detail}", "small"));
             var choice = await Window.Dialogs.ShowAsync("Previous setup for " + team.Name, new ScrollViewer { Content = history, MaxHeight = 400 }, ["Resume", "Review new selection", "Review undo", "Cancel"]);
@@ -148,7 +148,7 @@ public sealed partial class SkillsPage
         var removals = new Dictionary<string, CheckBox>();
         var body = Kit.Column(8, Kit.Text("Detach only attachments added by this setup. Existing installations and provider accounts are retained. Select removal only for a new unused installation; removing it also removes its local credentials and managed package through the existing installer. Shared, changed or pre-existing installations are retained even if selected. Undo is recoverable per item; it is not an atomic installer transaction.", "small"));
         var installedNames = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        var catalogNames = Workspace.Core.Skills.Catalog().Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        var catalogNames = Workspace.Core.Skills.Everything().ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         string CapabilityName(string id) => installedNames.GetValueOrDefault(id)?.Manifest.Name ?? catalogNames.GetValueOrDefault(id)?.Name ?? id;
         string TeamLabel(string id) => JobTeamCatalog.Get(id)?.Name ?? id;
         string AgentLabel(string id) => Workspace.Core.Registry.Get(id)?.Name ?? id;
@@ -265,7 +265,7 @@ public sealed partial class SkillsPage
         var installed = Workspace.Core.Skills.Installed().ToDictionary(skill => skill.Id);
         var team = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
         var recommended = team?.Requirements.Where(requirement => requirement.Kind == RequirementKind.Skill).Select(requirement => requirement.Id).ToHashSet() ?? [];
-        foreach (var manifest in Workspace.Core.Skills.Catalog().Skills)
+        foreach (var manifest in Workspace.Core.Skills.Everything())
         {
             installed.TryGetValue(manifest.Id, out var own);
             if (recommended.Contains(manifest.Id) || team is null && manifest.Recommended) _recommended.Children.Add(Card(manifest, own));

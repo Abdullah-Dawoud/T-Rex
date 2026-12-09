@@ -640,10 +640,9 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     /// <summary>Free catalog skills that need no account and can be installed on this system.</summary>
     private List<SkillManifest> AutoInstallable(IReadOnlyList<RequirementStatus> statuses)
     {
-        var catalog = Workspace.Core.Skills.Catalog();
         return statuses
             .Where(status => status.Requirement.Kind == RequirementKind.Skill && status.Requirement.Level != RequirementLevel.Optional && status.State == RequirementState.NotInstalled && !IsDeferred((_open?.Id ?? "") + "/" + status.Requirement.Id) && !IsHidden((_open?.Id ?? "") + "/" + status.Requirement.Id))
-            .Select(status => catalog.Skills.FirstOrDefault(skill => skill.Id == status.Requirement.Id))
+            .Select(status => Workspace.Core.Skills.ManifestOf(status.Requirement.Id))
             .OfType<SkillManifest>()
             .Where(skill => !skill.RequiresAccount && Workspace.Core.Skills.CheckCompatibility(skill, Workspace.Settings.EnabledAgents).Installable)
             .ToList();
