@@ -604,9 +604,15 @@ public sealed class HomeLiveView : UserControl
         return _liveClock.Elapsed;
     }
 
+    /// <summary>
+    /// The one rule for turning a length of time into whole seconds. The clock and the sentence that says the same run's
+    /// length both read it, so 6.6 s cannot be "00:06" in one place and "7 s" in the other.
+    /// </summary>
+    internal static long ElapsedSeconds(TimeSpan elapsed) => Math.Max(0, (long)elapsed.TotalSeconds);
+
     public static string ClockText(TimeSpan elapsed)
     {
-        var seconds = Math.Max(0, (long)elapsed.TotalSeconds);
+        var seconds = ElapsedSeconds(elapsed);
         return seconds < 3600 ? $"{seconds / 60:00}:{seconds % 60:00}" : $"{seconds / 3600}:{seconds % 3600 / 60:00}:{seconds % 60:00}";
     }
 
