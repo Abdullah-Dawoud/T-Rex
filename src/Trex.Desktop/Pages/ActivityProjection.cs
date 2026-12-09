@@ -3,7 +3,7 @@ using Trex.Core.Sessions;
 namespace Trex.Desktop.Pages;
 
 /// <summary>How a finished task ended, independent of the words used to show it.</summary>
-public enum ActivityOutcome { Recorded, Completed, OutputReady, OutputReadyReviewIncomplete, Failed, ReviewNeeded, Stopped }
+public enum ActivityOutcome { Recorded, Completed, OutputReady, OutputReadyReviewIncomplete, CouldNotStart, Failed, ReviewNeeded, Stopped }
 
 /// <summary>A lossless presentation group. Counts describe retained evidence, never inferred execution.</summary>
 public sealed record ActivityGroup(string Category, string Title, IReadOnlyList<RuntimeEvent> Events)
@@ -24,7 +24,9 @@ public static class ActivityProjection
         "OutputReadyReviewIncomplete" => ActivityOutcome.OutputReadyReviewIncomplete,
         "Complete" or "CompleteWithFallback" when item.OutputReady => ActivityOutcome.OutputReady,
         "Complete" or "CompleteWithFallback" => ActivityOutcome.Completed,
-        "Failed" or "StartFailed" => ActivityOutcome.Failed,
+        // A request that never started is not a failed piece of work: nothing ran, so the row is named for what it is.
+        "StartFailed" => ActivityOutcome.CouldNotStart,
+        "Failed" => ActivityOutcome.Failed,
         "Partial" or "Unverified" => ActivityOutcome.ReviewNeeded,
         "Cancelled" or "Interrupted" => ActivityOutcome.Stopped,
         _ => ActivityOutcome.Recorded,
@@ -35,6 +37,7 @@ public static class ActivityProjection
         ActivityOutcome.OutputReadyReviewIncomplete => "Finished · Review incomplete",
         ActivityOutcome.OutputReady => "Output ready",
         ActivityOutcome.Completed => "Finished",
+        ActivityOutcome.CouldNotStart => "Could not start",
         ActivityOutcome.Failed => "Failed",
         ActivityOutcome.ReviewNeeded => "Needs a review",
         ActivityOutcome.Stopped => "Stopped",
@@ -42,7 +45,7 @@ public static class ActivityProjection
     };
 
     /// <summary>A finished task that needs the user's eye: it failed or its result needs review.</summary>
-    public static bool NeedsAttention(RuntimeEvent item) => Outcome(item) is ActivityOutcome.Failed or ActivityOutcome.ReviewNeeded;
+    public static bool NeedsAttention(RuntimeEvent item) => Outcome(item) is ActivityOutcome.Failed or ActivityOutcome.ReviewNeeded or ActivityOutcome.CouldNotStart;
 
     public static IReadOnlyList<ActivityGroup> Build(IReadOnlyList<RuntimeEvent> events)
     {

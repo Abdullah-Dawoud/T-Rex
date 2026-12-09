@@ -137,6 +137,28 @@ public sealed partial class RequestEngine
     private string _reviewStatus = "";
     private string _reviewDetail = "";
 
+    /// <summary>
+    /// A request that could not start, in the person's words: what stopped, what T-Rex observed about their files, and the next step.
+    /// The technical detail stays in Activity; no folder path and no provider sentence reaches the conversation.
+    /// </summary>
+    private int ChangeCount() { lock (Session) return Session.Changes.Count; }
+
+    internal static string StartFailureSentence(AgentRunResult result, int changes) =>
+        $"This request could not start. {Redactor.Redact(result.Reason)} {FilesSentence(changes)} "
+        + "Try again; if it stops here again, open Settings > Permissions and allow this project.";
+
+    private static string FilesSentence(int changes) => changes == 0
+        ? "No file in your project changed."
+        : $"T-Rex recorded {changes} changed file{(changes == 1 ? "" : "s")} in your project.";
+
+    /// <summary>
+    /// The work finished but the review that follows it could not run, in the person's words. Same rule as a start failure: what stopped,
+    /// what T-Rex observed about their files, and the next step. No folder path and no provider sentence reaches the conversation.
+    /// </summary>
+    internal static string ReviewFailureSentence(AgentRunResult result, int changes) =>
+        $"The work finished, but the review that checks it could not run. {Redactor.Redact(result.Reason)} {FilesSentence(changes)} "
+        + "Try the review again from Activity; if it stops here again, open Settings > Permissions and allow this project.";
+
     private bool MayWriteProject() => _options.ProjectWritesAllowed && _options.Permissions.WriteProject
         && _options.CanWriteArtifacts?.Invoke() != false && _options.Department?.Approval != Teams.ApprovalLevel.ReadOnly;
 
@@ -600,7 +622,10 @@ public sealed partial class RequestEngine
                 if (!call.Result.Success)
                 {
                     SetAgent(call.Member, AgentWorkState.Failed, "", call.Result.Reason);
-                    reason = round == 0 ? $"No agent could plan this request. {call.Result.Reason}" : $"The leader could not review the results. {call.Result.Reason}";
+                    var refused = call.Result.Failure?.Code == "provider_permission_unanswered";
+                    reason = round == 0
+                        ? refused ? StartFailureSentence(call.Result, ChangeCount()) : $"No agent could plan this request. {call.Result.Reason}"
+                        : refused ? ReviewFailureSentence(call.Result, ChangeCount()) : $"The leader could not review the results. {call.Result.Reason}";
                     if (round > 0 && DepartmentRequiringFreshReview() is null
                         && await FinishVerifiedOutputsAsync(cancellationToken, skipOptionalReview: true).ConfigureAwait(false) is { } available)
                     {
@@ -3317,6 +3342,9 @@ public sealed partial class RequestEngine
             // A greeting or small talk needs no project: running the provider CLI in a tiny scratch folder skips its workspace indexing,
             // project instruction files and repository scan, which is most of a cold start on a large folder.
             WorkingDirectory = QuickChatFolder(direct, purpose, nativeConversationId.HasValue || clarificationConversation.HasValue) ?? NoProjectReadsFolder() ?? _options.Project,
+            // The folder the request is about, when the call starts somewhere else (a chat reply starts in a scratch folder). An adapter that
+            // can be told which folders are its own uses it, so the project is not a stranger to the agent it was asked to work in.
+            ProjectFolder = _options.Projectless || NoProjectReads ? "" : _options.Project,
             // Two facts, not one flag carrying both (see WritesSwitchedOff below): whether this call may write, and whether the
             // user switched writes off. This one is the call's own permission.
             AllowWrites = allowWrites && execution.Writes,
