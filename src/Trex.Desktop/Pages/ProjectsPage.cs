@@ -158,7 +158,10 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         foreach (var session in recent)
         {
             var id = session.Id;
-            work.Children.Add(Kit.Button(session.Title, () => { Window.Navigate("sessions"); Window.Page<SessionsPage>("sessions").Select(id); }, "subtle"));
+            // A summary of a project's recent work that cannot say how any of it ended is not a summary: the row carries
+            // the run's own word, from the same set every other surface uses.
+            work.Children.Add(Kit.Button(session.Title + " · " + Trex.Core.Sessions.SessionStatusText.Label(session.Status),
+                () => { Window.Navigate("sessions"); Window.Page<SessionsPage>("sessions").Select(id); }, "subtle"));
         }
         if (recent.Count == 0) work.Children.Add(Kit.Text("No work yet. Ask T-Rex to start a task in this project.", "small"));
         var memory = Kit.Column(6, Kit.Text("Important knowledge", "subtitle"));
