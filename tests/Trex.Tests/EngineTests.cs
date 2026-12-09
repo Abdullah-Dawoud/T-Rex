@@ -227,7 +227,8 @@ public class EngineTests
         var session = await Run(sandbox, "Create two files", host);
         Assert.Equal(1, host.ApprovalRequests);
         Assert.All(session.Tasks, task => Assert.Equal(TaskState.Skipped, task.State));
-        Assert.Equal(SessionStatus.Failed, session.Status);
+        // A refusal is the person's decision, not a failure: fd35f211 ends the run Cancelled ("Stopped by you"), and DeniedWriteTests pins that.
+        Assert.Equal(SessionStatus.Cancelled, session.Status);
         Assert.DoesNotContain(session.Messages, item => item.Type == MessageType.Result);
         Assert.False(File.Exists(Path.Combine(sandbox.Project, "a.txt")));
     }
@@ -287,6 +288,10 @@ public class EngineTests
         var session = await Run(sandbox, request, leader: leader, agents: [leader]);
         Assert.Equal(SessionStatus.Complete, session.Status);
         Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.Text.StartsWith(request, StringComparison.Ordinal));
-        Assert.All(sandbox.FakeLog(), line => Assert.EndsWith("nobom", line));
+        // Every prompt entry must be BOM-free. 6177c39c made the fake agent also log the OpenCode permission config it was handed
+        // ("opencode-permission|{...}"), which is not a prompt and carries no BOM marker, so that line is not an entry to check.
+        var entries = sandbox.FakeLog().Where(line => !line.StartsWith("opencode-permission|", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(entries);
+        Assert.All(entries, line => Assert.EndsWith("nobom", line));
     }
 }
