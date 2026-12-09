@@ -224,6 +224,19 @@ public static class PermissionsView
     /// <summary>Forgets which cards have been drawn. Only a test needs this.</summary>
     internal static void ForgetDrawn() => Drawn.Clear();
 
+    /// <summary>
+    /// The one true sentence for a scope: what the answer covers and how long it lasts. The card reads it in the facts column and under the scope
+    /// menu, so one scope can never be described two ways on one card.
+    /// </summary>
+    internal static string ScopeSentence(ApprovalScope scope) => scope switch
+    {
+        ApprovalScope.Task => "Applies to this task only, in this project, within this chat.",
+        ApprovalScope.Session => "Applies to this chat and project until the chat ends. Not saved across restarts.",
+        ApprovalScope.Project => "Applies to this project until the project is cleared, and is kept after a restart.",
+        ApprovalScope.ProviderInProject => "Applies to this provider in this project until the project is cleared, and is kept after a restart.",
+        _ => "Applies to this action only.",
+    };
+
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
         var choices = new List<(string Label, ApprovalScope Scope)> { ("Just this once", ApprovalScope.Once) };
@@ -239,14 +252,15 @@ public static class PermissionsView
         }
         var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         AutomationProperties.SetName(picker, "Approval scope");
-        var scopeHelp = Kit.Text("Only this approval. No saved rule.", "caption");
-        picker.SelectionChanged += (_, _) => scopeHelp.Text = choices[Math.Max(0, picker.SelectedIndex)].Scope switch
+        // One sentence per scope, carried in both places the card states it: the line beside the facts and the line under the menu. The card used to
+        // say "Applies to this action only." beside a menu set to "For this project" while its own help line promised the opposite.
+        var appliesLine = Kit.Text(ScopeSentence(ApprovalScope.Once), "caption");
+        var scopeHelp = Kit.Text(ScopeSentence(ApprovalScope.Once), "caption");
+        picker.SelectionChanged += (_, _) =>
         {
-            ApprovalScope.Task => "Only this task and project, within this chat.",
-            ApprovalScope.Session => "Only this chat and project. Not saved across restarts.",
-            ApprovalScope.Project => "Saves this permission for this project, and keeps it after a restart.",
-            ApprovalScope.ProviderInProject => "Saves this permission for this provider and project, and keeps it after a restart.",
-            _ => "Only this approval. No saved rule."
+            var sentence = ScopeSentence(choices[Math.Max(0, picker.SelectedIndex)].Scope);
+            scopeHelp.Text = sentence;
+            appliesLine.Text = sentence;
         };
         var moreChoices = Kit.Button("More choices", () => { }, "link", tooltip: "Choose how long this approval lasts");
         AutomationProperties.SetName(moreChoices, "More choices");
@@ -266,7 +280,7 @@ public static class PermissionsView
             project,
             Kit.Text(WaitCaption(approval), "caption"),
             approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
-            Kit.Text(approval.Request.CanRemember ? "Applies to this action only." : "T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"));
+            approval.Request.CanRemember ? appliesLine : Kit.Text("T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"));
         var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
             // The risk is part of the decision, not context for it: it is the reason someone might say no, so it sits
             // above the answers where it cannot be approved past.
