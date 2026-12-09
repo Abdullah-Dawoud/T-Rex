@@ -33,10 +33,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" Condition="'$(TrexPortablePackage)' != 'true' and '$(TrexReleaseAssets)' != 'true'" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\mesh-viewer\**" Condition="'$(TrexPortablePackage)' != 'true' and '$(TrexReleaseAssets)' != 'true'" />
     <!-- Public-facing payloads contain only the active user-supplied T-Rex mark.
          Historical marks and authoring/source metadata stay in the checkout. -->
     <AvaloniaResource Include="Assets\trex*.png;Assets\trex.ico" Exclude="Assets\trex-source.png" Condition="'$(TrexPortablePackage)' == 'true' or '$(TrexReleaseAssets)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The 3D viewer page and the scripts it loads. They are served from disk by the loopback server, which is the only way the web
+         engine runs a page's own scripts, so they are plain embedded files rather than Avalonia resources. -->
+    <EmbeddedResource Include="Assets\mesh-viewer\**" LogicalName="mesh-viewer/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

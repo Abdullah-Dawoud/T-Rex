@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D model</title>
+<style>
+  :root { color-scheme: dark light; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1319; }
+  body.light { background: #eef1f5; }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 38%, rgba(255,255,255,.07), rgba(0,0,0,.22) 78%);
+  }
+  body.light::before { background: radial-gradient(120% 90% at 50% 38%, rgba(255,255,255,.85), rgba(120,132,148,.20) 80%); }
+  canvas { display: block; position: relative; }
+  #notice {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #9aa6b4;
+    pointer-events: none; transition: opacity .2s ease;
+  }
+  body.light #notice { color: #5c6775; }
+  #notice.hidden { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="notice">Loading the model…</div>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from './vendor/jsm/loaders/DRACOLoader.js';
+import { STLLoader } from './vendor/jsm/loaders/STLLoader.js';
+import { OBJLoader } from './vendor/jsm/loaders/OBJLoader.js';
+import { PLYLoader } from './vendor/jsm/loaders/PLYLoader.js';
+import { FBXLoader } from './vendor/jsm/loaders/FBXLoader.js';
+
+// The page reports only a state and a short code. Every sentence a person reads is written in T-Rex, not here.
+const viewer = window.__trexViewer = { state: 'loading' };
+const params = new URLSearchParams(location.search);
+const modelUrl = params.get('model') || '';
+const notice = document.getElementById('notice');
+if ((params.get('theme') || 'dark') === 'light') document.body.classList.add('light');
+
+let renderer = null, scene = null, camera = null, controls = null, object = null, radius = 1, mixer = null, clock = null;
+const render = () => { if (renderer && scene && camera) renderer.render(scene, camera); };
+
+function fail(code) {
+  viewer.state = 'error';
+  viewer.code = code;
+  notice.classList.add('hidden');
+  if (renderer) { renderer.setAnimationLoop(null); renderer.dispose(); renderer = null; }
+}
+
+function build() {
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  } catch (error) { fail('no-webgl'); return false; }
+  if (!renderer.getContext()) { fail('no-webgl'); return false; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  document.body.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  const environment = new THREE.PMREMGenerator(renderer);
+  scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x33363d, 0.7));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-3, 5, 4); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xa8c4ff, 0.5); fill.position.set(4, 1.5, -4); scene.add(fill);
+
+  camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.01, 1000);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = false;
+  controls.addEventListener('change', render);
+  renderer.domElement.addEventListener('dblclick', resetView);
+  return true;
+}
+
+function frame(object3d) {
+  const box = new THREE.Box3().setFromObject(object3d);
+  const size = box.getSize(new THREE.Vector3());
+  const centre = box.getCenter(new THREE.Vector3());
+  radius = Math.max(size.length() * 0.5, 0.0001);
+  object3d.position.sub(centre);
+  camera.near = Math.max(radius / 2000, 0.0001);
+  camera.far = radius * 40;
+  camera.updateProjectionMatrix();
+  resetView();
+}
+
+// The model's bounding sphere has to fit both ways round: a tall, narrow pane has a much smaller horizontal field of view than a
+// vertical one, and fitting only the vertical one left a dense model running off both sides.
+function fitDistance() {
+  const vertical = (camera.fov * Math.PI) / 180;
+  const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
+  return radius / Math.sin(Math.min(vertical, horizontal) / 2) * 1.06;
+}
+
+function resetView() {
+  if (!camera || !controls) return;
+  const distance = fitDistance();
+  camera.position.set(distance * 0.62, distance * 0.42, distance * 0.66);
+  controls.target.set(0, 0, 0);
+  controls.minDistance = radius * 0.2;
+  controls.maxDistance = radius * 8;
+  controls.update();
+  render();
+}
+
+window.__trexReset = resetView;
+
+// The frame time a person sees on this machine at this window size: the finished scene drawn ten times, waiting for each draw.
+function measure() {
+  const context = renderer.getContext();
+  render();
+  context.finish();
+  const started = performance.now();
+  for (let index = 0; index < 10; index++) { render(); context.finish(); }
+  viewer.frameMs = Math.round((performance.now() - started) / 10 * 10) / 10;
+}
+
+// A model that carries an animation plays its first clip, so a skinned file is shown moving instead of frozen in its rest pose.
+function play(animations) {
+  if (!animations || !animations.length) return;
+  mixer = new THREE.AnimationMixer(object);
+  mixer.clipAction(animations[0]).play();
+  clock = new THREE.Clock();
+  viewer.clips = animations.length;
+  renderer.setAnimationLoop(() => { mixer.update(clock.getDelta()); render(); });
+}
+
+function finish(object3d, animations) {
+  object = object3d;
+  scene.add(object);
+  let triangles = 0, textures = 0, meshes = 0, skinned = 0;
+  object.traverse(node => {
+    if (!node.isMesh) return;
+    meshes++;
+    const geometry = node.geometry;
+    if (geometry) triangles += (geometry.index ? geometry.index.count : (geometry.attributes.position ? geometry.attributes.position.count : 0)) / 3;
+    const material = node.material;
+    if (material) for (const map of ['map', 'normalMap', 'metalnessMap', 'roughnessMap', 'emissiveMap']) if (material[map]) textures++;
+    if (node.isSkinnedMesh) skinned++;
+  });
+  if (!meshes || !triangles) { fail('empty'); return; }
+  frame(object);
+  notice.classList.add('hidden');
+  measure();
+  play(animations);
+  viewer.state = 'ready';
+  viewer.triangles = Math.round(triangles);
+  viewer.meshes = meshes;
+  viewer.textures = textures;
+  viewer.skinned = skinned;
+}
+
+// A model with no material of its own gets one neutral surface that is lit from both sides: STL and OBJ files carry no material, and
+// some exporters write their triangles inside out, which would otherwise read as a black shape.
+function plainMaterial(vertexColors) {
+  return new THREE.MeshStandardMaterial({ color: 0xb6bfcb, metalness: 0.05, roughness: 0.55, side: THREE.DoubleSide, vertexColors: !!vertexColors });
+}
+
+function load(url, extension, done, failed) {
+  const gltf = new GLTFLoader();
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/draco/');
+  gltf.setDRACOLoader(draco);
+  switch (extension) {
+    case '.glb':
+    case '.gltf':
+      return gltf.load(url, root => done(root.scene || root, root.animations), undefined, failed);
+    case '.stl':
+      return new STLLoader().load(url, geometry => { geometry.computeVertexNormals(); done(new THREE.Mesh(geometry, plainMaterial(false))); }, undefined, failed);
+    case '.obj':
+      return new OBJLoader().load(url, group => {
+        group.traverse(node => { if (node.isMesh && (!node.material || !node.material.map)) node.material = plainMaterial(false); });
+        done(group);
+      }, undefined, failed);
+    case '.ply':
+      return new PLYLoader().load(url, geometry => {
+        geometry.computeVertexNormals();
+        done(new THREE.Mesh(geometry, plainMaterial(!!geometry.attributes.color)));
+      }, undefined, failed);
+    case '.fbx':
+      return new FBXLoader().load(url, group => done(group), undefined, failed);
+    default:
+      return fail('unsupported-format');
+  }
+}
+
+window.addEventListener('resize', () => {
+  if (!renderer || !camera) return;
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  // A pane that changes shape refits the model, so it is never left half outside the frame; orbit and zoom work as usual afterwards.
+  if (object) resetView();
+  else render();
+});
+
+if (!modelUrl) fail('unreadable');
+else if (build()) {
+  const extension = modelUrl.toLowerCase().replace(/^.*(\.[a-z0-9]+)(?:\?.*)?$/, '$1');
+  try {
+    load(modelUrl, extension, finish, () => fail('unreadable'));
+  } catch (error) { fail('unreadable'); }
+}
+</script>
+</body>
+</html>

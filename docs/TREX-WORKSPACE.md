@@ -24,7 +24,7 @@ Settings → General → Automatically preview completed artifacts is on by defa
 
 - Raster images open as static previews with pan, zoom and comparison. SVG rendering accepts a restricted static subset.
 - PDF, DOCX, PPTX and XLSX show bounded text or spreadsheet values. Use Open Native App for layout, drawings and interactive document features.
-- STL, OBJ and embedded-buffer GLB/glTF open in an interactive wireframe viewer. BLEND, FBX and PLY can use an installed Blender to generate a geometry preview after confirmation. Converted previews omit materials and animation. STEP, IGES and 3MF can open in native tools.
+- STL, OBJ, GLB and glTF (including Draco-compressed files and glTF that keeps its buffers in a separate .bin), FBX 7 and newer, and PLY open in the 3D viewer, textured and animated, with drag to orbit, middle-drag to pan, wheel to zoom and double-click to reset. It is drawn by the system web view, which T-Rex already needs for HTML and PDF previews; on a computer with no web view a built-in renderer still draws STL, OBJ and glTF, without textures or animation. A BLEND file cannot be read directly: it can be converted to a geometry preview by an installed Blender after confirmation, and a converted preview omits materials and animation. STEP, IGES and 3MF open in native tools.
 - Supported media uses the installed system decoder. Container validation and playback support vary by format. Unsupported codecs and containers can open in a native player. Large final media can use the local original directly when validation permits.
 - Source and HTML files open as read-only text. Open a trusted local application through the Browser utility to interact with it.
 

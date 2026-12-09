@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Platform.Storage;
 
 namespace Trex.Desktop.Pages;
@@ -15,6 +16,7 @@ public sealed partial class WorkspacePanel
     private readonly List<ImagePreview> _previewImages = [];
     private readonly List<string> _recentPreviewFiles = [];
     private InlineVideoPlayer? _previewVideo;
+    private WebMeshPreview? _previewMesh;
     private ContentControl? _previewTimelineSlot;
     private int _fileCount;
     public Task PreviewCompletion { get; private set; } = Task.CompletedTask;
@@ -48,6 +50,7 @@ public sealed partial class WorkspacePanel
         _previewCancellation?.Cancel(); _previewCancellation?.Dispose();
         _previewCancellation = path is null ? null : new();
         _previewVideo?.Dispose(); _previewVideo = null;
+        _previewMesh?.Dispose(); _previewMesh = null;
         foreach (var image in _previewImages) image.Dispose();
         _previewImages.Clear();
         if (path is null)
@@ -213,9 +216,11 @@ public sealed partial class WorkspacePanel
                 var native = Kit.Column(10, PreviewHeader(path), Kit.Text(format.Label, "subtitle"),
                     Kit.Text(ArtifactRunner.Plan(path) is { } runPlan
                         ? $"{runPlan.Action} shows the result here. {runPlan.Description}"
-                        : "T-Rex has no renderer for this format. Open it in its native app; a geometry export opens in the interactive viewer.", "small"));
+                        : "T-Rex has no preview for this format. Open it in its own app, or export a model from it in STL, OBJ, glTF or FBX and open that here.", "small"));
+                // Only a Blender project still needs this: T-Rex cannot read a .blend file itself, and a conversion is the one route to a
+                // picture of it. Every other 3D format now opens in the viewer directly.
                 if (format.NativeTool == "blender")
-                    native.Children.Add(Kit.Button("Create interactive preview", () =>
+                    native.Children.Add(Kit.Button("Convert a copy with Blender to preview it", () =>
                     {
                         var current = _artifactCaptures.GetValueOrDefault(path)?.Versions.FirstOrDefault();
                         var input = current is not null && current.File == readPath && PreviewStamp(path) == (current.Bytes, current.Modified) ? path : readPath;
@@ -226,20 +231,39 @@ public sealed partial class WorkspacePanel
             }
             if (format.Viewer == ArtifactViewer.Mesh)
             {
-                var mesh = await Task.Run(() => extension switch
+                if (WebMeshPreview.CanShow(readPath, out var meshExtension))
                 {
-                    ".stl" => StlMesh.Read(readPath, token),
-                    ".obj" => StlMesh.ReadObj(readPath, token),
-                    _ => StlMesh.ReadGltf(readPath, token),
-                }, token);
-                token.ThrowIfCancellationRequested();
-                var viewer = new MeshPreview(mesh);
-                var meshHeader = Kit.Column(8, PreviewHeader(path), Kit.Text(
-                    $"Shaded · {mesh.Preview.Count:N0} of {mesh.TriangleCount:N0} triangles · Drag to rotate, middle-drag to pan, wheel to zoom", "caption"),
-                    geometryConversion ? Kit.Text("Converted geometry · Materials and animation are omitted.", "caption") : null,
-                    Kit.Button("Reset view", viewer.ResetView, "subtle"));
-                DockPanel.SetDock(meshHeader, Dock.Top);
-                ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { meshHeader, viewer } }, token);
+                    var light = Application.Current?.ActualThemeVariant == ThemeVariant.Light;
+                    var web = await WebMeshPreview.CreateAsync(_workspace.Core.Platform.Paths.CacheRoot, readPath, light, token);
+                    token.ThrowIfCancellationRequested();
+                    _previewMesh = web;
+                    var caption = Kit.Text("Reading the model…", "caption");
+                    var webHeader = Kit.Column(8, PreviewHeader(path), caption,
+                        geometryConversion ? Kit.Text("Converted geometry · Materials and animation are omitted.", "caption") : null,
+                        Kit.Button("Reset view", web.ResetView, "subtle"));
+                    DockPanel.SetDock(webHeader, Dock.Top);
+                    ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { webHeader, web } }, token);
+                    var report = await web.Completion;
+                    token.ThrowIfCancellationRequested();
+                    if (report.Ready)
+                    {
+                        caption.Text = $"Shaded · {report.Triangles:N0} triangles"
+                            + (report.Textures > 0 ? " · textured" : "")
+                            + (report.Animated ? " · animated" : "")
+                            + " · Drag to orbit, middle-drag to pan, wheel to zoom, double-click to reset";
+                        return;
+                    }
+                    // The full viewer could not run on this machine: the built-in one still draws STL, OBJ and glTF. Any other failure is
+                    // the file's own, so the sentence stands alone and nothing pretends to have shown it.
+                    if (report.Code is "no-engine" or "no-webgl" && meshExtension is ".stl" or ".obj" or ".glb" or ".gltf")
+                    {
+                        await ShowBuiltInMeshAsync(path, readPath, token);
+                        return;
+                    }
+                    ShowLoaded(new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = Kit.Column(10, PreviewHeader(path), Kit.Text(report.Sentence, "small")) } }, token);
+                    return;
+                }
+                await ShowBuiltInMeshAsync(path, readPath, token);
                 return;
             }
             // A web page the agent wrote is shown rendered, live: the embedded browser reloads it as the agent saves new versions.
@@ -349,6 +373,37 @@ public sealed partial class WorkspacePanel
     /// </summary>
     internal static (string Note, string Source) SvgSourceFallback(string source, string problem) =>
         ($"The vector preview could not be rendered ({Trex.Core.Runtime.Redactor.Redact(problem)}). Showing the source that was read instead.", source);
+
+    /// <summary>
+    /// The built-in renderer: a software drawing of the triangles, used only when this machine has no web view the full viewer can run in.
+    /// It reads STL, OBJ and glTF, and its limits are its own; the sentence it shows says what it could not read, never a framework message.
+    /// </summary>
+    private async Task ShowBuiltInMeshAsync(string path, string readPath, CancellationToken token)
+    {
+        try
+        {
+            var extension = Path.GetExtension(readPath).ToLowerInvariant();
+            var mesh = await Task.Run(() => extension switch
+            {
+                ".stl" => StlMesh.Read(readPath, token),
+                ".obj" => StlMesh.ReadObj(readPath, token),
+                _ => StlMesh.ReadGltf(readPath, token),
+            }, token);
+            token.ThrowIfCancellationRequested();
+            var viewer = new MeshPreview(mesh);
+            var meshHeader = Kit.Column(8, PreviewHeader(path), Kit.Text(
+                $"Built-in viewer · {mesh.Preview.Count:N0} of {mesh.TriangleCount:N0} triangles · Drag to rotate, middle-drag to pan, wheel to zoom", "caption"),
+                Kit.Button("Reset view", viewer.ResetView, "subtle"));
+            DockPanel.SetDock(meshHeader, Dock.Top);
+            ShowLoaded(new DockPanel { Margin = new Thickness(4), Children = { meshHeader, viewer } }, token);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            var extension = Path.GetExtension(readPath).ToLowerInvariant();
+            ShowLoaded(new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = Kit.Column(10, PreviewHeader(path), Kit.Text(WebMeshPreview.SentenceFor("unreadable", extension), "small")) } }, token);
+        }
+    }
 
     private async Task ExportSvgAsync(string path, string name)
     {

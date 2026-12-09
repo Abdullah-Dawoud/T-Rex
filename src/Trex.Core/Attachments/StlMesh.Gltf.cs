@@ -59,6 +59,13 @@ public sealed partial record StlMesh
             buffers.Add(data[..size]);
         }
 
+        // A compressed or extension-dependent model is refused in words a person can act on, before any part of it is read. The full
+        // 3D viewer opens both Draco and meshopt; this reader does not, and a framework message here would say nothing to anyone.
+        if (root.TryGetProperty("extensionsRequired", out var required))
+            foreach (var extension in required.EnumerateArray())
+                if (extension.GetString() is "KHR_draco_mesh_compression" or "EXT_meshopt_compression")
+                    throw new InvalidDataException("This model is compressed (Draco or meshopt). The built-in viewer cannot read it; the full 3D viewer can.");
+
         var triangles = new List<MeshTriangle>();
         var meshes = root.GetProperty("meshes");
         var visited = 0;
@@ -156,7 +163,9 @@ public sealed partial record StlMesh
             var accessor = root.GetProperty("accessors")[index];
             if (accessor.TryGetProperty("sparse", out _) || accessor.GetProperty("componentType").GetInt32() != component || accessor.GetProperty("type").GetString() != type)
                 throw new InvalidDataException("Unsupported glTF accessor.");
-            var view = root.GetProperty("bufferViews")[accessor.GetProperty("bufferView").GetInt32()];
+            if (!accessor.TryGetProperty("bufferView", out var viewIndex))
+                throw new InvalidDataException("This model's geometry is compressed. The built-in viewer cannot read it; the full 3D viewer can.");
+            var view = root.GetProperty("bufferViews")[viewIndex.GetInt32()];
             var buffer = buffers[view.GetProperty("buffer").GetInt32()];
             var offset = OptionalInt(view, "byteOffset");
             var length = view.GetProperty("byteLength").GetInt32();
