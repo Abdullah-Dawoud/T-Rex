@@ -14,9 +14,9 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
     private TrexCore Core => window.Workspace.Core;
     public async Task AddAsync()
     {
-        var provider = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (limited: tested with sample sessions only)", "Claude Code (limited: version not checked)", "Gemini CLI project history (limited: text only)", "Cloud export / selected file", "Antigravity (limited: format not documented)" }, SelectedIndex = 0 };
-        AutomationProperties.SetName(provider, "Memory source provider");
-        if (await window.Dialogs.ShowAsync("Add memory source", Kit.Column(10, Kit.Text("Destination: " + destination.Name, "subtitle"), provider,
+        var provider = new ComboBox { ItemsSource = new[] { "Codex (on this computer)", "OpenCode (works; tested on sample chats only)", "Claude Code (works; version not checked)", "Gemini (works; text only)", "A file I exported", "Antigravity (not supported: its file format is not documented)" }, SelectedIndex = 0 };
+        AutomationProperties.SetName(provider, "Where the history comes from");
+        if (await window.Dialogs.ShowAsync("Add a memory source", Kit.Column(10, Kit.Text("Destination: " + destination.Name, "subtitle"), provider,
             Kit.Text("Choose where the history comes from. A program running on this computer may keep its own records while it works. Asking for history does not resume a chat and does not use an AI. Nothing is installed, and no other tool's settings are changed.", "small")), ["Continue", "Cancel"]) != 0) return;
         if (provider.SelectedIndex == 4) { await new MemoryImportWizard(window, destination).ChooseAsync(); return; }
         if (provider.SelectedIndex == 5)
@@ -33,9 +33,9 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
         var provider = initialProvider ?? 0;
         if (initialProvider is null)
         {
-            var choices = new ComboBox { ItemsSource = new[] { "Codex local app-server", "OpenCode CLI (limited: tested with sample sessions only)", "Claude Code (limited: version not checked)", "Gemini CLI project history (limited: text only)" }, SelectedIndex = 0 };
-            AutomationProperties.SetName(choices, "External session provider");
-            if (await window.Dialogs.ShowAsync("Choose accessible external context", Kit.Column(10, choices, Kit.Text("Only the local session you pick can be read. This cannot read a conversation from ChatGPT, Claude or Gemini on the web.", "small")), ["Continue", "Cancel"]) != 0) return null;
+            var choices = new ComboBox { ItemsSource = new[] { "Codex (on this computer)", "OpenCode (works; tested on sample chats only)", "Claude Code (works; version not checked)", "Gemini (works; text only)" }, SelectedIndex = 0 };
+            AutomationProperties.SetName(choices, "Which app the history is from");
+            if (await window.Dialogs.ShowAsync("Choose a chat to read", Kit.Column(10, choices, Kit.Text("Only the local session you pick can be read. This cannot read a conversation from ChatGPT, Claude or Gemini on the web.", "small")), ["Continue", "Cancel"]) != 0) return null;
             provider = choices.SelectedIndex;
         }
         var id = provider switch { 0 => "codex", 1 => "opencode", 2 => "claude-code", _ => "gemini" };
@@ -44,7 +44,7 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
         var location = _projectPath;
         if (provider == 0)
         {
-            var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose the Codex home whose local history you authorize", AllowMultiple = false });
+            var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose the Codex folder you allow T-Rex to read", AllowMultiple = false });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } home) return null; location = home;
         }
         if (provider == 2)
@@ -72,10 +72,10 @@ public sealed class MemorySourcesFlow(MainWindow window, MemoryProject destinati
             });
             if (page is null) return null;
             var list = new ComboBox { ItemsSource = page.Sessions.Select(s => s.Title + " · " + s.CreatedAt.ToLocalTime().ToString("g")).ToArray(), SelectedIndex = page.Sessions.Count > 0 ? 0 : -1, MaxWidth = 700 };
-            AutomationProperties.SetName(list, "Matching project session");
+            AutomationProperties.SetName(list, "A chat from this project");
             var choices = page.NextCursor is not null ? new[] { "Preview selected", "Next page", "Cancel" } : new[] { "Preview selected", "Cancel" };
-            var action = await window.Dialogs.ShowAsync("Select history session", Kit.Column(10, Kit.Text("Exact project: " + _projectPath, "subtitle"), Kit.Text(page.Coverage, "small"), list,
-                Kit.Text(page.Sessions.Count == 0 ? "No matching project sessions on this page. Unknown or other-project metadata is excluded." : "Preview reads visible text only. Attachments, hidden reasoning and tool events are omitted.", "small")), choices);
+            var action = await window.Dialogs.ShowAsync("Pick a chat", Kit.Column(10, Kit.Text("Exact project: " + _projectPath, "subtitle"), Kit.Text(page.Coverage, "small"), list,
+                Kit.Text(page.Sessions.Count == 0 ? "No chats from this project on this page. Anything from another project, or with details T-Rex cannot read, is left out." : "The preview shows only the visible text. Attachments, the model's internal reasoning and tool results are left out.", "small")), choices);
             if (action == 1 && page.NextCursor is not null)
             {
                 if (!seen.Add(page.NextCursor) || seen.Count > 500) throw new InvalidOperationException("Provider pagination exceeded safe limits.");
