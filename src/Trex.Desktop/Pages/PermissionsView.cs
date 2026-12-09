@@ -196,9 +196,12 @@ public static class PermissionsView
     /// The last two segments of a project path, so the card names the project instead of printing a machine path. The
     /// full path stays on the tooltip for anyone who needs it.
     /// </summary>
-    internal static string ProjectLabel(string path)
+    internal static string ProjectLabel(string path, string dataRoot = "")
     {
         if (path.Length == 0) return "No project; one-time approval only";
+        // A chat without a project works in a T-Rex-owned folder whose name is a 32-character id, and the card named that as the project: the
+        // person was asked to approve a write into "workspaces/82494b11003e442eb2103e4680baf60d". It is not a project, so it says so.
+        if (dataRoot.Length > 0 && Trex.Core.Sessions.ConversationWorkspace.IsOwned(dataRoot, path)) return "No project";
         var parts = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return path;
@@ -245,7 +248,7 @@ public static class PermissionsView
         // The card answers one question, so it reads in the order the person decides: what is being asked, the exact
         // action, the two answers, and only then the facts that qualify the choice. The facts stay on the card, they
         // simply do not stand between the evidence and the decision.
-        var project = Kit.Text("Project · " + ProjectLabel(approval.Project), "caption");
+        var project = Kit.Text("Project · " + ProjectLabel(approval.Project, workspace.Core.Platform.Paths.DataRoot), "caption");
         if (approval.Project.Length > 0) ToolTip.SetTip(project, approval.Project);
         var facts = Kit.Column(2,
             approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
@@ -259,7 +262,8 @@ public static class PermissionsView
             // above the answers where it cannot be approved past.
             Kit.Selectable("Risk · " + RiskText(approval.Request), "caption"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
-            approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
+            approval.Request.Payload.Length > 0
+                ? Kit.Selectable(Trex.Core.Runtime.Redactor.RedactPaths(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload)), "small") : null,
             // Two answers, then the longer list of scopes only if it is asked for. Deny is a real choice, so it carries
             // the weight of a button rather than the look of a footnote.
             Kit.Wrap(Kit.Button("Allow once", () => Decide(workspace, approval, ApprovalScope.Once), "primary"),
