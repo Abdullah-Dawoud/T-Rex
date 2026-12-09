@@ -1,5 +1,9 @@
+using System.Collections;
+using System.Reflection;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Trex.Core.Agents;
+using Trex.Core.Orchestration;
 using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Core.Runtime;
@@ -76,6 +80,41 @@ public sealed class OpenFromActivityTests
         Assert.Equal(before, Ids());
         Assert.Equal(saved.Id, fixture.Workspace.Session?.Id);
         Assert.False(fixture.Workspace.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public void Opening_a_chat_whose_run_is_parked_reattaches_it_and_starts_nothing()
+    {
+        using var fixture = new Fixture();
+        // A run parked exactly as Workspace.ParkRunning parks it, the same way BackgroundApprovalOriginTests builds one: the engine is alive and
+        // waiting, and the chat is in the background list.
+        var adapter = new OllamaAdapter(() => "fixture");
+        var member = new TeamMember(adapter, "fixture", null, true, PrivacyKind.Local);
+        var engine = new RequestEngine(new RequestOptions { Project = fixture.Project, Request = "Run the fixture command", Members = [member], Leader = member },
+            new AgentRegistry(fixture.Core.Platform, [adapter]), fixture.Workspace);
+        var chat = engine.Session;
+        var workspaceType = typeof(Workspace);
+        var parkedType = workspaceType.GetNestedType("ParkedRun", BindingFlags.NonPublic)!;
+        var parked = (IDictionary)workspaceType.GetField("_parked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(fixture.Workspace)!;
+        parked[chat.Id] = Activator.CreateInstance(parkedType, [engine, new CancellationTokenSource()]);
+        Assert.True(fixture.Core.Sessions.Save(chat));
+        string[] Ids() => fixture.Core.Sessions.List().Select(item => item.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var before = Ids();
+
+        // The Activity card's own path into Home, with the run alive in this app.
+        fixture.Workspace.ShowSession(chat);
+        fixture.Main.Navigate("home");
+        Dispatcher.UIThread.RunJobs();
+        fixture.Main.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        // No second chat, and nothing new started from this one.
+        Assert.Equal(before, Ids());
+        Assert.DoesNotContain(fixture.Core.Sessions.List(), item => item.ContinuedFrom == chat.Id);
+        // The live run came back to the front instead of being restarted.
+        Assert.Equal(chat.Id, fixture.Workspace.Session?.Id);
+        Assert.Contains(chat.Id, fixture.Workspace.RunningSessionIds);
+        Assert.Equal(0, fixture.Workspace.BackgroundRuns);
     }
 
     [AvaloniaFact]
