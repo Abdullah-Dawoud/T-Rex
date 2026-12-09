@@ -384,6 +384,14 @@ public sealed class MainWindow : Window, IWorkspaceUi
         opacity = overlay.Opacity.ToString("0.##"),
         children = overlay.GetVisualChildren().Count(),
         chain = Chain(overlay),
+        // The layer itself has no children when this happens, so the popup that owns it lives beside it. Naming the
+        // siblings and their children is what turns "a popup opened" into "this popup opened": a tooltip presenter, a
+        // combo box dropdown and a flyout are all distinguishable by the type names here.
+        beside = string.Join(",", (overlay.GetVisualParent()?.GetVisualChildren() ?? []).Select(child =>
+            child.GetType().Name + "(" + string.Join("/", child.GetVisualChildren().Select(grand => grand.GetType().Name)) + ")")),
+        // If the card takes focus when it is inserted and something opens a tooltip on focus, this names it without a further experiment.
+        focus = FocusManager?.GetFocusedElement() is Control focused
+            ? focused.GetType().Name + ":" + (AutomationProperties.GetName(focused) ?? "") : "none",
     });
 
     private async void OnOpened(object? sender, EventArgs e)
