@@ -150,8 +150,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             {
                 var latest = attempts[0];
                 var attemptNote = attempts.Length > 1 ? $" · attempt {attempts.Length} of {attempts.Length}" : "";
-                var meta = $"{Kit.Ago(latest.CreatedAt)} · {(latest.Projectless ? "No project" : Path.GetFileName(latest.Project.TrimEnd('/', '\\')))} · {latest.Tasks} task{(latest.Tasks == 1 ? "" : "s")}{attemptNote}";
-                var row = ListButton(latest.Id, latest.Title, meta, latest.Status, latest.ProductionReady, latest.ReviewStatus);
+                var meta = $"{Kit.Ago(latest.CreatedAt)} · {(latest.Projectless ? "No project" : Path.GetFileName(latest.Project.TrimEnd('/', '\\')))} · {latest.Tasks} plan item{(latest.Tasks == 1 ? "" : "s")}{attemptNote}";
+                var row = ListButton(latest.Id, latest.Title, meta, latest.Status, latest.ProductionReady, latest.ReviewStatus, latest.EndedByDenial);
                 if (attempts.Length > 1 && row.Content is StackPanel content)
                     content.Children.Add(Kit.Text("Earlier: " + string.Join(" · ", attempts.Skip(1).Take(3)
                         .Select(item => $"{HomePage.StatusLook(item.Status, item.ProductionReady, item.ReviewStatus, item.EndedByDenial).Text}, {Kit.Ago(item.CreatedAt)}")), "caption", "Text3Brush"));
@@ -173,7 +173,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             // so it gets the row's badge from the same summary the list uses.
             var summary = Workspace.Core.Sessions.Summarize(first.SessionId);
             var button = ListButton(first.SessionId, first.SessionTitle, $"{group.Count()} match{(group.Count() == 1 ? "" : "es")} · {Path.GetFileName(first.Project.TrimEnd('/', '\\'))}",
-                summary?.Status, summary?.ProductionReady ?? false, summary?.ReviewStatus ?? "");
+                summary?.Status, summary?.ProductionReady ?? false, summary?.ReviewStatus ?? "", summary?.EndedByDenial == true);
             ((StackPanel)button.Content!).Children.Add(Kit.Text($"{first.Where}: {first.Snippet}", "caption"));
             _list.Children.Add(button);
         }
@@ -184,9 +184,9 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
     /// check" for the same state the card called "Needs a review", and two names for one state read as two different problems. What
     /// kind of check was missing belongs in the row's meta line, which names it.
     /// </summary>
-    private static (string Text, Tone Tone, string Icon) VerdictLook(SessionStatus status, bool productionReady, string reviewStatus)
+    private static (string Text, Tone Tone, string Icon) VerdictLook(SessionStatus status, bool productionReady, string reviewStatus, bool declined = false)
     {
-        var look = HomePage.StatusLook(status, productionReady, reviewStatus);
+        var look = HomePage.StatusLook(status, productionReady, reviewStatus, declined);
         return status == SessionStatus.OutputReadyReviewIncomplete ? ("Needs a review", look.Tone, look.Icon) : look;
     }
 
@@ -194,7 +194,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
     private static string RequestKey(string title) =>
         string.Join(' ', title.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
 
-    private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false, string reviewStatus = "")
+    private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false, string reviewStatus = "", bool declined = false)
     {
         var titleBlock = Kit.Text(title, "body");
         titleBlock.MaxLines = 2;
@@ -207,7 +207,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             // The badge says the state a person acts on. "Finished · Review failed" asked them to act on two words at once;
             // the product already has one phrase for this - a run that finished without a check - and the meta line names
             // which check, so the badge and the detail cannot disagree.
-            var (text, tone, icon) = VerdictLook(value, productionReady, reviewStatus);
+            var (text, tone, icon) = VerdictLook(value, productionReady, reviewStatus, declined);
             badge = Kit.Badge(text, tone, icon);
             badge.HorizontalAlignment = HorizontalAlignment.Left;
         }
@@ -231,7 +231,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
 
     private Control Detail(Session session)
     {
-        var (text, tone, icon) = VerdictLook(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? "");
+        var (text, tone, icon) = VerdictLook(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? "", session.EndedByDenial);
         var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         titleRow.Children.Add(Kit.Text(session.Title, "title"));
         var statusBadge = Kit.Badge(text, tone, icon);
