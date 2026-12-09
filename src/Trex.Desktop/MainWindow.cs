@@ -751,7 +751,16 @@ public sealed class MainWindow : Window, IWorkspaceUi
     public async Task PickProjectAsync()
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a project folder", AllowMultiple = false });
-        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path) _workspace.OpenProject(path);
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        // The folder becomes a project, and everything the agents do afterwards happens in it, so the full path is shown and
+        // confirmed before the project exists. A picker that adds a character nobody typed would otherwise create it in the
+        // wrong place silently.
+        var known = _workspace.Core.SettingsStore.AllProjects().Any(profile =>
+            string.Equals(profile.Path.TrimEnd('/', '\\'), path.TrimEnd('/', '\\'), StringComparison.Ordinal));
+        if (!known && !await ConfirmAsync("Create a project in this folder?",
+                Trex.Core.Runtime.Redactor.RedactPaths(path) + "\n\nEverything the agents do for this project happens in this folder.",
+                "Create project", "Cancel")) return;
+        _workspace.OpenProject(path);
     }
 
     private void ShowProjectMenu()
@@ -764,7 +773,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
             menu.Items.Add(item);
         }
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-        var chat = new MenuItem { Header = "Chat without project" };
+        // One name for the state everywhere: the header says "No project", so the menu says it too, and it is marked when it is
+        // the scope in force.
+        var chat = new MenuItem { Header = "No project", ToggleType = MenuItemToggleType.Radio, IsChecked = _workspace.Project is null };
         chat.Click += (_, _) => { _workspace.ClearProject(); Navigate("home"); };
         menu.Items.Add(chat);
         var open = new MenuItem { Header = "Open project folder...", InputGesture = Kit.Gesture(Key.O) };

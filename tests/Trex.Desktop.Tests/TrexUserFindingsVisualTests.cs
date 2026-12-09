@@ -584,4 +584,32 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding14_projects_with_no_project_open_states_its_scope_instead_of_drawing_settings()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "trex-findings-scope-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var (_, workspace) = Start("scopeless");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            workspace.OpenProject(folder);
+            workspace.ClearProject();
+            main.Navigate("projects");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding14-projects-no-project-900");
+            // No settings are drawn for a project nobody picked: no permission switch can be flipped from here.
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Trusted project");
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Let agents change files");
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "No project open");
+            main.Width = 720;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding14-projects-no-project-720");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

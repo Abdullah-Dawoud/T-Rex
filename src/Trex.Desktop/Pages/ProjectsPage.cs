@@ -63,7 +63,9 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         _list.Children.Clear();
         var profiles = Workspace.Core.SettingsStore.AllProjects().ToList();
         if (Workspace.Project is { } current && profiles.All(profile => profile.Path != current.Path)) profiles.Insert(0, current);
-        _selected ??= Workspace.Project?.Path ?? profiles.FirstOrDefault()?.Path;
+        // Only a project the person opened or picked is shown. Falling back to the first saved project drew its settings, including
+        // its permission switches, under a header that said there was no project.
+        _selected ??= Workspace.Project?.Path;
         if (profiles.Count == 0)
         {
             _list.Children.Add(Kit.EmptyState(Icons.Folder, "No projects yet", "Open a project folder to start."));
@@ -88,8 +90,30 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             AutomationProperties.SetName(button, profile.Name);
             _list.Children.Add(button);
         }
-        var selected = profiles.FirstOrDefault(profile => profile.Path == _selected) ?? profiles[0];
+        if (_selected is not { } chosen || profiles.FirstOrDefault(profile => profile.Path == chosen) is not { } selected)
+        {
+            _detail.Content = NoProjectChosen();
+            return;
+        }
         _detail.Content = Detail(selected);
+    }
+
+    /// <summary>The page with nothing picked: it says what the page would act on, and offers the two ways to get there.</summary>
+    private Control NoProjectChosen()
+    {
+        var folder = Kit.Button("Open a project folder...", () => _ = PickProjectAsync(), "primary", Icons.Folder);
+        AutomationProperties.SetName(folder, "Open a project folder");
+        return Kit.Column(12,
+            Kit.EmptyState(Icons.Folder, "No project open", "These settings belong to one project at a time. Pick a project from the list to see and change its settings, or open a folder."),
+            Kit.Wrap(folder));
+    }
+
+    private async Task PickProjectAsync()
+    {
+        if (await Window.PickFolderAsync("Open a project folder") is not { } path) return;
+        Workspace.OpenProject(path);
+        _selected = path;
+        Refresh();
     }
 
     /// <summary>Asks for the project's folder and keeps every setting when the person picks it.</summary>
