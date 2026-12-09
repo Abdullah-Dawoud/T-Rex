@@ -929,6 +929,21 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Kit.Text("Before a skill installs", "subtitle"),
             Kit.Text("Cisco Skill Scanner checks the staged files on this computer before anything is installed. With this on, every install is checked without asking; with it off, each install asks first.", "small"),
             automatic));
-        return Kit.Column(12, scanCard, sources, fromGitHub, fromFolder, fromZip, mcp);
+        var hostedName = new TextBox { PlaceholderText = "Name, e.g. Notion" };
+        var hostedUrl = new TextBox { PlaceholderText = "Address, e.g. https://mcp.example.com/mcp" };
+        var hostedScopes = new TextBox { PlaceholderText = "Scopes from its documentation, space separated (optional)" };
+        foreach (var (box, label) in new[] { (hostedName, "Name"), (hostedUrl, "Server address"), (hostedScopes, "Scopes") }) AutomationProperties.SetName(box, label);
+        var hosted = Kit.Card(Kit.Column(8,
+            Kit.Text("Connect a hosted tool by signing in", "subtitle"),
+            Kit.Text("For a hosted server that signs you in through the provider instead of taking a pasted key. T-Rex opens the provider's page in your browser and your password stays there. You need a client id from the provider, and the secret when it issues one.", "small"),
+            hostedName, hostedUrl, hostedScopes,
+            Kit.Button("Sign in and connect", async () =>
+            {
+                var seed = new McpOAuthPanel.Seed((hostedName.Text ?? "").Trim(), (hostedUrl.Text ?? "").Trim(),
+                    "Connected by signing in to the provider.", (hostedScopes.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                if (await new McpOAuthPanel(Window).AddAsync(seed) is null) return;
+                Refresh(); changed?.Invoke();
+            }, "primary", Icons.External)));
+        return Kit.Column(12, scanCard, sources, fromGitHub, fromFolder, fromZip, mcp, hosted);
     }
 }
