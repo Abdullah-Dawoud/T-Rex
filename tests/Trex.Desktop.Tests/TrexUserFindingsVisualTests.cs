@@ -1,6 +1,7 @@
 using Trex.Core;
 using Trex.Core.Platform;
 using Trex.Desktop;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -251,5 +252,42 @@ public sealed class TrexUserFindingsVisualTests
             Trex.Core.Agents.AgentReadiness.DetectedUnsupported,
         })
             Assert.False(Trex.Desktop.Pages.AgentsPage.ShowsRetryDetection(readiness), readiness.ToString());
+    }
+
+    [AvaloniaFact]
+    public void Finding4_At_900_the_search_keeps_its_icon_and_the_name_keeps_its_distance()
+    {
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-findings-topbar-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        core.Settings.WorkspacePanelOpen = true;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            List<Button> Named(string name) => main.GetVisualDescendants().OfType<Button>()
+                .Where(button => Avalonia.Automation.AutomationProperties.GetName(button) == name).ToList();
+            // Two controls with the same name exist; only the icon form is shown at this width.
+            var shown = Named("Search and commands").Where(button => button.IsEffectivelyVisible).ToList();
+            Assert.Single(shown);
+            Assert.True(shown[0].Content is not StackPanel, "the search keeps its words at 900, where they read as part of the project name");
+            var project = Named("Current project").Single(button => button.IsEffectivelyVisible);
+            var nameEnd = project.TranslatePoint(new Point(project.Bounds.Width, 0), main)!.Value.X;
+            var searchStart = shown[0].TranslatePoint(new Point(0, 0), main)!.Value.X;
+            Assert.True(searchStart - nameEnd >= 11, $"the project name ends {searchStart - nameEnd:0.#}px before the search");
+            // The wide window goes back to the search that says its name.
+            var compact = shown[0];
+            main.Width = 1280;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var wide = Named("Search and commands").Where(button => button.IsEffectivelyVisible).ToList();
+            Assert.Single(wide);
+            Assert.NotSame(compact, wide[0]);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
     }
 }
