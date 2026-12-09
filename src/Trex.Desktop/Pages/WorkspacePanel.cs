@@ -752,7 +752,10 @@ public sealed partial class WorkspacePanel : UserControl
             SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source)),
             DefaultExtension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.'),
         });
-        if (file?.TryGetLocalPath() is not { } destination) return;
+        if (file?.TryGetLocalPath() is not { } chosen) return;
+        var name = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source));
+        var extension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.');
+        var destination = ResolveSaveDestination(chosen, name, extension);
         try
         {
             Trex.Core.Memory.MemorySelectedFiles.DemandRegular(source);
@@ -760,7 +763,29 @@ public sealed partial class WorkspacePanel : UserControl
             File.Copy(source, destination, overwrite: false);
             _window.Toast("Output saved", Path.GetFileName(destination), ToastKind.Success);
         }
-        catch (Exception ex) { _window.Toast("Could not save output", ex.Message, ToastKind.Error); }
+        catch (Exception ex)
+        {
+            // A plain sentence first, then the system's own words: the raw message alone named a file the person never typed.
+            _window.Toast("Could not save output",
+                $"T-Rex could not write {Path.GetFileName(destination)} into {Path.GetDirectoryName(destination)}. {ex.Message}", ToastKind.Error);
+        }
+    }
+
+    /// <summary>
+    /// The picker appends the default extension to whatever was typed, so a person who typed a folder ("/tmp") gets "/tmp.txt" back and the save fails
+    /// with a path they never typed. When the typed name, with that extension taken off, is an existing folder, the file goes inside it under the name the
+    /// dialog suggested.
+    /// </summary>
+    internal static string ResolveSaveDestination(string chosen, string suggestedFileName, string extension)
+    {
+        var suffix = extension.Length > 0 ? "." + extension : "";
+        if (suffix.Length > 0 && chosen.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            var typed = chosen[..^suffix.Length];
+            if (typed.Length > 0 && Directory.Exists(typed)) return Path.Combine(typed, suggestedFileName + suffix);
+        }
+        if (Directory.Exists(chosen)) return Path.Combine(chosen, suggestedFileName + suffix);
+        return chosen;
     }
 
     private void OpenExternally(string path)
