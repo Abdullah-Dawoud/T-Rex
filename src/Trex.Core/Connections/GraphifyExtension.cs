@@ -25,6 +25,15 @@ public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService
     };
 
     public const string Id = "graphify-local";
+    /// <summary>
+    /// What Graphify asks to have installed: the [mcp] extra and the second console script it adds are this entry's own data, so the installer reads a
+    /// spec and a required program instead of naming a package.
+    /// </summary>
+    public static PackageRef Package => new("pypi", "graphifyy", Version, "graphify", [])
+    {
+        InstallSpec = $"graphifyy[mcp]=={Version}",
+        RequiredScripts = ["graphify-mcp"],
+    };
     public const string Version = "0.9.106";
     private readonly SemaphoreSlim _operation = new(1);
     private readonly object _graphGate = new();
@@ -36,7 +45,7 @@ public sealed class GraphifyExtension(ManagedPackages packages, IPlatformService
     public async Task InstallAsync(CancellationToken token)
     {
         await _operation.WaitAsync(token).ConfigureAwait(false);
-        try { await packages.InstallAsync(Id, new("pypi", "graphifyy", Version, "graphify", []), null, token, "Graphify").ConfigureAwait(false); }
+        try { await packages.InstallAsync(Id, Package, null, token, "Graphify").ConfigureAwait(false); }
         finally { _operation.Release(); }
     }
 

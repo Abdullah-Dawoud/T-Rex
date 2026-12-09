@@ -25,7 +25,22 @@ public sealed record ManagedInstall(string SkillId, string Kind, string Package,
 /// <summary>The pinned package behind an npx or uvx command line from the reviewed catalog.</summary>
 public sealed record PackageRef(string Kind, string Name, string Version, string Executable, IReadOnlyList<string> RestArguments)
 {
-    public string Spec => Kind == "npm" ? $"{Name}@{Version}" : $"{Name}=={Version}";
+    /// <summary>
+    /// The exact thing to hand the installer when it is more than name==version: an extra such as "graphifyy[mcp]", pinned by the entry that asks for
+    /// the install. The installer reads the spec it is given and knows no package names of its own; a name in an if-statement is what grew the
+    /// graphifyy carve-out in the first place.
+    /// </summary>
+    public string InstallSpec { get; init; } = "";
+
+    /// <summary>The Python range this entry needs. Empty takes the managed default; an entry may narrow or widen it.</summary>
+    public string Python { get; init; } = "";
+
+    /// <summary>Programs the package must leave in the environment besides <see cref="Executable"/>, such as an extra's second console script.</summary>
+    public IReadOnlyList<string> RequiredScripts { get; init; } = [];
+
+    public string Spec => InstallSpec.Length > 0 ? InstallSpec : Kind == "npm" ? $"{Name}@{Version}" : $"{Name}=={Version}";
+
+    public string PythonSpec => Python.Length > 0 ? Python : ManagedPythonLock.PythonSpec;
 
     /// <summary>Reads "npx -y @scope/name@1.2.3 --flag" or "uvx [--from pkg==1.2.3 cmd | pkg==1.2.3] args". Null when it is not a pinned package.</summary>
     public static PackageRef? Parse(string command, IReadOnlyList<string> args)
@@ -305,7 +320,8 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             var python = Path.Combine(scripts, windows ? "python.exe" : "python");
             if (!File.Exists(executable) || !File.Exists(python)) return null;
             Memory.MemorySelectedFiles.DemandRegular(executable);
-            if (package.Name == "graphifyy" && !File.Exists(Path.Combine(scripts, windows ? "graphify-mcp.exe" : "graphify-mcp"))) return null;
+            foreach (var required in package.RequiredScripts)
+                if (!File.Exists(Path.Combine(scripts, required + (windows ? ".exe" : "")))) return null;
             var prefix = System.Text.RegularExpressions.Regex.Replace(package.Name.ToLowerInvariant(), "[-_.]+", "_");
             var distribution = prefix + "-" + package.Version + ".dist-info";
             var lib = Path.Combine(environment, windows ? "Lib" : "lib");
@@ -390,7 +406,6 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
     {
         var uv = platform.FindExecutable("uv") ?? throw new InstallFailedException("uv is needed first.");
         var venv = Path.Combine(staging, "venv");
-        var graphify = package.Name == "graphifyy";
         // uv and any build code it runs get the allowlisted environment and the network settings only, never the user's tokens.
         var environment = ManagedPythonLock.InstallEnvironment(platform);
         // One rule for every managed install: uv fetches the interpreter it needs and keeps it under T-Rex's data root, so the machine's own python
@@ -402,14 +417,14 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
         environment["UV_CACHE_DIR"] = Path.Combine(runtime, "cache");
         environment["UV_PYTHON_CACHE_DIR"] = Path.Combine(runtime, "archives");
         environment["UV_PYTHON_NO_REGISTRY"] = "1";
-        var create = VenvArguments(venv);
+        var create = VenvArguments(venv, package.PythonSpec);
         progress?.Report("Creating a private Python environment (uv venv)");
         await RunAsync(uv, create, staging, "uv venv", cancellationToken, environment: environment).ConfigureAwait(false);
         var python = platform.Os == OsKind.Windows ? Path.Combine(venv, "Scripts", "python.exe") : Path.Combine(venv, "bin", "python");
         var version = await PythonVersionAsync(python, staging, cancellationToken).ConfigureAwait(false);
-        progress?.Report(version.Length > 0 ? $"Using Python {version} (T-Rex provides {ManagedPythonLock.PythonSpec})" : "Using the Python T-Rex provides");
+        progress?.Report(version.Length > 0 ? $"Using Python {version} (T-Rex provides {package.PythonSpec})" : "Using the Python T-Rex provides");
         // Copies instead of hard links: a file held open by a virus scanner cannot break the install.
-        var spec = graphify ? $"graphifyy[mcp]=={package.Version}" : package.Spec;
+        var spec = package.Spec;
         try
         {
             if (ManagedPythonLock.For(package.Name, package.Version) is { } locked)
@@ -423,7 +438,7 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
             }
             else
             {
-                progress?.Report($"uv pip install {package.Spec}");
+                progress?.Report($"uv pip install {spec}");
                 await RunAsync(uv, ["pip", "install", "--python", python, "--link-mode", "copy", spec], staging, $"Install {spec}", cancellationToken, environment: environment).ConfigureAwait(false);
             }
         }
@@ -439,10 +454,11 @@ public sealed class ManagedPackages(IPlatformService platform, ProcessRunner run
 
     /// <summary>
     /// The venv command every managed Python install runs. It always names the interpreter, so no install can fall back to whichever python the machine
-    /// happens to have, and it takes nothing but the target path, so no package can carry its own exception.
+    /// happens to have. The range comes from the entry asking for the install, which may narrow or widen the default, and the default lives in one
+    /// place for an entry that says nothing.
     /// </summary>
-    internal static IReadOnlyList<string> VenvArguments(string venv) =>
-        ["venv", venv, "--quiet", "--python", ManagedPythonLock.PythonSpec];
+    internal static IReadOnlyList<string> VenvArguments(string venv, string pythonSpec) =>
+        ["venv", venv, "--quiet", "--python", pythonSpec.Length > 0 ? pythonSpec : ManagedPythonLock.PythonSpec];
 
     /// <summary>
     /// A sentence a person can act on, in front of the tool's own text: which interpreter T-Rex used, and that the package wanted a different one.
