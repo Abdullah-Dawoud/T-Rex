@@ -205,6 +205,7 @@ public sealed class CatalogScanScanner
 
 public sealed class CatalogScanCounts
 {
+    public int Critical { get; set; }
     public int High { get; set; }
     public int Medium { get; set; }
     public int Low { get; set; }
@@ -216,7 +217,10 @@ public sealed class CatalogScanFile
     public string Sha256 { get; set; } = "";
 }
 
-/// <summary>One finding, in the shape the scanner itself reports: severity, title, file, and one line on what to do about it.</summary>
+/// <summary>
+/// One finding, in the shape the scanner itself reports: severity, title, file, and one line on what to do about it. Severity is
+/// critical, high, medium, low or info, read without regard to case; info is listed but never counted.
+/// </summary>
 public sealed class CatalogScanFinding
 {
     /// <summary>"high", "medium" or "low".</summary>
