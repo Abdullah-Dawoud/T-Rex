@@ -261,7 +261,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.InstalledReady => "Ready",
         AgentReadiness.InstalledAuthRequired => "Needs sign-in",
         AgentReadiness.InstalledBroken => "Not working",
-        AgentReadiness.Checking => "Needs sign-in",
+        // The scan has not answered yet, so the card may not claim anything about an account. "Needs sign-in" is a fact about an
+        // installed agent whose sign-in was checked and found missing; before the check, the honest word is the check itself.
+        AgentReadiness.Checking => "Checking",
         AgentReadiness.NotInstalled when status == AgentStatus.SetupNeeded => "Setup needed",
         _ => status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed",
     };
@@ -314,7 +316,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (installed && !checkSignIn) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
-        if (readiness is AgentReadiness.NotInstalled or AgentReadiness.InstalledBroken)
+        // A card that was never installed offers its two moves - Install (or Install manually) and Setup instructions - and the page's own
+        // Scan again is the one rescan on the screen. A third button in the card's row made the first move ambiguous.
+        if (readiness is AgentReadiness.InstalledBroken)
             Add(Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
         return row;
     }

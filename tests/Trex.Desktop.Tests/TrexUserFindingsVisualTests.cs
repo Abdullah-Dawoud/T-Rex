@@ -242,16 +242,30 @@ public sealed class TrexUserFindingsVisualTests
         {
             main.Navigate("agents");
             main.Show();
-            main.UpdateLayout();
-            Dispatcher.UIThread.RunJobs();
-            var names = main.GetVisualDescendants().OfType<Button>()
+            // The cards start in their checking state and settle once the scan answers, which takes about a second and a half here. The
+            // test waits for that answer on a real condition - no card still says Checking - instead of asserting one pump after Show,
+            // which only ever measured the state before the scan. Bounded, so a scan that never answers fails here and says so.
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            List<string> Names() => main.GetVisualDescendants().OfType<Button>()
                 .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
+            while (DateTime.UtcNow < deadline)
+            {
+                Dispatcher.UIThread.RunJobs();
+                main.UpdateLayout();
+                var settled = !main.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Checking");
+                if (settled && Names().Any(name => name is "Install" or "Install manually")) break;
+                Thread.Sleep(25);
+            }
+            Dispatcher.UIThread.RunJobs();
+            main.UpdateLayout();
+            var names = Names();
+            Assert.DoesNotContain("Checking", main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
             // Nothing is installed on this machine, so no card has a failed detection to retry.
             Assert.DoesNotContain("Retry detection", names);
-            // The two moves a not-installed agent offers, and the one control that rescans the machine.
+            // The two moves a not-installed agent offers, and the one control that rescans the machine: the page's own, not one per card.
             Assert.Contains(names, name => name is "Install" or "Install manually");
             Assert.Contains("Setup instructions", names);
-            Assert.Contains("Scan again", names);
+            Assert.Single(names, name => name == "Scan again");
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

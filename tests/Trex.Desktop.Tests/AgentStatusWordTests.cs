@@ -18,6 +18,9 @@ public sealed class AgentStatusWordTests
         Assert.Equal("Not working", AgentsPage.StatusWord(AgentReadiness.InstalledBroken, true, AgentStatus.Supported));
         Assert.Equal("Not installed", AgentsPage.StatusWord(AgentReadiness.NotInstalled, false, AgentStatus.NotInstalled));
         Assert.Equal("Not for this system", AgentsPage.StatusWord(AgentReadiness.NotInstalled, false, AgentStatus.PlatformUnsupported));
+        // Before the scan answers, the card knows nothing about an account, so it may not say "Needs sign-in": that word belongs to an
+        // installed agent whose sign-in was checked and found missing.
+        Assert.Equal("Checking", AgentsPage.StatusWord(AgentReadiness.Checking, false, AgentStatus.Supported));
     }
 
     [Fact]
