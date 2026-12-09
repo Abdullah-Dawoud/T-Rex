@@ -164,8 +164,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // Every open and close of the plan list writes one line with its reason, so a session can be read in order instead of guessed at
         // from the time of a press.
         _planBar.Log = (name, data) => Workspace.Core.Log.Write(name, data);
-        // Opening the list moves the page, so a question already waiting is brought back into view in the same pass.
-        _planBar.Opened = BringAnswersIntoView;
+        // Opening the list moves the page, so a question already waiting is brought back into view in the same pass. It also settles the
+        // curtain: once the person has opened the plan list themselves, the one-second clock's auto-open has nothing left to do, and it must
+        // never re-open a list they just closed. That was the double toggle in the tester's session: a press closed the list and the clock
+        // opened it again 127 ms later.
+        _planBar.Opened = () => { _curtainOpened = true; BringAnswersIntoView(); };
         _liveHeader = new LiveActivityHeader(Workspace);
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
@@ -1120,7 +1123,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // person opens and closes it after that, and nothing about the plan ever forces the agent to make one. Never while a
         // question is waiting for an answer: opening a sheet at the moment the app asks something is how the first press on the
         // card was spent closing it instead of answering.
-        if (!_curtainOpened && Workspace.PendingApprovals.Count == 0 && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle(); }
+        if (!_curtainOpened && Workspace.PendingApprovals.Count == 0 && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle("auto"); }
         _stats?.Sync();
         _homeWork?.RefreshClock();
         // The stop window can expire with no event of any kind, so the clock is what turns it into words and a choice.

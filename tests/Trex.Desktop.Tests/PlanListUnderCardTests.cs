@@ -224,6 +224,67 @@ public sealed class PlanListUnderCardTests
     }
 
     [AvaloniaFact]
+    public async Task One_slow_press_on_the_bar_writes_exactly_one_plan_list_line()
+    {
+        // The tester's session: one press on the bar, plan_list_close at 18:40:22.429 and plan_list_open at 18:40:22.556, 127 ms apart, with a
+        // single window_press naming the bar itself. A press held for about that long and released is the shape, so this holds the button down
+        // for 130 ms and counts the lines: one press must produce one line, whichever handler answers it.
+        var lines = new List<string>();
+        var bar = new LivePlanBar(id => id) { Log = (name, data) => lines.Add($"{name} {data}") };
+        bar.Refresh(new Session
+        {
+            Request = "goal", Status = SessionStatus.Running,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Running, Started = DateTimeOffset.UtcNow },
+                new() { Id = "t2", Title = "Two", State = TaskState.Queued },
+            ],
+        }, running: true);
+        var window = new Window { Width = 500, Height = 300, Content = bar };
+        try
+        {
+            window.Show();
+            for (var pass = 0; pass < 3; pass++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            var at = bar.TranslatePoint(new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2), window);
+            Assert.NotNull(at);
+            window.MouseMove(at!.Value);
+            for (var pass = 0; pass < 3; pass++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            window.MouseDown(at.Value, MouseButton.Left);
+            await Task.Delay(130);
+            for (var pass = 0; pass < 3; pass++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            window.MouseUp(at.Value, MouseButton.Left);
+            for (var pass = 0; pass < 3; pass++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            var list = string.Join(" | ", lines);
+            Assert.True(lines.Count == 1, $"one press wrote {lines.Count} plan_list lines: {list}");
+            Assert.Contains("plan_list_open", lines[0]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void A_list_the_person_closed_is_not_reopened_by_the_clock()
+    {
+        // The tester's session: one press closed the list, and 127 ms later the one-second clock's auto-open opened it again, logging the default
+        // reason so it looked like a second press. The person's own open settles the curtain, so nothing on a clock tick can re-open what they
+        // closed. This presses twice with no further input and then lets the clock run.
+        using var screen = new Screen();
+        screen.ShowPlan(SessionStatus.Running, TaskState.Running);
+        screen.Pump();
+        var bar = screen.Bar;
+        Assert.True(bar.IsVisible, "the plan bar was not on screen, so the case was not reproduced");
+        Assert.False(bar.IsExpanded, "the list was already open before the person touched it");
+
+        screen.Press(bar);          // the person opens it
+        Assert.True(bar.IsExpanded, "the press did not open the list");
+        screen.Press(bar);          // and closes it
+        Assert.False(bar.IsExpanded, "the second press did not close the list");
+
+        // No further input. The clock ticks as it does every second while a run is going.
+        for (var pass = 0; pass < 4; pass++) { screen.Pump(); screen.Clock(); }
+        Assert.False(bar.IsExpanded, "the clock re-opened a list the person had just closed");
+    }
+
+    [AvaloniaFact]
     public async Task A_card_that_does_not_fit_brings_its_answer_row_inside_a_panel_the_height_of_a_real_one()
     {
         // The same measurement the tester complained about, at a panel height that resembles his window rather than a 190 px test viewport: the

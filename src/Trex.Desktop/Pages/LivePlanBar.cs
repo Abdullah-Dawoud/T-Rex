@@ -74,7 +74,7 @@ public sealed class LivePlanBar : Border
         Child = Kit.Column(6, header, _progress, _sheet);
         // Tunnel, and handled events too: a child inside the row that answers the press must not make the row dead to it.
         AddHandler(PointerPressedEvent, RowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle(); } };
+        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle("key"); } };
     }
 
     private void RowPressed(object? sender, PointerPressedEventArgs e)
@@ -82,7 +82,7 @@ public sealed class LivePlanBar : Border
         var point = e.GetCurrentPoint(this);
         if (!point.Properties.IsLeftButtonPressed && point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
         e.Handled = true;
-        Toggle();
+        Toggle("toggled");
     }
 
     /// <summary>
