@@ -79,7 +79,7 @@ public sealed partial class Workspace
         : "";
 
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
-    private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId));
+    private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId, project));
 
     private static string PathKey(string path)
     {
@@ -93,10 +93,16 @@ public sealed partial class Workspace
         lock (_grantLock) return _trustAnswers.TryGetValue(PathKey(project.Path), out var answer) ? answer : project.Trusted;
     }
 
-    private bool ChatGranted(string sessionId)
+    /// <summary>
+    /// Whether this chat holds a Full Access grant for <paramref name="project"/>. The grant is scoped to the folder it was given for: a chat granted
+    /// access in a folder does not carry it into projectless work or into another folder, which is what the switch promises ("Full Access for this
+    /// folder") and what clearing the project is expected to end.
+    /// </summary>
+    private bool ChatGranted(string sessionId, ProjectProfile? project)
     {
         if (sessionId.Length == 0) return false;
-        lock (_grantLock) return _chatGrants.ContainsKey(sessionId);
+        lock (_grantLock) return _chatGrants.TryGetValue(sessionId, out var granted)
+            && (project is null ? granted.Length == 0 : SessionStore.SamePath(granted, project.Path));
     }
 
     private void GrantChat(string sessionId, string project)

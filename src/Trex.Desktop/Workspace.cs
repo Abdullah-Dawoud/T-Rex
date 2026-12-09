@@ -467,6 +467,9 @@ public sealed partial class Workspace : IEngineHost
         }
         SaveState(); // Preserve this project's draft before returning to the projectless draft.
         ClearDraftFullAccess();
+        // Full Access is granted for a folder, so clearing the folder ends this chat's grant: reopening the same folder later must not restore a switch
+        // the person has already been told is off. A run parked in the background keeps the grant it captured when it started.
+        RevokeFullAccess(null, Session?.Id);
         Project = null;
         var projectlessDraft = State.DraftAttachments.ToList();
         RestoreDraftAttachments([]);
