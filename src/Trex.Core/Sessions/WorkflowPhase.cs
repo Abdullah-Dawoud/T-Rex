@@ -33,7 +33,17 @@ public static class WorkflowPhase
     {
         lock (session)
         {
-            if (!live && SessionStatusText.IsActive(session.Status)) return (WorkflowStage.SavedWork, SavedWork);
+            if (!live && SessionStatusText.IsActive(session.Status))
+            {
+                // Nothing is running this chat, so "running" is history, not a live state. What it stopped on is the difference between
+                // "still working" and a dead end: a question or an approval that nobody can answer now has to be said in words. The
+                // tester met this as "Saved work · Planning the work" with a Reply box and nothing saying what it was waiting for.
+                var waiting = session.Question is { Completed: false } ? "Stopped waiting for your answer"
+                    : session.Events.Any(item => item.Kind == RuntimeEventKind.ApprovalRequired && item.State == "Waiting")
+                        ? "Stopped waiting for your approval"
+                        : SavedWork;
+                return (WorkflowStage.SavedWork, waiting);
+            }
             if (!live || session.Status != SessionStatus.Running)
                 return session.Status switch
                 {
