@@ -123,9 +123,9 @@ public sealed class TirexOnboardingTests
             Assert.Single(host.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("primary"));
 
             Click(host, "Start with a first task");
-            Assert.Equal(OnboardingView.FirstTaskRequest, workspace.State.DraftRequest);
-            Assert.DoesNotContain("explain its structure", workspace.State.DraftRequest);
-            Assert.DoesNotContain("existing checks", workspace.State.DraftRequest);
+            Assert.Equal(OnboardingView.FirstTaskRequest, workspace.DraftFor(workspace.ComposerChatId));
+            Assert.DoesNotContain("explain its structure", workspace.DraftFor(workspace.ComposerChatId));
+            Assert.DoesNotContain("existing checks", workspace.DraftFor(workspace.ComposerChatId));
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }

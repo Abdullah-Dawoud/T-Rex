@@ -1,7 +1,10 @@
 using Trex.Core;
 using Trex.Core.Platform;
+using Trex.Core.Sessions;
 using Trex.Desktop;
+using Trex.Desktop.Pages;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -287,6 +290,51 @@ public sealed class TrexUserFindingsVisualTests
             var wide = Named("Search and commands").Where(button => button.IsEffectivelyVisible).ToList();
             Assert.Single(wide);
             Assert.NotSame(compact, wide[0]);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void Finding1_A_draft_belongs_to_one_chat_and_the_store_keeps_it_that_way()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-drafts-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(home));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var chatA = new Session { Title = "A", Request = "first", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var chatB = new Session { Title = "B", Request = "second", Status = SessionStatus.Complete, Mode = "ask", Projectless = true };
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            // The composer itself: the text box inside the border that carries the composer's own class. Text is typed through the headless
+            // keyboard, because a value assigned to Text from code is not a keystroke and does not raise TextChanged.
+            TextBox Composer() => main.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("composer")));
+            void Type(string text) { Composer().Focus(); main.KeyTextInput(text); }
+            // Typed in chat A, then chat B opens: B's composer is empty and A's text has not moved.
+            workspace.ShowSession(chatA); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(chatA.Id, workspace.ComposerChatId);
+            Type("zz1");
+            Assert.Equal("zz1", workspace.DraftFor(chatA.Id));
+            workspace.ShowSession(chatB); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("", Composer().Text);
+            // Typed in B, then back to A: A still holds its own draft, and B kept its own.
+            Type("zz2");
+            Assert.Equal("zz2", workspace.DraftFor(chatB.Id));
+            workspace.ShowSession(chatA); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("zz1", Composer().Text);
+            // A new chat starts empty and inherits nothing.
+            main.Page<HomePage>("home").NewConversation(); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("", Composer().Text);
+            // The stored state keeps drafts per chat and no shared draft field is left behind.
+            workspace.SaveState();
+            var files = Directory.GetFiles(home, "*.json", SearchOption.AllDirectories);
+            Assert.NotEmpty(files);
+            Assert.DoesNotContain(files, file => File.ReadAllText(file).Contains("draft_request", StringComparison.Ordinal));
+            Assert.Contains(files, file => File.ReadAllText(file).Contains("\"drafts\"", StringComparison.Ordinal));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

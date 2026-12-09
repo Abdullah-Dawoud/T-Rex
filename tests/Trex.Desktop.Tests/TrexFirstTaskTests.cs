@@ -40,8 +40,8 @@ public sealed class TrexFirstTaskTests
             Click(main, "Start with a first task");
             Assert.True(core.Settings.FirstRunComplete);
             Assert.Null(workspace.Engine);
-            Assert.Contains("Don't change any files", workspace.State.DraftRequest);
-            Assert.Contains(main.GetVisualDescendants().OfType<TextBox>(), box => box.Text == workspace.State.DraftRequest);
+            Assert.Contains("Don't change any files", workspace.DraftFor(workspace.ComposerChatId));
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBox>(), box => box.Text == workspace.DraftFor(workspace.ComposerChatId));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

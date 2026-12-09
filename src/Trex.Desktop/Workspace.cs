@@ -44,15 +44,10 @@ public sealed partial class Workspace : IEngineHost
         SettingsChanged += InvalidateMembers; ProjectChanged += InvalidateMembers; ScanChanged += InvalidateMembers;
         _primaryState = projectPath is null;
         State = _primaryState ? core.SettingsStore.LoadState() : new AppState { Project = projectPath! };
-        State.ProjectlessDraftRequest ??= State.Project.Length == 0 ? State.DraftRequest : "";
+        ComposerChatId = NewChatId();
         var selectedPath = projectPath ?? (State.Project.Length > 0 ? State.Project : core.Settings.LastProject);
         if (selectedPath.Length > 0 && Directory.Exists(selectedPath)) Project = core.SettingsStore.LoadProject(selectedPath);
-        if (Project is { } initial)
-        {
-            State.DraftRequest = initial.DraftRequest;
-            State.ChatMode = initial.ChatMode;
-        }
-        else State.DraftRequest = State.ProjectlessDraftRequest;
+        if (Project is { } initial) State.ChatMode = initial.ChatMode;
         RestoreDraftAttachments(Project?.DraftAttachments ?? State.DraftAttachments);
         _draftAttachmentSnapshot = PendingAttachments.ToArray();
         PendingAttachments.CollectionChanged += (_, _) =>
@@ -74,6 +69,7 @@ public sealed partial class Workspace : IEngineHost
         Mode = Enum.TryParse<ChatMode>(State.ChatMode, true, out var mode) ? mode : ChatMode.Auto;
         if (Project?.LastSessionId is { Length: > 0 } last && Core.Sessions.Load(last) is { } previous) ShowSession(previous);
         else if (Project is null && State.LastChatSessionId is { Length: > 0 } chat && Core.Sessions.Load(chat) is { Projectless: true } conversation) ShowSession(conversation);
+        if (Session is null) ResumeDraftChat();
         ProjectChanged += UpdateGraphWatch;
         SettingsChanged += UpdateGraphWatch;
         ConnectionsChanged += UpdateGraphWatch;
@@ -412,7 +408,6 @@ public sealed partial class Workspace : IEngineHost
         Core.SaveSettings(Core.Settings);
         if (Project is null || !SessionStore.SamePath(Project.Path, profile.Path)) ClearDraftFullAccess();
         Project = profile;
-        State.DraftRequest = profile.DraftRequest;
         State.ChatMode = profile.ChatMode;
         // The outgoing project's files must not follow the switch, and starting a new chat clears the set, so the
         // incoming project's draft is held here and put back once the session is settled.
@@ -466,7 +461,6 @@ public sealed partial class Workspace : IEngineHost
         SaveState(); // Preserve this project's draft before returning to the projectless draft.
         ClearDraftFullAccess();
         Project = null;
-        State.DraftRequest = State.ProjectlessDraftRequest ?? "";
         var projectlessDraft = State.DraftAttachments.ToList();
         RestoreDraftAttachments([]);
         if (State.LastChatSessionId is { Length: > 0 } chat && Core.Sessions.Load(chat) is { Projectless: true } conversation) ShowSession(conversation);
@@ -1603,8 +1597,9 @@ public sealed partial class Workspace : IEngineHost
         engine.SessionChanged += _ => App.Post(() => { if (ReferenceEquals(Session, engine.Session)) SessionChanged?.Invoke(); });
         _cancel = new CancellationTokenSource();
         State.UnfinishedSession = engine.Session.Id;
+        ComposerChatId = engine.Session.Id;
         SetDraftQueueReason("");
-        State.DraftRequest = "";
+        ClearDraft(ComposerChatId);
         SaveState();
         using (PerfDiagnostics.Time("ev.SessionChanged")) SessionChanged?.Invoke();
         var started = DateTimeOffset.UtcNow;
@@ -1895,6 +1890,7 @@ public sealed partial class Workspace : IEngineHost
         foreach (var entry in session.Timeline) Timeline.Add(entry);
         foreach (var task in session.Tasks) Tasks.Add(task);
         LoadSkillOverrides();
+        ComposerChatId = session.Id;
         using (PerfDiagnostics.Time("ev.SessionChanged")) SessionChanged?.Invoke();
     }
 
@@ -1903,6 +1899,8 @@ public sealed partial class Workspace : IEngineHost
     {
         if (IsRunning && !ParkRunning()) { Ui?.Toast("Answer the question first", "This chat is waiting for your answer. Answer it, then start a new chat.", ToastKind.Info); return; }
         Session = null;
+        ComposerChatId = NewChatId();
+        SaveComposerChatId();
         _fullAccessProject = null; // a new chat starts with Full Access off (a trusted folder still grants it)
         Question = null;
         if (Project is { } activeProject) { activeProject.LastSessionId = ""; Core.SettingsStore.SaveProject(activeProject); }
@@ -1937,10 +1935,54 @@ public sealed partial class Workspace : IEngineHost
 
     // ---------------------------------------------------------------- state
 
-    /// <summary>Keeps the unsent request so a crash or restart never loses it.</summary>
+    /// <summary>The chat the composer writes into: the open session, or the id of the new chat this window holds before anything is sent.</summary>
+    public string ComposerChatId { get; private set; } = "";
+
+    private static string NewChatId() => "new-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>The drafts of the project this window has open, or of the projectless chats.</summary>
+    private Dictionary<string, string> Drafts => Project?.Drafts ?? State.Drafts;
+
+    /// <summary>The text this chat left unsent, or an empty string.</summary>
+    public string DraftFor(string chatId) => chatId.Length > 0 && Drafts.TryGetValue(chatId, out var text) ? text : "";
+
+    /// <summary>
+    /// The chat id a new, unsent conversation keeps. It is written down, so a draft typed before the app closed comes back in the same chat
+    /// instead of being stranded under an id nothing will ask for again.
+    /// </summary>
+    private void ResumeDraftChat()
+    {
+        var stored = Project?.DraftChatId ?? State.DraftChatId;
+        ComposerChatId = stored.Length > 0 ? stored : NewChatId();
+        SaveComposerChatId();
+    }
+
+    private void SaveComposerChatId()
+    {
+        if (Project is { } project)
+        {
+            if (project.DraftChatId == ComposerChatId) return;
+            project.DraftChatId = ComposerChatId;
+            Core.SettingsStore.SaveProject(project);
+        }
+        else if (State.DraftChatId != ComposerChatId) State.DraftChatId = ComposerChatId;
+    }
+
+    /// <summary>Drops one chat's unsent text, so a sent request leaves nothing behind for another chat to inherit.</summary>
+    public void ClearDraft(string chatId)
+    {
+        if (chatId.Length == 0 || !Drafts.Remove(chatId)) return;
+        SaveState();
+    }
+
+    /// <summary>Keeps the unsent request of the chat it was typed in, so a crash never loses it and no other chat inherits it.</summary>
     public void SaveDraft(string text)
     {
-        State.DraftRequest = text;
+        if (ComposerChatId.Length > 0)
+        {
+            if (string.IsNullOrEmpty(text)) Drafts.Remove(ComposerChatId);
+            else Drafts[ComposerChatId] = text;
+        }
         if (string.IsNullOrWhiteSpace(text)) SetDraftQueueReason("");
         _draftTimer ??= new System.Timers.Timer(800) { AutoReset = false };
         _draftTimer.Elapsed -= OnDraftTimer;
@@ -1957,18 +1999,14 @@ public sealed partial class Workspace : IEngineHost
         {
         if (Project is { } project)
         {
-            project.DraftRequest = State.DraftRequest;
             project.DraftAttachments = _draftAttachmentSnapshot.ToList();
+            project.DraftChatId = ComposerChatId;
             project.ChatMode = State.ChatMode;
             Core.SettingsStore.SaveProject(project);
         }
         if (_primaryState)
         {
-            if (Project is null)
-            {
-                State.ProjectlessDraftRequest = State.DraftRequest;
-                State.DraftAttachments = _draftAttachmentSnapshot.ToList();
-            }
+            if (Project is null) { State.DraftAttachments = _draftAttachmentSnapshot.ToList(); State.DraftChatId = ComposerChatId; }
             Core.SettingsStore.SaveState(State);
         }
         }

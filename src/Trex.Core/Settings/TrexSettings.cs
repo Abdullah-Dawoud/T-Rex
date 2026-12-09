@@ -385,7 +385,10 @@ public sealed class ProjectProfile
     /// <summary>Non-secret environment variables for agent processes in this project.</summary>
     public Dictionary<string, string> Environment { get; set; } = new();
     public DateTimeOffset LastOpened { get; set; }
-    public string DraftRequest { get; set; } = "";
+    /// <summary>Unsent composer text, one entry per chat keyed by chat id: a draft never leaves the chat it was typed in.</summary>
+    public Dictionary<string, string> Drafts { get; set; } = new();
+    /// <summary>The chat a new, unsent conversation is holding, so a draft typed before the app closed comes back with it.</summary>
+    public string DraftChatId { get; set; } = "";
     public string DraftQueueReason { get; set; } = "";
     /// <summary>Original paths attached to the unsent project draft; missing paths stay visible for recovery.</summary>
     public List<string> DraftAttachments { get; set; } = [];
@@ -396,8 +399,10 @@ public sealed class ProjectProfile
 /// <summary>Crash-recovery state, saved while the app runs.</summary>
 public sealed class AppState
 {
-    public string DraftRequest { get; set; } = "";
-    public string? ProjectlessDraftRequest { get; set; }
+    /// <summary>Unsent composer text, one entry per chat keyed by chat id. A project keeps its own in its profile.</summary>
+    public Dictionary<string, string> Drafts { get; set; } = new();
+    /// <summary>The chat a new, unsent conversation is holding, so a draft typed before the app closed comes back with it.</summary>
+    public string DraftChatId { get; set; } = "";
     public string DraftQueueReason { get; set; } = "";
     /// <summary>Original paths attached to the unsent projectless draft; missing paths stay visible for recovery.</summary>
     public List<string> DraftAttachments { get; set; } = [];
