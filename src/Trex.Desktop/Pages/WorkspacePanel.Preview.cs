@@ -39,6 +39,8 @@ public sealed partial class WorkspacePanel
     /// choose, inside the open project or not), otherwise the saved copy at <paramref name="readPath"/>. There is no project-membership
     /// rule here; the earlier expression only read like one (operator precedence reduced it to File.Exists(path)).
     /// </summary>
+    private ContentControl? _previewModeSlot;
+
     internal static string LivePageSource(string path, string readPath) => File.Exists(path) ? path : readPath;
 
     /// <summary>What the badge means, in words a person who is not a build system would use.</summary>
@@ -87,6 +89,12 @@ public sealed partial class WorkspacePanel
         !_previewIsGeometryConversion && _selectedFile is { } open && SessionStore.SamePath(open, path) && _previewReadPath is { } read && File.Exists(read) ? read : path;
 
     /// <summary>True while an older saved version of <paramref name="path"/> is the one drawn. Controls that can only act on the live file are refused then.</summary>
+    /// <summary>Restates the word over the open file from the version list and the file's own bytes.</summary>
+    internal void RefreshModeWord(string path)
+    {
+        if (_previewModeSlot is not null) _previewModeSlot.Content = ModeBadge(path);
+    }
+
     internal bool OlderCopyOpenFor(string path) =>
         _selectedFile is { } open && SessionStore.SamePath(open, path) && ModeWordFor(_artifactCaptures.GetValueOrDefault(path), false) == "Older copy";
 
@@ -140,6 +148,21 @@ public sealed partial class WorkspacePanel
     /// Two slim bars and nothing else above the content. Row 1: the file tabs and the mode (LIVE, Final, Checkpoint). Row 2: one compact toolbar
     /// (run, edit, timeline, native app, folder, save a copy, copy path, more). Timeline and details open as flyouts, so they never take height.
     /// </summary>
+    /// <summary>The word and tick over the open file, built from the version list and the file itself every time it is asked for.</summary>
+    private Control ModeBadge(string path)
+    {
+        var capture = _artifactCaptures.GetValueOrDefault(path);
+        var live = _workspace.IsRunning && capture is { Current: true };
+        var modeWord = ModeWordFor(capture, live);
+        // A tick means confirmed and finished, so only the finished file carries one. LIVE has no glyph.
+        var olderAt = modeWord == "Older copy" ? OlderCopySavedAt(path) : null;
+        var badge = Kit.Badge(olderAt is { } saved ? $"Older copy · {saved.ToLocalTime():HH:mm}" : modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
+        badge.VerticalAlignment = VerticalAlignment.Center;
+        // The badge is one word of jargon; the tip says in plain words what the file in front of the person actually is.
+        ToolTip.SetTip(badge, ModeTip(modeWord));
+        return badge;
+    }
+
     private Control PreviewHeader(string path)
     {
         var tabItems = _recentPreviewFiles.Select(file => (Control?)Kit.Row(0,
@@ -154,15 +177,10 @@ public sealed partial class WorkspacePanel
             Content = Kit.Row(2, tabItems), VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         };
-        var capture = _artifactCaptures.GetValueOrDefault(path);
-        var live = _workspace.IsRunning && capture is { Current: true };
-        var modeWord = ModeWordFor(capture, live);
-        // A tick means confirmed and finished, so only the finished file carries one. LIVE has no glyph.
-        var olderAt = modeWord == "Older copy" ? OlderCopySavedAt(path) : null;
-        var mode = Kit.Badge(olderAt is { } saved ? $"Older copy · {saved.ToLocalTime():HH:mm}" : modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
-        mode.VerticalAlignment = VerticalAlignment.Center;
-        // The badge is one word of jargon; the tip says in plain words what the file in front of the person actually is.
-        ToolTip.SetTip(mode, ModeTip(modeWord));
+        // The mode sits in its own slot so a version list that arrives after the first paint can restate it, instead of the first paint's word standing
+        // for the rest of the session.
+        _previewModeSlot = new ContentControl { Content = ModeBadge(path) };
+        var mode = _previewModeSlot;
         var tabRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
         tabRow.Children.Add(tabs);
         Grid.SetColumn(mode, 1);
@@ -231,6 +249,8 @@ public sealed partial class WorkspacePanel
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         };
         // A persistent line, not a popover: which version is on screen and the way back, so nobody reads an old file as the latest.
+        var shown = _artifactCaptures.GetValueOrDefault(path);
+        var olderAt = ModeWordFor(shown, _workspace.IsRunning && shown is { Current: true }) == "Older copy" ? OlderCopySavedAt(path) : null;
         var olderLine = olderAt is { } at
             ? Kit.Text($"You are looking at an older copy, saved {at.ToLocalTime():g}. A newer version exists. Open Timeline and choose the latest to go back.", "caption", "WarningBrush")
             : null;

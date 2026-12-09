@@ -520,8 +520,8 @@ public sealed partial class WorkspacePanel : UserControl
         }
         _manualPreview = true;
         _pinnedVersion = false;
-        var cached = CanReadArtifacts && _artifactCaptures.TryGetValue(path, out var captured) ? captured.Versions.FirstOrDefault() : null;
-        ShowPreview(path, cached?.File);
+        // Opening a file shows the file. Whether that is also the newest saved version is the byte comparison's answer, not a choice made here.
+        ShowPreview(path);
         _ = LoadSavedPreviewTimelineAsync(path, _previewCancellation!.Token);
         _previewUsed = true;
         _window.ShowSurface(WorkspaceSurface.Preview);

@@ -472,6 +472,18 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Text("Live work shows the exact context and destination. These permissions apply to the next request.", "caption")));
     }
 
+    /// <summary>
+    /// What a person can act on about where a record came from. The source's fingerprint is never printed: it is a 64-character internal value that
+    /// tells a person nothing they can use, and Verify is what checks it.
+    /// </summary>
+    internal static IReadOnlyList<string> ProvenanceLines(MemorySource source) =>
+    new[]
+    {
+        "Type: " + source.Type,
+        source.Hash is { Length: > 0 } ? "T-Rex checks this source's fingerprint when you press Verify, so a changed file cannot pass as the same source." : "",
+        source.Available ? "Source is available" : "Original source is unavailable",
+    }.Where(line => line.Length > 0).ToArray();
+
     private void Inspect(MemoryRecord item, string reason)
     {
         var itemGrant = Grant;
@@ -482,10 +494,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             Kit.Text("Selected because: " + reason.Replace("NeedsVerification", "needs verification", StringComparison.Ordinal), "small"),
             Kit.Text("Source: " + item.Source.Label, "small"),
             item.Source.Reference.Length > 0 ? Kit.Selectable("Reference: " + item.Source.Reference, "small") : null,
-            new Expander { Header = "Source provenance", Content = Kit.Column(4,
-                Kit.Text("Type: " + item.Source.Type, "caption"),
-                item.Source.Hash is { Length: > 0 } hash ? Kit.Selectable("Hash: " + hash, "caption") : null,
-                Kit.Text(item.Source.Available ? "Source is available" : "Original source is unavailable", "caption")) },
+            new Expander { Header = "Source provenance", Content = Kit.Column(4, ProvenanceLines(item.Source).Select(line => (Control)Kit.Text(line, "caption")).ToArray()) },
             Kit.Text("Current source and tests always outrank this record.", "caption"),
             Kit.Text("Pinning only changes this overview. Excluding leaves this record out of future lookups. Its source history, other records and anything already in a conversation stay as they are.", "caption"),
             Kit.Text("Use Supersede to correct a statement. Restoring an archived record requires review and retains its expiry.", "caption"),

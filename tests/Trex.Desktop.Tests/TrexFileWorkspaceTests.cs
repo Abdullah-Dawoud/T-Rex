@@ -406,13 +406,8 @@ public sealed class TrexFileWorkspaceTests
             // The result card's preview button and the Files list both open a file this way.
             window.WorkspacePanel.Open(note);
             await UntilPreview(() => window.WorkspacePanel.TimelineFor(note) is not null);
-            var timeline = window.WorkspacePanel.TimelineFor(note)!;
-            var rows = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(timeline).OfType<Button>().ToArray();
-            var newest = rows.FirstOrDefault(button =>
-                (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text is "Final" or "Latest checkpoint")
-                ?? throw new InvalidOperationException("The timeline drew no newest-version row: " + string.Join(" | ", rows.Select(row => (row.Content as TextBlock)?.Text)));
-            newest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await UntilPreview(() => window.WorkspacePanel.OpenFileMode().Word.Length > 0);
+            // No timeline row is clicked: the open path itself has to decide the word, because a person who never opens the flyout still reads it.
+            await UntilPreview(() => window.WorkspacePanel.OpenFileMode().Word.Length > 0 && window.WorkspacePanel.TimelineFor(note) is not null);
             var words = window.WorkspacePanel.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
             var timelineText = string.Join(" | ", Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window.WorkspacePanel.TimelineFor(note)!).OfType<TextBlock>().Select(item => item.Text ?? ""));
             return (window.WorkspacePanel.OpenFileMode().Word, words, timelineText, note, window.WorkspacePanel,
@@ -435,6 +430,43 @@ public sealed class TrexFileWorkspaceTests
             }
             Assert.True(condition(), "The expected preview state was not reached.");
         }
+    }
+
+    /// <summary>
+    /// The tester's sequence: open the file, change it behind the app's back, close the tab, open it again, then put the bytes back and open it once
+    /// more. The word has to follow the file on every open; it used to be the first paint's answer for the rest of the session.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_file_that_changes_and_is_put_back_between_opens_reads_Checkpoint_then_Final()
+    {
+        var reopened = await Reopen(staleRecord: false, changeTheFile: false);
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            Assert.Equal("Final", reopened.Word);
+            var original = await File.ReadAllTextAsync(reopened.Note, cancellation);
+            await File.WriteAllTextAsync(reopened.Note, original + "\nanother line\n", cancellation);
+            reopened.Panel.Open(reopened.Note);
+            await UntilWord("Checkpoint");
+            Assert.DoesNotContain("Final", PanelWords());
+
+            await File.WriteAllTextAsync(reopened.Note, original, cancellation);
+            reopened.Panel.Open(reopened.Note);
+            await UntilWord("Final");
+            Assert.DoesNotContain(PanelWords(), text => text.Contains("Final snapshot unavailable", StringComparison.Ordinal));
+        }
+        finally { reopened.Close(); }
+
+        async Task UntilWord(string expected)
+        {
+            for (var attempt = 0; attempt < 250 && reopened.Panel.OpenFileMode().Word != expected; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(24, cancellation);
+            }
+            Assert.Equal(expected, reopened.Panel.OpenFileMode().Word);
+        }
+        string[] PanelWords() => reopened.Panel.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
     }
 
     [AvaloniaFact]

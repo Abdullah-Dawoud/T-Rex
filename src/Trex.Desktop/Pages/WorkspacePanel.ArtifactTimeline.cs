@@ -271,7 +271,9 @@ public sealed partial class WorkspacePanel
 
     private async Task LoadSavedPreviewTimelineAsync(string path, CancellationToken token)
     {
-        if (_workspace.IsRunning || !CanReadArtifacts || _artifactCaptures.ContainsKey(path)) return;
+        // Every open asks again: the word over the file is the file's bytes against the newest saved version, and a cached answer from an earlier
+        // open is exactly what made the same file read Final after it changed and Checkpoint after it was put back.
+        if (_workspace.IsRunning || !CanReadArtifacts) return;
         var session = _workspace.Thread.Append(_workspace.Session).OfType<Session>()
             .LastOrDefault(item => item.Project.Length > 0 && ArtifactDelivery.Files(item).Any(artifact => SessionStore.SamePath(artifact.Path, path)));
         if (session is null) return;
@@ -280,13 +282,15 @@ public sealed partial class WorkspacePanel
         {
             var versions = await _artifactPreviewCache.HistoryAsync(session.Project, path, token);
             if (token.IsCancellationRequested || _workspace.IsRunning || !CanReadArtifacts || versions.Length == 0
-                || _selectedFile is not { } selected || !SessionStore.SamePath(selected, path) || _artifactCaptures.ContainsKey(path)) return;
+                || _selectedFile is not { } selected || !SessionStore.SamePath(selected, path)) return;
             var observation = new ArtifactPreviewObservation(path, artifact.ModifiedUtc, artifact.Bytes, artifact.Sha256, artifact.Intermediate);
             // The word over the file follows the bytes, not the delivery record: identical content means the screen shows the file, so Final is honest
             // whatever the record says about when it was written. A file that cannot be read is not current, and then no surface says Final.
             var current = await ArtifactPreviewCache.SameContentAsync(path, versions[0], token);
             _artifactCaptures[path] = new(observation, versions, current);
             if (_previewTimelineSlot is not null) _previewTimelineSlot.Content = PreviewTimeline(path);
+            // The chip and the timeline note are drawn from the same capture, so the answer that just arrived restates both.
+            if (_selectedFile is { } stillShown && SessionStore.SamePath(stillShown, path)) RefreshModeWord(path);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
