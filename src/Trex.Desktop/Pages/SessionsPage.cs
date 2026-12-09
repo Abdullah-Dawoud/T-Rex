@@ -127,8 +127,24 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         {
             var sessions = Workspace.Core.Sessions.List();
             if (sessions.Count == 0) { _list.Children.Add(Kit.EmptyState(Icons.History, "No chats yet", "Your requests appear here.")); _detail.Content = null; return; }
-            foreach (var session in sessions.Take(300))
-                _list.Children.Add(ListButton(session.Id, session.Title, $"{Kit.Ago(session.CreatedAt)} · {(session.Projectless ? "Not in a project" : Path.GetFileName(session.Project.TrimEnd('/', '\\')))} · {session.Tasks} task{(session.Tasks == 1 ? "" : "s")}", session.Status, session.ProductionReady, session.ReviewStatus));
+            // One row per request. The latest attempt carries the result and the row says which attempt it is; the older
+            // attempts are named under it, so two runs of one request cannot read as two different pieces of work.
+            var requests = sessions
+                .GroupBy(session => (Project: session.Projectless ? "" : session.Project, Request: RequestKey(session.Title)))
+                .Select(group => group.OrderByDescending(item => item.CreatedAt).ToArray())
+                .OrderByDescending(attempts => attempts[0].CreatedAt)
+                .ToArray();
+            foreach (var attempts in requests.Take(300))
+            {
+                var latest = attempts[0];
+                var attemptNote = attempts.Length > 1 ? $" · attempt {attempts.Length} of {attempts.Length}" : "";
+                var meta = $"{Kit.Ago(latest.CreatedAt)} · {(latest.Projectless ? "Not in a project" : Path.GetFileName(latest.Project.TrimEnd('/', '\\')))} · {latest.Tasks} task{(latest.Tasks == 1 ? "" : "s")}{attemptNote}";
+                var row = ListButton(latest.Id, latest.Title, meta, latest.Status, latest.ProductionReady, latest.ReviewStatus);
+                if (attempts.Length > 1 && row.Content is StackPanel content)
+                    content.Children.Add(Kit.Text("Earlier: " + string.Join(" · ", attempts.Skip(1).Take(3)
+                        .Select(item => $"{HomePage.StatusLook(item.Status, item.ProductionReady, item.ReviewStatus).Text}, {Kit.Ago(item.CreatedAt)}")), "caption", "Text3Brush"));
+                _list.Children.Add(row);
+            }
             _selected ??= sessions[0].Id;
         }
         _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected) : null;
@@ -147,14 +163,48 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         }
     }
 
+    /// <summary>
+    /// The one phrase the Activity page uses for a finished run whose check did not pass. The row and the card beside it
+    /// read the same words, so the two cannot disagree about the state; the row's meta line names which check it was.
+    /// </summary>
+    private static (string Text, Tone Tone, string Icon) VerdictLook(SessionStatus status, bool productionReady, string reviewStatus)
+    {
+        var look = HomePage.StatusLook(status, productionReady, reviewStatus);
+        return status == SessionStatus.OutputReadyReviewIncomplete ? ("Finished without a check", look.Tone, look.Icon) : look;
+    }
+
+    /// <summary>What makes two rows the same request: the words asked for, ignoring case, spacing and a cut-off tail.</summary>
+    private static string RequestKey(string title) =>
+        string.Join(' ', title.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+
     private Button ListButton(string id, string title, string meta, SessionStatus? status, bool productionReady = false, string reviewStatus = "")
     {
         var titleBlock = Kit.Text(title, "body");
         titleBlock.MaxLines = 2;
         titleBlock.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        // One row per request, so the row is the only place the verdict lives for a request the reader has scrolled past. The
+        // row keeps its badge whether or not it is selected; the card beside it states the same verdict.
         Control? badge = null;
-        if (status is { } value) { var (text, tone, icon) = HomePage.StatusLook(value, productionReady, reviewStatus); badge = Kit.Badge(text, tone, icon); badge.HorizontalAlignment = HorizontalAlignment.Left; }
-        var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 8), Content = Kit.Column(4, titleBlock, Kit.Row(8, badge, Kit.Text(meta, "caption"))) };
+        if (status is { } value)
+        {
+            // The badge says the state a person acts on. "Finished · Review failed" asked them to act on two words at once;
+            // the product already has one phrase for this - a run that finished without a check - and the meta line names
+            // which check, so the badge and the detail cannot disagree.
+            var (text, tone, icon) = VerdictLook(value, productionReady, reviewStatus);
+            badge = Kit.Badge(text, tone, icon);
+            badge.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        // The meta line wraps instead of running off the edge of the column.
+        var metaBlock = Kit.Text(status == SessionStatus.OutputReadyReviewIncomplete && reviewStatus.Length > 0
+            ? meta + " · " + SessionStatusText.ReviewDetail(reviewStatus) : meta, "caption");
+        metaBlock.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        // The badge takes what it needs and the meta gets the rest of the row, so a long meta wraps inside the column
+        // instead of being cut at its edge.
+        var metaRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
+        if (badge is not null) metaRow.Children.Add(badge);
+        Grid.SetColumn(metaBlock, 1);
+        metaRow.Children.Add(metaBlock);
+        var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 8), Content = Kit.Column(4, titleBlock, metaRow) };
         button.Classes.Add("nav");
         if (id == _selected) button.Classes.Add("active");
         button.Click += (_, _) => { _selected = id; RefreshList(); };
@@ -164,7 +214,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
 
     private Control Detail(Session session)
     {
-        var (text, tone, icon) = HomePage.StatusLook(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? "");
+        var (text, tone, icon) = VerdictLook(session.Status, session.Outcome?.ProductionReady == true, session.Outcome?.ReviewStatus ?? "");
         var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         titleRow.Children.Add(Kit.Text(session.Title, "title"));
         var statusBadge = Kit.Badge(text, tone, icon);
