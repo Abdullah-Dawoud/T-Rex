@@ -25,4 +25,27 @@ public sealed class SaveDestinationTests
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
+
+    [Fact]
+    public void The_save_dialog_opens_on_the_project_or_Downloads_and_never_on_the_artifact_store()
+    {
+        // The tester pressed Save without touching anything and the copy landed in ~/.cache/trex/artifact-versions-v1 among 36 hash-named files.
+        var root = Path.Combine(Path.GetTempPath(), "trex-save-start-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project");
+        var home = Path.Combine(root, "home");
+        var downloads = Path.Combine(home, "Downloads");
+        Directory.CreateDirectory(project);
+        Directory.CreateDirectory(downloads);
+        var store = Path.Combine(home, ".cache", "trex", "artifact-versions-v1");
+        Directory.CreateDirectory(store);
+        try
+        {
+            Assert.Equal(project, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(project, home));
+            Assert.Equal(downloads, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(null, home));
+            // A project folder that has gone away falls back to Downloads rather than to the store.
+            Assert.Equal(downloads, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(Path.Combine(root, "gone"), home));
+            Assert.NotEqual(store, Trex.Desktop.Pages.WorkspacePanel.SaveStartFolder(null, home));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

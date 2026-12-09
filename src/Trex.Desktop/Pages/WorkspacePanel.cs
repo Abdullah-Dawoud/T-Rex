@@ -736,14 +736,15 @@ public sealed partial class WorkspacePanel : UserControl
 
     public async Task SaveOutputAsync(string source, string? suggestedName = null)
     {
-        // The dialog starts where the file lives. Without this the picker opens in the app's own build folder, which is nowhere near the person's work.
+        // The dialog opens where a person keeps their work: the project folder, or Downloads when there is no project. It used to open where the source
+        // file lives, which for a saved output is T-Rex's own version store - so pressing Save without touching anything wrote the copy into a hidden
+        // folder of hash-named files the person would never find.
         IStorageFolder? start = null;
-        try
+        if (SaveStartFolder(_workspace.Project?.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is { } folder)
         {
-            if (Path.GetDirectoryName(Path.GetFullPath(source)) is { Length: > 0 } directory && Directory.Exists(directory))
-                start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(directory));
+            try { start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(folder)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
         var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save output",
@@ -760,8 +761,12 @@ public sealed partial class WorkspacePanel : UserControl
         {
             Trex.Core.Memory.MemorySelectedFiles.DemandRegular(source);
             if (SessionStore.SamePath(source, destination)) return;
-            File.Copy(source, destination, overwrite: false);
-            _window.Toast("Output saved", Path.GetFileName(destination), ToastKind.Success);
+            // Every other save dialog asks before it replaces a file. This one refused after the fact, and the sentence was cut before it said why.
+            if (File.Exists(destination) && !await _window.ConfirmAsync($"Replace {Path.GetFileName(destination)}?",
+                    destination + " already exists. Replacing it cannot be undone.", "Replace", "Cancel")) return;
+            File.Copy(source, destination, overwrite: true);
+            // The folder is part of where it went; a bare file name leaves the person looking for it.
+            _window.Toast("Output saved", destination, ToastKind.Success);
         }
         catch (Exception ex)
         {
@@ -769,6 +774,21 @@ public sealed partial class WorkspacePanel : UserControl
             _window.Toast("Could not save output",
                 $"T-Rex could not write {Path.GetFileName(destination)} into {Path.GetDirectoryName(destination)}. {ex.Message}", ToastKind.Error);
         }
+    }
+
+    /// <summary>
+    /// Where a save dialog opens: the project folder, or Downloads when there is no project. Never T-Rex's own store of artifact versions, which is
+    /// bookkeeping rather than the person's files.
+    /// </summary>
+    internal static string? SaveStartFolder(string? projectPath, string? userProfile)
+    {
+        if (projectPath is { Length: > 0 } project && Directory.Exists(project)) return project;
+        if (userProfile is { Length: > 0 })
+        {
+            var downloads = Path.Combine(userProfile, "Downloads");
+            if (Directory.Exists(downloads)) return downloads;
+        }
+        return null;
     }
 
     /// <summary>
