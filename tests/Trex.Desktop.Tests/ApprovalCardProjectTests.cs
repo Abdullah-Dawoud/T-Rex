@@ -55,6 +55,27 @@ public sealed class ApprovalCardProjectTests
         }
     }
 
+    [AvaloniaFact]
+    public void A_card_with_an_empty_project_has_no_target_line_and_one_project_reading()
+    {
+        // The tester's card: header said "No project" while a Target line still printed the workspace path, because the Target test only
+        // counted an owned folder as projectless and an empty project slipped past it. One value now drives both lines.
+        var root = Path.Combine(Path.GetTempPath(), "trex-approval-empty-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        var workspace = new Workspace(core, null);
+        try
+        {
+            var request = new ApprovalRequest("Allow agents to change files?", "The plan changes files in a temporary workspace folder.", ["OpenCode"])
+            { Capability = "write-project", Risk = ApprovalRisk.WorkspaceWrite, Target = Path.Combine(core.Platform.Paths.DataRoot, "workspaces", "a3c5628264dc4ad19673bd96efd68325"), Payload = "write-project x" };
+            var card = PermissionsView.Prompt(workspace, new PendingRuntimeApproval("approval-empty", request, "", "chat-empty"));
+            var texts = card.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.DoesNotContain(texts, text => text.StartsWith("Target · ", StringComparison.Ordinal));
+            Assert.Contains(texts, text => text.StartsWith("Project · No project", StringComparison.Ordinal));
+            Assert.DoesNotContain(texts, text => text.Contains("a3c5628264dc4ad19673bd96efd68325"));
+        }
+        finally { workspace.Shutdown(); }
+    }
+
     [Fact]
     public void A_real_project_still_names_its_last_two_segments()
     {

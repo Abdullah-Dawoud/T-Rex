@@ -196,6 +196,11 @@ public static class PermissionsView
     /// The last two segments of a project path, so the card names the project instead of printing a machine path. The
     /// full path stays on the tooltip for anyone who needs it.
     /// </summary>
+    /// <summary>The one reading of "this approval has no project": an empty project or a T-Rex-owned conversation folder. The Target line, the
+    /// "Project ·" line and the tooltip all derive from it.</summary>
+    internal static bool IsProjectless(string path, string dataRoot) =>
+        path.Length == 0 || (dataRoot.Length > 0 && Trex.Core.Sessions.ConversationWorkspace.IsOwned(dataRoot, path));
+
     internal static string ProjectLabel(string path, string dataRoot = "")
     {
         if (path.Length == 0) return "No project; one-time approval only";
@@ -251,7 +256,7 @@ public static class PermissionsView
         var dataRoot = workspace.Core.Platform.Paths.DataRoot;
         // A chat without a project runs in a T-Rex-owned folder whose name is a 32-character id. Naming that folder as the target told the person
         // nothing and read like a leak, so a projectless card carries no target line at all; a real project's target is written the short way.
-        var projectless = approval.Project.Length > 0 && Trex.Core.Sessions.ConversationWorkspace.IsOwned(dataRoot, approval.Project);
+        var projectless = IsProjectless(approval.Project, dataRoot);
         var project = Kit.Text("Project · " + ProjectLabel(approval.Project, dataRoot), "caption");
         if (approval.Project.Length > 0) ToolTip.SetTip(project, approval.Project);
         var facts = Kit.Column(2,
