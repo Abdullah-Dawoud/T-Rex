@@ -26,6 +26,26 @@
     <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\scripts\_hermes_home.py" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.scripts._hermes_home.py" />
     <EmbeddedResource Include="Skills\Reviewed\hermes\grounded-citations\scripts\sources.py" LogicalName="Trex.Core.Skills.Reviewed.hermes.grounded-citations.scripts.sources.py" />
     <EmbeddedResource Include="Skills\Reviewed\hermes\spike\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.hermes.spike.SKILL.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\package.json" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.package.json" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.SKILL.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.LICENSE" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\README.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.README.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\spec-driven.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.spec-driven.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\AGENTS.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.AGENTS.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\spec-template.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.spec-template.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\plan-template.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.plan-template.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\tasks-template.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.tasks-template.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\constitution-template.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.constitution-template.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\checklist-template.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.checklist-template.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\specify.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.specify.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\clarify.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.clarify.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\plan.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.plan.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\tasks.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.tasks.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\analyze.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.analyze.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\checklist.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.checklist.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\constitution.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.constitution.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\implement.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.implement.md" />
+    <EmbeddedResource Include="Skills\Reviewed\spec-kit\templates\commands\converge.md" LogicalName="Trex.Core.Skills.Reviewed.spec-kit.templates.commands.converge.md" />
   </ItemGroup>
 
   <ItemGroup>

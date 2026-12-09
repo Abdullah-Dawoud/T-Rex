@@ -232,6 +232,7 @@ public sealed partial class SkillsPage
 
     private static string SourceText(SkillManifest manifest) => BundledWorkflows.Payload(manifest) is not null
         ? $"T-Rex bundled workflow {manifest.Version}; reviewed local content, SHA-256 checked; no download or executable dependency."
+        : SpecKitPackage.IsBundled(manifest) ? $"T-Rex bundled package {manifest.Version}; {manifest.Source?.Repository} content vendored unmodified, per-file SHA-256 checked; installs offline, no download."
         : manifest.Kind == SkillKind.Instructions ? $"{manifest.Source?.Repository}, pinned {manifest.Source?.Commit}; per-file SHA-256 verification."
         : manifest.Mcp?.Transport == "http" ? $"Hosted endpoint {manifest.Mcp.Url}"
         : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])}";

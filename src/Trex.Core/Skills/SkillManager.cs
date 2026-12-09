@@ -78,6 +78,7 @@ public sealed partial class SkillManager
         var catalog = JsonSerializer.Deserialize<SkillCatalog>(stream, Json.Options) ?? new SkillCatalog();
         catalog.Skills.AddRange(BundledWorkflows.Catalog());
         catalog.Skills.AddRange(ReviewedSkillPackages.Catalog());
+        catalog.Skills.AddRange(SpecKitPackage.Catalog());
         // The MCP catalog is a second catalog, not a part of this one: it is read where the Catalog tab builds its rows, so a server has
         // exactly one owner and one id. Folding it in here made this catalog claim the same servers as the other file, which is what the
         // duplicate-id check in McpCatalogTests exists to catch.
@@ -507,8 +508,8 @@ public sealed partial class SkillManager
                 && ValidateManifest(manifest).Count == 0)
             {
                 var id = "install-skill-" + manifest.Id + "-" + Guid.NewGuid().ToString("N")[..12];
-                var bytes = source.Files.Where(file => ReviewedSkillPackages.Payload(manifest, file.Path) is null && BundledWorkflows.Payload(manifest) is null).Sum(file => file.Size)
-                    + source.ExtraFiles.Where(file => ReviewedSkillPackages.Payload(manifest, file.To) is null).Sum(file => file.Size);
+                var bytes = source.Files.Where(file => ReviewedSkillPackages.Payload(manifest, file.Path) is null && SpecKitPackage.Payload(manifest, file.Path) is null && BundledWorkflows.Payload(manifest) is null).Sum(file => file.Size)
+                    + source.ExtraFiles.Where(file => ReviewedSkillPackages.Payload(manifest, file.To) is null && SpecKitPackage.Payload(manifest, file.To) is null).Sum(file => file.Size);
                 group = new(id, manifest.Name, "Skill installation", IsOwner: true, PlannedBytes: bytes > 0 ? bytes : null, Staged: true);
                 job = _downloadManager.RegisterExternalOperation(id, manifest.Name, group.Purpose, manifest.Author,
                     new Uri("https://github.com/"), manifest.License, _platform.Paths.Temp, cancellationToken, group);
@@ -569,7 +570,7 @@ public sealed partial class SkillManager
                     progress?.Report(new InstallProgress($"Downloading {file.Path}", done, total));
                     var relative = SafeArchive.SafeRelativePath(file.Path)!;
                     var destination = Path.Combine(staging, relative);
-                    if ((ReviewedSkillPackages.Payload(manifest, file.Path) ?? BundledWorkflows.Payload(manifest)) is { } payload)
+                    if ((ReviewedSkillPackages.Payload(manifest, file.Path) ?? SpecKitPackage.Payload(manifest, file.Path) ?? BundledWorkflows.Payload(manifest)) is { } payload)
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                         await File.WriteAllBytesAsync(destination, payload, cancellationToken).ConfigureAwait(false);
@@ -591,7 +592,7 @@ public sealed partial class SkillManager
                     progress?.Report(new InstallProgress($"Downloading {extra.From}", done, total));
                     var relative = SafeArchive.SafeRelativePath(extra.To)!;
                     var destination = Path.Combine(staging, relative);
-                    if (ReviewedSkillPackages.Payload(manifest, extra.To) is { } payload)
+                    if ((ReviewedSkillPackages.Payload(manifest, extra.To) ?? SpecKitPackage.Payload(manifest, extra.To)) is { } payload)
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                         await File.WriteAllBytesAsync(destination, payload, cancellationToken).ConfigureAwait(false);
