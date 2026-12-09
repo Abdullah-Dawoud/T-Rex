@@ -202,10 +202,13 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             // The status word on the card already says Not installed or Not for this system, so the facts row does not say it a second time.
             // Version and sign-in are two values on every row, not prose inside a description: a verdict with nothing beside it
             // is what let a card say Ready all night while every run failed.
+            // The facts row carries the sign-in value on every card, except where the card's own status word already says exactly
+            // those words: that happens in the unchecked state, and one fact gets one word, on the line a person reads first.
+            var signInSaidAbove = (busy ? "Checking" : StatusWord(readiness, installed, status)) == signInText;
             var facts = Kit.Wrap(
                 // No "Installed" badge: the card's own status word already says Ready or Needs sign-in, and one fact gets one word.
                 Kit.Badge(versionText, item?.Version is { Length: > 0 } ? Tone.Neutral : Tone.Warning),
-                Kit.Badge(signInText, installed ? authTone : Tone.Neutral),
+                signInSaidAbove ? null : Kit.Badge(signInText, installed ? authTone : Tone.Neutral),
                 installed ? Kit.Badge("Model: " + modelName, Tone.Neutral) : null,
                 installed ? Kit.Badge(ModelCountText(adapter, discovery), Tone.Neutral) : null,
                 privacyBadge,
@@ -261,9 +264,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.InstalledReady => "Ready",
         AgentReadiness.InstalledAuthRequired => "Needs sign-in",
         AgentReadiness.InstalledBroken => "Not working",
-        // The scan has not answered yet, so the card may not claim anything about an account. "Needs sign-in" is a fact about an
-        // installed agent whose sign-in was checked and found missing; before the check, the honest word is the check itself.
-        AgentReadiness.Checking => "Checking",
+        // Nothing has been checked about the account yet, so the card may not claim either answer. "Needs sign-in" is a fact about an
+        // installed agent whose sign-in was checked and found missing, and "Checking" is what the badge says while the scan is running
+        // (the busy path above); this state is the one after it, where the sign-in was simply never asked about.
+        AgentReadiness.Checking => "Sign-in not checked",
         AgentReadiness.NotInstalled when status == AgentStatus.SetupNeeded => "Setup needed",
         _ => status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed",
     };

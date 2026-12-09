@@ -5,6 +5,7 @@ using Trex.Core.Runtime;
 using Trex.Core.Teams;
 using Trex.Desktop.Pages;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -58,8 +59,16 @@ public sealed class ProfessionalTeamsUiTests
             Assert.Equal(AuthState.Unknown, workspace.Auth[adapter.Id].State);
             var page = main.Page<AgentsPage>("agents");
             var text = page.View.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
-            Assert.Contains("Needs sign-in", text);
-            Assert.Contains("Sign-in not checked", text);
+            // The scan found the agent and knows nothing about its account yet, so the card says what it does not know rather than
+            // claiming a sign-in is needed, and it must not call the agent ready on the strength of a check that never ran.
+            // Read the card's own status word, the badge that carries the two values it was decided from: the facts row prints
+            // "Sign-in not checked" as well, so a search over the page's text cannot tell which of the two lines said what.
+            var statusWord = Assert.Single(page.View.GetLogicalDescendants().OfType<Border>()
+                .Where(badge => ToolTip.GetTip(badge) is string tip && tip.StartsWith("Rests on ", StringComparison.Ordinal))
+                .Select(badge => AutomationProperties.GetName(badge) ?? ""));
+            Assert.Equal("Sign-in not checked", statusWord);
+            Assert.DoesNotContain("Needs sign-in", text);
+            Assert.DoesNotContain("Ready", text);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

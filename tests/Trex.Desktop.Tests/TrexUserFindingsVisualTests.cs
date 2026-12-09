@@ -242,24 +242,25 @@ public sealed class TrexUserFindingsVisualTests
         {
             main.Navigate("agents");
             main.Show();
-            // The cards start in their checking state and settle once the scan answers, which takes about a second and a half here. The
-            // test waits for that answer on a real condition - no card still says Checking - instead of asserting one pump after Show,
-            // which only ever measured the state before the scan. Bounded, so a scan that never answers fails here and says so.
+            // The cards start before the scan has answered and settle once it does, which takes about a second and a half here. The test
+            // waits for that answer on a real condition - no card still in the unchecked state, whether it says Checking while the scan
+            // runs or Sign-in not checked after it - instead of asserting one pump after Show, which only ever measured the state before
+            // the scan. Bounded, so a scan that never answers fails here and says so.
             var deadline = DateTime.UtcNow.AddSeconds(20);
             List<string> Names() => main.GetVisualDescendants().OfType<Button>()
                 .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
-            while (DateTime.UtcNow < deadline)
+            bool Unchecked() => main.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.Text is "Checking" or "Sign-in not checked");
+            while (DateTime.UtcNow < deadline && Unchecked())
             {
                 Dispatcher.UIThread.RunJobs();
                 main.UpdateLayout();
-                var settled = !main.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Checking");
-                if (settled && Names().Any(name => name is "Install" or "Install manually")) break;
                 Thread.Sleep(25);
             }
             Dispatcher.UIThread.RunJobs();
             main.UpdateLayout();
             var names = Names();
-            Assert.DoesNotContain("Checking", main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+            Assert.False(Unchecked(), "The cards never left their unchecked state, so the scan did not answer in 20 s.");
             // Nothing is installed on this machine, so no card has a failed detection to retry.
             Assert.DoesNotContain("Retry detection", names);
             // The two moves a not-installed agent offers, and the one control that rescans the machine: the page's own, not one per card.
