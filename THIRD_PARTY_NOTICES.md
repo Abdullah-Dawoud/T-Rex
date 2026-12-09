@@ -20,6 +20,18 @@ Used only to build and test T-Rex, not shipped: xUnit (Apache-2.0), Microsoft.NE
 
 T-Rex ships `ggml-small-q5_1.bin` inside every package, under `runtimes/whisper`. Weights: OpenAI Whisper small, MIT, https://github.com/openai/whisper. Conversion to GGML and q5_1 quantisation: whisper.cpp, MIT, https://github.com/ggerganov/whisper.cpp. The file is pinned by size (190,085,487 bytes) and SHA-256, and a copy that does not match is refused before it is loaded into native code. The model file carries the upstream licence; no other model is bundled.
 
+## Bundled 3D viewer
+
+`src/Trex.Desktop/Assets/mesh-viewer/` carries a page and the scripts it loads. The page is served from this computer by the app's own loopback server and drawn by the system web view. Nothing is fetched from a network or a CDN at run time, and every file below is free and open source with no paid tier.
+
+| Component | Version | Licence | Source | Licence text in the checkout |
+| --- | --- | --- | --- | --- |
+| three.js, and the example loaders it is used with (GLTFLoader, DRACOLoader, STLLoader, OBJLoader, PLYLoader, FBXLoader, OrbitControls, RoomEnvironment, BufferGeometryUtils, SkeletonUtils, NURBSCurve, NURBSUtils) | r187 (npm 0.187.0) | MIT | https://github.com/mrdoob/three.js | `Assets/mesh-viewer/LICENSE-three.txt` |
+| fflate (bundled inside three.js examples; reads compressed FBX) | as shipped with r187 | MIT | https://github.com/101arrowz/fflate | `Assets/mesh-viewer/LICENSE-fflate.txt` |
+| Draco decoder (`draco_decoder.wasm`, `draco_wasm_wrapper.js`), used for Draco-compressed glTF | as shipped with r187 examples | Apache-2.0 | https://github.com/google/draco | `Assets/mesh-viewer/LICENSE-draco.txt` |
+
+The scripts were copied unmodified except for their import paths, which are relative to this folder instead of the bare `three` package name, because the page has no bundler or import map. Removing `Assets/mesh-viewer/vendor/draco/` leaves the viewer working for every format except Draco-compressed glTF, which then reports that it is compressed.
+
 ## Skills
 
 Phase 2 runtime additions: Microsoft.ML.OnnxRuntime/Managed 1.31.0 (MIT, [source and bundled notices](https://github.com/microsoft/onnxruntime)); Microsoft.ML.Tokenizers 2.0.1 (MIT, [source](https://github.com/dotnet/machinelearning)); Microsoft.CodeAnalysis.CSharp/Common 5.9.0 (MIT, [source](https://github.com/dotnet/roslyn)). Tokenizer dependencies include Google.Protobuf (BSD-3-Clause). Preserve the packages' upstream notices when distributing native binaries.
