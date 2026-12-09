@@ -15,12 +15,12 @@ namespace Trex.Desktop.Tests;
 public sealed class TrexCollaborationSummaryTests
 {
     [Theory]
-    [InlineData("Cancelled")]
-    [InlineData("Interrupted")]
-    public void Stopped_participant_keeps_explicit_outcome(string outcome)
+    [InlineData("Cancelled", "Stopped by you")]
+    [InlineData("Interrupted", "Incomplete")]
+    public void Stopped_participant_keeps_explicit_outcome(string outcome, string word)
     {
         var session = new Session { Runs = [new() { Agent = "Maker", Outcome = outcome }] };
-        Assert.Equal(outcome, Assert.Single(TaskContributionProjection.Build(session).Participants).State);
+        Assert.Equal(word, Assert.Single(TaskContributionProjection.Build(session).Participants).State);
     }
     [AvaloniaTheory]
     [InlineData(720)]
@@ -46,7 +46,7 @@ public sealed class TrexCollaborationSummaryTests
         session.Runs.Add(new() { Agent = "Maker", At = DateTimeOffset.UtcNow.AddDays(1), Seconds = 10, Outcome = "Failed" });
         session.Runs.Add(new() { Agent = "Maker", At = DateTimeOffset.UtcNow, Seconds = 0, Outcome = "Ok" });
         var row = Assert.Single(TaskContributionProjection.Build(session).Participants);
-        Assert.Equal(10, row.ActiveSeconds); Assert.True(row.DurationPartial); Assert.Equal("Finished", row.State);
+        Assert.Equal(10, row.ActiveSeconds); Assert.True(row.DurationPartial); Assert.Equal("Completed", row.State);
     }
     [Fact]
     public void Monotonic_outcome_survives_clock_reversal_and_unknown_stays_unknown()
@@ -74,7 +74,7 @@ public sealed class TrexCollaborationSummaryTests
         var result = TaskContributionProjection.Build(session);
         Assert.Equal(117, result.ElapsedSeconds); Assert.Equal(120, result.Participants.Sum(row => row.ActiveSeconds));
         Assert.Equal(130, result.Tokens); Assert.True(result.Partial); Assert.Equal(2, result.Participants.Length);
-        Assert.Equal("Timed out", result.Participants.Single(row => row.Agent == "Reviewer").State);
+        Assert.Equal("Failed · timed out", result.Participants.Single(row => row.Agent == "Reviewer").State);
     }
 
     [AvaloniaFact]

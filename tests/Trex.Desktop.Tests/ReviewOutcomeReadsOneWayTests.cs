@@ -12,26 +12,28 @@ namespace Trex.Desktop.Tests;
 public sealed class ReviewOutcomeReadsOneWayTests
 {
     [Theory]
-    [InlineData("Review Skipped", "Finished · Review skipped")]
-    [InlineData("Review Failed", "Finished · Review failed")]
-    [InlineData("Review Off", "Finished · Review not recorded")]
-    [InlineData("SelfChecked", "Finished · Checked by the agent itself")]
-    [InlineData("", "Finished · Review incomplete")]
-    public void A_delivered_result_says_Done_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>
+    [InlineData("Review Skipped", "Completed · Review skipped")]
+    [InlineData("Review Failed", "Completed · Review failed")]
+    [InlineData("Review Off", "Completed · Review not recorded")]
+    [InlineData("SelfChecked", "Completed · Checked by the agent itself")]
+    [InlineData("", "Completed · Review incomplete")]
+    public void A_delivered_result_says_Completed_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>
         Assert.Equal(expected, SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus));
 
     [Fact]
     public void The_status_word_is_the_same_wherever_the_review_outcome_is_shown()
     {
         foreach (var status in new[] { "Review Skipped", "Review Failed", "Review Off", "SelfChecked", "" })
-            Assert.StartsWith("Finished · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
+            Assert.StartsWith("Completed · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
     }
 
     [Fact]
     public void The_activity_screen_says_the_same_thing()
     {
-        // The screen shows the verdict the run recorded rather than writing its own version of it.
+        // The screen shows the verdict the run recorded rather than writing its own version of it, and the word in front
+        // of that verdict comes from the one table.
         Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title", Read("Pages", "ActivityProjection.cs"));
+        Assert.Contains("RunOutcomeWords.Completed", Read("Pages", "ActivityProjection.cs"));
         Assert.DoesNotContain("Output Ready — Review Incomplete", Read("Pages", "ActivityProjection.cs"));
     }
 

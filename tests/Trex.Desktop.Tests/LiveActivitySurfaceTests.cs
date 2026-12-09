@@ -179,11 +179,11 @@ public sealed class LiveActivitySurfaceTests
         var badges = RuntimeDetailsView.Badges(failed);
         Assert.Contains(("Failed", Tone.Danger, 2), badges);
         Assert.Contains(("Warning", Tone.Warning, 1), badges);
-        Assert.DoesNotContain(badges, badge => badge.Text == "Finished");
+        Assert.DoesNotContain(badges, badge => badge.Text == "Completed");
 
         var finished = Group(new RuntimeEvent { Kind = RuntimeEventKind.CommandCompleted, Title = "npm test", ExitCode = 0 });
         var done = Assert.Single(RuntimeDetailsView.Badges(finished));
-        Assert.Equal(("Finished", Tone.Success, 0), done);
+        Assert.Equal(("Completed", Tone.Success, 0), done);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class LiveActivitySurfaceTests
         var badges = RuntimeDetailsView.Badges(fallback);
         Assert.Contains(("After a retry", Tone.Warning, 1), badges);
         Assert.Contains(("Failed", Tone.Danger, 1), badges);
-        Assert.DoesNotContain(badges, badge => badge.Text == "Finished");
+        Assert.DoesNotContain(badges, badge => badge.Text == "Completed");
     }
 
     [Fact]
@@ -247,16 +247,16 @@ public sealed class LiveActivitySurfaceTests
         Assert.False(stalled.Animating);
 
         var done = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s", reviewClean: true);
-        Assert.Equal("Finished in 2m 14s", done.Label);
+        Assert.Equal("Completed in 2m 14s", done.Label);
         Assert.Equal("SuccessBrush", done.DotBrush);
         Assert.False(done.StopVisible);
         // The colour reads the review, not the phase word: a finished run whose review was skipped or failed keeps the label and warns.
         var unreviewed = LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "2m 14s");
-        Assert.Equal("Finished in 2m 14s", unreviewed.Label);
+        Assert.Equal("Completed in 2m 14s", unreviewed.Label);
         Assert.Equal("WarningBrush", unreviewed.DotBrush);
 
         // A delivered run with no measured time says it finished: the header used to show nothing at all there.
-        Assert.Equal("Finished", LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "").Label);
+        Assert.Equal("Completed", LiveHeaderState.From(Trex.Core.Sessions.SessionStatus.Complete, false, "").Label);
         Assert.Equal("", LiveHeaderState.From(null, false, "").Label);
     }
 
@@ -300,7 +300,7 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal(1, header.Pulse);
 
             header.Apply(false, false, Trex.Core.Sessions.SessionStatus.Complete, "2m 14s", "", 12, TimeSpan.Zero, TimeSpan.Zero);
-            Assert.Equal("Finished in 2m 14s", header.StateText);
+            Assert.Equal("Completed in 2m 14s", header.StateText);
             Assert.Equal("", header.StepText);
             Assert.Equal("12 steps", header.CounterText);
             Assert.Equal("", header.QuietText);

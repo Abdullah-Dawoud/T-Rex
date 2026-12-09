@@ -6,7 +6,7 @@ namespace Trex.Desktop.Tests;
 
 /// <summary>
 /// Finding 217: the live header vanished when a run finished with its review skipped or failed, because the label came
-/// from an allow-list of phase names. Finding 235: a run that did not deliver says "Cancelled after", never "Done", the word the Activity list already uses.
+/// from an allow-list of phase names. Finding 235: a run that did not deliver says "Failed after", never "Done", the word the Activity list already uses.
 /// Finding 241: a run that was working was announced as "Stopped after 21s", because the header read a flag rather than
 /// the run's status. It now has three states read from the status, and nothing else may produce "Stopped".
 /// </summary>
@@ -16,7 +16,7 @@ public sealed class LiveHeaderEndsTests
     public void A_finished_run_that_delivered_nothing_says_so_and_is_not_green()
     {
         var state = LiveHeaderState.From(SessionStatus.Failed, stalled: false, doneIn: "3m 12s");
-        Assert.Equal("Cancelled after 3m 12s", state.Label);
+        Assert.Equal("Failed after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
         Assert.False(state.StopVisible);
     }
@@ -25,7 +25,7 @@ public sealed class LiveHeaderEndsTests
     public void A_delivered_result_is_finished_and_green()
     {
         var state = LiveHeaderState.From(SessionStatus.Complete, false, "3m 12s", reviewClean: true);
-        Assert.Equal("Finished in 3m 12s", state.Label);
+        Assert.Equal("Completed in 3m 12s", state.Label);
         Assert.Equal("SuccessBrush", state.DotBrush);
     }
 
@@ -34,7 +34,7 @@ public sealed class LiveHeaderEndsTests
     {
         // The colour reads what the review did, not the word: a delivered result with a failed review is not a clean finish.
         var state = LiveHeaderState.From(SessionStatus.OutputReadyReviewIncomplete, false, "3m 12s", reviewClean: false);
-        Assert.Equal("Finished in 3m 12s", state.Label);
+        Assert.Equal("Completed in 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
     }
 
