@@ -10,7 +10,7 @@ using Trex.Desktop.Ui;
 namespace Trex.Desktop.Pages;
 
 /// <summary>What the page reports back: either it drew the model, or it could not and why, in a short code.</summary>
-internal sealed record MeshViewerReport(bool Ready, int Triangles, int Textures, bool Animated, string? Code, string Sentence);
+internal sealed record MeshViewerReport(bool Ready, int Triangles, int Textures, bool Animated, double FrameMs, string? Code, string Sentence);
 
 /// <summary>
 /// The 3D viewer. The model is drawn by the bundled three.js page in the system web view, on the graphics card, instead of by a
@@ -60,7 +60,8 @@ internal sealed class WebMeshPreview : UserControl, IDisposable
         try
         {
             var theme = light ? "light" : "dark";
-            var address = new Uri(_server.BaseUri, "viewer.html?theme=" + theme + "&model=" + Uri.EscapeDataString(_server.UrlForFile(0).AbsolutePath));
+            // The page and the model both live under this run's random route, so the viewer is opened through UrlFor, never at the bare address.
+            var address = new Uri(_server.UrlFor("viewer.html").AbsoluteUri + "?theme=" + theme + "&model=" + Uri.EscapeDataString(_server.UrlForFile(0).AbsolutePath));
             _view.Navigate(address);
             _poll.Start();
         }
@@ -95,7 +96,10 @@ internal sealed class WebMeshPreview : UserControl, IDisposable
         }
     }
 
-    private static MeshViewerReport Unavailable(Exception ex) => new(false, 0, 0, false, "no-engine", SentenceFor("no-engine", ""));
+    private static MeshViewerReport Unavailable(Exception ex) => new(false, 0, 0, false, 0, "no-engine", SentenceFor("no-engine", ""));
+
+    /// <summary>What the page said, once it has said it. Null while the model is still being read.</summary>
+    internal MeshViewerReport? Report => _report.Task.IsCompletedSuccessfully ? _report.Task.Result : null;
 
     /// <summary>Completes once the page has drawn the model or said why it could not. Never faults.</summary>
     internal Task<MeshViewerReport> Completion => _report.Task;
@@ -121,16 +125,18 @@ internal sealed class WebMeshPreview : UserControl, IDisposable
             {
                 var triangles = root.TryGetProperty("triangles", out var t) && t.TryGetInt32(out var count) ? count : 0;
                 var textures = root.TryGetProperty("textures", out var x) && x.TryGetInt32(out var maps) ? maps : 0;
-                var animated = root.TryGetProperty("skinned", out var s) && s.TryGetInt32(out var skinned) && skinned > 0;
+                // Animated means a clip is actually playing, not that the file carries a skin: the page plays the first clip it finds.
+                var animated = root.TryGetProperty("clips", out var s) && s.TryGetInt32(out var clips) && clips > 0;
+                var frameMs = root.TryGetProperty("frameMs", out var f) && f.TryGetDouble(out var measured) ? measured : 0;
                 _poll.Stop();
-                _report.TrySetResult(new MeshViewerReport(true, triangles, textures, animated, null, SentenceFor(null, _extension)));
+                _report.TrySetResult(new MeshViewerReport(true, triangles, textures, animated, frameMs, null, SentenceFor(null, _extension)));
                 return;
             }
             if (state == "error")
             {
                 var code = root.TryGetProperty("code", out var c) ? c.GetString() : null;
                 _poll.Stop();
-                _report.TrySetResult(new MeshViewerReport(false, 0, 0, false, code, SentenceFor(code, _extension)));
+                _report.TrySetResult(new MeshViewerReport(false, 0, 0, false, 0, code, SentenceFor(code, _extension)));
             }
         }
         catch (JsonException) { }

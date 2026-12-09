@@ -43,7 +43,7 @@ const modelUrl = params.get('model') || '';
 const notice = document.getElementById('notice');
 if ((params.get('theme') || 'dark') === 'light') document.body.classList.add('light');
 
-let renderer = null, scene = null, camera = null, controls = null, object = null, radius = 1;
+let renderer = null, scene = null, camera = null, controls = null, object = null, radius = 1, mixer = null, clock = null;
 const render = () => { if (renderer && scene && camera) renderer.render(scene, camera); };
 
 function fail(code) {
@@ -104,7 +104,27 @@ function resetView() {
 
 window.__trexReset = resetView;
 
-function finish(object3d) {
+// The frame time a person sees on this machine at this window size: the finished scene drawn ten times, waiting for each draw.
+function measure() {
+  const context = renderer.getContext();
+  render();
+  context.finish();
+  const started = performance.now();
+  for (let index = 0; index < 10; index++) { render(); context.finish(); }
+  viewer.frameMs = Math.round((performance.now() - started) / 10 * 10) / 10;
+}
+
+// A model that carries an animation plays its first clip, so a skinned file is shown moving instead of frozen in its rest pose.
+function play(animations) {
+  if (!animations || !animations.length) return;
+  mixer = new THREE.AnimationMixer(object);
+  mixer.clipAction(animations[0]).play();
+  clock = new THREE.Clock();
+  viewer.clips = animations.length;
+  renderer.setAnimationLoop(() => { mixer.update(clock.getDelta()); render(); });
+}
+
+function finish(object3d, animations) {
   object = object3d;
   scene.add(object);
   let triangles = 0, textures = 0, meshes = 0, skinned = 0;
@@ -120,6 +140,8 @@ function finish(object3d) {
   if (!meshes || !triangles) { fail('empty'); return; }
   frame(object);
   notice.classList.add('hidden');
+  measure();
+  play(animations);
   viewer.state = 'ready';
   viewer.triangles = Math.round(triangles);
   viewer.meshes = meshes;
@@ -141,7 +163,7 @@ function load(url, extension, done, failed) {
   switch (extension) {
     case '.glb':
     case '.gltf':
-      return gltf.load(url, root => done(root.scene || root), undefined, failed);
+      return gltf.load(url, root => done(root.scene || root, root.animations), undefined, failed);
     case '.stl':
       return new STLLoader().load(url, geometry => { geometry.computeVertexNormals(); done(new THREE.Mesh(geometry, plainMaterial(false))); }, undefined, failed);
     case '.obj':
