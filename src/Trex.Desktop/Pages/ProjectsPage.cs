@@ -177,7 +177,9 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             Kit.Text("AI: " + string.Join(", ", (profile.PreferredAgents.Count > 0 ? profile.PreferredAgents : Workspace.Settings.EnabledAgents).Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id)), "small"),
             Kit.Button("View available tools", () => { Workspace.OpenProject(profile.Path); Window.Navigate("connections"); }, "subtle"),
             work, memory,
-            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, open, settings)));
+            // The settings come first: this expander is named for them. With the buttons on top, opening it showed three or four
+            // buttons and pushed every switch below the fold, which reads as a settings panel with no settings in it.
+            _sections.Build(profile.Path + "/settings", "Project settings and permissions", Kit.Column(12, settings, Kit.Divider(), open)));
     }
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)

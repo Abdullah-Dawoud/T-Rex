@@ -419,4 +419,55 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding12_the_project_settings_expander_shows_its_settings_at_720_and_900()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "trex-findings-project-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var (_, workspace) = Start("projectsettings");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            workspace.OpenProject(folder);
+            main.Navigate("projects");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            main.Page<ProjectsPage>("projects").ShowPermissionSettings(folder);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding12-projects-expander-900");
+            var at900 = main.GetVisualDescendants().OfType<ToggleSwitch>().Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null).Select(point => point!.Value).ToList();
+            Console.WriteLine("DIAG 900 toggles=" + at900.Count + " ys=" + string.Join(",", at900.Select(point => point.Y.ToString("0"))));
+            main.Width = 720;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding12-projects-expander-720");
+            var at720 = main.GetVisualDescendants().OfType<ToggleSwitch>().Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null).Select(point => point!.Value).ToList();
+            Console.WriteLine("DIAG 720 toggles=" + at720.Count + " ys=" + string.Join(",", at720.Select(point => point.Y.ToString("0"))));
+            Assert.NotEmpty(at720);
+            // The expander is named for its settings, so the first thing under its header is a setting row, not a row of buttons.
+            foreach (var width in new[] { 720.0, 900.0 })
+            {
+                main.Width = width;
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                // A frame with the two switches the tester was looking for actually on screen, not below the fold.
+                var trusted = main.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text => text.Text == "Trusted project");
+                Assert.NotNull(trusted);
+                trusted!.BringIntoView();
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding12-projects-expander-{(int)width}-trusted");
+                double Top(Func<Control, bool> match) => main.GetVisualDescendants().OfType<Control>().Where(match)
+                    .Select(item => item.TranslatePoint(new Point(0, 0), main)).Where(point => point is not null)
+                    .Select(point => point!.Value.Y).DefaultIfEmpty(double.MaxValue).Min();
+                var setting = Top(item => item is TextBlock text && text.Text == "Let agents change files");
+                var button = Top(item => item is Button button && AutomationProperties.GetName(button) == "Show in file manager");
+                Assert.True(setting < button, $"at {width:0}px the settings start at y={setting:0} and the buttons at y={button:0}");
+            }
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }
