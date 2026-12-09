@@ -527,7 +527,9 @@ public sealed class HomeLiveView : UserControl
     /// </summary>
     private void RefreshAnswer(Session session)
     {
-        var answer = session.PartialResponse.Trim();
+        // Provider text arrives with its terminal colour and cursor sequences. They are instructions to a terminal, not
+        // words, and this is the one place the answer reaches the screen, so no surface can inherit them.
+        var answer = Trex.Core.Runtime.Redactor.StripAnsi(session.PartialResponse).Trim();
         if (answer.Length == 0 && !_working && session.Outcome is not null && SessionStatusText.IsSuccessful(session.Status))
             answer = NoAnswerLine(_snapshot?.Runs.FirstOrDefault()?.Usage ?? "", _snapshot?.Steps.Length ?? 0);
         if (_answer.Text != answer) _answer.Text = answer;
