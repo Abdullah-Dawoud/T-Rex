@@ -95,6 +95,12 @@ public static partial class Redactor
         return unfinished >= 0 ? stripped[..unfinished] : stripped;
     }
 
+    /// <summary>
+    /// Text with terminal control sequences removed, for anything stored or shown. A provider writes colour codes into its output, and they
+    /// were being saved into a chat's reason and drawn on screen as "[93m[1m[0m".
+    /// </summary>
+    public static string StripControl(string text) => string.IsNullOrEmpty(text) ? text : StripAnsi(text);
+
     public static string Redact(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;

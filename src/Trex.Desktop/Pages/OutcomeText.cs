@@ -11,6 +11,9 @@ public static class OutcomeText
     public static string Reason(Session session, string stored)
     {
         if (stored.Length == 0) return stored;
+        // A provider writes colour codes into its output and they were being saved and shown as "[93m[1m[0m". Nothing a person reads here
+        // carries terminal control characters.
+        stored = Trex.Core.Runtime.Redactor.Redact(stored);
         if (stored.Contains("Select an agent with enforced read-only access", StringComparison.Ordinal))
         {
             var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);

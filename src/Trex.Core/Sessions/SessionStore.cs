@@ -139,6 +139,57 @@ public sealed class SessionStore
         }
     }
 
+    /// <summary>
+    /// Closes a wait a killed run left open. The Activity row draws "Waiting for your approval to change files" from a scheduler_wait status
+    /// event, not from the approval record, so resolving only the approval left the row telling a person that someone was still waiting on an
+    /// answer nobody could give. A wait is open when it is the last one recorded for its task, the same rule the Activity list draws by.
+    /// </summary>
+    private static void CloseWaits(Session session)
+    {
+        foreach (var wait in RuntimeEvents.PendingWaits(session.Events))
+            RuntimeEvents.Append(session, new()
+            {
+                Kind = RuntimeEventKind.Status, Source = RuntimeEventSource.Trex, NativeType = "scheduler_wait", State = "Resolved",
+                Title = "Wait ended", Detail = "T-Rex stopped before this wait was answered. Nothing ran.",
+                Agent = wait.Agent, TaskId = wait.TaskId,
+            });
+    }
+
+    /// <summary>
+    /// The timeline records the approval it was waiting on in the present tense ("Waiting for your approval to change files") and the session
+    /// screen draws that line exactly as it was stored. A session nothing is running any more is not waiting, so the line is rewritten where the
+    /// stop is recorded, the same place the status and the approval are.
+    /// </summary>
+    private static void CloseTimelineWaits(Session session)
+    {
+        const string waiting = "Waiting for ";
+        foreach (var entry in session.Timeline)
+            if (entry.Kind == TimelineKind.Approval && entry.Text.StartsWith(waiting, StringComparison.Ordinal))
+                entry.Text = "Stopped waiting for " + entry.Text[waiting.Length..];
+    }
+
+    /// <summary>
+    /// Removes terminal control characters from the text a chat stores and shows. Returns true when something changed, so a read can write
+    /// the cleaned session back.
+    /// </summary>
+    private static bool Sanitize(Session session)
+    {
+        var changed = false;
+        string Clean(string text)
+        {
+            if (text.Length == 0 || text.IndexOf('\u001b') < 0) return text;
+            changed = true;
+            return Trex.Core.Runtime.Redactor.StripControl(text);
+        }
+        if (session.Outcome is { } outcome)
+        {
+            outcome.Reason = Clean(outcome.Reason);
+            outcome.Headline = Clean(outcome.Headline);
+        }
+        foreach (var entry in session.Timeline) entry.Text = Clean(entry.Text);
+        return changed;
+    }
+
     private Snapshot Take(Session session, long sequence)
     {
         lock (session)
@@ -146,6 +197,7 @@ public sealed class SessionStore
             session.UpdatedAt = DateTimeOffset.UtcNow;
             if (string.IsNullOrWhiteSpace(session.Title)) session.Title = MakeTitle(session.Request);
             session.PersistenceWarning = "";
+            Sanitize(session);
             var json = JsonSerializer.SerializeToUtf8Bytes(session, Json.Options);
             var summary = ToSummary(session);
             // The index entry changes with status, counts and usage; the save time alone does not justify rewriting the index.
@@ -209,7 +261,11 @@ public sealed class SessionStore
         try
         {
             var path = FileFor(id);
-            return File.Exists(path) ? ReadRecorded(path) : null;
+            if (!File.Exists(path) || ReadRecorded(path) is not { } session) return null;
+            // A session saved before the escapes were stripped keeps them until something rewrites it. Cleaning on read means the chats that
+            // already carry them stop drawing them, without waiting for a new run.
+            if (Sanitize(session)) Save(session);
+            return session;
         }
         catch (Exception ex) when (ex is JsonException or IOException or ArgumentException)
         {
@@ -475,9 +531,11 @@ public sealed class SessionStore
         if (!SessionStatusText.IsActive(session.Status)) return false;
         session.Status = SessionStatus.Interrupted;
         session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
+        CloseTimelineWaits(session);
         foreach (var open in session.Events.Where(item => OpenApproval(item, session)).ToArray())
             RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
                 open.Title, open.TaskId, open.Provider);
+        CloseWaits(session);
         return Save(session);
     }
 
@@ -492,11 +550,13 @@ public sealed class SessionStore
             if (IsOwnerAlive(session)) continue;
             session.Status = SessionStatus.Interrupted;
             session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
+        CloseTimelineWaits(session);
             // The approval that was open when T-Rex stopped can never be answered now. It is recorded as expired, so no row keeps claiming
             // that someone is being waited on for a session that is already dead.
             foreach (var open in session.Events.Where(item => OpenApproval(item, session)).ToArray())
                 RuntimeEvents.Resolve(session, open.NativeId, "Expired", "T-Rex stopped before this approval was answered. Nothing ran.",
                     open.Title, open.TaskId, open.Provider);
+            CloseWaits(session);
             var dispatched = session.Dispatches.Select(dispatch => dispatch.TaskId).Concat(session.Runs.Select(run => run.TaskId))
                 .ToHashSet(StringComparer.Ordinal);
             foreach (var task in session.Tasks.Where(task => task.State is TaskState.Queued or TaskState.Waiting or TaskState.Starting or TaskState.Running or TaskState.Verifying))

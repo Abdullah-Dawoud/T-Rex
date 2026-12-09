@@ -71,6 +71,15 @@ public static class RuntimeEvents
     public static bool IsRecoveryStep(RuntimeEvent item) => item.Kind == RuntimeEventKind.Status
         && (item.NativeType is "provider_stalled" or "provider_inactivity" or "provider_reconnect" or "provider_reconnected" or "provider_continuation"
             || (item.NativeType.StartsWith("provider_", StringComparison.Ordinal) && item.State is "Failed" or "Warning"));
+    /// <summary>
+    /// The scheduler waits still open: per task, its last wait decides, so a wait closed by "Wait ended" is no longer pending. The Activity
+    /// list draws a wait row only for these, and the store closes the ones a killed run left behind through this same definition, so the row
+    /// and the record cannot disagree about whether somebody is still waiting.
+    /// </summary>
+    public static IReadOnlyList<RuntimeEvent> PendingWaits(IEnumerable<RuntimeEvent> events) => events
+        .Where(item => item.Kind == RuntimeEventKind.Status && item.NativeType == "scheduler_wait")
+        .GroupBy(item => item.TaskId).Select(group => group.Last()).Where(item => item.State == "Waiting").ToArray();
+
     public static RuntimeEvent Append(Session session, RuntimeEvent item)
     {
         lock (session)

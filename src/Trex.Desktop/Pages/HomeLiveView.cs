@@ -200,8 +200,7 @@ public static class HomeLiveProjection
 
     internal static IReadOnlyList<ActivityGroup> TimelineGroups(IReadOnlyList<RuntimeEvent> events)
     {
-        var pendingWaits = events.Where(item => item.NativeType == "scheduler_wait").GroupBy(item => item.TaskId)
-            .Select(group => group.Last()).Where(item => item.State == "Waiting").Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var pendingWaits = RuntimeEvents.PendingWaits(events).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         // A recovery step is a Status event that explains a stopped, quiet or resumed call, so it stays visible while the rest of the status
         // noise stays hidden. The set lives in RuntimeEvents, so the engine and this list cannot disagree about what a recovery step is.
         var visible = events.Where(item => RuntimeEvents.IsRecoveryStep(item) || pendingWaits.Contains(item.Id) || item.Kind is not (RuntimeEventKind.Status or RuntimeEventKind.UsageUpdated
