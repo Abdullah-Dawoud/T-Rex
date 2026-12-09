@@ -33,6 +33,8 @@ public sealed record HomeRunDetail(string Agent, string Provider, string Model, 
 public sealed record HomeRequestUsage(long Tokens, long InputTokens, long OutputTokens, decimal? Cost,
     long Added, long Removed, TimeSpan Elapsed, double? TokensPerSecond, bool Partial)
 {
+    /// <summary>Time the run spent waiting on the person or paused. Already taken out of <see cref="Elapsed"/>, which is working time.</summary>
+    public TimeSpan Waited { get; init; }
     public static readonly HomeRequestUsage None = new(0, 0, 0, null, 0, 0, TimeSpan.Zero, null, false);
     public string TokensText => Tokens > 0 ? Tokens.ToString("N0") : "";
     public string RateText => TokensPerSecond is { } rate ? rate.ToString("0.0") : "";
@@ -162,9 +164,17 @@ public static class HomeLiveProjection
                 ? requestRuns[^1].At + TimeSpan.FromSeconds(requestRuns[^1].Seconds) : (DateTimeOffset?)null;
             var elapsed = (settledAt ?? now) - (boundary ?? session.CreatedAt);
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            // Working time, not wall time: the clock the person reads excludes the time the run spent waiting on them (an approval, an
+            // answer) or paused. The ledger already records those phases; the header, the stats column and the disclosure all read this
+            // one value, so "Completed in 5 min 50 s" can no longer describe 17 seconds of work and 5 minutes of deciding.
+            var exempt = session.Timing is null ? 0 : Trex.Core.Sessions.TaskTiming.Build(session).PhaseSeconds
+                .Where(pair => pair.Key is Trex.Core.Sessions.TaskTimingPhase.Waiting or Trex.Core.Sessions.TaskTimingPhase.Paused).Sum(pair => pair.Value);
+            var waited = TimeSpan.FromSeconds(Math.Min(Math.Max(0, exempt), elapsed.TotalSeconds));
+            var working = elapsed - waited;
+            elapsed = working;
             var tokens = input + output;
             var rate = tokens > 0 && elapsed.TotalSeconds >= 1 ? tokens / elapsed.TotalSeconds : (double?)null;
-            return new(tokens, input, output, cost, added, removed, elapsed, rate, partial);
+            return new(tokens, input, output, cost, added, removed, elapsed, rate, partial) { Waited = waited };
         }
     }
 

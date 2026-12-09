@@ -18,6 +18,7 @@ public sealed class RunStatsColumn : Border
     private readonly Workspace _workspace;
     private readonly TextBlock _state = Kit.Text("", "caption", "Text3Brush");
     private readonly TextBlock _time = Kit.Text("", "subtitle", "TextBrush");
+    private readonly TextBlock _waited = Kit.Text("", "caption", "Text3Brush");
     private readonly TextBlock _partial = Kit.Text("", "caption", "WarningBrush");
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _running;
@@ -36,6 +37,7 @@ public sealed class RunStatsColumn : Border
         Child = Kit.Column(9,
             _state,
             _time,
+            _waited,
             _partial);
         _tick.Tick += (_, _) => Sync();
         IsVisible = false;
@@ -43,6 +45,7 @@ public sealed class RunStatsColumn : Border
 
     /// <summary>The figures as the column shows them, for the acceptance check that reads them without a window.</summary>
     public string TimeText => _time.Text ?? "";
+    public string WaitedText => _waited.IsVisible ? _waited.Text ?? "" : "";
     public string PartialText => _partial.IsVisible ? _partial.Text ?? "" : "";
 
     /// <summary>Reads the request and updates every figure in place. Called on each page refresh and on the column's own tick.</summary>
@@ -63,6 +66,9 @@ public sealed class RunStatsColumn : Border
         _state.Text = _running ? "Working" : snapshot.State;
         // The time is the request's, from the send: the same number the finished state settles on.
         _time.Text = usage.Elapsed.TotalSeconds >= 1 ? HomeLiveView.ClockText(usage.Elapsed) : "";
+        // The time above is working time. What the person spent deciding is named beside it, so neither number passes for the other.
+        _waited.Text = usage.Waited.TotalSeconds >= 1 ? "Waited on you " + HomeLiveView.ClockText(usage.Waited) : "";
+        _waited.IsVisible = _waited.Text.Length > 0;
         // A total missing a run says so, rather than reading as the whole request.
         _partial.Text = usage.Partial && usage.Tokens > 0 ? "partial" : "";
         _partial.IsVisible = _partial.Text.Length > 0;
