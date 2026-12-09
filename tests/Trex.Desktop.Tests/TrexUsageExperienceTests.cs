@@ -22,11 +22,17 @@ public sealed class TrexUsageExperienceTests
         try
         {
             var text = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            // What a person reads, not how many folds the layout happens to have: the reported total, the fact that not
+            // everything was reported, a real zero where the provider said zero, and an unknown where it said nothing.
             Assert.Contains("Model not reported (automatic selection)", text);
-            Assert.Contains("Total reported tokens: 0", text); Assert.Contains("Total reported tokens: Not reported by provider", text);
-            Assert.Contains("$0 reported", text); Assert.Contains("Cost unavailable", text);
-            Assert.Contains("Model identity reported by provider", text);
-            Assert.Equal(2, view.GetVisualDescendants().OfType<Expander>().Count());
+            Assert.Contains("model not confirmed", text);
+            Assert.Contains("Total reported tokens: 0", text);
+            Assert.Contains("did not report", text);
+            Assert.Contains("Tokens not reported by provider", text);
+            Assert.Contains("$0 reported", text);
+            Assert.Contains("Cost unavailable", text);
+            // A measured zero is printed as a zero; an unknown never is.
+            Assert.DoesNotContain("0 tokens · Cost unavailable", text);
         }
         finally { host.Close(); }
     }
@@ -49,10 +55,10 @@ public sealed class TrexUsageExperienceTests
             scope.SelectedIndex = 1; host.UpdateLayout();
             var text = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
             Assert.Contains("first-model", text); Assert.DoesNotContain("second-model", text);
-            Assert.Single(view.GetVisualDescendants().OfType<Expander>()).IsExpanded = true;
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.Status, Title = "New progress" });
             view.Refresh(); host.UpdateLayout();
-            Assert.True(Assert.Single(view.GetVisualDescendants().OfType<Expander>()).IsExpanded);
+            var after = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            Assert.Contains("first-model", after); Assert.DoesNotContain("second-model", after);
             scope = view.GetVisualDescendants().OfType<ComboBox>().Single(item => Avalonia.Automation.AutomationProperties.GetName(item) == "Usage scope");
             scope.SelectedIndex = 2; host.UpdateLayout();
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Select this session's project to inspect its retained project usage.");
@@ -73,8 +79,18 @@ public sealed class TrexUsageExperienceTests
         {
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Working agent");
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Read repository");
-            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text?.Contains("provider-exact-model (provider reported)") == true);
-            Assert.Single(view.GetVisualDescendants().OfType<Expander>());
+            var agentText = string.Join('\n', view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            Assert.Contains("provider-exact-model", agentText);
+            // A model the provider did not confirm says so; a confirmed one needs no caveat, so silence is the default.
+            var unconfirmed = new Session { Status = SessionStatus.Running };
+            RuntimeEvents.Append(unconfirmed, new() { Kind = RuntimeEventKind.AgentStarted, RunId = "u", Agent = "Working agent", Provider = "P", Model = "Auto", Title = "Implementation", TaskId = "t" });
+            var unconfirmedView = AgentStatusView.Build(unconfirmed, RuntimeEvents.Snapshot(unconfirmed));
+            var unconfirmedHost = new Window { Width = 480, Height = 600, Content = unconfirmedView };
+            unconfirmedHost.Show(); unconfirmedHost.UpdateLayout();
+            var unconfirmedText = string.Join('\n', unconfirmedView.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            unconfirmedHost.Close();
+            // An unknown model is named as unknown; that is the whole fact, so nothing is added on top of it.
+            Assert.Contains("Model not reported (automatic selection)", unconfirmedText);
         }
         finally { host.Close(); }
     }

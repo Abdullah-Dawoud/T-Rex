@@ -17,6 +17,21 @@ public static class UsageContributionView
                 snapshot.OmittedEvents > 0 || snapshot.OmittedRuns > 0 ? Kit.Text("Partial retained evidence. Earlier activity was omitted.", "caption", "WarningBrush") : null,
                 Kit.EmptyState(Icons.Graph, "No model contributions yet", "Model contributions appear once a call has been recorded. Some providers do not report tokens or cost."));
         var panel = Kit.Column(12, Kit.Text(title, "subtitle"));
+        // One line that answers the question the section exists for: what was reported in total, and what was not. A zero
+        // the provider actually reported reads as a zero; a figure nobody reported says so and is never counted as one.
+        var withTokens = snapshot.Models.Where(row => row.ReportedTokens is not null).ToArray();
+        var withCost = snapshot.Models.Where(row => row.Usage?.CostUsd is not null).ToArray();
+        var missingTokens = snapshot.Models.Count - withTokens.Length;
+        var missingCost = snapshot.Models.Count - withCost.Length;
+        panel.Children.Add(Kit.Text(string.Join(" · ", new[]
+        {
+            withTokens.Length == 0 ? "Total reported tokens: Not reported by provider"
+                : "Total reported tokens: " + ProviderUsage.Number(withTokens.Sum(row => row.ReportedTokens!.Value))
+                  + (missingTokens > 0 ? $" ({missingTokens} of {snapshot.Models.Count} did not report)" : ""),
+            withCost.Length == 0 ? "Cost: unavailable"
+                : "$" + withCost.Sum(row => row.Usage!.CostUsd!.Value).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) + " reported"
+                  + (missingCost > 0 ? $" ({missingCost} of {snapshot.Models.Count} did not report)" : ""),
+        }), "small", "Text2Brush"));
         // The caveats are one disclosure, and it is here only when one of them is true of these numbers.
         var about = Kit.Column(6);
         if (snapshot.CompactHistory) about.Children.Add(Kit.Text("Compact project history. Open the original chat for file, test, role and evidence details.", "caption"));
@@ -32,7 +47,7 @@ public static class UsageContributionView
             var name = Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body");
             name.FontWeight = Avalonia.Media.FontWeight.SemiBold;
             var headline = Kit.Text(row.Provider.Length > 0 ? row.Provider + " · " + model : model, "small", "Text2Brush");
-            var figures = Kit.Text(string.Join(" · ", new[] { ProviderUsage.Number(row.ReportedTokens) + " tokens", ProviderUsage.Cost(row.Usage), Duration(row) }
+            var figures = Kit.Text(string.Join(" · ", new[] { row.ReportedTokens is { } reportedTokens ? ProviderUsage.Number(reportedTokens) + " tokens" : "Tokens not reported by provider", ProviderUsage.Cost(row.Usage), Duration(row) }
                 .Where(part => part.Length > 0)), "small");
             // One quiet line, and only when the report is not the plain, confirmed one.
             var notes = new List<string>();
