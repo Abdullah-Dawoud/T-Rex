@@ -376,7 +376,7 @@ public class ConnectionReadinessTests
         var core = sandbox.Core();
         core.Settings.EnabledAgents = ["antigravity"];
         await core.Registry.CheckHealthAsync("antigravity", default);
-        var playwright = core.Skills.Catalog().Skills.Single(skill => skill.Id == "playwright-mcp");
+        var playwright = core.Skills.ManifestOf("playwright-mcp")!;
         playwright.RequiredTools = []; // Fixture models an installed runtime; no package/runtime is started.
         typeof(SkillManager).GetMethod("Upsert", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .Invoke(core.Skills, [new InstalledSkill { Id = playwright.Id, Manifest = playwright, Enabled = true, PermissionChoices = playwright.Permissions.ToDictionary(permission => permission, _ => PermissionChoice.AlwaysAllow) }]);

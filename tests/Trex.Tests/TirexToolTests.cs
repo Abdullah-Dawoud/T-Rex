@@ -8,7 +8,7 @@ public sealed class TirexToolTests
     [Fact]
     public void Quota_labels_distinguish_local_operations_and_external_services()
     {
-        var catalog = SkillManager.BuiltInCatalog().Skills;
+        var catalog = SkillManager.BuiltInCatalog().Skills.Concat(Trex.Core.Skills.McpCatalog.Skills()).ToArray();
         Assert.Contains("no external API quota", ToolCatalogPresentation.For(catalog.Single(s => s.Id == "repomix")).Quota);
         Assert.Contains("limits apply", ToolCatalogPresentation.For(catalog.Single(s => s.Id == "github-mcp")).Quota);
         Assert.Contains("service limits", ToolCatalogPresentation.For(catalog.Single(s => s.Id == "context7")).Quota);

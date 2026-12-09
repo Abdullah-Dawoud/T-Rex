@@ -199,7 +199,7 @@ public class RuntimeUxTests
         using var sandbox = new Sandbox("tool-servers");
         var core = sandbox.Core();
         Assert.Empty(core.ToolServers());
-        var manifest = core.Skills.Catalog().Skills.First(skill => skill.Id == "playwright-mcp");
+        var manifest = core.Skills.ManifestOf("playwright-mcp")!;
         await core.Skills.InstallAsync(manifest, manifest.Permissions.ToDictionary(permission => permission, _ => Trex.Core.Skills.PermissionChoice.AlwaysAllow), null, CancellationToken.None);
         var tool = Assert.Single(core.ToolServers());
         Assert.Equal(ToolServerKind.Browser, tool.Kind);

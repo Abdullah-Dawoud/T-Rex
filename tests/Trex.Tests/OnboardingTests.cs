@@ -258,6 +258,8 @@ public class OnboardingTests
     private static SkillManifest KeySkill(string secret = "DEMO_API_KEY") => new()
     {
         Id = "demo-service", Name = "Demo service", Kind = SkillKind.Mcp, Trust = SkillTrust.Verified, License = "MIT",
+        // A catalog entry carries guidance for the agent that chooses it; this fixture is the well-formed one.
+        Guidance = "Use the demo service when a task needs its example data.",
         Permissions = [SkillPermission.Network, SkillPermission.Mcp], SupportedAgents = ["codex"],
         Mcp = new McpSpec { Transport = "stdio", Command = "npx", Args = ["-y", "demo@1.0.0"], SecretEnv = [secret] },
         Auth = new SkillAuth { Type = SkillAuthType.ApiKey, Secret = secret, Label = "Demo key", SetupUrl = "https://example.com/keys" },

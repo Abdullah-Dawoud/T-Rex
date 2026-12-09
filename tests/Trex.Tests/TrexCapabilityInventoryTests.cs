@@ -15,7 +15,9 @@ public sealed class TrexCapabilityInventoryTests
         var catalog = SkillManager.BuiltInCatalog();
         Assert.Equal(catalog.Skills.Count, catalog.Skills.Select(skill => skill.Id).Distinct().Count());
         foreach (var skill in catalog.Skills) Assert.Empty(SkillManager.ValidateManifest(skill, true));
-        var ids = catalog.Skills.Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
+        // A reference names a tool id, and an id resolves in both catalogues: the inventory checks the references against the
+        // whole set the app can resolve, not against the skill catalog alone.
+        var ids = catalog.Skills.Concat(McpCatalog.Skills()).Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var pack in catalog.Packs) Assert.All(pack.Skills, id => Assert.Contains(id, ids));
         foreach (var connection in ConnectionCatalog.All)
             foreach (var id in connection.SkillIds ?? []) Assert.True(ids.Contains(id) || id == AutodeskBridge.SkillId, $"Unknown catalog reference: {connection.Id}/{id}");

@@ -58,11 +58,11 @@ public sealed class ReviewGateVerdictTests
         // ReviewOutcomeReadsOneWayTests, which is the wording the product now produces.
         // c7c60eccd (wording lane, "One table says how a run ended") made Completed the word for a run that got its output ready.
         Assert.Equal("Completed · Review failed", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Failed"));
-        Assert.Equal("Finished · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
-        Assert.Equal("Finished · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
+        Assert.Equal("Completed · Review skipped", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Review Skipped"));
+        Assert.Equal("Completed · Review incomplete", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete));
         // The agent that did the work checked it: the text says so and never reads as an independent review.
-        Assert.Equal("Finished · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
-        Assert.Equal("Finished · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
+        Assert.Equal("Completed · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "SelfChecked"));
+        Assert.Equal("Completed · Checked by the agent itself", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: "Self-certified review"));
     }
 
     [Theory]

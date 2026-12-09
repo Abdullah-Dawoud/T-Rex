@@ -165,7 +165,8 @@ public class WorkspaceTests
     {
         using var sandbox = new Sandbox("teams");
         var core = sandbox.Core();
-        var catalog = core.Skills.Catalog().Skills.Select(skill => skill.Id).ToHashSet();
+        // A requirement names a tool id, and an id resolves in both catalogues, so the set it is checked against is the whole set.
+        var catalog = core.Skills.Everything().Select(skill => skill.Id).ToHashSet();
         Assert.Equal(new[] { "software-builder", "creative-director", "advertising-marketing", "graphic-design-photo",
             "modeling-animation", "video-cinematography", "voice-sound", "production-qa", "architecture-visualization", "engineering-cad", "research-lab" },
             DepartmentCustomization.Catalog(core.Settings).Select(team => team.Id));
@@ -207,7 +208,7 @@ public class WorkspaceTests
     public void Skill_costs_are_labelled_and_caveman_is_local()
     {
         using var sandbox = new Sandbox("costs");
-        var skills = sandbox.Core().Skills.Catalog().Skills;
+        var skills = sandbox.Core().Skills.Everything();
         Assert.Equal(SkillCost.Local, SkillCosts.Of(skills.Single(skill => skill.Id == "caveman")));
         Assert.Equal(SkillCost.FreeTier, SkillCosts.Of(skills.Single(skill => skill.Id == "exa-search")));
         Assert.Equal(SkillCost.Free, SkillCosts.Of(skills.Single(skill => skill.Id == "playwright-mcp")));
