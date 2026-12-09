@@ -54,6 +54,7 @@ public sealed class TrexCavemanJourneyTests
             // Declining that question must leave nothing installed.
             var declined = page.InstallByIdAsync("caveman-hve");
             main.Dialogs.Close(0);
+            await Answer("Review this skill before it installs?", 1);
             await Answer("Install without a scan?", 1);
             var notices = new List<string>();
             using (var settle = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
@@ -73,6 +74,7 @@ public sealed class TrexCavemanJourneyTests
 
             var install = page.InstallByIdAsync("caveman-hve");
             main.Dialogs.Close(0);
+            await Answer("Review this skill before it installs?", 1);
             await Answer("Install without a scan?", 0);
             await Bounded(install);
             var installed = Assert.Single(core.Skills.Installed());

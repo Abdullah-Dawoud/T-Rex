@@ -27,8 +27,13 @@ public sealed class GuidedSkillsUiTests
             Assert.Contains(main.Dialogs.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text?.StartsWith("Install and globally enable") == true);
             main.Dialogs.Close(0); // Confirm the source and permission preview.
             for (var i = 0; i < 100 && !main.Dialogs.IsOpen && !flow.IsCompleted; i++) await Task.Delay(20);
+            // The gate offers the scanner first and skipping is a second, separate step, so this fixture declines the download and
+            // then accepts the unscanned install.
+            Assert.Contains(main.Dialogs.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Review this skill before it installs?");
+            main.Dialogs.Close(1); // Skip the scan: no download in this fixture.
+            for (var i = 0; i < 100 && !main.Dialogs.IsOpen && !flow.IsCompleted; i++) await Task.Delay(20);
             Assert.Contains(main.Dialogs.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Install without a scan?");
-            main.Dialogs.Close(0); // Accept the scanner prompt for this bundled test fixture only.
+            main.Dialogs.Close(0); // Accept the unscanned install for this bundled test fixture only.
             for (var i = 0; i < 100 && !main.Dialogs.IsOpen && !flow.IsCompleted; i++) await Task.Delay(20);
             Assert.False(flow.IsFaulted, flow.Exception?.ToString());
             var installed = Assert.Single(core.Skills.Installed());
