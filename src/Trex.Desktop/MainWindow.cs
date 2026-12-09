@@ -606,8 +606,10 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private void UpdateLayoutForWidth()
     {
         var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
-        // Keep the composer and answer reachable beside utilities throughout the supported window range.
-        _overlay = Bounds.Width is > 0 and < 720;
+        // The panel docks only while the page keeps a readable width beside it: the sidebar, the panel's own minimum and the
+        // reading column. Narrower than that it floats over the page, because an empty panel taking the room from the work is
+        // what squeezed the content column to about 150 px at 720 wide.
+        _overlay = Bounds.Width > 0 && Bounds.Width < SidebarWidth + PanelMinWidth + ReadingMinWidth;
         _rail.IsVisible = !(open && !_overlay);
         _sidePanel.IsVisible = open;
         _splitter.IsVisible = open && !_overlay;
@@ -645,7 +647,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _panelToggle.IsVisible = false;
     }
 
-    private const double PanelMinWidth = 280, PanelMaxWidth = 900;
+    private const double PanelMinWidth = 280, PanelMaxWidth = 900, ReadingMinWidth = 360;
 
     private readonly Trex.Core.Connections.TrexControlBridge _controlBridge;
     public Trex.Core.Connections.TrexControlBridge ControlBridge => _controlBridge;

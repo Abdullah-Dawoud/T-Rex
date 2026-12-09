@@ -470,4 +470,78 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding13_every_page_keeps_a_readable_column_at_720_and_900_with_the_panel_open()
+    {
+        var (_, workspace) = Start("widths");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        var pages = new[] { "home", "agents", "skills", "sessions", "projects" };
+        try
+        {
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            // At 900 the panel docks beside the page, which is the state the frames at 900 show.
+            workspace.Settings.WorkspacePanelOpen = true;
+            main.SetPanelOpen(true);
+            main.Width = 900;
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding13-{page}-900");
+            }
+            // At 720 the page keeps its width and the panel floats over it as a sheet, which the frame on Home shows.
+            main.Width = 720;
+            main.Navigate("home");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding13-home-720-panel-open");
+            main.SetPanelOpen(false);
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                Save(main, $"finding13-{page}-720");
+            }
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                AppPage shown = page switch
+                {
+                    "home" => main.Page<HomePage>("home"),
+                    "agents" => main.Page<AgentsPage>("agents"),
+                    "skills" => main.Page<SkillsPage>("skills"),
+                    "sessions" => main.Page<SessionsPage>("sessions"),
+                    _ => main.Page<ProjectsPage>("projects"),
+                };
+                Assert.True(shown.View.Bounds.Width >= 420, $"{page} keeps only {shown.View.Bounds.Width:0}px of width at 720");
+            }
+            // And with the panel open at 720 the page is still not squeezed: the panel floats over it.
+            main.SetPanelOpen(true);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            foreach (var page in pages)
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                AppPage shown = page switch
+                {
+                    "home" => main.Page<HomePage>("home"),
+                    "agents" => main.Page<AgentsPage>("agents"),
+                    "skills" => main.Page<SkillsPage>("skills"),
+                    "sessions" => main.Page<SessionsPage>("sessions"),
+                    _ => main.Page<ProjectsPage>("projects"),
+                };
+                Assert.True(shown.View.Bounds.Width >= 360, $"{page} keeps only {shown.View.Bounds.Width:0}px of width at 720 with the panel open");
+            }
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

@@ -15,7 +15,13 @@ internal sealed class SectionExpansion
         section.PropertyChanged += (_, change) =>
         {
             if (change.Property != Expander.IsExpandedProperty) return;
-            if (section.IsExpanded) _expanded.Add(key);
+            if (section.IsExpanded)
+            {
+                _expanded.Add(key);
+                // Opening a section near the bottom of a page leaves its content below the fold, which reads as a section with
+                // nothing in it. Bring the header up so what it opened onto is on screen.
+                section.BringIntoView();
+            }
             else _expanded.Remove(key);
         };
         return section;
