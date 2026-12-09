@@ -53,6 +53,22 @@ store and reach the server only as environment variables, never on a command lin
 Servers that cannot start without a path (`path_argument`: `folder` or `file`) get the project the person has open, or a single file they
 choose. Nothing is guessed.
 
+## Where a value comes from
+
+A server that asks for a token or a connection string carries the answer with the field, so nobody is left guessing where the value is made.
+`mcp.secret_notes` holds one line per setting name, and `auth.note` holds the entry's sentence for the field named in `auth.secret`. Where the value
+is made on a page of its own, `auth.setup_url` is that page and the dialog offers it as "Where to get it". Where it is made inside a program the
+person already has, `setup_url` stays empty and the sentence names the screen instead.
+
+Two entries need the extra line in this file, because their row reads simpler than the job:
+
+- **Trello.** Trello now issues an API key only from inside a Power-Up, so the person has to create or open one, use the Power-Up's Trello Auth
+  tab, and generate the key and its token there. The sentence says that in its first five words. Treat this entry as harder than its one-line
+  setup suggests when judging how much of the catalog a person can finish unaided.
+- **Google Workspace.** The page for `auth.setup_url` comes from Google's own MCP setup guide. Nobody here opened it, because it needs a Google
+  sign-in, so the sentence also carries the path in words (Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client
+  ID, Desktop app). If the link ever goes stale the person can still reach the client from that path.
+
 ## What is not in the catalog, and why
 
 These were looked for and left out. An empty slot beats a plausible link.

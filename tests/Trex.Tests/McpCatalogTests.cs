@@ -150,4 +150,29 @@ public sealed class McpCatalogTests
             Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Count > 0);
         Assert.True(Catalog.Servers.Count >= 30, $"The catalog has {Catalog.Servers.Count} servers.");
     }
+
+    [Fact]
+    public void Every_server_that_asks_for_a_value_says_where_that_value_comes_from()
+    {
+        // A field left with only the generic store note makes the person work out where the value is made, so each
+        // name a server asks for carries its own line, or the entry's one sentence on the field it names.
+        foreach (var entry in Catalog.Servers.Where(item => item.Manifest.Mcp!.SecretEnv.Count > 0))
+        {
+            var auth = entry.Manifest.Auth;
+            var perField = entry.Manifest.Mcp!.SecretNotes;
+            foreach (var name in entry.Manifest.Mcp!.SecretEnv)
+            {
+                var covered = perField.TryGetValue(name, out var line) && line.Length > 0
+                    || (auth is { Type: SkillAuthType.ApiKey } declared && declared.Secret == name && declared.Note.Length > 0);
+                Assert.True(covered, $"{entry.Id} asks for {name} without saying where it comes from.");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_page_opened_for_a_value_is_named_in_the_sentence_that_opens_it()
+    {
+        foreach (var entry in Catalog.Servers.Where(item => (item.Manifest.Auth?.SetupUrl.Length ?? 0) > 0))
+            Assert.False(string.IsNullOrWhiteSpace(entry.Manifest.Auth!.Note), $"{entry.Id} opens a page with nothing said about it.");
+    }
 }

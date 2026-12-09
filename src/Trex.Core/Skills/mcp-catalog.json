@@ -1344,10 +1344,10 @@
           "type": "api_key",
           "secret": "GOOGLE_OAUTH_CLIENT_ID",
           "label": "Google OAuth client ID",
-          "setup_url": "",
+          "setup_url": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Sign in to Google, keep the Desktop app client, and copy the client ID and the secret. If the link does not take you straight there: Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, Desktop app.",
           "test": null
         },
         "source": null,
@@ -1367,6 +1367,10 @@
           "secret_labels": {
             "GOOGLE_OAUTH_CLIENT_ID": "Google OAuth client ID",
             "GOOGLE_OAUTH_CLIENT_SECRET": "Google OAuth client secret"
+          },
+          "secret_notes": {
+            "GOOGLE_OAUTH_CLIENT_ID": "Sign in to Google, keep the Desktop app client, and copy the client ID. If the link does not take you straight there: Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, Desktop app.",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "The secret shown beside the client ID when the client is created, so copy it at that moment."
           }
         }
       },
@@ -1441,10 +1445,10 @@
           "type": "api_key",
           "secret": "JIRA_URL",
           "label": "Jira site address",
-          "setup_url": "",
+          "setup_url": "https://id.atlassian.com/manage-profile/security/api-tokens",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "The site address is the one you open Jira at. For the token: sign in to Atlassian, click Create API token, name it, then Copy.",
           "test": null
         },
         "source": null,
@@ -1466,6 +1470,11 @@
             "JIRA_URL": "Jira site address",
             "JIRA_USERNAME": "Jira email",
             "JIRA_API_TOKEN": "Jira API token"
+          },
+          "secret_notes": {
+            "JIRA_URL": "The address you open Jira at, like https://yourteam.atlassian.net.",
+            "JIRA_USERNAME": "The email on your Atlassian account.",
+            "JIRA_API_TOKEN": "Sign in to Atlassian, click Create API token, name it, then Copy."
           }
         }
       },
@@ -1542,7 +1551,7 @@
           "setup_url": "",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "In Obsidian, install and turn on the Local REST API community plugin, then open Settings, Local REST API: the API key is on that page.",
           "test": null
         },
         "source": null,
@@ -1637,7 +1646,7 @@
           "setup_url": "",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Paste the connection string you already use for that database, like postgresql://user:password@host:5432/dbname. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
           "test": null
         },
         "source": null,
@@ -1810,10 +1819,10 @@
           "type": "api_key",
           "secret": "GITLAB_PERSONAL_ACCESS_TOKEN",
           "label": "GitLab personal access token",
-          "setup_url": "",
+          "setup_url": "https://gitlab.com/-/user_settings/personal_access_tokens",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "In GitLab, click your avatar, then Edit profile, then Access, then Personal access tokens, and choose Generate token, Legacy token. Give it the api scope, then paste it here.",
           "test": null
         },
         "source": null,
@@ -2397,7 +2406,7 @@
           "setup_url": "",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Paste the connection string your MongoDB client uses, like mongodb://user:password@host:27017/dbname. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
           "test": null
         },
         "source": null,
@@ -2574,7 +2583,7 @@
           "setup_url": "",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Paste the host, user, password and database name you use in your MySQL client. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
           "test": null
         },
         "source": null,
@@ -2600,6 +2609,12 @@
             "MYSQL_USER": "MySQL user",
             "MYSQL_PASSWORD": "MySQL password",
             "MYSQL_DATABASE": "MySQL database"
+          },
+          "secret_notes": {
+            "MYSQL_HOST": "The host you use in your MySQL client, like localhost or a server name.",
+            "MYSQL_USER": "The MySQL user you connect with.",
+            "MYSQL_PASSWORD": "Its password. The test connects with all four, so a wrong password or an unreachable server shows up before an agent uses it.",
+            "MYSQL_DATABASE": "The database you want agents to work in."
           }
         }
       },
@@ -2917,10 +2932,10 @@
           "type": "api_key",
           "secret": "AIRTABLE_API_KEY",
           "label": "Airtable personal access token",
-          "setup_url": "",
+          "setup_url": "https://airtable.com/create/tokens",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "In Airtable, open the developer hub, click Create token, add the bases it may read or write, then copy the token it shows.",
           "test": null
         },
         "source": null,
@@ -2969,7 +2984,7 @@
         "trello"
       ],
       "path_argument": "",
-      "setup": "Use the key and token from your Trello developer account.",
+      "setup": "Needs an API key and token from a Trello Power-Up.",
       "manifest": {
         "id": "mcp-server-trello",
         "name": "Trello",
@@ -3012,10 +3027,10 @@
           "type": "api_key",
           "secret": "TRELLO_API_KEY",
           "label": "Trello API key",
-          "setup_url": "",
+          "setup_url": "https://trello.com/app-key",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Trello only makes the key inside a Power-Up: open your Power-Up, Trello Auth tab, Generate a new API Key, then the Token link next to it.",
           "test": null
         },
         "source": null,
@@ -3036,6 +3051,10 @@
           "secret_labels": {
             "TRELLO_API_KEY": "Trello API key",
             "TRELLO_TOKEN": "Trello token"
+          },
+          "secret_notes": {
+            "TRELLO_API_KEY": "Trello only makes the key inside a Power-Up: open your Power-Up, Trello Auth tab, Generate a new API Key.",
+            "TRELLO_TOKEN": "Then click the Token link next to the key and copy the token it shows."
           }
         }
       },
@@ -3440,7 +3459,7 @@
           "setup_url": "",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "The address is the one you open Home Assistant at. For the token: click your name at the bottom of the sidebar, open Security, and create a long-lived access token.",
           "test": null
         },
         "source": null,
@@ -3460,6 +3479,10 @@
           "secret_labels": {
             "HASS_HOST": "Home Assistant address",
             "HASS_TOKEN": "Home Assistant access token"
+          },
+          "secret_notes": {
+            "HASS_HOST": "The address you open Home Assistant at, like http://homeassistant.local:8123.",
+            "HASS_TOKEN": "Click your name at the bottom of the sidebar, open Security, and create a long-lived access token."
           }
         }
       },

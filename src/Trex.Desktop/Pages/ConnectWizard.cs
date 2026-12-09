@@ -123,10 +123,12 @@ public sealed class ConnectWizard(MainWindow window)
             if (skills.HasSecret(skillId, name)) continue;
             var label = manifest.Mcp!.SecretLabels.GetValueOrDefault(name, name);
             var note = Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected);
+            // A server that asks for several values says where each one comes from, so no field is a bare box.
+            if (manifest.Mcp!.SecretNotes.TryGetValue(name, out var perField) && perField.Length > 0) note = perField;
             if (manifest.Auth is { } declared && declared.Secret == name)
             {
                 if (declared.Label.Length > 0) label = declared.Label;
-                if (declared.Note.Length > 0) note = declared.Note;
+                if (declared.Note.Length > 0 && !manifest.Mcp!.SecretNotes.ContainsKey(name)) note = declared.Note;
             }
             var box = new TextBox { PasswordChar = '•', PlaceholderText = label, MinWidth = 300 };
             AutomationProperties.SetName(box, label);
