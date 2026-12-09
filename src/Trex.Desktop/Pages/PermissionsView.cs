@@ -252,6 +252,8 @@ public static class PermissionsView
         }
         var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         AutomationProperties.SetName(picker, "Approval scope");
+        // A card the person is deciding on must not change its answer because the wheel passed over it.
+        Trex.Desktop.Ui.WheelScroll.NoWheel(picker);
         // One sentence per scope, carried in both places the card states it: the line beside the facts and the line under the menu. The card used to
         // say "Applies to this action only." beside a menu set to "For this project" while its own help line promised the opposite.
         var appliesLine = Kit.Text(ScopeSentence(ApprovalScope.Once), "caption");
@@ -405,9 +407,37 @@ public static class PermissionsView
                     var scopes = new List<ApprovalScope> { ApprovalScope.Project, ApprovalScope.AskEveryTime };
                     if (grant.Provider.Length > 0) scopes.Insert(1, ApprovalScope.ProviderInProject);
                     var picker = new ComboBox { ItemsSource = scopes.Select(ScopeLabel).ToArray(), SelectedIndex = scopes.IndexOf(grant.Scope), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-                    AutomationProperties.SetName(picker, "Edit saved approval scope");
-                    picker.SelectionChanged += (_, _) => { if (picker.SelectedIndex >= 0 && scopes[picker.SelectedIndex] != grant.Scope) { workspace.ChangeApprovalScope(grant.Id, scopes[picker.SelectedIndex]); Refresh(); } };
-                    edit = picker;
+                    AutomationProperties.SetName(picker, "New scope for this saved approval");
+                    // A wheel event over this picker is handled before the control sees it, so a scroll past a saved permission cannot move its value.
+                    Trex.Desktop.Ui.WheelScroll.NoWheel(picker);
+                    var pending = Kit.Text("", "caption", "DangerBrush");
+                    var commit = Kit.Button("Done", () => { }, "primary");
+                    commit.IsEnabled = false;
+                    commit.Click += (_, _) =>
+                    {
+                        if (picker.SelectedIndex < 0) return;
+                        var chosen = scopes[picker.SelectedIndex];
+                        if (chosen == grant.Scope) return;
+                        // A saved permission changing is a permission event: it leaves a line, so a change nobody meant can be found afterwards.
+                        workspace.Core.Log.Write("approval_scope_changed",
+                            new { id = grant.Id, from = grant.Scope.ToString(), to = chosen.ToString(), project = grant.Project });
+                        workspace.ChangeApprovalScope(grant.Id, chosen);
+                        Refresh();
+                    };
+                    // Choosing a value is not the change: nothing is written until Done. A wheel notch, a stray arrow key or a click that lands on the
+                    // list can no longer hand out or withdraw a permission, and a choice nobody confirmed says so.
+                    picker.SelectionChanged += (_, _) =>
+                    {
+                        var chosen = picker.SelectedIndex >= 0 ? scopes[picker.SelectedIndex] : grant.Scope;
+                        var differs = chosen != grant.Scope;
+                        commit.IsEnabled = differs;
+                        pending.Text = differs ? "Not saved yet. Press Done to change this permission." : "";
+                    };
+                    // Leaving without saving is a real answer: Cancel puts the displayed value back to the saved one, so the only way out of a changed
+                    // picker is never "commit it".
+                    var cancel = Kit.Button("Cancel", () => { }, "link");
+                    cancel.Click += (_, _) => picker.SelectedIndex = scopes.IndexOf(grant.Scope);
+                    edit = Kit.Column(4, picker, Kit.Wrap(commit, cancel, pending));
                 }
                 rows.Children.Add(Kit.Column(4, Kit.Text((grant.Label.Length > 0 ? grant.Label : "Task capabilities") + " \u00b7 " + ScopeLabel(grant.Scope), "small"),
                     Kit.Text(grant.Project + (grant.Provider.Length > 0 ? " \u00b7 " + (grant.ProviderLabel.Length > 0 ? grant.ProviderLabel : grant.Provider) : ""), "caption"), edit,

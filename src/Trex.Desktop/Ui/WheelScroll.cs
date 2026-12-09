@@ -30,6 +30,15 @@ public static class WheelScroll
         return Math.Clamp(offset.X + wheel.Y * Step, 0, extent.Width - viewport.Width);
     }
 
+    /// <summary>
+    /// A control that must never change value from the wheel. The tester scrolled the Permissions window with the pointer over a saved approval's scope
+    /// dropdown and the dropdown changed the saved permission on the way past, with no Done press and no trace. The tunnel handler marks the event
+    /// handled before the control's own handler can run, so the wheel cannot alter a value; a person scrolls with the wheel anywhere else in the window
+    /// or with the scrollbar.
+    /// </summary>
+    public static void NoWheel(Control control) =>
+        control.AddHandler(InputElement.PointerWheelChangedEvent, (_, e) => e.Handled = true, RoutingStrategies.Tunnel);
+
     private static void OnWheel(ScrollViewer viewer, PointerWheelEventArgs e)
     {
         if (e.Handled) return;
