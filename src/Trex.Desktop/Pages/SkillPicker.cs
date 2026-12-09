@@ -100,7 +100,8 @@ public sealed class SkillPicker(MainWindow window)
         }
         var others = installed.Where(skill => !suggested.Contains(skill.Id) && !(team is not null && recommended.Contains(skill.Id))).ToList();
         if (others.Count > 0) sections.Children.Add(Section("All skills", others));
-        else if (installed.Count == 0) sections.Children.Add(Kit.Text("No skills installed yet. Many are free on the Skills page.", "small"));
+        // One formula, the same words as everywhere else that counts skills: how many are on, and how many are available.
+        else if (installed.Count == 0) sections.Children.Add(Kit.Text(Trex.Core.Skills.SkillCounts.Line(Workspace.Core.Skills) + ". Many are free on the Skills page.", "small"));
         var browse = Kit.Button("Browse more skills...", () =>
         {
             window.Dialogs.Close(-1);
