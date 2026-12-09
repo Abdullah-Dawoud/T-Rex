@@ -99,24 +99,28 @@ public sealed class ConnectWizard(MainWindow window)
             : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])} (on this computer, started only while an agent uses it)";
         var missing = skills.MissingTools(manifest);
         var secretFields = new List<(string Name, TextBox Box)>();
-        // Finding 24: what the tool does is the point of this card, so it is its own paragraph above the facts rather
-        // than the first of ten grey rows. Its weight is the design lane's to set; its position is this patch.
+        // Finding 24: what the tool does is the point of this card, so it is its own paragraph above everything else.
+        // Provenance is kept whole but folded into one quiet line under the settings: a person checks it once, and the
+        // thing they opened this dialog to do should not sit below ten grey rows.
         var description = new Border { Child = Wrapped(manifest.Description, "body"), Margin = new Thickness(0, 0, 0, 10) };
-        var review = Kit.Column(8,
-            description,
+        var facts = Kit.Column(8,
             Fact("Source", $"{manifest.Author}, {SkillText.Trust(manifest.Trust)}, licence {manifest.License}. {manifest.Homepage}"),
             Fact("Version", manifest.Version),
             Fact("Installs", runs),
-            missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
-                ? Workspace.Core.Dependencies.Describe(tool.Id)
-                : tool.Label + " is also needed. T-Rex cannot install it, so it opens the official page; come back here once it is installed."))) : null,
             Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
             Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
             Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
             Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."),
             Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
-            Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote),
-            manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null);
+            Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote));
+        var settings = Kit.Column(8);
+        var review = Kit.Column(8,
+            description,
+            manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null,
+            missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
+                ? Workspace.Core.Dependencies.Describe(tool.Id)
+                : tool.Label + " is also needed. T-Rex cannot install it, so it opens the official page; come back here once it is installed."))) : null,
+            settings);
         // Every setting the server declares is asked for here, so a server with more than one (a site address, a user, a token) is still one action.
         foreach (var name in manifest.Mcp?.SecretEnv ?? [])
         {
@@ -132,16 +136,25 @@ public sealed class ConnectWizard(MainWindow window)
             }
             var box = new TextBox { PasswordChar = '•', PlaceholderText = label, MinWidth = 300 };
             AutomationProperties.SetName(box, label);
-            review.Children.Add(Kit.SettingRow(label, note, box));
+            settings.Children.Add(Kit.SettingRow(label, note, box));
             secretFields.Add((name, box));
         }
         if (secretFields.Count > 0)
         {
             if (!Workspace.Core.Platform.SecureStore.IsOsProtected)
-                review.Children.Add(Kit.Badge("No system keyring: these are kept in a private, unencrypted file.", Tone.Warning, Icons.Alert));
+                settings.Children.Add(Kit.Badge("No system keyring: these are kept in a private, unencrypted file.", Tone.Warning, Icons.Alert));
+            // The page where the value is made turns a bare box into a guided one, so it is a button of its own weight
+            // rather than the quietest thing on the dialog.
             if (manifest.Auth is { } withSetup && withSetup.SetupUrl.Length > 0)
-                review.Children.Add(Kit.Button("Where to get it", () => Open(withSetup.SetupUrl), "link", Icons.External));
+                settings.Children.Add(Kit.Button("Where to get it", () => Open(withSetup.SetupUrl), "", Icons.External,
+                    "Opens the page where this value is made, in your browser."));
         }
+        review.Children.Add(new Expander
+        {
+            Header = Kit.Text(Origin(manifest), "small"),
+            Content = facts,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        });
         var installedAlready = Installed(skillId) is not null && (package is null || Workspace.Core.Packages.Installed(skillId)?.Version == package.Version);
         if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install and connect", "Cancel"]) != 0) return false;
         var written = new List<string>();
@@ -723,6 +736,17 @@ public sealed class ConnectWizard(MainWindow window)
         block.TextWrapping = TextWrapping.Wrap;
         return block;
     }
+
+    /// <summary>The one quiet line over the folded details: open source, which licence, and where it comes from.</summary>
+    private static string Origin(SkillManifest manifest)
+    {
+        var licence = manifest.License.Length > 0 ? "open source, " + manifest.License : "open source";
+        return manifest.Homepage.Length > 0 ? licence + ", from " + SourceAddress(manifest.Homepage) : licence;
+    }
+
+    /// <summary>A homepage as a person reads it: the host and path, without the scheme.</summary>
+    private static string SourceAddress(string homepage) =>
+        Uri.TryCreate(homepage, UriKind.Absolute, out var uri) ? (uri.Host + uri.AbsolutePath).TrimEnd('/') : homepage;
 
     private static Control Fact(string label, string value)
     {
