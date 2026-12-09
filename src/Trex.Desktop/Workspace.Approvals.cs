@@ -387,6 +387,7 @@ public sealed partial class Workspace
 
     public void ResolveApproval(string id, ApprovalScope scope)
     {
+        Core.Log.Write("approval_decision", new { id, scope = scope.ToString(), pending = _approvals.ContainsKey(id) });
         if (!_approvals.Remove(id, out var pending)) return;
         if (pending.Waiters.All(waiter => waiter.Task.IsCompleted)) { RuntimeChanged?.Invoke(); return; }
         var item = pending.Item;

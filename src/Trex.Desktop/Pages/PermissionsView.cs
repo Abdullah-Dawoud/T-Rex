@@ -251,8 +251,8 @@ public static class PermissionsView
             approval.Request.Payload.Length > 0 ? Kit.Selectable(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload), "small") : null,
             // Two answers, then the longer list of scopes only if it is asked for. Deny is a real choice, so it carries
             // the weight of a button rather than the look of a footnote.
-            Kit.Wrap(Kit.Button("Allow once", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Once), "primary"),
-                Kit.Button("Deny", () => workspace.ResolveApproval(approval.Id, ApprovalScope.Deny), "outline"),
+            Kit.Wrap(Kit.Button("Allow once", () => Decide(workspace, approval, ApprovalScope.Once), "primary"),
+                Kit.Button("Deny", () => Decide(workspace, approval, ApprovalScope.Deny), "outline"),
                 moreChoices),
             facts);
         var longer = Kit.Column(6, picker, scopeHelp, Kit.Wrap(Kit.Button("Apply this choice", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary")));
@@ -260,7 +260,17 @@ public static class PermissionsView
         moreChoices.Click += (_, _) => { longer.IsVisible = true; moreChoices.IsVisible = false; };
         content.Children.Add(longer);
         content.Classes.Add("inline-detail");
+        // A press that never arrives and a decision that never gets written look the same on screen. One line at each step turns a swallowed
+        // press into a fact: shown, pressed, decided, in the log, in that order.
+        workspace.Core.Log.Write("approval_shown", new { id = approval.Id, session = approval.SessionId, tool = approval.Request.ToolId, title = approval.Request.Title });
         return content;
+    }
+
+    /// <summary>A press on the card, logged before the decision is taken, so a swallowed press is visible in the log rather than guessed at.</summary>
+    private static void Decide(Workspace workspace, PendingRuntimeApproval approval, ApprovalScope scope)
+    {
+        workspace.Core.Log.Write("approval_press", new { id = approval.Id, session = approval.SessionId, scope = scope.ToString() });
+        workspace.ResolveApproval(approval.Id, scope);
     }
 
     /// <summary>
