@@ -123,6 +123,12 @@ public sealed class SkillManifest
     public string Name { get; set; } = "";
     public SkillKind Kind { get; set; }
     public string Description { get; set; } = "";
+    /// <summary>
+    /// What the entry is and when it fits, in the agent's words rather than a label for a list. A person choosing in Auto or Full access
+    /// never reads this; the agent does, before it decides whether to reach for the tool. Statements about the thing, never instructions to
+    /// the reader: an entry that orders the agent to use it turns a choice into an obligation.
+    /// </summary>
+    public string Guidance { get; set; } = "";
     public string Author { get; set; } = "";
     /// <summary>Reviewed discovery names; aliases do not change package identity or permissions.</summary>
     public List<string> Aliases { get; set; } = [];

@@ -147,7 +147,8 @@ public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<st
 }
 
 /// <summary>Instructions from an enabled skill, offered to the agent.</summary>
-public sealed record SkillContext(string Id, string Name, string Description, string Folder, string? InlineInstructions);
+/// <param name="Guidance">What the skill is and when it fits, written for the agent that decides whether to reach for it.</param>
+public sealed record SkillContext(string Id, string Name, string Description, string Folder, string? InlineInstructions, string? Guidance = null);
 
 public sealed record AgentInvocation
 {

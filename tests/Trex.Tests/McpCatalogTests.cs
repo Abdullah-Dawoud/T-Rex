@@ -19,6 +19,16 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
+    public void Every_entry_says_what_it_is_and_when_it_fits()
+    {
+        // An agent choosing in Auto or Full access reads this and nothing else, so an entry without it is not offered.
+        foreach (var entry in Catalog.Servers)
+            Assert.True(entry.Manifest.Guidance.Length >= 40, entry.Id + " has no guidance for the agent that chooses it.");
+        foreach (var skill in SkillManager.BuiltInCatalog().Skills)
+            Assert.False(string.IsNullOrWhiteSpace(skill.Guidance), skill.Id + " has no guidance for the agent that chooses it.");
+    }
+
+    [Fact]
     public void An_entry_that_loses_its_evidence_is_dropped_at_load()
     {
         var entry = Catalog.Servers[0];

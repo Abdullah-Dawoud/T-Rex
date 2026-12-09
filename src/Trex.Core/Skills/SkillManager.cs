@@ -142,6 +142,8 @@ public sealed partial class SkillManager
         if (RemovedCapability(manifest.Id)) problems.Add("This capability was removed from T-Rex. Retain legacy data for cleanup; it cannot run.");
         if (!IdPattern().IsMatch(manifest.Id)) problems.Add("The skill id is not valid.");
         if (string.IsNullOrWhiteSpace(manifest.Name) || manifest.Name.Length > 80) problems.Add("The skill name is missing or too long.");
+        // The agent chooses in Auto and Full access, so a catalog entry without a description written for that choice is not offered.
+        if (fromCatalog && string.IsNullOrWhiteSpace(manifest.Guidance)) problems.Add("The entry has no guidance for the agent that chooses it.");
         if (manifest.Auth is { } auth) problems.AddRange(ValidateAuth(manifest, auth));
         if (fromCatalog && manifest.Kind == SkillKind.Instructions && manifest.Source is null) problems.Add("The skill has no source.");
         if (manifest.Kind == SkillKind.Instructions && (fromCatalog || manifest.Source is not null || manifest.Trust is SkillTrust.Curated or SkillTrust.Verified))
@@ -1307,7 +1309,7 @@ public sealed partial class SkillManager
         if (IntegrityProblem(skill) is not null) return;
         if (skill.Manifest.Kind == SkillKind.Instructions)
         {
-            instructions.Add(new SkillContext(skill.Id, skill.Manifest.Name, skill.Manifest.Description, Path.Combine(Root, skill.Id), null));
+            instructions.Add(new SkillContext(skill.Id, skill.Manifest.Name, skill.Manifest.Description, Path.Combine(Root, skill.Id), null, skill.Manifest.Guidance));
             return;
         }
         var mcp = skill.Manifest.Mcp!;
