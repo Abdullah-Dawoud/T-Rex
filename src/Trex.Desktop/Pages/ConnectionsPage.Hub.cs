@@ -259,7 +259,8 @@ public sealed partial class ConnectionsPage
             ResponsiveGrid.SetSpan(more, true);
             _list.Children.Add(more);
         }
-        _count.Text = CountText(shown.Count, _limit);
+        // The tab heading already carries the count; the line is only needed when the list is showing part of it.
+        _count.Text = shown.Count > _limit ? CountText(shown.Count, _limit) : "";
         if (_focusCard is { } target)
             Dispatcher.UIThread.Post(() => Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background), DispatcherPriority.Loaded);
     }
@@ -339,9 +340,9 @@ public sealed partial class ConnectionsPage
         var (installed, available, attention, enabled) = ToolsCatalog.Counts(_rows);
         _summary.Children.Clear();
         _summary.ItemSpacing = 8; _summary.LineSpacing = 8;
-        _summary.Children.Add(Kit.Badge($"{installed} installed", Tone.Success));
+        // The tabs carry the installed and discoverable counts, so the chips say only what no tab says. A fact stated twice on
+        // one screen makes a person wonder which number to believe.
         _summary.Children.Add(Kit.Badge($"{enabled} enabled", Tone.Accent));
-        _summary.Children.Add(Kit.Badge($"{available} to discover", Tone.Neutral));
         _summary.Children.Add(Kit.Badge($"{attention} need attention", attention > 0 ? Tone.Warning : Tone.Neutral));
         _summaryActions.Children.Clear();
         _summaryActions.ItemSpacing = 8; _summaryActions.LineSpacing = 8;

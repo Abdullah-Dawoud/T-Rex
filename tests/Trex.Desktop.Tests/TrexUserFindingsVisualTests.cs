@@ -699,4 +699,31 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding20_the_sidebar_marks_the_page_a_person_is_standing_on()
+    {
+        var (_, workspace) = Start("sidebar");
+        var main = new MainWindow(workspace) { Width = 900, Height = 900 };
+        try
+        {
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            foreach (var page in new[] { "skills", "connections", "agents", "sessions", "projects" })
+            {
+                main.Navigate(page);
+                main.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var active = main.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.Classes.Contains("active"))
+                    .Select(button => AutomationProperties.GetName(button) ?? "")
+                    .ToList();
+                var expected = page switch { "connections" => "Tools", "agents" => "AI Team", "sessions" => "Activity", "projects" => "Projects", _ => "Skills" };
+                Assert.Contains(expected, active);
+            }
+            Save(main, "finding20-sidebar-skills-900");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

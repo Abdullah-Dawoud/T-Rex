@@ -718,7 +718,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
         if (!_pages.TryGetValue(id, out var page)) return;
         _current = page;
         _content.Content = page.View;
-        var destination = id switch { "skills" => "connections", "teams" => "agents", "room" => "home", _ => id };
+        // Skills has its own entry and its own page: pointing its highlight at Tools told a person standing on Skills that
+        // they were on Tools.
+        var destination = id switch { "teams" => "agents", "room" => "home", _ => id };
         foreach (var (key, button) in _navButtons) button.Classes.Set("active", key == destination);
         page.OnShown();
         _workspace.State.LastPage = id;
