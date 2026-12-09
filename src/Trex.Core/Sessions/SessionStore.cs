@@ -541,6 +541,9 @@ public sealed class SessionStore
     {
         if (!SessionStatusText.IsActive(session.Status)) return false;
         session.Status = SessionStatus.Interrupted;
+        // The wait that was open when the run was cut is closed here and counted like any other: a person who sat on an approval prompt and then
+        // killed the run lost that time, and the card must be able to say so. Without this the open wait was simply dropped.
+        TaskTiming.Complete(session);
         session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
         CloseTimelineWaits(session);
         foreach (var open in session.Events.Where(item => OpenApproval(item, session)).ToArray())
@@ -560,6 +563,7 @@ public sealed class SessionStore
             // Another T-Rex process (the desktop app or a terminal) may be running it right now.
             if (IsOwnerAlive(session)) continue;
             session.Status = SessionStatus.Interrupted;
+            TaskTiming.Complete(session);
             session.Timeline.Add(new TimelineEntry { Kind = TimelineKind.Warning, Text = "T-Rex stopped while this request was running. Nothing was restarted automatically." });
         CloseTimelineWaits(session);
             // The approval that was open when T-Rex stopped can never be answered now. It is recorded as expired, so no row keeps claiming
