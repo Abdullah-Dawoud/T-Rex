@@ -3364,7 +3364,10 @@ public sealed partial class RequestEngine
             WorkingDirectory = QuickChatFolder(direct, purpose, nativeConversationId.HasValue || clarificationConversation.HasValue) ?? NoProjectReadsFolder() ?? _options.Project,
             // The folder the request is about, when the call starts somewhere else (a chat reply starts in a scratch folder). An adapter that
             // can be told which folders are its own uses it, so the project is not a stranger to the agent it was asked to work in.
-            ProjectFolder = _options.Projectless || NoProjectReads ? "" : _options.Project,
+            // The folder the request is about, including a chat without a project: its conversation workspace is a real folder the agent
+            // may write in, and dropping it here left it off OpenCode's allow list, so a projectless chat was auto-rejected for touching
+            // T-Rex's own workspaces root. That is the difference between a chat that can work and one that cannot.
+            ProjectFolder = NoProjectReads ? "" : _options.Project,
             // Two facts, not one flag carrying both (see WritesSwitchedOff below): whether this call may write, and whether the
             // user switched writes off. This one is the call's own permission.
             AllowWrites = allowWrites && execution.Writes,
