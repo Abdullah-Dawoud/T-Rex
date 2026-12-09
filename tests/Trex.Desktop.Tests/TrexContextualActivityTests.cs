@@ -23,6 +23,11 @@ public sealed class TrexContextualActivityTests
         Assert.Contains(text, value => value?.Contains("Fixture engineer") == true && value.Contains("Completed"));
         Assert.DoesNotContain(text, value => value?.Contains("Exit 0") == true);
         fixture.View.SetDisclosure(ActivityDisclosure.Diagnostic); fixture.Main.UpdateLayout();
+        // The disclosure shows the row, not the exit code: the code is in the opened record, for a success as much as a
+        // failure, so the test opens the record and reads it there rather than expecting it on the row.
+        Assert.DoesNotContain(fixture.View.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("Exit 0") == true);
+        fixture.View.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Inspect Run source checks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        fixture.Main.UpdateLayout();
         Assert.Contains(fixture.View.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("Exit 0") == true);
     }
 
