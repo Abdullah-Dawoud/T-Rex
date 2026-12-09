@@ -402,7 +402,7 @@ public sealed class ConnectWizard(MainWindow window)
             else job?.Fail("Setup did not finish. Open Tools to retry.");
         }
 
-        if (manifest.Auth is { OAuth: { } oauth } && manifest.Mcp is { Transport: "http" } && !skills.HasAccountKey(installed.Id, manifest))
+        if (manifest.Auth is { OAuth: not null } && manifest.Mcp is { Transport: "http" } && !skills.HasAccountKey(installed.Id, manifest))
         {
             // A hosted server that signs people in: the token takes the place of the pasted key, under the same secret name, so the
             // connection test and the agents read it exactly as they read a key.
@@ -415,7 +415,7 @@ public sealed class ConnectWizard(MainWindow window)
                 test.Set(null, "Waiting for sign-in.");
                 return false;
             }
-            skills.SetSecret(installed.Id, oauth.Secret.Length > 0 ? oauth.Secret : McpOAuthStore.AccessToken, signedIn.Tokens.AccessToken);
+            skills.SetSecret(installed.Id, manifest.Auth.Secret.Length > 0 ? manifest.Auth.Secret : McpOAuthStore.AccessToken, signedIn.Tokens.AccessToken);
             McpOAuthStore.Save(Workspace.Core.Platform.SecureStore, installed.Id, signedIn.Tokens, signedIn.Request, signedIn.Tokens.TokenEndpoint);
             secret.Set(true, "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".");
         }

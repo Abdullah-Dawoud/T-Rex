@@ -944,6 +944,6 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
                 if (await new McpOAuthPanel(Window).AddAsync(seed) is null) return;
                 Refresh(); changed?.Invoke();
             }, "primary", Icons.External)));
-        return Kit.Column(12, scanCard, sources, fromGitHub, fromFolder, fromZip, mcp, hosted);
+        return Kit.Column(12, scanCard, sources, fromGitHub, fromFolder, fromZip, hosted, mcp);
     }
 }
