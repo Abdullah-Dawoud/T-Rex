@@ -13,17 +13,18 @@ public static class UsageContributionView
     public static Control Build(UsageContributionSnapshot snapshot, string title = "Usage and contributions", ISet<string>? expandedModels = null)
     {
         if (snapshot.Models.Count == 0)
-            return Kit.Column(16, Kit.Text(title, "subtitle"),
+            return Kit.Column(10, Heading(title),
                 snapshot.OmittedEvents > 0 || snapshot.OmittedRuns > 0 ? Kit.Text("Partial retained evidence. Earlier activity was omitted.", "caption", "WarningBrush") : null,
-                Kit.EmptyState(Icons.Graph, "No model contributions yet", "Model contributions appear once a call has been recorded. Some providers do not report tokens or cost."));
-        var panel = Kit.Column(12, Kit.Text(title, "subtitle"));
+                // A sentence, not a box: the state is one line of fact, and a large empty block for it takes a third of the
+                // panel to say nothing happened yet.
+                Kit.Text("No model contributions yet. They appear once a call has been recorded; some providers do not report tokens or cost.", "small"));
         // One line that answers the question the section exists for: what was reported in total, and what was not. A zero
         // the provider actually reported reads as a zero; a figure nobody reported says so and is never counted as one.
         var withTokens = snapshot.Models.Where(row => row.ReportedTokens is not null).ToArray();
         var withCost = snapshot.Models.Where(row => row.Usage?.CostUsd is not null).ToArray();
         var missingTokens = snapshot.Models.Count - withTokens.Length;
         var missingCost = snapshot.Models.Count - withCost.Length;
-        panel.Children.Add(Kit.Text(string.Join(" · ", new[]
+        var total = Kit.Text(string.Join(" · ", new[]
         {
             withTokens.Length == 0 ? "Total reported tokens: Not reported by provider"
                 : "Total reported tokens: " + ProviderUsage.Number(withTokens.Sum(row => row.ReportedTokens!.Value))
@@ -31,15 +32,9 @@ public static class UsageContributionView
             withCost.Length == 0 ? "Cost: unavailable"
                 : "$" + withCost.Sum(row => row.Usage!.CostUsd!.Value).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) + " reported"
                   + (missingCost > 0 ? $" ({missingCost} of {snapshot.Models.Count} did not report)" : ""),
-        }), "small", "Text2Brush"));
-        // The caveats are one disclosure, and it is here only when one of them is true of these numbers.
-        var about = Kit.Column(6);
-        if (snapshot.CompactHistory) about.Children.Add(Kit.Text("Compact project history. Open the original chat for file, test, role and evidence details.", "caption"));
-        if (snapshot.OmittedModelEntries > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedModelEntries:N0} model entries exceed the compact index budget; their counters are included under Additional retained models.", "caption"));
-        if (snapshot.OmittedRuns > 0 || snapshot.OmittedEvents > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedRuns:N0} earlier runs and {snapshot.OmittedEvents:N0} earlier events were omitted, so these figures are a lower bound.", "caption"));
-        if (snapshot.SessionsWithoutAttribution > 0) about.Children.Add(Kit.Text($"{snapshot.SessionsWithoutAttribution:N0} retained sessions lack model attribution.", "caption"));
-        about.Children.Add(Kit.Text("Durations add up time spent in calls, not the clock time of the task. Only the provider's own figures are shown; nothing is estimated.", "caption"));
-        panel.Children.Add(new Expander { Header = "About these numbers", Content = about, HorizontalAlignment = HorizontalAlignment.Stretch });
+        }), "small", "Text2Brush");
+        var blocks = new List<Control>();
+        var perAgent = new List<Control>();
         foreach (var row in snapshot.Models)
         {
             var model = row.AttributionOmitted ? "Identity in the original chat" : row.Model is "" or "Auto" ? "Model not reported (automatic selection)" : row.Model;
@@ -47,15 +42,27 @@ public static class UsageContributionView
             var name = Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body");
             name.FontWeight = Avalonia.Media.FontWeight.SemiBold;
             var headline = Kit.Text(row.Provider.Length > 0 ? row.Provider + " · " + model : model, "small", "Text2Brush");
-            var figures = Kit.Text(string.Join(" · ", new[] { row.ReportedTokens is { } reportedTokens ? ProviderUsage.Number(reportedTokens) + " tokens" : "Tokens not reported by provider", ProviderUsage.Cost(row.Usage), Duration(row) }
-                .Where(part => part.Length > 0)), "small");
-            // One quiet line, and only when the report is not the plain, confirmed one.
+            // Two short lines by design, not one long one. At the width the panel docks at a single line broke mid-phrase
+            // ("(partial)" alone on its own line), so the break is placed where the facts divide: what it used, then how
+            // long it took.
+            var used = Kit.Text(string.Join(" · ", new[]
+            {
+                row.ReportedTokens is { } reportedTokens ? ProviderUsage.Number(reportedTokens) + " tokens" : "Tokens not reported by provider",
+                ProviderUsage.Cost(row.Usage),
+            }.Where(part => part.Length > 0)), "small");
+            // One quiet line, and only when the report is not the plain, confirmed one. Plain words, and no new fact.
             var notes = new List<string>();
-            if (row.Coverage != "Provider report") notes.Add(row.Coverage);
+            if (row.Coverage != "Provider report") notes.Add("partly reported");
             if (!row.ModelReported && !row.AttributionOmitted) notes.Add("model not confirmed");
             if (row.Synthetic) notes.Add("synthetic evidence");
-            var status = notes.Count > 0 ? Kit.Text(string.Join(" · ", notes), "caption", "Text3Brush") : null;
+            // The time and any flag each get their own line. Sharing one line put three short facts in a single sentence
+            // that broke mid-phrase at the panel's docked width; on their own lines nothing breaks.
+            var took = Kit.Text(Duration(row), "small", "Text3Brush");
+            var flagged = notes.Count > 0 ? Kit.Text(string.Join(" · ", notes), "caption", "Text3Brush") : null;
+            blocks.Add(Kit.Column(4, name, headline, used, took, flagged, Kit.Divider()));
+            // The per-agent evidence lives inside the panel's one disclosure instead of under a full-width row of its own.
             var details = Kit.Column(8,
+                Kit.Text(row.Agent + " · " + model, "small"),
                 Kit.Text($"Input {ProviderUsage.Number(row.Usage?.InputTokens)} · Output {ProviderUsage.Number(row.Usage?.OutputTokens)}", "small"),
                 Kit.Text($"Cached input {ProviderUsage.Number(row.Usage?.CachedInputTokens)} · Reasoning {ProviderUsage.Number(row.Usage?.ReasoningTokens)}", "small"),
                 Kit.Text($"{row.Invocations:N0} invocations · {row.UnreportedInvocations:N0} without token telemetry", "small"),
@@ -69,19 +76,24 @@ public static class UsageContributionView
                 Add(details, "Evidence provenance", row.EvidenceSources);
             }
             if (row.WorkAttributionPartial && !row.AttributionOmitted) details.Children.Add(Kit.Text("The model changed during this call. Tokens are still counted per model; the shared evidence stays in Activity.", "caption"));
-            var identity = string.Join('\n', row.Agent, row.AgentId, row.Provider, row.Model);
-            var expander = new Expander { Header = "Inspect contribution", Content = details, HorizontalAlignment = HorizontalAlignment.Stretch,
-                IsExpanded = expandedModels?.Contains(identity) == true };
-            expander.PropertyChanged += (_, args) =>
-            {
-                if (args.Property != Expander.IsExpandedProperty || expandedModels is null) return;
-                if (expander.IsExpanded) expandedModels.Add(identity); else expandedModels.Remove(identity);
-            };
-            Avalonia.Automation.AutomationProperties.SetName(expander, "Inspect contribution by " + row.Agent + " / " + model);
-            panel.Children.Add(Kit.Column(6, name, headline, figures, status, expander, Kit.Divider()));
+            perAgent.Add(details);
         }
+        // One disclosure for the whole panel. The caveats are here only when one of them is true of these numbers, and each
+        // agent's own evidence follows them, so a person opens one thing rather than one per agent.
+        var about = Kit.Column(6);
+        if (snapshot.CompactHistory) about.Children.Add(Kit.Text("Compact project history. Open the original chat for file, test, role and evidence details.", "caption"));
+        if (snapshot.OmittedModelEntries > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedModelEntries:N0} model entries exceed the compact index budget; their counters are included under Additional retained models.", "caption"));
+        if (snapshot.OmittedRuns > 0 || snapshot.OmittedEvents > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedRuns:N0} earlier runs and {snapshot.OmittedEvents:N0} earlier events were omitted, so these figures are a lower bound.", "caption"));
+        if (snapshot.SessionsWithoutAttribution > 0) about.Children.Add(Kit.Text($"{snapshot.SessionsWithoutAttribution:N0} retained sessions lack model attribution.", "caption"));
+        about.Children.Add(Kit.Text("Durations add up time spent in calls, not the clock time of the task. Only the provider's own figures are shown; nothing is estimated.", "caption"));
+        foreach (var details in perAgent) { about.Children.Add(Kit.Divider()); about.Children.Add(details); }
+        var panel = Kit.Column(12, Heading(title), total,
+            new Expander { Header = "About these numbers", Content = about, HorizontalAlignment = HorizontalAlignment.Stretch });
+        foreach (var block in blocks) panel.Children.Add(block);
         return InlineDisclosure.OneAtATime(panel);
     }
+
+    private static Control? Heading(string title) => title.Length > 0 ? Kit.Text(title, "subtitle") : null;
 
     private static string Duration(ModelContribution row) => row.Seconds is { } seconds ? $"{TaskContributionProjection.Duration(seconds)} invocation time{(row.DurationPartial ? " (partial)" : "")}" : "Duration not reported";
     private static void Add(StackPanel panel, string title, string[] values)
