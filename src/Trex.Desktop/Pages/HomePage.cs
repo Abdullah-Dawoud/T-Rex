@@ -1234,8 +1234,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             session.Mode == "build" ? Kit.Button("Request revision", () =>
             {
                 ContinueFrom(session);
-                _composer.Text = Trex.Core.Sessions.RevisionRequest.Prefix;
-                _composer.CaretIndex = _composer.Text.Length;
+                // Only the person's own words go in the box. The guidance is the grey placeholder, which cannot be sent, so pressing send without
+                // typing cannot make T-Rex's instruction look like the person's request.
+                _composer.Text = "";
+                _composer.PlaceholderText = Trex.Core.Sessions.RevisionRequest.Hint;
+                _composer.CaretIndex = 0;
+                _composer.Focus();
             }, "subtle") : null,
             failed ? null : Kit.IconButton(Icons.Refresh, "Run again", () => _ = Workspace.StartAsync(session.Request)),
             session.SnapshotRef.Length > 0 && session.Changes.Count > 0 ? Kit.Button("Undo", () => _ = Window.Page<SessionsPage>("sessions").UndoAsync(session), "subtle", Icons.Undo) : null));

@@ -302,7 +302,14 @@ public sealed partial class WorkspacePanel : UserControl
     private void BuildStrip()
     {
         SyncRunControl();
-        var live = _workspace.IsRunning && _selected is WorkspaceSurface.Preview or WorkspaceSurface.Browser;
+        // The header says "this panel refreshes itself", not "this file is unfinished": over a preview it speaks for the open file, so it never says
+        // LIVE at the moment that file's own badge says Final. It never carries a tick either.
+        var live = _selected switch
+        {
+            WorkspaceSurface.Preview => OpenFileMode().Live,
+            WorkspaceSurface.Browser => _workspace.IsRunning,
+            _ => false,
+        };
         if (_headerSurface != _selected || _headerLive != live)
         {
             _headerSurface = _selected;
@@ -312,7 +319,7 @@ public sealed partial class WorkspacePanel : UserControl
             var name = Kit.Text(SurfaceName(_selected), "body");
             name.FontWeight = FontWeight.SemiBold;
             // Live indicator: the preview or browser is showing work that is still being made.
-            Control label = live ? Kit.Row(6, name, Kit.Badge("LIVE", Tone.Success)) : name;
+            Control label = live ? Kit.Row(6, name, Kit.Badge("LIVE", Tone.Success, "")) : name;
             Grid.SetColumn(label, 1); content.Children.Add(label);
             var arrow = Kit.Icon(Icons.ChevronDown, 12);
             Grid.SetColumn(arrow, 2); content.Children.Add(arrow);

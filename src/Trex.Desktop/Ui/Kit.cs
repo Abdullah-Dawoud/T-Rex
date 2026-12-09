@@ -156,12 +156,18 @@ public static class Kit
     };
 
     /// <summary>Status badge: icon + text + color, so meaning never depends on color alone.</summary>
+    /// <summary>The glyph a badge draws: the one it is given, else the tone's default. Empty means no glyph at all, which is how a state that is still
+    /// changing avoids the tick that means finished.</summary>
+    public static string BadgeGlyph(Tone tone, string? icon) => icon ?? ToneKeys(tone).Icon;
+
     public static Border Badge(string text, Tone tone, string? icon = null, bool selectable = false)
     {
         var (background, foreground, defaultIcon) = ToneKeys(tone);
         TextBlock label = selectable ? Selectable(text, "caption", foreground) : Text(text, "caption", foreground);
         label.FontWeight = FontWeight.SemiBold;
-        var border = new Border { Child = IconLabel(Icon(icon ?? defaultIcon, 12, foreground), label, Space1), VerticalAlignment = VerticalAlignment.Center };
+        // An empty icon means no glyph at all: a tick means finished, so a state that is still changing must not borrow it.
+        var glyph = BadgeGlyph(tone, icon);
+        var border = new Border { Child = glyph.Length == 0 ? (Control)label : IconLabel(Icon(glyph, 12, foreground), label, Space1), VerticalAlignment = VerticalAlignment.Center };
         border.Classes.Add("pill");
         border.Res(Border.BackgroundProperty, background);
         AutomationProperties.SetName(border, text);

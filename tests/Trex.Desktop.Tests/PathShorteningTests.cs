@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Trex.Desktop.Ui;
 using Xunit;
@@ -47,10 +48,19 @@ public sealed class PathShorteningTests
     public void The_preview_badge_says_in_plain_words_what_the_file_is()
     {
         Assert.Equal("The finished file this chat made.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("Final"));
-        Assert.Equal("This file is still being written by the run that is going.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("LIVE"));
-        Assert.Contains("on the way", Trex.Desktop.Pages.WorkspacePanel.ModeTip("Checkpoint"));
+        Assert.Equal("This file is still being written. It finishes when the run does.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("LIVE"));
+        Assert.Equal("An earlier copy of this file, saved partway through the run. The finished file comes later.", Trex.Desktop.Pages.WorkspacePanel.ModeTip("Checkpoint"));
         // No jargon words in a tip.
-        foreach (var word in new[] { "Final", "LIVE", "Checkpoint", "Converted" })
+        foreach (var word in new[] { "Final", "LIVE", "Checkpoint", "Preview copy" })
             Assert.DoesNotContain(word, Trex.Desktop.Pages.WorkspacePanel.ModeTip(word));
+    }
+
+    [AvaloniaFact]
+    public void A_tick_is_only_on_a_finished_state_and_never_on_a_live_one()
+    {
+        // A tick means confirmed and finished. The LIVE badge carried one because its tone's default glyph is a check.
+        Assert.Equal(Icons.Check, Kit.BadgeGlyph(Tone.Neutral, Icons.Check));   // the finished file carries the tick
+        Assert.Equal("", Kit.BadgeGlyph(Tone.Success, ""));                     // a live state carries nothing
+        Assert.NotEqual("", Kit.BadgeGlyph(Tone.Success, null));                // the tone's own default is a tick, which is why LIVE had one
     }
 }

@@ -44,11 +44,22 @@ public sealed partial class WorkspacePanel
     /// <summary>What the badge means, in words a person who is not a build system would use.</summary>
     public static string ModeTip(string mode) => mode switch
     {
-        "LIVE" => "This file is still being written by the run that is going.",
-        "Checkpoint" => "A version the run saved on the way. The finished file comes later.",
-        "Converted" => "A readable copy of the file, made so it can be shown here.",
+        "LIVE" => "This file is still being written. It finishes when the run does.",
+        "Checkpoint" => "An earlier copy of this file, saved partway through the run. The finished file comes later.",
+        "Preview copy" => "A copy of your file, made only so it can be shown here. Your file is unchanged.",
         _ => "The finished file this chat made.",
     };
+
+    /// <summary>
+    /// The one word for the open file's state, and whether it is still being written. The panel header reads this, so the header and the badge over
+    /// the file cannot say different things about the same file (the header read "Preview LIVE" over a file whose own badge said "Final").
+    /// </summary>
+    internal (string Word, bool Live) OpenFileMode()
+    {
+        var capture = _selectedFile is { } path ? _artifactCaptures.GetValueOrDefault(path) : null;
+        var live = _workspace.IsRunning && capture is { Current: true };
+        return (live ? "LIVE" : _previewIsGeometryConversion ? "Preview copy" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final", live);
+    }
 
     private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
     {
@@ -95,8 +106,9 @@ public sealed partial class WorkspacePanel
         };
         var capture = _artifactCaptures.GetValueOrDefault(path);
         var live = _workspace.IsRunning && capture is { Current: true };
-        var modeWord = live ? "LIVE" : _previewIsGeometryConversion ? "Converted" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
-        var mode = Kit.Badge(modeWord, live ? Tone.Success : Tone.Neutral);
+        var modeWord = live ? "LIVE" : _previewIsGeometryConversion ? "Preview copy" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
+        // A tick means confirmed and finished, so only the finished file carries one. LIVE has no glyph.
+        var mode = Kit.Badge(modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
         mode.VerticalAlignment = VerticalAlignment.Center;
         // The badge is one word of jargon; the tip says in plain words what the file in front of the person actually is.
         ToolTip.SetTip(mode, ModeTip(modeWord));

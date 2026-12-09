@@ -38,6 +38,10 @@ public sealed class AssignmentReadsAsATaskTests
         var (request, brief) = Recorded();
         // The person's own assignment is one line: nothing to hide, shown as it is.
         Assert.Equal((request, ""), RoomPage.Brief(request));
+        // A revision request is shown by the person's words, not by the instruction T-Rex put in front of them.
+        var revision = RoomPage.Brief(Trex.Core.Sessions.RevisionRequest.Prefix + "add a second line saying goodbye r24\nPerform applicable self-checks. Report remaining limitations.");
+        Assert.Equal("add a second line saying goodbye r24", revision.Task);
+        Assert.DoesNotContain("Revise the existing", revision.Task + revision.Details);
 
         var (task, details) = RoomPage.Brief(brief);
         Assert.Equal("Create z9.txt", task);

@@ -303,7 +303,9 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
     /// </summary>
     internal static (string Task, string Details) Brief(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
+        // A revision request carries T-Rex's own instruction in front of the person's words. The card is attributed to the person, so it shows only
+        // what they typed; the instruction they never said does not appear on it.
+        var lines = Trex.Core.Sessions.RevisionRequest.PersonsWords(text).Replace("\r\n", "\n").Split('\n');
         var task = lines[0].Trim();
         var details = StripRole(string.Join("\n", lines.Skip(1)).Trim());
         return (task.Length > 0 ? task : text.Trim(), details.Length > 0 ? Trex.Core.Runtime.Redactor.ForReading(details) : "");

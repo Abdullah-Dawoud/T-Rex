@@ -7,6 +7,8 @@ namespace Trex.Core.Sessions;
 public static class RevisionRequest
 {
     public const string Marker = "Requested change:";
+    /// <summary>The grey guidance in the box, which cannot be sent: what the person types is only ever their own words.</summary>
+    public const string Hint = "What should change? Describe it in your own words.";
     public const string Prefix = "Revise the existing editable project. Reuse completed work and change only what is needed.\n\n" + Marker + " ";
 
     /// <summary>The request as the person made it: what follows the marker when the text starts with the revision instruction, otherwise the text itself.</summary>

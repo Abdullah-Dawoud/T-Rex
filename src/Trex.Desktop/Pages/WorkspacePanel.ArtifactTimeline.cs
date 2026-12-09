@@ -317,7 +317,8 @@ public sealed partial class WorkspacePanel
                 _pinnedVersion = !isLatest;
                 ShowPreview(path, checkpoint.File);
             }, _previewReadPath == checkpoint.File ? "primary" : "subtle");
-            ToolTip.SetTip(button, $"{checkpoint.Modified.ToLocalTime():G} · {checkpoint.Bytes:N0} bytes");
+            // A tooltip clipped at the window edge hid the time it was naming, so it wraps inside a fixed width instead of running off.
+            ToolTip.SetTip(button, new TextBlock { Text = $"{checkpoint.Modified.ToLocalTime():G} · {checkpoint.Bytes:N0} bytes", TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 320 });
             choices.Add(button);
         }
         if (versions.Length > 1 && ArtifactFormats.For(path).Viewer == ArtifactViewer.Image)
