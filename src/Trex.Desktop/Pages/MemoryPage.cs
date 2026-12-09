@@ -29,6 +29,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     // says nothing is worse than one that is not there yet.
     private readonly ComboBox _project = new() { MinWidth = 180, MaxWidth = 350, IsVisible = false };
     private readonly TextBlock _projectNote = Kit.Text("", "small");
+    /// <summary>Names the project whose memory this page is showing; the header can say no project is open while the page shows one.</summary>
+    private readonly TextBlock _scope = Kit.Text("", "small", "Text2Brush");
     private readonly TextBox _query = new() { PlaceholderText = "Search memory, work or imported history", MinWidth = 220 };
     private readonly TextBox _asOf = new() { PlaceholderText = "e.g. 2026-01-15T12:30:00Z", Width = 260, IsVisible = false, MaxLength = 40 };
     // A date filter takes a date the way a person writes one; no format is required.
@@ -177,7 +179,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         _facts.Review = () => { _section.SelectedItem = "Attention"; _showTechnical(); };
         var page = Kit.Page(Kit.Column(14,
             Kit.PageHeader("Memory", "What T-Rex remembers about you and your projects. You are in control: add, edit, pin or delete anything."),
-            _project, _projectNote, Kit.Row(6, rememberTab, detailsTab), host), 1400);
+            _project, _projectNote, Kit.Row(6, rememberTab, detailsTab), _scope, host), 1400);
         DragDrop.SetAllowDrop(page, true);
         page.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) && _job is null ? DragDropEffects.Copy : DragDropEffects.None);
         page.AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -215,8 +217,15 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 ? p.Name + " · " + Trex.Core.Runtime.Redactor.RedactPaths(p.Path) : p.Name).ToList();
             _project.SelectedIndex = requested is not null ? _projects.ToList().FindIndex(p => p.Id == requested)
                 : active is null ? (_projects.Count > 0 ? 0 : -1) : _projects.ToList().FindIndex(p => Trex.Core.Sessions.SessionStore.SamePath(p.Path, active));
-            // An empty dropdown at the top of the page reads as a broken control, so it only appears when there is a choice to make.
-            _project.IsVisible = ShowProjectChooser(_projects.Count);
+            // An empty dropdown at the top of the page reads as a broken control, so it only appears when there is a choice to make,
+            // or when this page is showing a project the header does not: then it is the way to change what the page shows.
+            var shown = _project.SelectedIndex >= 0 && _project.SelectedIndex < _projects.Count ? _projects[_project.SelectedIndex] : null;
+            var openPath = Workspace.Project?.Path ?? "";
+            var openName = openPath.Length == 0 ? "" : _projects.FirstOrDefault(item => Trex.Core.Sessions.SessionStore.SamePath(item.Path, openPath))?.Name ?? "";
+            _scope.Text = ScopeNote(shown?.Name ?? "", openName);
+            _scope.IsVisible = _scope.Text.Length > 0;
+            _scope.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+            _project.IsVisible = ShowProjectChooser(_projects.Count, shown is not null && !Trex.Core.Sessions.SessionStore.SamePath(shown.Path, openPath));
             _projectNote.Text = ProjectNote(Workspace.Project is not null);
             _projectNote.IsVisible = _projectNote.Text.Length > 0;
             _projectNote.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
@@ -226,8 +235,19 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
         catch (Exception ex) { _loadingProjects = false; _status.Text = "Memory unavailable: " + Trex.Core.Runtime.Redactor.Redact(ex.Message); }
     }
 
-    /// <summary>The chooser is only shown when there is more than one project to choose between.</summary>
-    internal static bool ShowProjectChooser(int projects) => projects > 1;
+    /// <summary>The chooser is shown when there is more than one project to choose between, or when the page shows a project the header does not.</summary>
+    internal static bool ShowProjectChooser(int projects, bool headerShowsAnother = false) => projects > 1 || (projects > 0 && headerShowsAnother);
+
+    /// <summary>
+    /// Which project's memory this page is showing, in the page. The header reads "No project" while this page can show a
+    /// named project's memory, and memory is what the agents act on, so the name and the way to change it belong here.
+    /// </summary>
+    internal static string ScopeNote(string shown, string open) => shown.Length == 0
+        ? "Showing memory kept outside projects."
+        : open.Length == 0
+            ? "Showing " + shown + "'s saved memory. No project is open in the header, so this page shows that project, not outside memory."
+            : open == shown ? "Showing " + shown + "'s saved memory."
+            : "Showing " + shown + "'s saved memory. The project open in the header is " + open + "; the picker above changes which one this page shows.";
 
     /// <summary>Two lines instead of an empty dropdown when no project is open: where memory is kept now, and what opening a project does to it.</summary>
     internal const string NoProjectNote = "Memory kept outside projects.\nOpen a project and this page shows that project's memory. What you kept here stays, and comes back when no project is open.";
