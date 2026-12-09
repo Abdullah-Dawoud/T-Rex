@@ -29,7 +29,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         grid.Children.Add(Kit.Column(12, Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
-        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents, rules and instructions. Settings are stored on this computer, not in the project."), grid);
+        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents and permissions. Settings are stored on this computer, not in the project."), grid);
         var view = Kit.Page(page, 1200);
         view.SizeChanged += (_, e) =>
         {
