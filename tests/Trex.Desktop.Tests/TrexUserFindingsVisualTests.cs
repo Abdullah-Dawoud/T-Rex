@@ -378,4 +378,45 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { restored.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding3_b_the_sending_strip_never_pushes_the_text_line_down()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "trex-findings-strip-" + Guid.NewGuid().ToString("N"));
+        var core = new TrexCore(PlatformFactory.Create(home));
+        core.Settings.FirstRunComplete = true;
+        core.Settings.CheckForUpdates = false;
+        var workspace = new Workspace(core, null);
+        var main = new MainWindow(workspace) { Width = 900, Height = 760 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            TextBox Composer() => main.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("composer")));
+            var text = Composer();
+            text.Focus();
+            main.KeyTextInput("half a sentence");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var before = text.TranslatePoint(new Point(0, 0), main);
+            Assert.NotNull(before);
+            // The strip the app shows when someone sends while a task is running: it lives inside the box, so it may not take
+            // room above the line being typed on.
+            main.Page<HomePage>("home").ShowSteerPromptForTest("Steer the running task with this");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var after = text.TranslatePoint(new Point(0, 0), main);
+            Assert.NotNull(after);
+            // Measured at 900x760: the line sits at y=593 before the strip and y=593 after it. The box grows upward from the bottom
+            // of the page, so the strip takes its room from the conversation and not from the line being typed on.
+            Assert.True(Math.Abs(after!.Value.Y - before!.Value.Y) <= 0.5,
+                $"the text line moved {after.Value.Y - before.Value.Y:0.#}px when the strip appeared");
+            Assert.Equal("half a sentence", text.Text);
+            Assert.Contains(main.GetVisualDescendants().OfType<Border>(), border => AutomationProperties.GetName(border) == "Confirm sending while the task runs");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }

@@ -100,6 +100,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (e.Key == Key.V && e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) _ = PasteAttachmentsAsync();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // Nothing is matched against the text while it is typed: skills and tools follow the submitted request, not substrings.
+        // The text line is the first thing in the box and everything that appears inside it sits below, so a strip or a button
+        // arriving can never push the line the person is typing on down under their hands.
         var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, _voiceRow, BuildComposerFooter()) };
         BuildSlashAndContext();
         composer.Classes.Add("composer");
@@ -635,6 +637,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     // ---------------------------------------------------------------- steering
+
+    internal void ShowSteerPromptForTest(string text) => ShowSteerPrompt(text);
 
     private void ShowSteerPrompt(string text)
     {
