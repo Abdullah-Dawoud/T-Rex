@@ -78,7 +78,7 @@ public sealed class TrexProjectMemoryTests
         var host = new Window { Content = TechnicalView(main), Width = 1100, Height = 800 }; host.Show();
         try
         {
-            var titles = new[] { "Project overview", "Decisions", "Verified facts and conventions", "Current and open work", "Handoffs and prior agent work", "Source references", "Imported and unverified", "Attention and conflicts" };
+            var titles = new[] { "Project overview", "Decisions", "Verified facts and conventions", "Current and open work", "Work handed on to another agent", "Source references", "Imported and unverified", "Attention and conflicts" };
             await Until(() => titles.All(title => host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == title)), 700);
             var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
             foreach (var title in titles)
