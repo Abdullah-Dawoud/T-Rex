@@ -112,8 +112,9 @@ public static partial class McpCatalog
     public static McpCatalogEntry? Entry(string id) => File.Servers.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.Ordinal));
 
     /// <summary>
-    /// Servers that stay in the skill catalog and never appear in the Catalog tab: each one needs a paid plan or a key you have to buy, and
-    /// this tab is the free ones. Nothing is removed from the skill catalog and nothing stops a person using them there.
+    /// Servers that stay in the skill catalog and never appear in the Catalog tab: each one is metered by a third-party service, by a plan
+    /// with credits, a quota or a card, and this tab is the ones that work without one. The terms each was judged on are in the gaps table
+    /// of docs/MCP-CATALOG.md. Nothing is removed from the skill catalog and nothing stops a person using them there.
     /// </summary>
     public static IReadOnlySet<string> PaidElsewhere { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -121,17 +122,34 @@ public static partial class McpCatalog
     };
 
     /// <summary>
-    /// Every server the Catalog tab can offer: the entries in this file, plus the free MCP entries the skill catalog already carries, which is
-    /// where GitHub, Notion, the browsers, the documentation servers and the rest live. Paid servers are left out by name.
+    /// Every server the Catalog tab can offer: the entries in this file, plus the MCP entries the skill catalog carries, which is where the
+    /// browsers, the documentation servers and the rest live. Metered servers are left out by name.
     /// </summary>
     public static IReadOnlySet<string> Available(IEnumerable<SkillManifest> skills)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal) { BridgeServerId };
         foreach (var entry in File.Servers) ids.Add(entry.Id);
+        // The rule is on the entry, not on the file it arrived in. An entry from this file was checked at load by Problems; an entry the
+        // skill catalog carries is asked the same question here, so the other path into this tab cannot skip the check quietly.
         foreach (var skill in skills)
-            if (skill.Kind == SkillKind.Mcp && !PaidElsewhere.Contains(skill.Id)) ids.Add(skill.Id);
+            if (skill.Kind == SkillKind.Mcp && !PaidElsewhere.Contains(skill.Id) && Proven(skill)) ids.Add(skill.Id);
         return ids;
     }
+
+    /// <summary>
+    /// Whether an entry records what was checked, whichever file it lives in: a repository pinned to a commit, and the files read there.
+    /// </summary>
+    public static bool Proven(SkillManifest skill) =>
+        skill.Source is { } source && source.Repository.Length > 0 && source.Commit.Length == 40 && source.Files.Count > 0;
+
+    /// <summary>
+    /// Servers the skill catalog carries that no repository can vouch for: a hosted service whose only published description is its own page.
+    /// Named here so one cannot appear without a decision, and kept out of the Catalog tab because nothing about it can be checked.
+    /// </summary>
+    public static IReadOnlySet<string> Unproven { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "microsoft-learn", "deepwiki", "linear-mcp",
+    };
 
     /// <summary>Programs with at least one server the tab can show.</summary>
     public static IReadOnlyList<McpCatalogProgram> ProgramsWith(IReadOnlyCollection<string> available) =>

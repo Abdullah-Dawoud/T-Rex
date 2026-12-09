@@ -180,6 +180,29 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
+    public void The_tab_offers_no_server_the_entry_cannot_prove()
+    {
+        // The rule follows the entry, not the file it lives in: a server reaches the tab only when that entry records what was checked, so
+        // the other path into the tab (an MCP entry the skill catalog carries) cannot skip it.
+        var skills = SkillManager.BuiltInCatalog().Skills;
+        var available = McpCatalog.Available(skills);
+        foreach (var skill in skills.Where(item => item.Kind == SkillKind.Mcp))
+        {
+            var offered = available.Contains(skill.Id) && !McpCatalog.PaidElsewhere.Contains(skill.Id);
+            Assert.Equal(McpCatalog.Proven(skill) && !McpCatalog.Unproven.Contains(skill.Id), offered);
+        }
+    }
+
+    [Fact]
+    public void Every_mcp_entry_in_the_skill_catalog_is_proven_or_named_as_unproven()
+    {
+        // A new MCP entry with nothing to check cannot arrive without someone naming it here and saying why in docs/MCP-CATALOG.md.
+        foreach (var skill in SkillManager.BuiltInCatalog().Skills.Where(item => item.Kind == SkillKind.Mcp))
+            Assert.True(McpCatalog.Proven(skill) || McpCatalog.Unproven.Contains(skill.Id),
+                skill.Id + " records nothing to check and is not named among the unproven entries.");
+    }
+
+    [Fact]
     public void A_page_opened_for_a_value_is_named_in_the_sentence_that_opens_it()
     {
         foreach (var entry in Catalog.Servers.Where(item => (item.Manifest.Auth?.SetupUrl.Length ?? 0) > 0))

@@ -16,6 +16,11 @@ The catalog lives in `src/Trex.Core/Skills/mcp-catalog.json` and is embedded in 
    with its SHA-256. A repository with no licence file is refused.
 3. **Pinnable.** The entry starts an exact npm or PyPI version, and that version is the one recorded in its evidence.
 4. **For a program a person has.** Every entry belongs to at least one program, and every program belongs to a group.
+5. **Evidenced in the entry, not in the file.** Every server the tab offers records what was checked on the entry itself: a repository
+   pinned to a commit, the licence file with its SHA-256 and the identifier read from that file, and the README hash. That holds whether
+   the entry lives in `mcp-catalog.json` or among the MCP entries `skills-catalog.json` carries. `McpCatalog.Problems` enforces it at load
+   for this file and `McpCatalog.Proven` enforces it for the other, so a second path into the tab cannot skip the check. A server no
+   repository can vouch for is named in the gaps list below and left out.
 
 Nothing here tells anyone they may not use software they already own. Their own subscriptions, their own copies and their own licences are
 theirs; the catalog only adds a free way for agents to work with what is already open.
@@ -99,6 +104,12 @@ These were looked for and left out. An empty slot beats a plausible link.
 | Grafana | Ships as a container or a binary, never as an npm or PyPI package, so this catalog cannot start it. |
 | Puppeteer | Archived by its maintainer; the Playwright server covers the same work. |
 | REA, Scrapling | Left out on the rule against circumvention: a reverse-engineering toolkit, and a scraper that advertises bypassing a site's bot protection. |
+| Microsoft Learn | A hosted service with no published repository: there is no commit, licence file or package to check, so nothing about it can be verified. |
+| DeepWiki | Same: a hosted service described only on its vendor's own page. |
+| Linear | Same: Linear's hosted server, with no public source. |
+| Brave Search | Brave withdrew the free Search API plan in 2026 and a card is required to subscribe. The entry is marked paid and stays out of this tab. |
+| Sentry | The package now lives in `getsentry/toolkit` under the Functional Source License, which is source-available rather than open source, and it needs a Sentry account. |
+| Exa, Tavily, Firecrawl, Supabase, Figma | Each works against a metered account of its own (credits, a quota or a token). They stay in the skill catalog with their cost labels and out of this tab; Firecrawl's keyless tier is rate-limited and still metered. |
 
 ## Related
 

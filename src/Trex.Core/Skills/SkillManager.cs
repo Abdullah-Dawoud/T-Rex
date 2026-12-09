@@ -146,7 +146,10 @@ public sealed partial class SkillManager
         if (fromCatalog && string.IsNullOrWhiteSpace(manifest.Guidance)) problems.Add("The entry has no guidance for the agent that chooses it.");
         if (manifest.Auth is { } auth) problems.AddRange(ValidateAuth(manifest, auth));
         if (fromCatalog && manifest.Kind == SkillKind.Instructions && manifest.Source is null) problems.Add("The skill has no source.");
-        if (manifest.Kind == SkillKind.Instructions && (fromCatalog || manifest.Source is not null || manifest.Trust is SkillTrust.Curated or SkillTrust.Verified))
+        // An instruction skill is always checked this way. An MCP entry that records what was checked is held to the same shape, without the
+        // SKILL.md an instruction skill needs, so a server cannot carry half an evidence block.
+        if ((manifest.Kind == SkillKind.Instructions && (fromCatalog || manifest.Source is not null || manifest.Trust is SkillTrust.Curated or SkillTrust.Verified))
+            || (fromCatalog && manifest.Kind == SkillKind.Mcp && manifest.Source is not null))
         {
             var source = manifest.Source;
             if (source is null) { problems.Add("The skill has no source."); return problems; }
@@ -154,7 +157,7 @@ public sealed partial class SkillManager
             if (!CommitPattern().IsMatch(source.Commit)) problems.Add("The source is not pinned to a commit.");
             if (source.BasePath.Length > 0 && SafeArchive.SafeRelativePath(source.BasePath) is null) problems.Add("The source path is not valid.");
             if (source.Files.Count == 0 || source.Files.Count + source.ExtraFiles.Count > MaxFiles) problems.Add("The skill has no files or too many files.");
-            if (!source.Files.Any(file => file.Path == "SKILL.md")) problems.Add("The skill has no SKILL.md.");
+            if (manifest.Kind == SkillKind.Instructions && !source.Files.Any(file => file.Path == "SKILL.md")) problems.Add("The skill has no SKILL.md.");
             if (source.Files.Sum(file => (decimal)file.Size) + source.ExtraFiles.Sum(file => (decimal)file.Size) > MaxTotalBytes) problems.Add("The skill is too large.");
             foreach (var file in source.Files)
             {
