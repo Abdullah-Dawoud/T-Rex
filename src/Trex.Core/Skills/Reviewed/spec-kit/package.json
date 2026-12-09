@@ -1,0 +1,161 @@
+{
+  "format": "trex-first-party-package",
+  "format_version": 1,
+  "id": "spec-driven-development",
+  "name": "Spec-Driven Development (GitHub Spec Kit)",
+  "kind": "instructions",
+  "description": "GitHub's Spec Kit method: a written specification, a plan derived from it, ordered tasks, and an implementation that is checked back against the specification. Ships GitHub's own command and template text at a pinned commit.",
+  "author": "GitHub",
+  "version": "80556f5",
+  "license": "MIT",
+  "homepage": "https://github.com/github/spec-kit/tree/80556f5d4e9c12ae1d0ea99118ce8d28495245b3",
+  "categories": [
+    "Developer",
+    "Planning"
+  ],
+  "recommended": false,
+  "trust": "curated",
+  "capabilities": [
+    "specification",
+    "planning"
+  ],
+  "permissions": [
+    "read_files",
+    "write_files"
+  ],
+  "supported_platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "min_agex_version": "2.0.0",
+  "cost": "free",
+  "cost_note": "",
+  "last_updated": "2026-12-08",
+  "risk_note": "Writes specification, plan and task documents into the project folder it is pointed at.",
+  "compatibility_note": "The command and template files are GitHub's, copied unmodified; SKILL.md is T-Rex's entry point that says where they are and in what order the steps run. It installs offline from the package inside the application. The specify CLI, presets, extensions and bundles are not included, so scaffolding a new project with `specify init` is still the person's own step.",
+  "release_notes": "Vendored from github/spec-kit at commit 80556f5d4e9c12ae1d0ea99118ce8d28495245b3 on 2026-12-09: eighteen files, each with its SHA-256, plus this entry point.",
+  "guidance": "GitHub's Spec Kit workflow: a written specification comes first, then a plan derived from it, then ordered tasks, then an implementation checked back against the specification it came from. A good fit for a change whose requirements deserve to be written down and reviewed before code, and for work handed between agents, because each step leaves a document the next one reads. A poor fit for a one-line fix, and it does not replace tests or code review. The command files are GitHub's own text; the entry point that orders them is T-Rex's.",
+  "source": {
+    "repository": "github/spec-kit",
+    "commit": "80556f5d4e9c12ae1d0ea99118ce8d28495245b3",
+    "base_path": "",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "sha256": "ca1ed9e52ceeb85861add3d4cd3e7e0763da1e810f2341806d65e1410fb46610",
+        "size": 3055
+      }
+    ],
+    "extra_files": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE",
+        "sha256": "2510b446bc1f0cf9702453075d20cd88631e20e5642658edb7325d9c1eb534f7",
+        "size": 1060
+      },
+      {
+        "from": "README.md",
+        "to": "README.md",
+        "sha256": "218aa80405a9ddd2ca396aa3ea99dbf98780b746a67c4afe49544c881b8a0535",
+        "size": 14602
+      },
+      {
+        "from": "spec-driven.md",
+        "to": "spec-driven.md",
+        "sha256": "1517eba9868e7066541ffa484009d5eb9c7d8d04bf740dbfd86e5e88c396f0c6",
+        "size": 26229
+      },
+      {
+        "from": "AGENTS.md",
+        "to": "AGENTS.md",
+        "sha256": "f6de1e94a656a4b7a6cbdfc0557985024191ea1d7c6a39fd07a61031ce81a42f",
+        "size": 4096
+      },
+      {
+        "from": "templates/spec-template.md",
+        "to": "templates/spec-template.md",
+        "sha256": "3945437fc35cd30a5b2bf7beea680337c3516826d3efa5a6b92c4a7eca1ba28e",
+        "size": 4556
+      },
+      {
+        "from": "templates/plan-template.md",
+        "to": "templates/plan-template.md",
+        "sha256": "dfba43da2b2a207ff8c177a0fba03af074fd45e261696b4b64172041fad2e992",
+        "size": 3770
+      },
+      {
+        "from": "templates/tasks-template.md",
+        "to": "templates/tasks-template.md",
+        "sha256": "1e448e9153462e8c5b5a55231a54c756d870a82950d4dd9425a2bf5b7008a0d9",
+        "size": 9182
+      },
+      {
+        "from": "templates/constitution-template.md",
+        "to": "templates/constitution-template.md",
+        "sha256": "ce7549540fa45543cca797a150201d868e64495fdff39dc38246fb17bd4024b3",
+        "size": 2346
+      },
+      {
+        "from": "templates/checklist-template.md",
+        "to": "templates/checklist-template.md",
+        "sha256": "c65b7f10aa9a965ea9c7f4e879d4ab0240665473731c5e9e638c4acb3ca9afc4",
+        "size": 2088
+      },
+      {
+        "from": "templates/commands/specify.md",
+        "to": "templates/commands/specify.md",
+        "sha256": "e3e7595ef13e1f05fd8dd72f794f1f46fe6074beb6abb0602c6ab036312c5a02",
+        "size": 18969
+      },
+      {
+        "from": "templates/commands/clarify.md",
+        "to": "templates/commands/clarify.md",
+        "sha256": "5260d798c5671deb9ac7e59d6ffdb69b30c26fb28878d3cc25e30fb71cacc734",
+        "size": 19507
+      },
+      {
+        "from": "templates/commands/plan.md",
+        "to": "templates/commands/plan.md",
+        "sha256": "206a0386d20b3eed4c087a4d9de247a3e7b2b59348bf3c801fc74f63ca2726a5",
+        "size": 8047
+      },
+      {
+        "from": "templates/commands/tasks.md",
+        "to": "templates/commands/tasks.md",
+        "sha256": "01220df769d94449a70842dba91a16d824520b9f7bf483f597dd1a378b036866",
+        "size": 12595
+      },
+      {
+        "from": "templates/commands/analyze.md",
+        "to": "templates/commands/analyze.md",
+        "sha256": "bfd5a822d517f53d155e037535475bf94a6c6a7eeef801503b010832674ca686",
+        "size": 14954
+      },
+      {
+        "from": "templates/commands/checklist.md",
+        "to": "templates/commands/checklist.md",
+        "sha256": "1192784f378fb977b408b72ca1bfb8fc55e129519f3f44bc5d0a7e152c480654",
+        "size": 22340
+      },
+      {
+        "from": "templates/commands/constitution.md",
+        "to": "templates/commands/constitution.md",
+        "sha256": "a915ba6ae5fdbd499c143204eab3888b95a0ff0656e2c16b40282375acb5902c",
+        "size": 10329
+      },
+      {
+        "from": "templates/commands/implement.md",
+        "to": "templates/commands/implement.md",
+        "sha256": "feab334232940cfd4ecbcdae41cf63ccb7d581a60380230837385f296f7b49bd",
+        "size": 12779
+      },
+      {
+        "from": "templates/commands/converge.md",
+        "to": "templates/commands/converge.md",
+        "sha256": "4fb017b2869ad02d58aafe272a90077187ce4231f08effee6f340b0f3a07fc16",
+        "size": 13219
+      }
+    ]
+  }
+}
