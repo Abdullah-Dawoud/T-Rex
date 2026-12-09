@@ -120,6 +120,8 @@ public sealed class LivePlanBar : Border
         // time it takes to wind down, and while it did the bar said "Planning the next step…" under a header that already
         // said "Finished in …": a finished run announced as planning work it had already done.
         var live = running && Trex.Core.Sessions.SessionStatusText.IsActive(session.Status);
+        // A card left open after the run ended is not a wait on the person either: the record says the run is over.
+        awaiting &= Trex.Core.Sessions.SessionStatusText.IsActive(session.Status);
         var plan = PlanSnapshot.Build(session);
         if (!live && !plan.Unfinished) { IsVisible = false; return; }
         IsVisible = true;

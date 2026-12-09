@@ -73,4 +73,24 @@ public sealed class PlanBarListBuildTests
         bar.Refresh(live, running: true);
         Assert.StartsWith("Now: ", bar.ActiveText);
     }
+
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_run_that_ended_by_stop_or_denial_is_never_waiting_or_planning(bool engineFlagStillSet, bool cardStillOpen)
+    {
+        // The tester's frames: "Waiting for you" under "Stopped by you after 11 s", and "Planning the next step..." after a denial. The strip read the
+        // engine's running flag and the open-card flag, both of which outlive the run, instead of the record's own status.
+        foreach (var denied in new[] { false, true })
+        {
+            var session = Running(TaskState.Queued);
+            session.Status = SessionStatus.Cancelled;
+            session.EndedByDenial = denied;
+            var bar = new LivePlanBar(id => id);
+            bar.Refresh(session, running: engineFlagStillSet, awaiting: cardStillOpen);
+            Assert.DoesNotContain("Planning", bar.ActiveText);
+            Assert.DoesNotContain("Waiting", bar.ActiveText);
+        }
+    }
 }
