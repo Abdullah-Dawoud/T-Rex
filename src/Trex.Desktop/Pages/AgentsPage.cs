@@ -155,9 +155,12 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 AgentReadiness.Checking => Tone.Info,
                 _ => Tone.Neutral,
             };
-            var title = Kit.Column(2,
-                Kit.Row(8, Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Still in beta", Tone.Info) : null,
-                    Kit.Badge(busy ? "Checking" : StatusWord(readiness, installed, status), busy ? Tone.Info : readinessTone)),
+            // A long name and two chips do not fit on one line at 720: the row cut the status chip in half. The chips wrap under
+            // the name instead, so what the card says about an agent is never clipped.
+            var nameAndChips = Kit.Wrap(Kit.Text(adapter.Name, "subtitle"), adapter.Stability == AdapterStability.Beta ? Kit.Badge("Still in beta", Tone.Info) : null,
+                Kit.Badge(busy ? "Checking" : StatusWord(readiness, installed, status), busy ? Tone.Info : readinessTone));
+            foreach (var child in nameAndChips.Children) child.Margin = new Thickness(0, 0, 8, 0);
+            var title = Kit.Column(2, nameAndChips,
                 Kit.Text($"{adapter.Provider}{(item?.Version is { Length: > 0 } version ? " · version " + version : "")} · {adapter.Description}", "small"));
             Grid.SetColumn(title, 1);
             top.Children.Add(title);

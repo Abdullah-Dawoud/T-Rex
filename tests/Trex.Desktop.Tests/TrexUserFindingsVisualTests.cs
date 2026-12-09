@@ -544,4 +544,44 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding3_c_save_for_later_does_not_move_the_text_line()
+    {
+        var (_, workspace) = Start("savelater");
+        var main = new MainWindow(workspace) { Width = 900, Height = 760 };
+        try
+        {
+            main.Navigate("home");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            TextBox Composer() => main.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("composer")));
+            var text = Composer();
+            text.Focus();
+            main.KeyTextInput("half a sentence");
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var before = text.TranslatePoint(new Point(0, 0), main);
+            // The state that offers Save for later: a run that ended on a transport interruption.
+            var session = new Session { Title = "interrupted", Request = "x", Status = SessionStatus.Interrupted, Mode = "ask", Projectless = true };
+            session.Runs.Add(new RunRecord { Outcome = "Failed", ProviderFailureCode = "stream_interrupted" });
+            workspace.ShowSession(session);
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Save for later");
+            var after = text.TranslatePoint(new Point(0, 0), main);
+            Assert.NotNull(before);
+            Assert.NotNull(after);
+            Assert.True(Math.Abs(after!.Value.Y - before!.Value.Y) <= 0.5,
+                $"the text line moved {after.Value.Y - before.Value.Y:0.#}px when Save for later appeared");
+            Save(main, "finding3-save-for-later-900");
+            main.Width = 720;
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Save(main, "finding3-save-for-later-720");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }
