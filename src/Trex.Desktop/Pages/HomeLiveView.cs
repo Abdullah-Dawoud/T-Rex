@@ -276,7 +276,7 @@ public static class HomeLiveProjection
         };
     }
 
-    private static HomeWorkStep Step(ActivityGroup group)
+    internal static HomeWorkStep Step(ActivityGroup group)
     {
         var item = group.Representative;
         var kind = group.Events[0].Kind;
