@@ -290,7 +290,8 @@ public sealed partial class Workspace
             origin?.Owner.Session?.Id ?? Session?.Id ?? "");
         using var registration = token.Register(() =>
         {
-            completion.TrySetResult(ApprovalDecision.Deny);
+            // The run is being stopped, not answered: say so, so nothing downstream records a refusal the person never gave.
+            completion.TrySetResult(ApprovalDecision.Stopped);
             App.Post(() =>
             {
                 var group = _approvals.Values.FirstOrDefault(entry => entry.Waiters.Contains(completion));

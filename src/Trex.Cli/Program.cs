@@ -165,6 +165,8 @@ public static class Program
     {
         public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
         {
+            // A run that is being stopped has not been answered. Deny would read as a refusal the person never gave.
+            if (cancellationToken.IsCancellationRequested) return Task.FromResult(ApprovalDecision.Stopped);
             Console.WriteLine();
             Console.WriteLine($"? {request.Title} {request.Detail}");
             // The same rule the app's host applies: a run with Full Access allows routine work (reads and project writes) without asking.

@@ -28,24 +28,35 @@ public sealed class StoppedRunRefusalTests
             {
                 if (request.Title != WriteTitle) return ApprovalDecision.Allow;
                 // The person presses Stop while the file-changes question is open: the token cancels, and the host answers the way a host shutting
-                // the run down does, with Deny.
+                // the run down does.
                 stop.Cancel();
-                return ApprovalDecision.Deny;
+                return ApprovalDecision.Stopped;
             },
         };
-        var adapter = new FixtureAdapter("first", box.Platform, invocation => invocation.Label == "planning"
-            ? new() { Outcome = RunOutcome.Ok, Text = Plan }
-            : new() { Outcome = RunOutcome.Ok, Text = """{"result":"Wrote a.txt"}""" });
-        var leader = new TeamMember(adapter, "fixture", null, true, PrivacyKind.Local);
-        var engine = new RequestEngine(new()
-        {
-            Project = box.Project, Request = "Write a.txt", Members = [leader], Leader = leader, AskBeforeWrites = true, SnapshotBeforeWrites = false,
-            MaxRounds = 1, AutomaticRecovery = false, ApprovalMode = ApprovalMode.AskEveryTime,
-        }, new AgentRegistry(box.Platform, [adapter]), host);
+        var engine = Engine(box, host);
         try { await engine.RunAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(90)); }
         catch (OperationCanceledException) { }
 
         Assert.Equal(1, host.ApprovalTitles.Count(title => title == WriteTitle));
+        AssertStoppedNotRefused(engine);
+    }
+
+    [Fact]
+    public async Task A_host_that_answers_Stopped_is_not_recorded_as_a_refusal()
+    {
+        // The enum carries the answer now, so the engine reads it rather than inferring a stop from the token. A host that says Stopped and has not
+        // yet cancelled its token is the same act, and must not be written down as a refusal.
+        using var box = new Sandbox("stopped-run-decision");
+        var host = new ScriptedHost { Decide = request => request.Title == WriteTitle ? ApprovalDecision.Stopped : ApprovalDecision.Allow };
+        var engine = Engine(box, host);
+        await engine.RunAsync(default).WaitAsync(TimeSpan.FromSeconds(90));
+
+        Assert.Equal(1, host.ApprovalTitles.Count(title => title == WriteTitle));
+        AssertStoppedNotRefused(engine);
+    }
+
+    private static void AssertStoppedNotRefused(RequestEngine engine)
+    {
         var task = engine.Session.Tasks.Single();
         Assert.Equal(TaskState.Cancelled, task.State);
         Assert.Equal("Cancelled by you.", task.Error);
@@ -53,6 +64,19 @@ public sealed class StoppedRunRefusalTests
             + "\n" + string.Join("\n", engine.Session.Events.Select(item => item.Title + " " + item.Detail));
         Assert.DoesNotContain("did not allow", words, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("You denied the change", words);
+    }
+
+    private static RequestEngine Engine(Sandbox box, IEngineHost host)
+    {
+        var adapter = new FixtureAdapter("first", box.Platform, invocation => invocation.Label == "planning"
+            ? new() { Outcome = RunOutcome.Ok, Text = Plan }
+            : new() { Outcome = RunOutcome.Ok, Text = """{"result":"Wrote a.txt"}""" });
+        var leader = new TeamMember(adapter, "fixture", null, true, PrivacyKind.Local);
+        return new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Write a.txt", Members = [leader], Leader = leader, AskBeforeWrites = true, SnapshotBeforeWrites = false,
+            MaxRounds = 1, AutomaticRecovery = false, ApprovalMode = ApprovalMode.AskEveryTime,
+        }, new AgentRegistry(box.Platform, [adapter]), host);
     }
 
     private sealed class FixtureAdapter(string id, IPlatformService platform, Func<AgentInvocation, AgentRunResult> reply)

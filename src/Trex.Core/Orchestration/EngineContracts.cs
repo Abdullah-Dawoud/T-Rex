@@ -5,7 +5,11 @@ using Trex.Core.Settings;
 namespace Trex.Core.Orchestration;
 
 /// <summary>AllowForSession also switches the request that asked to Trust this session (RequestEngine.TrustThisSession).</summary>
-public enum ApprovalDecision { Allow, AllowAndTrust, Deny, AllowForSession }
+/// <summary>
+/// What a person answered an approval with. <see cref="Stopped"/> is the person ending the run while the question is open: it is not a refusal, and a
+/// host that has no value for it has to answer <see cref="Deny"/>, which is how a stopped run came to carry a refusal sentence.
+/// </summary>
+public enum ApprovalDecision { Allow, AllowAndTrust, Deny, AllowForSession, Stopped }
 
 public enum ApprovalRisk { Unknown, ReadOnly, WorkspaceWrite, LocalExecution, Network, ExternalWrite, Sensitive, Destructive, Financial }
 

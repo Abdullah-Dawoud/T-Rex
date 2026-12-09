@@ -110,6 +110,8 @@ public sealed partial class RequestEngine
         AddTimeline(TimelineKind.Approval, "Trust this session: T-Rex stops asking for task and file-change approvals in this request. Payments, sending messages, deleting data, publishing and changing passwords or keys still ask when they go through T-Rex's own tools.");
     }
     private bool _departmentSensitiveApproved;
+    /// <summary>The last approval came back as a stop, so the task it was asked for was not refused and not run.</summary>
+    private bool _approvalStopped;
     // The department's sensitive treatment for this request: decided once at the start and only raised (never lowered) when planned
     // tasks name sensitive files or work. The plan shown, the dispatch approval and the completion review all read this one value.
     private bool _departmentSensitive;
@@ -1960,16 +1962,20 @@ public sealed partial class RequestEngine
             wait("You", "Waiting for sensitive department approval");
             AddTimeline(TimelineKind.Approval, "Waiting for your approval: sensitive department work", task.Id);
             var decision = await AwaitInvocationApprovalAsync(new("Sensitive department work", $"{department.Name}: inspect authorization and recovery before changing {(task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "project files")}. A fresh review is required before completion.", [member.Name]), cancellationToken, beforeDispatch: true).ConfigureAwait(false);
-            if (!ApprovalCoordinator.Allows(decision)) { SettleUnrun(task, cancellationToken, "Sensitive department approval denied"); return false; }
+            if (!ApprovalCoordinator.Allows(decision))
+            {
+                SettleUnrun(task, WasStopped(decision, cancellationToken), "Sensitive department approval denied");
+                return false;
+            }
             _departmentSensitiveApproved = true;
         }
         if (task.NeedsWrite && !await EnsureWritesAllowedAsync(cancellationToken, task, wait).ConfigureAwait(false))
         {
-            SettleUnrun(task, cancellationToken, "Not run: you did not allow file changes for this request.");
+            SettleUnrun(task, _approvalStopped || cancellationToken.IsCancellationRequested, "Not run: you did not allow file changes for this request.");
             return false;
         }
         if (await EnsureTaskAllowedAsync(task, member, cancellationToken, wait).ConfigureAwait(false)) return true;
-        SettleUnrun(task, cancellationToken, "Not run: you did not allow this task.");
+        SettleUnrun(task, _approvalStopped || cancellationToken.IsCancellationRequested, "Not run: you did not allow this task.");
         return false;
     }
 
@@ -1978,9 +1984,15 @@ public sealed partial class RequestEngine
     /// same person, so the words must not be interchangeable: a stopped run never carries a refusal sentence, and the record never says they refused
     /// something they were never asked to finish answering.
     /// </summary>
-    private void SettleUnrun(TaskItem task, CancellationToken token, string refusal) =>
-        UpdateTask(task, token.IsCancellationRequested ? TaskState.Cancelled : TaskState.Skipped,
-            error: token.IsCancellationRequested ? "Cancelled by you." : refusal);
+    private void SettleUnrun(TaskItem task, bool stopped, string refusal) =>
+        UpdateTask(task, stopped ? TaskState.Cancelled : TaskState.Skipped, error: stopped ? "Cancelled by you." : refusal);
+
+    /// <summary>
+    /// A stop and a refusal are different answers. The host says <see cref="ApprovalDecision.Stopped"/> when the person ends the run, and the token is
+    /// the same fact from the other side; either one means the question was never answered.
+    /// </summary>
+    private static bool WasStopped(ApprovalDecision decision, CancellationToken token) =>
+        decision == ApprovalDecision.Stopped || token.IsCancellationRequested;
 
     private async Task<string> ProductionToolProblemAsync(IEnumerable<string> outputs, CancellationToken token, bool includeTeam = false, string objective = "")
     {
@@ -2117,12 +2129,14 @@ public sealed partial class RequestEngine
         wait?.Invoke("You", "Waiting for task approval");
         AddTimeline(TimelineKind.Approval, "Waiting for your approval: " + title, task.Id);
         var decision = await AwaitInvocationApprovalAsync(request, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
-        // Same as the file-changes question: a stop answers Deny, and a person who stopped the run did not refuse this task.
-        if (cancellationToken.IsCancellationRequested)
+        // Same as the file-changes question: a person who stopped the run did not refuse this task.
+        if (WasStopped(decision, cancellationToken))
         {
+            _approvalStopped = true;
             AddTimeline(TimelineKind.Info, "Not decided: the run was stopped before you answered", task.Id);
             return false;
         }
+        _approvalStopped = false;
         var allowed = ApprovalCoordinator.Allows(decision);
         AddTimeline(TimelineKind.Approval, allowed ? "You allowed it" : "You did not allow it", task.Id);
         return allowed;
@@ -2146,13 +2160,14 @@ public sealed partial class RequestEngine
                     Summary = "Agents change files in " + (_options.Projectless ? "a temporary workspace folder" : Path.GetFileName(_options.Project.TrimEnd('/', '\\'))), Payload = _options.Projectless ? "write-project in the temporary workspace folder" : "write-project " + _options.Project,
                     Target = _options.Project, TaskId = task?.Id ?? "" }, cancellationToken, beforeDispatch: true).ConfigureAwait(false);
             if (task is null) SetStatus(SessionStatus.Running);
-            // A stop arrives here as a refusal, because the approval enum has no "stopped" value and a host shutting the run down answers Deny. The
-            // person never answered the question, so nothing may record a decision, or a refusal, on their behalf.
-            if (cancellationToken.IsCancellationRequested)
+            // The person never answered the question, so nothing may record a decision, or a refusal, on their behalf.
+            if (WasStopped(decision, cancellationToken))
             {
+                _approvalStopped = true;
                 AddTimeline(TimelineKind.Info, "File changes were not decided: the run was stopped before you answered");
                 return false;
             }
+            _approvalStopped = false;
             _writesAllowed = ApprovalCoordinator.Allows(decision);
             AddTimeline(TimelineKind.Approval, _writesAllowed.Value ? "You allowed file changes" : "You did not allow file changes");
             // The decision is an event, not only a line in the timeline: a chat whose log has nothing about the answer reads as a run that
