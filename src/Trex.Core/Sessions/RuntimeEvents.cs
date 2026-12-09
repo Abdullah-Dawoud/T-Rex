@@ -80,6 +80,18 @@ public static class RuntimeEvents
         .Where(item => item.Kind == RuntimeEventKind.Status && item.NativeType == "scheduler_wait")
         .GroupBy(item => item.TaskId).Select(group => group.Last()).Where(item => item.State == "Waiting").ToArray();
 
+    /// <summary>
+    /// The title an approval is recorded with while it asks the person to decide. A decision is a second titled event, not a state change on
+    /// the first: session 20261209-064446-c2aac3 records the ask as "Waiting for your approval to change files" and the answer as "You allowed
+    /// file changes", both with no state at all, so matching on a "Waiting" state finds nothing and the title is what tells the two apart.
+    /// </summary>
+    public static bool AsksForApproval(string title) => title.StartsWith("Waiting for your approval", StringComparison.Ordinal);
+
+    /// <summary>A title or a state that records what the person answered, in the words the engine writes.</summary>
+    public static bool RecordsApprovalDecision(string title, string state) => state is "Expired" or "Allowed" or "Denied"
+        || title.StartsWith("You allowed", StringComparison.Ordinal) || title.StartsWith("You did not allow", StringComparison.Ordinal)
+        || title.StartsWith("You refused", StringComparison.Ordinal) || title.StartsWith("You stopped the request", StringComparison.Ordinal);
+
     public static RuntimeEvent Append(Session session, RuntimeEvent item)
     {
         lock (session)

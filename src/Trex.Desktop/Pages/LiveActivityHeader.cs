@@ -287,19 +287,25 @@ public sealed class LiveActivityHeader : Border
         var busyStep = busy?.Title ?? "";
         var busyFor = busy?.Started is { } startedAt && DateTimeOffset.UtcNow > startedAt ? DateTimeOffset.UtcNow - startedAt : TimeSpan.Zero;
         var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter;
+        // An approval that is waiting on the person is a waiting state, whatever the run's own status says: the engine keeps the session
+        // Running while it waits for the answer, so the header read "Working" with a live Stop and a clock beside a card asking for a decision.
+        var awaiting = session is { } open && _workspace.PendingApprovals.Any(item => item.SessionId == open.Id);
         Apply(_working, stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, quiet,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
-            lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor);
+            lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor,
+            awaitingApproval: awaiting);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false)
     {
+        // A wait on the person ends the working state: no clock, no step, no Stop. Both waiting states are read the same way.
+        if (awaitingApproval) { working = false; status = SessionStatus.WaitingForApproval; }
         var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean);
         _state = state;
         IsVisible = state.Label.Length > 0;

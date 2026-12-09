@@ -48,6 +48,26 @@ public sealed class KilledRunApprovalTests
     }
 
     [Fact]
+    public void An_approval_answered_by_a_second_titled_event_is_not_open_when_the_app_stops()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-answered-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var store = new SessionStore(root);
+        var session = Recorded();
+        // The shape recorded in session 20261209-064446-c2aac3: the answer is another approval_required event with its own title and no state,
+        // so nothing about the first event changes when the person decides.
+        session.Events.Add(new RuntimeEvent { Kind = RuntimeEventKind.ApprovalRequired, Title = "You allowed file changes" });
+        Assert.True(store.Save(session));
+
+        Assert.True(store.MarkStopped(session));
+
+        var saved = store.Load(session.Id);
+        Assert.NotNull(saved);
+        // The person already answered, so nothing may be recorded as an approval that ran out.
+        Assert.DoesNotContain(saved!.Events, item => item.Kind == RuntimeEventKind.ApprovalUsed);
+    }
+
+    [Fact]
     public void Marking_the_recorded_chat_stopped_closes_the_approval_and_the_wait_it_was_drawn_from()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-killed-" + Guid.NewGuid().ToString("N"));

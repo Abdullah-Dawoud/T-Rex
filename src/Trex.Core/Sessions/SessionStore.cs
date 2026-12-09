@@ -515,11 +515,19 @@ public sealed class SessionStore
     /// approval to change files"), so matching on state == "Waiting" alone found nothing and left a chat claiming someone was still being
     /// waited on. An approval with a resolution recorded is not open.
     /// </summary>
-    private static bool OpenApproval(RuntimeEvent item, Session session) =>
-        item.Kind == RuntimeEventKind.ApprovalRequired
-        && (item.State.Length == 0 || item.State == "Waiting")
-        && (item.NativeId.Length == 0 || !session.Events.Any(resolution =>
-            resolution.Kind == RuntimeEventKind.ApprovalUsed && resolution.NativeId == item.NativeId));
+    private static bool OpenApproval(RuntimeEvent item, Session session)
+    {
+        if (item.Kind != RuntimeEventKind.ApprovalRequired) return false;
+        if (item.NativeId.Length > 0)
+            return (item.State.Length == 0 || item.State == "Waiting")
+                && !session.Events.Any(resolution => resolution.Kind == RuntimeEventKind.ApprovalUsed && resolution.NativeId == item.NativeId);
+        // An approval T-Rex records itself carries no id and no state, and its answer is a second titled event in the same chat. So the ask is
+        // open while no later approval event records a decision, and a decision is never itself read as a new ask.
+        if (!RuntimeEvents.AsksForApproval(item.Title)) return false;
+        var at = session.Events.IndexOf(item);
+        return !session.Events.Skip(at + 1).Any(later => later.Kind is RuntimeEventKind.ApprovalRequired or RuntimeEventKind.ApprovalUsed
+            && RuntimeEvents.RecordsApprovalDecision(later.Title, later.State));
+    }
 
     /// <summary>
     /// Marks one session that nothing is running any more as interrupted, with the warning and the expired approval the startup pass
