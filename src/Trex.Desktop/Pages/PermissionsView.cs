@@ -205,6 +205,17 @@ public static class PermissionsView
         return parts.Length <= 2 ? string.Join(Path.DirectorySeparatorChar, parts) : string.Join(Path.DirectorySeparatorChar, parts[^2..]);
     }
 
+    private static readonly HashSet<string> Drawn = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// True the first time this approval's card is built in this app run. The card is rebuilt on every layout pass, so the "shown" line is
+    /// written once per approval id rather than once per pass.
+    /// </summary>
+    internal static bool FirstDraw(string id) => Drawn.Add(id);
+
+    /// <summary>Forgets which cards have been drawn. Only a test needs this.</summary>
+    internal static void ForgetDrawn() => Drawn.Clear();
+
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
         var choices = new List<(string Label, ApprovalScope Scope)> { ("Just this once", ApprovalScope.Once) };
@@ -261,8 +272,20 @@ public static class PermissionsView
         content.Children.Add(longer);
         content.Classes.Add("inline-detail");
         // A press that never arrives and a decision that never gets written look the same on screen. One line at each step turns a swallowed
-        // press into a fact: shown, pressed, decided, in the log, in that order.
-        workspace.Core.Log.Write("approval_shown", new { id = approval.Id, session = approval.SessionId, tool = approval.Request.ToolId, title = approval.Request.Title });
+        // press into a fact: shown, pressed, decided, in the log, in that order. The card is built on every layout pass, so this line is
+        // written once per approval id: three passes wrote three "shown" lines for one card inside 7 ms, which made the counts meaningless.
+        // The tool and the scopes the card offered are in the line, because those are the first questions asked when a press goes missing.
+        if (FirstDraw(approval.Id))
+            workspace.Core.Log.Write("approval_shown", new
+            {
+                id = approval.Id,
+                session = approval.SessionId,
+                tool = approval.Request.ToolId.Length > 0 ? approval.Request.ToolId : approval.Request.Capability,
+                provider = approval.Request.Provider,
+                category = approval.Request.Category.ToString(),
+                title = approval.Request.Title,
+                scopes = string.Join(",", choices.Select(item => item.Scope.ToString())) + ",Deny",
+            });
         return content;
     }
 
