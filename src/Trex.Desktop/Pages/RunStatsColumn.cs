@@ -18,9 +18,6 @@ public sealed class RunStatsColumn : Border
     private readonly Workspace _workspace;
     private readonly TextBlock _state = Kit.Text("", "caption", "Text3Brush");
     private readonly TextBlock _time = Kit.Text("", "subtitle", "TextBrush");
-    private readonly TextBlock _tokens = Kit.Text("", "small", "TextBrush");
-    private readonly TextBlock _rate = Kit.Text("", "caption", "Text3Brush");
-    private readonly TextBlock _added = Kit.Text("", "small", "SuccessBrush"), _removed = Kit.Text("", "small", "DangerBrush");
     private readonly TextBlock _partial = Kit.Text("", "caption", "WarningBrush");
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _running;
@@ -33,12 +30,12 @@ public sealed class RunStatsColumn : Border
         VerticalAlignment = VerticalAlignment.Top;
         _time.FontSize = 19;
         _time.FontWeight = FontWeight.SemiBold;
+        // The column is the result: the state and the time. Tokens and throughput are cost telemetry and live behind "Verification and
+        // changes" with the verification, and the file counts live in Changes as "1 file · +1 -0". A bare "+1" here, in link colour, with no
+        // label and nothing on click, was a control that looked pressable and was not: the same class of lie as a status that is not true.
         Child = Kit.Column(9,
             _state,
             _time,
-            _tokens,
-            _rate,
-            Kit.Row(4, _added, _removed),
             _partial);
         _tick.Tick += (_, _) => Sync();
         IsVisible = false;
@@ -46,10 +43,7 @@ public sealed class RunStatsColumn : Border
 
     /// <summary>The figures as the column shows them, for the acceptance check that reads them without a window.</summary>
     public string TimeText => _time.Text ?? "";
-    public string TokensText => _tokens.Text ?? "";
-    public string RateText => _rate.Text ?? "";
     public string PartialText => _partial.IsVisible ? _partial.Text ?? "" : "";
-    public string LinesText => (_added.Text ?? "") + (_removed.Text ?? "");
 
     /// <summary>Reads the request and updates every figure in place. Called on each page refresh and on the column's own tick.</summary>
     public void Sync()
@@ -69,10 +63,6 @@ public sealed class RunStatsColumn : Border
         _state.Text = _running ? "Working" : snapshot.State;
         // The time is the request's, from the send: the same number the finished state settles on.
         _time.Text = usage.Elapsed.TotalSeconds >= 1 ? HomeLiveView.ClockText(usage.Elapsed) : "";
-        _tokens.Text = usage.TokensText.Length > 0 ? usage.TokensText + " tokens" : "";
-        _rate.Text = usage.RateText.Length > 0 ? usage.RateText + "/s average" : "";
-        _added.Text = usage.Added > 0 ? "+" + usage.Added : "";
-        _removed.Text = usage.Removed > 0 ? "\u2212" + usage.Removed : "";
         // A total missing a run says so, rather than reading as the whole request.
         _partial.Text = usage.Partial && usage.Tokens > 0 ? "partial" : "";
         _partial.IsVisible = _partial.Text.Length > 0;

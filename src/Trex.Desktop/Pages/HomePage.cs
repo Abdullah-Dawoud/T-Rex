@@ -1209,9 +1209,15 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             failed ? Recovery(session, outcome) : outcome.Reason.Length > 0 ? Kit.Column(10,
                 outcome.Reason.TrimStart().StartsWith('#') ? null : Kit.Selectable("Summary", "subtitle"), ConversationMarkdown(outcome.Reason, session)) : null,
             null);
+        // Cost telemetry, not a result: tokens and throughput sit behind the disclosure with the verification. A person who asked for a one-line
+        // text file should not be reading "195.8/s average", and that number means nothing outside this codebase.
+        var usage = HomeLiveProjection.Build(session, Workspace.IsRunning).Usage;
         var details = Kit.Column(10,
             outcome.ReviewDetail.Length > 0 ? Kit.Selectable(outcome.ReviewDetail, "small") : null,
-            outcome.Verification.Length > 0 ? Wrapped(outcome.Verification, "small") : null);
+            outcome.Verification.Length > 0 ? Wrapped(outcome.Verification, "small") : null,
+            usage.TokensText.Length > 0
+                ? Kit.Selectable(usage.TokensText + " tokens" + (usage.RateText.Length > 0 ? " · " + usage.RateText + " tokens per second" : ""), "small")
+                : null);
         foreach (var line in outcome.WhatHappened) details.Children.Add(Wrapped("• " + line, "small"));
         foreach (var line in outcome.Results.Take(12)) details.Children.Add(Kit.Selectable(line, "small"));
         body.Children.Add(Disclosure("Verification and changes", details));
