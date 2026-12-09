@@ -736,9 +736,18 @@ public sealed partial class WorkspacePanel : UserControl
 
     public async Task SaveOutputAsync(string source, string? suggestedName = null)
     {
+        // The dialog starts where the file lives. Without this the picker opens in the app's own build folder, which is nowhere near the person's work.
+        IStorageFolder? start = null;
+        try
+        {
+            if (Path.GetDirectoryName(Path.GetFullPath(source)) is { Length: > 0 } directory && Directory.Exists(directory))
+                start = await _window.StorageProvider.TryGetFolderFromPathAsync(new Uri(directory));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { start = null; }
         var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save output",
+            SuggestedStartLocation = start,
             // The picker adds the default extension when the name has none. A suggested name that already carried it was saved as "name.txt.txt".
             SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source)),
             DefaultExtension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.'),
