@@ -345,6 +345,17 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     // ---------------------------------------------------------------- shell
 
+    /// <summary>
+    /// "New request" starts a new chat in front. It used to empty the box and leave the previous chat open, so the screen kept drawing the
+    /// previous chat and its Execution card above a request the person had not sent yet. The command, the menu item and the shortcut all
+    /// come here.
+    /// </summary>
+    internal void NewRequest()
+    {
+        Navigate("home");
+        Page<HomePage>("home").NewConversation();
+    }
+
     private void BuildShell()
     {
         _shell.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto");
@@ -887,7 +898,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     public IReadOnlyList<PaletteCommand> Commands() =>
     [
-        new("New request", Icons.Plus, Kit.ShortcutText("N"), () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }),
+        new("New request", Icons.Plus, Kit.ShortcutText("N"), NewRequest),
         new("Open project folder...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
         new("Read terminal output", Icons.Terminal, "", () => { SetPanelOpen(true); _panel.ReadTerminalOutput(); }),
         new("Preview a file...", Icons.File, "", () => { SetPanelOpen(true); _ = _panel.ChoosePreviewAsync(); }),
@@ -929,7 +940,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
             return item;
         }
         var file = new NativeMenu();
-        file.Items.Add(Item("New request", () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: true); }, Kit.Gesture(Key.N)));
+        file.Items.Add(Item("New request", NewRequest, Kit.Gesture(Key.N)));
         file.Items.Add(Item("Open project folder...", () => _ = PickProjectAsync(), Kit.Gesture(Key.O)));
         var view = new NativeMenu();
         foreach (var page in _pages.Values) { var id = page.Id; view.Items.Add(Item(page.Title, () => Navigate(id))); }
