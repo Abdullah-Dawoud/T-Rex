@@ -77,6 +77,17 @@ public sealed class TrexFileWorkspaceTests
                     || AutomationProperties.GetName(button)?.StartsWith("Checkpoint ·") == true);
             checkpoint.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => PreviewText("Validated draft"));
+            // The older saved version is open. It must never carry the Final badge: that let a person copy or send it believing it was the finished file.
+            string[] BadgeWords() => main.WorkspacePanel.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? "").ToArray();
+            Assert.Equal("Older copy", main.WorkspacePanel.OpenFileMode().Word);
+            Assert.Contains("Older copy", BadgeWords());
+            Assert.DoesNotContain("Final", BadgeWords());
+            // Going back to the newest version says Final again, so the word follows the version that is open.
+            var newest = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(timeline).OfType<Button>()
+                .Single(button => (button.Content as TextBlock ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault())?.Text == "Final");
+            newest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Until(() => PreviewText("Validated final output"));
+            Assert.Equal("Final", main.WorkspacePanel.OpenFileMode().Word);
         }
         finally
         {

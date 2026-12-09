@@ -46,6 +46,7 @@ public sealed partial class WorkspacePanel
     {
         "LIVE" => "This file is still being written. It finishes when the run does.",
         "Checkpoint" => "An earlier copy of this file, saved partway through the run. The finished file comes later.",
+        "Older copy" => "An earlier saved version of this file. A later version exists, so this is not the finished file.",
         "Preview copy" => "A copy of your file, made only so it can be shown here. Your file is unchanged.",
         _ => "The finished file this chat made.",
     };
@@ -58,7 +59,23 @@ public sealed partial class WorkspacePanel
     {
         var capture = _selectedFile is { } path ? _artifactCaptures.GetValueOrDefault(path) : null;
         var live = _workspace.IsRunning && capture is { Current: true };
-        return (live ? "LIVE" : _previewIsGeometryConversion ? "Preview copy" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final", live);
+        return (ModeWordFor(capture, live), live);
+    }
+
+    /// <summary>
+    /// The word over the open file. A saved version opened from the timeline is not the last one written, so it is never "Final": Preview follows the
+    /// version the person opened, and the badge says what that version is. Calling an older copy Final let it be copied or sent as the finished file.
+    /// </summary>
+    private string ModeWordFor(ArtifactPreviewCapture? capture, bool live)
+    {
+        if (live) return "LIVE";
+        if (_previewIsGeometryConversion) return "Preview copy";
+        if (capture is not null && _previewReadPath is { } opened)
+        {
+            var shown = capture.Versions.ToList().FindIndex(version => string.Equals(version.File, opened, StringComparison.Ordinal));
+            if (shown > 0) return "Older copy";
+        }
+        return capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
     }
 
     private void ShowPreview(string? path, string? readPath = null, bool geometryConversion = false)
@@ -106,7 +123,7 @@ public sealed partial class WorkspacePanel
         };
         var capture = _artifactCaptures.GetValueOrDefault(path);
         var live = _workspace.IsRunning && capture is { Current: true };
-        var modeWord = live ? "LIVE" : _previewIsGeometryConversion ? "Preview copy" : capture is { Artifact.Intermediate: true } ? "Checkpoint" : "Final";
+        var modeWord = ModeWordFor(capture, live);
         // A tick means confirmed and finished, so only the finished file carries one. LIVE has no glyph.
         var mode = Kit.Badge(modeWord, live ? Tone.Success : Tone.Neutral, modeWord == "Final" ? Icons.Check : "");
         mode.VerticalAlignment = VerticalAlignment.Center;
