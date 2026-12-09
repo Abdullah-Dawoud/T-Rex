@@ -18,6 +18,8 @@ public enum AgentReadiness
     DetectedUnsupported,
     /// <summary>Installed; the version or sign-in check has not finished yet.</summary>
     Checking,
+    /// <summary>Installed and checked; the provider was never asked about the account, so no sign-in state is known.</summary>
+    SignInNotChecked,
     InstalledUnverified,
 }
 
@@ -186,6 +188,7 @@ public static class AgentReadinessText
         AgentReadiness.PlatformUnsupported => "PLATFORM_UNSUPPORTED",
         AgentReadiness.DetectedUnsupported => "DETECTED_UNSUPPORTED",
         AgentReadiness.InstalledUnverified => "INSTALLED_UNVERIFIED",
+        AgentReadiness.SignInNotChecked => "SIGN_IN_NOT_CHECKED",
         _ => "CHECKING",
     };
 
@@ -198,6 +201,7 @@ public static class AgentReadinessText
         AgentReadiness.PlatformUnsupported => "Not available on this system",
         AgentReadiness.DetectedUnsupported => "Detected, cannot drive",
         AgentReadiness.InstalledUnverified => "Installed · verification needed",
+        AgentReadiness.SignInNotChecked => "Sign-in not checked",
         _ => "Checking...",
     };
 

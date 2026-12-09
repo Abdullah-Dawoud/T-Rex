@@ -31,6 +31,7 @@ public static class AgentStatusDot
         return readiness switch
         {
             AgentReadiness.Checking => new(AgentDotState.Checking, "Text3Brush", "Checking installation and sign-in."),
+            AgentReadiness.SignInNotChecked => new(AgentDotState.Checking, "Text3Brush", "The sign-in was never checked."),
             AgentReadiness.InstalledAuthRequired => new(AgentDotState.Failed, "DangerBrush", "Sign-in required before this agent can work."),
             AgentReadiness.NotInstalled => new(AgentDotState.Unavailable, "DangerBrush", "Not installed."),
             AgentReadiness.PlatformUnsupported => new(AgentDotState.Unavailable, "DangerBrush", "Not available on this operating system."),

@@ -138,7 +138,9 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             }
             var provenReady = readiness == AgentReadiness.InstalledReady && Workspace.Core.Registry.HasSuccessfulRun(adapter.Id);
             var signInUnchecked = !provenReady && status == AgentStatus.Supported && (auth is null || auth.State == AuthState.Unknown);
-            if (signInUnchecked) readiness = AgentReadiness.Checking;
+            // Two different facts, two different words. Until the scan answers, the card is still checking and may say so; once it has
+            // answered and the account was never asked about, the honest word is that the sign-in was not checked.
+            if (signInUnchecked) readiness = UncheckedReadiness(Workspace.Scan is not null && !Workspace.Scanning);
             var discovery = Workspace.Core.Models.Cached(adapter.Id);
             var (effectiveModel, _) = ModelSelection.Resolve(options.Model, options.CustomModel, discovery);
             var configuration = ModelSelection.Configure(adapter, effectiveModel, options.GetEffort(options.ProviderId, options.Model), discovery?.Models ?? []);
@@ -157,7 +159,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 AgentReadiness.InstalledReady => Tone.Success,
                 AgentReadiness.InstalledAuthRequired => Tone.Warning,
                 AgentReadiness.InstalledBroken => Tone.Danger,
-                AgentReadiness.Checking => Tone.Info,
+                AgentReadiness.Checking or AgentReadiness.SignInNotChecked => Tone.Info,
                 _ => Tone.Neutral,
             };
             // A long name and two chips do not fit on one line at 720: the row cut the status chip in half. The chips wrap under
@@ -264,13 +266,21 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         AgentReadiness.InstalledReady => "Ready",
         AgentReadiness.InstalledAuthRequired => "Needs sign-in",
         AgentReadiness.InstalledBroken => "Not working",
-        // Nothing has been checked about the account yet, so the card may not claim either answer. "Needs sign-in" is a fact about an
-        // installed agent whose sign-in was checked and found missing, and "Checking" is what the badge says while the scan is running
-        // (the busy path above); this state is the one after it, where the sign-in was simply never asked about.
-        AgentReadiness.Checking => "Sign-in not checked",
+        AgentReadiness.Checking => "Checking",
+        // The scan has answered and nobody asked the provider about the account, so the card may not claim either answer: "Needs
+        // sign-in" is a fact about a check that found a sign-out, and this is the state where the check was never made.
+        AgentReadiness.SignInNotChecked => "Sign-in not checked",
         AgentReadiness.NotInstalled when status == AgentStatus.SetupNeeded => "Setup needed",
         _ => status == AgentStatus.PlatformUnsupported ? "Not for this system" : "Not installed",
     };
+
+    /// <summary>
+    /// The word a card may use about an account nobody has asked the provider about. Two facts live here and the card may only say the
+    /// one it can prove: before the scan answers it is still checking, and only after the answer is the sign-in a fact that was never
+    /// checked. The busy badge also reads "Checking", but it means work is running, which is why this one is named for its fact.
+    /// </summary>
+    internal static AgentReadiness UncheckedReadiness(bool scanAnswered) =>
+        scanAnswered ? AgentReadiness.SignInNotChecked : AgentReadiness.Checking;
 
     /// <summary>"Recommended" on the one agent we point a first-time user at, and nothing on the rest.</summary>
     /// <summary>An adapter that is not installed already says so on the status line and offers Install, so a sentence
