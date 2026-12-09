@@ -169,7 +169,7 @@ public sealed partial class Workspace
             Ui?.Toast("The clear could not be saved", "History could not be written, so this chat may be blocked again after a restart. Check free storage and history-folder access, then clear it again.", ToastKind.Error);
         else
             Ui?.Toast(anything ? "Cleared" : "Nothing to clear", anything
-                ? "The earlier changes are marked as reviewed. Send your message again and it will run."
+                ? "The earlier changes are marked as reviewed. Run it again, or send the message again, and it will run."
                 : "There was no block to clear.", ToastKind.Success);
         RuntimeChanged?.Invoke();
         SettingsChanged?.Invoke();

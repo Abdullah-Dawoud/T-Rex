@@ -1146,7 +1146,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
             _result.Content = Kit.Column(8, Wrapped(outcome.Reason, "small"),
                 blocked ? Kit.Text("This chat only. Other chats in this project can still run.", "caption", "Text3Brush") : null,
-                Kit.Wrap(blocked ? Kit.Button("I checked the files · clear this", () => Workspace.ClearRecoveryBlocks(session), "primary", Icons.Check) : null,
+                // The program already has the request, so clearing offers to run it: asking someone to send the same message again is the wrong
+                // end of the loop.
+                Kit.Wrap(blocked ? Kit.Button("I checked the files · clear and run", () =>
+                {
+                    Workspace.ClearRecoveryBlocks(session);
+                    _ = Workspace.StartAsync(session.Request, continueFrom: session);
+                }, "primary", Icons.Check) : null,
                     Kit.Button("Inspect changes", () => Window.ShowSurface(WorkspaceSurface.Changes), "subtle")),
                 Disclosure("Recorded file evidence", Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(string.Join('\n',
                     session.RecoveryCheckpoints.SelectMany(checkpoint => checkpoint.FileObservations).Take(20))), "small")));
@@ -1595,7 +1601,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }, "subtle", Icons.File));
         // The way out. Without it a chat that stopped before running stays stopped: the block it recorded is never cleared by anything
         // the person can press, and every new message is saved instead of run.
-        if (inspectionRequired) buttons.Children.Add(Kit.Button("I checked the files · clear this", () => Workspace.ClearRecoveryBlocks(session), "subtle", Icons.Check));
+        if (inspectionRequired) buttons.Children.Add(Kit.Button("I checked the files · clear and run", () =>
+        {
+            Workspace.ClearRecoveryBlocks(session);
+            _ = Workspace.StartAsync(session.Request, continueFrom: session);
+        }, "subtle", Icons.Check));
         if (inspectionRequired) buttons.Children.Add(Kit.Button("Continue read-only", () =>
         {
             var draft = _composer.Text;

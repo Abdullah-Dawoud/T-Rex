@@ -247,8 +247,14 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         // saved state, block and all.
         var blocked = session.RecoveryCheckpoints.Any(item => item.BlocksWrites || item.WriteInspectionRequired);
         var actions = Kit.Wrap(
-            blocked ? Kit.Button("I checked the files · clear this", () => { Workspace.ClearRecoveryBlocks(session); RefreshList(); }, "", Icons.Check,
-                "Clear the block this chat recorded, so its next message runs instead of being saved again") : null,
+            blocked ? Kit.Button("I checked the files · clear and run", () =>
+            {
+                Workspace.ClearRecoveryBlocks(session);
+                if (session.Projectless) Workspace.ClearProject();
+                else if (Workspace.Project?.Path != session.Project && Directory.Exists(session.Project)) Workspace.OpenProject(session.Project);
+                _ = Workspace.StartAsync(session.Request, continueFrom: session);
+                Window.Navigate("home");
+            }, "", Icons.Check, "Clear the block this chat recorded and run its request again, instead of saving the message again") : null,
             Kit.Button("Show in Live work", () => { Workspace.ShowSession(session); Window.Navigate("room"); }, "", Icons.Room),
             Kit.Button("Open in Home", () => { Workspace.ShowSession(session); Window.Navigate("home"); Window.Page<HomePage>("home").FocusComposer(clear: true); }, "", Icons.Send, "Open this chat in Home, where you can continue it"),
             // Re-running a row that is still blocked lands in the same place, so the block is cleared first and the tooltip says so.
