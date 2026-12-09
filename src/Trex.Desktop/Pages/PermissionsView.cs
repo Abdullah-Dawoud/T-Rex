@@ -43,10 +43,13 @@ public static class PermissionsView
     ];
 
     /// <summary>The plain sentence that says how the AI may work in this project right now.</summary>
-    internal static string ProfileState(bool hasProject, bool safeMode, bool fullAccess, bool canWrite, bool writePermission) =>
+    internal static string ProfileState(bool hasProject, bool safeMode, bool fullAccess, bool canWrite, bool writePermission, bool savedWriteApproval = false) =>
         !hasProject ? "Open a project to choose how the AI works in it."
         : safeMode ? "Project profiles are unavailable in Safe Mode."
         : fullAccess ? "The AI can change files in this project without asking each time."
+        // A saved project approval means it does not ask, so the sentence says so: the summary is read off the saved state, never written as a constant
+        // that the saved approvals two sections down then contradict.
+        : savedWriteApproval && canWrite ? "The AI can change files in this project without asking each time: you saved that approval for this project."
         : canWrite ? "The AI can change files in this project, and asks before anything risky."
         : "This project is read-only: the AI cannot change its files.";
 
@@ -74,6 +77,16 @@ public static class PermissionsView
     internal const string FullAccessRowHelp =
         "Let the AI work here without asking each time. Payments, passwords and publishing still ask when they go through T-Rex's own tools. "
         + FullAccessPolicy.GrantConsequences + " T-Rex's own tools still never read its keys or secret store.";
+
+    /// <summary>
+    /// Whether this project holds a saved approval that lets file changes through without asking: a project or provider scope for the write capability,
+    /// in this project. The profile sentence and the saved approvals list read the same records, so they cannot say different things.
+    /// </summary>
+    internal static bool SavedWriteApproval(Workspace workspace) =>
+        workspace.Project is not null && workspace.ScopedApprovals.Any(grant =>
+            grant.Capability == "write-project"
+            && grant.Scope is ApprovalScope.Project or ApprovalScope.ProviderInProject
+            && Trex.Core.Sessions.SessionStore.SamePath(grant.Project, workspace.Project.Path));
 
     /// <summary>The approval mode choice and the permission switches, saved as they change.</summary>
     public static Control Build(Workspace workspace, Action? changed = null)
@@ -104,7 +117,8 @@ public static class PermissionsView
             readOnly.IsEnabled = canChoose && workspace.Project!.AllowWrites != false;
             projectWrite.IsEnabled = canChoose && workspace.Project!.AllowWrites == false && workspace.Settings.Permissions.WriteProject;
             // One plain sentence of the current state, then the reason a button cannot be pressed, right under it.
-            projectProfile.Text = ProfileState(workspace.Project is not null, workspace.Core.SafeMode, workspace.FullAccessActive, canWrite, workspace.Settings.Permissions.WriteProject);
+            projectProfile.Text = ProfileState(workspace.Project is not null, workspace.Core.SafeMode, workspace.FullAccessActive, canWrite,
+                workspace.Settings.Permissions.WriteProject, SavedWriteApproval(workspace));
             var reason = ProfileReason(workspace.Project is not null, workspace.Core.SafeMode, workspace.Settings.Permissions.WriteProject);
             profileReason.Text = reason;
             profileReason.IsVisible = reason.Length > 0;
