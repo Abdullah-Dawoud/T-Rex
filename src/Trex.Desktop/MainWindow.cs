@@ -78,6 +78,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private Control? _brandRow;
     private Grid? _headerRow;
     private Button? _searchButton, _sidebarToggle, _homeNewChat;
+    /// <summary>The top bar's search button: it goes rather than clipping when the page column gets narrow.</summary>
+    private Button? _topSearch;
     private readonly List<TextBlock> _navLabels = [];
     private readonly List<Button> _navItemButtons = [];
     private const string SidebarCollapsedKey = "sidebar_collapsed";
@@ -540,7 +542,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _projectButton.Click += (_, _) => ShowProjectMenu();
         AutomationProperties.SetName(_projectButton, "Current project");
         ToolTip.SetTip(_projectButton, "Projects and recent folders");
-        var search = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
+        var search = _topSearch = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
         var theme = Kit.IconButton(Icons.Moon, "Switch light or dark theme", ToggleTheme, Kit.ShortcutText("L", shift: true));
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(20, 10, 16, 6) };
         bar.Children.Add(_projectButton);
@@ -572,8 +574,14 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private void UpdateLayoutForWidth()
     {
         var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
+        // A search button cut in half ("Search and comman") is worse than no button: with the panel docked there is no room
+        // for it below a wide window, and Ctrl+K still opens the palette.
+        if (_topSearch is not null) _topSearch.IsVisible = !open || Bounds.Width >= 1100;
         // Keep the composer and answer reachable beside utilities throughout the supported window range.
-        _overlay = Bounds.Width is > 0 and < 720;
+        // Below this width the panel floats over the page instead of taking a column of it. 1020 is where the reading column
+        // stops holding a sentence: sidebar 246 + the panel's default 380 leaves 394 px for prose, about the narrowest a
+        // paragraph line reads at. Under it the composer lost its pills and the transcript fell to a letter a line.
+        _overlay = Bounds.Width is > 0 and < 1020;
         _rail.IsVisible = !(open && !_overlay);
         _sidePanel.IsVisible = open;
         _splitter.IsVisible = open && !_overlay;
@@ -585,9 +593,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
             column.Width = new GridLength(0);
             Grid.SetColumn(_sidePanel, open ? 1 : 3);
             Grid.SetColumnSpan(_sidePanel, open ? 3 : 1);
-            _sidePanel.HorizontalAlignment = open ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+            _sidePanel.HorizontalAlignment = HorizontalAlignment.Stretch;
             // Before the first layout the window has no size yet: fall back to the compact width.
-            _sidePanel.Width = open ? Math.Max(PanelMinWidth, Math.Min(_workspace.Settings.WorkspacePanelWide ? Bounds.Width * 0.7 : 420, Bounds.Width - 120)) : double.NaN;
+            // Over a narrow window the panel is a drawer, and a drawer that stops half way leaves the page's own words cut
+            // at its edge: it covers the page whole, and closing it gives the full reading column back.
+            _sidePanel.Width = double.NaN;
             _sidePanel.ZIndex = open ? 20 : 0;
             _sidePanel.BoxShadow = open ? BoxShadows.Parse("-8 0 24 0 #40000000") : default;
         }

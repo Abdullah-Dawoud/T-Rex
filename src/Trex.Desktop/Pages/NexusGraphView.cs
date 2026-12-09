@@ -112,7 +112,9 @@ public sealed class NexusGraphView : UserControl
             _state.NexusZoom = _canvas.Zoom; _state.NexusPanX = _canvas.Pan.X; _state.NexusPanY = _canvas.Pan.Y; _state.HasNexusViewport = true;
             _saveTimer.Stop(); _saveTimer.Start(); UpdateStatus();
         };
-        SizeChanged += (_, _) => Adapt();
+        SizeChanged += (_, _) => { Adapt(); if (!_state.HasNexusViewport) _canvas.Fit(); };
+        // The canvas is measured after the view: the atlas is arranged for its real shape, not the shape it was born with.
+        _canvas.PropertyChanged += (_, args) => { if (args.Property == BoundsProperty) Reflow(); };
         Loaded += (_, _) =>
         {
             Adapt();
@@ -132,7 +134,25 @@ public sealed class NexusGraphView : UserControl
         Grid.SetColumn(_inspection, wide ? 1 : 0); Grid.SetRow(_inspection, wide ? 0 : 1);
         _inspection.MaxHeight = wide ? double.PositiveInfinity : Math.Clamp(Bounds.Height * .25, 120, 230);
         _inspection.IsVisible = wide || SelectedEntity is not null;
+        Reflow();
     }
+
+    /// <summary>
+    /// Arranges the atlas for the shape of the canvas it is drawn in, so the panel fills instead of leaving a band of empty
+    /// canvas above and below the nodes. Runs when the canvas is first measured and whenever its shape changes.
+    /// </summary>
+    private void Reflow()
+    {
+        var aspect = _canvas.Bounds.Height / Math.Max(1, _canvas.Bounds.Width);
+
+        if (_snapshot.Entities.Count == 0 || Math.Abs(aspect - _aspect) < .05) return;
+        _aspect = aspect;
+        ApplyVisibility();
+        if (!_state.HasNexusViewport) _canvas.Fit();
+    }
+
+    /// <summary>The canvas shape the current arrangement was made for.</summary>
+    private double _aspect;
     public void Update(Session? session, RuntimeEvent[] events, Action<string> select, string selected, bool live,
         IReadOnlyList<(Session Session, RuntimeEvent[] Events)>? turns = null)
     {
@@ -179,11 +199,11 @@ public sealed class NexusGraphView : UserControl
         }
         return visible;
     }
-    private void ApplyVisibility() { _canvas.Set(_snapshot, _layout.Arrange(_snapshot.Entities), VisibleIds()); _canvas.Highlight(_selected); UpdateStatus(); }
+    private void ApplyVisibility() { _canvas.Set(_snapshot, _layout.Arrange(_snapshot.Entities, _aspect <= 0 ? 1 : _aspect), VisibleIds()); _canvas.Highlight(_selected); UpdateStatus(); }
     private void UpdateStatus()
     {
         var visible = VisibleIds()?.Count ?? _snapshot.Entities.Count;
-        _status.Text = $"{visible}/{_snapshot.Entities.Count} entities · {_snapshot.Relationships.Count} relationships · {Math.Round(_canvas.Zoom * 100)}%";
+        _status.Text = $"{visible}/{_snapshot.Entities.Count} entities · {_snapshot.Relationships.Count} relationships";
     }
     public void Fit() => _canvas.Fit();
     public void FocusNeighborhood() { if (SelectedEntity is null) return; _depth = 1; _kind.SelectedIndex = 0; ApplyVisibility(); Inspect(); }

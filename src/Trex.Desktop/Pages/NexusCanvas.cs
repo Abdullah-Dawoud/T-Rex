@@ -57,7 +57,14 @@ public sealed class NexusCanvas : Control
     private bool Visible(string id) => _visible is null || _visible.Contains(id);
     public Point Screen(Point point) => new(Bounds.Width / 2 + Pan.X + point.X * Zoom, Bounds.Height / 2 + Pan.Y + point.Y * Zoom);
     private Point Center(string id) { var box = _positions[id]; return new(box.Center.X, box.Top + 38); }
-    public void Restore(double zoom, Vector pan) { Zoom = double.IsFinite(zoom) ? Math.Clamp(zoom, .12, 2.4) : 1; Pan = double.IsFinite(pan.X) && double.IsFinite(pan.Y) ? pan : default; InvalidateVisual(); }
+    public void Restore(double zoom, Vector pan) { AutoFit = false; Zoom = double.IsFinite(zoom) ? Math.Clamp(zoom, .12, 2.4) : 1; Pan = double.IsFinite(pan.X) && double.IsFinite(pan.Y) ? pan : default; InvalidateVisual(); }
+    /// <summary>
+    /// True while the framing is the canvas's own: the atlas fills whatever room it is given, so a panel that opens at one
+    /// width and settles at another never leaves the nodes small in the middle with empty canvas above and below. A person
+    /// who zooms or pans owns the framing until they ask to fit again.
+    /// </summary>
+    public bool AutoFit { get; private set; } = true;
+
     public void Fit()
     {
         var boxes = _positions.Where(p => Visible(p.Key)).Select(p => p.Value).ToArray();
@@ -65,18 +72,27 @@ public sealed class NexusCanvas : Control
         var union = boxes.Aggregate((a, b) => a.Union(b)).Inflate(60);
         Zoom = Math.Clamp(Math.Min(Bounds.Width / union.Width, Bounds.Height / union.Height), .12, 1.15);
         Pan = new Vector(-union.Center.X * Zoom, -union.Center.Y * Zoom);
-        Changed();
+        AutoFit = true;
+        // Framing the atlas is not the person moving it: it is not a saved viewport, and it is not a change they made.
+        InvalidateVisual();
     }
     public void Scale(double factor, Point? anchor = null)
     {
         var pivot = anchor ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var offset = pivot - new Point(Bounds.Width / 2, Bounds.Height / 2);
+        AutoFit = false;
         var old = Zoom; Zoom = Math.Clamp(Zoom * factor, .12, 2.4);
         Pan = offset - (offset - Pan) * (Zoom / old); Changed();
     }
     private void Changed() { InvalidateVisual(); ViewChanged?.Invoke(); }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    { base.OnPropertyChanged(change); if (change.Property == BoundsProperty) InvalidateVisual(); }
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != BoundsProperty) return;
+        InvalidateVisual();
+        // The panel resizes after the atlas is first framed; follow it while the framing is still ours.
+        if (AutoFit) Fit();
+    }
 
     public override void Render(DrawingContext context)
     {
@@ -153,7 +169,7 @@ public sealed class NexusCanvas : Control
             }
             if (node.Failed) context.DrawEllipse(Brush("#E57468"), null, point + new Vector(radius, -radius), 4, 4);
         }
-        if (Zoom < .55) Text(context, "Overview · zoom in for labels", new(18, Bounds.Height - 28), muted, 11);
+
     }
 
     private static double GlyphRadius(NexusKind kind, double zoom) => Math.Max(6, (kind == NexusKind.Project ? 33 : 23) * zoom);
@@ -262,6 +278,7 @@ public sealed class NexusCanvas : Control
         var point = e.GetPosition(this);
         var delta = new Vector(point.X - start.X, point.Y - start.Y);
         if (delta.Length < 4 && Pan == _startPan) return;
+        AutoFit = false;
         Pan = _startPan + delta;
         Changed();
     }

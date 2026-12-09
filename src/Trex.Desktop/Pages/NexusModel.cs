@@ -80,8 +80,9 @@ public sealed class NexusLayout
 {
     private readonly Dictionary<string, Rect> _positions = new(StringComparer.Ordinal);
     private readonly HashSet<(int Q, int R)> _occupied = [];
+
     private readonly Dictionary<string, (int Q, int R)> _slots = new(StringComparer.Ordinal);
-    public IReadOnlyDictionary<string, Rect> Arrange(IReadOnlyList<NexusEntity> nodes)
+    public IReadOnlyDictionary<string, Rect> Arrange(IReadOnlyList<NexusEntity> nodes, double aspect = 1)
     {
         var live = nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var id in _positions.Keys.Where(id => !live.Contains(id)).ToArray())
@@ -98,7 +99,24 @@ public sealed class NexusLayout
             var center = new Point(slot.Q * 206 + slot.R * 103, slot.R * 168);
             _positions[node.Id] = new Rect(center.X - 88, center.Y - 38, 176, 116);
         }
-        return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
+        // A canvas with room below and above (the side panel) gets the atlas spread down it, so fitting uses the whole
+        // panel instead of leaving a band of nodes with empty canvas above and below. Only the vertical axis moves, so
+        // nodes can never be pushed into each other, and a wide window keeps the atlas exactly as it was.
+        if (nodes.Count < 2 || !double.IsFinite(aspect) || aspect <= 1) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
+        var boxes = nodes.Select(n => _positions[n.Id]).ToArray();
+        var union = boxes.Aggregate((a, b) => a.Union(b));
+        if (union.Width <= 0 || union.Height <= 0) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
+        var stretch = Math.Clamp(aspect * (union.Width / union.Height), 1, 6);
+        if (stretch <= 1.01) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
+        var middle = union.Center;
+        var fitted = new Dictionary<string, Rect>(nodes.Count, StringComparer.Ordinal);
+        foreach (var node in nodes)
+        {
+            var rect = _positions[node.Id];
+            var y = middle.Y + (rect.Center.Y - middle.Y) * stretch;
+            fitted[node.Id] = new Rect(rect.X, y - rect.Height / 2, rect.Width, rect.Height);
+        }
+        return fitted;
     }
 
     private static IEnumerable<(int Q, int R, int Sector)> Slots()

@@ -17,7 +17,7 @@ public static class RunOutcomeWords
         "Ok" or "Complete" or "CompleteWithFallback" or "OutputReadyReviewIncomplete" or "Finished" => "Finished",
         "Partial" or "Unverified" => "Partly finished",
         "NoResult" => "No result",
-        "StartFailed" => "Could not start",
+        "StartFailed" => "Failed to start",
         "TimedOut" => "Timed out",
         "AuthRequired" => "Needs sign-in",
         "Failed" or "Error" => "Failed",

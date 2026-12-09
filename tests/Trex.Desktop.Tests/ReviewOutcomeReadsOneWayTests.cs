@@ -30,7 +30,8 @@ public sealed class ReviewOutcomeReadsOneWayTests
     [Fact]
     public void The_activity_screen_says_the_same_thing()
     {
-        Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete => \"Finished · Review incomplete\"", Read("Pages", "ActivityProjection.cs"));
+        // The screen shows the verdict the run recorded rather than writing its own version of it.
+        Assert.Contains("ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title", Read("Pages", "ActivityProjection.cs"));
         Assert.DoesNotContain("Output Ready — Review Incomplete", Read("Pages", "ActivityProjection.cs"));
     }
 

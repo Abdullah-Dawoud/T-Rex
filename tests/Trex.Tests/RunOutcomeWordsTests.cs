@@ -16,7 +16,7 @@ public sealed class RunOutcomeWordsTests
     [InlineData("CompleteWithFallback", "Finished")]
     [InlineData("OutputReadyReviewIncomplete", "Finished")]
     [InlineData("NoResult", "No result")]
-    [InlineData("StartFailed", "Could not start")]
+    [InlineData("StartFailed", "Failed to start")]
     [InlineData("TimedOut", "Timed out")]
     [InlineData("AuthRequired", "Needs sign-in")]
     [InlineData("Failed", "Failed")]
@@ -46,7 +46,7 @@ public sealed class RunOutcomeWordsTests
     public void A_session_status_reads_in_the_same_words_as_the_run_that_produced_it()
     {
         Assert.Equal("Finished", RunOutcomeWords.ForStatus(SessionStatus.Complete));
-        Assert.Equal("Could not start", RunOutcomeWords.ForStatus(SessionStatus.StartFailed));
+        Assert.Equal("Failed to start", RunOutcomeWords.ForStatus(SessionStatus.StartFailed));
         Assert.Equal("Failed", RunOutcomeWords.ForStatus(SessionStatus.Failed));
     }
 }

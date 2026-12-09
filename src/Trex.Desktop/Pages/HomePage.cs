@@ -118,13 +118,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _connectionClock.Tick += (_, _) => RefreshConnectionStatus();
         composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
         composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
-        Workspace.ProjectChanged += () => { RestoreDraft(Workspace.State.DraftRequest); _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); Refresh(); };
+        Workspace.ProjectChanged += () => { RestoreDraft(Workspace.State.DraftRequest); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); Refresh(); };
         Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
         Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
         _clock.Tick += (_, _) => RefreshClock();
         Workspace.RuntimeChanged += RefreshLiveSoon;
-        Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshTrustBanner(); };
-        Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive; RefreshAgentAccess(); };
+        Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); };
+        Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshAgentAccess(); };
         Workspace.AgentChanged += _ => { PerfDiagnostics.Mark("ev.agent"); RefreshAgentRoster(); };
         Workspace.Tasks.CollectionChanged += (_, _) => RefreshLiveSoon();
         Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); };
@@ -177,6 +177,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     private Button? _jobButton, _modeButton, _modelButton;
+    /// <summary>True when the request box is too narrow for its pills: one pill and a "More" control instead.</summary>
+    private bool _composerCompact;
 
     private void RefreshPlaceholder()
     {
@@ -207,7 +209,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _skillsButton.Click += async (_, _) => await new SkillPicker(Window).ShowAsync();
         AutomationProperties.SetName(_skillsButton, "Persistent skills for this project or chat");
         _fullAccess.Classes.Add("chip");
-        _fullAccess.IsVisible = Workspace.FullAccessActive;
+        _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact;
         ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
         _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
         _agentAccess.Classes.Add("chip");
@@ -216,8 +218,29 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshAgentAccess();
         var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess, _agentAccess);
         left.VerticalAlignment = VerticalAlignment.Center;
+        // When the box is too narrow for the pills, one "More" control stands in for the row. A pill is never cut mid-word:
+        // the row leaves and a menu takes its place, and every control it holds is in that menu.
+        var more = Chip("More", "Mode, team, models, skills and access", ShowComposerMoreMenu);
+        more.Content = Kit.Row(4, Kit.Text("More", "small"), Kit.Icon(Icons.ChevronDown, 12, "Text3Brush"));
+        more.IsVisible = false;
+        left.Children.Add(more);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
         grid.Children.Add(left);
+        grid.SizeChanged += (_, args) =>
+        {
+            if (args.NewSize.Width <= 0) return;
+            // One pill and one "More": the mode stays in reach and everything else moves into the menu.
+            var compact = args.NewSize.Width < 300;
+            if (compact == _composerCompact) return;
+            _composerCompact = compact;
+            _jobButton.IsVisible = !compact;
+            _modelButton.IsVisible = !compact;
+            _skillsButton.IsVisible = !compact;
+            _contextPill.IsVisible = !compact;
+            more.IsVisible = compact;
+            _fullAccess.IsVisible = !compact && Workspace.FullAccessActive;
+            RefreshAgentAccess();
+        };
         Grid.SetColumn(_actions, 1);
         // Microphone and send stay in the bottom-right corner of the box, on the last row, however the pills wrap above them.
         _actions.VerticalAlignment = VerticalAlignment.Bottom;
@@ -283,7 +306,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         approvals.Items.Add(new Separator());
         var approvalsFullAccess = new MenuItem { Header = "Full Access for this folder", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Workspace.FullAccessActive };
         ToolTip.SetTip(approvalsFullAccess, "Let the AI work here without asking each time.");
-        approvalsFullAccess.Click += async (_, _) => { await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive); _fullAccess.IsVisible = Workspace.FullAccessActive; SyncPickers(); };
+        approvalsFullAccess.Click += async (_, _) => { await Workspace.SetFullAccessAsync(!Workspace.FullAccessActive); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; SyncPickers(); };
         approvals.Items.Add(approvalsFullAccess);
         approvals.Items.Add(Item("Permissions...", () => _ = PermissionsView.ShowAsync(Window, SyncPickers)));
         menu.Items.Add(approvals);
@@ -299,6 +322,23 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Trex.Core.Orchestration.ChatMode.Build => "Build",
         _ => "Auto",
     };
+
+    /// <summary>The narrow box's one control: the same choices the pill row carries, in a menu.</summary>
+    private void ShowComposerMoreMenu(Button anchor)
+    {
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Action click) { var item = new MenuItem { Header = header }; item.Click += (_, _) => click(); return item; }
+        menu.Items.Add(Item("Mode…", () => ShowModeMenu(anchor)));
+        menu.Items.Add(Item("Team…", () => ShowTeamMenu(anchor)));
+        menu.Items.Add(Item("Models…", () => ShowModelMenu(anchor)));
+        menu.Items.Add(Item("Skills…", () => _ = new SkillPicker(Window).ShowAsync()));
+        if (Workspace.FullAccessActive) menu.Items.Add(Item("Turn off Full Access", () => _ = Workspace.SetFullAccessAsync(false)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Attach files…", () => _ = PickAttachmentsAsync()));
+        anchor.ContextMenu?.Close();
+        anchor.ContextMenu = menu;
+        menu.Open(anchor);
+    }
 
     private void ShowModeMenu(Button button)
     {
@@ -374,6 +414,15 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshAgents();
     }
 
+    /// <summary>The part of a model selection the pill can hold: the model label, plus a model problem when there is one.</summary>
+    private static string ShortModel(string selection)
+    {
+        var parts = selection.Split(" · ", StringSplitOptions.TrimEntries);
+        return parts.Length > 1 && parts[^1].Equals("Model problem", StringComparison.OrdinalIgnoreCase)
+            ? parts[0] + " · Model problem"
+            : parts[0];
+    }
+
     /// <summary>Keeps the chips in step when the Team or mode is changed elsewhere (Teams page, Settings, tips).</summary>
     private void SyncPickers()
     {
@@ -389,7 +438,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 return CardModelLabel(member) + " · " + provider + (member.ModelConfigurationProblem.Length > 0 ? " · Model problem" : "");
             }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var refreshing = members.Any(member => Workspace.IsRefreshingModels(member.Id));
-            var label = (selections.Count == 1 ? selections[0] : "Models") + (refreshing ? " · Refreshing…" : "");
+            // The pill carries the short form - the model, and only the model. Provider, reasoning effort and any model
+            // problem stay in the tooltip, so the pill shortens instead of being cut mid-word.
+            var label = (selections.Count == 1 ? ShortModel(selections[0]) : "Models") + (refreshing ? " · Refreshing…" : "");
             _modelButton.Content = Kit.Row(4, refreshing ? Kit.Icon(Icons.Refresh, 13) : null,
                 Kit.Text(label, "small").Trimmed(220), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
             ToolTip.SetTip(_modelButton, selections.Count > 0 ? string.Join("\n", selections) : "Choose models, providers and reasoning settings.");
@@ -1504,6 +1555,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         switch (kind)
         {
             case Trex.Core.Orchestration.RecoveryKind.Retry:
+            case Trex.Core.Orchestration.RecoveryKind.Regenerate:
                 await Workspace.StartAsync(session.Request, continueFrom: session);
                 break;
             case Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent:
@@ -1585,6 +1637,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         var text = SettingsPage.AccessIndicator(Workspace.Settings);
         _agentAccess.Content = "● " + text;
-        _agentAccess.IsVisible = text.Length > 0;
+        _agentAccess.IsVisible = text.Length > 0 && !_composerCompact;
     }
 }

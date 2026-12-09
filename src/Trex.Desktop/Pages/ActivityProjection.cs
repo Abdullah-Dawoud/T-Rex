@@ -32,7 +32,9 @@ public static class ActivityProjection
 
     public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
     {
-        ActivityOutcome.OutputReadyReviewIncomplete => "Finished · Review incomplete",
+        // The verdict the run recorded, word for word: this screen does not write its own version of it.
+        ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title,
+        ActivityOutcome.OutputReadyReviewIncomplete => SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete),
         ActivityOutcome.OutputReady => "Output ready",
         ActivityOutcome.Completed => "Finished",
         ActivityOutcome.Failed => "Failed",

@@ -3791,15 +3791,24 @@ public sealed partial class RequestEngine
             // Keep unfinished clarification and its draft answers for explicit recovery.
         }
         SetStatus(status);
-        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady), Detail = reason, State = status.ToString(), OutputReady = productionReady, Seconds = outcome.Seconds });
+        // The review outcome goes into the recorded verdict, so every surface that reads this event says the same words.
+        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady, _reviewStatus), Detail = reason, State = status.ToString(), OutputReady = productionReady, Seconds = outcome.Seconds });
         SaveMemoryCompletion();
         // A review that did not pass is not a clean finish: its line is a warning, never Done. A stop and an interruption are warnings too.
-        AddTimeline(SessionStatusText.CompletionKind(status), SessionStatusText.Label(status, productionReady));
+        AddTimeline(SessionStatusText.CompletionKind(status), SessionStatusText.Label(status, productionReady, _reviewStatus));
         Save(now: true);
         _log?.Write("request_end", new { session = Session.Id, status = SessionStatusText.Code(status), tasks = tasks.Count, done, failed, fallbacks = _fallbacks.Count, seconds = outcome.Seconds });
     }
 
     /// <summary>What the user can try next: fixes for missing capabilities first, then another agent, then Retry.</summary>
+    /// <summary>
+    /// Whether the run already put something on disk. Such a run is never offered an action that starts the request from
+    /// the top, because that re-plans the work and writes those files again: the offer is to look at what is there, and a
+    /// full re-run is its own action in words that say it writes the files again.
+    /// </summary>
+    internal static bool ProducedOutput(Session session) =>
+        session.Changes.Count > 0 || session.Artifacts.Count > 0 || session.Outcome?.ProductionReady == true;
+
     private List<RecoveryOption> RecoveryFor(SessionStatus status, string failureText)
     {
         var options = new List<RecoveryOption>();
@@ -3812,12 +3821,19 @@ public sealed partial class RequestEngine
         // desktop shows can never disagree again. A stop, a crash and a review that did not pass are endings like that whether or not
         // anything went wrong.
         var failed = SessionStatusText.NeedsNextStep(status);
+        // A run that already wrote something is never offered an action that runs the request again from the top: that
+        // re-plans the work and writes those files a second time. What is on disk stays, and a full re-run is its own
+        // action, in words that say it writes the files again.
+        var producedOutput = ProducedOutput(Session);
+        void AddFullRerun() => Add(RecoveryKind.Regenerate, "Run it again from scratch",
+            "Starts a new run from the request. Files this run wrote are written again and may be replaced.");
         if (failed && Session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.PermissionBlocked)))
         {
             options.Clear();
-            if (_options.Members.Any(member => member.Id != _leader.Id))
+            if (!producedOutput && _options.Members.Any(member => member.Id != _leader.Id))
                 Add(RecoveryKind.TryAnotherAgent, "Use another agent", "Choose a compatible agent with access to the workspace.");
-            Add(RecoveryKind.Retry, "Retry after reviewing native access", "Check the command or its target in the provider. A T-Rex approval cannot override native permissions.");
+            if (producedOutput) AddFullRerun();
+            else Add(RecoveryKind.Retry, "Retry after reviewing native access", "Check the command or its target in the provider. A T-Rex approval cannot override native permissions.");
             return options;
         }
         foreach (var missing in _options.Capabilities.Missing.Where(item => item.Blocking || failed))
@@ -3852,12 +3868,13 @@ public sealed partial class RequestEngine
         }
         // An agent failed (it stopped, timed out, needs sign-in or gave no answer): the fixes are about agents, not tools.
         var agentFailure = options.Count == 0 && !BrowserFailure().IsMatch(failureText);
-        if (agentFailure) Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
-        if (_options.Members.Count > 1 || _registry.Adapters.Count(adapter => adapter.Id != _leader.Id) > 0)
+        if (agentFailure && !producedOutput) Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
+        if (!producedOutput && (_options.Members.Count > 1 || _registry.Adapters.Count(adapter => adapter.Id != _leader.Id) > 0))
             Add(RecoveryKind.TryAnotherAgent, "Use another agent", "Run the same request with a different agent.");
         var authenticationRequired = Session.RecoveryCheckpoints.Any(checkpoint => checkpoint.Availability == nameof(AgentAvailabilityState.AuthenticationRequired));
         Add(RecoveryKind.OpenAgents, "Check agents", NeedsSignInOffer(failureText, authenticationRequired) ? "An agent needs you to sign in again." : "See which agents are ready and signed in.");
-        Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
+        if (producedOutput) AddFullRerun();
+        else Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         return options;
     }
 

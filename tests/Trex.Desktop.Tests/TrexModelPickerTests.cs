@@ -71,7 +71,11 @@ public sealed class TrexModelPickerTests
             var agentsRefresh = Assert.Single(page.View.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Refresh models");
             Assert.DoesNotContain(modelButton.GetVisualDescendants().OfType<Button>(), button => ReferenceEquals(button, agentsRefresh));
             Assert.Equal("Refresh models", ToolTip.GetTip(agentsRefresh));
-            Assert.Contains(modelButton.GetVisualDescendants().OfType<TextBlock>(), text => text.Text?.Contains("model-a · Fixture adapter", StringComparison.Ordinal) == true);
+            // The pill carries the short form; the provider and the effort stay in the tooltip, so the pill shortens
+            // instead of being cut mid-word.
+            Assert.Contains(modelButton.GetVisualDescendants().OfType<TextBlock>(), text => text.Text?.Contains("model-a", StringComparison.Ordinal) == true);
+            Assert.DoesNotContain(modelButton.GetVisualDescendants().OfType<TextBlock>(), text => text.Text?.Contains("· Fixture adapter", StringComparison.Ordinal) == true);
+            Assert.Contains("model-a · Fixture adapter", ToolTip.GetTip(modelButton) as string ?? "");
             modelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(main.Dialogs.IsOpen);
             main.UpdateLayout();
