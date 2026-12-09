@@ -27,9 +27,15 @@ public static class Kit
         return control;
     }
 
+    /// <summary>
+    /// The one place a path is written for a person to read. Every readable string built through Kit passes through this, so a raw absolute
+    /// home path cannot reach a surface because someone forgot to shorten it there: the fix is a choke point, not one per screen.
+    /// </summary>
+    internal static string Readable(string text) => Trex.Core.Runtime.Redactor.RedactPaths(text);
+
     public static TextBlock Text(string text, string classes = "body", string? foregroundKey = null)
     {
-        var block = RtlText.Attach(TextSelection.Enable(new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap }));
+        var block = RtlText.Attach(TextSelection.Enable(new SelectableTextBlock { Text = Readable(text), TextWrapping = TextWrapping.Wrap }));
         // Static information supports normal selection. Labels inside actionable
         // controls leave pointer and keyboard handling with their owner.
         block.AttachedToVisualTree += (_, _) =>
@@ -47,7 +53,7 @@ public static class Kit
     {
         // Hit testing must include blank lines and the space after a line's last
         // glyph, so readers can start a backward selection from the line end.
-        var block = RtlText.Attach(TextSelection.Enable(new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent }));
+        var block = RtlText.Attach(TextSelection.Enable(new SelectableTextBlock { Text = Readable(text), TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent }));
         foreach (var name in classes.Split(' ', StringSplitOptions.RemoveEmptyEntries)) block.Classes.Add(name);
         if (foregroundKey is not null) block.Res(TextBlock.ForegroundProperty, foregroundKey);
         return block;

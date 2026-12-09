@@ -1,0 +1,31 @@
+using Avalonia.Headless.XUnit;
+using Trex.Desktop.Ui;
+using Xunit;
+
+namespace Trex.Desktop.Tests;
+
+/// <summary>
+/// The tester found raw absolute paths on three surfaces in one sitting: the Details brief, the verification line ("Read
+/// /home/sandbox/trex-demo/a1.txt (content: hello a1, 8 bytes).") and the agent's own message ("[#1] Created a1.txt in /home/sandbox/trex-demo
+/// containing exactly one line..."). Shortening per surface is a losing game, so every readable string built through Kit goes through the
+/// shortener in one place.
+/// </summary>
+public sealed class PathShorteningTests
+{
+    [AvaloniaFact]
+    public void A_path_handed_to_a_readable_control_is_written_the_short_way()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var raw = $"Read {home}/trex-demo/a1.txt (content: hello a1, 8 bytes).";
+
+        Assert.DoesNotContain(home, Kit.Readable(raw));
+        Assert.StartsWith("Read ~/trex-demo/a1.txt", Kit.Readable(raw));
+
+        // The controls themselves carry the shortened text, so no surface can print the raw one.
+        Assert.DoesNotContain(home, Kit.Text(raw).Text ?? "");
+        Assert.DoesNotContain(home, Kit.Selectable(raw).Text ?? "");
+        // And a string that is already short is left alone.
+        var shortOne = "~/trex-demo/a1.txt";
+        Assert.Equal(shortOne, Kit.Readable(shortOne));
+    }
+}
