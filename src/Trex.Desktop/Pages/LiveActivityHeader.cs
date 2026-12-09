@@ -32,6 +32,11 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool Animati
         // A review that is running is work, and it keeps its clock and its Stop, but the header says what the run is doing instead of
         // "Working" over a row that says "Reviewing the saved result".
         if (reviewing) return new("Reviewing", "AccentBrush", Animating: true);
+        // Paused and Stopping are active statuses, so the arm below called them "Working" while the column and the card beside them said "Paused":
+        // the app's own log shows record Paused, drawn Paused, working false, label Working in one line. A run that is paused is not working, and the
+        // header says the word the rest of the screen says.
+        if (value is SessionStatus.Paused or SessionStatus.Stopping)
+            return new(value == SessionStatus.Paused ? "Paused" : "Stopping", "WarningBrush", Animating: false);
         if (SessionStatusText.IsActive(value))
             return stalled ? new("Stalled", "DangerBrush", Animating: false)
                            : new("Working", "AccentBrush", Animating: true);
