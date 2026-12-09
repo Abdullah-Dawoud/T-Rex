@@ -30,7 +30,8 @@ public sealed class StateColourTests
     [InlineData("CompleteWithFallback", true, ActivityOutcome.OutputReady, false)]
     [InlineData("Complete", true, ActivityOutcome.OutputReady, false)]
     [InlineData("Failed", false, ActivityOutcome.Failed, true)]
-    [InlineData("StartFailed", false, ActivityOutcome.Failed, true)]
+    // A request that never started is named for what it is: nothing ran, so the row does not say "Failed" or "Finished".
+    [InlineData("StartFailed", false, ActivityOutcome.CouldNotStart, true)]
     [InlineData("Unverified", false, ActivityOutcome.ReviewNeeded, true)]
     [InlineData("Interrupted", false, ActivityOutcome.Stopped, false)]
     [InlineData("OutputReadyReviewIncomplete", false, ActivityOutcome.OutputReadyReviewIncomplete, false)]
@@ -50,5 +51,6 @@ public sealed class StateColourTests
         Assert.Equal("Needs a review", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
         // "No result recorded" says the same thing without the noun "outcome" standing in for a result.
         Assert.Equal("No result recorded", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
+        Assert.Equal("Could not start", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "StartFailed" }));
     }
 }

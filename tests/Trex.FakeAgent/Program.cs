@@ -441,6 +441,28 @@ switch (agent)
         stdout.WriteLine("{\"response\":" + JsonSerializer.Serialize(reply) + ",\"stats\":{\"models\":{\"gemini-x\":{\"tokens\":{\"prompt\":33,\"candidates\":7}}}}}");
         return 0;
     case "opencode":
+        // Emulates OpenCode's non-interactive permission handling (packages/opencode/src/cli/cmd/run.ts): when nothing tells it which folders
+        // are the run's own, the CLI answers the permission prompt itself, prints this exact sentence and ends without an answer.
+        if (mode == "permission-refused")
+        {
+            // FAKE_OPENCODE_TOUCH names the folder this run reaches for; the working directory is the default. The CLI refuses unless a rule
+            // names that exact folder, so a test can show what happens to a folder the run was never given.
+            var touched = (Environment.GetEnvironmentVariable("FAKE_OPENCODE_TOUCH") is { Length: > 0 } named ? named : Directory.GetCurrentDirectory())
+                .Replace('\\', '/').TrimEnd('/');
+            var answered = false;
+            if (Environment.GetEnvironmentVariable("OPENCODE_PERMISSION") is { Length: > 0 } permissionJson)
+            {
+                using var rules = JsonDocument.Parse(permissionJson);
+                if (rules.RootElement.TryGetProperty("external_directory", out var folders))
+                    answered = folders.EnumerateObject().Any(rule => rule.Value.GetString() == "allow" && rule.Name == touched + "/*");
+            }
+            if (!answered)
+            {
+                Console.Error.WriteLine("! permission requested: external_directory (" + touched + "/*); auto-rejecting");
+                return 0;
+            }
+            // The folder is allowed, so this run behaves like any other: it does its task and writes the files it owns.
+        }
         if (mode is "shutdown-after-read" or "shutdown-after-command")
         {
             if (mode == "shutdown-after-command") stdout.WriteLine("""{"type":"tool_use","part":{"id":"cmd","tool":"shell","state":{"status":"completed","input":{"command":"Get-ChildItem -LiteralPath ."},"metadata":{"exit":0}}}}""");
