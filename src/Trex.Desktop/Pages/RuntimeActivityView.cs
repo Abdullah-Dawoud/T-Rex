@@ -517,7 +517,9 @@ public sealed class RuntimeActivityView : UserControl
             }
             snapshot = UsageLedger.Contributions(session, _usageScope == 1 ? _usageTaskId : null);
         }
-        panel.Children.Add(UsageContributionView.Build(snapshot, expandedModels: _expandedUsage));
+        // The panel's own header already says Usage and the control above says which usage, so this section carries no
+        // third label saying it again.
+        panel.Children.Add(UsageContributionView.Build(snapshot, "", expandedModels: _expandedUsage));
         return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     }
 
