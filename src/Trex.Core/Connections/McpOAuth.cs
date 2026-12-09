@@ -64,8 +64,8 @@ public static class McpOAuthDiscovery
         if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var server) || server.Scheme != Uri.UriSchemeHttps) return null;
         var metadata = await ResourceMetadataUrlAsync(server, cancellationToken).ConfigureAwait(false);
         if (metadata is null) return null;
-        var issuer = await IssuerFromAsync(metadata.Value, cancellationToken).ConfigureAwait(false);
-        return issuer is null ? null : await EndpointsFromAsync(issuer, metadata.Value.ToString(), cancellationToken).ConfigureAwait(false);
+        var issuer = await IssuerFromAsync(metadata, cancellationToken).ConfigureAwait(false);
+        return issuer is null ? null : await EndpointsFromAsync(issuer, metadata.ToString(), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The protected-resource metadata address: from the server's own 401 when it gives one, else the well-known paths of RFC 9728.</summary>
