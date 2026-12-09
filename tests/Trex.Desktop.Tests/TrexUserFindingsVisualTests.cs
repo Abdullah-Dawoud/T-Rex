@@ -212,4 +212,44 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding3_A_card_that_was_never_installed_offers_two_moves_not_three()
+    {
+        var (_, workspace) = Start("agents-behaviour");
+        var main = new MainWindow(workspace) { Width = 1280, Height = 900 };
+        try
+        {
+            main.Navigate("agents");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var names = main.GetVisualDescendants().OfType<Button>()
+                .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
+            // Nothing is installed on this machine, so no card has a failed detection to retry.
+            Assert.DoesNotContain("Retry detection", names);
+            // The two moves a not-installed agent offers, and the one control that rescans the machine.
+            Assert.Contains(names, name => name is "Install" or "Install manually");
+            Assert.Contains("Setup instructions", names);
+            Assert.Contains("Scan again", names);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [Fact]
+    public void Finding3_Only_a_failed_detection_offers_a_retry()
+    {
+        Assert.True(Trex.Desktop.Pages.AgentsPage.ShowsRetryDetection(Trex.Core.Agents.AgentReadiness.InstalledBroken));
+        foreach (var readiness in new[]
+        {
+            Trex.Core.Agents.AgentReadiness.NotInstalled,
+            Trex.Core.Agents.AgentReadiness.InstalledReady,
+            Trex.Core.Agents.AgentReadiness.InstalledAuthRequired,
+            Trex.Core.Agents.AgentReadiness.InstalledUnverified,
+            Trex.Core.Agents.AgentReadiness.Checking,
+            Trex.Core.Agents.AgentReadiness.PlatformUnsupported,
+            Trex.Core.Agents.AgentReadiness.DetectedUnsupported,
+        })
+            Assert.False(Trex.Desktop.Pages.AgentsPage.ShowsRetryDetection(readiness), readiness.ToString());
+    }
 }
