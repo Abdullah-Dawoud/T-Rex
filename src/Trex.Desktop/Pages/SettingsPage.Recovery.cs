@@ -30,7 +30,9 @@ public sealed partial class SettingsPage
             LimitRow("Tool execution timeout", ExecutionLimitSettings.Limit(limits.ToolSeconds), value => limits.ToolSeconds = value),
             Kit.SettingRow("Largest file T-Rex may copy", "In MB. Bigger files are skipped rather than copied for the AI.", workspaceIo),
             LimitRow("Review timeout", ExecutionLimitSettings.Limit(limits.ReviewSeconds, S.MaximumReviewMinutes, 2), value => limits.ReviewSeconds = value),
-            Kit.SettingRow("Stop a silent call after (minutes)", "A call that reports nothing for this long (a hung render, a command waiting for input) is stopped and resumed from the saved files. 0 turns this off.", stall),
+            // The row said a number and left the person to wonder where it came from, on a screen where every other limit says
+            // Unlimited. The default stays, because a hung call that never stops is worse, and the row now says so.
+            Kit.SettingRow("Stop a silent call after (minutes)", "10 unless you change it. A call that reports nothing for that long, such as a hung render or a command waiting for input, is stopped and resumed from the saved files, so it is not left running forever. 0 never stops one.", stall),
             Kit.SettingRow("Inactivity monitoring", "Report a quiet provider while leaving the request running.", Toggle(limits.MonitorInactivity, value => { limits.MonitorInactivity = value; Save(); })),
             Kit.SettingRow("Automatic recovery", "Retry failures it can retry, and switch agents only where you have allowed it.", Toggle(limits.AutomaticRecovery, value => { limits.AutomaticRecovery = value; Save(); })),
             Kit.SectionHeader("Agent recovery", "Preserve checkpoints and continue within your approved destinations and permissions."),

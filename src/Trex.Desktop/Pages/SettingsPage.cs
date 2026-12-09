@@ -95,17 +95,32 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     public override void OnShown() => Show();
 
-    private void Show()
+    /// <summary>The section list is built once and only its active mark changes. Rebuilding it on every click destroyed the
+    /// button the pointer was still pressing, and the mouse-up landed on whichever button had taken its place, so a click opened a
+    /// section nobody clicked (trial: four times in a row, and one section could not be reached at all).</summary>
+    private readonly Dictionary<string, Button> _nav = new(StringComparer.Ordinal);
+
+    private void BuildNav()
     {
-        _sections.Children.Clear();
+        if (_nav.Count > 0) return;
         foreach (var (id, title) in Sections)
         {
             var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch };
             button.Classes.Add("nav");
-            if (id == _section) button.Classes.Add("active");
             button.Click += (_, _) => { _section = id; Show(); };
             AutomationProperties.SetName(button, title);
+            _nav[id] = button;
             _sections.Children.Add(button);
+        }
+    }
+
+    private void Show()
+    {
+        BuildNav();
+        foreach (var (id, button) in _nav)
+        {
+            var active = id == _section;
+            if (button.Classes.Contains("active") != active) { if (active) button.Classes.Add("active"); else button.Classes.Remove("active"); }
         }
         _body.Content = Kit.Card(_section switch
         {

@@ -104,8 +104,13 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     {
         _agents.Children.Clear();
         _optionalAgents.Children.Clear();
+        // What is on this computer comes first, then the featured order. A fixed order put three "Not installed" cards above the
+        // one agent that was actually installed, so the page answered "what do I have?" with a shopping list.
+        int Featured(string id) => Array.IndexOf(FeaturedAgents, id) is var index && index >= 0 ? index : FeaturedAgents.Length;
+        bool Present(string id) => (Workspace.Scan?.Items.FirstOrDefault(scan => scan.Id == id)?.Status ?? AgentStatus.Unknown)
+            is AgentStatus.Supported or AgentStatus.Available or AgentStatus.AuthRequired or AgentStatus.Broken or AgentStatus.SetupNeeded or AgentStatus.DetectedUnsupported;
         foreach (var adapter in Workspace.Core.Registry.Adapters.Where(adapter => adapter is not ProviderAdapter)
-            .OrderBy(adapter => Array.IndexOf(FeaturedAgents, adapter.Id) is var index && index >= 0 ? index : FeaturedAgents.Length))
+            .OrderBy(adapter => Present(adapter.Id) ? 0 : 1).ThenBy(adapter => Featured(adapter.Id)))
         {
             var item = Workspace.Scan?.Items.FirstOrDefault(scan => scan.Id == adapter.Id);
             var status = item?.Status ?? AgentStatus.Unknown;
@@ -198,7 +203,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             // Version and sign-in are two values on every row, not prose inside a description: a verdict with nothing beside it
             // is what let a card say Ready all night while every run failed.
             var facts = Kit.Wrap(
-                installed ? Kit.Badge("Installed", Tone.Neutral) : null,
+                // No "Installed" badge: the card's own status word already says Ready or Needs sign-in, and one fact gets one word.
                 Kit.Badge(versionText, item?.Version is { Length: > 0 } ? Tone.Neutral : Tone.Warning),
                 Kit.Badge(signInText, installed ? authTone : Tone.Neutral),
                 installed ? Kit.Badge("Model: " + modelName, Tone.Neutral) : null,

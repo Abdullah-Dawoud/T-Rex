@@ -66,7 +66,7 @@ public sealed partial class SettingsPage
                 ? "In the background, T-Rex flashes the taskbar button and shows the message in the window."
                 : "In the background, T-Rex uses your system notifications when available."),
             Kit.SettingRow("Request completed", $"Show for requests lasting at least {settings.MinimumSeconds} seconds.", completion),
-            Kit.SettingRow("Request needs attention", "Includes failed results, partly finished ones, and ones that finished without a check.", failure),
+            Kit.SettingRow("Request needs attention", "Includes runs that failed, runs that only partly finished, and runs that ended before their check ran.", failure),
             Kit.SettingRow("Agent needs your answer", null, question),
             Kit.SettingRow("Approval needed", null, approval),
             Kit.SectionHeader("Sounds"),
