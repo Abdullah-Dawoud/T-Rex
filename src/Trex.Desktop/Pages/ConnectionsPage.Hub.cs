@@ -42,6 +42,11 @@ public sealed partial class ConnectionsPage
     internal const string ProjectFilesProblemText = "T-Rex could not read the project folder, so suggestions based on its files are left out.";
     private readonly WrapPanel _tabs = Kit.Wrap();
     private readonly WrapPanel _summary = Kit.Wrap();
+    // The page's own actions, held apart from the status badges: in the same wrapping row a lone "Permissions" landed under the badges
+    // and read as a heading for the tabs below it.
+    private readonly WrapPanel _summaryActions = Kit.Wrap();
+    // "+ Add" is an action beside the tabs, in its own column: inside the wrapped strip it landed alone on a second line.
+    private readonly ContentControl _addSlot = new();
     private readonly ContentControl _filterRow = new();
     private readonly ContentControl _extra = new();
     private readonly Dictionary<string, Control> _panelCache = new(StringComparer.Ordinal);
@@ -66,9 +71,21 @@ public sealed partial class ConnectionsPage
         Trex.Core.Integrations.IntegrationProbe.Changed += OnJobsChanged;
         _banner.TextWrapping = TextWrapping.Wrap;
         _cancelCheck = Kit.Button("Cancel check", () => _diagnosticCancellation?.Cancel(), "subtle");
+        var summaryRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        summaryRow.Children.Add(_summary);
+        _summaryActions.VerticalAlignment = VerticalAlignment.Center;
+        _summaryActions.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(_summaryActions, 1);
+        summaryRow.Children.Add(_summaryActions);
+        var tabRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        tabRow.Children.Add(_tabs);
+        _addSlot.VerticalAlignment = VerticalAlignment.Top;
+        _addSlot.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(_addSlot, 1);
+        tabRow.Children.Add(_addSlot);
         var page = Kit.Page(Kit.Column(14,
             Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
-            _summary, _tabs, _filterRow, _banner, _filesNote,
+            summaryRow, tabRow, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
         return page;
@@ -316,24 +333,30 @@ public sealed partial class ConnectionsPage
         _summary.Children.Add(Kit.Badge($"{enabled} enabled", Tone.Accent));
         _summary.Children.Add(Kit.Badge($"{available} to discover", Tone.Neutral));
         _summary.Children.Add(Kit.Badge($"{attention} need attention", attention > 0 ? Tone.Warning : Tone.Neutral));
+        _summaryActions.Children.Clear();
+        _summaryActions.ItemSpacing = 8; _summaryActions.LineSpacing = 8;
         var updates = Workspace.Core.Skills.AvailableUpdates().Count;
-        if (updates > 0) _summary.Children.Add(Kit.Button($"Update {updates} skill{(updates == 1 ? "" : "s")}", () => _ = UpdateSkillsAsync(), "primary", Icons.Download));
-        _summary.Children.Add(Kit.Button("Refresh", () => { if (Workspace.Core.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath(); Workspace.NotifyConnectionsChanged(); RefreshHub(); }, "subtle", Icons.Refresh));
-        _summary.Children.Add(Kit.Button("Permissions", () => _ = PermissionsView.ShowAsync(Window), "subtle"));
+        if (updates > 0) _summaryActions.Children.Add(Kit.Button($"Update {updates} skill{(updates == 1 ? "" : "s")}", () => _ = UpdateSkillsAsync(), "primary", Icons.Download));
+        _summaryActions.Children.Add(Kit.Button("Refresh", () => { if (Workspace.Core.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath(); Workspace.NotifyConnectionsChanged(); RefreshHub(); }, "subtle", Icons.Refresh));
+        _summaryActions.Children.Add(Kit.Button("Permissions", () => _ = PermissionsView.ShowAsync(Window), "subtle", Icons.Lock, "Approvals you have already answered."));
     }
 
     private void BuildTabs()
     {
         _tabs.Children.Clear();
         _tabs.ItemSpacing = 6; _tabs.LineSpacing = 6;
-        foreach (var tab in ToolsCatalog.Tabs.Append(AddTab))
+        foreach (var tab in ToolsCatalog.Tabs)
         {
             var selected = tab;
-            var count = tab == AddTab ? "" : $" ({_rows.Count(row => ToolsCatalog.InTab(row, selected))})";
-            var button = Kit.Button(tab + count, () => SelectTab(selected), _tab == tab ? "primary" : "subtle", tab == AddTab ? Icons.Plus : null);
+            var count = $" ({_rows.Count(row => ToolsCatalog.InTab(row, selected))})";
+            var button = Kit.Button(tab + count, () => SelectTab(selected), _tab == tab ? "primary" : "subtle");
             AutomationProperties.SetName(button, "Tools: " + tab);
             _tabs.Children.Add(button);
         }
+        var add = Kit.Button("Add", () => SelectTab(AddTab), _tab == AddTab ? "primary" : "subtle", Icons.Plus);
+        AutomationProperties.SetName(add, "Tools: " + AddTab);
+        ToolTip.SetTip(add, "Import a skill, add a connected tool, or register a program you already have.");
+        _addSlot.Content = add;
     }
 
     private Control BuildFilters()

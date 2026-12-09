@@ -181,4 +181,35 @@ public sealed class TrexUserFindingsVisualTests
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
+
+    [AvaloniaFact]
+    public void Finding2_The_tools_actions_are_not_part_of_the_badge_row_or_the_tab_strip()
+    {
+        var (_, workspace) = Start("tools-behaviour");
+        var main = new MainWindow(workspace) { Width = 900, Height = 800 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var buttons = main.GetVisualDescendants().OfType<Button>().ToList();
+            Button Find(string name) => buttons.First(button => Avalonia.Automation.AutomationProperties.GetName(button) == name);
+            var refresh = Find("Refresh");
+            var permissions = Find("Permissions");
+            var installedTab = Find("Tools: Installed");
+            var add = Find("Tools: Add");
+            // "Permissions" belongs with the other page actions, so a wrapped badge row cannot leave it alone above the tabs.
+            Assert.Same(refresh.Parent, permissions.Parent);
+            // "Add" is an action beside the tabs, so the wrapped tab strip cannot leave it on a line of its own.
+            Assert.NotSame(installedTab.Parent, add.Parent);
+            Assert.Same(installedTab.Parent, Find("Tools: Discover").Parent);
+            add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
+            Assert.Contains(texts, text => text.StartsWith("Add your own capabilities"));
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
 }
