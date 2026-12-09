@@ -8490,12 +8490,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: SKILL.md, its test files, the execution instructions, five document standards and ten reviewer personas, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "Google's Elephant-Goldfish Model, as the review half of it. A design document is read by reviewers who never saw the conversation that produced it, in five passes: zoom out, comprehension, design critique, a second zoom out, then implementation readiness, and each pass writes its findings to a report file in the project. A good fit for a specification, README or PR plan that has only been read by the agent that wrote it, and for design decisions that are expensive to get wrong. A poor fit for a session that cannot create fresh subagents: the whole method rests on reviewers not sharing the drafter's context, so the skill stops and says a review in the same context is not a Goldfish review. It does not replace code review or tests.",
+      "guidance": "Google's Elephant-Goldfish Model: a design document is read by reviewers who never saw the conversation that produced it, in five passes (zoom out, comprehension, design critique, second zoom out, implementation readiness), each writing its findings to a report in the project. This entry installs the review half, egm-review, with its reviewer personas and document standards. A good fit for a specification, README or PR plan that only the agent that wrote it has read.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -8673,12 +8673,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-draft folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "The Elephant half: an agent holding the project's context drafts the design document section by section from an agreed brief, and the person reviews it before any code is written. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "An agent holding the project's context drafts the design document section by section from an agreed brief, for the person to review before any code is written. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -8861,12 +8861,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-brainstorm folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "The step before drafting: requirements and trade-offs are argued out with the person, fresh reviewers challenge the proposal, and the agreed direction is written to a brief. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "Requirements and trade-offs are argued out with the person, fresh reviewers challenge the proposal, and the agreed direction is written to a brief. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9044,12 +9044,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-resolve folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "Works through the open trade-offs a review raised, one decision at a time, with the person choosing. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "Works through the open trade-offs a review raised, one decision at a time, with the person choosing. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9227,12 +9227,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-review-loop folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "Runs review rounds over a document of any kind with reviewers chosen per round, for work that is not a software specification. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "Review rounds over a document of any kind, with reviewers chosen per round, for work that is not a software specification. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9410,12 +9410,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-drift-report folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "Compares a folder of design documents with the current code and writes the differences to a dated report, for each one a choice between updating the document or the code. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "Compares a folder of design documents with the current code and writes the differences to a dated report, each one a choice between updating the document or the code. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9593,12 +9593,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-bootstrap folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "Reads an existing codebase and writes the context documents the other steps start from. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "Reads an existing codebase and writes the context documents the other steps start from. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9786,12 +9786,12 @@
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-lite folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
       "tags": [],
-      "risk_note": "Writes design documents and review reports into the project folder it is pointed at.",
+      "risk_note": "",
       "cost": "free",
       "cost_note": "",
       "auth": null,
       "mcp": null,
-      "guidance": "The short form of the loop for a change small enough not to need the full set of review passes. Part of Google's Elephant-Goldfish Model, where one agent holds the project's context and drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves. A good fit for the step it covers, used with the rest of the loop. A poor fit on its own: it expects the artefacts of the steps before it, and the steps that need fresh subagents stop when the session cannot create them rather than reviewing in the same context.",
+      "guidance": "The short form of the loop, for a change small enough not to need the full set of review passes. Part of Google's Elephant-Goldfish Model: an agent holding the project's context drafts, reviewers read the draft without that conversation, and the person resolves the trade-offs and approves.",
       "source": {
         "repository": "google/elephant-goldfish-model",
         "commit": "1843d1877abbb0da77f71497558fbf83a4ece7be",
@@ -9969,10 +9969,10 @@
       "cost_note": "",
       "last_updated": "2026-12-09",
       "tags": [],
-      "risk_note": "Analysing software you do not own can be restricted by its licence and by law. This entry is written for your own software, for software you have permission to audit, and for interoperability with a system you already use.",
+      "risk_note": "Reverse-engineering software you do not own can be restricted by its licence and by law.",
       "compatibility_note": "Instructions only, with reference files per platform: Android applications, JavaScript applications, native binaries and artefacts, runtime observation, evidence workflows, desktop builds and recovery. The tools it names (disassemblers, debuggers, platform SDKs) are not included and are checked separately.",
       "release_notes": "Read at commit 00f6608 on 2026-12-09: the reverse-engineer-anything skill folder with its reference files, each with its SHA-256. The repository's MIT licence and README were read at the same commit.",
-      "guidance": "A reverse-engineering method: observe the behaviour first, then read the packages, the native binaries and the running process until the behaviour is explained, writing the evidence down at each step so a conclusion can be checked. A good fit for your own software, for software you are auditing with permission, and for making something interoperate with a system you already use. Not a fit for recovering another company's source so it can be reused or shipped, and not a way around a licence or a paywall: that is copying rather than engineering. It reads and explains software; it does not remove protections from someone else's product.",
+      "guidance": "A reverse-engineering method: observe the behaviour first, then read the packages, the native binaries and the running process until the behaviour is explained, with the evidence written down at each step. A good fit for your own software, for software you are auditing with permission, and for making something interoperate with a system you already use.",
       "source": {
         "repository": "morluto/rea",
         "commit": "00f6608e123df6b599ae9d2884452f462d2929cb",
@@ -10073,10 +10073,10 @@
       "cost_note": "",
       "last_updated": "2026-12-09",
       "tags": [],
-      "risk_note": "Writes a folder structure into the project it is pointed at.",
+      "risk_note": "",
       "compatibility_note": "Instructions and reference files read at 8bc2f56; the tools they name are checked separately.",
       "release_notes": "Read at commit 8bc2f5610d3843b3ffa31a142effe6b6337fef3c on 2026-12-09: 23 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Turns a process, an idea or an existing folder into a workspace whose structure carries the work: folders and files as the agent's architecture rather than a prompt describing one. A good fit when a project's shape is still being decided, or when an existing folder has become unreadable. A poor fit for a single file, and it decides structure rather than content.",
+      "guidance": "Designs a process, an idea or an existing folder into an ICM workspace: folders and files as the agent's architecture rather than a prompt describing one. A good fit when a project's shape is still being decided, or when an existing folder has become unreadable.",
       "source": {
         "repository": "RinDig/icm-architect",
         "commit": "8bc2f5610d3843b3ffa31a142effe6b6337fef3c",
@@ -10249,7 +10249,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at ebd8654; the tools they name are checked separately.",
       "release_notes": "Read at commit ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10 on 2026-12-09: 1 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "A minimal-code discipline: before adding a file, a dependency or an abstraction, check whether the problem can be solved by deleting or reusing something. A good fit when a codebase is growing faster than its problems, and for review passes that ask whether each new piece earns its place. A poor fit for work that genuinely needs new machinery, and it says nothing about correctness or tests.",
+      "guidance": "A minimal-code discipline: before adding a file, a dependency or an abstraction, check whether the problem can be solved by deleting or reusing something. The laziest senior engineer in the room, where the best code is the code nobody had to write. A good fit when a codebase grows faster than its problems.",
       "source": {
         "repository": "DietrichGebert/ponytail",
         "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
@@ -10309,10 +10309,10 @@
       "cost_note": "",
       "last_updated": "2026-12-09",
       "tags": [],
-      "risk_note": "Reads public posts from third-party platforms; some of them rate-limit or require a key.",
+      "risk_note": "",
       "compatibility_note": "Instructions and reference files read at 7b4eb89; the tools they name are checked separately.",
       "release_notes": "Read at commit 7b4eb89f74979945734c6c8601ef25f78e5ce476 on 2026-12-09: 203 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Collects what communities have said about a topic over a recent window, from Reddit, X, YouTube, Hacker News and similar sources, and reports it with links back to the posts. A good fit for gauging how a tool, a launch or a problem is being received right now, which a general web search answers poorly. A poor fit for settled facts or for anything needing a primary source, and it reports what people say rather than what is true.",
+      "guidance": "Collects what communities have said about a topic over a recent window, from Reddit, X, YouTube, Hacker News and similar sources, and reports it with links back to the posts. A good fit for how a tool, a launch or a problem is being received right now, which a general web search answers poorly.",
       "source": {
         "repository": "mvanhorn/last30days-skill",
         "commit": "7b4eb89f74979945734c6c8601ef25f78e5ce476",
@@ -11386,7 +11386,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at a32f244; the tools they name are checked separately.",
       "release_notes": "Read at commit a32f24407364c74c812b43c15926d638bee1e072 on 2026-12-09: 6 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Rewrites machine-sounding prose into plain writing: it removes the stock phrases, the inflated vocabulary, the three-item padding and the summary that repeats the paragraph above it. A good fit for a document, a message or a page a person will read and judge as written by a human. A poor fit for text that must stay verbatim, such as a quotation, a licence or a specification.",
+      "guidance": "Rewrites machine-sounding prose into plain writing: no stock phrases, no inflated vocabulary, no three-item padding, no summary that repeats the paragraph above it. A good fit for a document, a message or a page a person will read and judge as written by a human.",
       "source": {
         "repository": "blader/humanizer",
         "commit": "a32f24407364c74c812b43c15926d638bee1e072",
@@ -11475,7 +11475,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at 9c9560a; the tools they name are checked separately.",
       "release_notes": "Read at commit 9c9560a870fd490b0e1a847f2c8401a50e2d931d on 2026-12-09: 4 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Obsidian's own conventions for notes: wikilinks and block references, embeds, callouts, frontmatter properties and the file naming that keeps a vault navigable. A good fit for writing into a vault that a person will read in Obsidian, where plain Markdown would lose the links. A poor fit for Markdown that has to render elsewhere, since the syntax is Obsidian's.",
+      "guidance": "Obsidian's own Markdown conventions: wikilinks and block references, embeds, callouts, frontmatter properties and the file naming that keeps a vault navigable. A good fit for writing into a vault a person reads in Obsidian.",
       "source": {
         "repository": "obsidianmd/obsidian-skills",
         "commit": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
@@ -11550,10 +11550,10 @@
       "cost_note": "",
       "last_updated": "2026-12-09",
       "tags": [],
-      "risk_note": "Audits code you are authorised to review. It reads and reports; it does not attack anything.",
+      "risk_note": "",
       "compatibility_note": "Instructions and reference files read at c1c8a8c; the tools they name are checked separately.",
       "release_notes": "Read at commit c1c8a8c1471069fb0e188eeaff69b8e8db6564a8 on 2026-12-09: 20 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Structures a security audit: recon over the code and its entry points, a coverage pass so whole areas are not skipped, findings tied to evidence, and a report that separates proven issues from hypotheses. A good fit for auditing a service or a change with permission, especially when one agent reviewing its own work would miss its own blind spots. A poor fit for a single suspected bug, and it does not replace a penetration test against a running system.",
+      "guidance": "Structures a security audit with separate auditor contexts: recon over the code and its entry points, a coverage pass over the attack surface, findings tied to evidence, and a report that separates proven issues from hypotheses. A good fit for auditing a service or a change with permission, where one agent reviewing its own work would miss its own blind spots.",
       "source": {
         "repository": "cloudflare/security-audit-skill",
         "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
@@ -11712,7 +11712,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at 583b65a; the tools they name are checked separately.",
       "release_notes": "Read at commit 583b65a74d801452949eee62242c1e432b804b1e on 2026-12-09: 216 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Chrome's own account of what the web platform supports now: features that replaced old workarounds, the browser baseline each needs, and the advice that has changed. A good fit when deciding how to build something in the browser today, and for catching guidance that was true three years ago. A poor fit for design taste, which is a different skill, and it describes the platform rather than your application.",
+      "guidance": "Chrome's account of what the web platform supports now: features that replaced older workarounds, the browser baseline each needs, and the advice that has changed. A good fit when deciding how to build something in the browser today.",
       "source": {
         "repository": "GoogleChrome/modern-web-guidance",
         "commit": "583b65a74d801452949eee62242c1e432b804b1e",
@@ -12851,7 +12851,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at 9169c92; the tools they name are checked separately.",
       "release_notes": "Read at commit 9169c92c5e536f285f006f878095963b4afc675e on 2026-12-09: 3 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "Writing instructions that an agent will actually follow: short sentences, one rule at a time, the reason beside the rule so it is not dropped when the situation changes, and the failure named that the rule prevents. A good fit for writing a skill, a repository's instruction file or a task brief. A poor fit for prose a person reads for pleasure, and it is about the shape of the instruction rather than its subject.",
+      "guidance": "How to write instructions an agent can follow: short sentences, one rule at a time, the reason beside the rule, and the failure the rule prevents. A good fit for writing a skill, a repository's instruction file or a task brief.",
       "source": {
         "repository": "mattpocock/skills",
         "commit": "9169c92c5e536f285f006f878095963b4afc675e",
@@ -12924,7 +12924,7 @@
       "risk_note": "",
       "compatibility_note": "Instructions and reference files read at c296715; the tools they name are checked separately.",
       "release_notes": "Read at commit c29671555913125836585775f5a4da2808bbb426 on 2026-12-09: 63 files, each with its SHA-256, plus the repository licence and README.",
-      "guidance": "A design vocabulary and a repair pass for an interface that already exists: it names what is wrong with hierarchy, spacing, type, colour, motion and copy, then fixes it, and can record the result as design tokens or a DESIGN.md. A good fit for reviewing a screen or a flow with the code or screenshots in hand. A poor fit for choosing what a product should be, and it judges the interface rather than the behaviour behind it.",
+      "guidance": "A design vocabulary and a repair pass for an interface that already exists: it names what is wrong with hierarchy, spacing, type, colour, motion and copy, then fixes it, and can record the result as design tokens or a DESIGN.md. A good fit for reviewing a screen or a flow with the code or screenshots in hand.",
       "source": {
         "repository": "pbakaus/impeccable",
         "commit": "c29671555913125836585775f5a4da2808bbb426",
@@ -13264,6 +13264,69 @@
             "to": "NOTICE.md",
             "sha256": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308",
             "size": 1966
+          }
+        ]
+      }
+    },
+    {
+      "id": "context-engineering",
+      "name": "Context Engineering",
+      "kind": "instructions",
+      "description": "Manages what an agent holds in context: what to put in a rules file, what to hand it per task, and what to leave out so the working set stays small enough to use.",
+      "author": "Addy Osmani",
+      "version": "57d90c8",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/57d90c8b288b6d87787e6451f24af6e095ef4488/skills/context-engineering",
+      "categories": [
+        "Developer",
+        "Productivity"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "planning"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-09",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files read at 9169c92; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 57d90c8 of addyosmani/agent-skills (2026-12-09).",
+      "guidance": "What an agent is given to work from: which rules belong in a project's instruction file, what a task brief has to carry, and what to leave out so the working set stays small. Covers starting a session, switching tasks and output that has degraded. A good fit when setting up a project for agents, or when an agent's output quality drops and the cause is what it is holding.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+        "base_path": "skills/context-engineering",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "aaa46e0956c9c46a303772134fde44aab75db05a36b851b0b72526fb545650a7",
+            "size": 15734
+          },
+          {
+            "path": "references/shared/agent-first-clis.md",
+            "sha256": "3ed1e7200a9abde33a251b9b3f3df5d0886145cf89858829c915f70c9203cb60",
+            "size": 4812
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
           }
         ]
       }
