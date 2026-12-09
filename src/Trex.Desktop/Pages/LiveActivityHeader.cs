@@ -122,12 +122,18 @@ public sealed class LiveActivityHeader : Border
     /// nothing, and names the last thing it did hear as the last thing, not as the current step. It never claims the
     /// agent is still working: the only evidence for that is an event, and the whole point of this line is that none came.
     /// </summary>
+    /// <summary>
+    /// What the line under the run says when nothing has come back. It carries no duration: the run's own clock is on the
+    /// row above, and two numbers for one wait read as a bug. It names when the last thing arrived and what it was, and
+    /// when the run has stalled it says that plainly instead of repeating that the agent is working.
+    /// </summary>
     /// <param name="last">The newest thing the run recorded, or empty.</param>
-    /// <param name="at">When that thing was recorded. Without it the line names nothing: an unnamed silence is better than a
-    /// line that names the run's first event as if it were the last one.</param>
-    internal static string QuietLine(TimeSpan quiet, string last, DateTimeOffset? at = null) =>
-        "No update for " + HomeLiveView.ClockText(quiet) + "."
-        + (last.Length > 0 && at is not null ? " Last heard " + at.Value.ToLocalTime().ToString("HH:mm") + ": " + last + "." : "");
+    /// <param name="at">When that thing was recorded. Without it the line names no event at all.</param>
+    /// <param name="agent">The agent, when the run has stalled and this line is the one place its name still belongs.</param>
+    internal static string QuietLine(string last, DateTimeOffset? at = null, string agent = "") =>
+        (agent.Length > 0 ? "Nothing has come back from " + agent : "No update")
+        + (at is { } when ? " since " + when.ToLocalTime().ToString("HH:mm") : "")
+        + (last.Length > 0 && at is not null ? ": " + last : "") + ".";
 
     /// <summary>
     /// The newest thing the run recorded, and when. Silence is measured from this, so it is the same evidence the plan bar
@@ -302,11 +308,14 @@ public sealed class LiveActivityHeader : Border
         _stop.IsVisible = state.StopVisible;
         // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
-        _team.IsVisible = !_simple && _team.Text.Length > 0;
+        // A stalled run is not working, so the line that says an agent is working goes while it is stalled.
+        _team.IsVisible = !_simple && !stalled && _team.Text.Length > 0;
         // One step, one clock: the row above already names the step and shows its elapsed time, so while a step is in
         // flight this line adds nothing and stays away. It exists for the other case, silence with nothing in flight.
         _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter && busyStep.Length == 0;
-        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, lastHeard, lastHeardAt) : "";
+        _quiet.Text = _quiet.IsVisible
+            ? QuietLine(lastHeard, lastHeardAt, stalled ? (workingLine.Length > 0 ? workingLine.Replace(" is working", "") : _workspace.AutoTeamLabel) : "")
+            : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled
