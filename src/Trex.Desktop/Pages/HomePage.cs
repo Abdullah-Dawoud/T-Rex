@@ -1030,7 +1030,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _conversationFollow?.ContentChanged();
     }
 
-    public static (string Text, Tone Tone, string Icon) StatusLook(SessionStatus status, bool productionReady = false, string reviewStatus = "") => status switch
+    public static (string Text, Tone Tone, string Icon) StatusLook(SessionStatus status, bool productionReady = false, string reviewStatus = "", bool declined = false) => status switch
     {
         SessionStatus.Running => ("Working", Tone.Accent, Icons.Refresh),
         SessionStatus.Paused => ("Paused", Tone.Warning, Icons.Pause),
@@ -1042,7 +1042,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // The result is there, but its review is not: a green check would say the opposite of the words beside it.
         SessionStatus.OutputReadyReviewIncomplete => (SessionStatusText.Label(status, productionReady, reviewStatus), Tone.Warning, Icons.Alert),
         SessionStatus.Partial or SessionStatus.Unverified => (SessionStatusText.Label(status), Tone.Warning, Icons.Alert),
-        SessionStatus.Cancelled or SessionStatus.Interrupted => (SessionStatusText.Label(status), Tone.Neutral, Icons.Stop),
+        SessionStatus.Cancelled or SessionStatus.Interrupted => (SessionStatusText.Label(status, declined: declined), Tone.Neutral, Icons.Stop),
         _ => (SessionStatusText.Label(status), Tone.Danger, Icons.Close),
     };
 
@@ -1188,7 +1188,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             _result.Content = Answer(session, outcome);
             return;
         }
-        var (text, tone, icon) = StatusLook(session.Status, outcome.ProductionReady, outcome.ReviewStatus);
+        var (text, tone, icon) = StatusLook(session.Status, outcome.ProductionReady, outcome.ReviewStatus, session.EndedByDenial);
         var headlineText = Kit.Selectable(outcome.Headline, "title");
         headlineText.TextWrapping = TextWrapping.Wrap;
         var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
@@ -1310,7 +1310,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var respondent = HomeLiveProjection.Respondent(session);
         Control text = ConversationMarkdown(answer, session);
         if (answer.Length > 8000) text = new Expander { Header = $"Read full answer · {answer.Length:N0} characters", Content = text, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var (label, tone, icon) = StatusLook(session.Status, outcome?.ProductionReady == true, outcome?.ReviewStatus ?? "");
+        var (label, tone, icon) = StatusLook(session.Status, outcome?.ProductionReady == true, outcome?.ReviewStatus ?? "", session.EndedByDenial);
         var header = Kit.Row(8, Kit.Avatar(respondent, 20), Kit.Selectable(respondent, "small"), Kit.Badge(label, tone, icon),
             Kit.IconButton(Icons.Copy, "Copy answer", () => _ = Window.CopyAsync(answer)));
         return Kit.Column(16, Bubble(session.Request, ConversationAttachments(session.InputAttachments), session),

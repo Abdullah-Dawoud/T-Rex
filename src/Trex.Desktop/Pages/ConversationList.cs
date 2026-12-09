@@ -400,8 +400,8 @@ public sealed class ConversationList : UserControl
         button.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
         more.GotFocus += (_, _) => Reveal();
         more.LostFocus += (_, _) => Reveal();
-        ToolTip.SetTip(button, $"{head.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)} · {ModeName(head.Mode)}");
-        AutomationProperties.SetName(button, $"{head.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus)}");
+        ToolTip.SetTip(button, $"{head.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)} · {ModeName(head.Mode)}");
+        AutomationProperties.SetName(button, $"{head.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)}");
         var menu = new ContextMenu();
         MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
         var isPinned = Pinned().Contains(head.Id);

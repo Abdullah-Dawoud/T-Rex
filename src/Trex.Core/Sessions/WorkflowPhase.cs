@@ -55,7 +55,7 @@ public static class WorkflowPhase
                     SessionStatus.Stopping => (WorkflowStage.Stopping, Stopping),
                     SessionStatus.Failed => (WorkflowStage.Failed, SessionStatusText.Label(session.Status)),
                     SessionStatus.Paused => (WorkflowStage.Paused, SessionStatusText.Label(session.Status)),
-                    SessionStatus.Cancelled => (WorkflowStage.Cancelled, SessionStatusText.Label(session.Status)),
+                    SessionStatus.Cancelled => (WorkflowStage.Cancelled, SessionStatusText.Label(session.Status, declined: session.EndedByDenial)),
                     SessionStatus.Interrupted => (WorkflowStage.Interrupted, SessionStatusText.Label(session.Status)),
                     SessionStatus.StartFailed => (WorkflowStage.StartFailed, SessionStatusText.Label(session.Status)),
                     // A delivered result whose review did not finish is still a delivered result (finding 218): the review outcome is detail.

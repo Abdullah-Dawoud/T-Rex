@@ -723,7 +723,7 @@ public sealed class SessionStore
         Id = session.Id, Title = session.Title, Project = session.Project, Projectless = session.Projectless, Status = session.Status, CreatedAt = session.CreatedAt,
         OwnerPid = session.OwnerPid, SnapshotRef = session.SnapshotRef,
         UpdatedAt = session.UpdatedAt, Agents = session.Agents.ToList(), Tasks = session.Tasks.Count, Messages = session.Messages.Count,
-        Mode = session.Mode, ContinuedFrom = session.ContinuedFrom, Efficiency = session.Efficiency, Usage = new(session.Usage),
+        Mode = session.Mode, ContinuedFrom = session.ContinuedFrom, EndedByDenial = session.EndedByDenial, Efficiency = session.Efficiency, Usage = new(session.Usage),
     };
 
     /// <summary>Summary for one session file (used for sessions indexed before T-Rex 2.3, which lack usage).</summary>

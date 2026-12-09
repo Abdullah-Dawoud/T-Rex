@@ -22,7 +22,7 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool Animati
     /// </summary>
     /// <param name="status">The run's status. The header no longer infers an ending from a sentence or a flag.</param>
     /// <param name="reviewClean">Whether the finished run's review was a clean pass. The colour reads that fact, not the phase word.</param>
-    public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false, bool reviewing = false)
+    public static LiveHeaderState From(SessionStatus? status, bool stalled, string doneIn, bool reviewClean = false, bool reviewing = false, bool declined = false)
     {
         if (status is not { } value) return new("", "Text3Brush", Animating: false);
         // A chat waiting for an answer is not working. It says what it needs, offers no Stop, and does not animate: the header used to
@@ -50,7 +50,7 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool Animati
         if (value is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
             or SessionStatus.Cancelled or SessionStatus.Interrupted or SessionStatus.ExecutionReview)
         {
-            var word = SessionStatusText.Label(value);
+            var word = SessionStatusText.Label(value, declined: declined);
             var timed = doneIn.Length > 0 && value is not SessionStatus.StartFailed;
             return new(timed ? word + " after " + doneIn : word, "WarningBrush", Animating: false);
         }
@@ -298,18 +298,18 @@ public sealed class LiveActivityHeader : Border
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
             lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor,
             awaitingApproval: awaiting,
-            reviewing: snapshot?.State is WorkflowPhase.Reviewing or WorkflowPhase.OutputReadyReviewing);
+            reviewing: snapshot?.State is WorkflowPhase.Reviewing or WorkflowPhase.OutputReadyReviewing, declined: session?.EndedByDenial == true);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false, bool reviewing = false)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false, bool reviewing = false, bool declined = false)
     {
         // A wait on the person ends the working state: no clock, no step, no Stop. Both waiting states are read the same way.
         if (awaitingApproval) { working = false; status = SessionStatus.WaitingForApproval; }
-        var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean, reviewing);
+        var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean, reviewing, declined);
         // One line per change of what the header draws, carrying the chat and the record's own status, so a sighting on screen can be matched to
         // a record without a debugger. A header that reads Working for a chat nothing owns becomes a fact in the log instead of a story.
         // The ledger's phase and the cards waiting on the person are logged with the state: "Waited on you" counts the ledger's Waiting phase, so a figure

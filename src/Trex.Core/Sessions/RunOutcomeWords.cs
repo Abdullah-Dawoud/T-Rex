@@ -14,6 +14,8 @@ public static class RunOutcomeWords
     public const string Failed = "Failed";
     public const string StoppedByYou = "Stopped by you";
     public const string Incomplete = "Incomplete";
+    /// <summary>The person refused an approval. That is their decision about one permission, not a request to stop the run.</summary>
+    public const string Declined = "You declined";
 
     /// <summary>
     /// The word for a recorded outcome code. Codes are what the engine records; this never reads a sentence and never prints
@@ -32,6 +34,7 @@ public static class RunOutcomeWords
         "Failed" or "Error" => Failed,
         "Unavailable" => Failed + " · unavailable",
         "Cancelled" => StoppedByYou,
+        "Declined" => Declined,
         "" => Incomplete,
         _ => Incomplete,
     };

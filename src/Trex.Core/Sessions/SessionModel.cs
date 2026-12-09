@@ -56,7 +56,7 @@ public static class SessionStatusText
         or SessionStatus.Partial or SessionStatus.Unverified or SessionStatus.Cancelled or SessionStatus.OutputReadyReviewIncomplete
         or SessionStatus.Interrupted;
 
-    public static string Label(SessionStatus status, bool productionReady = false, string reviewStatus = "") => status switch
+    public static string Label(SessionStatus status, bool productionReady = false, string reviewStatus = "", bool declined = false) => declined && status == SessionStatus.Cancelled ? RunOutcomeWords.Declined : status switch
     {
         SessionStatus.Running => "Running",
         SessionStatus.WaitingForInput => "Needs your answer",
@@ -385,6 +385,8 @@ public sealed class Session
     /// <summary>Waiting plus paused seconds the chat's ledger had already recorded when the current request started. The ledger is per chat; a request's own waiting is the ledger's total minus this.</summary>
     public double RequestExemptBaselineSeconds { get; set; }
     public DateTimeOffset? CurrentRequestStartedAt { get; set; }
+    /// <summary>The request ended because the person refused an approval, not because they pressed Stop. Both record as Cancelled; this says which, so no screen guesses.</summary>
+    public bool EndedByDenial { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Authoritative request completion instant; UpdatedAt may change when a saved session is edited.</summary>
     public DateTimeOffset? CompletedAt { get; set; }
@@ -461,6 +463,8 @@ public sealed class SessionSummary
     public int Messages { get; set; }
     public string Mode { get; set; } = "";
     public string ContinuedFrom { get; set; } = "";
+    /// <summary>See <see cref="Session.EndedByDenial"/>.</summary>
+    public bool EndedByDenial { get; set; }
     public string Efficiency { get; set; } = "";
     /// <summary>Usage per agent id, as the agents reported it.</summary>
     public Dictionary<string, Trex.Core.Agents.UsageReport> Usage { get; set; } = new();

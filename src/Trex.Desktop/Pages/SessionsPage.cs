@@ -154,7 +154,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
                 var row = ListButton(latest.Id, latest.Title, meta, latest.Status, latest.ProductionReady, latest.ReviewStatus);
                 if (attempts.Length > 1 && row.Content is StackPanel content)
                     content.Children.Add(Kit.Text("Earlier: " + string.Join(" · ", attempts.Skip(1).Take(3)
-                        .Select(item => $"{HomePage.StatusLook(item.Status, item.ProductionReady, item.ReviewStatus).Text}, {Kit.Ago(item.CreatedAt)}")), "caption", "Text3Brush"));
+                        .Select(item => $"{HomePage.StatusLook(item.Status, item.ProductionReady, item.ReviewStatus, item.EndedByDenial).Text}, {Kit.Ago(item.CreatedAt)}")), "caption", "Text3Brush"));
                 _list.Children.Add(row);
             }
             _selected ??= sessions[0].Id;

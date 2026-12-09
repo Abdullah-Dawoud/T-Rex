@@ -3741,7 +3741,7 @@ public sealed partial class RequestEngine
         : SessionStatus.Unverified;
 
     /// <summary>What a run that stopped because the person refused the file change says. Not a failure, and it names the decision.</summary>
-    internal const string DenialHeadline = "Stopped by you: you did not allow file changes.";
+    internal const string DenialHeadline = "You declined: file changes were not allowed.";
 
     private async Task CompleteAsync(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
     {
@@ -3829,6 +3829,7 @@ public sealed partial class RequestEngine
             SessionStatus.Interrupted => "T-Rex was closed during this request.",
             _ => "Tasks finished, but the leader did not confirm the goal.",
         };
+        lock (Session) Session.EndedByDenial = denied && status == SessionStatus.Cancelled;
         TaskTiming.Complete(Session);
         var timing = TaskTiming.Build(Session);
         var outcome = new Outcome
@@ -3859,7 +3860,7 @@ public sealed partial class RequestEngine
         }
         SetStatus(status);
         // The review outcome goes into the recorded verdict, so every surface that reads this event says the same words.
-        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady, _reviewStatus), Detail = reason, State = status.ToString(), OutputReady = productionReady, Seconds = outcome.Seconds });
+        Emit(new() { Kind = RuntimeEventKind.TaskCompleted, Title = SessionStatusText.Label(status, productionReady, _reviewStatus, Session.EndedByDenial), Detail = reason, State = Session.EndedByDenial ? "Declined" : status.ToString(), OutputReady = productionReady, Seconds = outcome.Seconds });
         SaveMemoryCompletion();
         // A review that did not pass is not a clean finish: its line is a warning, never Done. A stop and an interruption are warnings too.
         AddTimeline(SessionStatusText.CompletionKind(status), SessionStatusText.Label(status, productionReady, _reviewStatus));

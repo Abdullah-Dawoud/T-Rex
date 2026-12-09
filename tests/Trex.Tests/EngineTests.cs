@@ -229,6 +229,10 @@ public class EngineTests
         Assert.All(session.Tasks, task => Assert.Equal(TaskState.Skipped, task.State));
         // A refusal is the person's decision, not a failure: fd35f211 ends the run Cancelled ("Stopped by you"), and DeniedWriteTests pins that.
         Assert.Equal(SessionStatus.Cancelled, session.Status);
+        // The record carries WHY: the person pressed Deny, they did not press Stop, so every screen can say "You declined" without guessing.
+        Assert.True(session.EndedByDenial);
+        Assert.Equal(RunOutcomeWords.Declined, SessionStatusText.Label(session.Status, declined: session.EndedByDenial));
+        Assert.Equal("Declined", session.Events.Last(item => item.Kind == RuntimeEventKind.TaskCompleted).State);
         Assert.DoesNotContain(session.Messages, item => item.Type == MessageType.Result);
         Assert.False(File.Exists(Path.Combine(sandbox.Project, "a.txt")));
     }

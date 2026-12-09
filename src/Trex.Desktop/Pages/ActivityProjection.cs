@@ -30,12 +30,12 @@ public static class ActivityProjection
         "Partial" or "Unverified" => ActivityOutcome.ReviewNeeded,
         // Stopped is the person's own act. A run that ended without them is a different ending and gets its own value, so
         // no screen can say "Stopped by you" over it.
-        "Cancelled" => ActivityOutcome.Stopped,
+        "Cancelled" or "Declined" => ActivityOutcome.Stopped,
         "Interrupted" => ActivityOutcome.Interrupted,
         _ => ActivityOutcome.Recorded,
     };
 
-    public static string OutcomeLabel(RuntimeEvent item) => Outcome(item) switch
+    public static string OutcomeLabel(RuntimeEvent item) => item.State == "Declined" ? RunOutcomeWords.Declined : Outcome(item) switch
     {
         // The verdict the run recorded, word for word: this screen does not write its own version of it.
         ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title,

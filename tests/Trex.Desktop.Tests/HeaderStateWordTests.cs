@@ -27,4 +27,19 @@ public sealed class HeaderStateWordTests
         Assert.Equal("Working", running.Label);
         Assert.True(running.Animating);
     }
+
+    [Fact]
+    public void A_refused_approval_says_you_declined_and_only_a_real_stop_says_stopped_by_you()
+    {
+        // Both end Cancelled on the record. The tester pressed Deny only and every screen said "Stopped by you".
+        Assert.Equal("You declined after 10 s", LiveHeaderState.From(SessionStatus.Cancelled, false, "10 s", declined: true).Label);
+        Assert.Equal("Stopped by you after 10 s", LiveHeaderState.From(SessionStatus.Cancelled, false, "10 s").Label);
+        var session = new Session { Status = SessionStatus.Cancelled, EndedByDenial = true };
+        Assert.Equal("You declined", HomeLiveProjection.Build(session, false).State);
+        session.EndedByDenial = false;
+        Assert.Equal("Stopped by you", HomeLiveProjection.Build(session, false).State);
+        Assert.Equal("You declined", ActivityProjection.OutcomeLabel(new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = "Declined" }));
+        Assert.Equal("Stopped by you", ActivityProjection.OutcomeLabel(new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = "Cancelled" }));
+        Assert.Equal("You declined", HomePage.StatusLook(SessionStatus.Cancelled, declined: true).Text);
+    }
 }

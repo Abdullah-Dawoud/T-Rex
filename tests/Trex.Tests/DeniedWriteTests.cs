@@ -21,6 +21,6 @@ public sealed class DeniedWriteTests
         Assert.Equal(SessionStatus.Cancelled, denied);
         // The same run without the person's refusal is still a failure, so the rule reads the decision and not the outcome alone.
         Assert.Equal(SessionStatus.Failed, failed);
-        Assert.Equal("Stopped by you: you did not allow file changes.", RequestEngine.DenialHeadline);
+        Assert.Equal("You declined: file changes were not allowed.", RequestEngine.DenialHeadline);
     }
 }
