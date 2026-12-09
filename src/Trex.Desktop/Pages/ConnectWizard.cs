@@ -104,15 +104,16 @@ public sealed class ConnectWizard(MainWindow window)
         // Provenance is kept whole but folded into one quiet line under the settings: a person checks it once, and the
         // thing they opened this dialog to do should not sit below ten grey rows.
         var description = new Border { Child = Wrapped(manifest.Description, "body"), Margin = new Thickness(0, 0, 0, 10) };
-        // The Safety line is not folded with the rest: it says what the install can reach before anyone approves it,
-        // and a disclosure a person has to read is never behind a collapsed disclosure.
-        var safety = Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota.");
+        // What an install can reach is visible without opening anything: the reach rows and the safety line sit on the
+        // card itself, under the description. How to use it, and where it comes from, stay folded.
+        var reach = Kit.Column(8,
+            Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
+            Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
+            Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."));
         var facts = Kit.Column(8,
             Fact("Source", $"{manifest.Author}, {SkillText.Trust(manifest.Trust)}, licence {manifest.License}. {manifest.Homepage}"),
             Fact("Version", manifest.Version),
             Fact("Installs", runs),
-            Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
-            Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
             Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
             Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
             Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote));
@@ -120,7 +121,7 @@ public sealed class ConnectWizard(MainWindow window)
         var review = Kit.Column(8,
             description,
             manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null,
-            safety,
+            reach,
             missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
                 ? Workspace.Core.Dependencies.Describe(tool.Id)
                 : tool.Label + " is also needed. T-Rex cannot install it, so it opens the official page; come back here once it is installed."))) : null,
