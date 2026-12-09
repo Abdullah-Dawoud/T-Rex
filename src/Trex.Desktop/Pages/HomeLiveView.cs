@@ -179,10 +179,8 @@ public static class HomeLiveProjection
             var runs = session.Runs.Where(run => activeRuns.Count > 0 ? activeRuns.Contains(run.RunId) : true).TakeLast(4).ToArray();
             return runs.Select(run => new HomeRunDetail(
                 run.Agent.Length > 0 ? run.Agent : "Unknown agent",
-                // A figure that is known is stated; a figure that is not is left out rather than printed as a word that
-                // reads like a value. The line only says "Not reported" when it has nothing else to say.
-                run.Provider.Length > 0 ? run.Provider : "",
-                run.ModelReported && run.Model.Length > 0 ? run.Model : "",
+                run.Provider.Length > 0 ? run.Provider : HomeRunDetail.NotReported,
+                run.ModelReported && run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported,
                 run.Seconds > 0 ? TaskContributionProjection.Duration(run.Seconds) : "",
                 Usage(run.Usage),
                 run.ModelReported && run.Model.Length > 0)).ToArray();
@@ -190,13 +188,13 @@ public static class HomeLiveProjection
 
         static string Usage(Trex.Core.Agents.UsageReport? usage)
         {
-            if (usage is null) return "";
+            if (usage is null) return HomeRunDetail.NotReported;
             var parts = new List<string>();
             if (usage.InputTokens is { } input) parts.Add($"{input:N0} in");
             if (usage.OutputTokens is { } output) parts.Add($"{output:N0} out");
             // The same words the Usage view uses: a reported zero says it was reported, and an unreported cost is not a zero.
             if (usage.CostUsd is not null) parts.Add(Trex.Core.Agents.ProviderUsage.Cost(usage));
-            return string.Join(" · ", parts);
+            return parts.Count == 0 ? HomeRunDetail.NotReported : string.Join(" · ", parts);
         }
     }
 
@@ -653,8 +651,25 @@ public sealed class HomeLiveView : UserControl
         return true;
     }
 
-    private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => string.Join(" · ",
-        new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model", run.Usage }.Where(value => value.Length > 0))));
+    private static string Meta(HomeWorkSnapshot snapshot) => string.Join(" / ", snapshot.Runs.Select(run => RunLine(run)));
+
+    /// <summary>
+    /// One run on one line: what was reported, then what was not, in that order. A run whose model or figures were never
+    /// reported used to open with the word "Not reported" and then print numbers, which reads as a contradiction; the
+    /// numbers come first and the gap is named in words at the end.
+    /// </summary>
+    private static string RunLine(HomeRunDetail run, bool withElapsed = false)
+    {
+        var known = new List<string> { run.Agent };
+        if (run.Provider.Length > 0 && run.Provider != HomeRunDetail.NotReported) known.Add(run.Provider);
+        if (run.Model.Length > 0 && run.Model != HomeRunDetail.NotReported) known.Add(run.Model);
+        if (withElapsed && run.Elapsed.Length > 0) known.Add(run.Elapsed);
+        if (run.Usage.Length > 0 && run.Usage != HomeRunDetail.NotReported) known.Add(run.Usage);
+        if (run.Provider == HomeRunDetail.NotReported) known.Add("provider not reported");
+        if (run.Model == HomeRunDetail.NotReported) known.Add("model not reported");
+        if (run.Usage == HomeRunDetail.NotReported) known.Add("usage not reported");
+        return string.Join(" · ", known);
+    }
 
     private void SyncRuns(HomeWorkSnapshot snapshot)
     {
@@ -664,8 +679,7 @@ public sealed class HomeLiveView : UserControl
         _runsKey = key;
         _runs.Children.Clear();
         foreach (var run in snapshot.Runs)
-            _runs.Children.Add(Kit.Text(string.Join(" · ", new[] { run.Agent, run.Provider, run.Model.Length > 0 ? run.Model : HomeRunDetail.NotReported + " model",
-                run.Elapsed, run.Usage }.Where(value => value.Length > 0)), "caption", "Text3Brush"));
+            _runs.Children.Add(Kit.Text(RunLine(run, withElapsed: true), "caption", "Text3Brush"));
     }
 
     /// <summary>Opens or closes the full step history behind the bounded row window.</summary>
