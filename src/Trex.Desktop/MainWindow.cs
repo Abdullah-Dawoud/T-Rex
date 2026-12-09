@@ -221,7 +221,27 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Opened += OnOpened;
         Ui.WindowTitleBarTheme.Attach(this);
         HideCaptionFullScreenButton();
-        Activated += (_, _) => { StopFlash(); _ = _workspace.RefreshConnectionAuthAsync(); };
+        Activated += (_, _) =>
+        {
+            StopFlash();
+            // Part of the swallow instrument: a press that arrives while this is false came in unfocused, and one that never arrives at all is the
+            // environment, not the app. Without both lines the two look identical afterwards.
+            _workspace.Core.Log.Write("window_activated", new { at = DateTimeOffset.Now });
+            _ = _workspace.RefreshConnectionAuthAsync();
+        };
+        // The tunnel sees the press before anything inside the window can mark it handled, so a press that reaches the window is on the record even
+        // when no control answers it. The target and the button under the pointer say whether the fault is between the window and the card.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var source = e.Source as Control;
+            var button = source as Button ?? source?.GetVisualAncestors().OfType<Button>().FirstOrDefault();
+            _workspace.Core.Log.Write("window_press", new
+            {
+                target = source?.GetType().Name ?? e.Source?.GetType().Name ?? "none",
+                button = button is null ? "" : AutomationProperties.GetName(button),
+                active = IsActive,
+            });
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     /// <summary>
