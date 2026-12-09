@@ -1194,7 +1194,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
         var body = Kit.Column(12,
             headlineText,
-            Kit.Wrap(Kit.Badge(text, tone, icon, selectable: true),
+            // On a declined run the headline above already says the person declined and what was refused. The badge row does not draw the state word a
+            // second time on the same card; the run header keeps it, which is where a run's state belongs.
+            Kit.Wrap(session.EndedByDenial ? null : Kit.Badge(text, tone, icon, selectable: true),
                 hasOutputs && !outcome.ProductionReady ? Kit.Badge("Saved files", Tone.Info, selectable: true) : null,
                 outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null,
                 // A review that did not run because of a setting is worth a way to change that setting (finding 234).

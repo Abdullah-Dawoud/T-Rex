@@ -92,7 +92,8 @@ public sealed class TrexApprovalScopeTests
         using var cancellation = new CancellationTokenSource();
         var canceled = fixture.Ask(Request(), cancellation.Token);
         cancellation.Cancel(); Dispatcher.UIThread.RunJobs();
-        Assert.Equal(ApprovalDecision.Deny, await canceled);
+        // A cancelled waiter is a stop, not a refusal. What this test protects is that no grant is saved; Stopped allows nothing either.
+        Assert.Equal(ApprovalDecision.Stopped, await canceled);
         Assert.Empty(fixture.Workspace.PendingApprovals);
         Assert.Empty(fixture.Workspace.ScopedApprovals);
     }
@@ -153,7 +154,7 @@ public sealed class TrexApprovalScopeTests
         var id = Assert.Single(fixture.Workspace.PendingApprovals).Id;
         cancellation.Cancel();
         fixture.Workspace.ResolveApproval(id, ApprovalScope.Project);
-        Assert.Equal(ApprovalDecision.Deny, await pending);
+        Assert.Equal(ApprovalDecision.Stopped, await pending);
         Assert.Empty(fixture.Workspace.ScopedApprovals);
     }
 
@@ -390,7 +391,9 @@ public sealed class TrexApprovalScopeTests
         Assert.Single(fixture.Workspace.PendingApprovals);
         cancelled.Cancel();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(ApprovalDecision.Deny, await first);
+        // A cancelled waiter is a stop, not a refusal: the approval enum carries Stopped now, so nothing downstream records a decision the person
+        // never gave. The point of this test is that the second waiter is unaffected, and it still is.
+        Assert.Equal(ApprovalDecision.Stopped, await first);
         fixture.Main.UpdateLayout();
         var home = fixture.Main.Page<Trex.Desktop.Pages.HomePage>("home");
         var allow = Assert.Single(home.View.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Allow once");
