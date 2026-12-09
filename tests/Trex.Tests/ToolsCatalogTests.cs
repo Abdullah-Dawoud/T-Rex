@@ -50,7 +50,14 @@ public class ToolsCatalogTests
         Assert.Equal(rows.Count(row => row.Installed), installed.Count);
 
         Assert.All(ToolsCatalog.Filter(rows, "Connected tools", "", "", "", ""), row => Assert.True(row.Type is ToolType.McpServer or ToolType.Connector));
-        Assert.All(ToolsCatalog.Filter(rows, "Skills", "", "", "", ""), row => Assert.Equal(ToolType.Skill, row.Type));
+        // The page lists every kind a person can install, not only skills: a row's type comes from the one closed set the
+        // catalogue defines, and the type filter selects exactly the rows that carry that value and nothing else.
+        Assert.All(rows, row => Assert.Contains(row.Type, Enum.GetValues<ToolType>()));
+        var discoverRows = ToolsCatalog.Filter(rows, "Discover", "", "", "", "");
+        foreach (var label in discoverRows.Select(row => row.TypeLabel).Distinct(StringComparer.Ordinal))
+            Assert.Equal(
+                discoverRows.Where(row => row.TypeLabel == label).Select(row => row.Id).OrderBy(id => id, StringComparer.Ordinal),
+                ToolsCatalog.Filter(rows, "Discover", "", label, "", "").Select(row => row.Id).OrderBy(id => id, StringComparer.Ordinal));
         Assert.Single(ToolsCatalog.Filter(rows, "Installed", "filter journey", "", "", ""));
         Assert.Empty(ToolsCatalog.Filter(rows, "Discover", "no-such-capability-anywhere", "", "", ""));
         Assert.All(ToolsCatalog.Filter(rows, "Discover", "", "GitHub project", "", ""), row => Assert.Equal(ToolType.GitHubProject, row.Type));
