@@ -149,6 +149,22 @@ public sealed partial class Workspace
             + "Check current file contents before relying on them. Do not replay the earlier task unless the user asks.\n" + string.Join("\n", lines) + "\n";
     }
 
+    /// <summary>
+    /// The person has looked at the files, so the block goes. Clearing it is their decision, and it has to exist: a checkpoint that
+    /// blocks writes outlives the failure it recorded, so a chat whose run never started cannot start one again. A refused tool never
+    /// ran, and it should never have left a blocking checkpoint at all; until that is fixed in the engine, this is the way back.
+    /// </summary>
+    public void ClearRecoveryBlocks(Session session)
+    {
+        var cleared = session.RecoveryCheckpoints.RemoveAll(item => item.BlocksWrites || item.WriteInspectionRequired);
+        if (cleared > 0) Core.Sessions.Save(session);
+        Ui?.Toast(cleared > 0 ? "Cleared" : "Nothing to clear", cleared > 0
+            ? "The earlier changes are marked as reviewed. Send your message again and it will run."
+            : "There was no block to clear.", ToastKind.Success);
+        RuntimeChanged?.Invoke();
+        SettingsChanged?.Invoke();
+    }
+
     private bool SaveRecoveryMessage(string request, Session prior, List<RecoveryCheckpoint> checkpoints, string reason)
     {
         var message = new Session

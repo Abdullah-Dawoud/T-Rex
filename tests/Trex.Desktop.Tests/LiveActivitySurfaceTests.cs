@@ -326,6 +326,9 @@ public sealed class LiveActivitySurfaceTests
         try
         {
             main.Show();
+            // A chat opens on the simple view now (trial: the detailed tree was a wall of internal text), so this test turns the
+            // detail on itself. What it checks is the tree, not which view a chat opens on.
+            workspace.Settings.ShowDetailedActivity = true;
             var session = new Session { Status = SessionStatus.Running, Request = "Inline detail" };
             for (var index = 0; index < 3; index++)
                 RuntimeEvents.Append(session, new()
@@ -363,6 +366,9 @@ public sealed class LiveActivitySurfaceTests
         try
         {
             main.Show();
+            // A chat opens on the simple view now (trial: the detailed tree was a wall of internal text), so this test turns the
+            // detail on itself. What it checks is the tree, not which view a chat opens on.
+            workspace.Settings.ShowDetailedActivity = true;
             var session = new Session { Status = SessionStatus.Running, Request = "No sprite" };
             RuntimeEvents.Append(session, new()
             {
@@ -461,6 +467,9 @@ public sealed class LiveActivitySurfaceTests
         try
         {
             main.Show();
+            // A chat opens on the simple view now (trial: the detailed tree was a wall of internal text), so this test turns the
+            // detail on itself. What it checks is the tree, not which view a chat opens on.
+            workspace.Settings.ShowDetailedActivity = true;
             var session = new Session { Status = SessionStatus.Running, Request = "Long run" };
             for (var index = 0; index < 200; index++)
                 RuntimeEvents.Append(session, new()

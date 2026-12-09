@@ -1588,6 +1588,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             checkpointEvidence.IsVisible = true;
             Window.ShowSurface(WorkspaceSurface.Changes);
         }, "subtle", Icons.File));
+        // The way out. Without it a chat that stopped before running stays stopped: the block it recorded is never cleared by anything
+        // the person can press, and every new message is saved instead of run.
+        if (inspectionRequired) buttons.Children.Add(Kit.Button("I checked the files · clear this", () => Workspace.ClearRecoveryBlocks(session), "subtle", Icons.Check));
         if (inspectionRequired) buttons.Children.Add(Kit.Button("Continue read-only", () =>
         {
             var draft = _composer.Text;
