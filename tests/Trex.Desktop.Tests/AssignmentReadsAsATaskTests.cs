@@ -41,7 +41,10 @@ public sealed class AssignmentReadsAsATaskTests
 
         var (task, details) = RoomPage.Brief(brief);
         Assert.Equal("Create z9.txt", task);
-        Assert.Contains("ROLE: executor", details);
+        // The brief still starts with the role the executor was given; Details shows the instruction, not the system prompt.
+        Assert.Contains("ROLE: executor", brief);
+        Assert.DoesNotContain("ROLE: executor", details);
+        Assert.StartsWith("In ", details);
         // The brief is kept, and the absolute path in it is written the way the rest of the app writes paths: home shortened to ~.
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.DoesNotContain(home, details);
@@ -78,8 +81,9 @@ public sealed class AssignmentReadsAsATaskTests
             details.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs(); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
 
-            // Asked for, the brief is there, with the path still written the shortened way.
-            Assert.Contains(Texts(), text => text.Contains("ROLE: executor"));
+            // Asked for, the instruction is there without the role sentence, with the path still written the shortened way.
+            Assert.Contains(Texts(), text => text.Contains("create a file named z9.txt"));
+            Assert.DoesNotContain(Texts(), text => text.Contains("ROLE: executor"));
             Assert.DoesNotContain(Texts(), text => text.Contains(home));
         }
         finally { main.Close(); workspace.Shutdown(); }

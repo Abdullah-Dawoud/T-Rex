@@ -305,8 +305,19 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var task = lines[0].Trim();
-        var details = string.Join("\n", lines.Skip(1)).Trim();
+        var details = StripRole(string.Join("\n", lines.Skip(1)).Trim());
         return (task.Length > 0 ? task : text.Trim(), details.Length > 0 ? Trex.Core.Runtime.Redactor.RedactPaths(details) : "");
+    }
+
+    /// <summary>
+    /// A brief opens with the executor's role ("ROLE: executor. In ..."). The person is reading a task, not a system prompt, so the role
+    /// sentence is dropped and the instruction that follows it is what Details shows.
+    /// </summary>
+    internal static string StripRole(string text)
+    {
+        if (!text.StartsWith("ROLE:", StringComparison.OrdinalIgnoreCase)) return text;
+        var end = text.IndexOf(". ", StringComparison.Ordinal);
+        return end < 0 ? "" : text[(end + 2)..].Trim();
     }
 
     private static string Format(AgentMessage message) =>
@@ -333,7 +344,10 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         // A conversation shows the task; the brief is the executor log, so it sits behind Details with its paths redacted.
         var (task, details) = message.Type is MessageType.Assignment or MessageType.Revision ? Brief(message.Text) : (message.Text, "");
         var long_ = details.Length == 0 && (message.Text.Length > 600 || message.Text.Count(ch => ch == '\n') > 8);
-        var text = Kit.Selectable(details.Length == 0 ? message.Text : expanded ? task + "\n" + details : task, "body");
+        // Every path that reaches the conversation is written the short way, including text the agent wrote itself: the tester read
+        // "Created a1.txt in /home/sandbox/trex-demo containing exactly one line..." and "Verification: Read /home/sandbox/trex-demo/a1.txt".
+        var body = details.Length == 0 ? Trex.Core.Runtime.Redactor.RedactPaths(message.Text) : expanded ? task + "\n" + details : task;
+        var text = Kit.Selectable(body, "body");
         if (long_ && !expanded) text.MaxLines = 8;
         var header = Kit.Row(8,
             Kit.Text(DisplayAgent(message.From), "body"),
@@ -359,7 +373,7 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         card.BorderThickness = new Thickness(1);
         card.Res(Border.BorderBrushProperty, "BorderBrush");
         // What a screen reader is given is what the card shows, not the brief behind Details.
-        AutomationProperties.SetName(card, $"{label} from {message.From}{(message.To.Length > 0 ? " to " + message.To : "")}: {(details.Length > 0 ? task : message.Text)}");
+        AutomationProperties.SetName(card, $"{label} from {message.From}{(message.To.Length > 0 ? " to " + message.To : "")}: {body}");
         return card;
     }
 
