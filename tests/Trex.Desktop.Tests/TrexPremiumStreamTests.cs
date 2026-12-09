@@ -245,6 +245,40 @@ public sealed class TrexPremiumStreamTests
         finally { main.Close(); workspace.Shutdown(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(ChatMode.Ask)]
+    [InlineData(ChatMode.Build)]
+    public async Task The_Stop_button_stops_a_run_that_is_parked_on_an_approval(ChatMode mode)
+    {
+        // The tester pressed Stop three ways while an approval card was up and nothing happened: status stayed running, no Interrupted/Stopping event.
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-stop-parked-" + Guid.NewGuid().ToString("N"))));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
+        core.Settings.EnabledAgents = ["premium-fixture"]; core.Settings.ActiveJobTeam = "";
+        var adapter = new StreamAdapter(core.Platform);
+        var adapters = (List<IAgentAdapter>)core.Registry.Adapters; adapters.Clear(); adapters.Add(adapter);
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace) { Width = 1200, Height = 750 };
+        try
+        {
+            main.Navigate("home"); main.Show(); await Settle(main);
+            Assert.True(await workspace.StartAsync("Explain this local demonstration.", agentIds: [adapter.Id], mode: mode));
+            await Until(main, () => adapter.Invocation is not null);
+            var approval = workspace.RequestApprovalAsync(new ApprovalRequest("Review local access", "Synthetic scope.", [adapter.Name]), CancellationToken.None);
+            await Until(main, () => workspace.PendingApprovals.Count == 1);
+            Button? Stop() => main.GetVisualDescendants().OfType<Button>().FirstOrDefault(item => AutomationProperties.GetName(item) == "Stop this run");
+            Assert.NotNull(Stop());
+            Stop()!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Settle(main, 20);
+            // Build mode asks first: the confirmation must be on screen and answerable, not hidden behind the approval.
+            if (main.Dialogs.IsOpen) main.Dialogs.ActionButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Settle(main, 40);
+            var status = workspace.Session?.Status;
+            Assert.True(status is SessionStatus.Stopping or SessionStatus.Cancelled or SessionStatus.Interrupted,
+                $"Stop did nothing: status={status} dialogOpen={main.Dialogs.IsOpen} pending={workspace.PendingApprovals.Count} running={workspace.IsRunning}");
+            adapter.Complete();
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
     [AvaloniaFact]
     public async Task Deterministic_engine_stream_preserves_original_evidence_and_captures_running_Home()
     {
