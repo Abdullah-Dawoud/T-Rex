@@ -480,7 +480,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
             if (!_announcedInstalls.Add(job.Id + "@" + job.FinishedAt?.Ticks)) continue;
             switch (job.State)
             {
-                case Trex.Core.Integrations.InstallJobState.Succeeded: Toast(job.Name + " installed", "It is ready to use. Check Tools for its status.", ToastKind.Success); break;
+                // The install succeeded; whether the tool is ready is the Tools row's fact, measured there. The toast does not guess it.
+                case Trex.Core.Integrations.InstallJobState.Succeeded: Toast(job.Name + " installed", "Check Tools for its status.", ToastKind.Success); break;
                 case Trex.Core.Integrations.InstallJobState.Failed: Toast(job.Name + " could not be installed", job.Message + " Open Downloads for the output.", ToastKind.Error); break;
                 default: Toast(job.Name + " installation cancelled", "Nothing else was changed.", ToastKind.Info); break;
             }
