@@ -78,6 +78,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private Control? _brandRow;
     private Grid? _headerRow;
     private Button? _searchButton, _sidebarToggle, _homeNewChat;
+    /// <summary>The top bar's search button: it goes rather than clipping when the page column gets narrow.</summary>
+    private Button? _topSearch;
     private readonly List<TextBlock> _navLabels = [];
     private readonly List<Button> _navItemButtons = [];
     private const string SidebarCollapsedKey = "sidebar_collapsed";
@@ -540,7 +542,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         _projectButton.Click += (_, _) => ShowProjectMenu();
         AutomationProperties.SetName(_projectButton, "Current project");
         ToolTip.SetTip(_projectButton, "Projects and recent folders");
-        var search = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
+        var search = _topSearch = Kit.Button("Search and commands", () => _palette.Open(), "subtle", Icons.Search, shortcut: Kit.ShortcutText("K"));
         var theme = Kit.IconButton(Icons.Moon, "Switch light or dark theme", ToggleTheme, Kit.ShortcutText("L", shift: true));
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(20, 10, 16, 6) };
         bar.Children.Add(_projectButton);
@@ -572,6 +574,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private void UpdateLayoutForWidth()
     {
         var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
+        // A search button cut in half ("Search and comman") is worse than no button: with the panel docked there is no room
+        // for it below a wide window, and Ctrl+K still opens the palette.
+        if (_topSearch is not null) _topSearch.IsVisible = !open || Bounds.Width >= 1100;
         // Keep the composer and answer reachable beside utilities throughout the supported window range.
         _overlay = Bounds.Width is > 0 and < 720;
         _rail.IsVisible = !(open && !_overlay);
