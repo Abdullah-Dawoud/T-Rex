@@ -17,14 +17,17 @@ public sealed class SimpleViewStaysSimpleTests
     }
 
     [Fact]
-    public void A_chat_opens_on_the_detailed_view_and_the_toggle_says_so()
+    public void A_chat_opens_on_the_view_the_person_chose_and_the_toggle_says_so()
     {
-        // The tree lines, the shimmer and the running dinosaur are what the person asked to see, so the default is
-        // theirs to keep; only the label and the simple mode change.
+        // This used to assert a hardcoded detailed default ("_timeline.IsVisible = true"). The view now opens on the person's own choice,
+        // ShowDetailedActivity, which is documented off by default in TrexSettings: a chat opens on the simple view and the toggle stays
+        // available. The finding this test was written for still holds and is what it checks: the toggle reads the same value the timeline
+        // does, so the two cannot disagree on one screen.
         var view = Read("Pages", "HomeLiveView.cs");
-        Assert.Contains("_timeline.IsVisible = true;", view);
-        Assert.Contains("_toggle.Content = DetailedLabel(true);", view);
+        Assert.Contains("_timeline.IsVisible = workspace.Settings.ShowDetailedActivity;", view);
+        Assert.Contains("_toggle.Content = DetailedLabel(_timeline.IsVisible);", view);
         Assert.DoesNotContain("Kit.Button(\"Simple progress\"", view);
+        Assert.False(new Trex.Core.Settings.TrexSettings().ShowDetailedActivity);
     }
 
     [Fact]

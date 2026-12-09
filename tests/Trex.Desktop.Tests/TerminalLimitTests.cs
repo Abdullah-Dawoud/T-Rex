@@ -38,7 +38,12 @@ public sealed class TerminalLimitTests
 
             Assert.Equal(8, items.Count);
             var cards = (Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(main)?.GetVisualDescendants() ?? []).Concat(main.GetVisualDescendants()).OfType<NotificationCard>().ToList();
-            Assert.Contains(cards, card => card.Content is INotification { Title: "Terminal tab limit" } n && n.Message == WorkspacePanel.TerminalLimitText);
+            // The toast shows the message shortened at a word boundary (MainWindow.ToastText, because the notification control cuts long
+            // messages mid-word) and the whole sentence goes to the log. The test used to compare against the full text, which the toast has
+            // not shown since that change; what it guards is that the person is told why the tab did not open.
+            Assert.Contains(cards, card => card.Content is INotification { Title: "Terminal tab limit" } n
+                && n.Message == MainWindow.ToastText(WorkspacePanel.TerminalLimitText));
+            Assert.Contains("Eight terminal tabs", MainWindow.ToastText(WorkspacePanel.TerminalLimitText));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
