@@ -765,6 +765,9 @@ public sealed class HomeLiveView : UserControl
                 : RuntimeEvents.IsRecoveryStep(item) ? step.Title + (item.Agent.Length > 0 ? " · " + item.Agent : "")
                 : context.Length > 0 && !ActivityProjection.IsProtocol(context) ? context
                 : first.Kind == RuntimeEventKind.FileRead ? ActivityProjection.DisplayTitle(step.Group) : step.Title;
+            // A command reads as what it did to the project, not as the shell line that did it.
+            if (first.Command.Length > 0 && item.Kind is RuntimeEventKind.CommandStarted or RuntimeEventKind.CommandCompleted)
+                labelText = PlainCommand(first.Command, _window.Workspace.Project?.Path ?? "");
             var statusText = item.Kind == RuntimeEventKind.DownloadChanged || item.NativeType == "scheduler_wait" ? item.State
                 : RuntimeEvents.IsRecoveryStep(item) ? item.Seconds is { } waited ? $"{waited / 60:0} min" : item.State
                 : step.Active ? RunningText(_liveClock.Stalled, _liveClock.QuietFor) : step.Problem ? (item.ExitCode is { } code && code != 0 ? "The command failed" : "Needs attention")
@@ -774,7 +777,15 @@ public sealed class HomeLiveView : UserControl
             row.StatusBase = statusText;
             // Present tense while it runs, past tense once it finished, the way an agent's own log reads. A parenthetical
             // appears only when the state is not the ordinary finished one, so a normal line carries no status word.
-            var verb = Verb(step, labelText, _window.Workspace.Session?.Status is SessionStatus.Cancelled or SessionStatus.Interrupted);
+            var stoppedRun = _window.Workspace.Session?.Status is SessionStatus.Cancelled or SessionStatus.Interrupted;
+            var verb = Verb(step, labelText, stoppedRun);
+            // A refused or failed action may not read as one that happened. The entry carries its own state, and the line
+            // says what did not happen instead of leaving the failure to a planning error further down the feed.
+            if (step.Problem && !stoppedRun && labelText.Length > 0 && verb is "Ran" or "Called")
+            {
+                verb = "Could not";
+                labelText = char.ToLowerInvariant(labelText[0]) + labelText[1..];
+            }
             // A download already states its own word as the line's state, so it is not repeated in the text.
             var aside = step.Problem && _window.Workspace.Session?.Status is not (SessionStatus.Cancelled or SessionStatus.Interrupted) ? " (failed)" : "";
             var shown = verb + aside;
@@ -804,6 +815,87 @@ public sealed class HomeLiveView : UserControl
         foreach (var step in snapshot.Steps.Where(step => step.Active))
             if (_rows.TryGetValue(step.Id, out var row)) SetStatus(row);
         return true;
+    }
+
+    /// <summary>
+    /// What a shell command did, in one sentence a person can read. A raw command line is a developer's record: it carries
+    /// redirections, absolute sandbox paths and three programs chained together, and it says nothing about the project.
+    /// The sentence names the action and the file, never the sandbox path, and the raw command stays available on the row.
+    /// </summary>
+    internal static string PlainCommand(string command, string projectPath)
+    {
+        var text = command.Trim();
+        if (text.Length == 0) return "Ran a command";
+        // Changing directory is where the work happened, not what it did: the sentence describes the next program.
+        while (text.StartsWith("cd ", StringComparison.Ordinal))
+        {
+            var boundary = text.IndexOf("&&", StringComparison.Ordinal);
+            if (boundary < 0) { text = ""; break; }
+            text = text[(boundary + 2)..].Trim();
+        }
+        if (text.Length == 0) return "Opened the project folder";
+        // The first program in the chain decides the sentence: the rest is how it was done, not what happened.
+        var first = text.Split(["&&", ";", "|"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
+        var words = first.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return "Ran a command";
+        var program = words[0];
+        var rest = string.Join(" ", words.Skip(1));
+        var file = FirstFile(rest, projectPath);
+        if (file.Length > 0 && projectPath.Length > 0 && file == projectPath.TrimEnd('/', '\\').Split('/').Last()) file = "";
+        // A chain that inspects a file is a check, whatever it started with: listing, then reading, then hashing is one
+        // question asked three ways.
+        if (new[] { " cat ", " wc ", " od ", " sha256sum ", " head ", " tail " }.Any(text.Contains))
+            return file.Length > 0 ? "Checked " + file : "Checked the project files";
+        return program switch
+        {
+            "ls" or "dir" or "find" or "tree" => file.Length > 0 ? "Read " + file : "Read the project folder",
+            "cat" or "head" or "tail" or "wc" or "od" or "sha256sum" or "md5sum" or "file" or "stat" or "sed" or "grep" or "awk"
+                => file.Length > 0 ? "Checked " + file : "Checked the project files",
+            "echo" or "printf" or "tee" or "touch" => Redirect(text) is { Length: > 0 } written ? "Wrote " + written : "Ran a command",
+            "mkdir" => file.Length > 0 ? "Created the folder " + file : "Created a folder",
+            "rm" => file.Length > 0 ? "Deleted " + file : "Deleted files",
+            "mv" => "Moved " + (file.Length > 0 ? file : "files"),
+            "cp" => "Copied " + (file.Length > 0 ? file : "files"),
+            "cd" or "pwd" => "Opened the project folder",
+            "dotnet" when rest.Contains("test", StringComparison.Ordinal) => "Ran the tests",
+            "npm" or "pnpm" or "yarn" when rest.Contains("test", StringComparison.Ordinal) => "Ran the tests",
+            "pytest" or "ctest" or "vitest" or "jest" => "Ran the tests",
+            "dotnet" when rest.Contains("build", StringComparison.Ordinal) => "Built the project",
+            "npm" or "pnpm" or "yarn" when rest.Contains("install", StringComparison.Ordinal) => "Installed the project's packages",
+            "git" => "Checked the project's history",
+            _ => "Ran a command",
+        };
+    }
+
+    /// <summary>The file a redirect wrote, as a name rather than a path. Empty when the command writes nothing.</summary>
+    private static string Redirect(string command)
+    {
+        var index = command.IndexOf('>', StringComparison.Ordinal);
+        if (index < 0 || index + 1 >= command.Length) return "";
+        var target = command[(index + 1)..].TrimStart('>', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        return Name(target);
+    }
+
+    /// <summary>The first thing in the arguments that names a file, without its directory.</summary>
+    private static string FirstFile(string arguments, string projectPath)
+    {
+        foreach (var word in arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var value = word.Trim('\'', '"');
+            if (value.Length == 0 || value.StartsWith('-')) continue;
+            var name = Name(value);
+            if (name.Length > 0 && (name.Contains('.') || value.Contains('/'))) return name;
+        }
+        return "";
+    }
+
+    /// <summary>A path as a person says it: the last part, and the folder itself when the path is the project root.</summary>
+    private static string Name(string value)
+    {
+        var trimmed = value.TrimEnd('/', '\\');
+        if (trimmed.Length == 0) return "";
+        var name = trimmed.Split('/').Last();
+        return name.Length > 24 ? name[..24] + "…" : name;
     }
 
     /// <summary>The verb a line reads as, in the tense of the step: "Running dotnet test" while it runs, "Ran dotnet test" once it finished.</summary>
