@@ -139,7 +139,11 @@ public sealed class LiveActivityHeader : Border
         RuntimeEvent? newest = null;
         foreach (var item in session.Events)
             if (newest is null || item.At >= newest.At) newest = item;
-        return newest is null ? (null, "") : (newest.At, newest.Title);
+        if (newest is null) return (null, "");
+        // The sentence the feed uses for the same event, from the same projection, so the two surfaces cannot say one
+        // event two ways.
+        var groups = ActivityProjection.Build([newest]);
+        return (newest.At, groups.Count > 0 ? ActivityProjection.DisplayTitle(groups[^1]) : newest.Title);
     }
 
     /// <summary>The team line under the state, or empty when the request was not given an Auto team.</summary>
@@ -262,19 +266,23 @@ public sealed class LiveActivityHeader : Border
         var step = snapshot?.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (snapshot?.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
         var quiet = _working ? QuietFor(session) : TimeSpan.Zero;
+        // A step that is in flight is not quiet: it is busy, and the line says so with how long it has been running.
+        var busy = session?.Tasks.FirstOrDefault(task => task.State is TaskState.Running or TaskState.Verifying);
+        var busyStep = busy?.Title ?? "";
+        var busyFor = busy?.Started is { } startedAt && DateTimeOffset.UtcNow > startedAt ? DateTimeOffset.UtcNow - startedAt : TimeSpan.Zero;
         var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter;
         Apply(_working, stalled, session?.Status, _doneIn, step, snapshot?.Steps.Length ?? 0,
             _workspace.Engine is { } engine ? TimeSpan.FromSeconds(engine.LiveElapsedSeconds) : _live.Elapsed, quiet,
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
-            lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At);
+            lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor);
     }
 
     /// <summary>
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default)
     {
         var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean);
         _state = state;
@@ -295,8 +303,13 @@ public sealed class LiveActivityHeader : Border
         // Who is working when the plan says so; the Auto team line stays for a run with no running task of its own.
         _team.Text = working ? (workingLine.Length > 0 ? workingLine : TeamLine(_workspace.AutoTeamLabel)) : "";
         _team.IsVisible = !_simple && _team.Text.Length > 0;
-        _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter;
-        _quiet.Text = _quiet.IsVisible ? QuietLine(quiet, lastHeard, lastHeardAt) : "";
+        // A step in flight is described as running, not as silence: "no update" is a claim about the run being quiet, and
+        // a command that is working has not gone quiet, it has nothing to report until it finishes.
+        var busyLine = working && !_simple && busyStep.Length > 0 && busyFor >= QuietNoticeAfter;
+        _quiet.IsVisible = busyLine || (!_simple && working && quiet >= QuietNoticeAfter);
+        _quiet.Text = !_quiet.IsVisible ? ""
+            : busyLine ? "Running " + busyStep + " · " + HomeLiveView.ClockText(busyFor)
+            : QuietLine(quiet, lastHeard, lastHeardAt);
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.
         _pulse = state.Animating && TextShimmer.MotionEnabled

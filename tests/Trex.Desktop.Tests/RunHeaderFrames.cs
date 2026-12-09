@@ -108,6 +108,32 @@ public sealed class RunHeaderFrames
                 using var stalledBitmap = stalledWindow.CaptureRenderedFrame();
                 stalledBitmap!.Save(Path.Combine(output, $"{label}-stalled-{theme.Key}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 stalledWindow.Close();
+
+                // A long command in flight: nothing has arrived for two minutes because the step is still running. The line
+                // must say that, not "no update".
+                var busySession = Session(quietFor: TimeSpan.FromMinutes(2.4));
+                workspace.ShowSession(busySession);
+                var busyHeader = new LiveActivityHeader(workspace);
+                var busyQuiet = busyHeader.Silence(busySession);
+                var busyTask = busySession.Tasks.First(task => task.State == TaskState.Running);
+                var busyBar = new LivePlanBar(id => id);
+                busyBar.Refresh(busySession, running: true);
+                busyHeader.Apply(true, false, SessionStatus.Running, "", "Create q4.txt", 5, TimeSpan.FromMinutes(2.5), busyQuiet,
+                    "OpenCode is working", "step 4 of 5", lastHeard: LiveActivityHeader.NewestActivity(busySession).Title,
+                    lastHeardAt: LiveActivityHeader.NewestActivity(busySession).At,
+                    busyStep: busyTask.Title, busyFor: busyTask.Started is { } busyStart ? DateTimeOffset.UtcNow - busyStart : TimeSpan.Zero);
+                var busyWindow = new Window { Width = 820, Height = 150 };
+                busyWindow.Content = new StackPanel { Spacing = 0, Children = { busyBar, busyHeader } };
+                busyWindow.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                busyWindow.UpdateLayout();
+                using (busyWindow.CaptureRenderedFrame()) { }
+                busyWindow.InvalidateVisual();
+                busyWindow.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                using var busyBitmap = busyWindow.CaptureRenderedFrame();
+                busyBitmap!.Save(Path.Combine(output, $"{label}-busy-{theme.Key}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                busyWindow.Close();
             }
         }
         finally
