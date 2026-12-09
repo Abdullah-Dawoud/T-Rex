@@ -296,6 +296,19 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         _ => ("Status", Tone.Neutral, Icons.Dot),
     };
 
+    /// <summary>
+    /// An assignment's text is the task line, then the brief the executor was handed: its role, the absolute folder and the instructions.
+    /// The screen shows the task line and keeps the brief behind Details with the paths redacted, because the conversation is not an executor
+    /// log. A message that is one line has no details and is shown as it is.
+    /// </summary>
+    internal static (string Task, string Details) Brief(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var task = lines[0].Trim();
+        var details = string.Join("\n", lines.Skip(1)).Trim();
+        return (task.Length > 0 ? task : text.Trim(), details.Length > 0 ? Trex.Core.Runtime.Redactor.RedactPaths(details) : "");
+    }
+
     private static string Format(AgentMessage message) =>
         $"[{message.At.ToLocalTime():HH:mm:ss}] {message.From}{(message.To.Length > 0 ? " -> " + message.To : "")} ({message.Type}{(message.TaskId.Length > 0 ? ", " + Number(message.TaskId) : "")})\n{message.Text}";
 
@@ -316,8 +329,11 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
             return new Border { Padding = new Thickness(48, 3, 8, 3), Child = line, [AutomationProperties.NameProperty] = $"Tool event by {message.From}: {shown}" };
         }
         var expanded = _expanded.Contains(message.Id);
-        var long_ = message.Text.Length > 600 || message.Text.Count(ch => ch == '\n') > 8;
-        var text = Kit.Selectable(message.Text, "body");
+        // An assignment carries the brief the executor was given after its task line: the role, the absolute folder and the instructions.
+        // A conversation shows the task; the brief is the executor log, so it sits behind Details with its paths redacted.
+        var (task, details) = message.Type is MessageType.Assignment or MessageType.Revision ? Brief(message.Text) : (message.Text, "");
+        var long_ = details.Length == 0 && (message.Text.Length > 600 || message.Text.Count(ch => ch == '\n') > 8);
+        var text = Kit.Selectable(details.Length == 0 ? message.Text : expanded ? task + "\n" + details : task, "body");
         if (long_ && !expanded) text.MaxLines = 8;
         var header = Kit.Row(8,
             Kit.Text(DisplayAgent(message.From), "body"),
@@ -326,7 +342,9 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
             message.TaskId.Length > 0 ? Kit.Badge(Number(message.TaskId), Tone.Neutral) : null,
             Kit.Text(message.At.ToLocalTime().ToString("HH:mm:ss"), "caption"));
         ((TextBlock)header.Children[0]).FontWeight = FontWeight.SemiBold;
-        var more = long_ ? Kit.Button(expanded ? "Show less" : "Show more", () => { if (!_expanded.Remove(message.Id)) _expanded.Add(message.Id); ApplyFilter(rebuild: true); }, "link") : null;
+        void Toggle() { if (!_expanded.Remove(message.Id)) _expanded.Add(message.Id); ApplyFilter(rebuild: true); }
+        var more = details.Length > 0 ? Kit.Button(expanded ? "Hide details" : "Details", Toggle, "link")
+            : long_ ? Kit.Button(expanded ? "Show less" : "Show more", Toggle, "link") : null;
         var copy = Kit.IconButton(Icons.Copy, "Copy message", () => _ = Window.CopyAsync(message.Text));
         copy.VerticalAlignment = VerticalAlignment.Top;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
@@ -340,7 +358,8 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
         card.Res(Border.BackgroundProperty, message.From == "User" ? "AccentSoftBrush" : message.Type == MessageType.System ? "Surface2Brush" : "SurfaceBrush");
         card.BorderThickness = new Thickness(1);
         card.Res(Border.BorderBrushProperty, "BorderBrush");
-        AutomationProperties.SetName(card, $"{label} from {message.From}{(message.To.Length > 0 ? " to " + message.To : "")}: {message.Text}");
+        // What a screen reader is given is what the card shows, not the brief behind Details.
+        AutomationProperties.SetName(card, $"{label} from {message.From}{(message.To.Length > 0 ? " to " + message.To : "")}: {(details.Length > 0 ? task : message.Text)}");
         return card;
     }
 
