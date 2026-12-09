@@ -1,3 +1,4 @@
+using Trex.Core.Sessions;
 using Trex.Desktop.Pages;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -32,6 +33,26 @@ public sealed class LiveHeaderTruthTests
         Assert.False(clock.Stalled);
         clock.Work(true, start.AddMinutes(11));
         Assert.True(clock.Stalled);
+    }
+
+    [Fact]
+    public void The_header_and_the_stats_column_read_one_elapsed_value()
+    {
+        // The header and the column say the run's length in two shapes, and both must round the same way: at 6.6 s the
+        // header read "7 s" while the column read "00:06", which is one value stated twice and disagreeing.
+        var elapsed = TimeSpan.FromSeconds(6.6);
+        Assert.Equal("6 s", LiveActivityHeader.Spoken(elapsed));
+        Assert.Equal("00:06", HomeLiveView.ClockText(elapsed));
+        // The boundary that made it visible: just under a minute.
+        Assert.Equal("59 s", LiveActivityHeader.Spoken(TimeSpan.FromSeconds(59.6)));
+        Assert.Equal("00:59", HomeLiveView.ClockText(TimeSpan.FromSeconds(59.6)));
+        var session = new Session { Status = SessionStatus.Complete };
+        session.Runs.Add(new() { RunId = "r", Agent = "Builder", Seconds = 6.6 });
+        var reported = HomeLiveProjection.Build(session, false).Usage.Elapsed;
+        Assert.InRange(reported.TotalSeconds, 6.6, 6.7);
+        // Whatever the projection hands back, the two surfaces render that one value the same way.
+        Assert.Equal("6 s", LiveActivityHeader.Spoken(reported));
+        Assert.Equal("00:06", HomeLiveView.ClockText(reported));
     }
 
     [Fact]

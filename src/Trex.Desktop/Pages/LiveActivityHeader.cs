@@ -234,7 +234,8 @@ public sealed class LiveActivityHeader : Border
     /// <summary>A length of time in words, so a duration never reads as a time of day.</summary>
     internal static string Spoken(TimeSpan span)
     {
-        var total = (int)Math.Round(span.TotalSeconds);
+        // Whole seconds from the same rule the clock uses, so the two never disagree by a second.
+        var total = (int)HomeLiveView.ElapsedSeconds(span);
         var minutes = total / 60;
         var seconds = total % 60;
         return minutes > 0 ? minutes + " min " + seconds + " s" : seconds + " s";

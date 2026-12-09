@@ -84,6 +84,9 @@ public sealed class ActivityPageFrames
         return
         [
             Make("Save a file named hello3.txt in this project with one line: hello from trex.", SessionStatus.OutputReadyReviewIncomplete, "Review Failed", project, 60, 1),
+            // Two attempts of one request, so the frame shows the fold: the newest attempt carries the result and the row
+            // says how many attempts it took.
+            Make("Save a file named hello2.txt in this project with one line: hello from trex.", SessionStatus.OutputReadyReviewIncomplete, "Review Failed", project, 150, 1),
             Make("Save a file named hello2.txt in this project with one line: hello from trex.", SessionStatus.Complete, "", project, 120, 1),
             Make("Reply with exactly: the sea is calm tonight.", SessionStatus.Interrupted, "", project, 180, 0),
             Make("Write a two-line poem about the sea.", SessionStatus.OutputReadyReviewIncomplete, "Review Skipped", Path.Combine(root, "other"), 240, 2),

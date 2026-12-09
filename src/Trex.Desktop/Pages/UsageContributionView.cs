@@ -115,7 +115,10 @@ public static class AgentStatusView
             var last = observed.LastOrDefault(item => item.Kind is RuntimeEventKind.ToolStarted or RuntimeEventKind.CommandStarted or RuntimeEventKind.Status or RuntimeEventKind.TestStarted) ?? start;
             var active = end is null && SessionStatusText.IsActive(session.Status);
             var modelLabel = ModelLabel(session, start);
-            var state = end?.State.Length > 0 ? end.State : end is not null ? RunOutcomeWords.Failed + " · completion error" : active ? SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? "") : RunOutcomeWords.Incomplete + " · completion not observed";
+            // The event carries the engine's own code for how the call ended (Ok, TimedOut, ...). That is not a word a
+            // person reads, and printed raw it looks like the run's outcome spelled the same, so it goes through the one
+            // word table every other outcome on this screen reads from.
+            var state = end?.State.Length > 0 ? RunWords.Outcome(end.State) : end is not null ? RunOutcomeWords.Failed + " · completion error" : active ? SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? "") : RunOutcomeWords.Incomplete + " · completion not observed";
             var elapsed = end?.Seconds is { } reported ? TaskContributionProjection.Duration(reported) + " call time" : active ? TaskContributionProjection.Duration(Math.Max(0, (DateTimeOffset.UtcNow - start.At).TotalSeconds)) + " elapsed" : "Duration not reported";
             // One status line: the model's confidence folds into it instead of being a second caption.
             const string unconfirmedSuffix = " (selected; unconfirmed)";
