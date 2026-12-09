@@ -74,8 +74,11 @@ public sealed class TrexCapabilityHubUiTests
             page.OnShown();
             Dispatcher.UIThread.RunJobs();
             var view = page.View;
-            foreach (var tab in new[] { "Installed", "Discover", "Skills", "Connected tools", "Needs attention", "Add" })
+            foreach (var tab in new[] { "Installed", "Discover", "Connected tools", "Needs attention", "Add" })
                 Assert.Contains(view.GetLogicalDescendants().OfType<Button>(), item => AutomationProperties.GetName(item) == "Tools: " + tab);
+            // Skills have their own page and their own count, so Tools points at them rather than counting them again.
+            Assert.DoesNotContain(view.GetLogicalDescendants().OfType<Button>(), item => AutomationProperties.GetName(item) == "Tools: Skills");
+            Assert.Contains(view.GetLogicalDescendants().OfType<Button>(), item => AutomationProperties.GetName(item) == "Open Skills");
             Assert.Contains(Texts(view), text => text.Contains("What you already have"));
             // The server added above is installed, so it is listed first, with its type and where it came from.
             Assert.Contains(Texts(view), text => text == "Journey server");

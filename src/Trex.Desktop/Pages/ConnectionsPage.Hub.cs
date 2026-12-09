@@ -84,7 +84,9 @@ public sealed partial class ConnectionsPage
         Grid.SetColumn(_addSlot, 1);
         tabRow.Children.Add(_addSlot);
         var page = Kit.Page(Kit.Column(14,
-            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: skills, connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
+            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
+            // Skills live on their own page with one count; this is the way across, and it carries no number of its own.
+            Kit.Wrap(Kit.Text("Skills have their own page.", "small"), Kit.Button("Open Skills", () => Window.Navigate("skills"), "subtle", Icons.Skills)),
             summaryRow, tabRow, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
