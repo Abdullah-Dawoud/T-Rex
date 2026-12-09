@@ -94,10 +94,13 @@ public sealed class LivePlanBar : Border
 
     /// <summary>The line the bar shows beside the counters, for the check that reads it without a window.</summary>
     public string ActiveText => _active.Text ?? "";
+    public string SummaryText => _summary.Text ?? "";
 
     /// <summary>The counters shown in the collapsed bar, as one line.</summary>
-    public static string SummaryLine(PlanSnapshot plan)
+    public static string SummaryLine(PlanSnapshot plan, bool interrupted = false)
     {
+        // A run nothing owns says so here too, in the header's word: "1 left" read like work still being done on a screen that said it had stopped.
+        if (interrupted) return $"Plan · Interrupted · {plan.Completed} of {plan.Total} done";
         var left = Math.Max(0, plan.Total - plan.Completed - plan.Cancelled - plan.Skipped);
         return $"Plan · {plan.Completed} of {plan.Total} done · {left} left";
     }
@@ -120,7 +123,7 @@ public sealed class LivePlanBar : Border
         var plan = PlanSnapshot.Build(session);
         if (!live && !plan.Unfinished) { IsVisible = false; return; }
         IsVisible = true;
-        _summary.Text = SummaryLine(plan);
+        _summary.Text = SummaryLine(plan, session.Status == Trex.Core.Sessions.SessionStatus.Interrupted);
         _progress.Maximum = Math.Max(1, plan.Total);
         _progress.Value = plan.Completed;
         var active = ActiveTask(plan);

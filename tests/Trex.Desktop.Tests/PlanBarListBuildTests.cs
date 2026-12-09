@@ -36,6 +36,20 @@ public sealed class PlanBarListBuildTests
     }
 
     [AvaloniaFact]
+    public void A_plan_on_an_interrupted_record_reads_Interrupted_and_not_work_left()
+    {
+        // The restarted chat: header, column and card all said Interrupted while this line read "Plan · 0 of 1 done · 1 left" like a run in progress.
+        var session = Running(TaskState.Queued);
+        session.Status = Trex.Core.Sessions.SessionStatus.Interrupted;
+        var bar = new LivePlanBar(id => id);
+        bar.Refresh(session, running: false);
+        Assert.True(bar.IsVisible);
+        Assert.StartsWith("Plan · Interrupted", bar.SummaryText);
+        Assert.DoesNotContain("left", bar.SummaryText);
+        Assert.DoesNotContain("Planning", bar.ActiveText);
+    }
+
+    [AvaloniaFact]
     public void A_finished_run_never_says_it_is_planning_the_next_step()
     {
         // The engine's running flag outlives the run by the time it takes to wind down. The bar read that flag, so a run
