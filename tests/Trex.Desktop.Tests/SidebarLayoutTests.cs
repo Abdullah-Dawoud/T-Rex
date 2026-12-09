@@ -1,9 +1,12 @@
 using Trex.Core;
 using Trex.Core.Platform;
+using Trex.Core.Sessions;
 using Trex.Desktop;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -39,6 +42,41 @@ public sealed class SidebarLayoutTests
             Assert.True(row.ColumnDefinitions[1].Width.IsAuto);
             // The conversation list no longer carries its own New chat button.
             Assert.Single(buttons, button => AutomationProperties.GetName(button) == "New chat");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public void The_sidebar_New_chat_button_starts_a_chat_with_no_project()
+    {
+        // The tester pressed "+" on 3341b8d772 with a trex-demo chat in front and got a new chat that still carried the trex-demo chip and the
+        // "Working in trex-demo" heading. MainWindow.NewRequest had been fixed, but the sidebar button was wired to ConversationList.NewChat,
+        // which only emptied the composer. This presses the button itself, not the method I believed it called.
+        var root = Path.Combine(Path.GetTempPath(), "sidebar-new-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false; core.Settings.Notifications.Enabled = false;
+        core.SaveSettings(core.Settings);
+        var workspace = new Workspace(core, project); var main = new MainWindow(workspace);
+        try
+        {
+            main.Show(); main.UpdateLayout();
+            var chat = new Session { Id = "chat-in-project", Project = project, Status = SessionStatus.Complete, Request = "Save a file named hello.txt" };
+            Assert.True(core.Sessions.Save(chat));
+            workspace.ShowSession(chat);
+            main.Navigate("home");
+            Dispatcher.UIThread.RunJobs(); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(workspace.Project);
+
+            var newChat = Assert.Single(main.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "New chat");
+            newChat.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs(); main.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+
+            // No project, no chat in front, and the heading offers a choice instead of naming the folder it inherited.
+            Assert.Null(workspace.Project);
+            Assert.Null(workspace.Session);
+            Assert.Contains("Choose a project, or start a chat", main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

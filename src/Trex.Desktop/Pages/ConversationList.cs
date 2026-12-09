@@ -56,7 +56,9 @@ public sealed class ConversationList : UserControl
     internal bool SearchVisible => _search.IsVisible;
 
     /// <summary>Starts a new conversation (the button sits beside Home in the navigation).</summary>
-    public void NewChat() { _window.Page<HomePage>("home").NewConversation(); Picked?.Invoke(); }
+    // The sidebar's "+" goes through the window's one New request path, so it clears the project like the command and Ctrl+N do. It used to
+    // open an empty chat that still carried the previous folder, chip and "Working in <project>" heading.
+    public void NewChat() { _window.NewRequest(); Picked?.Invoke(); }
 
     private Workspace Workspace => _window.Workspace;
 
