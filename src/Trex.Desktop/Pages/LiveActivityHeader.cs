@@ -72,6 +72,7 @@ public sealed class LiveActivityHeader : Border
     private bool _simple;
     private double _pulse = 1;
     private string _doneIn = "", _sessionId = "";
+    private string _stateLogged = "";
 
     public LiveActivityHeader(Workspace workspace)
     {
@@ -304,6 +305,23 @@ public sealed class LiveActivityHeader : Border
         // A wait on the person ends the working state: no clock, no step, no Stop. Both waiting states are read the same way.
         if (awaitingApproval) { working = false; status = SessionStatus.WaitingForApproval; }
         var state = LiveHeaderState.From(status, stalled, doneIn, reviewClean, reviewing);
+        // One line per change of what the header draws, carrying the chat and the record's own status, so a sighting on screen can be matched to
+        // a record without a debugger. A header that reads Working for a chat nothing owns becomes a fact in the log instead of a story.
+        var signature = $"{_sessionId}|{status}|{working}|{awaitingApproval}|{state.Label}";
+        if (signature != _stateLogged)
+        {
+            _stateLogged = signature;
+            _workspace.Core.Log.Write("header_state", new
+            {
+                chat = _sessionId,
+                record = _workspace.Session is { } openChat && openChat.Id == _sessionId ? openChat.Status.ToString() : "none",
+                owned = _workspace.RunningSessionIds.Contains(_sessionId),
+                awaiting = awaitingApproval,
+                drawn = status?.ToString() ?? "",
+                label = state.Label,
+                working,
+            });
+        }
         _state = state;
         IsVisible = state.Label.Length > 0;
         if (!IsVisible) return;
