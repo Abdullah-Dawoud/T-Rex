@@ -135,7 +135,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     }
 
     /// <summary>Appends enabled skills to a prompt: name, description and where to read the full instructions.</summary>
-    protected static string WithSkills(string prompt, IReadOnlyList<SkillContext> skills)
+    internal static string WithSkills(string prompt, IReadOnlyList<SkillContext> skills)
     {
         if (skills.Count == 0) return prompt;
         var builder = new StringBuilder(prompt);
@@ -145,7 +145,10 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
             builder.Append("- ").Append(skill.Name).Append(": ").Append(skill.Description)
                 .Append(" (instructions: ").Append(Path.Combine(skill.Folder, "SKILL.md")).Append(")\n");
             // What the entry is and when it fits, so a choice in Auto or Full access is made on the tool's own terms instead of its name.
-            if (skill.Guidance is { Length: > 0 } guidance) builder.Append("  ").Append(guidance).Append('\n');
+            // A catalogue entry always carries guidance. A skill the person wrote or brought in may not, and then the description
+            // is what the agent reads: the line is never blank and the skill is never described by its name alone.
+            var guidance = skill.Guidance is { Length: > 0 } given ? given : skill.Description;
+            if (guidance.Length > 0) builder.Append("  ").Append(guidance).Append('\n');
             if (skill.InlineInstructions is { Length: > 0 } inline)
                 builder.Append("  Instructions:\n").Append(inline).Append('\n');
         }
