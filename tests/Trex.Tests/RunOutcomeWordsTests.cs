@@ -26,12 +26,12 @@ public sealed class RunOutcomeWordsTests
     public void Each_recorded_outcome_has_one_word(string code, string word) => Assert.Equal(word, RunOutcomeWords.For(code));
 
     [Fact]
-    public void A_run_the_person_stopped_is_stopped_in_every_screen()
+    public void A_run_the_person_stopped_is_cancelled_in_every_screen()
     {
         // The header already said "Stopped"; the chip and the graph said "Cancelled" for the same state. The person's act
         // is the word.
-        Assert.Equal("Stopped", RunOutcomeWords.For("Cancelled"));
-        Assert.Equal("Stopped", RunOutcomeWords.ForStatus(SessionStatus.Cancelled));
+        Assert.Equal("Cancelled", RunOutcomeWords.For("Cancelled"));
+        Assert.Equal("Cancelled", RunOutcomeWords.ForStatus(SessionStatus.Cancelled));
     }
 
     [Fact]

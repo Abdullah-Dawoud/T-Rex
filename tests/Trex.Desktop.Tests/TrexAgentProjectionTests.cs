@@ -7,7 +7,7 @@ namespace Trex.Desktop.Tests;
 public sealed class TrexAgentProjectionTests
 {
     [Theory]
-    // The node keeps the specific state. The run-level table gives the run one word as a person reads it ("Stopped" for a
+    // The node keeps the specific state. The run-level table gives the run one word as a person reads it ("Cancelled" for a
     // run they stopped), and the graph must not inherit that: a node says how one agent ended, and a stop by the person and
     // a stop by the app are different answers to that question.
     [InlineData("Cancelled", "Cancelled")]

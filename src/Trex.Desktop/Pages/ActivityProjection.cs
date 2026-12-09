@@ -34,10 +34,10 @@ public static class ActivityProjection
     {
         ActivityOutcome.OutputReadyReviewIncomplete => "Finished · Review incomplete",
         ActivityOutcome.OutputReady => "Output ready",
-        ActivityOutcome.Completed => "Finished",
+        ActivityOutcome.Completed => "Done",
         ActivityOutcome.Failed => "Failed",
         ActivityOutcome.ReviewNeeded => "Needs a review",
-        ActivityOutcome.Stopped => "Stopped",
+        ActivityOutcome.Stopped => "Cancelled",
         _ => "No result recorded",
     };
 

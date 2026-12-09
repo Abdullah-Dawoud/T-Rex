@@ -21,8 +21,7 @@ public static class RunOutcomeWords
         "TimedOut" => "Timed out",
         "AuthRequired" => "Needs sign-in",
         "Failed" or "Error" => "Failed",
-        // The person stopped it: the word is the act, not a system word for it.
-        "Cancelled" => "Stopped",
+        "Cancelled" => "Cancelled",
         "Interrupted" => "Interrupted",
         "Unavailable" => "Unavailable",
         "" => "No result",

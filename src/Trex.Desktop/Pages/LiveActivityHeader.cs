@@ -35,7 +35,7 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
         // else stopped": a state added later has to be given a word here before the header will claim it ended.
         if (value is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
             or SessionStatus.Cancelled or SessionStatus.Interrupted or SessionStatus.ExecutionReview)
-            return new((doneIn.Length > 0 ? "Stopped after " : "Stopped") + doneIn,
+            return new((doneIn.Length > 0 ? "Cancelled after " : "Cancelled") + doneIn,
                 "WarningBrush", StopVisible: false, Animating: false);
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }

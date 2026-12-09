@@ -774,9 +774,9 @@ public sealed class HomeLiveView : UserControl
             row.StatusBase = statusText;
             // Present tense while it runs, past tense once it finished, the way an agent's own log reads. A parenthetical
             // appears only when the state is not the ordinary finished one, so a normal line carries no status word.
-            var verb = Verb(step, labelText);
+            var verb = Verb(step, labelText, _window.Workspace.Session?.Status is SessionStatus.Cancelled or SessionStatus.Interrupted);
             // A download already states its own word as the line's state, so it is not repeated in the text.
-            var aside = step.Problem ? " (failed)" : "";
+            var aside = step.Problem && _window.Workspace.Session?.Status is not (SessionStatus.Cancelled or SessionStatus.Interrupted) ? " (failed)" : "";
             var shown = verb + aside;
             if (row.Label.Text != shown) row.Label.Text = shown;
             var preview = OutputPreview(step);
@@ -807,7 +807,7 @@ public sealed class HomeLiveView : UserControl
     }
 
     /// <summary>The verb a line reads as, in the tense of the step: "Running dotnet test" while it runs, "Ran dotnet test" once it finished.</summary>
-    private static string Verb(HomeWorkStep step, string labelText)
+    private static string Verb(HomeWorkStep step, string labelText, bool stopped = false)
     {
         var first = step.Group.Events[0];
         var kind = step.Group.Representative.Kind == RuntimeEventKind.CommandCompleted ? RuntimeEventKind.CommandStarted : first.Kind;
@@ -823,7 +823,8 @@ public sealed class HomeLiveView : UserControl
             RuntimeEventKind.DownloadChanged => ("Downloading", "Downloaded"),
             RuntimeEventKind.AgentStarted or RuntimeEventKind.AgentCompleted => ("Working", "Worked"),
             RuntimeEventKind.ReviewStarted or RuntimeEventKind.ReviewFinding => ("Reviewing", "Reviewed"),
-            RuntimeEventKind.Error => ("Failed", "Failed"),
+            // A step inside a run the person stopped did not fail: it was stopped with the run, and the line says so.
+            RuntimeEventKind.Error => stopped ? ("Stopping", "Cancelled") : ("Failed", "Failed"),
             _ => ("Working", "Done"),
         };
         return (step.Active ? running : done) + " " + labelText;
