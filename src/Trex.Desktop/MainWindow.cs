@@ -313,6 +313,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     }
 
     private Control? _overlayWatch;
+    private DispatcherTimer? _overlayWatchTimer;
 
     /// <summary>The type chain from a control up to this window, so a log line names who owns what took the press.</summary>
     private string Chain(Control control)
@@ -333,12 +334,12 @@ public sealed class MainWindow : Window, IWorkspaceUi
     /// records the overlay's own state, who owns it, and every change to its visibility or hit-testability from the moment the window opens, so the
     /// next cycle shows when it becomes and stops being able to take a press instead of leaving that to inference.
     /// </summary>
-    private void WatchLightDismissOverlay(string when)
+    private void WatchLightDismissOverlay(string when, bool logAbsent = true)
     {
         var overlay = this.GetVisualDescendants().OfType<Control>().FirstOrDefault(control => control.GetType().Name == "LightDismissOverlayLayer");
         if (overlay is null)
         {
-            _workspace.Core.Log.Write("overlay_state", new { when, present = false });
+            if (logAbsent) _workspace.Core.Log.Write("overlay_state", new { when, present = false });
             return;
         }
         if (ReferenceEquals(overlay, _overlayWatch)) return;
@@ -349,6 +350,29 @@ public sealed class MainWindow : Window, IWorkspaceUi
             if (change.Property == Visual.IsVisibleProperty || change.Property == InputElement.IsHitTestVisibleProperty
                 || change.Property == Visual.OpacityProperty) WriteOverlayState("changed", overlay);
         };
+    }
+
+    /// <summary>
+    /// The gap the first log left: the layer was absent at open and present at the press, and nothing recorded the moment it arrived, so the popup
+    /// could only be bracketed between two other events. This watches for it while it is absent, writes one line the moment it appears, and stops.
+    /// </summary>
+    private void WatchForOverlayAppearance()
+    {
+        if (_overlayWatchTimer is not null || _overlayWatch is not null) return;
+        var started = DateTimeOffset.Now;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _overlayWatchTimer = timer;
+        timer.Tick += (_, _) =>
+        {
+            if (_overlayWatch is not null || DateTimeOffset.Now - started > TimeSpan.FromMinutes(3))
+            {
+                timer.Stop();
+                _overlayWatchTimer = null;
+                return;
+            }
+            WatchLightDismissOverlay("appeared", logAbsent: false);
+        };
+        timer.Start();
     }
 
     private void WriteOverlayState(string when, Control overlay) => _workspace.Core.Log.Write("overlay_state", new
@@ -372,6 +396,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
                 home.FocusComposer();
         }, DispatcherPriority.Input);
         WatchLightDismissOverlay("opened");
+        WatchForOverlayAppearance();
         DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("after-open"), TimeSpan.FromMilliseconds(400));
         DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("settled"), TimeSpan.FromMilliseconds(1600));
         foreach (var notice in _workspace.Core.StartupNotices) Toast(TrexInfo.DisplayName, notice, ToastKind.Info);
