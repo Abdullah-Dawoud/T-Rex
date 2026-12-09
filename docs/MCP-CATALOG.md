@@ -6,7 +6,8 @@ package, stores any setting the person enters, hands the tools to the enabled ag
 one read-only call.
 
 The catalog lives in `src/Trex.Core/Skills/mcp-catalog.json` and is embedded in the build. It is a second catalog, not a replacement:
-`skills-catalog.json` keeps the reviewed instruction skills and its own MCP entries, and the program index points at either file's ids.
+`skills-catalog.json` keeps the reviewed instruction skills and the MCP entries that need a metered account of their own or have no repository
+to check, and the program index points at either file's ids.
 
 ## What gets in
 
@@ -14,7 +15,8 @@ The catalog lives in `src/Trex.Core/Skills/mcp-catalog.json` and is embedded in 
    in the catalog; it is named in the gaps list below instead of shipped with a warning.
 2. **Open source wherever a free open-source option exists.** The licence is read from the licence file at the pinned commit and recorded
    with its SHA-256. A repository with no licence file is refused.
-3. **Pinnable.** The entry starts an exact npm or PyPI version, and that version is the one recorded in its evidence.
+3. **Pinnable.** A local entry starts an exact npm or PyPI version, and that version is the one recorded in its evidence. A hosted entry starts
+   nothing: it records the endpoint it connects to, and the repository's README documents that endpoint.
 4. **For a program a person has.** Every entry belongs to at least one program, and every program belongs to a group.
 5. **Evidenced in the entry, not in the file.** Every server the tab offers records what was checked on the entry itself: a repository
    pinned to a commit, the licence file with its SHA-256 and the identifier read from that file, and the README hash. That holds whether
@@ -32,6 +34,10 @@ states what the server is, what it is good for, when it fits and when it does no
 never as orders to the reader, because an entry that says "use this for X" turns a choice into an obligation. `McpCatalog.Problems`
 refuses an entry without it.
 
+A hosted entry also says, in that same text, who receives the requests: the company that runs the endpoint, named plainly. A hosted server
+sends the person's work to somebody else's machine, and the agent choosing in Auto access is making that decision on their behalf, so the
+destination belongs where the agent reads it rather than in a footnote.
+
 ## The evidence on every entry
 
 | Field | What it is |
@@ -40,12 +46,17 @@ refuses an entry without it.
 | `verify.commit` | The commit the licence and README were read at. |
 | `verify.license.path`, `.sha256`, `.spdx` | The licence file, its SHA-256, and the identifier read from the file itself. |
 | `verify.readme.path`, `.sha256` | The README at the same commit. |
-| `verify.package` | npm or PyPI name and the exact version the entry starts. |
-| `verify.binding` | `package-metadata` when the package registry itself names the repository; `readme-documents-package` when it does not and the repository's README documents the package. |
+| `verify.package` | npm or PyPI name and the exact version the entry starts. Empty for a hosted entry. |
+| `verify.endpoint` | The hosted endpoint the entry connects to, identical to `mcp.url`. Empty for a local entry. |
+| `verify.binding` | `package-metadata` when the package registry itself names the repository; `readme-documents-package` when it does not and the repository's README documents the package; `readme-documents-endpoint` for a hosted entry, whose README documents the endpoint. |
 | `verify.checked` | The date all of the above was checked. |
 
 `McpCatalog.Problems` enforces this at load and in tests: an entry that fails is dropped one by one, so a broken entry never hides the rest
 and nothing unverified reaches the Tools page. `McpCatalogTests` runs the same checks over the shipped catalog.
+
+An entry carries one complete set of one of two shapes, and never half of each: a local server records its package and no endpoint, a hosted
+server records its endpoint and no package. The test that used to say "every entry is pinned to a package version" now says that, which is the
+stronger statement: it fails on a hosted entry with a stray package field and on a local one with a stray endpoint.
 
 Re-check the whole catalog (network required):
 

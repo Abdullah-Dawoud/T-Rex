@@ -5,7 +5,7 @@ namespace Trex.Tests;
 /// <summary>
 /// The MCP catalog is a promise about code that runs on a person's computer, with their files and their accounts. These tests hold every
 /// entry to the evidence it claims: a repository pinned to a commit, the licence file with its SHA-256 and the identifier read from that
-/// file, a README hash, the exact package version it starts, and a program a person would recognise.
+/// file, a README hash, the package version it starts or the hosted endpoint it connects to, and a program a person would recognise.
 /// </summary>
 public sealed class McpCatalogTests
 {
@@ -37,7 +37,7 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
-    public void Every_entry_is_pinned_to_a_commit_a_licence_and_a_package_version()
+    public void Every_entry_carries_one_complete_evidence_set_of_its_two_shapes()
     {
         foreach (var entry in Catalog.Servers)
         {
@@ -45,10 +45,28 @@ public sealed class McpCatalogTests
             Assert.Matches("^[0-9a-f]{64}$", entry.Verify.License!.Sha256);
             Assert.Matches("^[0-9a-f]{64}$", entry.Verify.Readme!.Sha256);
             Assert.False(string.IsNullOrWhiteSpace(entry.Verify.License.Spdx));
-            Assert.False(string.IsNullOrWhiteSpace(entry.Verify.Package!.Version));
-            Assert.Equal(entry.Verify.Package.Version, entry.Manifest.Version);
             Assert.Equal(entry.Verify.License.Spdx, entry.Manifest.License);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Manifest.Version));
+            if (entry.Manifest.Mcp!.Transport == "stdio")
+            {
+                // A local server proves the package it starts, and that the package and the repository are tied together by evidence.
+                Assert.NotNull(entry.Verify.Package);
+                Assert.Equal(entry.Verify.Package!.Version, entry.Manifest.Version);
+                Assert.True(entry.Verify.Binding is "package-metadata" or "readme-documents-package", entry.Id + " does not say how its package was tied to its repository.");
+                Assert.Empty(entry.Verify.Endpoint);
+            }
+            else
+            {
+                // A hosted server starts no package: what it proves is the endpoint, and that the recorded one is the one it connects to.
+                Assert.Null(entry.Verify.Package);
+                Assert.False(string.IsNullOrWhiteSpace(entry.Verify.Endpoint), entry.Id + " records no endpoint.");
+                Assert.Equal(entry.Verify.Endpoint, entry.Manifest.Mcp.Url);
+                Assert.Equal("readme-documents-endpoint", entry.Verify.Binding);
+            }
         }
+        // Both shapes are real, not a branch nobody exercises.
+        Assert.Contains(Catalog.Servers, entry => entry.Manifest.Mcp!.Transport == "http");
+        Assert.Contains(Catalog.Servers, entry => entry.Manifest.Mcp!.Transport == "stdio");
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class SkillSetupService(SkillManager manager, TrexSettings setting
         var installed = manager.Installed().FirstOrDefault(skill => skill.Id == skillId);
         if (installed is null)
         {
-            var manifest = manager.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId) ?? throw new SkillException("This skill is unavailable in the current catalog.");
+            var manifest = manager.ManifestOf(skillId) ?? throw new SkillException("This skill is unavailable in the current catalog.");
             installed = await manager.InstallAsync(manifest, approvedChoices, null, cancellationToken, review);
         }
         cancellationToken.ThrowIfCancellationRequested();

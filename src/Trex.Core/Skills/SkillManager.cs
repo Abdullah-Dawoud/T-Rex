@@ -117,6 +117,16 @@ public sealed partial class SkillManager
         return new SkillCatalog { Format = catalog.Format, FormatVersion = catalog.FormatVersion, Updated = catalog.Updated, Source = catalog.Source, Skills = valid, Packs = packs };
     }
 
+    /// <summary>
+    /// Every manifest this build can offer, from both catalogs: the skill catalog's entries and the MCP catalog's servers. A tool id resolves
+    /// the same way on every page, so a server that lives in the MCP catalog cannot make a lookup come back empty on a page that reads the
+    /// skill catalog.
+    /// </summary>
+    public IReadOnlyList<SkillManifest> Everything() => Catalog().Skills.Concat(McpCatalog.Skills()).ToArray();
+
+    /// <summary>One manifest from either catalog, by id; null when this build carries no such tool.</summary>
+    public SkillManifest? ManifestOf(string id) => Everything().FirstOrDefault(skill => skill.Id.Equals(id, StringComparison.Ordinal));
+
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,62}$")]
     private static partial Regex IdPattern();
 

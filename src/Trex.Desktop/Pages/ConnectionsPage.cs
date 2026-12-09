@@ -100,7 +100,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     private Trex.Core.Skills.SkillManifest? ReviewedMatch(ExternalMcpServer server)
     {
         var words = server.Args.Append(server.Command).Append(server.Url).Select(Package).Where(word => word.Length > 3).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Mcp is { } mcp
+        return Workspace.Core.Skills.Everything().FirstOrDefault(skill => skill.Mcp is { } mcp
             && (mcp.Url.Length > 0 && words.Contains(Package(mcp.Url)) || mcp.Args.Select(Package).Any(package => package.Length > 3 && words.Contains(package))));
     }
 

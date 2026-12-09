@@ -3,9 +3,9 @@
 
     python3 tools/verify-mcp-catalog.py [-v]
 
-For each server it reads the licence file and the README at the pinned commit, compares the SHA-256 recorded in the catalog, confirms the
-pinned package version still exists on npm or PyPI, and checks the entry's manifest points at that same package. Exit code 1 means at least
-one entry no longer matches what the catalog says about it; the fix is a review, not a silent re-hash.
+For each server it reads the licence file and the README at the pinned commit and compares the SHA-256 recorded in the catalog. A local entry
+must also start the exact npm or PyPI version recorded for it; a hosted entry must record the endpoint it connects to. Exit code 1 means at
+least one entry no longer matches what the catalog says about it; the fix is a review, not a silent re-hash.
 """
 import hashlib
 import json
@@ -58,6 +58,14 @@ def check(entry, verbose):
             problems.append(f"{entry['id']}: {key} {path} changed ({expected[:12]} -> {actual[:12]})")
         elif verbose:
             print(f"  ok  {entry['id']}: {key} {path} {actual[:12]}")
+    if (manifest.get("mcp") or {}).get("transport") == "http":
+        # A hosted entry starts no package: what it proves is the endpoint, and that the recorded one is the one it connects to.
+        endpoint = verify.get("endpoint", "")
+        if not endpoint:
+            problems.append(f"{entry['id']}: no endpoint recorded")
+        elif endpoint != (manifest.get("mcp") or {}).get("url", ""):
+            problems.append(f"{entry['id']}: the recorded endpoint is not the one the entry connects to")
+        return problems
     package = verify.get("package") or {}
     kind, name, version = package.get("kind", ""), package.get("name", ""), package.get("version", "")
     if kind not in ("npm", "pypi") or not name or not version:

@@ -39,7 +39,8 @@ public sealed class McpFileRecord
     public string Spdx { get; set; } = "";
 }
 
-/// <summary>What was checked for one entry: the repository at a commit, its licence and README, and the package it starts.</summary>
+/// <summary>What was checked for one entry: the repository at a commit, its licence and README, and either the package it starts or the hosted
+/// endpoint it connects to. Every entry carries one complete set of one of those two shapes.</summary>
 public sealed class McpCatalogEvidence
 {
     public string Repository { get; set; } = "";
@@ -47,10 +48,13 @@ public sealed class McpCatalogEvidence
     public McpPackageRecord? Package { get; set; }
     public McpFileRecord? License { get; set; }
     public McpFileRecord? Readme { get; set; }
+    /// <summary>The hosted endpoint the entry connects to; empty for a server that starts a local package.</summary>
+    public string Endpoint { get; set; } = "";
     public string Checked { get; set; } = "";
     /// <summary>
     /// "package-metadata" when the package registry itself names this repository; "readme-documents-package" when it does not and the
-    /// repository's own README documents the package, so the package and the repository are still tied together by evidence.
+    /// repository's own README documents the package; "readme-documents-endpoint" when the repository's README documents the hosted endpoint
+    /// the entry connects to.
     /// </summary>
     public string Binding { get; set; } = "";
 }
@@ -234,7 +238,15 @@ public static partial class McpCatalog
                 problems.Add("The command line does not pin the recorded package version.");
             if (mcp.Args.Any(arg => arg.IndexOfAny(['&', '|', ';', '<', '>', '`', '$', '\n']) >= 0)) problems.Add("An argument could be read by a shell.");
         }
-        else if (mcp.Transport != "http") problems.Add("Unknown transport.");
+        else if (mcp.Transport == "http")
+        {
+            // A hosted server starts no package. What it proves instead is the endpoint, and that the recorded one is the one it connects to.
+            if (verify.Endpoint.Length == 0) problems.Add("The hosted endpoint is not recorded.");
+            else if (!verify.Endpoint.Equals(mcp.Url, StringComparison.Ordinal)) problems.Add("The recorded endpoint is not the one the entry connects to.");
+            if (verify.Package is not null) problems.Add("A hosted server starts no package.");
+            if (verify.Binding != "readme-documents-endpoint") problems.Add("How the endpoint was tied to the repository is not recorded.");
+        }
+        else problems.Add("Unknown transport.");
         var verify = entry.Verify;
         if (!RepositoryPattern().IsMatch(verify.Repository)) problems.Add("The repository is not recorded.");
         if (!CommitPattern().IsMatch(verify.Commit)) problems.Add("The repository is not pinned to a commit.");
@@ -249,7 +261,7 @@ public static partial class McpCatalog
         var readme = verify.Readme;
         if (readme is null || readme.Path.Length == 0 || !Sha256Pattern().IsMatch(readme.Sha256)) problems.Add("The README hash is not recorded.");
         if (!DatePattern().IsMatch(verify.Checked)) problems.Add("The date it was checked is not recorded.");
-        if (verify.Binding is not ("package-metadata" or "readme-documents-package")) problems.Add("How the package was tied to the repository is not recorded.");
+        if (verify.Binding is not ("package-metadata" or "readme-documents-package" or "readme-documents-endpoint")) problems.Add("How the entry was tied to the repository is not recorded.");
         if (mcp.SecretEnv.Any(name => !SecretNamePattern().IsMatch(name))) problems.Add("A setting name is not valid.");
         if (manifest.Auth is { Type: SkillAuthType.ApiKey } auth && !mcp.SecretEnv.Contains(auth.Secret)) problems.Add("The account key is not one of the server's settings.");
         if (manifest.Auth is not null && !manifest.Permissions.Contains(SkillPermission.Mcp)) problems.Add("A server that needs an account must declare the MCP permission.");

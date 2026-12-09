@@ -138,7 +138,7 @@ public sealed class ConnectionUi(MainWindow window)
                     await Workspace.CheckGitHubCliAsync();
                     window.Toast("GitHub CLI", Workspace.GhSignedIn == true ? "Signed in." : "Not signed in. Use Sign in.", Workspace.GhSignedIn == true ? ToastKind.Success : ToastKind.Info);
                     break;
-                case ConnectionActionKind.Test when Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == action.Argument) is { Manifest.Kind: Trex.Core.Skills.SkillKind.Mcp } && Workspace.Core.Skills.Catalog().Skills.Any(skill => skill.Id == action.Argument):
+                case ConnectionActionKind.Test when Workspace.Core.Skills.Installed().FirstOrDefault(skill => skill.Id == action.Argument) is { Manifest.Kind: Trex.Core.Skills.SkillKind.Mcp } && Workspace.Core.Skills.ManifestOf(action.Argument) is not null:
                     await new ConnectWizard(window).RunAsync(action.Argument);
                     break;
                 case ConnectionActionKind.Test:

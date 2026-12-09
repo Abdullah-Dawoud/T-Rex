@@ -4756,6 +4756,777 @@
         "checked": "2026-12-09",
         "binding": "package-metadata"
       }
+    },
+    {
+      "id": "playwright-mcp",
+      "programs": [
+        "browser"
+      ],
+      "path_argument": "",
+      "setup": "Downloads its own Chromium the first time it runs.",
+      "manifest": {
+        "id": "playwright-mcp",
+        "name": "Browser (Playwright MCP)",
+        "kind": "mcp",
+        "description": "Lets agents open web pages, click, type and read pages in a real browser.",
+        "author": "Microsoft",
+        "version": "0.0.86",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/microsoft/playwright-mcp",
+        "categories": [
+          "Recommended",
+          "Web",
+          "Testing"
+        ],
+        "recommended": true,
+        "trust": "verified",
+        "capabilities": [
+          "browser"
+        ],
+        "permissions": [
+          "network",
+          "browser",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": {
+          "label": "npm downloads of @playwright/mcp, last month",
+          "value": 23800747,
+          "as_of": "2026-09-24"
+        },
+        "release_notes": "Pinned npm version 0.0.86 (published 2026-11-18). Read at commit 24f972d on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-11-18",
+        "tags": [
+          "popular"
+        ],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@playwright/mcp@0.0.86",
+            "--isolated"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Gives agents a real browser: open pages, click, type, read the page and take screenshots. A good fit for interactive or signed-in browsing. A plain page read is cheaper through a fetch server.",
+        "source": null
+      },
+      "verify": {
+        "repository": "microsoft/playwright-mcp",
+        "commit": "24f972d84083d56f87e95e41cf7dfa617b76f8a0",
+        "package": {
+          "kind": "npm",
+          "name": "@playwright/mcp",
+          "version": "0.0.86"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "9a7110fc2d2f964038e5dc49128f908f29f47a574c961cba16085914e879cbda",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "c0acf2ef9970b7f25611f975ac10eefd270a510fe5e0429dec6ddb538c28d8f6"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "chrome-devtools-mcp",
+      "programs": [
+        "browser"
+      ],
+      "path_argument": "",
+      "setup": "Needs Chrome installed on this computer.",
+      "manifest": {
+        "id": "chrome-devtools-mcp",
+        "name": "Chrome DevTools",
+        "kind": "mcp",
+        "description": "Lets agents inspect a Chrome page: console, network requests and performance traces.",
+        "author": "Google Chrome DevTools team",
+        "version": "1.15.0",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        "categories": [
+          "Web",
+          "Debugging"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "browser",
+          "debugging"
+        ],
+        "permissions": [
+          "network",
+          "browser",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node",
+          "chrome"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": {
+          "label": "npm downloads of chrome-devtools-mcp, last month",
+          "value": 7881886,
+          "as_of": "2026-09-24"
+        },
+        "release_notes": "Pinned npm version 1.15.0 (published 2026-12-02). Read at commit df9c241 on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-02",
+        "tags": [
+          "popular"
+        ],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "chrome-devtools-mcp@1.15.0"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Inspects a Chrome page: console messages, network requests and performance traces. A good fit for debugging how a web page behaves. It does not read a page's content for research.",
+        "source": null
+      },
+      "verify": {
+        "repository": "ChromeDevTools/chrome-devtools-mcp",
+        "commit": "df9c2410fd016eb67514afb07f5b2d8c548b6cc7",
+        "package": {
+          "kind": "npm",
+          "name": "chrome-devtools-mcp",
+          "version": "1.15.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "09e92e51cfc92473c72383e7cf9e1f3c9589d56eb4d24166c6e6199dc400c278"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "web-fetch",
+      "programs": [
+        "search"
+      ],
+      "path_argument": "",
+      "setup": "Needs uv. It can reach addresses on the local network.",
+      "manifest": {
+        "id": "web-fetch",
+        "name": "Web Research (Fetch)",
+        "kind": "mcp",
+        "description": "Lets agents download a web page and read it as text.",
+        "author": "Model Context Protocol project",
+        "version": "2026.12.5",
+        "license": "MIT",
+        "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+        "categories": [
+          "Recommended",
+          "Research",
+          "Web"
+        ],
+        "recommended": true,
+        "trust": "verified",
+        "capabilities": [
+          "web_research"
+        ],
+        "permissions": [
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. It can reach local network addresses; use it only with sites you trust.",
+        "popularity": null,
+        "release_notes": "Pinned PyPI version 2026.12.5 (published 2026-12-05). Read at commit e849e7c on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "Can reach addresses on your local network.",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-server-fetch==2026.12.5"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Downloads a web page and returns it as readable text. A good fit for a page that can be read without a click or a sign-in. A page that needs either is a job for a browser.",
+        "source": null
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-server-fetch",
+          "version": "2026.12.5"
+        },
+        "license": {
+          "path": "src/fetch/LICENSE",
+          "sha256": "8cc7c6e33b24ed4ee8fcccc33eccf102549d04fa4cb9737cecc9770dad1080ff",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "src/fetch/README.md",
+          "sha256": "df1357281c9d05201f830367b740814c1b38dd6fe152ca4a240a7da543a4ec94"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "aws-docs",
+      "programs": [
+        "code-docs"
+      ],
+      "path_argument": "",
+      "setup": "Needs uv. Reads public AWS documentation; no AWS account is involved.",
+      "manifest": {
+        "id": "aws-docs",
+        "name": "AWS Documentation",
+        "kind": "mcp",
+        "description": "Search and read official AWS documentation. No AWS account needed.",
+        "author": "AWS Labs",
+        "version": "1.2.8",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/awslabs/mcp/tree/main/src/aws-documentation-mcp-server",
+        "categories": [
+          "Research",
+          "DevOps"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "web_research"
+        ],
+        "permissions": [
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": null,
+        "release_notes": "Pinned PyPI version 1.2.8 (published 2026-11-30). Read at commit 56b072f on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-11-30",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "awslabs.aws-documentation-mcp-server==1.2.8"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Searches and reads official AWS documentation, with no AWS account. A good fit for an AWS service question that needs current docs. It cannot see the person's own AWS resources.",
+        "source": null
+      },
+      "verify": {
+        "repository": "awslabs/mcp",
+        "commit": "56b072fe0ec84ac9846187296b4ee0fa11d193fe",
+        "package": {
+          "kind": "pypi",
+          "name": "awslabs.aws-documentation-mcp-server",
+          "version": "1.2.8"
+        },
+        "license": {
+          "path": "src/aws-documentation-mcp-server/LICENSE",
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "src/aws-documentation-mcp-server/README.md",
+          "sha256": "5a91969a208629a9c9745fc3b805a9edbaaec8538ee6e7663be50b9e4963d782"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "cloudflare-docs",
+      "programs": [
+        "code-docs"
+      ],
+      "path_argument": "",
+      "setup": "No account needed: the endpoint is Cloudflare's own documentation service.",
+      "manifest": {
+        "id": "cloudflare-docs",
+        "name": "Cloudflare Docs",
+        "kind": "mcp",
+        "description": "Search Cloudflare's developer documentation (Workers, Pages, R2, D1 and more). No account needed.",
+        "author": "Cloudflare",
+        "version": "a21972e",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/cloudflare/mcp-server-cloudflare",
+        "categories": [
+          "Research",
+          "DevOps"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "web_research"
+        ],
+        "permissions": [
+          "network",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": null,
+        "release_notes": "Hosted endpoint at https://docs.mcp.cloudflare.com/mcp, checked 2026-12-09; the repository was read at commit a21972e and its licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-10-22",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "http",
+          "url": "https://docs.mcp.cloudflare.com/mcp",
+          "secret_env": []
+        },
+        "guidance": "Searches Cloudflare's developer documentation for Workers, Pages, R2, D1 and more, with no account. A good fit for a Cloudflare question that needs current docs. It cannot see the person's own Cloudflare account. The search text goes to Cloudflare's documentation service.",
+        "source": null
+      },
+      "verify": {
+        "repository": "cloudflare/mcp-server-cloudflare",
+        "commit": "a21972e219289337731a066befb5c66886b9ce7b",
+        "package": null,
+        "license": {
+          "path": "LICENSE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "6e79c8c11bd111e95917c001e756d1458854099caf0655b46cfeb16243a7dd3d"
+        },
+        "endpoint": "https://docs.mcp.cloudflare.com/mcp",
+        "checked": "2026-12-09",
+        "binding": "readme-documents-endpoint"
+      }
+    },
+    {
+      "id": "repomix",
+      "programs": [
+        "repomix"
+      ],
+      "path_argument": "",
+      "setup": "Needs Node. Runs on this computer and can write a packed file into the project.",
+      "manifest": {
+        "id": "repomix",
+        "name": "Repository Packer (Repomix)",
+        "kind": "mcp",
+        "description": "Packs a repository or folder into one compact, AI-friendly file with token counts. Its compress mode keeps only code structure (signatures, types) so agents read far fewer tokens.",
+        "author": "Kazuki Yamada (Repomix)",
+        "version": "1.19.0",
+        "license": "MIT",
+        "homepage": "https://github.com/yamadashy/repomix",
+        "categories": [
+          "Efficiency",
+          "Developer"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "mcp"
+        ],
+        "permissions": [
+          "read_files",
+          "write_files",
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The project states that compress mode reduces tokens by about 70%; T-Rex has not measured this and the saving depends on the code.",
+        "popularity": {
+          "label": "GitHub stars of yamadashy/repomix",
+          "value": 28482,
+          "as_of": "2026-09-24"
+        },
+        "release_notes": "Pinned npm version 1.19.0 (published 2026-11-08). Read at commit 597d877 on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-11-08",
+        "tags": [
+          "popular"
+        ],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "repomix@1.19.0",
+            "--mcp"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Packs a repository or folder into one compact file with token counts, and its compress mode keeps only signatures and types. A good fit for handing a whole codebase to an agent within a token budget. It loses the bodies that a specific edit needs.",
+        "source": null
+      },
+      "verify": {
+        "repository": "yamadashy/repomix",
+        "commit": "597d8773d6e8dd21203df1da02b9f17b957a4dd9",
+        "package": {
+          "kind": "npm",
+          "name": "repomix",
+          "version": "1.19.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "7a2200260d2e6a8d1137dfc85877d44029055863013123743ef56d625b4fb095",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "c8306b49f0930d13227335c211727ef934b7918445989a7150df9ec149d520e1"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "windows-mcp",
+      "programs": [
+        "windows"
+      ],
+      "path_argument": "",
+      "setup": "Windows only. Needs uv and a desktop session to drive.",
+      "manifest": {
+        "id": "windows-mcp",
+        "name": "Windows Computer Use (Windows-MCP)",
+        "kind": "mcp",
+        "description": "Lets agents see the Windows desktop (screenshots and the UI tree) and click, type, scroll and open apps.",
+        "author": "CursorTouch",
+        "version": "0.9.1",
+        "license": "MIT",
+        "homepage": "https://github.com/CursorTouch/Windows-MCP",
+        "categories": [
+          "Automation"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "mcp"
+        ],
+        "permissions": [
+          "read_files",
+          "write_files",
+          "run_commands",
+          "network",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.",
+        "popularity": {
+          "label": "GitHub stars of CursorTouch/Windows-MCP",
+          "value": 7153,
+          "as_of": "2026-09-24"
+        },
+        "release_notes": "Pinned PyPI version 0.9.1 (published 2026-12-02). Read at commit 2c1c2ac on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-02",
+        "tags": [
+          "advanced"
+        ],
+        "risk_note": "Full control of your desktop: it can click anything, type anywhere, run PowerShell and change files. The project warns it can perform irreversible operations. T-Rex asks before every use.",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "windows-mcp==0.9.1",
+            "serve"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Sees the Windows desktop through screenshots and the UI tree and can click, type, scroll and open apps. A good fit for a Windows application with no API. It is the slowest way to do anything a dedicated tool already does.",
+        "source": null
+      },
+      "verify": {
+        "repository": "CursorTouch/Windows-MCP",
+        "commit": "2c1c2acaf9ffd5e0199944ba957bcab659aedffa",
+        "package": {
+          "kind": "pypi",
+          "name": "windows-mcp",
+          "version": "0.9.1"
+        },
+        "license": {
+          "path": "LICENSE.md",
+          "sha256": "20ced59173768e20e91a43e3a80443aa1200b129c134f07f0cc45779747a1743",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "67fdd635dd0b919c787f5cac47427762550d112adb187ef637e1dd0098257893"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "youtube-transcript",
+      "programs": [
+        "youtube"
+      ],
+      "path_argument": "",
+      "setup": "Needs Node. Reads public videos that carry captions.",
+      "manifest": {
+        "id": "youtube-transcript",
+        "name": "YouTube Transcripts",
+        "kind": "mcp",
+        "description": "Lets agents fetch the transcript of a YouTube video for fast content research.",
+        "author": "kimtaeyoon83",
+        "version": "0.1.1",
+        "license": "MIT",
+        "homepage": "https://github.com/kimtaeyoon83/mcp-server-youtube-transcript",
+        "categories": [
+          "Research",
+          "Web"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "web_research"
+        ],
+        "permissions": [
+          "network",
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Works only for videos that have captions.",
+        "popularity": {
+          "label": "GitHub stars of kimtaeyoon83/mcp-server-youtube-transcript",
+          "value": 610,
+          "as_of": "2026-11-26"
+        },
+        "release_notes": "Pinned npm version 0.1.1 (published 2024-11-29). Read at commit bd3437a on 2026-12-09; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2024-11-29",
+        "tags": [],
+        "risk_note": "Sends video IDs to YouTube.",
+        "cost": "free",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@kimtaeyoon83/mcp-server-youtube-transcript@0.1.1"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Fetches a YouTube video's transcript for fast reading and search. A good fit for a public video with captions. It cannot read a private video or one with no transcript. The video ID goes to YouTube.",
+        "source": null
+      },
+      "verify": {
+        "repository": "kimtaeyoon83/mcp-server-youtube-transcript",
+        "commit": "bd3437acd016a50e07dea20a0abe68f59c39c3b7",
+        "package": {
+          "kind": "npm",
+          "name": "@kimtaeyoon83/mcp-server-youtube-transcript",
+          "version": "0.1.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "220400753d5954e105b8d3d1a5ebd5b86c1d4a29a538ac9eaaffa33bc32bcd62",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "f6c61f2904f75c5dc7b2b0dc3600df5bc594f3cf77a328a84587b3b8bcd29247"
+        },
+        "endpoint": "",
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "github-mcp",
+      "programs": [
+        "github"
+      ],
+      "path_argument": "",
+      "setup": "Needs a GitHub account and a fine-grained token. Tools tied to a paid GitHub feature keep that requirement.",
+      "manifest": {
+        "id": "github-mcp",
+        "name": "Git & GitHub",
+        "kind": "mcp",
+        "description": "Lets agents read and manage GitHub issues, pull requests, reviews and Actions with your token.",
+        "author": "GitHub",
+        "version": "0f01201",
+        "license": "MIT",
+        "homepage": "https://github.com/github/github-mcp-server",
+        "categories": [
+          "Recommended",
+          "Git & GitHub",
+          "DevOps"
+        ],
+        "recommended": true,
+        "trust": "verified",
+        "capabilities": [
+          "mcp"
+        ],
+        "permissions": [
+          "network",
+          "github",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": null,
+        "release_notes": "Hosted endpoint at https://api.githubcopilot.com/mcp/, checked 2026-12-09; the repository was read at commit 0f01201 and its licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-04",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "GITHUB_PERSONAL_ACCESS_TOKEN",
+          "label": "GitHub personal access token",
+          "setup_url": "https://github.com/settings/personal-access-tokens",
+          "note": "A fine-grained token limited to the repositories you want agents to use is safest.",
+          "test": {
+            "url": "https://api.github.com/user",
+            "header": "Authorization",
+            "scheme": "Bearer ",
+            "extra_headers": {
+              "Accept": "application/vnd.github+json"
+            },
+            "identity_field": "login"
+          }
+        },
+        "mcp": {
+          "transport": "http",
+          "url": "https://api.githubcopilot.com/mcp/",
+          "bearer_secret": "GITHUB_PERSONAL_ACCESS_TOKEN",
+          "secret_env": [
+            "GITHUB_PERSONAL_ACCESS_TOKEN"
+          ]
+        },
+        "guidance": "Reads and manages GitHub issues, pull requests, reviews and Actions with the person's token. A good fit for work on a repository that token can reach. It is the wrong tool for a repository the person has not granted. Requests and the token go to GitHub's own servers.",
+        "source": null
+      },
+      "verify": {
+        "repository": "github/github-mcp-server",
+        "commit": "0f01201313c2858dd127010aa04262747054463c",
+        "package": null,
+        "license": {
+          "path": "LICENSE",
+          "sha256": "9e48ecfa18e2b15169746a3c97beda4d1d6c6796097038498ca434ca7e0ccd44",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "3e7c66e0cb74980608a86b879e031c103722f05ffab530ac8e0b96c1e28361d8"
+        },
+        "endpoint": "https://api.githubcopilot.com/mcp/",
+        "checked": "2026-12-09",
+        "binding": "readme-documents-endpoint"
+      }
     }
   ]
 }
