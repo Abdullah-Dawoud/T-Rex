@@ -363,7 +363,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     {
         _shell.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto");
         // Header row: brand on the left; search and the collapse toggle on the right. Collapsed, only the toggle stays.
-        _brandRow = Kit.Row(10, new BrandMark(26), Kit.Text(TrexInfo.DisplayName, "subtitle"));
+        _brandRow = Kit.Row(10, new BrandMark(32), Kit.Text(TrexInfo.DisplayName, "subtitle"));
         _brandRow.VerticalAlignment = VerticalAlignment.Center;
         _searchButton = Kit.IconButton(Icons.Search, "Search chats", () => _sidebarList?.ToggleSearch());
         _sidebarToggle = Kit.IconButton(Icons.SidebarLeft, "Collapse sidebar", () => SetSidebarCollapsed(!_sidebarCollapsed));
