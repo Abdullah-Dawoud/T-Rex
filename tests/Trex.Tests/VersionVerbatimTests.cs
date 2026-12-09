@@ -21,9 +21,15 @@ public sealed class VersionVerbatimTests
     public async Task The_card_shows_what_the_tool_printed(string printed)
     {
         var platform = PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-version-" + Guid.NewGuid().ToString("N")));
-        var script = Path.Combine(Path.GetTempPath(), "opencode-" + Guid.NewGuid().ToString("N")[..8]);
-        File.WriteAllText(script, "#!/bin/sh\necho '" + printed + "'\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // A program is a shell script on Unix and a batch file on Windows. Windows has no Unix file modes, and asking for one there threw
+        // PlatformNotSupportedException before the adapter ever ran: the test failed on the platform it was meant to cover.
+        var script = Path.Combine(Path.GetTempPath(), "opencode-" + Guid.NewGuid().ToString("N")[..8] + (OperatingSystem.IsWindows() ? ".cmd" : ""));
+        if (OperatingSystem.IsWindows()) File.WriteAllText(script, "@echo off\r\necho " + printed + "\r\n");
+        else
+        {
+            File.WriteAllText(script, "#!/bin/sh\necho '" + printed + "'\n");
+            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         Environment.SetEnvironmentVariable("TREX_OPENCODE_PATH", script);
         try
         {

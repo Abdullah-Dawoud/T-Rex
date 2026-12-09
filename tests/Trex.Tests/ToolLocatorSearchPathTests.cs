@@ -14,17 +14,25 @@ public sealed class ToolLocatorSearchPathTests
     [Fact]
     public void A_program_in_the_user_bin_folder_is_found_without_being_on_PATH()
     {
+        // The install folder is the platform's own: "~/.local/bin" on Unix, "%APPDATA%\\npm" on Windows. Both are written as patterns in
+        // ToolLocator's table, so the test asks the product where it looks instead of guessing a path the other platform does not have.
+        var windows = OperatingSystem.IsWindows();
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var folder = Path.Combine(home, ".local", "bin");
+        var folder = windows
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm")
+            : Path.Combine(home, ".local", "bin");
         Directory.CreateDirectory(folder);
-        var name = "trex-path-probe-" + Guid.NewGuid().ToString("N")[..8];
-        var file = Path.Combine(folder, name);
-        File.WriteAllText(file, "#!/bin/sh\nexit 0\n");
-        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var name = windows ? "opencode" : "trex-path-probe-" + Guid.NewGuid().ToString("N")[..8];
+        var file = Path.Combine(folder, windows ? name + ".cmd" : name);
+        // A tool already installed under that name is the person's, not the test's: put it back exactly as it was.
+        var existed = File.Exists(file);
+        var before = existed ? File.ReadAllBytes(file) : null;
+        File.WriteAllText(file, windows ? "@echo off\r\nexit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
+        if (!windows) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var originalPath = Environment.GetEnvironmentVariable("PATH");
         try
         {
-            Environment.SetEnvironmentVariable("PATH", "/usr/bin:/bin");
+            Environment.SetEnvironmentVariable("PATH", windows ? Environment.SystemDirectory : "/usr/bin:/bin");
             var platform = PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-path-probe-" + Guid.NewGuid().ToString("N")));
             var found = ToolLocator.Locate(platform, name, [name]);
             Assert.Equal(file, found);
@@ -32,7 +40,8 @@ public sealed class ToolLocatorSearchPathTests
         finally
         {
             Environment.SetEnvironmentVariable("PATH", originalPath);
-            File.Delete(file);
+            if (before is null) File.Delete(file);
+            else File.WriteAllBytes(file, before);
         }
     }
 
