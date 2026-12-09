@@ -801,9 +801,31 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         token.ThrowIfCancellationRequested();
         var scanner = Workspace.Core.SkillScanner;
         if (Workspace.Core.Skills.SafeMode || scanner.Installed is null)
-            return await Window.ConfirmAsync("Install without a scan?",
-                "Cisco Skill Scanner is unavailable. Skills can contain unsafe instructions or scripts. Install the scanner from Tools to review this package first.",
-                "Install without scanning", "Cancel");
+        {
+            // The first question is the useful one: fetch the scanner. Skipping the review is a separate second step that says what
+            // skipping costs, so the obvious button cannot walk a person past an unreviewed install.
+            var install = await Window.ConfirmAsync("Review this skill before it installs?",
+                "Skills can contain unsafe instructions or scripts. The optional scanner, Cisco Skill Scanner 2.3.2, is 107 pinned packages from PyPI: choosing it downloads those packages and installs them on this computer, and then this skill is checked. Nothing is downloaded unless you choose it, and you can install this skill without a scan.",
+                "Install the scanner and scan", "Skip the scan");
+            if (install)
+            {
+                try { await scanner.InstallAsync(token); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Trex.Core.Connections.InstallFailedException)
+                {
+                    return await Window.ConfirmAsync("The scanner could not be installed",
+                        Trex.Core.Runtime.Redactor.Redact(ex.Message) + "\n\nThe skill has not been reviewed. Continue only if you trust its source.",
+                        "Install without scanning", "Cancel");
+                }
+                if (scanner.Installed is null)
+                    return await Window.ConfirmAsync("The scanner is not ready",
+                        "Cisco Skill Scanner was not installed, so this skill has not been reviewed. Continue only if you trust its source.",
+                        "Install without scanning", "Cancel");
+            }
+            else
+                return await Window.ConfirmAsync("Install without a scan?",
+                    "The skill has not been reviewed. It may contain unsafe instructions or scripts. Continue only if you trust its source.",
+                    "Install without scanning", "Cancel");
+        }
         if (!Workspace.Settings.AutoScanSkills && !await Window.ConfirmAsync("Scan this skill?",
                 "Cisco Skill Scanner checks the staged files locally before installation.", "Scan", "Review skip option"))
             return await Window.ConfirmAsync("Skip security scan?",
@@ -897,6 +919,14 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             sources.Children.Add(Kit.Button(source.Publisher + " · checked " + source.CheckedOn, () => Workspace.Core.Platform.OpenUrl(new Uri(source.Url)), "link", Icons.External));
             sources.Children.Add(Kit.Text(source.Format + ". " + source.Limitation, "caption"));
         }
-        return Kit.Column(12, sources, fromGitHub, fromFolder, fromZip, mcp);
+        // The decision to scan is made here, beside the ways a skill gets added, so it is visible where it applies.
+        var automatic = new CheckBox { Content = "Scan skills automatically before installation", IsChecked = Workspace.Settings.AutoScanSkills };
+        AutomationProperties.SetName(automatic, "Scan skills automatically before installation");
+        automatic.IsCheckedChanged += (_, _) => { Workspace.Settings.AutoScanSkills = automatic.IsChecked == true; Workspace.SaveSettings(); };
+        var scanCard = Kit.Card(Kit.Column(8,
+            Kit.Text("Before a skill installs", "subtitle"),
+            Kit.Text("Cisco Skill Scanner checks the staged files on this computer before anything is installed. With this on, every install is checked without asking; with it off, each install asks first.", "small"),
+            automatic));
+        return Kit.Column(12, scanCard, sources, fromGitHub, fromFolder, fromZip, mcp);
     }
 }

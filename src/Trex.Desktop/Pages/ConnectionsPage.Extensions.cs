@@ -215,14 +215,16 @@ public sealed partial class ConnectionsPage
         var scanner = Workspace.Core.SkillScanner;
         var status = Kit.Text("", "caption");
         var actions = Kit.Wrap();
-        var automatic = new CheckBox { Content = "Scan skills automatically before installation", IsChecked = Workspace.Settings.AutoScanSkills };
-        automatic.IsCheckedChanged += (_, _) => { Workspace.Settings.AutoScanSkills = automatic.IsChecked == true; Workspace.SaveSettings(); };
+        // The switch lives on the Skills page, where a skill is added; this panel says where it is and what it is set to.
+        var automatic = Kit.Text("", "caption");
         void RefreshScanner()
         {
             var installed = scanner.Installed;
             actions.Children.Clear();
             status.Text = installed is null ? "Not installed" : $"Installed · {installed.Version}";
-            automatic.IsEnabled = installed is not null && !Workspace.Core.Skills.SafeMode;
+            automatic.Text = Workspace.Settings.AutoScanSkills
+                ? "Scanning before installation is on. Change it on the Skills page, under Add your own."
+                : "Scanning before installation is off. Turn it on from the Skills page, under Add your own.";
             async Task ChangeAsync(Func<Task> change)
             {
                 actions.IsEnabled = false;
