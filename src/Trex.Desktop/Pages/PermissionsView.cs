@@ -170,7 +170,9 @@ public static class PermissionsView
             Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Detail, "caption"));
         return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, Kit.Wrap(readOnly, projectWrite), profileReason,
             Kit.Text("Approval mode", "subtitle"), modes,
-            Kit.SettingRow("Full Access for this folder", FullAccessRowHelp, Kit.Column(4, fullAccess, fullAccessWhy)),
+            // The promise text describes what the switch does, and read on its own it sounds like what is already happening. A row
+            // that says "Off." first cannot be mistaken for the current state (trial: a new install read it as already on).
+            Kit.SettingRow("Full Access for this folder", workspace.FullAccessActive ? FullAccessRowHelp : "Off. " + FullAccessRowHelp, Kit.Column(4, fullAccess, fullAccessWhy)),
             always, Saved(workspace), Kit.Divider(), Kit.Text("What agents may do", "subtitle"), switches);
     }
 

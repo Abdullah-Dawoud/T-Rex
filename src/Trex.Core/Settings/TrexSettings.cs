@@ -87,6 +87,11 @@ public sealed class TrexSettings
     public bool WorkspacePanelWide { get; set; }
     /// <summary>Controls the amount of tool activity shown in the workspace.</summary>
     public LiveViewMode LiveView { get; set; } = LiveViewMode.Normal;
+    /// <summary>
+    /// Whether the Home live view opens with the detailed step tree. Off by default: a chat opens on the simple view, and the
+    /// toggle stays available. Once someone turns it on, that is their choice and it is kept for them.
+    /// </summary>
+    public bool ShowDetailedActivity { get; set; }
     /// <summary>Per-agent skill assignment (agent id to skill ids). A skill assigned to no agent goes to every compatible agent.</summary>
     public Dictionary<string, List<string>> AgentSkills { get; set; } = new();
     /// <summary>Skills pinned to a job team (team id to skill ids): used whenever the team is in use.</summary>

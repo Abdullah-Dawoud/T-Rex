@@ -48,7 +48,8 @@ public sealed partial class WorkspacePanel
         _artifactRun?.Dispose();
         var cancellation = _artifactRun = new CancellationTokenSource();
         var plan = ArtifactRunner.Plan(path);
-        var stop = Kit.Button("Stop", () => cancellation.Cancel(), "subtle", Icons.Stop);
+        // "Stop this preview", so it cannot read as a second Stop for the chat run when both are on screen.
+        var stop = Kit.Button("Stop this preview", () => cancellation.Cancel(), "subtle", Icons.Stop, "Stop this preview");
         stop.Name = "ArtifactRunStop";
         var progress = new ProgressBar { IsIndeterminate = true, Height = 3, MinHeight = 3 };
         _preview.Content = new Border { Padding = new Thickness(16), Child = Kit.Column(10, PreviewHeader(path),

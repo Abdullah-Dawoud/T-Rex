@@ -245,7 +245,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         var executable = Environment.ProcessPath ?? "";
         return Kit.Column(4,
-            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.Version}"),
+            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.VersionLine}"),
             Kit.Text("Your projects, AI team, tools and knowledge in one workspace. Existing T-Rex data remains compatible.", "small"),
             Kit.SectionHeader("General"),
             Kit.SettingRow("Start T-Rex when you sign in", OperatingSystem.IsMacOS() ? "Adds a login item for your user only." : "Starts for your user only; no administrator rights.", Toggle(S.StartWithSystem, value =>

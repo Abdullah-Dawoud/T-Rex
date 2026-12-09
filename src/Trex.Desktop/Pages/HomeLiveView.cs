@@ -434,7 +434,7 @@ public sealed class HomeLiveView : UserControl
         AutomationProperties.SetName(this, "Live work");
         _headline.FontWeight = FontWeight.SemiBold;
         AutomationProperties.SetName(_voiceNotice, "Narration voice limitation");
-        _toggle = Kit.Button(DetailedLabel(false), ToggleDetails, "link");
+        _toggle = Kit.Button(DetailedLabel(window.Workspace.Settings.ShowDetailedActivity), ToggleDetails, "link");
         _more = Kit.Button("", ToggleShowAll, "link");
         _moreText = (TextBlock)_more.Content!;
         _more.IsVisible = false;
@@ -466,6 +466,12 @@ public sealed class HomeLiveView : UserControl
     {
         _timeline.IsVisible = !_timeline.IsVisible;
         if (_sessionId is { } id) DisclosureChanged?.Invoke(id, DetailsOpen);
+        // The choice is theirs from now on, on every chat, not a decision this view makes for them each time it opens.
+        if (_window.Workspace.Settings.ShowDetailedActivity != DetailsOpen)
+        {
+            _window.Workspace.Settings.ShowDetailedActivity = DetailsOpen;
+            _window.Workspace.SaveSettings();
+        }
         _toggle.Content = DetailedLabel(DetailsOpen);
         UpdateRows(); RefreshInlineEvidence(); RefreshHighlight(); _changed();
     }
@@ -484,10 +490,10 @@ public sealed class HomeLiveView : UserControl
             _inlineEvidence.Content = null;
             _rows.Clear();
             _timeline.Children.Clear();
-            // The detailed view is what a chat opens on: the tree lines are the thing the person asked to see. The
-            // toggle still says which view is on, and simple mode is theirs to choose.
-            _timeline.IsVisible = true;
-            _toggle.Content = DetailedLabel(true);
+            // A chat opens on the view this person last chose. It used to force the detailed tree on for everyone, which
+            // is the wall of internal text the trial rejected; the toggle is still there for anyone who wants it.
+            _timeline.IsVisible = workspace.Settings.ShowDetailedActivity;
+            _toggle.Content = DetailedLabel(_timeline.IsVisible);
         }
         IsVisible = true;
         // Approvals are counted for this chat only: an approval from another chat is not something to look for under this one.

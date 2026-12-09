@@ -494,11 +494,18 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         UsageReport? usage = null;
         string? sessionId = null;
         var environment = Platform.ChildEnvironment();
+        // OpenCode decides what counts as an external folder from the directory it is started in, and it asks about every path outside
+        // it. Started in T-Rex's own folder, the person's project is a stranger: it asked, a run cannot answer a question, and the call
+        // was auto-rejected, so the first thing anyone tried failed. The run starts in the folder it is about; the allow list below
+        // stays as the belt-and-braces for anything outside it.
+        var startFolder = invocation.WorkingDirectory.Length > 0 ? invocation.WorkingDirectory
+            : invocation.ProjectFolder.Length > 0 ? invocation.ProjectFolder : "";
         // OpenCode resolves its project root from PWD when that variable is set (run.ts: Filesystem.resolve(process.env.PWD ?? process.cwd())),
         // and PWD here is the folder T-Rex itself was started from, not the folder this run starts in. A wrong root makes every path in the
         // project an external folder, which is exactly what it then asks about.
-        if (!OperatingSystem.IsWindows() && invocation.WorkingDirectory.Length > 0) environment["PWD"] = invocation.WorkingDirectory;
+        if (!OperatingSystem.IsWindows() && startFolder.Length > 0) environment["PWD"] = startFolder;
         if (PermissionEnvironment(invocation) is { } permission) environment[PermissionVariable] = permission;
+
         // The control entry lives in T-Rex's own folder, so OpenCode is pointed at it instead of reading it from the project.
         if (ConfigFrom(invocation.McpServers) is { } configFile) environment[Connections.ControlBridgeConfig.OpenCodeConfigVariable] = configFile;
         var run = await Runner.RunAsync(new ProcessRequest
@@ -507,7 +514,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             Environment = environment,
             FileName = detection.Path,
             Arguments = BuildArguments(invocation, version >= 2),
-            WorkingDirectory = invocation.WorkingDirectory,
+            WorkingDirectory = startFolder.Length > 0 ? startFolder : invocation.WorkingDirectory,
             StdinText = WithSkills(invocation.Prompt, invocation.Skills),
             Timeout = invocation.Timeout,
             Label = $"OpenCode {invocation.Label}",
