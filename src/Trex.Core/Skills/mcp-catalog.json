@@ -1,0 +1,3834 @@
+{
+  "format": "trex-mcp-catalog",
+  "format_version": 1,
+  "updated": "2026-12-09",
+  "source": "Curated by T-Rex. Every server is free and open source, pinned to a package version, and recorded with its repository commit, licence file and SHA-256. Entries are checked again before each release and an entry that fails is dropped.",
+  "groups": [
+    {
+      "id": "engineering",
+      "name": "Engineering & design",
+      "summary": "The programs people draw, model and build in."
+    },
+    {
+      "id": "work",
+      "name": "Work & accounts",
+      "summary": "Mail, documents, issues and the services a team runs on."
+    },
+    {
+      "id": "documents",
+      "name": "Documents & data",
+      "summary": "Files, office documents and the databases behind them."
+    },
+    {
+      "id": "development",
+      "name": "Development",
+      "summary": "Code, repositories, the browser and the desktop."
+    },
+    {
+      "id": "research",
+      "name": "Research & web",
+      "summary": "Finding things out, with or without an account."
+    },
+    {
+      "id": "system",
+      "name": "System",
+      "summary": "Small building blocks agents use inside a request."
+    }
+  ],
+  "programs": [
+    {
+      "id": "revit",
+      "name": "Revit",
+      "group": "engineering",
+      "keywords": [
+        "bim",
+        "autodesk",
+        "building"
+      ],
+      "servers": [
+        "builtin:autodesk-bridge",
+        "revit-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "autocad",
+      "name": "AutoCAD",
+      "group": "engineering",
+      "keywords": [
+        "cad",
+        "autodesk",
+        "dwg"
+      ],
+      "servers": [
+        "builtin:autodesk-bridge"
+      ],
+      "note": ""
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "group": "engineering",
+      "keywords": [
+        "3d",
+        "render",
+        "model"
+      ],
+      "servers": [
+        "blender-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "freecad",
+      "name": "FreeCAD",
+      "group": "engineering",
+      "keywords": [
+        "cad",
+        "3d",
+        "model"
+      ],
+      "servers": [
+        "freecad-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "fusion360",
+      "name": "Fusion 360",
+      "group": "engineering",
+      "keywords": [
+        "cad",
+        "3d",
+        "autodesk"
+      ],
+      "servers": [
+        "fusion360-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "solidworks",
+      "name": "SOLIDWORKS",
+      "group": "engineering",
+      "keywords": [
+        "cad",
+        "3d"
+      ],
+      "servers": [
+        "solidworks-mcp-python"
+      ],
+      "note": ""
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "group": "engineering",
+      "keywords": [
+        "vector",
+        "svg",
+        "design"
+      ],
+      "servers": [
+        "inkscape-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "qgis",
+      "name": "QGIS",
+      "group": "engineering",
+      "keywords": [
+        "gis",
+        "maps",
+        "geospatial"
+      ],
+      "servers": [
+        "qgis-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "godot",
+      "name": "Godot",
+      "group": "engineering",
+      "keywords": [
+        "game",
+        "3d",
+        "gamedev"
+      ],
+      "servers": [
+        "godot-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "group": "work",
+      "keywords": [
+        "git",
+        "pull request",
+        "issues"
+      ],
+      "servers": [
+        "github-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "google-workspace",
+      "name": "Google Workspace",
+      "group": "work",
+      "keywords": [
+        "gmail",
+        "email",
+        "mail",
+        "drive",
+        "files",
+        "calendar",
+        "meetings",
+        "docs",
+        "sheets",
+        "workspace"
+      ],
+      "servers": [
+        "workspace-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "jira-confluence",
+      "name": "Jira and Confluence",
+      "group": "work",
+      "keywords": [
+        "jira",
+        "issues",
+        "confluence",
+        "pages",
+        "wiki"
+      ],
+      "servers": [
+        "mcp-atlassian"
+      ],
+      "note": ""
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab",
+      "group": "work",
+      "keywords": [
+        "git",
+        "merge request",
+        "issues"
+      ],
+      "servers": [
+        "mcp-gitlab"
+      ],
+      "note": ""
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "group": "work",
+      "keywords": [
+        "notes",
+        "wiki",
+        "docs"
+      ],
+      "servers": [
+        "notion-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "obsidian",
+      "name": "Obsidian",
+      "group": "work",
+      "keywords": [
+        "notes",
+        "markdown",
+        "vault"
+      ],
+      "servers": [
+        "mcp-obsidian"
+      ],
+      "note": ""
+    },
+    {
+      "id": "airtable",
+      "name": "Airtable",
+      "group": "work",
+      "keywords": [
+        "database",
+        "tables"
+      ],
+      "servers": [
+        "airtable-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "trello",
+      "name": "Trello",
+      "group": "work",
+      "keywords": [
+        "tasks",
+        "boards"
+      ],
+      "servers": [
+        "mcp-server-trello"
+      ],
+      "note": ""
+    },
+    {
+      "id": "homeassistant",
+      "name": "Home Assistant",
+      "group": "work",
+      "keywords": [
+        "home",
+        "iot"
+      ],
+      "servers": [
+        "homeassistant-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "pdf",
+      "name": "PDF",
+      "group": "documents",
+      "keywords": [
+        "pdf",
+        "documents"
+      ],
+      "servers": [
+        "markitdown-mcp",
+        "mcp-pdf"
+      ],
+      "note": ""
+    },
+    {
+      "id": "word",
+      "name": "Microsoft Word",
+      "group": "documents",
+      "keywords": [
+        "docx",
+        "documents"
+      ],
+      "servers": [
+        "office-word-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "powerpoint",
+      "name": "Microsoft PowerPoint",
+      "group": "documents",
+      "keywords": [
+        "pptx",
+        "slides"
+      ],
+      "servers": [
+        "powerpoint-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "excel",
+      "name": "Microsoft Excel",
+      "group": "documents",
+      "keywords": [
+        "xlsx",
+        "spreadsheet"
+      ],
+      "servers": [
+        "excel-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "diagrams",
+      "name": "draw.io diagrams",
+      "group": "documents",
+      "keywords": [
+        "diagram",
+        "drawio"
+      ],
+      "servers": [
+        "drawio-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "group": "documents",
+      "keywords": [
+        "database",
+        "sql",
+        "postgres"
+      ],
+      "servers": [
+        "postgres-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "group": "documents",
+      "keywords": [
+        "database",
+        "sql"
+      ],
+      "servers": [
+        "mysql-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "group": "documents",
+      "keywords": [
+        "database",
+        "sql"
+      ],
+      "servers": [
+        "mcp-sqlite"
+      ],
+      "note": ""
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB",
+      "group": "documents",
+      "keywords": [
+        "database",
+        "nosql"
+      ],
+      "servers": [
+        "mongodb-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "group": "documents",
+      "keywords": [
+        "database",
+        "cache"
+      ],
+      "servers": [
+        "redis-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "group": "documents",
+      "keywords": [
+        "containers",
+        "devops"
+      ],
+      "servers": [
+        "mcp-server-docker"
+      ],
+      "note": ""
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes",
+      "group": "documents",
+      "keywords": [
+        "cluster",
+        "devops"
+      ],
+      "servers": [
+        "mcp-server-kubernetes"
+      ],
+      "note": ""
+    },
+    {
+      "id": "terraform",
+      "name": "Terraform",
+      "group": "documents",
+      "keywords": [
+        "infrastructure",
+        "iac"
+      ],
+      "servers": [
+        "terraform-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "browser",
+      "name": "Browser",
+      "group": "development",
+      "keywords": [
+        "browser",
+        "web",
+        "forms"
+      ],
+      "servers": [
+        "playwright-mcp",
+        "chrome-devtools-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "code-docs",
+      "name": "Code documentation",
+      "group": "development",
+      "keywords": [
+        "docs",
+        "libraries",
+        "reference"
+      ],
+      "servers": [
+        "context7",
+        "microsoft-learn",
+        "aws-docs",
+        "cloudflare-docs",
+        "deepwiki"
+      ],
+      "note": ""
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "group": "development",
+      "keywords": [
+        "git",
+        "history",
+        "diff"
+      ],
+      "servers": [
+        "mcp-server-git"
+      ],
+      "note": ""
+    },
+    {
+      "id": "files",
+      "name": "Files",
+      "group": "development",
+      "keywords": [
+        "files",
+        "folders",
+        "read",
+        "write"
+      ],
+      "servers": [
+        "server-filesystem"
+      ],
+      "note": ""
+    },
+    {
+      "id": "windows",
+      "name": "Windows desktop",
+      "group": "development",
+      "keywords": [
+        "computer use",
+        "automation",
+        "desktop"
+      ],
+      "servers": [
+        "windows-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "repomix",
+      "name": "Repository packer",
+      "group": "development",
+      "keywords": [
+        "tokens",
+        "repository"
+      ],
+      "servers": [
+        "repomix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "search",
+      "name": "Web search",
+      "group": "research",
+      "keywords": [
+        "search",
+        "web",
+        "research"
+      ],
+      "servers": [
+        "duckduckgo-mcp-server",
+        "web-fetch"
+      ],
+      "note": ""
+    },
+    {
+      "id": "arxiv",
+      "name": "arXiv papers",
+      "group": "research",
+      "keywords": [
+        "papers",
+        "science"
+      ],
+      "servers": [
+        "arxiv-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "group": "research",
+      "keywords": [
+        "reference",
+        "encyclopedia"
+      ],
+      "servers": [
+        "wikipedia-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "zotero",
+      "name": "Zotero",
+      "group": "research",
+      "keywords": [
+        "references",
+        "library"
+      ],
+      "servers": [
+        "zotero-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "group": "research",
+      "keywords": [
+        "video",
+        "transcript"
+      ],
+      "servers": [
+        "youtube-transcript"
+      ],
+      "note": ""
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "group": "system",
+      "keywords": [
+        "memory",
+        "context"
+      ],
+      "servers": [
+        "server-memory"
+      ],
+      "note": ""
+    },
+    {
+      "id": "reasoning",
+      "name": "Reasoning scratchpad",
+      "group": "system",
+      "keywords": [
+        "reasoning",
+        "thinking"
+      ],
+      "servers": [
+        "server-sequential-thinking"
+      ],
+      "note": ""
+    }
+  ],
+  "servers": [
+    {
+      "id": "blender-mcp",
+      "programs": [
+        "blender"
+      ],
+      "path_argument": "",
+      "setup": "Needs the Blender add-on from the same repository, enabled in Blender.",
+      "manifest": {
+        "id": "blender-mcp",
+        "name": "Blender",
+        "kind": "mcp",
+        "description": "Agents drive Blender: build and change scenes, run Python in the open session, and render.",
+        "author": "ahujasid",
+        "version": "2.0.0",
+        "license": "GPL-3.0",
+        "homepage": "https://github.com/ahujasid/blender-mcp",
+        "categories": [
+          "Design & 3D"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "3d",
+          "render"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package blender-mcp 2.0.0, published 2026-09-16.",
+        "last_updated": "2026-09-16",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "blender-mcp==2.0.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "ahujasid/blender-mcp",
+        "commit": "7bb410676253997ff174edc08a460f7e49baeeea",
+        "package": {
+          "kind": "pypi",
+          "name": "blender-mcp",
+          "version": "2.0.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "spdx": "GPL-3.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "64f742bebbb050e51132847d592d6ceae1fe0500a36f28ce8d82676cb9b3e3a1"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "freecad-mcp",
+      "programs": [
+        "freecad"
+      ],
+      "path_argument": "",
+      "setup": "Needs the FreeCAD add-on from the same repository.",
+      "manifest": {
+        "id": "freecad-mcp",
+        "name": "FreeCAD",
+        "kind": "mcp",
+        "description": "Agents read and change FreeCAD documents: sketch, model, measure, export.",
+        "author": "neka-nat",
+        "version": "0.1.33",
+        "license": "MIT",
+        "homepage": "https://github.com/neka-nat/freecad-mcp",
+        "categories": [
+          "Engineering"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "cad",
+          "3d"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package freecad-mcp 0.1.33, published 2026-11-29.",
+        "last_updated": "2026-11-29",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "freecad-mcp==0.1.33"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "neka-nat/freecad-mcp",
+        "commit": "72ec8af8c2dd44455532c2aed643e93ff9cb7512",
+        "package": {
+          "kind": "pypi",
+          "name": "freecad-mcp",
+          "version": "0.1.33"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "396a409dd7ea20bb4f0bf2e2478daae4b8e28648d3c2d5b56f53b5b8715959c1",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "2f26e74660c5fef05371d4d5e77d974be228cca460de75a050c3874d19c54950"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "revit-mcp",
+      "programs": [
+        "revit"
+      ],
+      "path_argument": "",
+      "setup": "Needs the Revit MCP plug-in installed in Revit (revit-mcp/revit-mcp-plugin).",
+      "manifest": {
+        "id": "revit-mcp",
+        "name": "Revit",
+        "kind": "mcp",
+        "description": "Agents read and change Revit models through the Revit MCP plug-in.",
+        "author": "zedmoster",
+        "version": "1.0.1",
+        "license": "MIT",
+        "homepage": "https://github.com/zedmoster/revit-mcp",
+        "categories": [
+          "Architecture"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "bim",
+          "cad"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package revit-mcp 1.0.1, published 2026-04-09.",
+        "last_updated": "2026-03-11",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "revit-mcp==1.0.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "zedmoster/revit-mcp",
+        "commit": "7d3769bf7b20975ef1855bf76f547cf7612a5e3f",
+        "package": {
+          "kind": "pypi",
+          "name": "revit-mcp",
+          "version": "1.0.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "976172f9d2cea6ae96ed00c0dd09441848ba61b98a859fb672f4a82080aef824",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "b4d50ec8e4c006fec3b49cfce5cec1b787d4b0454ede552088ce28066d7d199d"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "fusion360-mcp",
+      "programs": [
+        "fusion360"
+      ],
+      "path_argument": "",
+      "setup": "Needs the Fusion 360 add-in from the same repository.",
+      "manifest": {
+        "id": "fusion360-mcp",
+        "name": "Fusion 360",
+        "kind": "mcp",
+        "description": "Agents run Python inside the open Fusion 360 session to model, measure and export.",
+        "author": "artapo",
+        "version": "0.2.0",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/artapo/fusion360-mcp",
+        "categories": [
+          "Engineering"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "cad",
+          "3d"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package fusion360-mcp 0.2.0, published 2026-12-04.",
+        "last_updated": "2026-12-04",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "fusion360-mcp==0.2.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "artapo/fusion360-mcp",
+        "commit": "fccd3f77f06f6349b25712c1d1fa41cf1075f44b",
+        "package": {
+          "kind": "pypi",
+          "name": "fusion360-mcp",
+          "version": "0.2.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "0397351ee1a559b73c0403f7634e8f8d7389dbf75a12a84fa38d14a59a93d546"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "solidworks-mcp-python",
+      "programs": [
+        "solidworks"
+      ],
+      "path_argument": "",
+      "setup": "Needs SOLIDWORKS running on Windows.",
+      "manifest": {
+        "id": "solidworks-mcp-python",
+        "name": "SOLIDWORKS",
+        "kind": "mcp",
+        "description": "Agents read and change SOLIDWORKS parts, assemblies and drawings.",
+        "author": "andrewbartels1",
+        "version": "2.2.0",
+        "license": "MIT",
+        "homepage": "https://github.com/andrewbartels1/SolidworksMCP-python",
+        "categories": [
+          "Engineering"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "cad",
+          "3d"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package solidworks-mcp-python 2.2.0, published 2026-11-27.",
+        "last_updated": "2026-11-27",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "solidworks-mcp-python==2.2.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "andrewbartels1/SolidworksMCP-python",
+        "commit": "8131d56cc8c26f02d4e9cda44ebdcad5c531b6a2",
+        "package": {
+          "kind": "pypi",
+          "name": "solidworks-mcp-python",
+          "version": "2.2.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "5c6aacfc7660b78f60c6711768482f9bc01185ec76f9a958672d701b005fa073",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "2acef24a5df9173b95902ca8b234d35f18586e32a5b5f3d39aaaeb510f1d72b1"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "inkscape-mcp",
+      "programs": [
+        "inkscape"
+      ],
+      "path_argument": "",
+      "setup": "Needs Inkscape installed.",
+      "manifest": {
+        "id": "inkscape-mcp",
+        "name": "Inkscape",
+        "kind": "mcp",
+        "description": "Agents run Inkscape on drawings: convert, export, and edit objects.",
+        "author": "aravindev",
+        "version": "2.0.0",
+        "license": "MIT",
+        "homepage": "https://github.com/aravindev/inkscape_mcp",
+        "categories": [
+          "Design & 3D"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "vector",
+          "design"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package inkscape-mcp 2.0.0, published 2026-11-08.",
+        "last_updated": "2026-11-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "inkscape-mcp==2.0.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "aravindev/inkscape_mcp",
+        "commit": "4ab800b2a879a38cd7d897351b4abd6131e4131f",
+        "package": {
+          "kind": "pypi",
+          "name": "inkscape-mcp",
+          "version": "2.0.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e08b22eaa64dc8ffb143c5ca613208509ccf9e70878f1da0e852968c5e7c8330",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "f6fc50a9bcf5231819bf98d9371b04c867860989bc238aa532381d37e62a1e8c"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "qgis-mcp",
+      "programs": [
+        "qgis"
+      ],
+      "path_argument": "",
+      "setup": "Needs the QGIS plug-in from the same repository.",
+      "manifest": {
+        "id": "qgis-mcp",
+        "name": "QGIS",
+        "kind": "mcp",
+        "description": "Agents work in an open QGIS project: layers, features, processing and map output.",
+        "author": "wiseman",
+        "version": "0.3.0",
+        "license": "MIT",
+        "homepage": "https://github.com/wiseman/qgis_mcp",
+        "categories": [
+          "Geospatial"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "gis",
+          "maps"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package qgis-mcp 0.3.0, published 2026-09-07.",
+        "last_updated": "2026-09-07",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "qgis-mcp@0.3.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "wiseman/qgis_mcp",
+        "commit": "8f1f8c843ae39a34f4926f42b6ad2052ed51c186",
+        "package": {
+          "kind": "npm",
+          "name": "qgis-mcp",
+          "version": "0.3.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "cb9166751244ba4b9c177d4002f746033a0200ccb7f96a53519ea4f5c9041db2",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "42181bf3a233ca8b2fccaae8de7fab539064b8ebac07955feac27189ad269851"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "godot-mcp",
+      "programs": [
+        "godot"
+      ],
+      "path_argument": "folder",
+      "setup": "Needs Godot installed. Works on the project you have open.",
+      "manifest": {
+        "id": "godot-mcp",
+        "name": "Godot",
+        "kind": "mcp",
+        "description": "Agents run and inspect a Godot project: scenes, scripts and errors.",
+        "author": "craigsteyn",
+        "version": "0.1.0",
+        "license": "MIT",
+        "homepage": "https://github.com/craigsteyn/godot-mcp",
+        "categories": [
+          "Game development"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "games",
+          "3d"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package godot-mcp 0.1.0, published 2025-07-29.",
+        "last_updated": "2025-07-29",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "godot-mcp@0.1.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "craigsteyn/godot-mcp",
+        "commit": "ef0052e8502bf1c8a523708cbda72ec0e1dbcd3b",
+        "package": {
+          "kind": "npm",
+          "name": "godot-mcp",
+          "version": "0.1.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "7b41e467235966a8618b806a9eb79982cff82454218488ff736b346a9e8a06ff",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "61535a27cd76ab3b95e33a1534705ce0831a0f4f399641e662ca77d88cc6d637"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "workspace-mcp",
+      "programs": [
+        "google-workspace"
+      ],
+      "path_argument": "",
+      "setup": "Needs a free Google Cloud OAuth client; the server opens your browser to sign in.",
+      "manifest": {
+        "id": "workspace-mcp",
+        "name": "Google Workspace",
+        "kind": "mcp",
+        "description": "Gmail, Drive, Calendar, Docs and Sheets for agents, with your own Google sign-in.",
+        "author": "taylorwilsdon",
+        "version": "2.10.0",
+        "license": "MIT",
+        "homepage": "https://github.com/taylorwilsdon/google_workspace_mcp",
+        "categories": [
+          "Work"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "email",
+          "files",
+          "calendar"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package workspace-mcp 2.10.0, published 2026-12-08.",
+        "last_updated": "2026-12-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "GOOGLE_OAUTH_CLIENT_ID",
+          "label": "Google OAuth client ID",
+          "setup_url": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Sign in to Google, keep the Desktop app client, and copy the client ID and the secret. If the link does not take you straight there: Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, Desktop app.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "workspace-mcp==2.10.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "GOOGLE_OAUTH_CLIENT_ID",
+            "GOOGLE_OAUTH_CLIENT_SECRET"
+          ],
+          "secret_labels": {
+            "GOOGLE_OAUTH_CLIENT_ID": "Google OAuth client ID",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "Google OAuth client secret"
+          },
+          "secret_notes": {
+            "GOOGLE_OAUTH_CLIENT_ID": "Sign in to Google, keep the Desktop app client, and copy the client ID. If the link does not take you straight there: Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, Desktop app.",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "The secret shown beside the client ID when the client is created, so copy it at that moment."
+          }
+        }
+      },
+      "verify": {
+        "repository": "taylorwilsdon/google_workspace_mcp",
+        "commit": "519111dd6ab9e25c210827065185b0485f84ca4d",
+        "package": {
+          "kind": "pypi",
+          "name": "workspace-mcp",
+          "version": "2.10.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "6c1f0beeb232472e68f961f11a0bd1b98f21513ccdbb88770d392fc95f17149a",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "8ec9f9bc88857d5f2c95b60b46c094478145995efc1d32fbf95fe3b6794ac9df"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-atlassian",
+      "programs": [
+        "jira-confluence"
+      ],
+      "path_argument": "",
+      "setup": "Use your Atlassian site address, email and an API token from your account.",
+      "manifest": {
+        "id": "mcp-atlassian",
+        "name": "Jira and Confluence",
+        "kind": "mcp",
+        "description": "Jira issues, sprints and Confluence pages for agents.",
+        "author": "sooperset",
+        "version": "0.24.8",
+        "license": "MIT",
+        "homepage": "https://github.com/sooperset/mcp-atlassian",
+        "categories": [
+          "Work"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "issues",
+          "wiki"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-atlassian 0.24.8, published 2026-11-23.",
+        "last_updated": "2026-11-23",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "JIRA_URL",
+          "label": "Jira site address",
+          "setup_url": "https://id.atlassian.com/manage-profile/security/api-tokens",
+          "login_tool": "",
+          "login_args": [],
+          "note": "The site address is the one you open Jira at. For the token: sign in to Atlassian, click Create API token, name it, then Copy.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-atlassian==0.24.8"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "JIRA_URL",
+            "JIRA_USERNAME",
+            "JIRA_API_TOKEN"
+          ],
+          "secret_labels": {
+            "JIRA_URL": "Jira site address",
+            "JIRA_USERNAME": "Jira email",
+            "JIRA_API_TOKEN": "Jira API token"
+          },
+          "secret_notes": {
+            "JIRA_URL": "The address you open Jira at, like https://yourteam.atlassian.net.",
+            "JIRA_USERNAME": "The email on your Atlassian account.",
+            "JIRA_API_TOKEN": "Sign in to Atlassian, click Create API token, name it, then Copy."
+          }
+        }
+      },
+      "verify": {
+        "repository": "sooperset/mcp-atlassian",
+        "commit": "29518e3a438c1f92ad71bd78e7f02bdd0d3ee06c",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-atlassian",
+          "version": "0.24.8"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e990a8422c25876d76b9dce9ee720ff2b662d5ca10a842afb0f787a0573276db",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "53b7d1e6b2ae2f2753fca3ba18a7dd7c19c8dfc80a44b618dfa6b826b468575d"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-obsidian",
+      "programs": [
+        "obsidian"
+      ],
+      "path_argument": "",
+      "setup": "Needs the Local REST API community plug-in in Obsidian.",
+      "manifest": {
+        "id": "mcp-obsidian",
+        "name": "Obsidian",
+        "kind": "mcp",
+        "description": "Agents read and write the notes in your Obsidian vault.",
+        "author": "MarkusPfundstein",
+        "version": "0.2.3",
+        "license": "MIT",
+        "homepage": "https://github.com/MarkusPfundstein/mcp-obsidian",
+        "categories": [
+          "Notes"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "notes",
+          "markdown"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-obsidian 0.2.3, published 2026-08-20.",
+        "last_updated": "2026-08-20",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "OBSIDIAN_API_KEY",
+          "label": "Obsidian Local REST API key",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "In Obsidian, install and turn on the Local REST API community plugin, then open Settings, Local REST API: the API key is on that page.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-obsidian==0.2.3"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "OBSIDIAN_API_KEY"
+          ],
+          "secret_labels": {
+            "OBSIDIAN_API_KEY": "Obsidian Local REST API key"
+          }
+        }
+      },
+      "verify": {
+        "repository": "MarkusPfundstein/mcp-obsidian",
+        "commit": "5ee0b84fa8319fd2fdf0db0ee1febb065e712a15",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-obsidian",
+          "version": "0.2.3"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "6a86e0c39ef1f357bf1fdac0912edfde704af1d42fcd34dc5f9b4724d21c3f85",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "bf218cce02dfbdf112343b19910a397ad32c683fb5f339801007bf3129ef10e8"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "postgres-mcp",
+      "programs": [
+        "postgres"
+      ],
+      "path_argument": "",
+      "setup": "Use the connection string of a database you can reach.",
+      "manifest": {
+        "id": "postgres-mcp",
+        "name": "PostgreSQL",
+        "kind": "mcp",
+        "description": "Agents query and inspect a PostgreSQL database, with index and plan tools.",
+        "author": "crystaldba",
+        "version": "0.3.0",
+        "license": "MIT",
+        "homepage": "https://github.com/crystaldba/postgres-mcp",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "sql"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package postgres-mcp 0.3.0, published 2025-05-16.",
+        "last_updated": "2025-05-16",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "DATABASE_URI",
+          "label": "Database connection string",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Paste the connection string you already use for that database, like postgresql://user:password@host:5432/dbname. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "postgres-mcp==0.3.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "DATABASE_URI"
+          ],
+          "secret_labels": {
+            "DATABASE_URI": "Database connection string"
+          }
+        }
+      },
+      "verify": {
+        "repository": "crystaldba/postgres-mcp",
+        "commit": "03c9b31684c178dff0a4139811626411083cebf6",
+        "package": {
+          "kind": "pypi",
+          "name": "postgres-mcp",
+          "version": "0.3.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "013c8daa80c427b5f98cf7ff16c0c79f2adc2a5bd29e05aef7775f43f6c00fdd",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "98725f57fddafa6fc3a554f9fdd093240350c7af42973a1d23809e54cfe34fcc"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-sqlite",
+      "programs": [
+        "sqlite"
+      ],
+      "path_argument": "file",
+      "setup": "Point it at a .sqlite or .db file.",
+      "manifest": {
+        "id": "mcp-sqlite",
+        "name": "SQLite",
+        "kind": "mcp",
+        "description": "Agents query a SQLite database file and read its schema.",
+        "author": "panasenco",
+        "version": "0.3.2",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/panasenco/mcp-sqlite",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "sql"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-sqlite 0.3.2, published 2025-10-25.",
+        "last_updated": "2025-10-25",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-sqlite==0.3.2"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "panasenco/mcp-sqlite",
+        "commit": "c5f46391520d9c8c5283249e5513788d4de698f7",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-sqlite",
+          "version": "0.3.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "6b3712c5376b02ce478f01126e4289d48c5abe8bb9e78318b5af1e2e6e17a502"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-gitlab",
+      "programs": [
+        "gitlab"
+      ],
+      "path_argument": "",
+      "setup": "Use a personal access token from your GitLab account.",
+      "manifest": {
+        "id": "mcp-gitlab",
+        "name": "GitLab",
+        "kind": "mcp",
+        "description": "Merge requests, issues, pipelines and files in GitLab.",
+        "author": "zereight",
+        "version": "3.1.2",
+        "license": "MIT",
+        "homepage": "https://github.com/zereight/gitlab-mcp",
+        "categories": [
+          "Developer"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "gitlab",
+          "code"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @zereight/mcp-gitlab 3.1.2, published 2026-12-03.",
+        "last_updated": "2026-12-03",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "GITLAB_PERSONAL_ACCESS_TOKEN",
+          "label": "GitLab personal access token",
+          "setup_url": "https://gitlab.com/-/user_settings/personal_access_tokens",
+          "login_tool": "",
+          "login_args": [],
+          "note": "In GitLab, click your avatar, then Edit profile, then Access, then Personal access tokens, and choose Generate token, Legacy token. Give it the api scope, then paste it here.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@zereight/mcp-gitlab@3.1.2"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "GITLAB_PERSONAL_ACCESS_TOKEN"
+          ],
+          "secret_labels": {
+            "GITLAB_PERSONAL_ACCESS_TOKEN": "GitLab personal access token"
+          }
+        }
+      },
+      "verify": {
+        "repository": "zereight/gitlab-mcp",
+        "commit": "58f137bbd8219b3b4f7bb890b09bd7aa59e010a6",
+        "package": {
+          "kind": "npm",
+          "name": "@zereight/mcp-gitlab",
+          "version": "3.1.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "21e098cab94de4790d69e1e0789a124036f196cdb1e7cd133d49c676017807fc",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "f859712cbea3c1e7f20b78c0e88f316c6d2cb80d516d49eac558df06d038e5ad"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "markitdown-mcp",
+      "programs": [
+        "pdf"
+      ],
+      "path_argument": "",
+      "setup": "Reads the files you attach or name.",
+      "manifest": {
+        "id": "markitdown-mcp",
+        "name": "Document reader",
+        "kind": "mcp",
+        "description": "Turns PDF, Word, Excel, PowerPoint and images into clean text for agents.",
+        "author": "microsoft",
+        "version": "0.0.1a9",
+        "license": "MIT",
+        "homepage": "https://github.com/microsoft/markitdown",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "documents",
+          "pdf"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package markitdown-mcp 0.0.1a9, published 2026-12-03.",
+        "last_updated": "2026-12-03",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "markitdown-mcp==0.0.1a9"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "microsoft/markitdown",
+        "commit": "06dd724d5ea980f03a25de87a02f5d25c68addd3",
+        "package": {
+          "kind": "pypi",
+          "name": "markitdown-mcp",
+          "version": "0.0.1a9"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "772fbbcbf7e7357a20bff8b94f22b12b2380c524745c33b553573ad9708c8f95"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-pdf",
+      "programs": [
+        "pdf"
+      ],
+      "path_argument": "folder",
+      "setup": "Works on the project you have open.",
+      "manifest": {
+        "id": "mcp-pdf",
+        "name": "PDF tools",
+        "kind": "mcp",
+        "description": "Agents read, split, merge, fill and create PDF files.",
+        "author": "rsp2k",
+        "version": "2026.9.22",
+        "license": "MIT",
+        "homepage": "https://github.com/rsp2k/mcp-pdf",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "pdf",
+          "documents"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-pdf 2026.9.22, published 2026-09-22.",
+        "last_updated": "2026-09-22",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-pdf==2026.9.22"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "rsp2k/mcp-pdf",
+        "commit": "526c419a47a6cedd3698813b87e3fb51977c262f",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-pdf",
+          "version": "2026.9.22"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "8ff3ce760a3cf8fcf79f5ed7a9d060f06a5937b08a1ff281b2332e5cdcb5f167",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "9242acda6a9918137635d583c1d0fe3bee6ac8699078a132c35019bf349564fe"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "office-word-mcp-server",
+      "programs": [
+        "word"
+      ],
+      "path_argument": "folder",
+      "setup": "Works on the project you have open; open the files in Word yourself.",
+      "manifest": {
+        "id": "office-word-mcp-server",
+        "name": "Microsoft Word",
+        "kind": "mcp",
+        "description": "Agents read and write Word documents: text, tables, styles, comments.",
+        "author": "GongRzhe",
+        "version": "1.1.11",
+        "license": "MIT",
+        "homepage": "https://github.com/GongRzhe/Office-Word-MCP-Server",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "documents",
+          "docx"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package office-word-mcp-server 1.1.11, published 2025-12-31.",
+        "last_updated": "2025-12-31",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "--from",
+            "office-word-mcp-server==1.1.11",
+            "word_mcp_server"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "GongRzhe/Office-Word-MCP-Server",
+        "commit": "a3bbbb6d6167e68cf855d73ef7dc6cd8cfbfedba",
+        "package": {
+          "kind": "pypi",
+          "name": "office-word-mcp-server",
+          "version": "1.1.11"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "03e6927fd7342b614a87bc6d3244abe4eb7be8d5fc9ab74b7dfb1a8e799918ab",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "081568a77a1cbef4859071829fc95faf551b082e9c32c4e12b6eb7579cca143f"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "powerpoint-mcp",
+      "programs": [
+        "powerpoint"
+      ],
+      "path_argument": "",
+      "setup": "Works on the project you have open.",
+      "manifest": {
+        "id": "powerpoint-mcp",
+        "name": "Microsoft PowerPoint",
+        "kind": "mcp",
+        "description": "Agents build and edit PowerPoint decks: slides, layouts, tables, charts.",
+        "author": "GongRzhe",
+        "version": "0.0.27",
+        "license": "MIT",
+        "homepage": "https://github.com/GongRzhe/Office-PowerPoint-MCP-Server",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "documents",
+          "pptx"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package powerpoint-mcp 0.0.27, published 2026-04-09.",
+        "last_updated": "2026-04-09",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "powerpoint-mcp==0.0.27"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "GongRzhe/Office-PowerPoint-MCP-Server",
+        "commit": "3631ba2ec0c24504476f78bf74d329c9be11caaa",
+        "package": {
+          "kind": "pypi",
+          "name": "powerpoint-mcp",
+          "version": "0.0.27"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "03e6927fd7342b614a87bc6d3244abe4eb7be8d5fc9ab74b7dfb1a8e799918ab",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "ea9b8946b6604309a1f3504254677af1b546bc826a6ae077287964bf53e9a253"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "excel-mcp-server",
+      "programs": [
+        "excel"
+      ],
+      "path_argument": "folder",
+      "setup": "Works on the project you have open.",
+      "manifest": {
+        "id": "excel-mcp-server",
+        "name": "Microsoft Excel",
+        "kind": "mcp",
+        "description": "Agents read and write Excel workbooks: sheets, formulas, tables, charts.",
+        "author": "haris-musa",
+        "version": "2.3.10",
+        "license": "MIT",
+        "homepage": "https://github.com/haris-musa/excel-mcp-server",
+        "categories": [
+          "Documents",
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "spreadsheet",
+          "xlsx"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package excel-mcp-server 2.3.10, published 2026-12-08.",
+        "last_updated": "2026-12-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "excel-mcp-server==2.3.10"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "haris-musa/excel-mcp-server",
+        "commit": "8922625735d50a97e36ccb320c9ef234c926b207",
+        "package": {
+          "kind": "pypi",
+          "name": "excel-mcp-server",
+          "version": "2.3.10"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "095b88e8690eb78079af0ffe38a1845d9aadd92f4a8d19b18be0479a233579e6",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "a4d8e378129c219a704c2d45d5b9d1f7cc50033250246083ca09777816903230"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "drawio-mcp-server",
+      "programs": [
+        "diagrams"
+      ],
+      "path_argument": "",
+      "setup": "Works on .drawio files in your project.",
+      "manifest": {
+        "id": "drawio-mcp-server",
+        "name": "draw.io",
+        "kind": "mcp",
+        "description": "Agents draw and edit diagrams in draw.io files.",
+        "author": "lgazo",
+        "version": "2.6.0",
+        "license": "MIT",
+        "homepage": "https://github.com/lgazo/drawio-mcp-server",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "diagrams"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package drawio-mcp-server 2.6.0, published 2026-11-29.",
+        "last_updated": "2026-11-29",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "drawio-mcp-server@2.6.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "lgazo/drawio-mcp-server",
+        "commit": "7fcbb85f0f350fae2e00229b523d9819b3919daf",
+        "package": {
+          "kind": "npm",
+          "name": "drawio-mcp-server",
+          "version": "2.6.0"
+        },
+        "license": {
+          "path": "LICENSE.md",
+          "sha256": "d9cb05d002b429839eba66a62f6f157a4449186362bd74cc793719a6b4878736",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "02eeb148f2876f65fe2bab1e8c7089214a2d4d410ea88f4c5a2eb6ce6e205d6f"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "mongodb-mcp-server",
+      "programs": [
+        "mongodb"
+      ],
+      "path_argument": "",
+      "setup": "Use a MongoDB connection string.",
+      "manifest": {
+        "id": "mongodb-mcp-server",
+        "name": "MongoDB",
+        "kind": "mcp",
+        "description": "Agents inspect and query MongoDB collections.",
+        "author": "mongodb-js",
+        "version": "3.4.0",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/mongodb-js/mongodb-mcp-server",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package mongodb-mcp-server 3.4.0, published 2026-11-24.",
+        "last_updated": "2026-11-24",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "MDB_MCP_CONNECTION_STRING",
+          "label": "MongoDB connection string",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Paste the connection string your MongoDB client uses, like mongodb://user:password@host:27017/dbname. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "mongodb-mcp-server@3.4.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "MDB_MCP_CONNECTION_STRING"
+          ],
+          "secret_labels": {
+            "MDB_MCP_CONNECTION_STRING": "MongoDB connection string"
+          }
+        }
+      },
+      "verify": {
+        "repository": "mongodb-js/mongodb-mcp-server",
+        "commit": "7af407e16724a1ec40f1f297cbc2f891f3a683b9",
+        "package": {
+          "kind": "npm",
+          "name": "mongodb-mcp-server",
+          "version": "3.4.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "b2abf36724aaec157ecb8be1c0954cad37e9e518e2f0fa35ce8f861045c9e776"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "redis-mcp-server",
+      "programs": [
+        "redis"
+      ],
+      "path_argument": "",
+      "setup": "Connects to a local Redis on the default port.",
+      "manifest": {
+        "id": "redis-mcp-server",
+        "name": "Redis",
+        "kind": "mcp",
+        "description": "Agents inspect keys, streams and data in Redis.",
+        "author": "redis",
+        "version": "0.5.1",
+        "license": "MIT",
+        "homepage": "https://github.com/redis/mcp-redis",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "cache"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package redis-mcp-server 0.5.1, published 2026-08-05.",
+        "last_updated": "2026-08-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "redis-mcp-server==0.5.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "redis/mcp-redis",
+        "commit": "7893536f566b76f6cdc67705e506ba791bdd2f85",
+        "package": {
+          "kind": "pypi",
+          "name": "redis-mcp-server",
+          "version": "0.5.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "8fc61d1149298a3a21da6c56157008ce8a6212a4d75b1fddc29949a00537bef5",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "21d40290a5d71434d8f9106f695f9dddcb7d173c887731ebfb0ee9d9e8b8e75b"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mysql-mcp-server",
+      "programs": [
+        "mysql"
+      ],
+      "path_argument": "",
+      "setup": "Use the host and credentials of a database you can reach.",
+      "manifest": {
+        "id": "mysql-mcp-server",
+        "name": "MySQL",
+        "kind": "mcp",
+        "description": "Agents query a MySQL database and read its schema.",
+        "author": "designcomputer",
+        "version": "0.4.5",
+        "license": "MIT",
+        "homepage": "https://github.com/designcomputer/mysql_mcp_server",
+        "categories": [
+          "Data"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "sql"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mysql-mcp-server 0.4.5, published 2026-10-28.",
+        "last_updated": "2026-10-28",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "MYSQL_HOST",
+          "label": "MySQL host",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Paste the host, user, password and database name you use in your MySQL client. The test connects with it, so a wrong password or an unreachable server shows up before an agent uses it.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "--from",
+            "mysql-mcp-server==0.4.5",
+            "mysql_mcp_server"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "MYSQL_HOST",
+            "MYSQL_USER",
+            "MYSQL_PASSWORD",
+            "MYSQL_DATABASE"
+          ],
+          "secret_labels": {
+            "MYSQL_HOST": "MySQL host",
+            "MYSQL_USER": "MySQL user",
+            "MYSQL_PASSWORD": "MySQL password",
+            "MYSQL_DATABASE": "MySQL database"
+          },
+          "secret_notes": {
+            "MYSQL_HOST": "The host you use in your MySQL client, like localhost or a server name.",
+            "MYSQL_USER": "The MySQL user you connect with.",
+            "MYSQL_PASSWORD": "Its password. The test connects with all four, so a wrong password or an unreachable server shows up before an agent uses it.",
+            "MYSQL_DATABASE": "The database you want agents to work in."
+          }
+        }
+      },
+      "verify": {
+        "repository": "designcomputer/mysql_mcp_server",
+        "commit": "943ce83816372a03e5872be5424ebfcf252aa5ac",
+        "package": {
+          "kind": "pypi",
+          "name": "mysql-mcp-server",
+          "version": "0.4.5"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "8479460043205eb29d0b658a698dd94750f910b12460eacd6ea6d30c62a0ec3a",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "fad44a50084668af42c8f7bfc97cb32b0e00de4c9ad7dbd0effc37c6f66cf841"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-server-docker",
+      "programs": [
+        "docker"
+      ],
+      "path_argument": "",
+      "setup": "Uses the Docker engine already running on this computer.",
+      "manifest": {
+        "id": "mcp-server-docker",
+        "name": "Docker",
+        "kind": "mcp",
+        "description": "Agents list, start, stop and read logs from Docker containers.",
+        "author": "ckreiling",
+        "version": "0.3.0",
+        "license": "GPL-3.0",
+        "homepage": "https://github.com/ckreiling/mcp-server-docker",
+        "categories": [
+          "Infrastructure"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "containers"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-server-docker 0.3.0, published 2026-08-07.",
+        "last_updated": "2026-08-07",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-server-docker==0.3.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "ckreiling/mcp-server-docker",
+        "commit": "57a7df208fdc2362505835f670e53c66f3717c48",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-server-docker",
+          "version": "0.3.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e57f1c320b8cf8798a7d2ff83a6f9e06a33a03585f6e065fea97f1d86db84052",
+          "spdx": "GPL-3.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "3f90c91e347798ae0fb469a669023a4489fb0b18d99e21876c88eb942f15414e"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "mcp-server-kubernetes",
+      "programs": [
+        "kubernetes"
+      ],
+      "path_argument": "",
+      "setup": "Uses the kubeconfig already on this computer.",
+      "manifest": {
+        "id": "mcp-server-kubernetes",
+        "name": "Kubernetes",
+        "kind": "mcp",
+        "description": "Agents inspect and manage a Kubernetes cluster.",
+        "author": "flux159",
+        "version": "4.2.5",
+        "license": "MIT",
+        "homepage": "https://github.com/flux159/mcp-server-kubernetes",
+        "categories": [
+          "Infrastructure"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "kubernetes"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package mcp-server-kubernetes 4.2.5, published 2026-12-07.",
+        "last_updated": "2026-12-07",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "mcp-server-kubernetes@4.2.5"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "flux159/mcp-server-kubernetes",
+        "commit": "cbf5acd8b4688e307e34e0a3f60848c371e35854",
+        "package": {
+          "kind": "npm",
+          "name": "mcp-server-kubernetes",
+          "version": "4.2.5"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "fcb4608bf73e05981c120361dd148559da0937c0acb04f01aeafc451284257e6",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "f7824e16121c958114b2c7389631ebdfad714a0dbf14f4badb884822aba95f98"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "terraform-mcp-server",
+      "programs": [
+        "terraform"
+      ],
+      "path_argument": "",
+      "setup": "Works with the Terraform you already use.",
+      "manifest": {
+        "id": "terraform-mcp-server",
+        "name": "Terraform",
+        "kind": "mcp",
+        "description": "Agents look up Terraform providers, modules and registry documentation.",
+        "author": "hashicorp",
+        "version": "0.13.0",
+        "license": "MPL-2.0",
+        "homepage": "https://github.com/hashicorp/terraform-mcp-server",
+        "categories": [
+          "Infrastructure"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "terraform"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package terraform-mcp-server 0.13.0, published 2025-03-30.",
+        "last_updated": "2025-03-30",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "terraform-mcp-server@0.13.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "hashicorp/terraform-mcp-server",
+        "commit": "0b70980382f93a87f4c90050d4efe8b44a14cea5",
+        "package": {
+          "kind": "npm",
+          "name": "terraform-mcp-server",
+          "version": "0.13.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "1f134ad24145f7d9f3ae1fd45fe10f4fa91f040cf7cb65879efca02fda63b029",
+          "spdx": "MPL-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "5eaac6cbc3f124e29054fa7b689927fdebdf160d2a8a1dab3c11244e99161a58"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "airtable-mcp-server",
+      "programs": [
+        "airtable"
+      ],
+      "path_argument": "",
+      "setup": "Use a personal access token from your Airtable account.",
+      "manifest": {
+        "id": "airtable-mcp-server",
+        "name": "Airtable",
+        "kind": "mcp",
+        "description": "Agents read and write Airtable bases.",
+        "author": "domdomegg",
+        "version": "1.14.0",
+        "license": "MIT",
+        "homepage": "https://github.com/domdomegg/airtable-mcp-server",
+        "categories": [
+          "Work"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "database",
+          "tables"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package airtable-mcp-server 1.14.0, published 2026-07-27.",
+        "last_updated": "2026-07-27",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "AIRTABLE_API_KEY",
+          "label": "Airtable personal access token",
+          "setup_url": "https://airtable.com/create/tokens",
+          "login_tool": "",
+          "login_args": [],
+          "note": "In Airtable, open the developer hub, click Create token, add the bases it may read or write, then copy the token it shows.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "airtable-mcp-server@1.14.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "AIRTABLE_API_KEY"
+          ],
+          "secret_labels": {
+            "AIRTABLE_API_KEY": "Airtable personal access token"
+          }
+        }
+      },
+      "verify": {
+        "repository": "domdomegg/airtable-mcp-server",
+        "commit": "99fc80e32186ae8dee5276fb04c440c747bc2e1f",
+        "package": {
+          "kind": "npm",
+          "name": "airtable-mcp-server",
+          "version": "1.14.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "d8d8cea0e4c5d67de7d6ab29b026cb021bd04c82b77455daaced460fdfa56d06",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "64a7da8ef9b14556f016bd531b26582e5ad21a70ebf33e39d927c8152246607d"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "mcp-server-trello",
+      "programs": [
+        "trello"
+      ],
+      "path_argument": "",
+      "setup": "Needs an API key and token from a Trello Power-Up.",
+      "manifest": {
+        "id": "mcp-server-trello",
+        "name": "Trello",
+        "kind": "mcp",
+        "description": "Agents read and move cards on Trello boards.",
+        "author": "delorenj",
+        "version": "1.8.1",
+        "license": "MIT",
+        "homepage": "https://github.com/delorenj/mcp-server-trello",
+        "categories": [
+          "Work"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "tasks"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @delorenj/mcp-server-trello 1.8.1, published 2026-07-25.",
+        "last_updated": "2026-07-25",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "TRELLO_API_KEY",
+          "label": "Trello API key",
+          "setup_url": "https://trello.com/app-key",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Trello only makes the key inside a Power-Up: open your Power-Up, Trello Auth tab, Generate a new API Key, then the Token link next to it.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@delorenj/mcp-server-trello@1.8.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "TRELLO_API_KEY",
+            "TRELLO_TOKEN"
+          ],
+          "secret_labels": {
+            "TRELLO_API_KEY": "Trello API key",
+            "TRELLO_TOKEN": "Trello token"
+          },
+          "secret_notes": {
+            "TRELLO_API_KEY": "Trello only makes the key inside a Power-Up: open your Power-Up, Trello Auth tab, Generate a new API Key.",
+            "TRELLO_TOKEN": "Then click the Token link next to the key and copy the token it shows."
+          }
+        }
+      },
+      "verify": {
+        "repository": "delorenj/mcp-server-trello",
+        "commit": "ffd680090bc3b72a285ece4744945a0ae9453fd1",
+        "package": {
+          "kind": "npm",
+          "name": "@delorenj/mcp-server-trello",
+          "version": "1.8.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "6d7237212b2cc9c1bebf56da424a7365d4b03dc7a77466c4b30d182c16f16d98",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "6f0944bb3628fd6272a77a60713073cefc1f7a028471eab9f50bbe20c4ce055f"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "arxiv-mcp-server",
+      "programs": [
+        "arxiv"
+      ],
+      "path_argument": "",
+      "setup": "Uses the public arXiv API.",
+      "manifest": {
+        "id": "arxiv-mcp-server",
+        "name": "arXiv",
+        "kind": "mcp",
+        "description": "Agents search arXiv papers and download them for reading.",
+        "author": "blazickjp",
+        "version": "0.8.2",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/blazickjp/arxiv-mcp-server",
+        "categories": [
+          "Research"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "papers",
+          "research"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package arxiv-mcp-server 0.8.2, published 2026-10-08.",
+        "last_updated": "2026-10-08",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "arxiv-mcp-server==0.8.2"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "blazickjp/arxiv-mcp-server",
+        "commit": "aeb82ecf0e3d6e44d6d1b0341aaef35be5d19df1",
+        "package": {
+          "kind": "pypi",
+          "name": "arxiv-mcp-server",
+          "version": "0.8.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "c0cfc8f0c446c128ddb9bcd1455b45926e5fb8ba4f1230c47b14721351148328",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "0e537bf180b0ad5301d6e1aafef154521135f24f1b2a81580dd53b82014bd0ec"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "wikipedia-mcp",
+      "programs": [
+        "wikipedia"
+      ],
+      "path_argument": "",
+      "setup": "Uses the public Wikipedia API.",
+      "manifest": {
+        "id": "wikipedia-mcp",
+        "name": "Wikipedia",
+        "kind": "mcp",
+        "description": "Agents search and read Wikipedia.",
+        "author": "Rudra-ravi",
+        "version": "2.0.1",
+        "license": "MIT",
+        "homepage": "https://github.com/Rudra-ravi/wikipedia-mcp",
+        "categories": [
+          "Research"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "research",
+          "reference"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package wikipedia-mcp 2.0.1, published 2026-05-01.",
+        "last_updated": "2026-05-01",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "wikipedia-mcp==2.0.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "Rudra-ravi/wikipedia-mcp",
+        "commit": "88579193daa42cd9c6d95492448a3b2785d4fbf9",
+        "package": {
+          "kind": "pypi",
+          "name": "wikipedia-mcp",
+          "version": "2.0.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "ab22b31f2910676f59fc5249e2064f6234101984e1ca855879d949b9b6e982e5",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "d8a92f34e1cd51a5a83996bb981a7a27e84119a41a26c0a740f2aba210c3d570"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "zotero-mcp",
+      "programs": [
+        "zotero"
+      ],
+      "path_argument": "",
+      "setup": "Uses Zotero running on this computer.",
+      "manifest": {
+        "id": "zotero-mcp",
+        "name": "Zotero",
+        "kind": "mcp",
+        "description": "Agents search your Zotero library and read its items.",
+        "author": "54yyyu",
+        "version": "0.3.3",
+        "license": "MIT",
+        "homepage": "https://github.com/54yyyu/zotero-mcp",
+        "categories": [
+          "Research"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "references",
+          "research"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package zotero-mcp 0.3.3, published 2026-12-07.",
+        "last_updated": "2026-12-07",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "zotero-mcp==0.3.3"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "54yyyu/zotero-mcp",
+        "commit": "c0193115e6023de267fa6ff22ba69aefb5c3ca5c",
+        "package": {
+          "kind": "pypi",
+          "name": "zotero-mcp",
+          "version": "0.3.3"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "bc38723323389a27f0efc6110bab876be3d891271f39ec061fdc99251fea2dca",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "b488e956fd8ed9e88ab758862025b12d9362502b8b249f3abfd561a275012d6d"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "duckduckgo-mcp-server",
+      "programs": [
+        "search"
+      ],
+      "path_argument": "",
+      "setup": "Needs no account.",
+      "manifest": {
+        "id": "duckduckgo-mcp-server",
+        "name": "Web search (no account)",
+        "kind": "mcp",
+        "description": "Web search and page fetch with no account and no key.",
+        "author": "nickclyde",
+        "version": "0.7.0",
+        "license": "MIT",
+        "homepage": "https://github.com/nickclyde/duckduckgo-mcp-server",
+        "categories": [
+          "Research"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "search",
+          "web"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package duckduckgo-mcp-server 0.7.0, published 2026-09-04.",
+        "last_updated": "2026-09-04",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "duckduckgo-mcp-server==0.7.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "nickclyde/duckduckgo-mcp-server",
+        "commit": "8182af3f2295017ca90527a924f48147fbf18d5b",
+        "package": {
+          "kind": "pypi",
+          "name": "duckduckgo-mcp-server",
+          "version": "0.7.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "f66fdc67dacc16975a7ee8c56ce819de8632489bd4a46f9a5c8771810a9d1bb7",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "28017d84bd909ba507abd4b6fc5dd8b3032f9db1483de3c24d07fe322c261607"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "homeassistant-mcp",
+      "programs": [
+        "homeassistant"
+      ],
+      "path_argument": "",
+      "setup": "Use your Home Assistant address and a long-lived access token.",
+      "manifest": {
+        "id": "homeassistant-mcp",
+        "name": "Home Assistant",
+        "kind": "mcp",
+        "description": "Agents read and control Home Assistant devices and states.",
+        "author": "robbrad",
+        "version": "3.2.1",
+        "license": "MIT",
+        "homepage": "https://github.com/robbrad/homeassistant-mcp",
+        "categories": [
+          "Home"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "home",
+          "iot"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package homeassistant-mcp 3.2.1, published 2026-05-05.",
+        "last_updated": "2026-05-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": {
+          "type": "api_key",
+          "secret": "HASS_HOST",
+          "label": "Home Assistant address",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "The address is the one you open Home Assistant at. For the token: click your name at the bottom of the sidebar, open Security, and create a long-lived access token.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "homeassistant-mcp==3.2.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "HASS_HOST",
+            "HASS_TOKEN"
+          ],
+          "secret_labels": {
+            "HASS_HOST": "Home Assistant address",
+            "HASS_TOKEN": "Home Assistant access token"
+          },
+          "secret_notes": {
+            "HASS_HOST": "The address you open Home Assistant at, like http://homeassistant.local:8123.",
+            "HASS_TOKEN": "Click your name at the bottom of the sidebar, open Security, and create a long-lived access token."
+          }
+        }
+      },
+      "verify": {
+        "repository": "robbrad/homeassistant-mcp",
+        "commit": "62f9b240f8a74ad49188cb1f87d8f4671031eb01",
+        "package": {
+          "kind": "pypi",
+          "name": "homeassistant-mcp",
+          "version": "3.2.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "6514fe8eda8894c143bba54b41cfa88ebde5d392da39171d9a01d50a78cf2d8a",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "2e0d0d6ce60adae9fc0e1b184aab2c6d2762d5a497ca9bc85ce0151eb9b2bd1b"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "server-filesystem",
+      "programs": [
+        "files"
+      ],
+      "path_argument": "folder",
+      "setup": "Works on the project you have open.",
+      "manifest": {
+        "id": "server-filesystem",
+        "name": "Files",
+        "kind": "mcp",
+        "description": "Agents read and write files in the folders you allow.",
+        "author": "modelcontextprotocol",
+        "version": "2.4.2",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/modelcontextprotocol/servers",
+        "categories": [
+          "System"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "files"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @modelcontextprotocol/server-filesystem 2.4.2, published 2026-12-05.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem@2.4.2"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "npm",
+          "name": "@modelcontextprotocol/server-filesystem",
+          "version": "2.4.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa92dbfc1ca3a809be3e4b19f7a0d3314c8d499ebd86893ce074d0bec2dbc6c2"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "server-memory",
+      "programs": [
+        "memory"
+      ],
+      "path_argument": "",
+      "setup": "Needs no account.",
+      "manifest": {
+        "id": "server-memory",
+        "name": "Memory graph",
+        "kind": "mcp",
+        "description": "A knowledge graph agents keep between requests.",
+        "author": "modelcontextprotocol",
+        "version": "2.2.3",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/modelcontextprotocol/servers",
+        "categories": [
+          "System"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "memory"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @modelcontextprotocol/server-memory 2.2.3, published 2026-12-05.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-memory@2.2.3"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "npm",
+          "name": "@modelcontextprotocol/server-memory",
+          "version": "2.2.3"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa92dbfc1ca3a809be3e4b19f7a0d3314c8d499ebd86893ce074d0bec2dbc6c2"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "server-sequential-thinking",
+      "programs": [
+        "reasoning"
+      ],
+      "path_argument": "",
+      "setup": "Needs no account.",
+      "manifest": {
+        "id": "server-sequential-thinking",
+        "name": "Step-by-step reasoning",
+        "kind": "mcp",
+        "description": "A scratchpad agents use for step-by-step reasoning.",
+        "author": "modelcontextprotocol",
+        "version": "2.2.1",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/modelcontextprotocol/servers",
+        "categories": [
+          "System"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "reasoning"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package @modelcontextprotocol/server-sequential-thinking 2.2.1, published 2026-12-05.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-sequential-thinking@2.2.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "npm",
+          "name": "@modelcontextprotocol/server-sequential-thinking",
+          "version": "2.2.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa92dbfc1ca3a809be3e4b19f7a0d3314c8d499ebd86893ce074d0bec2dbc6c2"
+        },
+        "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "mcp-server-git",
+      "programs": [
+        "git"
+      ],
+      "path_argument": "folder",
+      "setup": "Works on the project you have open.",
+      "manifest": {
+        "id": "mcp-server-git",
+        "name": "Git",
+        "kind": "mcp",
+        "description": "Agents read the history, diffs and status of a Git repository.",
+        "author": "modelcontextprotocol",
+        "version": "2026.12.5",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/modelcontextprotocol/servers",
+        "categories": [
+          "Developer"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "git"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "uv"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned PyPI package mcp-server-git 2026.12.5, published 2026-12-05.",
+        "last_updated": "2026-12-05",
+        "tags": [],
+        "risk_note": "",
+        "cost": "free",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "uvx",
+          "args": [
+            "mcp-server-git==2026.12.5"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        }
+      },
+      "verify": {
+        "repository": "modelcontextprotocol/servers",
+        "commit": "e849e7cd19678b358ec1cd0465a74e122b6443c1",
+        "package": {
+          "kind": "pypi",
+          "name": "mcp-server-git",
+          "version": "2026.12.5"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "aa92dbfc1ca3a809be3e4b19f7a0d3314c8d499ebd86893ce074d0bec2dbc6c2"
+        },
+        "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    }
+  ]
+}

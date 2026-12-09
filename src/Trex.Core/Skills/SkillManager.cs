@@ -78,6 +78,9 @@ public sealed partial class SkillManager
         var catalog = JsonSerializer.Deserialize<SkillCatalog>(stream, Json.Options) ?? new SkillCatalog();
         catalog.Skills.AddRange(BundledWorkflows.Catalog());
         catalog.Skills.AddRange(ReviewedSkillPackages.Catalog());
+        // The MCP catalog is a second catalog, not a part of this one: it is read where the Catalog tab builds its rows, so a server has
+        // exactly one owner and one id. Folding it in here made this catalog claim the same servers as the other file, which is what the
+        // duplicate-id check in McpCatalogTests exists to catch.
         catalog.Skills.RemoveAll(skill => RemovedCapability(skill.Id));
         foreach (var pack in catalog.Packs) pack.Skills.RemoveAll(RemovedCapability);
         return catalog;
@@ -1345,6 +1348,12 @@ public sealed partial class SkillManager
     /// <summary>True when an MCP skill still needs a secret (for example a GitHub token) before it can be used.</summary>
     public bool MissingSecret(InstalledSkill skill) =>
         skill.Manifest.Mcp?.SecretEnv.Any(name => string.IsNullOrEmpty(_platform.SecureStore.Get(SecretKey(skill.Id, name)))) == true;
+
+    /// <summary>True when this server's named setting already has a value in the secure store.</summary>
+    public bool HasSecret(string skillId, string name) => _platform.SecureStore.Get(SecretKey(skillId, name)) is { Length: > 0 };
+
+    /// <summary>Forgets one stored setting, for a connection that was never installed and so must not keep a token.</summary>
+    public void ForgetSecret(string skillId, string name) => _platform.SecureStore.Delete(SecretKey(skillId, name));
 
     public void SetSecret(string skillId, string name, string value)
     {

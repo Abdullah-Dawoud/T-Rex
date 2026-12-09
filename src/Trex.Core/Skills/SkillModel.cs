@@ -47,6 +47,10 @@ public sealed class McpSpec
     public Dictionary<string, string> SecretHeaders { get; set; } = [];
     /// <summary>Secrets passed to the server as environment variables (names only here).</summary>
     public List<string> SecretEnv { get; set; } = [];
+    /// <summary>Plain-language label per secret name, shown where the person enters it. Empty means the name is shown as it is.</summary>
+    public Dictionary<string, string> SecretLabels { get; set; } = [];
+    /// <summary>Plain-language line per secret name saying where that one value comes from, shown under its field. Empty means the generic store note.</summary>
+    public Dictionary<string, string> SecretNotes { get; set; } = [];
 }
 
 /// <summary>How a skill connects to an account.</summary>

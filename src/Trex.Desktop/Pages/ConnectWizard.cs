@@ -8,6 +8,7 @@ using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace Trex.Desktop.Pages;
@@ -79,6 +80,16 @@ public sealed class ConnectWizard(MainWindow window)
         var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
         if (manifest is null) { await window.Dialogs.MessageAsync("Not found", "T-Rex has no reviewed connection with this name."); return false; }
         if (manifest.Kind != SkillKind.Mcp) { await window.Page<SkillsPage>("skills").InstallByIdAsync(skillId); return Installed(skillId) is not null; }
+        return await RunManifestAsync(manifest);
+    }
+
+    /// <summary>
+    /// Connects one MCP tool from its manifest. The MCP catalog hands over a prepared manifest (a server that cannot start without a folder
+    /// gets the project the person has open), so adding a server and connecting it stay one action.
+    /// </summary>
+    public async Task<bool> RunManifestAsync(SkillManifest manifest)
+    {
+        var skillId = manifest.Id;
 
         // 1. Review: source, package, what gets installed where, permissions, network, account, affected agents.
         var skills = Workspace.Core.Skills;
@@ -88,38 +99,91 @@ public sealed class ConnectWizard(MainWindow window)
             : package is not null ? $"{package.Spec} from {(package.Kind == "npm" ? "the npm registry" : "PyPI")}, installed at this pinned version into {Redactor.RedactPaths(Workspace.Core.Packages.Location(manifest.Id))}. Started only while an agent uses it; removed when you disconnect."
             : $"{manifest.Mcp?.Command} {string.Join(' ', manifest.Mcp?.Args ?? [])} (on this computer, started only while an agent uses it)";
         var missing = skills.MissingTools(manifest);
-        TextBox? keyBox = null;
-        // Finding 24: what the tool does is the point of this card, so it is its own paragraph above the facts rather
-        // than the first of ten grey rows. Its weight is the design lane's to set; its position is this patch.
+        var secretFields = new List<(string Name, TextBox Box)>();
+        // Finding 24: what the tool does is the point of this card, so it is its own paragraph above everything else.
+        // Provenance is kept whole but folded into one quiet line under the settings: a person checks it once, and the
+        // thing they opened this dialog to do should not sit below ten grey rows.
         var description = new Border { Child = Wrapped(manifest.Description, "body"), Margin = new Thickness(0, 0, 0, 10) };
-        var review = Kit.Column(8,
-            description,
+        // What an install can reach is visible without opening anything: the reach rows and the safety line sit on the
+        // card itself, under the description. How to use it, and where it comes from, stay folded.
+        var reach = Kit.Column(8,
+            Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
+            Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
+            Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."));
+        var facts = Kit.Column(8,
             Fact("Source", $"{manifest.Author}, {SkillText.Trust(manifest.Trust)}, licence {manifest.License}. {manifest.Homepage}"),
             Fact("Version", manifest.Version),
             Fact("Installs", runs),
+            Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
+            Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
+            Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote));
+        var settings = Kit.Column(8);
+        var review = Kit.Column(8,
+            description,
+            manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null,
+            reach,
             missing.Count > 0 ? Fact("Also installs", string.Join(" ", missing.Select(tool => DependencyInstaller.CanInstall(tool.Id)
                 ? Workspace.Core.Dependencies.Describe(tool.Id)
                 : tool.Label + " is also needed. T-Rex cannot install it, so it opens the official page; come back here once it is installed."))) : null,
-            Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
-            Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
-            Fact("Usage", ToolCatalogPresentation.For(manifest).Quota),
-            Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."),
-            Fact("Account", manifest.Auth switch { { Type: SkillAuthType.ApiKey } auth => auth.Label + ". Kept in " + Workspace.Core.Platform.SecureStore.Mechanism + ".", { Type: SkillAuthType.CliLogin } auth => auth.Label, _ => "None needed." }),
-            Fact("Agents", enabled.Count > 0 ? "T-Rex makes this tool available to " + string.Join(", ", enabled) + ". " + manifest.CompatibilityNote : "Enable an agent to use this tool. " + manifest.CompatibilityNote),
-            manifest.Trust == SkillTrust.Community ? Kit.Badge("Community tool: its risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null);
-        if (manifest.Auth is { Type: SkillAuthType.ApiKey } key && !skills.HasAccountKey(skillId, manifest))
+            settings);
+        // Every setting the server declares is asked for here, so a server with more than one (a site address, a user, a token) is still one action.
+        foreach (var name in manifest.Mcp?.SecretEnv ?? [])
         {
-            keyBox = new TextBox { PasswordChar = '•', PlaceholderText = key.Label, MinWidth = 300 };
-            AutomationProperties.SetName(keyBox, key.Label);
-            review.Children.Add(Kit.SettingRow(key.Label, key.Note.Length > 0 ? key.Note : Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected), keyBox));
-            if (!Workspace.Core.Platform.SecureStore.IsOsProtected)
-                review.Children.Add(Kit.Badge("No system keyring: this key would be stored in a private, unencrypted file.", Tone.Warning, Icons.Alert));
-            if (key.SetupUrl is { Length: > 0 } setup) review.Children.Add(Kit.Button("Get a key", () => Open(setup), "link", Icons.External));
+            if (skills.HasSecret(skillId, name)) continue;
+            var label = manifest.Mcp!.SecretLabels.GetValueOrDefault(name, name);
+            var note = Trex.Core.Platform.SecureStoreWording.FieldNote(Workspace.Core.Platform.SecureStore.IsOsProtected);
+            // A server that asks for several values says where each one comes from, so no field is a bare box.
+            if (manifest.Mcp!.SecretNotes.TryGetValue(name, out var perField) && perField.Length > 0) note = perField;
+            if (manifest.Auth is { } declared && declared.Secret == name)
+            {
+                if (declared.Label.Length > 0) label = declared.Label;
+                if (declared.Note.Length > 0 && !manifest.Mcp!.SecretNotes.ContainsKey(name)) note = declared.Note;
+            }
+            var box = new TextBox { PasswordChar = '•', PlaceholderText = FieldPrompt(label), MinWidth = 300 };
+            AutomationProperties.SetName(box, label);
+            settings.Children.Add(Kit.SettingRow(label, note, box));
+            secretFields.Add((name, box));
         }
+        if (secretFields.Count > 0)
+        {
+            if (!Workspace.Core.Platform.SecureStore.IsOsProtected)
+                settings.Children.Add(Kit.Badge("No system keyring: these are kept in a private, unencrypted file.", Tone.Warning, Icons.Alert));
+            // The page where the value is made turns a bare box into a guided one, so it is a button of its own weight
+            // rather than the quietest thing on the dialog.
+            if (manifest.Auth is { } withSetup && withSetup.SetupUrl.Length > 0)
+                settings.Children.Add(Kit.Button("Where to get it", () => Open(withSetup.SetupUrl), "", Icons.External,
+                    "Opens the page where this value is made, in your browser."));
+        }
+        review.Children.Add(new Expander
+        {
+            Header = Kit.Text(Origin(manifest), "small"),
+            Content = facts,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        });
         var installedAlready = Installed(skillId) is not null && (package is null || Workspace.Core.Packages.Installed(skillId)?.Version == package.Version);
         if (await window.Dialogs.ShowAsync($"Connect {manifest.Name}?", new ScrollViewer { Content = review, MaxHeight = 420 }, [installedAlready ? "Test and connect" : "Install and connect", "Cancel"]) != 0) return false;
-        var keyValue = keyBox?.Text?.Trim() ?? "";
-        return await ShowStepsAsync(manifest, keyValue, enabled, update: false);
+        var written = new List<string>();
+        foreach (var (name, box) in secretFields)
+            if (!string.IsNullOrWhiteSpace(box.Text)) { skills.SetSecret(manifest.Id, name, box.Text.Trim()); written.Add(name); }
+        // Every setting the server declares is checked, not only the account key: a server that needs an address and a token has to say which
+        // one is missing here, rather than send the person to a test that fails in the server's own words about a setting they cannot see.
+        var stillNeeded = (manifest.Mcp?.SecretEnv ?? []).Where(name => !skills.HasSecret(manifest.Id, name))
+            .Select(name => manifest.Mcp!.SecretLabels.GetValueOrDefault(name, name)).ToArray();
+        if (stillNeeded.Length > 0)
+        {
+            await window.Dialogs.MessageAsync(manifest.Name, stillNeeded.Length == 1
+                ? stillNeeded[0] + " is still needed before this can be tested."
+                : string.Join(", ", stillNeeded) + " are still needed before this can be tested.");
+            return false;
+        }
+        var keyValue = manifest.Auth is { Type: SkillAuthType.ApiKey } primary
+            ? secretFields.FirstOrDefault(field => field.Name == primary.Secret).Box?.Text?.Trim() ?? "" : "";
+        var connected = await ShowStepsAsync(manifest, keyValue, enabled, update: false);
+        // The review dialog's cancel stores nothing, and neither does a connection that never installed: a token typed for a server the person
+        // did not end up with is removed, rather than kept against a promise the dialog made.
+        if (!connected && Installed(manifest.Id) is null)
+            foreach (var name in written) skills.ForgetSecret(manifest.Id, name);
+        return connected;
     }
 
     /// <summary>Installs the newer pinned version of a connected tool, then tests it.</summary>
@@ -677,6 +741,45 @@ public sealed class ConnectWizard(MainWindow window)
         block.TextWrapping = TextWrapping.Wrap;
         return block;
     }
+
+    /// <summary>What to do in the field, in two words. The label above it already says what the value is, so the
+    /// placeholder says what to do rather than repeating the label back inside an empty box.</summary>
+    private static string FieldPrompt(string label)
+    {
+        var name = label.ToLowerInvariant();
+        foreach (var (ending, prompt) in FieldPrompts)
+            if (name.EndsWith(ending, StringComparison.Ordinal)) return prompt;
+        return "Paste it here";
+    }
+
+    private static readonly (string Ending, string Prompt)[] FieldPrompts =
+    [
+        ("connection string", "Paste the connection string"),
+        ("client id", "Paste the client ID"),
+        ("client secret", "Paste the secret"),
+        ("access token", "Paste the token"),
+        ("api token", "Paste the token"),
+        ("token", "Paste the token"),
+        ("api key", "Paste the key"),
+        ("key", "Paste the key"),
+        ("password", "Paste the password"),
+        ("database", "Paste the database name"),
+        ("address", "Paste the address"),
+        ("host", "Paste the host"),
+        ("email", "Paste the email"),
+        ("user", "Paste the user"),
+    ];
+
+    /// <summary>The one quiet line over the folded details: open source, which licence, and where it comes from.</summary>
+    private static string Origin(SkillManifest manifest)
+    {
+        var licence = manifest.License.Length > 0 ? "open source, " + manifest.License + " licence" : "open source";
+        return manifest.Homepage.Length > 0 ? licence + ", from " + SourceAddress(manifest.Homepage) : licence;
+    }
+
+    /// <summary>A homepage as a person reads it: the host and path, without the scheme.</summary>
+    private static string SourceAddress(string homepage) =>
+        Uri.TryCreate(homepage, UriKind.Absolute, out var uri) ? (uri.Host + uri.AbsolutePath).TrimEnd('/') : homepage;
 
     private static Control Fact(string label, string value)
     {

@@ -1,0 +1,178 @@
+using Trex.Core.Skills;
+
+namespace Trex.Tests;
+
+/// <summary>
+/// The MCP catalog is a promise about code that runs on a person's computer, with their files and their accounts. These tests hold every
+/// entry to the evidence it claims: a repository pinned to a commit, the licence file with its SHA-256 and the identifier read from that
+/// file, a README hash, the exact package version it starts, and a program a person would recognise.
+/// </summary>
+public sealed class McpCatalogTests
+{
+    private static readonly McpCatalogFile Catalog = McpCatalog.Load(out _);
+
+    [Fact]
+    public void Every_entry_passes_its_own_evidence_check()
+    {
+        Assert.NotEmpty(Catalog.Servers);
+        foreach (var entry in Catalog.Servers) Assert.Empty(McpCatalog.Problems(entry));
+    }
+
+    [Fact]
+    public void An_entry_that_loses_its_evidence_is_dropped_at_load()
+    {
+        var entry = Catalog.Servers[0];
+        var broken = new McpCatalogEntry { Id = entry.Id, Programs = entry.Programs, Manifest = entry.Manifest, Verify = new McpCatalogEvidence() };
+        Assert.NotEmpty(McpCatalog.Problems(broken));
+    }
+
+    [Fact]
+    public void Every_entry_is_pinned_to_a_commit_a_licence_and_a_package_version()
+    {
+        foreach (var entry in Catalog.Servers)
+        {
+            Assert.Matches("^[0-9a-f]{40}$", entry.Verify.Commit);
+            Assert.Matches("^[0-9a-f]{64}$", entry.Verify.License!.Sha256);
+            Assert.Matches("^[0-9a-f]{64}$", entry.Verify.Readme!.Sha256);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Verify.License.Spdx));
+            Assert.False(string.IsNullOrWhiteSpace(entry.Verify.Package!.Version));
+            Assert.Equal(entry.Verify.Package.Version, entry.Manifest.Version);
+            Assert.Equal(entry.Verify.License.Spdx, entry.Manifest.License);
+        }
+    }
+
+    [Fact]
+    public void Every_local_entry_starts_a_pinned_package_and_never_a_shell()
+    {
+        foreach (var entry in Catalog.Servers.Where(entry => entry.Manifest.Mcp!.Transport == "stdio"))
+        {
+            var mcp = entry.Manifest.Mcp!;
+            Assert.Contains(mcp.Command, new[] { "npx", "uvx" });
+            var package = entry.Verify.Package!;
+            var pinned = package.Kind == "npm" ? $"{package.Name}@{package.Version}" : $"{package.Name}=={package.Version}";
+            Assert.Contains(pinned, mcp.Args);
+            Assert.DoesNotContain(mcp.Args, arg => arg.IndexOfAny(['&', '|', ';', '<', '>', '`', '$', '\n']) >= 0);
+        }
+    }
+
+    [Fact]
+    public void Every_program_points_at_a_server_one_of_the_two_catalogs_carries()
+    {
+        var mine = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var skills = SkillManager.BuiltInCatalog().Skills.Where(skill => skill.Kind == SkillKind.Mcp).Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
+        var available = McpCatalog.Available(SkillManager.BuiltInCatalog().Skills);
+        foreach (var program in Catalog.Programs)
+        {
+            Assert.NotEmpty(program.Servers);
+            Assert.Contains(Catalog.Groups, group => group.Id == program.Group);
+            foreach (var id in program.Servers)
+                Assert.True(id == McpCatalog.BridgeServerId || mine.Contains(id) || skills.Contains(id),
+                    program.Id + " lists " + id + ", which neither catalog carries.");
+            // The page shows a program only when it has something to put under it.
+            Assert.Contains(program.Servers, id => available.Contains(id) && !McpCatalog.PaidElsewhere.Contains(id));
+        }
+        foreach (var entry in Catalog.Servers)
+        {
+            Assert.NotEmpty(entry.Programs);
+            foreach (var program in entry.Programs)
+                Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Contains(entry.Id));
+        }
+    }
+
+    [Fact]
+    public void The_tab_offers_no_server_that_needs_a_paid_plan_or_a_bought_key()
+    {
+        var skills = SkillManager.BuiltInCatalog().Skills;
+        foreach (var program in Catalog.Programs)
+            Assert.DoesNotContain(program.Servers, id => McpCatalog.PaidElsewhere.Contains(id));
+        // Linear and Figma have one server each and it is the paid one, so neither is a heading on this page.
+        Assert.DoesNotContain(Catalog.Programs, program => program.Id is "linear" or "figma");
+        // The paid servers are not lost: they stay in the skill catalog, and this file never claims one of them.
+        foreach (var id in McpCatalog.PaidElsewhere)
+        {
+            Assert.Contains(skills, skill => skill.Id == id);
+            Assert.Null(McpCatalog.Entry(id));
+        }
+    }
+
+    [Fact]
+    public void No_two_programs_hold_the_same_set_of_servers()
+    {
+        // Two cards holding the same single server read as a copy-paste bug: they are one card.
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var program in Catalog.Programs)
+        {
+            var key = string.Join(",", program.Servers.OrderBy(id => id, StringComparer.Ordinal));
+            Assert.False(seen.ContainsKey(key), program.Id + " holds the same servers as " + seen.GetValueOrDefault(key) + ", so they are one card.");
+            seen[key] = program.Id;
+        }
+    }
+
+    [Fact]
+    public void A_server_both_catalogs_carry_appears_once()
+    {
+        var mine = Catalog.Servers.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var skills = SkillManager.BuiltInCatalog().Skills.Where(skill => skill.Kind == SkillKind.Mcp).Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
+        var available = McpCatalog.Available(SkillManager.BuiltInCatalog().Skills);
+        // The page is keyed by id, so the same server cannot be shown twice even when both files name it.
+        Assert.Equal(available.Count, available.Distinct(StringComparer.Ordinal).Count());
+        // And this file adds no second entry under an id the skill catalog already uses.
+        Assert.Empty(mine.Intersect(skills, StringComparer.Ordinal));
+        foreach (var program in Catalog.Programs)
+            Assert.Equal(program.Servers.Count, program.Servers.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void Nothing_in_the_catalog_is_paid_or_needs_a_key_that_is_not_one_of_its_settings()
+    {
+        foreach (var entry in Catalog.Servers)
+        {
+            Assert.Equal("free", entry.Manifest.Cost);
+            if (entry.Manifest.Auth is { } auth) Assert.Contains(auth.Secret, entry.Manifest.Mcp!.SecretEnv);
+        }
+    }
+
+    [Fact]
+    public void A_server_that_needs_a_folder_gets_it_appended_once()
+    {
+        var entry = Catalog.Servers.First(item => item.PathArgument == "folder");
+        var withPath = McpCatalog.WithPath(entry.Manifest, "/work/project");
+        Assert.Contains("/work/project", withPath.Mcp!.Args);
+        Assert.DoesNotContain("/work/project", entry.Manifest.Mcp!.Args);
+        var twice = McpCatalog.WithPath(withPath, "/work/project");
+        Assert.Equal(1, twice.Mcp!.Args.Count(arg => arg == "/work/project"));
+    }
+
+    [Fact]
+    public void The_catalog_covers_the_programs_people_asked_for_by_name()
+    {
+        foreach (var program in new[] { "revit", "autocad", "blender", "freecad", "fusion360", "solidworks", "inkscape", "qgis", "google-workspace", "github", "gitlab", "notion", "jira-confluence", "obsidian", "postgres", "sqlite", "files", "search", "pdf", "word", "excel", "browser", "code-docs", "windows", "repomix", "youtube" })
+            Assert.Contains(Catalog.Programs, item => item.Id == program && item.Servers.Count > 0);
+        Assert.True(Catalog.Servers.Count >= 30, $"The catalog has {Catalog.Servers.Count} servers.");
+    }
+
+    [Fact]
+    public void Every_server_that_asks_for_a_value_says_where_that_value_comes_from()
+    {
+        // A field left with only the generic store note makes the person work out where the value is made, so each
+        // name a server asks for carries its own line, or the entry's one sentence on the field it names.
+        foreach (var entry in Catalog.Servers.Where(item => item.Manifest.Mcp!.SecretEnv.Count > 0))
+        {
+            var auth = entry.Manifest.Auth;
+            var perField = entry.Manifest.Mcp!.SecretNotes;
+            foreach (var name in entry.Manifest.Mcp!.SecretEnv)
+            {
+                var covered = perField.TryGetValue(name, out var line) && line.Length > 0
+                    || (auth is { Type: SkillAuthType.ApiKey } declared && declared.Secret == name && declared.Note.Length > 0);
+                Assert.True(covered, $"{entry.Id} asks for {name} without saying where it comes from.");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_page_opened_for_a_value_is_named_in_the_sentence_that_opens_it()
+    {
+        foreach (var entry in Catalog.Servers.Where(item => (item.Manifest.Auth?.SetupUrl.Length ?? 0) > 0))
+            Assert.False(string.IsNullOrWhiteSpace(entry.Manifest.Auth!.Note), $"{entry.Id} opens a page with nothing said about it.");
+    }
+}
