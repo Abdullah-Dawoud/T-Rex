@@ -455,9 +455,17 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         (text.Contains("auto-rejecting", StringComparison.OrdinalIgnoreCase)
             || text.Contains("rejected permission to use this specific tool call", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A permission OpenCode refused for the person, in words they can act on: no folder path, no provider sentence.</summary>
+    /// <summary>A permission OpenCode refused for the person, in words they can act on: no provider sentence, no rule name.</summary>
     internal const string PermissionRefusedReason =
         "The agent needed permission to open a folder it was not started in, and a run cannot ask you, so it stopped.";
+
+    /// <summary>
+    /// The same sentence with the folder named, because a person cannot allow a folder they were never told about. Falls back to the
+    /// sentence above when the run has no folder to name.
+    /// </summary>
+    internal static string PermissionRefusedReasonFor(string folder) => folder.Length == 0
+        ? PermissionRefusedReason
+        : "The agent needed permission to open " + folder + ", and a run cannot ask you, so it stopped. Allow that folder and run again to continue.";
 
     /// <summary>Whether OpenCode refused this tool call for lack of permission: it never ran, so it changed nothing.</summary>
     internal static bool RefusedByPermission(JsonElement? state, JsonElement part)
@@ -614,7 +622,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         var signal = run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero ? StructuredFailure(errorType, errorStatus) : null;
         return failure with { Usage = usage,
             Failure = permissionRefused ? new ProviderFailure(AgentAvailabilityState.PermissionBlocked, "provider_permission_unanswered") : signal ?? failure.Failure,
-            Reason = permissionRefused ? PermissionRefusedReason : errorType == "provider.no-route" && signal is not null
+            Reason = permissionRefused ? PermissionRefusedReasonFor(invocation.ProjectFolder.Length > 0 ? invocation.ProjectFolder : startFolder)
+                : errorType == "provider.no-route" && signal is not null
                 ? failure.Reason + " Refresh models in T-Rex and select a route supported by your OpenCode catalog." : failure.Reason,
             SideEffectsPossible = UncertainTool() || run.StreamsIncomplete,
             // Quota, rate-limit and sign-in refusals move the work to another agent; a missing route or an interrupted session does not.

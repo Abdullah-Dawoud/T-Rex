@@ -1598,6 +1598,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             ContinueFrom(session);
             _composer.Text = !string.IsNullOrWhiteSpace(draft) ? draft : "Explain the retained failure evidence and current files. Identify completed work, uncertain changes and the next safe action. Do not change files or run commands.";
         }, "subtle", Icons.Send));
+        // One way forward when a provider was refused a folder: allow that folder and run the same request again. The grant is the
+        // folder the request is about, written where Settings shows it, so it can be taken back there.
+        if (providerBlocked && Workspace.Project is { } blockedProject)
+            buttons.Children.Add(Kit.Button("Allow and run again", () =>
+            {
+                if (!Workspace.Settings.Permissions.OutsideFolders.Contains(blockedProject.Path, StringComparer.OrdinalIgnoreCase))
+                    Workspace.Settings.Permissions.OutsideFolders.Add(blockedProject.Path);
+                Workspace.Settings.Permissions.ReadOutsideProject = true;
+                Workspace.SaveSettings();
+                Workspace.ClearRecoveryBlocks(session);
+                _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build);
+            }, "primary", Icons.Check));
         if (providerBlocked && !inspectionRequired && !buttons.Children.OfType<Button>().Any())
             buttons.Children.Add(Kit.Button("Retry planning", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "primary"));
         var reasonText = ActivityProjection.IsProtocol(outcome.Reason) || outcome.Reason.Contains("\"jsonrpc\"", StringComparison.Ordinal)

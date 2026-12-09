@@ -163,7 +163,9 @@ public sealed class OpenCodeProjectFolderTests
 
         Assert.False(result.Success);
         Assert.Equal(AgentAvailabilityState.PermissionBlocked, result.Failure?.State);
-        Assert.Equal(OpenCodeAdapter.PermissionRefusedReason, result.Reason);
+        // The folder the run was started in is named, because a person cannot allow a folder nobody told them about. The folder the
+        // dispatch reached for without being given it stays unnamed, which the two assertions below hold.
+        Assert.Equal(OpenCodeAdapter.PermissionRefusedReasonFor(box.Project), result.Reason);
         Assert.DoesNotContain(elsewhere, result.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("external_directory", result.Reason, StringComparison.Ordinal);
     }
