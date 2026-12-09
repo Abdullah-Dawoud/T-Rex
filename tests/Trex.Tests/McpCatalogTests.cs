@@ -166,7 +166,9 @@ public sealed class McpCatalogTests
         foreach (var entry in Catalog.Servers)
         {
             Assert.True(entry.Manifest.Cost is "free" or "free-tier" or "paid", entry.Id + " does not say whether it is free or paid.");
-            if (entry.Manifest.Auth is { } auth) Assert.Contains(auth.Secret, entry.Manifest.Mcp!.SecretEnv);
+            // A key the person pastes is one of the server's own settings. A command-line sign-in keeps its own credential and passes
+            // no setting, so it is not asked for one here.
+            if (entry.Manifest.Auth is { Type: SkillAuthType.ApiKey } auth) Assert.Contains(auth.Secret, entry.Manifest.Mcp!.SecretEnv);
         }
     }
 

@@ -5801,7 +5801,7 @@
           "setup_url": "https://app.snyk.io/account",
           "login_tool": "",
           "login_args": [],
-          "note": "",
+          "note": "Made in your Snyk account: the account settings page shows the auth token this server reads.",
           "test": null
         },
         "mcp": {
