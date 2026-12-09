@@ -236,6 +236,9 @@ public sealed class LiveActivityHeader : Border
         _live.Event(DateTimeOffset.UtcNow);
     }
 
+    /// <summary>How long the run has recorded nothing, from the newest event's own time. The one measure the warning uses.</summary>
+    internal TimeSpan Silence(Session? session) => QuietFor(session);
+
     /// <summary>How long the run has recorded nothing, from the newest event's own time.</summary>
     private TimeSpan QuietFor(Session? session)
     {

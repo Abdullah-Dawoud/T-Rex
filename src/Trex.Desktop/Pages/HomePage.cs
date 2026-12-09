@@ -1555,6 +1555,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         switch (kind)
         {
             case Trex.Core.Orchestration.RecoveryKind.Retry:
+            case Trex.Core.Orchestration.RecoveryKind.Regenerate:
                 await Workspace.StartAsync(session.Request, continueFrom: session);
                 break;
             case Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent:

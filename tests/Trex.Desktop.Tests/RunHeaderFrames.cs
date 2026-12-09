@@ -83,6 +83,31 @@ public sealed class RunHeaderFrames
                 using var oldBitmap = old.CaptureRenderedFrame();
                 oldBitmap!.Save(Path.Combine(output, $"{label}-healthy-before-{theme.Key}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 old.Close();
+
+                // A run that really has gone quiet: the newest event is past the stall limit, so the warning must appear and
+                // the number in it must be that event's age. The age comes from the header's own measure, not from a literal.
+                var stalledSession = Session(quietFor: TimeSpan.FromMinutes(11.5));
+                workspace.ShowSession(stalledSession);
+                var stalledHeader = new LiveActivityHeader(workspace);
+                var silence = stalledHeader.Silence(stalledSession);
+                var newest = LiveActivityHeader.NewestActivity(stalledSession);
+                var stallAfter = LiveActivityClock.StallAfter(workspace.Settings.TimeLimits.StallMinutes);
+                var stalledBar = new LivePlanBar(id => id);
+                stalledBar.Refresh(stalledSession, running: true);
+                stalledHeader.Apply(true, silence > stallAfter, SessionStatus.Running, "", "Create q4.txt", 5, TimeSpan.FromMinutes(11.5), silence,
+                    "OpenCode is working", "step 4 of 5", lastHeard: newest.Title, lastHeardAt: newest.At);
+                var stalledWindow = new Window { Width = 820, Height = 150 };
+                stalledWindow.Content = new StackPanel { Spacing = 0, Children = { stalledBar, stalledHeader } };
+                stalledWindow.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                stalledWindow.UpdateLayout();
+                using (stalledWindow.CaptureRenderedFrame()) { }
+                stalledWindow.InvalidateVisual();
+                stalledWindow.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                using var stalledBitmap = stalledWindow.CaptureRenderedFrame();
+                stalledBitmap!.Save(Path.Combine(output, $"{label}-stalled-{theme.Key}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                stalledWindow.Close();
             }
         }
         finally
@@ -92,9 +117,10 @@ public sealed class RunHeaderFrames
         }
     }
 
-    private static Session Session()
+    private static Session Session(TimeSpan? quietFor = null)
     {
-        var started = DateTimeOffset.UtcNow.AddSeconds(-68);
+        // The newest event sits this far in the past, so a frame can show a run that really has gone quiet.
+        var started = quietFor is { } quiet ? DateTimeOffset.UtcNow - quiet - TimeSpan.FromSeconds(68) : DateTimeOffset.UtcNow.AddSeconds(-68);
         var session = new Session
         {
             Title = "Create five files", Project = "trex-demo", Status = SessionStatus.Running,
@@ -104,7 +130,7 @@ public sealed class RunHeaderFrames
                 new() { Id = "t1", Title = "Create q1.txt", State = TaskState.Done },
                 new() { Id = "t2", Title = "Create q2.txt", State = TaskState.Done },
                 new() { Id = "t3", Title = "Create q3.txt", State = TaskState.Done },
-                new() { Id = "t4", Title = "Create q4.txt", State = TaskState.Running, Started = DateTimeOffset.UtcNow.AddSeconds(-8) },
+                new() { Id = "t4", Title = "Create q4.txt", State = TaskState.Running, Started = started.AddSeconds(50) },
                 new() { Id = "t5", Title = "Create q5.txt", State = TaskState.Queued },
             ],
         };
