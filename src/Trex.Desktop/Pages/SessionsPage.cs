@@ -4,6 +4,7 @@ using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 
@@ -32,8 +33,11 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         // The list scrolls inside its own box, so the detail beside or below it is never cut off by the window edge.
         var listScroll = new ScrollViewer { Content = _list, MaxHeight = 2000 };
         grid.Children.Add(listScroll);
-        Grid.SetColumn(_detail, 1);
-        grid.Children.Add(_detail);
+        // The detail keeps its own scroll box. A long card then ends inside the page instead of growing it: the page has
+        // nothing left to scroll, and the card is whole whether it is beside the list or under it.
+        var detailScroll = new ScrollViewer { Content = _detail, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 2000 };
+        Grid.SetColumn(detailScroll, 1);
+        grid.Children.Add(detailScroll);
         var retention = Workspace.Settings.Sessions.RetentionDays == 0
             ? $"kept until you delete them, at most {Workspace.Settings.Sessions.MaxSessions}"
             : $"kept for {Workspace.Settings.Sessions.RetentionDays} days, at most {Workspace.Settings.Sessions.MaxSessions}";
@@ -47,13 +51,21 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         {
             var narrow = e.NewSize.Width < 860;
             grid.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("360,*");
-            grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("*");
-            Grid.SetColumn(_detail, narrow ? 0 : 1);
-            Grid.SetRow(_detail, narrow ? 1 : 0);
+            grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto");
+            Grid.SetColumn(detailScroll, narrow ? 0 : 1);
+            Grid.SetRow(detailScroll, narrow ? 1 : 0);
             grid.RowSpacing = 20;
             // Narrow: the detail goes under the list, so the list gives up the height the detail needs instead of pushing
-            // its top edge past the bottom of the window.
+            // its top edge past the bottom of the window. Both boxes stay inside the page, so the page itself never has a
+            // second thing to scroll.
             listScroll.MaxHeight = narrow ? Math.Max(240, e.NewSize.Height * 0.45) : 2000;
+            // The detail gets the height that is actually left under the header, the usage line and the search box, so the
+            // card ends above the bottom of the window instead of running past it.
+            var top = grid.TranslatePoint(new Point(0, 0), view)?.Y ?? 0;
+            var left = Math.Max(240, e.NewSize.Height - top - 40);
+            // Narrow, the list and the card are stacked and the page scrolls to reach the card; the card still keeps its own
+            // box, so a long one scrolls inside itself instead of growing the page without limit.
+            detailScroll.MaxHeight = narrow ? Math.Max(320, left) : left;
         };
         RefreshList();
         return view;
