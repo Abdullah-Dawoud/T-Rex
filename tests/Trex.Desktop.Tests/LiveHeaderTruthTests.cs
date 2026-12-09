@@ -72,14 +72,22 @@ public sealed class LiveHeaderTruthTests
         // The line reports the silence it measured and the last thing it heard. It does not say the agent is still working:
         // with no event, "still working" is a claim the app has no evidence for.
         var at = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
+        // The line shows the viewer's local time, which is the product's behaviour, so the expectation is this same instant rendered in
+        // whatever zone the machine running the test is in. Pinning the +02:00 the fixture was written in made the test pass in Cairo and
+        // fail on a UTC runner, which is a fact about the runner and not about the header.
+        var local = at.ToLocalTime().ToString("HH:mm");
         // No duration in the sentence: the row above carries the run's clock, and two numbers for one wait read as a bug.
-        Assert.Equal("No update since 02:41: Editing HomeLiveView.cs.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs", at));
-        Assert.Equal("No update since 02:41: Running the tests.", LiveActivityHeader.QuietLine("Running the tests", at));
+        Assert.Equal($"No update since {local}: Editing HomeLiveView.cs.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs", at));
+        Assert.Equal($"No update since {local}: Running the tests.", LiveActivityHeader.QuietLine("Running the tests", at));
         Assert.Equal("No update.", LiveActivityHeader.QuietLine(""));
         // Without a time it names nothing rather than naming an event as if it were the newest one.
         Assert.Equal("No update.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs"));
+        // The rendering itself is pinned on an instant built in this machine's own zone: 02:41 there renders as 02:41, zero-padded, so the
+        // shape of the clock is still checked without assuming which zone the machine is in.
+        var here = new DateTimeOffset(new DateTime(2026, 12, 9, 2, 41, 0, DateTimeKind.Local));
+        Assert.Equal("No update since 02:41: Editing HomeLiveView.cs.", LiveActivityHeader.QuietLine("Editing HomeLiveView.cs", here));
         // Stalled: the line says nothing has come back from the agent instead of repeating that it is working.
-        Assert.Equal("Nothing has come back from OpenCode since 02:41: Ran ls -la q3.txt.",
+        Assert.Equal($"Nothing has come back from OpenCode since {local}: Ran ls -la q3.txt.",
             LiveActivityHeader.QuietLine("Ran ls -la q3.txt", at, "OpenCode"));
     }
 

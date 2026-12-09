@@ -293,11 +293,14 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal("", header.QuietText);
 
             var heardAt = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
+            // The header shows the viewer's local time, so the expectation is that instant rendered in this machine's zone rather than the
+            // +02:00 the fixture is written in: pinning the offset tested the runner's zone, and a UTC runner read 00:41.
+            var heardLocal = heardAt.ToLocalTime().ToString("HH:mm");
             header.Apply(true, true, Trex.Core.Sessions.SessionStatus.Running, "", "Editing HomeLiveView.cs", 12, TimeSpan.FromSeconds(140), TimeSpan.FromSeconds(64),
                 lastHeard: "Edited HomeLiveView.cs", lastHeardAt: heardAt);
             Assert.Equal("Stalled", header.StateText);
             // No second duration in the sentence: the row above carries the clock for this wait.
-            Assert.Equal("No update since 02:41: Edited HomeLiveView.cs.", header.QuietText);
+            Assert.Equal($"No update since {heardLocal}: Edited HomeLiveView.cs.", header.QuietText);
             // A stalled run is not working, so nothing on the header says that it is.
             Assert.DoesNotContain("is working", header.TeamText);
             Assert.Equal(1, header.Pulse);
