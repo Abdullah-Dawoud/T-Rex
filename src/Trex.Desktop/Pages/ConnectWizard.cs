@@ -402,7 +402,24 @@ public sealed class ConnectWizard(MainWindow window)
             else job?.Fail("Setup did not finish. Open Tools to retry.");
         }
 
-        if (manifest.Auth is { Type: SkillAuthType.ApiKey } auth)
+        if (manifest.Auth is { OAuth: { } oauth } && manifest.Mcp is { Transport: "http" } && !skills.HasAccountKey(installed.Id, manifest))
+        {
+            // A hosted server that signs people in: the token takes the place of the pasted key, under the same secret name, so the
+            // connection test and the agents read it exactly as they read a key.
+            secret.Set(null, "Waiting for sign-in...");
+            if (await new McpOAuthPanel(window).AuthorizeAsync(McpOAuthPanel.Seed.From(manifest)) is not { } signedIn)
+            {
+                secret.Set(false, "Sign-in was not finished, so this server is not connected. Sign in to try again.",
+                    FailureActions(Kit.Button("Sign in", () => { window.Dialogs.Close(-1); _ = window.Page<SkillsPage>("skills").ShowByIdAsync(manifest.Id); }, "primary", Icons.External)));
+                connect.Set(null, "Waiting for sign-in.");
+                test.Set(null, "Waiting for sign-in.");
+                return false;
+            }
+            skills.SetSecret(installed.Id, oauth.Secret.Length > 0 ? oauth.Secret : McpOAuthStore.AccessToken, signedIn.Tokens.AccessToken);
+            McpOAuthStore.Save(Workspace.Core.Platform, installed.Id, signedIn.Tokens, signedIn.Request, signedIn.Tokens.TokenEndpoint);
+            secret.Set(true, "Signed in. The token is stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".");
+        }
+        else if (manifest.Auth is { Type: SkillAuthType.ApiKey } auth)
         {
             if (keyValue.Length > 0) skills.SetSecret(installed.Id, auth.Secret, keyValue);
             if (skills.HasAccountKey(installed.Id, manifest)) secret.Set(true, "Key stored in " + Workspace.Core.Platform.SecureStore.Mechanism + ".");

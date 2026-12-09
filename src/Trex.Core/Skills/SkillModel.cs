@@ -75,6 +75,21 @@ public sealed class SkillAuthTest
     public string IdentityField { get; set; } = "";
 }
 
+/// <summary>
+/// A hosted MCP server that signs people in instead of taking a pasted key: the scopes to ask for and, when the provider's documentation
+/// names them, the two endpoints. The person registers T-Rex with the provider and types their own client id, so T-Rex ships none.
+/// </summary>
+public sealed class SkillOAuth
+{
+    public List<string> Scopes { get; set; } = [];
+    /// <summary>The provider's page where a person registers an application and reads its client id (https).</summary>
+    public string RegistrationUrl { get; set; } = "";
+    public string AuthorizationEndpoint { get; set; } = "";
+    public string TokenEndpoint { get; set; } = "";
+    /// <summary>Plain-language line saying what the sign-in grants.</summary>
+    public string Note { get; set; } = "";
+}
+
 public sealed class SkillAuth
 {
     public SkillAuthType Type { get; set; } = SkillAuthType.None;
@@ -89,6 +104,8 @@ public sealed class SkillAuth
     public List<string> LoginArgs { get; set; } = [];
     public string Note { get; set; } = "";
     public SkillAuthTest? Test { get; set; }
+    /// <summary>Set when the account is connected by signing in rather than by pasting a key; the token still goes in <see cref="Secret"/>.</summary>
+    public SkillOAuth? OAuth { get; set; }
 }
 
 /// <summary>A named selection of catalog skills (installing a pack installs each skill once).</summary>
