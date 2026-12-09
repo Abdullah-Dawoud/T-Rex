@@ -49,7 +49,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Kit.Column(0, Kit.SectionHeader("How work is shared", "Pick a preset. Exact numbers are under Advanced."), _routing),
             Kit.Column(0, Kit.SectionHeader("Saved agent groups", "Saved groups of agents you can reuse. Teams are set up above.", Kit.Button("New group", () => _ = EditTeamAsync(null), "", Icons.Plus)), _teams),
             Kit.Column(0, Kit.SectionHeader("Custom AI endpoints", "Optional. Point an agent at an endpoint of your own. Each one keeps its own sign-in and privacy settings.",
-                Kit.Button("Add custom endpoint", () => _ = AddCustomProviderAsync(), "", Icons.Plus)), _providers),
+                Kit.Button("Connect another AI service", () => _ = AddCustomProviderAsync(), "", Icons.Plus)), _providers),
             Kit.Column(0, Kit.SectionHeader("Other tools on this computer", "Editors you can open projects in, and agents T-Rex does not drive yet."), _detected)) });
         Refresh();
         return _root = Kit.Page(page);
@@ -180,7 +180,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 _ => Kit.Badge("Data location unknown", Tone.Warning, Icons.Alert),
             };
             var authTone = auth?.State switch { AuthState.SignedIn or AuthState.NotRequired => Tone.Success, AuthState.SignedOut or AuthState.Unusable => Tone.Warning, _ => Tone.Neutral };
-            var authText = provenReady ? "Provider responded successfully" :
+            var authText = provenReady ? "This service answered" :
                 AgentReadinessText.Auth(auth) + (auth is { State: AuthState.SignedIn, Identity.Length: > 0 } ? " · " + auth.Identity : "");
             if (provenReady) authTone = Tone.Success;
             // The status word on the card already says Not installed or Not for this system, so the facts row does not say it a second time.
@@ -192,7 +192,6 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
                 privacyBadge,
                 !adapter.CanWriteFiles ? Kit.Badge("Text only - cannot open or edit files", Tone.Info)
                     : adapter is Trex.Core.Agents.OllamaAdapter ? Kit.Badge("Edits files with tool-capable models - no commands", Tone.Info) : null);
-            var caps = Kit.Text("Can: " + string.Join(", ", adapter.Capabilities.Select(CapabilityText).Select(text => text.ToLowerInvariant())), "caption");
             // What this agent can do lives here, on the agent, behind the card's own disclosure. It used to be pasted into
             // the answer area as the detail of the run's first event, where it filled the space an answer should take.
             var capabilityBlock = Kit.Column(6, Kit.Text("What this agent can do", "caption"),
@@ -211,8 +210,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             }
             detail.Children.Add(Actions(adapter, readiness, auth, discovery, installed, busy));
             // One status word on the card; the badges behind it stay one click away.
-            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, caps, capabilityBlock, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
-            else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, caps, capabilityBlock)));
+            if (installed) detail.Children.Add(_sections.Build(adapter.Id, "Models, usage and advanced settings", Kit.Column(10, facts, capabilityBlock, UsageRow(adapter), AgentOptionsEditor(adapter, options, discovery))));
+            else detail.Children.Add(_sections.Build(adapter.Id, "Details", Kit.Column(10, facts, capabilityBlock)));
             _agents.Children.Add(Kit.Card(detail));
         }
         if (_optionalAgents.Children.Count > 0)
@@ -281,12 +280,12 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         if (checkSignIn)
             Add(Kit.Button("Check sign-in", () => _ = TestAsync(adapter), "subtle", Icons.Refresh));
         if (installed && adapter is ClaudeCodeAdapter claude)
-            Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Sign in once and stay signed in."));
+            Add(Kit.Button("Long-lived token", () => _ = ClaudeTokenAsync(claude), "subtle", Icons.Shield, "Long-lived token, the key that stays signed in once you make it."));
         if (installed && !checkSignIn) Add(Kit.Button("Test connection", () => _ = TestAsync(adapter), "subtle", Icons.Refresh, "Checks the version and sign-in. Uses no model quota."));
         if (installed && discovery?.Status is not ModelDiscoveryStatus.Unavailable)
             Add(Kit.Button("Refresh models", () => _ = Workspace.RefreshModelsAsync(id), "subtle", Icons.Refresh));
-        if (ShowsRetryDetection(readiness))
-            Add(Kit.Button("Retry detection", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
+        if (readiness is AgentReadiness.NotInstalled or AgentReadiness.InstalledBroken)
+            Add(Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "subtle", Icons.Refresh));
         return row;
     }
 
@@ -303,7 +302,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         var setup = adapter.Setup;
         var body = Kit.Column(8,
             Kit.SettingRow("Agent", null, Kit.Text($"{adapter.Name} ({adapter.Provider})", "body")),
-            Kit.SettingRow("Source", null, Kit.Text($"From {adapter.Provider}'s official package", "body")),
+            Kit.SettingRow("Source", null, Kit.Text($"Installed from {adapter.Provider}'s official package", "body")),
             Kit.SettingRow("What will be installed", null, Kit.Text(setup.WhatGetsInstalled, "small")),
             Kit.SettingRow("Size", null, Kit.Text(setup.SizeHint.Length > 0 ? setup.SizeHint : "not published", "small")),
             Kit.SettingRow("Administrator rights", null, Kit.Text(setup.AdminNote, "small")),
@@ -348,7 +347,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Account and data", null, Kit.Text(setup.AccountNote, "small")),
             Kit.Text("Official command for this system:", "small"),
             Kit.Card(Kit.Text(command, "small"), 10),
-            Kit.Text("After installing, come back and press Scan again at the top of the page.", "caption"));
+            Kit.Text("After installing, come back and press Scan again.", "caption"));
         // Without a recorded command there is nothing to copy: the sentence above must not end up in a terminal.
         var choice = await Window.Dialogs.ShowAsync($"Install {adapter.Name}", body, ManualInstallButtons(recorded is not null));
         if (choice == 0) Workspace.Core.Platform.OpenUrl(new Uri(setup.OfficialUrl));
@@ -659,7 +658,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         var usedBy = Workspace.Settings.AgentOptions.Where(pair => pair.Value.ProviderId == provider.Id).Select(pair => Workspace.Core.Registry.Get(pair.Key)?.Name ?? pair.Key).ToList();
         var badges = Kit.Wrap(CostBadge(provider),
             provider.Local ? Kit.Badge("Stays on this computer", Tone.Success, Icons.Computer) : Kit.Badge("Requests leave this computer", Tone.Neutral, Icons.Cloud),
-            provider.NeedsKey ? Kit.Badge(hasKey ? "API key saved" : "API KEY REQUIRED", hasKey ? Tone.Success : Tone.Warning, Icons.Lock) : null,
+            provider.NeedsKey ? Kit.Badge(hasKey ? "Key saved" : "Needs a key", hasKey ? Tone.Success : Tone.Warning, Icons.Lock) : null,
             usedBy.Count > 0 ? Kit.Badge("Used by " + string.Join(", ", usedBy), Tone.Accent) : null);
         var info = Kit.Column(4,
             Kit.Text(provider.Name, "body"),
@@ -670,10 +669,10 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         var actions = isAdded
             ? Kit.Column(6,
                 Kit.Button("List models", () => _ = ListProviderModelsAsync(provider), "", Icons.Search),
-                provider.NeedsKey || !provider.Local ? Kit.Button(hasKey ? "Change API key" : "Add API key", () => _ = SetProviderKeyAsync(provider), provider.NeedsKey && !hasKey ? "primary" : "", Icons.Lock) : null,
+                provider.NeedsKey || !provider.Local ? Kit.Button(hasKey ? "Change the key" : "Add a key", () => _ = SetProviderKeyAsync(provider), provider.NeedsKey && !hasKey ? "primary" : "", Icons.Lock) : null,
                 Kit.Button("Remove", () => _ = RemoveProviderAsync(provider), "subtle", Icons.Trash))
             : Kit.Column(6,
-                Kit.Button("Add", () => { Workspace.Settings.Providers.Add(Clone(provider)); Workspace.SaveSettings(); Refresh(); Window.Toast($"{provider.Name} added", "Choose it for an agent that supports custom endpoints, then select a model.", ToastKind.Success); }, "primary", Icons.Plus),
+                Kit.Button("Add", () => { Workspace.Settings.Providers.Add(Clone(provider)); Workspace.SaveSettings(); Refresh(); Window.Toast($"{provider.Name} added", "Choose it on an agent that can use a custom service, then pick a model.", ToastKind.Success); }, "primary", Icons.Plus),
                 provider.Homepage.Length > 0 ? Kit.Button("Learn more", () => OpenHttps(provider.Homepage), "subtle", Icons.External) : null);
         foreach (var button in actions.Children.OfType<Button>()) button.HorizontalAlignment = HorizontalAlignment.Stretch;
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
@@ -710,7 +709,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     {
         var detection = Workspace.Core.Registry.DetectionForRun(adapter.Id);
         var saved = Workspace.Core.Platform.SecureStore.Get(ClaudeCodeAdapter.OAuthTokenKey) is { Length: > 0 };
-        var box = new TextBox { PasswordChar = '•', PlaceholderText = "Token from claude setup-token", MinWidth = 320 };
+        var box = new TextBox { PasswordChar = '•', PlaceholderText = "The token the command printed", MinWidth = 320 };
         AutomationProperties.SetName(box, "Claude Code long-lived token");
         var intro = Kit.Text($"Open the terminal, run 'claude setup-token' and finish the sign-in in your browser. It prints a token and does not save it anywhere. Paste the token here: T-Rex stores it in {Workspace.Core.Platform.SecureStore.Mechanism}, passes it only to Claude Code while it runs, and never shows or logs it."
             + (saved ? " A token is already saved; saving an empty field removes it." : ""), "body");
@@ -802,7 +801,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     {
         _detected.Children.Clear();
         var items = Workspace.Scan?.Items.Where(item => !item.HasAdapter && item.Status is not AgentStatus.NotInstalled).OrderBy(item => item.Kind).ThenBy(item => item.Name).ToList() ?? [];
-        if (items.Count == 0) { _detected.Children.Add(Kit.Text(Workspace.Scanning ? "Scanning..." : "Nothing else found.", "small")); return; }
+        if (items.Count == 0) { _detected.Children.Add(Kit.Text(Workspace.Scanning ? "Scanning..." : "No other AI found on this computer.", "small")); return; }
         var list = Kit.Column(8);
         foreach (var item in items)
         {

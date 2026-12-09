@@ -130,7 +130,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         return AnyModelsKnown()
             ? Kit.Column(10, header, choose)
             : Kit.Column(10, header,
-                Kit.Text("No models are known yet. Pick an agent's provider, and T-Rex asks it which models it offers; what it answers is listed here.", "caption"),
+                Kit.Text("No models yet. Choose an AI service on an agent's card and T-Rex asks it which models it offers; the answer appears here.", "caption"),
                 choose);
     }
 

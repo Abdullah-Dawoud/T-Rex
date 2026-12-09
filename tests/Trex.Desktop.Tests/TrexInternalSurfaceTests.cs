@@ -81,7 +81,7 @@ public sealed class TrexInternalSurfaceTests
             var page = (Control)typeof(ProjectsPage).GetMethod("Detail", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(new ProjectsPage(main), [workspace.Project!])!;
             host = new Window { Content = page, Width = 1000, Height = 800 }; host.Show(); host.UpdateLayout();
-            Assert.Single(page.GetVisualDescendants().OfType<Expander>(), expander => Equals(expander.Header, "Project settings and permissions")).IsExpanded = true;
+            Assert.Single(page.GetVisualDescendants().OfType<Expander>(), expander => Equals(expander.Header, "Project settings")).IsExpanded = true;
             host.UpdateLayout();
             var button = Assert.Single(page.GetVisualDescendants().OfType<Button>(), button =>
                 Avalonia.Automation.AutomationProperties.GetName(button) == "Open terminal here");

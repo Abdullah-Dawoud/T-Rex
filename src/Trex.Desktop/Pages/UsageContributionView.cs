@@ -14,57 +14,54 @@ public static class UsageContributionView
     {
         if (snapshot.Models.Count == 0)
             return Kit.Column(16, Kit.Text(title, "subtitle"),
-                snapshot.OmittedEvents > 0 || snapshot.OmittedRuns > 0 ? Kit.Text("Partial retained evidence. Earlier activity was omitted.", "caption", "WarningBrush") : null,
-                Kit.EmptyState(Icons.Graph, "No model contributions yet", "Model contributions appear once a call has been recorded. Some providers do not report tokens or cost."));
-        var panel = Kit.Column(12, Kit.Text(title, "subtitle"));
-        // The caveats are one disclosure, and it is here only when one of them is true of these numbers.
-        var about = Kit.Column(6);
-        if (snapshot.CompactHistory) about.Children.Add(Kit.Text("Compact project history. Open the original chat for file, test, role and evidence details.", "caption"));
-        if (snapshot.OmittedModelEntries > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedModelEntries:N0} model entries exceed the compact index budget; their counters are included under Additional retained models.", "caption"));
-        if (snapshot.OmittedRuns > 0 || snapshot.OmittedEvents > 0) about.Children.Add(Kit.Text($"{snapshot.OmittedRuns:N0} earlier runs and {snapshot.OmittedEvents:N0} earlier events were omitted, so these figures are a lower bound.", "caption"));
-        if (snapshot.SessionsWithoutAttribution > 0) about.Children.Add(Kit.Text($"{snapshot.SessionsWithoutAttribution:N0} retained sessions lack model attribution.", "caption"));
-        about.Children.Add(Kit.Text("Durations add up time spent in calls, not the clock time of the task. Only the provider's own figures are shown; nothing is estimated.", "caption"));
-        panel.Children.Add(new Expander { Header = "About these numbers", Content = about, HorizontalAlignment = HorizontalAlignment.Stretch });
+                snapshot.OmittedEvents > 0 || snapshot.OmittedRuns > 0 ? Kit.Text("Some earlier activity is not shown.", "caption", "WarningBrush") : null,
+                Kit.EmptyState(Icons.Graph, "No model usage yet", "Model usage appears after the first AI call. Some services do not report tokens or cost."));
+        var panel = Kit.Column(12, Kit.Text(title, "subtitle"),
+            Kit.Text("These are the numbers the AI service reported. What it did not report stays blank, and cached tokens are not counted twice.", "caption"));
+        panel.Children.Add(Kit.Text($"{snapshot.Models.Sum(row => row.Invocations):N0} calls · {snapshot.Models.Count:N0} models · {snapshot.Handoffs:N0} recovery points", "small"));
+        if (snapshot.CompactHistory) panel.Children.Add(Kit.Text("A shortened project history. Open the original chat for files, tests, roles and what proved them. Counts keep the precision they were recorded with.", "caption"));
+        if (snapshot.OmittedModelEntries > 0) panel.Children.Add(Kit.Text($"{snapshot.OmittedModelEntries:N0} models are grouped together here. Their tokens are counted; open a chat to see which model it was.", "caption"));
+        if (snapshot.OmittedRuns > 0 || snapshot.OmittedEvents > 0)
+            panel.Children.Add(Kit.Text($"Some earlier activity is not shown: {snapshot.OmittedRuns:N0} earlier runs and {snapshot.OmittedEvents:N0} earlier events. So these totals are a minimum.", "caption", "WarningBrush"));
+        if (snapshot.SessionsWithoutAttribution > 0)
+            panel.Children.Add(Kit.Text($"{snapshot.SessionsWithoutAttribution:N0} older chats do not record which model ran them. Their tokens are counted but not listed by model.", "caption"));
         foreach (var row in snapshot.Models)
         {
-            var model = row.AttributionOmitted ? "Identity in the original chat" : row.Model is "" or "Auto" ? "Model not reported (automatic selection)" : row.Model;
-            // What the person came for: who, which model, what it used.
-            var name = Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body");
-            name.FontWeight = Avalonia.Media.FontWeight.SemiBold;
-            var headline = Kit.Text(row.Provider.Length > 0 ? row.Provider + " · " + model : model, "small", "Text2Brush");
-            var figures = Kit.Text(string.Join(" · ", new[] { ProviderUsage.Number(row.ReportedTokens) + " tokens", ProviderUsage.Cost(row.Usage), Duration(row) }
-                .Where(part => part.Length > 0)), "small");
-            // One quiet line, and only when the report is not the plain, confirmed one.
-            var notes = new List<string>();
-            if (row.Coverage != "Provider report") notes.Add(row.Coverage);
-            if (!row.ModelReported && !row.AttributionOmitted) notes.Add("model not confirmed");
-            if (row.Synthetic) notes.Add("synthetic evidence");
-            var status = notes.Count > 0 ? Kit.Text(string.Join(" · ", notes), "caption", "Text3Brush") : null;
-            var details = Kit.Column(8,
+            var model = row.AttributionOmitted ? "The model is named in the original chat" : row.Model is "" or "Auto" ? "Model not reported (chosen automatically)" : row.Model;
+            var header = Kit.Column(4, Kit.Text(row.Agent.Length > 0 ? row.Agent : "Agent not reported", "body"),
+                Kit.Text((row.Provider.Length > 0 ? row.Provider : "AI service not reported") + " · " + model, "small"),
+                Kit.Text(row.AttributionOmitted ? "Counted together; the model was not recorded" : row.ModelReported ? "Model reported by the AI service" : "Model you chose; the service has not confirmed it", "caption"),
+                Kit.Text(row.Coverage + (row.Synthetic ? " · Contains demo data" : ""), "caption"));
+            var values = Kit.Column(5,
                 Kit.Text($"Input {ProviderUsage.Number(row.Usage?.InputTokens)} · Output {ProviderUsage.Number(row.Usage?.OutputTokens)}", "small"),
-                Kit.Text($"Cached input {ProviderUsage.Number(row.Usage?.CachedInputTokens)} · Reasoning {ProviderUsage.Number(row.Usage?.ReasoningTokens)}", "small"),
-                Kit.Text($"{row.Invocations:N0} invocations · {row.UnreportedInvocations:N0} without token telemetry", "small"),
-                Kit.Text($"{row.ToolCalls:N0} tool starts · {row.Errors:N0} errors · {row.Retries:N0} retries", "small"),
-                Kit.Text($"{row.SkillSupplyRecords:N0} Skill supply records · {row.SkillsObserved:N0} provider/agent Skill activity reports", "caption"));
+                Kit.Text($"Total reported tokens: {ProviderUsage.Number(row.ReportedTokens)} · {ProviderUsage.Cost(row.Usage)}", "small"),
+                Kit.Text($"{row.Invocations:N0} calls · {row.UnreportedInvocations:N0} with no token counts · " + Duration(row), "caption"));
+            var details = Kit.Column(8,
+                Kit.Text($"Cached input: {ProviderUsage.Number(row.Usage?.CachedInputTokens)} · Reasoning: {ProviderUsage.Number(row.Usage?.ReasoningTokens)}", "small"),
+                Kit.Text($"{row.ToolCalls:N0} tool calls started · {row.Errors:N0} errors · {row.Retries:N0} retries", "small"),
+                Kit.Text($"{row.SkillSupplyRecords:N0} skills offered · {row.SkillsObserved:N0} skill uses reported by the service or agent. Offering a skill does not prove it was used.", "caption"));
             if (!snapshot.CompactHistory)
             {
                 Add(details, "Roles and what they did", row.Roles); Add(details, "Tasks", row.Tasks);
-                Add(details, "Attributed file changes and source", row.Files); Add(details, "Test completion evidence", row.Tests);
-                Add(details, "Skills supplied", row.SkillsSupplied); Add(details, "Outcomes and verification evidence", row.Outcomes);
-                Add(details, "Evidence provenance", row.EvidenceSources);
+                Add(details, "Files changed, and where that was recorded", row.Files); Add(details, "Tests that finished", row.Tests);
+                Add(details, "Skills supplied", row.SkillsSupplied); Add(details, "Results and checks", row.Outcomes);
+                Add(details, "Where this came from", row.EvidenceSources);
             }
-            if (row.WorkAttributionPartial && !row.AttributionOmitted) details.Children.Add(Kit.Text("The model changed during this call. Tokens are still counted per model; the shared evidence stays in Activity.", "caption"));
+            if (row.WorkAttributionPartial && !row.AttributionOmitted) details.Children.Add(Kit.Text("The model changed during this call. Tokens are still counted for each model; what proved it is in Activity.", "caption"));
             var identity = string.Join('\n', row.Agent, row.AgentId, row.Provider, row.Model);
-            var expander = new Expander { Header = "Inspect contribution", Content = details, HorizontalAlignment = HorizontalAlignment.Stretch,
+            var expander = new Expander { Header = "See this model's calls", Content = details, HorizontalAlignment = HorizontalAlignment.Stretch,
                 IsExpanded = expandedModels?.Contains(identity) == true };
             expander.PropertyChanged += (_, args) =>
             {
                 if (args.Property != Expander.IsExpandedProperty || expandedModels is null) return;
                 if (expander.IsExpanded) expandedModels.Add(identity); else expandedModels.Remove(identity);
             };
-            Avalonia.Automation.AutomationProperties.SetName(expander, "Inspect contribution by " + row.Agent + " / " + model);
-            panel.Children.Add(Kit.Column(6, name, headline, figures, status, expander, Kit.Divider()));
+            Avalonia.Automation.AutomationProperties.SetName(expander, "See the calls for " + row.Agent + " / " + model);
+            panel.Children.Add(Kit.Column(8, header, values, expander, Kit.Divider()));
         }
+        if (snapshot.Models.Count == 0)
+            panel.Children.Add(Kit.EmptyState(Icons.Pulse, "No calls yet", "Usage appears once a call starts. Some agents report no tokens or cost."));
+        panel.Children.Add(Kit.Text("Durations add up time spent in calls, not the clock time of the task. Files and tests are only counted for a model when the record says so; T-Rex never guesses. Each list keeps up to 40 entries per model.", "caption"));
         return InlineDisclosure.OneAtATime(panel);
     }
 

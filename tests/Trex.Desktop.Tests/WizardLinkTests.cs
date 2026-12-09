@@ -65,11 +65,11 @@ public sealed class ConflictCardTests
         try
         {
             var labels = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
-            Assert.Contains(labels, label => label == "Inspect the first record");
-            Assert.Contains(labels, label => label == "Inspect the second record");
+            Assert.Contains(labels, label => label == "Open the first");
+            Assert.Contains(labels, label => label == "Open the second");
             Assert.Contains(labels, label => label.StartsWith("Deploys go out on Fridays", StringComparison.Ordinal));
             Assert.Contains(labels, label => label.StartsWith("Deploys never go out on Fridays", StringComparison.Ordinal));
-            Assert.DoesNotContain(labels, label => label.StartsWith("Inspect the first record · ", StringComparison.Ordinal));
+            Assert.DoesNotContain(labels, label => label.StartsWith("Open the first · ", StringComparison.Ordinal));
         }
         finally { window.Close(); }
     }

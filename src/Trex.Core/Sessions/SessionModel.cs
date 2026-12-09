@@ -85,6 +85,8 @@ public static class SessionStatusText
     public static string ReviewDetail(string reviewStatus) => reviewStatus switch
     {
         "Review Not Recorded" or "Review Off" => "Review not recorded",
+        // Left as it is: every run that ends here is failing for a real reason (a permission refusal in the review step),
+        // and the state is telling the truth. It stops appearing when that bug is fixed, not by being renamed.
         "Review Failed" => "Review failed",
         "Review Skipped" => "Review skipped",
         // The agent that did the work checked it. The work continues, but nothing here may read as an independent review.

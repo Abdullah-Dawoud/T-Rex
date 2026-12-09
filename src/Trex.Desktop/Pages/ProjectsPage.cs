@@ -29,7 +29,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         grid.Children.Add(Kit.Column(12, Kit.Button("Open project folder...", () => _ = Window.PickProjectAsync(), "primary", Icons.Plus), _list));
         Grid.SetColumn(_detail, 1);
         grid.Children.Add(_detail);
-        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents, rules and instructions. Settings are stored on this computer, not in the project."), grid);
+        var page = Kit.Column(0, Kit.PageHeader("Projects", "Each project keeps its own agents and settings. Settings are stored on this computer, not in the project."), grid);
         var view = Kit.Page(page, 1200);
         view.SizeChanged += (_, e) =>
         {
@@ -51,7 +51,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         _selected = path;
         Refresh();
-        if (_detail.GetLogicalDescendants().OfType<Expander>().FirstOrDefault(item => Equals(item.Header, "Project settings and permissions")) is { } permissions)
+        if (_detail.GetLogicalDescendants().OfType<Expander>().FirstOrDefault(item => Equals(item.Header, "Project settings")) is { } permissions)
         {
             permissions.IsExpanded = true;
             permissions.BringIntoView();
@@ -160,7 +160,10 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         foreach (var session in recent)
         {
             var id = session.Id;
-            work.Children.Add(Kit.Button(session.Title, () => { Window.Navigate("sessions"); Window.Page<SessionsPage>("sessions").Select(id); }, "subtle"));
+            // A summary of a project's recent work that cannot say how any of it ended is not a summary: the row carries
+            // the run's own word, from the same set every other surface uses.
+            work.Children.Add(Kit.Button(session.Title + " · " + Trex.Core.Sessions.SessionStatusText.Label(session.Status),
+                () => { Window.Navigate("sessions"); Window.Page<SessionsPage>("sessions").Select(id); }, "subtle"));
         }
         if (recent.Count == 0) work.Children.Add(Kit.Text("No work yet. Ask T-Rex to start a task in this project.", "small"));
         var memory = Kit.Column(6, Kit.Text("Important knowledge", "subtitle"));

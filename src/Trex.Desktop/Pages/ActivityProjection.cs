@@ -38,11 +38,11 @@ public static class ActivityProjection
         ActivityOutcome.OutputReadyReviewIncomplete when item.Title.Length > 0 => item.Title,
         ActivityOutcome.OutputReadyReviewIncomplete => SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete),
         ActivityOutcome.OutputReady => "Output ready",
-        ActivityOutcome.Completed => "Finished",
+        ActivityOutcome.Completed => "Done",
         ActivityOutcome.CouldNotStart => "Could not start",
         ActivityOutcome.Failed => "Failed",
         ActivityOutcome.ReviewNeeded => "Needs a review",
-        ActivityOutcome.Stopped => "Stopped",
+        ActivityOutcome.Stopped => "Cancelled",
         _ => "No result recorded",
     };
 

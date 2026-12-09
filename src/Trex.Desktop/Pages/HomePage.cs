@@ -931,7 +931,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _actions.Children.Clear();
         _actions.IsVisible = true;
         foreach (var control in built) _actions.Children.Add(control);
-        if (ConnectionInterruptionIsCurrent(Workspace.IsRunning, Workspace.Session?.Status ?? SessionStatus.Failed, Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode))
+        // Only a run that the connection actually ended may offer to save the message. The old test asked whether the last
+        // run carried a transport code, and a run that finished can carry one from an attempt that was retried and
+        // recovered, so a finished run offered "Save for later" and said its connection was interrupted.
+        if (!Workspace.IsRunning && InterruptedRun() is { } interruptedRun
+            && ProviderConnectionStatus.IsTransportInterruption(interruptedRun.ProviderFailureCode))
             _actions.Children.Add(Kit.Button("Save for later", () =>
             {
                 if (string.IsNullOrWhiteSpace(_composer.Text)) return;
@@ -941,12 +945,28 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     /// <summary>
-    /// Whether a transport interruption is still the state of the screen. A provider can drop mid-run and the run can go on
-    /// to finish, and the failure code stays on the run as a record of what happened; the warning and the Save for later
-    /// button belong to the interruption, not to the record, so a run that succeeded never carries them.
+    /// The run the connection ended, if there is one. A run that delivered a result is not it, however its transport
+    /// attempts went: the outcome is what the person is looking at, and a recovered attempt leaves its code behind.
+    /// </summary>
+    private RunRecord? InterruptedRun() => ConnectionEndedRun(Workspace.Session);
+
+    /// <summary>
+    /// The same rule for a caller that holds the run's fields rather than the session: an interruption is the state of the screen
+    /// only while it is not running, the run did not succeed, and the code is the connection's. Kept because the two lanes fixed
+    /// this from opposite ends and the field form is the one the interruption tests read.
     /// </summary>
     internal static bool ConnectionInterruptionIsCurrent(bool running, SessionStatus status, string? failureCode) =>
         !running && !SessionStatusText.IsSuccessful(status) && ProviderConnectionStatus.IsTransportInterruption(failureCode);
+
+    /// <summary>
+    /// The run a connection banner may speak for: the session ended interrupted or failed, and its last run did not
+    /// deliver a result. A run that finished is excluded however its attempts went, a run the person stopped is excluded
+    /// because nothing was lost, and a run that never started is excluded because it was never connected.
+    /// </summary>
+    internal static RunRecord? ConnectionEndedRun(Session? session) => session is { } value
+        && value.Status is SessionStatus.Interrupted or SessionStatus.Failed
+        ? value.Runs.LastOrDefault(run => run.Outcome is not (nameof(RunOutcome.Ok) or nameof(RunOutcome.Cancelled)))
+        : null;
 
     private void RefreshConnectionStatus()
     {
@@ -965,8 +985,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             "connection" => "Message saved for later · Send when the provider is available.",
             "draft" => "Message remains in the composer.",
             _ when Workspace.Session?.Status == SessionStatus.ExecutionReview => "Check the files from the last task before running it again.",
-            _ when ConnectionInterruptionIsCurrent(Workspace.IsRunning, Workspace.Session?.Status ?? SessionStatus.Failed, Workspace.Session?.Runs.LastOrDefault()?.ProviderFailureCode)
-                && Workspace.Session?.Runs.LastOrDefault() is { } run => ProviderConnectionStatus.Describe(run),
+            _ when !Workspace.IsRunning && InterruptedRun() is { } run => ProviderConnectionStatus.Describe(run),
             _ => "",
         });
         if (_connection.Text == status) return;
@@ -1631,7 +1650,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     /// <summary>Tokens per agent as the agents reported them (inside Details).</summary>
     private Control UsageDetail(Session session)
-        => UsageContributionView.Build(UsageLedger.Contributions(session), "Model contributions");
+        => UsageContributionView.Build(UsageLedger.Contributions(session), "Model usage");
 
     private void ContinueFrom(Session session)
     {

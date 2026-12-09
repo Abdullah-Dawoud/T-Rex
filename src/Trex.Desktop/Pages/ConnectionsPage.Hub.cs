@@ -220,7 +220,7 @@ public sealed partial class ConnectionsPage
         if (_tab == AddTab)
         {
             _filterRow.Content = null;
-            _banner.Text = "Add your own capabilities. Nothing here installs without showing you what it will do first.";
+            _banner.Text = "Add your own. Nothing here installs until it has shown you what it will do.";
             _extra.Content = _addPanel ??= BuildAddPanel();
             _count.Text = "";
             return;
@@ -254,7 +254,7 @@ public sealed partial class ConnectionsPage
             var empty = Kit.Card(Kit.Column(6, Kit.Text(EmptyTitle(_tab, filtered), "subtitle"),
                 Kit.Text(_tab == "Installed" && !filtered ? "Open Discover to find something, or Add to import your own."
                     : "Change the search or filters. Nothing was installed or started.", "small"),
-                Kit.Wrap(Kit.Button("Open Discover", () => SelectTab("Discover"), "subtle"), Kit.Button("Add your own", () => SelectTab(AddTab), "subtle"))), 14);
+                Kit.Wrap(Kit.Button("Open Discover", () => SelectTab("Discover"), "subtle"), Kit.Button("Add your own connection", () => SelectTab(AddTab), "subtle"))), 14);
             ResponsiveGrid.SetSpan(empty, true);
             _list.Children.Add(empty);
         }
@@ -668,8 +668,8 @@ public sealed partial class ConnectionsPage
         }
         if (entry.Installed && entry.Manifest?.Kind == SkillKind.Mcp)
         {
-            actions.Children.Add(Kit.Button("Check server · no AI", () => _ = RunBusyAsync(() => skills.CheckServerByIdAsync(entry.Id)), "subtle", Icons.Plug));
-            var diagnostic = Kit.Button("Run local diagnostic · no AI", () => _ = RunLocalDiagnosticAsync(entry.Id), "subtle");
+            actions.Children.Add(Kit.Button("Test this connection · no AI", () => _ = RunBusyAsync(() => skills.CheckServerByIdAsync(entry.Id)), "subtle", Icons.Plug));
+            var diagnostic = Kit.Button("Run a local test · no AI", () => _ = RunLocalDiagnosticAsync(entry.Id), "subtle");
             diagnostic.IsEnabled = _diagnosticCancellation is null;
             actions.Children.Add(diagnostic);
         }
@@ -779,7 +779,7 @@ public sealed partial class ConnectionsPage
         if (item.NextAction is CapabilityNextAction.Profile or CapabilityNextAction.Permissions or CapabilityNextAction.Enable or CapabilityNextAction.Repair)
         { await Window.Dialogs.MessageAsync("Review setup first", item.Access + " " + item.Status); return; }
         var read = new CheckBox { Content = "Allow one harmless read of a listed resource, or of a check we have reviewed", IsChecked = false };
-        var body = Kit.Column(10, Kit.Text("Starts this configured local server, validates initialization and tool schemas, then stops it. No AI call or paid provider usage. Remote account checks stay separate.", "body"),
+        var body = Kit.Column(10, Kit.Text("Starts the server, checks that it answers correctly, then stops it. No AI is called and nothing is paid for. Checking an account with the service is a separate step.", "body"),
             read, Kit.Text("A read may look at the document this server exposes, or at browser tab details. The name of a tool is not permission to run anything else. No check output is sent to an agent.", "small"));
         if (await Window.Dialogs.ShowAsync("Local connection diagnostic", body, ["Run check", "Cancel"]) != 0) return;
         using var cancellation = new CancellationTokenSource();
@@ -826,8 +826,8 @@ public sealed partial class ConnectionsPage
                     Content = Kit.Column(6, Kit.Text("Requested: " + string.Join(", ", manifest.Permissions.Select(SkillText.Permission)), "small"),
                         Kit.Text("Version: " + manifest.Version + ". " + manifest.CompatibilityNote, "small"),
                         Kit.Text(SkillCosts.Explanation(SkillCosts.Of(manifest)), "small"),
-                        Kit.Text(manifest.Auth?.Note ?? "No provider account setup declared.", "small")) });
-                if (manifest.RequiresAccount) body.Children.Add(Kit.Text("Service scopes and credential expiry are not reported by this integration. Verify provider permissions during manual account setup; saved configuration is not proof of login.", "small"));
+                        Kit.Text(manifest.Auth?.Note ?? "This connection does not say how to set up an account.", "small")) });
+                if (manifest.RequiresAccount) body.Children.Add(Kit.Text("T-Rex cannot see which permissions the service gave you, or when your sign-in runs out. Saving a setting here does not mean you are signed in.", "small"));
             }
             var choice = await Window.Dialogs.ShowAsync(item.Name, new ScrollViewer { Content = body, MaxHeight = 490 },
                 [detailsOnly ? "Continue setup" : item.ActionLabel, "Advanced management", "Back"]);

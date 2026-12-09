@@ -339,7 +339,7 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
     private static string GroupMetrics(long bytes, long? total, DownloadSnapshot[] children, DownloadSnapshot owner)
     {
         if (children.Length == 0 && total is null)
-            return IsActive(owner.State) ? "Setup in progress · byte counts unavailable" : "No separate transfers recorded";
+            return IsActive(owner.State) ? "Setup in progress · byte counts unavailable" : "No separate downloads";
         var speed = children.Where(item => item.State == DownloadState.Downloading).Sum(item => item.Speed ?? 0);
         var remaining = Math.Max(0, total.GetValueOrDefault() - bytes);
         var text = total is > 0 ? $"{Size(bytes)} / {Size(total.Value)} · {Math.Min(100, 100d * bytes / total.Value):0}% · {Size(remaining)} left"

@@ -33,10 +33,15 @@ public sealed record LiveHeaderState(string Label, string DotBrush, bool StopVis
                 reviewClean ? "SuccessBrush" : "WarningBrush", StopVisible: false, Animating: false);
         // Every status that ends a run without a delivered result, named one by one. No arm below stands for "anything
         // else stopped": a state added later has to be given a word here before the header will claim it ended.
+        // One run, one word: the header says the same word the body and the card say, from the status itself. A run that
+        // never started has no duration to report, because nothing ran.
         if (value is SessionStatus.Failed or SessionStatus.StartFailed or SessionStatus.Partial or SessionStatus.Unverified
             or SessionStatus.Cancelled or SessionStatus.Interrupted or SessionStatus.ExecutionReview)
-            return new((doneIn.Length > 0 ? "Stopped after " : "Stopped") + doneIn,
-                "WarningBrush", StopVisible: false, Animating: false);
+        {
+            var word = SessionStatusText.Label(value);
+            var timed = doneIn.Length > 0 && value is not SessionStatus.StartFailed;
+            return new(timed ? word + " after " + doneIn : word, "WarningBrush", StopVisible: false, Animating: false);
+        }
         return new("", "Text3Brush", StopVisible: false, Animating: false);
     }
 }

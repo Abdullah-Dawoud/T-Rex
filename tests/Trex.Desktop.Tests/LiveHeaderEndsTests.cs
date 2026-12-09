@@ -6,7 +6,7 @@ namespace Trex.Desktop.Tests;
 
 /// <summary>
 /// Finding 217: the live header vanished when a run finished with its review skipped or failed, because the label came
-/// from an allow-list of phase names. Finding 235: a run that did not deliver says "Stopped after", never "Done".
+/// from an allow-list of phase names. Finding 235: a run that did not deliver says "Cancelled after", never "Done", the word the Activity list already uses.
 /// Finding 241: a run that was working was announced as "Stopped after 21s", because the header read a flag rather than
 /// the run's status. It now has three states read from the status, and nothing else may produce "Stopped".
 /// </summary>
@@ -16,7 +16,7 @@ public sealed class LiveHeaderEndsTests
     public void A_finished_run_that_delivered_nothing_says_so_and_is_not_green()
     {
         var state = LiveHeaderState.From(SessionStatus.Failed, stalled: false, doneIn: "3m 12s");
-        Assert.Equal("Stopped after 3m 12s", state.Label);
+        Assert.Equal("Cancelled after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
         Assert.False(state.StopVisible);
     }

@@ -20,7 +20,7 @@ public sealed partial class SettingsPage
         workspaceIo.ValueChanged += (_, _) => { S.WorkspaceIoLimitMiB = (int)(workspaceIo.Value ?? 2048); Save(); };
         var limits = S.TimeLimits;
         var stall = new NumericUpDown { Minimum = 0, Maximum = 720, Value = Math.Clamp(limits.StallMinutes, 0, 720), Width = 120, FormatString = "0" };
-        Avalonia.Automation.AutomationProperties.SetName(stall, "Stop a silent call after minutes");
+        Avalonia.Automation.AutomationProperties.SetName(stall, "Stop a call that has gone quiet after this many minutes");
         stall.ValueChanged += (_, _) => { limits.StallMinutes = (int)(stall.Value ?? 10); Save(); };
         var content = Kit.Column(12,
             Kit.SectionHeader("Time limits", "A limit is a length of time. Leave one Unlimited and the call runs until it finishes on its own."),

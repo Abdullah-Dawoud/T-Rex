@@ -39,42 +39,42 @@ public sealed partial class MemoryPage
 
         _list.Children.Add(Kit.Text("Project overview", "subtitle"));
         var overview = Kit.Text($"{SelectedProject?.Name} · {records.Length} saved · {activities.Count} earlier work entries", "small");
-        ToolTip.SetTip(overview, "This view looks at up to 100 saved items and shows 6 per section. Search narrows it down.");
+        ToolTip.SetTip(overview, "This view reads up to 100 saved items and shows 6 per section. Search narrows it down.");
         _list.Children.Add(overview);
-        _list.Children.Add(Kit.Text("Current source and tests win over anything saved here. Verified means the source still matches, or you confirmed it yourself; imported notes and earlier agent work still need a look.", "caption"));
+        _list.Children.Add(Kit.Text("The current files and tests count for more than anything saved here. Verified means the file still matches, or you confirmed it yourself; imported notes and earlier agent work still need checking.", "caption"));
         foreach (var hit in records.Where(hit => hit.Record.Kind == MemoryKind.Architecture && !Imported(hit.Record)).Take(2))
             _list.Children.Add(ProjectRecord(hit, sourceStates.GetValueOrDefault(hit.Record.Id) ?? hit.Record.Status.ToString()));
-        Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No saved decisions in this view. Add a memory of type Decision.");
-        Section("Verified facts and conventions", records.Where(hit => Verified(hit.Record) && hit.Record.Kind != MemoryKind.TaskState), "No verified facts in this view. Select a record to inspect its source and verify it.");
-        Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No saved open task statements in this view. The open chat owns live task state.");
+        Section("Decisions", records.Where(hit => hit.Record.Kind == MemoryKind.Decision && !Imported(hit.Record)), "No decisions saved here. Add one with Add a memory.");
+        Section("Verified facts and conventions", records.Where(hit => Verified(hit.Record) && hit.Record.Kind != MemoryKind.TaskState), "No verified facts here. Select one to see where it came from and confirm it.");
+        Section("Current and open work", records.Where(hit => hit.Record.Kind == MemoryKind.TaskState), "No open tasks saved here. The open chat shows what is being worked on now.");
         foreach (var activity in activities.Where(entry => entry.Remaining.Length > 0).Take(3))
-            _list.Children.Add(Kit.Text(activity.Agent + " · reported remaining: " + string.Join("; ", activity.Remaining.Take(3)), "small"));
+            _list.Children.Add(Kit.Text(activity.Agent + " · still to do: " + string.Join("; ", activity.Remaining.Take(3)), "small"));
 
-        _list.Children.Add(Kit.Text("Handoffs and prior agent work", "subtitle"));
-        _list.Children.Add(Kit.Text("Another agent can pick this work up later. That does not prove it was used, or that the decision still stands.", "caption"));
+        _list.Children.Add(Kit.Text("Work handed on to another agent", "subtitle"));
+        _list.Children.Add(Kit.Text("Another agent could pick this up later. That does not prove it was used, or that the decision still holds.", "caption"));
         foreach (var activity in activities.Take(6))
         {
             var chat = activity.SessionId.Length > 0 ? Workspace.Core.Sessions.Load(activity.SessionId)?.Title ?? "" : "";
             _list.Children.Add(Kit.Card(Kit.Column(5,
                 Kit.Text(activity.Agent + " · " + activity.Task, "small"),
                 Kit.Text(string.Join(" · ", new[] { chat.Length > 0 ? "Chat: " + chat : "", activity.StartedAt.ToLocalTime().ToString("g"),
-                    activity.Completed ? "recorded as completed" : "completion not established" }.Where(part => part.Length > 0)), "caption"),
+                    activity.Completed ? "recorded as finished" : "no record that it finished" }.Where(part => part.Length > 0)), "caption"),
                 Kit.Text(activity.Result[..Math.Min(activity.Result.Length, 500)], "small"),
-                Kit.Button("Inspect work evidence · " + activity.Agent, () => InspectActivity(activity), "subtle"))));
+                Kit.Button("See what this agent recorded · " + activity.Agent, () => InspectActivity(activity), "subtle"))));
         }
-        if (activities.Count == 0) _list.Children.Add(Kit.Text("No prior agent activity matched this project and search.", "caption"));
+        if (activities.Count == 0) _list.Children.Add(Kit.Text("No earlier agent work matches this project and search.", "caption"));
         RenderSuppliedContext();
 
-        Section("Source references", records.Where(hit => hit.Record.Source.Reference.Length > 0), "No source references in this view. Each saved record retains its source.");
-        Section("Imported and unverified", records.Where(hit => !Verified(hit.Record)), "No imported or unverified active records in this view.");
+        Section("Source references", records.Where(hit => hit.Record.Source.Reference.Length > 0), "No sources saved here. Every saved record keeps its own source.");
+        Section("Imported and unverified", records.Where(hit => !Verified(hit.Record)), "Nothing imported or unverified here.");
         _list.Children.Add(Kit.Text("Attention and conflicts", "subtitle"));
         foreach (var hit in records.Where(hit => sourceStates.GetValueOrDefault(hit.Record.Id) is "source-changed" or "source-unavailable").Take(6))
             _list.Children.Add(ProjectRecord(hit, sourceStates[hit.Record.Id]));
         foreach (var conflict in conflicts.Take(4)) _list.Children.Add(ConflictCard(conflict, Inspect));
         if (conflicts.Count == 0 && !sourceStates.Values.Any(state => state is "source-changed" or "source-unavailable"))
-            _list.Children.Add(Kit.Text("No changed sources or conflicting decisions turned up here. Imported items may still need a look.", "caption"));
+            _list.Children.Add(Kit.Text("No changed sources or conflicting decisions here. Imported items may still need checking.", "caption"));
         _list.Children.Add(Kit.Wrap(Kit.Button("Review candidates and conflicts", ShowProjectAttention, "subtle"),
-            Kit.Button("Inspect imported history", () => _section.SelectedItem = "Sources", "subtle")));
+            Kit.Button("See imported history", () => _section.SelectedItem = "Sources", "subtle")));
     }
 
     /// <summary>
@@ -82,14 +82,14 @@ public sealed partial class MemoryPage
     /// to recognise and marked where they are cut, and the button says what pressing it does instead of quoting the record.
     /// </summary>
     internal static Control ConflictCard(MemoryConflict conflict, Action<MemoryRecord, string> inspect) => Kit.Card(Kit.Column(5,
-        Kit.Text("Potential conflict · requires review", "small"),
+        Kit.Text("Two records disagree · needs a look", "small"),
         Kit.Text(conflict.Reason, "caption"),
         Kit.Text("First record", "caption"),
         Kit.Selectable(Kit.Excerpt(conflict.A.Content, 240), "small"),
-        Kit.Button("Inspect the first record", () => inspect(conflict.A, conflict.Reason), "subtle"),
+        Kit.Button("Open the first", () => inspect(conflict.A, conflict.Reason), "subtle"),
         Kit.Text("Second record", "caption"),
         Kit.Selectable(Kit.Excerpt(conflict.B.Content, 240), "small"),
-        Kit.Button("Inspect the second record", () => inspect(conflict.B, conflict.Reason), "subtle")));
+        Kit.Button("Open the second", () => inspect(conflict.B, conflict.Reason), "subtle")));
 
     /// <summary>The card names what was saved, in the words the Add dialog offers, never the stored enum name.</summary>
     private static string KindText(MemoryKind kind) => kind switch

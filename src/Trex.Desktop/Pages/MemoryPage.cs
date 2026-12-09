@@ -98,11 +98,11 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
     protected override Control Build()
     {
         AutomationProperties.SetName(_section, "Memory section");
-        AutomationProperties.SetName(_mode, "Memory search mode"); AutomationProperties.SetName(_graphKind, "Graph evidence filter");
+        AutomationProperties.SetName(_mode, "Memory search mode"); AutomationProperties.SetName(_graphKind, "Filter the code graph");
         _mode.SelectionChanged += (_, _) => Refresh(); _graphKind.SelectionChanged += (_, _) => Refresh();
         AutomationProperties.SetName(_project, "Memory project");
         AutomationProperties.SetName(_query, "Search memory");
-        AutomationProperties.SetName(_asOf, "Past state timestamp with timezone");
+        AutomationProperties.SetName(_asOf, "Show memory as it was at this time");
         _asOf.TextChanged += (_, _) => Refresh();
         AutomationProperties.SetName(_since, "Timeline start date"); AutomationProperties.SetName(_until, "Timeline end date"); AutomationProperties.SetName(_eventKind, "Timeline event type");
         _since.TextChanged += (_, _) => Refresh(); _until.TextChanged += (_, _) => Refresh(); _eventKind.SelectionChanged += (_, _) => Refresh();
@@ -324,7 +324,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                     _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text(registration.Provider + " · " + registration.Label, "subtitle"),
                         Kit.Text(registration.Coverage, "small"), Kit.Text(registration.Status + " · " + (registration.LastSync?.ToLocalTime().ToString("g") ?? "Never synced"), "caption"),
                         Kit.Wrap(Kit.Button("Sync · preview changes", () => _ = Guard(async () => { await new MemorySourcesFlow(Window, destination).SyncAsync(registration); Refresh(); })),
-                            Kit.Button("Disconnect", () => _ = Guard(async () => { if (await ConfirmAsync("Disconnect source?", "Future reads stop. Existing imported history and knowledge are retained; delete those separately if wanted.", "Disconnect")) { await Task.Run(() => new MemorySourceRegistry(Store).Disconnect(grant, registration.Id)); Refresh(); } }))))));
+                            Kit.Button("Disconnect", () => _ = Guard(async () => { if (await ConfirmAsync("Disconnect source?", "Future reads stop. What was already imported stays where it is; delete it separately if you want it gone.", "Disconnect")) { await Task.Run(() => new MemorySourceRegistry(Store).Disconnect(grant, registration.Id)); Refresh(); } }))))));
             }
             if (section == "Overview")
             {
@@ -341,9 +341,9 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                         await Window.CopyAsync(handoff);
                     })),
                     Kit.Button("Rebuild indexes", () => _ = Guard(async () => { await Task.Run(Store.RebuildIndexes); Refresh(); })),
-                    Kit.Button("Choose local embedding bundle", () => _ = Guard(ChooseBundleAsync)),
-                    Kit.Button("Build semantic index", () => _ = Guard(() => RunIndexAsync(false))),
-                    Kit.Button("Index C# code", () => _ = Guard(() => RunIndexAsync(true))),
+                    Kit.Button("Choose the local search model", () => _ = Guard(ChooseBundleAsync)),
+                    Kit.Button("Build the search index", () => _ = Guard(() => RunIndexAsync(false))),
+                    Kit.Button("Index the project's code", () => _ = Guard(() => RunIndexAsync(true))),
                     Kit.Button("Cancel indexing", () => _job?.Cancel()),
                     Kit.Button("Restore backup", () => _ = Guard(RestoreAsync)),
                     Kit.Button("Delete project memory", () => _ = Guard(DeleteProjectAsync), "danger")));
@@ -361,8 +361,8 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             else if (section == "Code")
                 foreach (var symbol in snapshot.code)
                     _list.Children.Add(Kit.Button($"{symbol.Kind} · {symbol.Name} · {symbol.Path}:{symbol.Line}", () => _detail.Content = Kit.Card(Kit.Column(8,
-                        Kit.Text("Current source hash matches · syntax evidence only", "subtitle"), Kit.Selectable(JsonSerializer.Serialize(symbol, Json.Options)),
-                        Kit.Text("Read current source before editing. No complete semantic call graph is claimed."))), "subtle"));
+                        Kit.Text("Matches the current file · checked for structure only", "subtitle"), Kit.Selectable(JsonSerializer.Serialize(symbol, Json.Options)),
+                        Kit.Text("Read the current file before editing. This does not map every call in the project."))), "subtle"));
             else if (section is "Candidates" or "Attention")
                 foreach (var candidate in snapshot.candidates.Where(c => section != "Attention" || c.State == "pending"))
                     _list.Children.Add(Kit.Card(Kit.Column(6, Kit.Text(KindText(candidate.Kind) + " · " + CandidateStateText(candidate.State), "caption"), Kit.Selectable(candidate.Content),
@@ -481,14 +481,14 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
                 await Task.Run(() => Store.Verify(itemGrant, item.Id, root)); Refresh();
             })), Kit.Button("Supersede", () => _ = Guard(() => EditAsync(item))),
             Kit.Button("Archive", () => _ = Guard(async () => { await Task.Run(() => Store.Archive(itemGrant, item.Id)); Refresh(); })),
-            item.Scope == MemoryScope.Project && item.Source.Type is not ("import" or "snapshot") && !item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal) ? Kit.Button("Promote reusable copy", () => _ = Guard(async () =>
+            item.Scope == MemoryScope.Project && item.Source.Type is not ("import" or "snapshot") && !item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal) ? Kit.Button("Save a reusable copy", () => _ = Guard(async () =>
             {
                 if (!await ConfirmAsync("Promote to global memory?", "This exact statement becomes available across projects. Confirm it contains no private project information: " + item.Content, "Promote")) return;
                 await Task.Run(() => Store.Record(itemGrant, item with { Scope = MemoryScope.Global, Source = new("user", "explicit-global-promotion", "User-approved reusable knowledge"), SupersededBy = null, Supersedes = null, Status = MemoryStatus.NeedsVerification })); Refresh();
             })) : null,
             Kit.Button("Delete", () => _ = Guard(async () => { if (await ConfirmAsync("Delete memory?", "The record and graph links are removed. Chat history and source code stay intact.", "Delete")) { await Task.Run(() => Store.Delete(itemGrant, item.Id)); Refresh(); } }), "danger")));
         if (item.Source.Type == "import") controls.Children.Add(Kit.Button("Inspect original source", () => InspectSource(item.Source.Reference)));
-        if (item.Source.Type == "snapshot" || item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal)) controls.Children.Add(Kit.Button("Inspect summary provenance", () => _ = Guard(async () =>
+        if (item.Source.Type == "snapshot" || item.Source.Reference.StartsWith("snapshot:", StringComparison.Ordinal)) controls.Children.Add(Kit.Button("See where this summary came from", () => _ = Guard(async () =>
         {
             var envelope = await Task.Run(() => new MemorySnapshotCapture(Store).Get(itemGrant, item.Source.Reference));
             _detail.Content = Kit.Card(Kit.Column(8, Kit.Text("Agent-provided project summary", "subtitle"), Kit.Text("A short summary an agent wrote. It has not been checked, and it is not a full history.", "small"), Kit.Selectable(JsonSerializer.Serialize(envelope, Json.Options), "small")));
