@@ -36,6 +36,34 @@ public sealed class PlanBarListBuildTests
     }
 
     [AvaloniaFact]
+    public void The_open_list_closes_when_the_run_ends_and_does_not_reopen_on_the_next_plan()
+    {
+        var bar = new LivePlanBar(id => id);
+        bar.Refresh(Running(TaskState.Running), running: true);
+        bar.Toggle();
+        Assert.True(bar.IsExpanded);
+
+        // The run ends: the bar has nothing left to show, so it goes, and the list goes with it rather than staying open over a finished run.
+        var done = new Session
+        {
+            Request = "goal", Status = SessionStatus.Complete,
+            Tasks =
+            [
+                new() { Id = "t1", Title = "One", State = TaskState.Done },
+                new() { Id = "t2", Title = "Two", State = TaskState.Done },
+            ],
+        };
+        bar.Refresh(done, running: false);
+        Assert.False(bar.IsVisible);
+        Assert.False(bar.IsExpanded);
+
+        // The next plan arrives: the bar is back, and the list is not open on it until the person opens it.
+        bar.Refresh(Running(TaskState.Running), running: true);
+        Assert.True(bar.IsVisible);
+        Assert.False(bar.IsExpanded, "the list came back open on a new plan that the person never opened");
+    }
+
+    [AvaloniaFact]
     public void A_plan_on_an_interrupted_record_reads_Interrupted_and_not_work_left()
     {
         // The restarted chat: header, column and card all said Interrupted while this line read "Plan · 0 of 1 done · 1 left" like a run in progress.

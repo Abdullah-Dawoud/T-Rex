@@ -85,6 +85,20 @@ public sealed class LivePlanBar : Border
         Toggle();
     }
 
+    /// <summary>
+    /// The bar going away takes the list with it: a run that ends must not leave the list hanging open, and the next plan must not appear
+    /// with a list already expanded that the person never opened for it.
+    /// </summary>
+    private void Collapse()
+    {
+        IsVisible = false;
+        if (!_expanded) return;
+        _expanded = false;
+        _sheet.IsVisible = false;
+        Unhook();
+        _chevron.RenderTransform = new RotateTransform(0);
+    }
+
     /// <summary>True while the task list is open.</summary>
     public bool IsExpanded => _expanded;
 
@@ -172,7 +186,7 @@ public sealed class LivePlanBar : Border
     /// <summary>Shows the bar for a session that has a plan and unfinished work or is still running.</summary>
     public void Refresh(Session? session, bool running, bool awaiting = false)
     {
-        if (session is null || session.Tasks.Count == 0) { IsVisible = false; return; }
+        if (session is null || session.Tasks.Count == 0) { Collapse(); return; }
         // Whether the run is still going is the session's own status. The engine's running flag outlives the run by the
         // time it takes to wind down, and while it did the bar said "Planning the next step…" under a header that already
         // said "Finished in …": a finished run announced as planning work it had already done.
@@ -180,7 +194,7 @@ public sealed class LivePlanBar : Border
         // A card left open after the run ended is not a wait on the person either: the record says the run is over.
         awaiting &= Trex.Core.Sessions.SessionStatusText.IsActive(session.Status);
         var plan = PlanSnapshot.Build(session);
-        if (!live && !plan.Unfinished) { IsVisible = false; return; }
+        if (!live && !plan.Unfinished) { Collapse(); return; }
         IsVisible = true;
         _summary.Text = SummaryLine(plan, session.Status == Trex.Core.Sessions.SessionStatus.Interrupted);
         _progress.Maximum = Math.Max(1, plan.Total);
