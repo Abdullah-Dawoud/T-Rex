@@ -31,6 +31,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly ContentControl _welcome = new(), _interrupted = new();
     private readonly ContentControl _noAi = new();
     private readonly WrapPanel _agentRoster = new() { Margin = new Thickness(16, 4, 16, 6) };
+    /// <summary>The Agents heading and its refresh control, hidden with the roster when there is no agent to show.</summary>
+    private Control? _agentsHeader;
     private string _rosterSignature = "";
     private readonly ContentControl _userBubble = new();
     private readonly StackPanel _thread = new() { Spacing = 16 };
@@ -46,7 +48,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private readonly Avalonia.Threading.DispatcherTimer _connectionClock = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly ContentControl _question = new();
     private readonly StackPanel _approvalCards = Kit.Column(8);
-    private readonly Border _trustBanner = new() { IsVisible = false, Margin = new Thickness(Kit.Space3, Kit.Space2, Kit.Space3, Kit.Space1), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+    /// <summary>The notices above the run: one area, so a second and third notice read as the same thing as the first.</summary>
+    private readonly StackPanel _notices = new() { Spacing = 0 };
+    private Border _trustBanner = new() { IsVisible = false };
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
     private LiveActivityHeader? _liveHeader;
@@ -137,16 +141,29 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         };
         _conversationScroll = scroll;
         _conversationFollow = new FollowScrollView(scroll, animateAppends: true) { Name = "ConversationFollow" };
-        var composerHost = new Border { Padding = new Thickness(Kit.Space5, 0, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
+        // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
+        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
         _liveHeader = new LiveActivityHeader(Workspace);
         Workspace.SessionChanged += () => _liveHeader?.Sync();
-        view.Children.Add(Kit.Column(0, BuildTrustBanner(), _liveHeader, _planBar, AgentsHeader(), _agentRoster));
+        BuildTrustBanner();
+        _agentsHeader = AgentsHeader();
+        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _agentRoster));
         // The flow keeps the reading column; the request's totals sit in a fixed place at its right, outside the scroll.
         _stats = new RunStatsColumn(Workspace);
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         body.Children.Add(_conversationFollow);
+        // The transcript fades into the page where the composer begins. A hard edge through a line of text is what makes a
+        // window look unfinished, and the fade keeps the page's own surface between the last words and the box at any width.
+        var fade = new Border { Height = 28, MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        fade.Res(Border.BackgroundProperty, "AppBgBrush");
+        fade.OpacityMask = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.White, 1) },
+        };
+        body.Children.Add(fade);
         Grid.SetColumn(_stats, 1);
         body.Children.Add(_stats);
         Grid.SetRow(body, 1);
@@ -202,7 +219,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
         grid.Children.Add(left);
         Grid.SetColumn(_actions, 1);
-        _actions.VerticalAlignment = VerticalAlignment.Center;
+        // Microphone and send stay in the bottom-right corner of the box, on the last row, however the pills wrap above them.
+        _actions.VerticalAlignment = VerticalAlignment.Bottom;
         grid.Children.Add(_actions);
         SyncPickers();
         RefreshSkillChips();
@@ -494,27 +512,84 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     internal const string TrustBannerRestrictedLabel = "T-Rex asks each time";
     internal const string TrustBannerRestrictedHint = "T-Rex asks before it writes or runs anything. Change what it allows on the Permissions page.";
 
-    private Control BuildTrustBanner()
+    /// <summary>
+    /// The folder-trust question, asked once per folder: one line with the question on the left and its two answers on the
+    /// right, and the detail behind the same disclosure arrow the rest of Home uses. It is a strip the height of the run
+    /// header, not a card above the work, so a notice never pushes the run down the page.
+    /// </summary>
+    /// <summary>
+    /// One notice in the shape every notice on Home uses: the same margins, padding, radius and surface as the run header,
+    /// so notices stack as one quiet area instead of separate announcements. A notice is one line: what it says on the
+    /// left, its answers on the right, and anything longer behind a disclosure inside it.
+    /// </summary>
+    internal static Border NoticeStrip(Control line, string name)
     {
-        var title = Kit.Text("Do you trust this folder?", "subtitle");
-        var detail = Kit.Text(TrustBannerText, "small");
-        detail.TextWrapping = TextWrapping.Wrap;
-        // The technical detail stays available but no longer stands between the question and the answer.
-        var explained = Kit.Text(TrustBannerDetail, "caption");
-        explained.TextWrapping = TextWrapping.Wrap;
-        var more = new Expander { Header = "What this means", Content = explained, IsExpanded = false };
-        AutomationProperties.SetName(more, "What this means");
+        var strip = new Border
+        {
+            Child = line,
+            Margin = new Thickness(Kit.Space4, Kit.Space1, Kit.Space4, Kit.Space1),
+            Padding = new Thickness(Kit.Space3, 6, Kit.Space2, 6),
+        };
+        strip.Classes.Add("panel");
+        AutomationProperties.SetName(strip, name);
+        return strip;
+    }
+
+    /// <summary>Adds one line to the notice area. The caller keeps the strip when it has to show or hide it later.</summary>
+    internal Border AddNotice(Control line, string name)
+    {
+        var notice = NoticeStrip(line, name);
+        _notices.Children.Add(notice);
+        return notice;
+    }
+
+    /// <summary>
+    /// The folder-trust question, asked once per folder: one line with the question on the left and its two answers on the
+    /// right, and the detail behind the same disclosure arrow the rest of Home uses. It is a strip the height of the run
+    /// header, not a card above the work, so a notice never pushes the run down the page.
+    /// </summary>
+    private void BuildTrustBanner()
+    {
+        // The same label level as the run header's own state, so the two strips speak once each instead of competing; the
+        // answers below it are the only thing at body size, which is where the action belongs.
+        var question = Kit.Text("Do you trust this folder?", "small", "TextBrush");
+        question.FontWeight = FontWeight.SemiBold;
+        question.VerticalAlignment = VerticalAlignment.Center;
         // Neither answer is the app's default: trusting the folder and staying restricted carry the same weight.
         var trust = Kit.Button(TrustBannerTrustLabel, () => { Workspace.SetFolderTrust(true); RefreshTrustBanner(); }, "subtle", Icons.Check);
         var restricted = Kit.Button(TrustBannerRestrictedLabel, () => { Workspace.SetFolderTrust(false); RefreshTrustBanner(); }, "subtle", tooltip: TrustBannerRestrictedHint);
         AutomationProperties.SetName(trust, "Trust this folder for routine file access");
         AutomationProperties.SetName(restricted, "Keep this folder in restricted mode");
-        _trustBanner.Child = Kit.Column(8, title, detail, more, Kit.Row(8, trust, restricted));
-        _trustBanner.Res(Border.BackgroundProperty, "SurfaceBrush");
-        _trustBanner.Res(Border.BorderBrushProperty, "AccentBrush");
-        AutomationProperties.SetName(_trustBanner, "Folder trust");
+        var answers = Kit.Row(2, trust, restricted);
+        answers.VerticalAlignment = VerticalAlignment.Center;
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto") };
+        line.Children.Add(question);
+        Grid.SetColumn(answers, 1);
+        line.Children.Add(answers);
+        // Beside the question while there is room for both, under it when there is not: a narrow strip must never squeeze the
+        // question into one letter a line, which is what a star column with no floor does to a wrapping label.
+        var stacked = false;
+        void Arrange(bool narrow)
+        {
+            stacked = narrow;
+            Grid.SetRow(answers, narrow ? 1 : 0);
+            Grid.SetColumn(answers, narrow ? 0 : 1);
+            Grid.SetColumnSpan(answers, narrow ? 2 : 1);
+            answers.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            answers.Margin = narrow ? new Thickness(0, Kit.Space1, 0, 0) : new Thickness(Kit.Space3, 0, Kit.Space1, 0);
+        }
+        Arrange(false);
+        line.SizeChanged += (_, change) =>
+        {
+            var narrow = change.NewSize.Width < 520;
+            if (narrow != stacked) Arrange(narrow);
+        };
+        // The sentence and the technical detail stay together behind one arrow: the line says what is asked and what each
+        // answer does, and the explanation is one click away rather than three sentences above the work.
+        var detail = Kit.Column(6, Kit.Text(TrustBannerText, "small"), Kit.Text(TrustBannerDetail, "caption"));
+        _trustBanner = AddNotice(Ui.Disclosure.Create(line, detail, "what trusting this folder means"), "Folder trust");
+        _trustBanner.IsVisible = false;
         RefreshTrustBanner();
-        return _trustBanner;
     }
 
     private void RefreshTrustBanner()

@@ -110,10 +110,10 @@ public sealed partial class HomePage
         _agentRoster.Children.Clear();
         foreach (var (member, look, label, usage, signIn) in states)
             _agentRoster.Children.Add(AgentCard(member, look, label, usage, signIn));
-        // No button here when there is no AI: Home already offers Connect AI in the row above the conversation,
-        // and two buttons with one name on one page read as two different actions.
-        if (states.Length == 0)
-            _agentRoster.Children.Add(Kit.Text("No AI connected yet.", "caption"));
+        // An empty roster is not a row. With no agent there is nothing to list and nothing to refresh, and the heading over an
+        // empty line read as a hole between the run and the request. The row appears the moment an agent does.
+        _agentRoster.IsVisible = states.Length > 0;
+        if (_agentsHeader is not null) _agentsHeader.IsVisible = states.Length > 0;
         foreach (var member in members)
             if (Workspace.Core.Registry.Get(member.Id) is IAccountUsageSource) MaybeRefreshUsage(member.Id);
     }
