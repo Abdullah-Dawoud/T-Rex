@@ -67,7 +67,7 @@ public static class SessionStatusText
         SessionStatus.CompleteWithFallback => "Finished after a retry",
         SessionStatus.Partial => "Partly finished",
         SessionStatus.Failed => "Failed",
-        SessionStatus.StartFailed => "Could not start",
+        SessionStatus.StartFailed => "Failed to start",
         SessionStatus.Unverified => "Finished, not checked",
         SessionStatus.Cancelled => "Cancelled",
         SessionStatus.Interrupted => "Interrupted",
