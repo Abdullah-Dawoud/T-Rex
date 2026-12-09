@@ -240,8 +240,11 @@ public sealed class TrexPremiumStreamTests
             });
             adapter.Emit(new(ActivityKind.ToolStarted, "dotnet test --no-restore") { EventKind = RuntimeEventKind.CommandStarted, Id = "command-one", Surface = AgentSurface.Terminal });
             var live = main.GetVisualDescendants().OfType<HomeLiveView>().Single();
+            // The row is headlined by what the command did to the project, not by the shell line, so the label comes from the same
+            // helper the view uses. Matching the raw command here would only pass while the feed still printed shell lines.
+            var commandLabel = HomeLiveView.PlainCommand("dotnet test --no-restore", "");
             Button? CommandRow() => live.GetVisualDescendants().OfType<Button>().FirstOrDefault(item =>
-                AutomationProperties.GetName(item)?.Contains("dotnet test --no-restore", StringComparison.Ordinal) == true);
+                AutomationProperties.GetName(item)?.Contains(commandLabel, StringComparison.Ordinal) == true);
             if (!live.DetailsOpen) live.ToggleDetails();
             await Until(main, () => CommandRow() is not null);
             var runningRow = Assert.IsType<Button>(CommandRow());
@@ -259,7 +262,7 @@ public sealed class TrexPremiumStreamTests
             await Until(main, () => AutomationProperties.GetName(downloadRow)?.EndsWith("· Fixture setup · Cancelled", StringComparison.Ordinal) == true);
             Assert.Same(downloadRow, DownloadRow());
             // The line's text carries its verb now, so the label is found by what it says rather than by child position.
-            var runningLabel = runningRow.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Text == "Running dotnet test --no-restore");
+            var runningLabel = runningRow.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Text == "Running " + commandLabel);
             if (TextShimmer.MotionEnabled)
             {
                 var brush = Assert.IsType<LinearGradientBrush>(runningLabel.Foreground);
