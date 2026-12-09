@@ -86,15 +86,16 @@ public sealed class McpCatalogFile
 }
 
 /// <summary>
-/// The MCP catalog: free, open-source servers for the programs people actually use, grouped by program rather than by server name.
+/// The MCP catalog: open-source servers for the programs people actually use, grouped by program rather than by server name.
 ///
 /// Every entry carries the evidence it was accepted on: the repository, the commit it was read at, the licence file with its SHA-256 and the
 /// identifier read from that file, the README hash, and the exact package version the entry starts. An entry that fails validation here is
 /// dropped at load, one by one, so a broken entry never hides the rest and nothing unverified reaches the Tools page.
 ///
-/// Selection rules, in the catalog's own words (docs/MCP-CATALOG.md): free, open source wherever a free open-source option exists, no paid
-/// plan and no key you have to buy. A server that needs a paid service is not in this file. T-Rex never tells a person they may not use
-/// software they already own; their own subscriptions and copies are theirs.
+/// Selection rules, in the catalog's own words (docs/MCP-CATALOG.md): open source wherever a free open-source option exists, and every entry
+/// says on its face whether it is free or paid, what the paid part is, and which account or key it needs and whose. Nothing is kept out for
+/// cost. T-Rex never tells a person they may not use software they already own or pay for: a server that needs a plan is listed with that
+/// plan named on its row, and with a free alternative beside it wherever one exists.
 /// </summary>
 public static partial class McpCatalog
 {
@@ -116,18 +117,8 @@ public static partial class McpCatalog
     public static McpCatalogEntry? Entry(string id) => File.Servers.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.Ordinal));
 
     /// <summary>
-    /// Servers that stay in the skill catalog and never appear in the Catalog tab: each one is metered by a third-party service, by a plan
-    /// with credits, a quota or a card, and this tab is the ones that work without one. The terms each was judged on are in the gaps table
-    /// of docs/MCP-CATALOG.md. Nothing is removed from the skill catalog and nothing stops a person using them there.
-    /// </summary>
-    public static IReadOnlySet<string> PaidElsewhere { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "brave-search", "tavily-search", "firecrawl", "exa-search", "figma-context", "supabase-mcp", "sentry-mcp", "linear-mcp",
-    };
-
-    /// <summary>
     /// Every server the Catalog tab can offer: the entries in this file, plus the MCP entries the skill catalog carries, which is where the
-    /// browsers, the documentation servers and the rest live. Metered servers are left out by name.
+    /// browsers, the documentation servers and the rest live.
     /// </summary>
     public static IReadOnlySet<string> Available(IEnumerable<SkillManifest> skills)
     {
@@ -136,7 +127,7 @@ public static partial class McpCatalog
         // The rule is on the entry, not on the file it arrived in. An entry from this file was checked at load by Problems; an entry the
         // skill catalog carries is asked the same question here, so the other path into this tab cannot skip the check quietly.
         foreach (var skill in skills)
-            if (skill.Kind == SkillKind.Mcp && !PaidElsewhere.Contains(skill.Id) && Proven(skill)) ids.Add(skill.Id);
+            if (skill.Kind == SkillKind.Mcp && Proven(skill)) ids.Add(skill.Id);
         return ids;
     }
 
@@ -157,7 +148,7 @@ public static partial class McpCatalog
 
     /// <summary>Programs with at least one server the tab can show.</summary>
     public static IReadOnlyList<McpCatalogProgram> ProgramsWith(IReadOnlyCollection<string> available) =>
-        File.Programs.Where(program => program.Servers.Any(id => available.Contains(id) && !PaidElsewhere.Contains(id))).ToArray();
+        File.Programs.Where(program => program.Servers.Any(id => available.Contains(id))).ToArray();
 
     /// <summary>
     /// A copy of the manifest with the person's path appended, for a server that cannot start without one (a folder to work in, or a
@@ -219,14 +210,17 @@ public static partial class McpCatalog
     {
         var problems = new List<string>();
         var manifest = entry.Manifest;
+        var verify = entry.Verify;
         if (entry.Id.Length == 0 || !entry.Id.Equals(manifest.Id, StringComparison.Ordinal)) problems.Add("The entry id and the manifest id differ.");
         if (manifest.Kind != SkillKind.Mcp || manifest.Mcp is null) { problems.Add("It is not an MCP server."); return problems; }
         // An agent that never sees the card still has to understand the server before it calls it.
         if ((manifest.Guidance ?? "").Length < 40) problems.Add("The entry has no guidance for the agent that chooses it.");
         if (entry.Programs.Count == 0) problems.Add("It belongs to no program.");
         if (entry.PathArgument is not ("" or "folder" or "file")) problems.Add("The path argument is not folder or file.");
-        // Free is a hard rule, not a label: anything that needs a paid plan is not in this catalog.
-        if (manifest.Cost != "free") problems.Add("Only free servers belong in this catalog.");
+        // Cost is stated, not assumed. A server that needs a plan stays in the catalog and says on its row what the paid part is, so a
+        // person can decide for themselves; what is not allowed is leaving the price to be found on the vendor's pricing page.
+        if (manifest.Cost is not ("free" or "free-tier" or "paid")) problems.Add("The entry does not say whether it is free or paid.");
+        else if (manifest.Cost != "free" && manifest.CostNote.Length < 20) problems.Add("The entry does not say what the paid part is.");
         var mcp = manifest.Mcp!;
         if (mcp.Transport == "stdio")
         {
@@ -247,7 +241,6 @@ public static partial class McpCatalog
             if (verify.Binding != "readme-documents-endpoint") problems.Add("How the endpoint was tied to the repository is not recorded.");
         }
         else problems.Add("Unknown transport.");
-        var verify = entry.Verify;
         if (!RepositoryPattern().IsMatch(verify.Repository)) problems.Add("The repository is not recorded.");
         if (!CommitPattern().IsMatch(verify.Commit)) problems.Add("The repository is not pinned to a commit.");
         var license = verify.License;

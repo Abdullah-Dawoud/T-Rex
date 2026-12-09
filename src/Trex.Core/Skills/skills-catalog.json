@@ -5124,6 +5124,7 @@
       ],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Context7 is free for public libraries; a paid plan covers private ones and higher limits.",
       "auth": null,
       "mcp": {
         "transport": "stdio",
@@ -5195,6 +5196,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Exa's free plan includes a monthly credit allowance; more searches need a paid plan.",
       "auth": null,
       "mcp": {
         "transport": "http",
@@ -5265,6 +5267,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "paid",
+      "cost_note": "Brave withdrew its free search API in 2026; the Search API needs a paid plan with a card on file.",
       "auth": {
         "type": "api_key",
         "secret": "BRAVE_API_KEY",
@@ -5348,6 +5351,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Tavily's free plan includes a monthly credit allowance; more searches need a paid plan.",
       "auth": {
         "type": "api_key",
         "secret": "TAVILY_API_KEY",
@@ -5432,6 +5436,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Firecrawl's free plan includes a monthly credit allowance; more pages need a paid plan.",
       "auth": {
         "type": "api_key",
         "secret": "FIRECRAWL_API_KEY",
@@ -5508,6 +5513,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free",
+      "cost_note": "",
       "auth": null,
       "mcp": {
         "transport": "http",
@@ -5553,6 +5559,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free",
+      "cost_note": "",
       "auth": null,
       "mcp": {
         "transport": "http",
@@ -5605,6 +5612,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Notion's own hosted server is free on every plan; the limits come from Notion's API rate, not from a price.",
       "auth": {
         "type": "api_key",
         "secret": "NOTION_TOKEN",
@@ -5689,6 +5697,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Linear's own hosted server is free on every plan; the limits come from Linear's API rate, not from a price.",
       "auth": {
         "type": "api_key",
         "secret": "LINEAR_API_KEY",
@@ -5751,6 +5760,7 @@
       "tags": [],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Sentry's hosted server is free on every plan; the limits come from your Sentry plan's quota.",
       "auth": {
         "type": "api_key",
         "secret": "SENTRY_ACCESS_TOKEN",
@@ -5834,6 +5844,7 @@
       "tags": [],
       "risk_note": "Connects to your databases. T-Rex starts it read-only; use a development project where possible.",
       "cost": "free-tier",
+      "cost_note": "Supabase's hosted server is free; the Supabase project it reads is on your own Supabase plan.",
       "auth": {
         "type": "api_key",
         "secret": "SUPABASE_ACCESS_TOKEN",
@@ -5925,6 +5936,7 @@
       ],
       "risk_note": "",
       "cost": "free-tier",
+      "cost_note": "Figma's Dev Mode server needs a paid Figma seat; the free tier does not include Dev Mode.",
       "auth": {
         "type": "api_key",
         "secret": "FIGMA_API_KEY",

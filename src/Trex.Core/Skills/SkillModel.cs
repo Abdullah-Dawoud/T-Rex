@@ -162,6 +162,11 @@ public sealed class SkillManifest
     public string RiskNote { get; set; } = "";
     /// <summary>"free", "free-tier" or "paid" from the service's own pricing page; empty = derived (see <see cref="SkillCosts.Of"/>).</summary>
     public string Cost { get; set; } = "";
+    /// <summary>
+    /// What the paid part is, in one plain sentence, whenever <see cref="Cost"/> is "free-tier" or "paid": the plan, quota or card the
+    /// service asks for, and what stays free. Empty for a server that costs nothing at all. Shown on the entry's row, next to the cost.
+    /// </summary>
+    public string CostNote { get; set; } = "";
 
     public bool RequiresAccount => Auth?.Type is SkillAuthType.ApiKey or SkillAuthType.CliLogin;
 }
