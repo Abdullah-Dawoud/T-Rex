@@ -1,65 +1,186 @@
 # T-Rex
 
-T-Rex brings your projects, AI team, tools and knowledge into one desktop workspace. Open a project, describe the work, choose an AI and review the result. File changes and sensitive actions retain their existing approval boundaries.
+T-Rex is a desktop app that runs a team of AI coding agents on your own computer. You open a project, describe the work, and T-Rex plans it, hands each part to an agent you already have installed and signed in, checks what those agents actually changed, and shows you the result.
 
-T-Rex is a desktop app that runs a team of agents on your computer. It runs on Windows, macOS and Linux and keeps its data on your machine.
+The desktop app and the `trex` terminal command share one engine and one data folder, so a request started in one appears in the other's history.
+
+## The problem it solves
+
+An AI coding agent is a chat window with a shell. You drive it one request at a time, re-explain the project each session, and take its word for what it did. Work that is bigger than one answer is where this breaks: there is no plan you can see, no record of which files changed, and no check that a claimed change exists.
+
+T-Rex puts the parts that surround that agent in one place: the project and its permissions, the team of agents, the plan and its tasks, the approvals, the file changes, and a saved record of each request. Nothing an agent says is taken as proof. T-Rex compares claimed file changes against the folder and reports what it found.
 
 ## Download and install
 
-Download the archive for your system from the [latest release](https://github.com/Abdullah-Dawoud/T-rex/releases/latest). No .NET SDK is needed.
+Published packages are on the [releases page](https://github.com/Abdullah-Dawoud/T-rex/releases). The latest release carries archives for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64, with a `SHA256SUMS.txt` and its signature published alongside, so a download can be checked before it is run. `docs/INSTALL.md` covers installing, verifying and updating, including the first-launch step a build needs when it is not notarized.
 
-| System | File |
+To build from source instead, see [Build and run on Windows](#build-and-run-on-windows).
+
+## What it does
+
+### Projects
+
+A project is a folder you open. T-Rex lists it, tracks what changes in it, and keeps settings per project: which agents take part, model and effort per agent, extra instructions sent to every agent, ignored folders, whether the project may be written at all, and whether it is trusted. The same project opened in the desktop app and in `trex` is one project, with one history.
+
+### Agents
+
+T-Rex starts an agent as a separate program with a fixed argument list and the prompt on standard input, working in the project folder. There is no "run any command" agent. Each adapter declares what it can do, which platforms it runs on, where its data goes, and how many runs it allows at once.
+
+| Adapter | Runs | Stability |
+| --- | --- | --- |
+| Codex | `codex` | Stable |
+| Antigravity | `agy` | Stable |
+| Claude Code | `claude` | Beta |
+| Gemini CLI | `gemini` | Beta |
+| OpenCode | `opencode` | Beta |
+| Hermes | `hermes` | Beta |
+| T-Rex Models | configured OpenAI-compatible providers | Beta |
+| Ollama | local models through the Ollama server | Beta |
+
+Availability depends on what is installed and signed in. T-Rex detects each agent, shows the state it found, and stops sending work to an agent that just failed. Sign-in runs the agent's own login in a visible terminal, so the credentials stay with the agent.
+
+### Approvals and permission scopes
+
+Permissions are separate switches, not one switch: read project files, read files outside the project, write project files, run commands, use the browser, control the computer, use the network, use MCP tools, send externally, and perform destructive actions.
+
+Above them sits an approval mode: **Ask every time**, **Smart approvals**, or **Trust this session** (which resets when T-Rex restarts). A decision can be remembered at a scope that matches the thing it covers: once, this task, this session, this project, or this project with this provider. A remembered approval is checked again against the project and the capability before it is used, is listed under Settings, and can be revoked. There is no global always-allow.
+
+Shell commands from an agent follow one policy. Without Full Access an agent may run a short list of read-only commands, such as `git status` and version probes, plus the exact commands you approved for this request. A denied command becomes a question that shows the whole command; a command longer than 2000 characters or spread over several lines cannot be shown in full, so it is refused rather than partly approved.
+
+Full Access is granted per request, printed, confirmed once, recorded in `access-grants.jsonl`, and never saved. It widens what the agents and T-Rex's own tools may do for that request; the browser, computer control, sending and destructive switches keep their own answers.
+
+### Plans and the live view
+
+A request is classified before any model call: chat, question, plan, or build. Chat and question run once, read-only, with a small prompt. A build asks the leader agent for a JSON plan whose status is one of `CONTINUE`, `COMPLETE`, `BLOCKED` or `NEEDS_INPUT`, with tasks that carry dependencies, owned files, an executor, a phase and the output they owe. An invalid plan gets one repair attempt. A question goes to you, and your answer joins the context.
+
+Tasks run in parallel where dependencies and file ownership allow, up to the per-agent and global limits, and two tasks never own the same file at once. Every claimed file change is verified against the folder, a task that declared an output it never produced does not count as done, and the leader reviews the result before T-Rex reports it. A review done by the agent that did the work is shown as "Checked by the agent itself", not as an independent review.
+
+The plan is pinned above the conversation as it exists, not as it was promised: the bar shows done, left, the active task with a running timer, and the task list, all counted from the live task states.
+
+### Skills
+
+A skill gives agents extra know-how or an extra tool. Two kinds are supported: instruction skills in the open Agent Skills format (a folder with `SKILL.md`), and MCP tool servers. T-Rex never runs skill content itself; agents use a skill inside their own permissions.
+
+The catalog ships inside the app, pinned to a commit with a SHA-256 for every file. Installing checks the operating system, the minimum T-Rex version and any required programs, shows the permissions the skill declares, and lets you set each one to always allow, ask each time, or do not allow. Skills are enabled per agent and per team, and a skill whose files changed since install is turned off at the next start.
+
+### MCP servers and the catalogue
+
+T-Rex owns the connected-tool layer for every agent: it opens the connection, gives the agent the tool names and schemas, validates each requested call and returns the result. Connected calls are deny-by-default. A call runs without a question only when T-Rex itself classified it as read-only, by object identity rather than by name. Every other call asks with the exact server, tool, redacted arguments and a server fingerprint, and the approval is compared again immediately before dispatch.
+
+The Tools page is one list with a type on every row: skill, MCP server, connector, GitHub project, program or extension. Each row states its source, status and what it needs before anything is installed. Servers that need no account of their own come from the catalog; a server that needs a paid plan stays in the skill catalog instead.
+
+### Memory
+
+Memory is a local SQLite database with full-text search, kept per project. It holds project knowledge, sources, recent work, and anything you import: ChatGPT `conversations.json`, the verified Codex rollout subset, OpenCode session exports, and T-Rex session exports. Claude and Gemini formats are not supported and say so. Imports are previewed and matched to a project before anything is written; an uncertain match stays unassigned.
+
+Search is project-scoped and uses lexical retrieval, with an optional local embedding model for semantic retrieval. When that model is unavailable, search falls back to lexical rather than failing. Current source and tests always outrank memory.
+
+### Preview
+
+When a request needs a page on this computer, T-Rex serves the project folder on the loopback address, at a port it picks. The server listens on the loopback address only, answers `GET` and `HEAD`, serves only files inside the project, never lists a folder, and never serves hidden files such as `.env` or `.git`. It stops with T-Rex. The embedded web preview loads local files from the previewed folder and pages on this computer; anything else is blocked.
+
+### Changes, acceptance and undo
+
+Every request records the files it changed, with the kind of change and the lines added and removed. A change T-Rex put back is marked as reverted rather than removed from the record. For a Git project, T-Rex saves a snapshot before the first write, under a ref of its own, using a temporary index so the working tree, the index and your branches are untouched. **Undo** restores that snapshot. Snapshot refs are deleted with the session they belong to.
+
+When a build finishes, the result panel shows what the run verified and what it changed, and the decision is yours: **Accept result** records the session as accepted, **Request revision** opens the composer for your own words about what to change, and **Run again** repeats the request. T-Rex does not mark a build as accepted on your behalf.
+
+## Build and run on Windows
+
+### Prerequisites
+
+| Requirement | Why |
 | --- | --- |
-| Windows 10 or later (x64) | `T-Rex-win-x64.zip` |
-| Windows 10 or later (ARM64) | `trex-<version>-win-arm64.zip` |
-| macOS on Apple silicon (M1 and later) | `T-Rex-macos-arm64.tar.gz` |
-| macOS on Intel | `T-Rex-macos-x64.tar.gz` |
-| Linux (x64) | `T-Rex-linux-x64.tar.gz` |
-| Linux on ARM64 | `trex-<version>-linux-arm64.tar.gz` |
+| .NET 10 SDK | `global.json` holds the SDK pin, with roll-forward to a later feature band, and every project targets .NET 10. |
+| Windows 10 (1809 or newer) or Windows 11, x64 or ARM64 | The desktop app is built for both, and the manifest declares Windows 10 and 11. |
+| About 1 GB of free space on the build drive | The Windows build stops before compiling if less is free. |
+| Internet access for the first restore | NuGet packages are restored from nuget.org. |
+| No administrator rights | The app runs as the signed-in user (`asInvoker`), and installs nothing machine-wide. |
 
-The two ARM64 archives are published under the release's own name, with the version in the file name; take it from the release page. Every archive is listed in `SHA256SUMS.txt`.
+Git is not required to build. When it is present, the build stamps the commit into the assembly so two builds of the same version can be told apart.
 
-**Windows.** Extract the zip to a folder you own, for example `C:\Apps\T-Rex`, and run `T-Rex.exe`. If SmartScreen warns about an unsigned app, choose *More info*, then *Run anyway*.
+### Build, test, run
 
-**macOS.** Extract the archive (`tar -xzf T-Rex-macos-arm64.tar.gz`), drag `T-Rex.app` to *Applications* and open it. For an unsigned build, right-click the app, choose *Open*, and confirm once.
+From the repository root in PowerShell:
 
-**Linux.** Extract the archive and start the app:
+```powershell
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:AVALONIA_TELEMETRY_OPTOUT = '1'
 
-```bash
-tar -xzf T-Rex-linux-x64.tar.gz
-./trex/T-Rex
+dotnet build Trex.slnx
+dotnet test tests/Trex.Tests
+dotnet test tests/Trex.Desktop.Tests
+dotnet run --project src/Trex.Desktop
 ```
 
-Verify a download against `SHA256SUMS.txt`, which is attached to each release, and check that file's signature (`SHA256SUMS.txt.sig`): `openssl dgst -sha256 -verify release-key.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt`, with the public key from [docs/INSTALL.md](docs/INSTALL.md). A checksum file alone does not prove who published the package. The one-command installers do both checks for you.
+`dotnet run --project src/Trex.Cli -- help` lists the terminal commands, which include `trex run`, `trex doctor`, `trex agents`, `trex sessions`, `trex memory`, `trex skills`, `trex settings` and `trex repair`.
 
-**Dictation.** The microphone button uses the speech recognition the machine already has: on Windows the built-in speech recognizer when one is installed for the chosen language, and the local Whisper model otherwise. Arabic is the default language, English is one click away. The Whisper model ships inside the app (the small model, `ggml-small-q5_1.bin`, 190 MB on disk), so nothing is downloaded and dictation works with no network; a model you put in the `runtimes/whisper` folder is used instead, and a file that does not match its published SHA-256 is refused. Audio never leaves your computer. On macOS and Linux, dictation records through [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`, or your package manager). macOS does not use Apple's speech framework: that needs native interop this project does not ship, so a Mac uses the same local model as everything else.
+The engine tests start `tests/Trex.FakeAgent`, a program that speaks the Codex, Antigravity, Claude Code and Gemini CLI protocols, so no account and no real agent are needed. The desktop tests render the Avalonia views headless. `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads the catalog sources from GitHub and checks every file hash.
 
-## Find your work
+To keep everything in one folder, set `TREX_HOME` before running. The tests do this already, so they never touch your own settings or sessions.
 
-- **Home:** open a project, attach files and ask T-Rex. Auto mode remains the default.
-- **Projects:** see recent work and important knowledge, then continue. Project settings are collapsed.
-- **AI Team:** connect supported agents and manage team workflows. Routing and custom services are under Advanced.
-- **Memory:** search project knowledge, inspect sources, review recent work and suggestions. Optional retrieval models, code indexing, the graph and backups remain available under Advanced.
-- **Tools:** browse the existing versioned catalog, review access and connect. Local tools have no T-Rex usage credits; external services keep their own quotas.
-- **Activity:** review previous tasks and results. Live work includes messages, task progress and Memory Used.
-- **Settings:** appearance, privacy, approvals, diagnostics and setup.
+### Notes for a first run
 
-## AI and tools
+Nothing works until at least one agent is installed and signed in. T-Rex detects agents but does not install one or change an agent's global configuration on its own. On Windows the embedded browser depends on the WebView2 runtime.
 
-Existing adapters remain: Codex, Antigravity, Claude Code, Gemini CLI, OpenCode and Ollama. Availability depends on installed software, sign-in and adapter capabilities. T-Rex opens each tool's own setup or login after approval; it does not silently change global AI configurations.
+## Settings and where things live
 
-The Tools catalog reuses the existing 21 MCP entries and secure installation flow. Initial suggestions prioritize Playwright, Repomix and public AWS documentation. Source, license, runtime, permissions, account requirements and external limits are visible before connection. A GitHub repository is not automatic trust. Package dependencies are not represented as exhaustively audited.
+Settings are a single `settings.json` with a schema version and step-by-step migrations; a file written by a newer version is read as far as possible and not rewritten until you change something. Each project has its own small profile, keyed by the project path, holding its agents, models, instructions, ignored folders, write permission and trust. Settings can be exported and imported, and every import prints the changes and asks before applying them.
 
-## Memory and privacy
+| Data | Windows |
+| --- | --- |
+| Settings, project profiles, sessions, skills, backups | `%LOCALAPPDATA%\Trex` |
+| Logs | `%LOCALAPPDATA%\Trex\logs` |
+| Cache | `%LOCALAPPDATA%\Trex\cache` |
 
-Supported history formats are ChatGPT conversations.json, the verified Codex rollout subset, OpenCode session exports and Trex/T-Rex project sessions. Select or drop one export, inspect the preview, then confirm its destination. Uncertain project matches stay unassigned; bulk assignment requires an explicit choice. Claude and Gemini formats remain unsupported.
+Sessions are one JSON file each, plus an index for listing and search, and are saved after every step of a request. T-Rex keeps no account, no server and no telemetry; the only outbound traffic is an update check, a skill or tool you install, and the agents themselves, which talk to their own providers under their own terms.
 
-Current source and tests outrank remembered or imported claims. Semantic retrieval is optional and falls back to lexical retrieval. No private AI history or authenticated browser session is silently imported.
+Secrets, where a skill or a provider needs one, go to the operating system's secure store (DPAPI on Windows, Keychain on macOS, Secret Service on Linux), not into settings or logs. Logs and diagnostics pass through a redactor that strips keys, tokens, passwords and private keys.
 
-See [usage](docs/USAGE.md), [memory](docs/MEMORY.md) and [security](docs/SECURITY.md), or browse [all documentation](docs/README.md).
+## How it is put together
 
-## Development and existing installations
+### Three programs, one engine
 
-Build the existing `Trex.slnx` solution with the existing .NET SDK. Namespaces remain `T-Rex.*`. Nonportable builds accept `TREX_HOME`, then `TIREX_HOME`, then `TREX_HOME`; the established data folder remains the default for compatibility. Portable review builds for Windows are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#portable-review-package).
+```text
+src/Trex.Core      platform-independent engine (class library)
+src/Trex.Desktop   desktop app (Avalonia)            -> T-Rex.exe
+src/Trex.Cli       terminal command
+tests/             engine tests, headless UI tests, and the fake agent
+```
 
-The repository is `Abdullah-Dawoud/T-rex` (renamed from `Agex`; old links redirect). Settings > Updates checks GitHub Releases, verifies the release signature, and offers "Restart to update": T-Rex closes, the release's own installer replaces it, and the new version starts. If the update fails, the previous version is put back and started, and T-Rex shows which step failed and where the log is (see docs/SECURITY.md, Updates). Releases are published only when a `v*` tag is pushed: `.github/workflows/release.yml` then builds, smoke-tests and publishes the archives.
+`Trex.Core` holds everything that is not a window: platform services, the process runner, agent adapters, orchestration, sessions, skills, memory, settings and updates. `TrexCore` is the composition root both programs build. Code that differs between operating systems goes behind `IPlatformService`, so Core has one place that knows about folders, PATH, secure storage and notifications.
+
+Agents and helper programs are started only through `ProcessRunner`: exact argument lists, no shell, UTF-8 standard input without a byte-order mark, concurrent output capture, timeouts, cancellation and whole-process-tree cleanup.
+
+### The run loop
+
+`RequestEngine` is the part worth reading first. It classifies the request, builds the prompt for the leader, parses the returned JSON plan into tasks, then schedules them: dependencies first, an agent that is healthy and able, the per-agent concurrency limit, and no two tasks owning the same file. Before the first write it asks for approval and takes the snapshot. Each executor returns its result and any messages; T-Rex verifies the claimed changes against the folder, delivers agent-to-agent questions as short read-only turns, then asks the leader to review. Session state is written after every step, which is what makes a crash recoverable.
+
+### The approval path
+
+`ExecutionAccess` is the single place that turns a request's permissions into what one invocation may do, for every adapter, so chat, question, plan, build, review and tester calls get the same rights. `ApprovalCoordinator` and `ScopedApproval` handle a decision: what it covers, how long it lasts, and whether it can be remembered at all. Sensitive gates cannot be remembered, and a saved approval never changes a permission switch. `CommandPolicy` produces the command rules each agent is started with, and `McpCallPolicy` decides what a connected tool call needs before it runs.
+
+### The desktop UI
+
+Views are built in C# rather than XAML, apart from the design system in `App.axaml`. `MainWindow` owns navigation, the command palette and the single-instance guard; `Workspace` is the controller between engine events and the views; the pages under `Pages/` are Home, Live work, Projects, Memory, Teams, Tools, AI Team, Skills, Activity, Downloads and Settings. A workspace panel beside the conversation shows what the current work produced: changes, browser pages, commands, previews and files. Theme tokens have light, dark and high-contrast sets, and text size scales the type ramp.
+
+Model reasoning is never requested, read or displayed. Agent output is shown as text, and every message in the interface comes from what an agent returned or from what T-Rex itself did.
+
+## Contributing and documentation
+
+`CONTRIBUTING.md` has the rules: keep `Trex.Core` platform-independent, add agents as adapters rather than as command runners, and record runtime dependencies in `THIRD_PARTY_NOTICES.md`. `docs/DEVELOPMENT.md` covers the build, the tests, the skill catalog, adding an adapter and settings migrations. `docs/` is indexed in `docs/README.md`, and `docs/ARCHITECTURE.md` is the longer version of the section above.
+
+## Current state and known limitations
+
+The version this checkout builds is in the `VERSION` file at the repository root. T-Rex is usable, and it is early.
+
+- Real-device testing is Windows only. `reports/platform-compatibility.md` (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
+- Two adapters are marked Stable and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
+- Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in `docs/ROADMAP.md`.
+- There is no budget limit. Usage is shown only where an agent reports it, and it is never estimated.
+- Code signing is not recorded as configured in this repository: `reports/platform-compatibility.md` lists Windows signing and the Apple Developer ID as not configured, so an unsigned Windows build gets a SmartScreen warning and an un-notarized macOS build needs the first-launch step in `docs/INSTALL.md`. The release workflow refuses to publish a version tag without those secrets.
+- T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
+- On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
+- Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Claude and Gemini history cannot be imported.
+
+T-Rex is licensed under the PolyForm Noncommercial License. The exact text, including its version, is in [LICENSE](LICENSE).
