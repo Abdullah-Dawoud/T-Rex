@@ -5,6 +5,7 @@ using Trex.Desktop;
 using Trex.Desktop.Pages;
 using Avalonia;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -723,6 +724,51 @@ public sealed class TrexUserFindingsVisualTests
                 Assert.Contains(expected, active);
             }
             Save(main, "finding20-sidebar-skills-900");
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
+    // Finding 21: an entry that needs setup must offer its action in whichever tab lists it. The tester saw
+    // "Needs setup first" with no button on Discover; the same entry has an Install button here, so the card
+    // must never be drawn without an action, and every tab draws it from the same builder.
+    [AvaloniaFact]
+    public void Finding21_a_row_that_needs_setup_offers_its_action_in_every_tab_that_lists_it()
+    {
+        var (_, workspace) = Start("espeak");
+        var main = new MainWindow(workspace) { Width = 1100, Height = 900 };
+        try
+        {
+            main.Navigate("connections");
+            main.Show();
+            var page = main.Page<ConnectionsPage>("connections");
+            var view = page.View;
+            page.OnShown();
+            Dispatcher.UIThread.RunJobs();
+            var offered = new Dictionary<string, string[]>();
+            foreach (var tab in new[] { "Discover", "Needs attention" })
+            {
+                var button = view.GetLogicalDescendants().OfType<Button>().First(item => AutomationProperties.GetName(item) == "Tools: " + tab);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var search = view.GetLogicalDescendants().OfType<TextBox>().Single();
+                search.Text = "eSpeak";
+                Dispatcher.UIThread.RunJobs();
+                Save(main, "finding21-espeak-" + tab.Replace(' ', '-').ToLowerInvariant());
+                var cards = view.GetLogicalDescendants().OfType<Control>()
+                    .Select(control => AutomationProperties.GetName(control) ?? "")
+                    .Where(name => name.StartsWith("Tool card: ", StringComparison.Ordinal))
+                    .Select(name => name["Tool card: ".Length..]).ToArray();
+                var actions = view.GetLogicalDescendants().OfType<Button>()
+                    .Select(item => AutomationProperties.GetName(item) ?? "")
+                    .Where(name => cards.Any(card => name.EndsWith(": " + card, StringComparison.Ordinal)))
+                    .ToArray();
+                // Whatever a tab lists, the card for it carries an action: a row is never shown with no way forward.
+                Assert.Equal(cards.Length, actions.DistinctBy(name => name[(name.IndexOf(':') + 1)..]).Count());
+                offered[tab] = actions;
+            }
+            // The entry that needs setup is listed on Discover with both the install and the details action.
+            Assert.Contains("Install: eSpeak NG", offered["Discover"]);
+            Assert.Contains("Details: eSpeak NG", offered["Discover"]);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }
