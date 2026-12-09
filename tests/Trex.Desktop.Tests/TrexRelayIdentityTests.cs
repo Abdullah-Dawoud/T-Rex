@@ -27,6 +27,28 @@ public sealed class TrexTyrannosaurIdentityTests
         finally { host.Close(); }
     }
     [AvaloniaFact]
+    public void Small_marks_draw_the_optical_asset_and_large_marks_draw_the_master()
+    {
+        // The header and the sidebar draw the mark at 26px, where the master's thin strokes and inner detail blur into grey. Below the
+        // optical threshold the mark must come from the 32px optical asset; above it, from the untouched 256px master. The pixels the
+        // mark loads are the evidence, not the method that chose them.
+        foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            var small = new Trex.Desktop.Ui.BrandMark(26);
+            var large = new Trex.Desktop.Ui.BrandMark(72);
+            var host = new Avalonia.Controls.Window { Width = 200, Height = 200, Content = new Avalonia.Controls.StackPanel { Children = { small, large } }, RequestedThemeVariant = theme };
+            host.Show(); host.UpdateLayout();
+            try
+            {
+                Assert.Equal(new PixelSize(32, 32), ((Avalonia.Media.Imaging.Bitmap)small.Source!).PixelSize);
+                Assert.Equal(new PixelSize(256, 256), ((Avalonia.Media.Imaging.Bitmap)large.Source!).PixelSize);
+                Assert.NotSame(small.Source, large.Source);
+            }
+            finally { host.Close(); }
+        }
+    }
+
+    [AvaloniaFact]
     public void Native_rasters_preserve_transparent_replacement_artwork_at_uniform_sizes()
     {
         var repository = new DirectoryInfo(AppContext.BaseDirectory);
