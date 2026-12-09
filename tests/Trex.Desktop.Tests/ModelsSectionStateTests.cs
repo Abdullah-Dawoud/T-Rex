@@ -27,7 +27,8 @@ public sealed class ModelsSectionStateTests
             main.Page<SettingsPage>("settings").ShowSection("models");
             main.UpdateLayout();
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToList();
-            Assert.Contains(texts, text => text.StartsWith("No models are known yet", StringComparison.Ordinal));
+            // df2da511e (wording lane, "Settings name the thing the person is changing") rewrote this sentence; the assertion named the old one.
+            Assert.Contains(texts, text => text.StartsWith("No models yet. Choose an AI service", StringComparison.Ordinal));
             Assert.Contains(main.GetVisualDescendants().OfType<Button>(), button =>
                 button.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Choose models"));
         }
