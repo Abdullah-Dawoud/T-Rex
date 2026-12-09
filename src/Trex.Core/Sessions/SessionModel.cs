@@ -76,7 +76,10 @@ public static class SessionStatusText
         SessionStatus.ExecutionReview => RunOutcomeWords.Completed + " · needs a review",
         // One status word for a delivered result, and the review outcome said once, as detail (finding 218). The four
         // sentences this used to produce were one concept wearing four labels, in two cases and two separators.
-        SessionStatus.OutputReadyReviewIncomplete => RunOutcomeWords.Completed + " · " + ReviewDetail(reviewStatus),
+        // One name for the state, everywhere it is drawn: a delivered result whose review did not pass is "Needs a review". The
+        // detail (which review outcome it was) belongs in the line beside it, not in a second name for the same state. The tester read
+        // "Needs a review", "Completed · Review failed", "Finished · Review failed" and "Request could not start" on one screen.
+        SessionStatus.OutputReadyReviewIncomplete => "Needs a review",
         _ => status.ToString(),
     };
 

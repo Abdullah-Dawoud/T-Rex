@@ -70,7 +70,10 @@ public sealed partial class Workspace
         // A person can move around their own program. A run that waits for an answer is parked like any other, question and all: the
         // question travels with the parked run and comes back with it, and the row they left says it is waiting. Keeping the chat in
         // front was a crutch for a missing marker, not a feature.
-        if (Engine is not { } engine || _cancel is not { } cancel || _answer is not null) return false;
+        // A chat waiting for an answer is exactly the chat a person must be able to leave. The guard used to refuse while _answer was
+        // set, and _answer is set for as long as a question is open, so the case it was meant to protect was the case it trapped. The
+        // question lives in the session, the engine keeps waiting on it, and the parked run is restored with it.
+        if (Engine is not { } engine || _cancel is not { } cancel) return false;
         _parked[engine.Session.Id] = new ParkedRun(engine, cancel);
         Engine = null;
         _cancel = null;

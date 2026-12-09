@@ -11,20 +11,23 @@ namespace Trex.Desktop.Tests;
 /// </summary>
 public sealed class ReviewOutcomeReadsOneWayTests
 {
+    // The behaviour changed deliberately: a delivered result whose review did not pass has one name on every surface, "Needs a
+    // review". The review outcome itself is still said once, in the line beside it (SessionStatusText.ReviewDetail), so nothing is
+    // lost; what went away is a second name for the same state.
     [Theory]
-    [InlineData("Review Skipped", "Completed · Review skipped")]
-    [InlineData("Review Failed", "Completed · Review failed")]
-    [InlineData("Review Off", "Completed · Review not recorded")]
-    [InlineData("SelfChecked", "Completed · Checked by the agent itself")]
-    [InlineData("", "Completed · Review incomplete")]
-    public void A_delivered_result_says_Completed_and_the_review_outcome_beside_it(string reviewStatus, string expected) =>
-        Assert.Equal(expected, SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus));
+    [InlineData("Review Skipped")]
+    [InlineData("Review Failed")]
+    [InlineData("Review Off")]
+    [InlineData("SelfChecked")]
+    [InlineData("")]
+    public void A_delivered_result_is_named_the_same_way_whatever_the_review_outcome(string reviewStatus) =>
+        Assert.Equal("Needs a review", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: reviewStatus));
 
     [Fact]
-    public void The_status_word_is_the_same_wherever_the_review_outcome_is_shown()
+    public void The_review_outcome_is_still_said_beside_it()
     {
-        foreach (var status in new[] { "Review Skipped", "Review Failed", "Review Off", "SelfChecked", "" })
-            Assert.StartsWith("Completed · ", SessionStatusText.Label(SessionStatus.OutputReadyReviewIncomplete, reviewStatus: status));
+        Assert.Equal("Review failed", SessionStatusText.ReviewDetail("Review Failed"));
+        Assert.Equal("Review skipped", SessionStatusText.ReviewDetail("Review Skipped"));
     }
 
     [Fact]
