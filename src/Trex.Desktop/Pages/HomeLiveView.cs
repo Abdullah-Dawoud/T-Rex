@@ -160,12 +160,16 @@ public static class HomeLiveProjection
             }
             // The clock is the request's: from its start to now while it runs, and to the last run's own end once it settles,
             // so the settled figure is the same span the execution summary measures.
+            // RunRecord.At is stamped when the record is written, which is when the run ENDED. Adding the run's own Seconds on top counted the
+            // run twice (an interrupted chat with 17.5 s of work read 00:35). Its end is At.
             var settledAt = requestRuns.Count > 0 && requestRuns[^1].Seconds > 0
-                ? requestRuns[^1].At + TimeSpan.FromSeconds(requestRuns[^1].Seconds) : (DateTimeOffset?)null;
+                ? requestRuns[^1].At : (DateTimeOffset?)null;
             // While the request is still live (the ledger is running and not completed) the clock ends now, not at the last finished run: a run
             // that ended while the next one waits on an approval left the figure frozen at that run's end, and "Waited on you" was capped by
             // it (00:16 at 28 s and still 00:16 at 88 s on the tester's screen).
             var live = session.Timing is { CompletedAt: null, RunningStamp: not null };
+            // A record nothing is running and with no finished run ends where the ledger last observed it, not at "now": a stopped chat's clock does not run on.
+            if (!live && settledAt is null && session.Timing is { } stopped && stopped.LastObservedAt > (boundary ?? session.CreatedAt)) settledAt = stopped.LastObservedAt;
             var elapsed = (live ? now : settledAt ?? now) - (boundary ?? session.CreatedAt);
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
             // Working time, not wall time: the clock the person reads excludes the time the run spent waiting on them (an approval, an

@@ -16,7 +16,7 @@ public sealed class WorkingTimeTests
     private static Session Approved()
     {
         var session = new Session { CreatedAt = Sent };
-        session.Runs.Add(new RunRecord { At = Sent, Seconds = 350 });
+        session.Runs.Add(new RunRecord { At = Sent.AddSeconds(350), Seconds = 350 }); // At is when the record is written: the run's end
         session.Timing = new TaskTimingLedger { StartedAt = Sent, LastObservedAt = Sent.AddSeconds(350), CompletedAt = Sent.AddSeconds(350),
             PhaseSeconds = new() { [TaskTimingPhase.Active] = 17, [TaskTimingPhase.Waiting] = 333 } };
         return session;
@@ -52,7 +52,7 @@ public sealed class WorkingTimeTests
         TaskTiming.Transition(session, TaskTimingPhase.Waiting, Sent.AddSeconds(10), Tick(10));
         TaskTiming.Transition(session, TaskTimingPhase.Active, Sent.AddSeconds(310), Tick(310));
         TaskTiming.Complete(session, Sent.AddSeconds(320), Tick(320));
-        session.Runs.Add(new RunRecord { At = Sent, Seconds = 320 });
+        session.Runs.Add(new RunRecord { At = Sent.AddSeconds(320), Seconds = 320 });
         var first = HomeLiveProjection.RequestUsage(session, Sent.AddSeconds(330));
         Assert.Equal(20, first.Elapsed.TotalSeconds, 0.5);
         Assert.Equal(300, first.Waited.TotalSeconds, 0.5);
@@ -61,7 +61,7 @@ public sealed class WorkingTimeTests
         TaskTiming.Start(session, second, Tick(1000));
         TaskTiming.Transition(session, TaskTimingPhase.Active, second, Tick(1000));
         TaskTiming.Complete(session, second.AddSeconds(20), Tick(1020));
-        session.Runs.Add(new RunRecord { At = second, Seconds = 20 });
+        session.Runs.Add(new RunRecord { At = second.AddSeconds(20), Seconds = 20 });
         var usage = HomeLiveProjection.RequestUsage(session, second.AddSeconds(30));
         Assert.Equal(20, usage.Elapsed.TotalSeconds, 0.5);
         Assert.Equal(0, usage.Waited.TotalSeconds, 0.5);
@@ -98,11 +98,24 @@ public sealed class WorkingTimeTests
         // was capped by it. Here the ledger holds 80 s of Waiting and is still live; the request is 88 s old.
         var session = new Session { CreatedAt = Sent };
         session.CurrentRequestStartedAt = Sent;
-        session.Runs.Add(new RunRecord { At = Sent, Seconds = 16 });
+        session.Runs.Add(new RunRecord { At = Sent.AddSeconds(16), Seconds = 16 });
         session.Timing = new TaskTimingLedger { StartedAt = Sent, LastObservedAt = Sent, Phase = TaskTimingPhase.Waiting,
             RunningStamp = System.Diagnostics.Stopwatch.GetTimestamp(), PhaseSeconds = new() { [TaskTimingPhase.Active] = 8, [TaskTimingPhase.Waiting] = 80 } };
         var usage = HomeLiveProjection.RequestUsage(session, Sent.AddSeconds(88));
         Assert.Equal(80, usage.Waited.TotalSeconds, 1.0);
         Assert.Equal(8, usage.Elapsed.TotalSeconds, 1.0);
+    }
+
+    [Fact]
+    public void A_stopped_chat_with_one_17_second_run_reads_17_seconds_not_34()
+    {
+        // The tester's interrupted chats read exactly double their working time (17.5 s showed 00:35, 15.7 s showed 00:31): RunRecord.At is stamped
+        // when the record is written, at the run's end, and the clock added the run's Seconds on top of it.
+        var session = new Session { CreatedAt = Sent, Status = SessionStatus.Interrupted };
+        session.CurrentRequestStartedAt = Sent;
+        session.Runs.Add(new RunRecord { At = Sent.AddSeconds(17.5), Seconds = 17.5 });
+        session.Timing = new TaskTimingLedger { StartedAt = Sent, LastObservedAt = Sent.AddSeconds(17.5), PhaseSeconds = new() { [TaskTimingPhase.Active] = 17.5 } };
+        var usage = HomeLiveProjection.RequestUsage(session, Sent.AddDays(1));
+        Assert.Equal(17.5, usage.Elapsed.TotalSeconds, 0.2);
     }
 }
