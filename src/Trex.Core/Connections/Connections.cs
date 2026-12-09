@@ -162,7 +162,7 @@ public sealed class ConnectionService(IPlatformService platform, SkillManager sk
     /// </summary>
     public IReadOnlyList<ConnectionItem> Build(IReadOnlyDictionary<string, string> editorLocations, bool? ghSignedIn = null, bool ollamaReady = false)
     {
-        var catalog = skills.Catalog().Skills.ToDictionary(skill => skill.Id);
+        var catalog = skills.Everything().ToDictionary(skill => skill.Id);
         var installed = skills.Installed().ToDictionary(skill => skill.Id);
         var agents = enabledAgents();
         var items = new List<ConnectionItem>();

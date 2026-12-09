@@ -77,7 +77,8 @@ public sealed class ConnectWizard(MainWindow window)
     public async Task<bool> RunAsync(string skillId)
     {
         if (skillId == AutodeskBridge.SkillId) return await BridgeAsync();
-        var manifest = Workspace.Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id == skillId);
+        // Either catalog: a server may live in the MCP catalog and still be the one this connection points at.
+        var manifest = Installed(skillId)?.Manifest ?? Workspace.Core.Skills.ManifestOf(skillId);
         if (manifest is null) { await window.Dialogs.MessageAsync("Not found", "T-Rex has no reviewed connection with this name."); return false; }
         if (manifest.Kind != SkillKind.Mcp) { await window.Page<SkillsPage>("skills").InstallByIdAsync(skillId); return Installed(skillId) is not null; }
         return await RunManifestAsync(manifest);

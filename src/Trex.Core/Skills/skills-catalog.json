@@ -5078,184 +5078,6 @@
       "guidance": "Renders MP4 or WebM videos from HTML and GSAP compositions with Node and FFmpeg. A good fit for a motion piece that can be described in HTML and timed in code. A poor fit for footage-led editing."
     },
     {
-      "id": "youtube-transcript",
-      "name": "YouTube Transcripts",
-      "kind": "mcp",
-      "description": "Lets agents fetch the transcript of a YouTube video for fast content research.",
-      "author": "kimtaeyoon83",
-      "version": "0.1.1",
-      "license": "MIT",
-      "homepage": "https://github.com/kimtaeyoon83/mcp-server-youtube-transcript",
-      "categories": [
-        "Research",
-        "Web"
-      ],
-      "recommended": false,
-      "trust": "verified",
-      "capabilities": [
-        "web_research"
-      ],
-      "permissions": [
-        "network",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "node"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Works only for videos that have captions.",
-      "popularity": {
-        "label": "GitHub stars of kimtaeyoon83/mcp-server-youtube-transcript",
-        "value": 610,
-        "as_of": "2026-11-26"
-      },
-      "release_notes": "Pinned npm version 0.1.1 (published 2024-11-29).",
-      "last_updated": "2024-11-29",
-      "tags": [],
-      "risk_note": "Sends video IDs to YouTube.",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-          "-y",
-          "@kimtaeyoon83/mcp-server-youtube-transcript@0.1.1"
-        ],
-        "secret_env": []
-      },
-      "guidance": "Fetches a YouTube video's transcript for fast reading and search. A good fit for a public video with captions. It cannot read a private video or one with no transcript."
-    },
-    {
-      "id": "playwright-mcp",
-      "name": "Browser (Playwright MCP)",
-      "kind": "mcp",
-      "description": "Lets agents open web pages, click, type and read pages in a real browser.",
-      "author": "Microsoft",
-      "version": "0.0.82",
-      "license": "Apache-2.0",
-      "homepage": "https://github.com/microsoft/playwright-mcp",
-      "categories": [
-        "Recommended",
-        "Web",
-        "Testing"
-      ],
-      "recommended": true,
-      "trust": "verified",
-      "capabilities": [
-        "browser"
-      ],
-      "permissions": [
-        "network",
-        "browser",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "node"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
-      "popularity": {
-        "label": "npm downloads of @playwright/mcp, last month",
-        "value": 23800747,
-        "as_of": "2026-09-24"
-      },
-      "release_notes": "Pinned npm version 0.0.82 (published 2026-09-18).",
-      "last_updated": "2026-09-18",
-      "tags": [
-        "popular"
-      ],
-      "risk_note": "",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-          "-y",
-          "@playwright/mcp@0.0.82",
-          "--isolated"
-        ],
-        "secret_env": []
-      },
-      "guidance": "Gives agents a real browser: open pages, click, type, read the page and take screenshots. A good fit for interactive or signed-in browsing. A plain page read is cheaper through a fetch server."
-    },
-    {
-      "id": "chrome-devtools-mcp",
-      "name": "Chrome DevTools",
-      "kind": "mcp",
-      "description": "Lets agents inspect a Chrome page: console, network requests and performance traces.",
-      "author": "Google Chrome DevTools team",
-      "version": "1.10.1",
-      "license": "Apache-2.0",
-      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
-      "categories": [
-        "Web",
-        "Debugging"
-      ],
-      "recommended": false,
-      "trust": "verified",
-      "capabilities": [
-        "browser",
-        "debugging"
-      ],
-      "permissions": [
-        "network",
-        "browser",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "node",
-        "chrome"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
-      "popularity": {
-        "label": "npm downloads of chrome-devtools-mcp, last month",
-        "value": 7881886,
-        "as_of": "2026-09-24"
-      },
-      "release_notes": "Pinned npm version 1.10.1 (published 2026-09-23).",
-      "last_updated": "2026-09-23",
-      "tags": [
-        "popular"
-      ],
-      "risk_note": "",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-          "-y",
-          "chrome-devtools-mcp@1.10.1"
-        ],
-        "secret_env": []
-      },
-      "guidance": "Inspects a Chrome page: console messages, network requests and performance traces. A good fit for debugging how a web page behaves. It does not read a page's content for research."
-    },
-    {
       "id": "context7",
       "name": "Library Docs (Context7)",
       "kind": "mcp",
@@ -5295,7 +5117,7 @@
         "value": 3451044,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 4.1.1 (published 2026-09-14). Library names in your requests are sent to the Context7 service.",
+      "release_notes": "Pinned npm version 4.1.1 (published 2026-09-14). Library names in your requests are sent to the Context7 service. Read at commit 11041b1 on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-09-14",
       "tags": [
         "popular"
@@ -5312,124 +5134,25 @@
         ],
         "secret_env": []
       },
-      "guidance": "Serves current documentation for a programming library at the version in use. A good fit for a library whose API may have changed since the model's training. It does not answer questions about the project's own code."
-    },
-    {
-      "id": "web-fetch",
-      "name": "Web Research (Fetch)",
-      "kind": "mcp",
-      "description": "Lets agents download a web page and read it as text.",
-      "author": "Model Context Protocol project",
-      "version": "2026.8.18",
-      "license": "MIT",
-      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
-      "categories": [
-        "Recommended",
-        "Research",
-        "Web"
-      ],
-      "recommended": true,
-      "trust": "verified",
-      "capabilities": [
-        "web_research"
-      ],
-      "permissions": [
-        "network",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "uv"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. It can reach local network addresses; use it only with sites you trust.",
-      "popularity": null,
-      "release_notes": "Pinned PyPI version 2026.8.18.",
-      "last_updated": "2026-08-18",
-      "tags": [],
-      "risk_note": "Can reach addresses on your local network.",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "uvx",
-        "args": [
-          "mcp-server-fetch==2026.8.18"
-        ],
-        "secret_env": []
-      },
-      "guidance": "Downloads a web page and returns it as readable text. A good fit for a page that can be read without a click or a sign-in. A page that needs either is a job for a browser."
-    },
-    {
-      "id": "github-mcp",
-      "name": "Git & GitHub",
-      "kind": "mcp",
-      "description": "Lets agents read and manage GitHub issues, pull requests, reviews and Actions with your token.",
-      "author": "GitHub",
-      "version": "remote",
-      "license": "MIT",
-      "homepage": "https://github.com/github/github-mcp-server",
-      "categories": [
-        "Recommended",
-        "Git & GitHub",
-        "DevOps"
-      ],
-      "recommended": true,
-      "trust": "verified",
-      "capabilities": [
-        "mcp"
-      ],
-      "permissions": [
-        "network",
-        "github",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
-      "popularity": null,
-      "release_notes": "Uses GitHub's hosted MCP endpoint. Your token is stored in the system keychain and passed by environment variable, never on a command line.",
-      "last_updated": "2026-09-22",
-      "tags": [],
-      "risk_note": "",
-      "cost": "free",
-      "auth": {
-        "type": "api_key",
-        "secret": "GITHUB_PERSONAL_ACCESS_TOKEN",
-        "label": "GitHub personal access token",
-        "setup_url": "https://github.com/settings/personal-access-tokens",
-        "note": "A fine-grained token limited to the repositories you want agents to use is safest.",
-        "test": {
-          "url": "https://api.github.com/user",
-          "header": "Authorization",
-          "scheme": "Bearer ",
-          "extra_headers": {
-            "Accept": "application/vnd.github+json"
+      "guidance": "Serves current documentation for a programming library at the version in use. A good fit for a library whose API may have changed since the model's training. It does not answer questions about the project's own code.",
+      "source": {
+        "repository": "upstash/context7",
+        "commit": "11041b131ad665fd6b81445421c67a67d57a2b26",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "85cfb556dc2b22b55d2565674fcdaac82f3f2f6b7a928d27003132721bb6736c",
+            "size": 1079
           },
-          "identity_field": "login"
-        }
-      },
-      "mcp": {
-        "transport": "http",
-        "url": "https://api.githubcopilot.com/mcp/",
-        "bearer_secret": "GITHUB_PERSONAL_ACCESS_TOKEN",
-        "secret_env": [
-          "GITHUB_PERSONAL_ACCESS_TOKEN"
-        ]
-      },
-      "guidance": "Reads and manages GitHub issues, pull requests, reviews and Actions with the person's token. A good fit for work on a repository that token can reach. It is the wrong tool for a repository the person has not granted."
+          {
+            "path": "README.md",
+            "sha256": "a23306f5d9a04eb8588b619071a418d901f27549ace077ecbb28f21161a46912",
+            "size": 13039
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "exa-search",
@@ -5467,7 +5190,7 @@
         "value": 248026,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Uses Exa's hosted MCP endpoint anonymously. Search queries go to Exa.",
+      "release_notes": "Uses Exa's hosted MCP endpoint anonymously. Search queries go to Exa. Read at commit 54b04a6 on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-08-18",
       "tags": [],
       "risk_note": "",
@@ -5478,7 +5201,25 @@
         "url": "https://mcp.exa.ai/mcp",
         "secret_env": []
       },
-      "guidance": "Web search and page reading built for agents, usable without an account within its rate limit. A good fit for a research question that needs current pages. A poor fit when the answer has to come from the project's own files."
+      "guidance": "Web search and page reading built for agents, usable without an account within its rate limit. A good fit for a research question that needs current pages. A poor fit when the answer has to come from the project's own files.",
+      "source": {
+        "repository": "exa-labs/exa-mcp-server",
+        "commit": "54b04a646d08d8b4d9ec7a480ff5333621ff9958",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "24be95467fdae5332e37b48b7479ff09920c3cc4202fdd02bee8d4e20944220e",
+            "size": 1065
+          },
+          {
+            "path": "README.md",
+            "sha256": "b6efb6ced99ffdbfa9d43eb41ff13883811d3c042a8a7522a7badb6269f347f9",
+            "size": 8561
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "brave-search",
@@ -5519,11 +5260,11 @@
         "value": 58065,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 2.1.4 (published 2026-09-17). Search queries go to Brave.",
+      "release_notes": "Pinned npm version 2.1.4 (published 2026-09-17). Search queries go to Brave. Read at commit 4ec7ebb on 2026-12-09; the licence and README hashes are recorded with the entry. Brave's free Search API plan was withdrawn in 2026: a card is required to subscribe, so this entry is marked paid.",
       "last_updated": "2026-09-17",
       "tags": [],
       "risk_note": "",
-      "cost": "free-tier",
+      "cost": "paid",
       "auth": {
         "type": "api_key",
         "secret": "BRAVE_API_KEY",
@@ -5543,7 +5284,25 @@
           "BRAVE_API_KEY"
         ]
       },
-      "guidance": "Web, news and image search through the Brave Search API. A good fit for current web results with a Brave key. It is not a page reader on its own."
+      "guidance": "Web, news and image search through the Brave Search API. A good fit for current web results with a Brave key. It is not a page reader on its own.",
+      "source": {
+        "repository": "brave/brave-search-mcp-server",
+        "commit": "4ec7ebb19cb86044357d0a4b1ccccdbd81cf5246",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "43dc6a32f9c44dd4647cdb3f48677a8681c500a89cfd0e682808d241ec4250a9",
+            "size": 1110
+          },
+          {
+            "path": "README.md",
+            "sha256": "8debbf6365f7eef294e63512ebc20f68fcfff345375da03e37850723a33be445",
+            "size": 26251
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "tavily-search",
@@ -5584,7 +5343,7 @@
         "value": 77144,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 0.2.22 (published 2026-08-05). Queries go to Tavily.",
+      "release_notes": "Pinned npm version 0.2.22 (published 2026-08-05). Queries go to Tavily. Read at commit a65282e on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-08-05",
       "tags": [],
       "risk_note": "",
@@ -5608,7 +5367,25 @@
           "TAVILY_API_KEY"
         ]
       },
-      "guidance": "Search, extract and crawl the web through Tavily's research API. A good fit for multi-page research with a Tavily key. A single page read is cheaper elsewhere."
+      "guidance": "Search, extract and crawl the web through Tavily's research API. A good fit for multi-page research with a Tavily key. A single page read is cheaper elsewhere.",
+      "source": {
+        "repository": "tavily-ai/tavily-mcp",
+        "commit": "a65282ee41f1101f8a2b1a3d7548e151326c7106",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENCE",
+            "sha256": "fb93ba4424b3572bf1c60d2546a3aa39baddd2bc02e950315f55a734c57544da",
+            "size": 1082
+          },
+          {
+            "path": "README.md",
+            "sha256": "e741085f87705698894b4c66bc38b953f4f13b3568340328335d4493ca4abb67",
+            "size": 8734
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "firecrawl",
@@ -5650,7 +5427,7 @@
         "value": 126701,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 3.25.4 (published 2026-09-23). Pages you ask for are fetched by Firecrawl.",
+      "release_notes": "Pinned npm version 3.25.4 (published 2026-09-23). Pages you ask for are fetched by Firecrawl. Read at commit 481fa3c on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-09-23",
       "tags": [],
       "risk_note": "",
@@ -5674,7 +5451,25 @@
           "FIRECRAWL_API_KEY"
         ]
       },
-      "guidance": "Turns web pages and whole sites into clean Markdown or structured data. A good fit for a site or a set of pages that has to be read in bulk. It is overkill for one page."
+      "guidance": "Turns web pages and whole sites into clean Markdown or structured data. A good fit for a site or a set of pages that has to be read in bulk. It is overkill for one page.",
+      "source": {
+        "repository": "firecrawl/firecrawl-mcp-server",
+        "commit": "481fa3c18948c342d68452c9fdaa9b04f74f36c4",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "9c12811442b47e27f690be7cf0252f6bf93ddee18476f13e0fc6b4badb09c22c",
+            "size": 1065
+          },
+          {
+            "path": "README.md",
+            "sha256": "0db0344cc782c20a11e1be47b0f16acbf0c0b7be49d62cc5468f4c2506b05636",
+            "size": 89501
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "microsoft-learn",
@@ -5708,7 +5503,7 @@
       "min_agex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
-      "release_notes": "Microsoft's hosted MCP endpoint. Search queries go to Microsoft.",
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
       "last_updated": "2026-09-24",
       "tags": [],
       "risk_note": "",
@@ -5720,102 +5515,6 @@
         "secret_env": []
       },
       "guidance": "Searches and reads official Microsoft documentation for .NET, Azure, Windows and Microsoft 365, with no account. A good fit for a Microsoft API question that needs current docs. It says nothing about third-party libraries."
-    },
-    {
-      "id": "aws-docs",
-      "name": "AWS Documentation",
-      "kind": "mcp",
-      "description": "Search and read official AWS documentation. No AWS account needed.",
-      "author": "AWS Labs",
-      "version": "1.2.1",
-      "license": "Apache-2.0",
-      "homepage": "https://github.com/awslabs/mcp/tree/main/src/aws-documentation-mcp-server",
-      "categories": [
-        "Research",
-        "DevOps"
-      ],
-      "recommended": false,
-      "trust": "verified",
-      "capabilities": [
-        "web_research"
-      ],
-      "permissions": [
-        "network",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "uv"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
-      "popularity": null,
-      "release_notes": "Pinned PyPI version 1.2.1 (published 2026-09-08).",
-      "last_updated": "2026-09-08",
-      "tags": [],
-      "risk_note": "",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "uvx",
-        "args": [
-          "awslabs.aws-documentation-mcp-server==1.2.1"
-        ],
-        "secret_env": []
-      },
-      "guidance": "Searches and reads official AWS documentation, with no AWS account. A good fit for an AWS service question that needs current docs. It cannot see the person's own AWS resources."
-    },
-    {
-      "id": "cloudflare-docs",
-      "name": "Cloudflare Docs",
-      "kind": "mcp",
-      "description": "Search Cloudflare's developer documentation (Workers, Pages, R2, D1 and more). No account needed.",
-      "author": "Cloudflare",
-      "version": "remote",
-      "license": "Hosted service (Cloudflare terms)",
-      "homepage": "https://github.com/cloudflare/mcp-server-cloudflare",
-      "categories": [
-        "Research",
-        "DevOps"
-      ],
-      "recommended": false,
-      "trust": "verified",
-      "capabilities": [
-        "web_research"
-      ],
-      "permissions": [
-        "network",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
-      "popularity": null,
-      "release_notes": "Cloudflare's hosted documentation MCP endpoint.",
-      "last_updated": "2026-09-24",
-      "tags": [],
-      "risk_note": "",
-      "cost": "free",
-      "auth": null,
-      "mcp": {
-        "transport": "http",
-        "url": "https://docs.mcp.cloudflare.com/mcp",
-        "secret_env": []
-      },
-      "guidance": "Searches Cloudflare's developer documentation for Workers, Pages, R2, D1 and more, with no account. A good fit for a Cloudflare question that needs current docs. It cannot see the person's own Cloudflare account."
     },
     {
       "id": "deepwiki",
@@ -5849,7 +5548,7 @@
       "min_agex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
-      "release_notes": "Cognition's hosted MCP endpoint; public repositories only. Repository names and questions go to Cognition.",
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
       "last_updated": "2026-09-24",
       "tags": [],
       "risk_note": "",
@@ -5901,7 +5600,7 @@
         "value": 634404,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 2.5.2 (published 2026-09-20).",
+      "release_notes": "Pinned npm version 2.5.2 (published 2026-09-20). Read at commit cf16e5c on 2026-12-09; the licence and README hashes are recorded with the entry. Notion's own README marks this local server as no longer actively maintained and points at its hosted Notion MCP, which has no public repository to check.",
       "last_updated": "2026-09-20",
       "tags": [],
       "risk_note": "",
@@ -5933,7 +5632,25 @@
           "NOTION_TOKEN"
         ]
       },
-      "guidance": "Reads and updates Notion pages and databases shared with an integration. A good fit for a Notion workspace the integration has been given. A page not shared with it stays invisible."
+      "guidance": "Reads and updates Notion pages and databases shared with an integration. A good fit for a Notion workspace the integration has been given. A page not shared with it stays invisible. Notion's own recommendation is its hosted Notion MCP, which signs in with OAuth; this local server is the one Notion says it no longer actively maintains.",
+      "source": {
+        "repository": "makenotion/notion-mcp-server",
+        "commit": "cf16e5c20bfbfb98ecec1227f210ef0ae3abebe5",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "2fd3e5272a40483e9cc8140136b4438708a496ea2da2537b98f0f2bbb68148ee",
+            "size": 1060
+          },
+          {
+            "path": "README.md",
+            "sha256": "d21612966c3b4d8747dfddbb99199b44730f0092c3869225b7cd5dc4607a0f86",
+            "size": 17527
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "linear-mcp",
@@ -5967,7 +5684,7 @@
       "min_agex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
-      "release_notes": "Linear's hosted MCP endpoint with your API key as a bearer token.",
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
       "last_updated": "2026-09-24",
       "tags": [],
       "risk_note": "",
@@ -5998,7 +5715,7 @@
       "author": "Sentry",
       "version": "0.40.0",
       "license": "FSL-1.1-ALv2 (source-available; becomes Apache-2.0 after two years)",
-      "homepage": "https://github.com/getsentry/sentry-mcp",
+      "homepage": "https://github.com/getsentry/toolkit",
       "categories": [
         "Debugging",
         "DevOps"
@@ -6029,7 +5746,7 @@
         "value": 417238,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 0.40.0 (published 2026-09-24).",
+      "release_notes": "Pinned npm version 0.40.0 (published 2026-09-24). Read at commit 492fb37 on 2026-12-09; the licence and README hashes are recorded with the entry. The package now lives in getsentry/toolkit, which is where this evidence was read.",
       "last_updated": "2026-09-24",
       "tags": [],
       "risk_note": "",
@@ -6053,7 +5770,25 @@
           "SENTRY_ACCESS_TOKEN"
         ]
       },
-      "guidance": "Looks up Sentry issues, errors and traces so a production problem can be read where it happened. A good fit for a project already reporting to Sentry. It cannot see errors nothing reports."
+      "guidance": "Looks up Sentry issues, errors and traces so a production problem can be read where it happened. A good fit for a project already reporting to Sentry. It cannot see errors nothing reports.",
+      "source": {
+        "repository": "getsentry/sentry-mcp",
+        "commit": "492fb377c49e26d4880e52c9f3976d5e2f281fc7",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE.md",
+            "sha256": "1f2a39da390f36830e83d88b17f7720527a7c95f8f137b16ebb68f283cbbfabc",
+            "size": 3785
+          },
+          {
+            "path": "README.md",
+            "sha256": "adaa637256ed6ca507c0d43cacdff36c3768a4620094c23b1deb7314f050432b",
+            "size": 13184
+          }
+        ],
+        "extra_files": []
+      }
     },
     {
       "id": "supabase-mcp",
@@ -6094,7 +5829,7 @@
         "value": 406869,
         "as_of": "2026-09-24"
       },
-      "release_notes": "Pinned npm version 0.13.0 (published 2026-09-17), started with --read-only.",
+      "release_notes": "Pinned npm version 0.13.0 (published 2026-09-17), started with --read-only. Read at commit 7ebfb70 on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-09-17",
       "tags": [],
       "risk_note": "Connects to your databases. T-Rex starts it read-only; use a development project where possible.",
@@ -6125,68 +5860,25 @@
           "SUPABASE_ACCESS_TOKEN"
         ]
       },
-      "guidance": "Inspects Supabase projects: tables, schema, logs and docs, started in read-only mode. A good fit for reading a Supabase project's state. It is not a way to change it."
-    },
-    {
-      "id": "repomix",
-      "name": "Repository Packer (Repomix)",
-      "kind": "mcp",
-      "description": "Packs a repository or folder into one compact, AI-friendly file with token counts. Its compress mode keeps only code structure (signatures, types) so agents read far fewer tokens.",
-      "author": "Kazuki Yamada (Repomix)",
-      "version": "1.18.1",
-      "license": "MIT",
-      "homepage": "https://github.com/yamadashy/repomix",
-      "categories": [
-        "Efficiency",
-        "Developer"
-      ],
-      "recommended": false,
-      "trust": "verified",
-      "capabilities": [
-        "mcp"
-      ],
-      "permissions": [
-        "read_files",
-        "write_files",
-        "network",
-        "run_commands",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows",
-        "macos",
-        "linux"
-      ],
-      "required_tools": [
-        "node"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The project states that compress mode reduces tokens by about 70%; T-Rex has not measured this and the saving depends on the code.",
-      "popularity": {
-        "label": "GitHub stars of yamadashy/repomix",
-        "value": 28482,
-        "as_of": "2026-09-24"
-      },
-      "release_notes": "Pinned npm version 1.18.1 (published 2026-09-21). Runs on this computer; it has a built-in secret scanner (Secretlint).",
-      "last_updated": "2026-09-21",
-      "tags": [
-        "popular"
-      ],
-      "risk_note": "",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-          "-y",
-          "repomix@1.18.1",
-          "--mcp"
+      "guidance": "Inspects Supabase projects: tables, schema, logs and docs, started in read-only mode. A good fit for reading a Supabase project's state. It is not a way to change it.",
+      "source": {
+        "repository": "supabase/mcp",
+        "commit": "7ebfb707c6a7ccd21e0a935b028e616769b195e3",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "2709b46247ffa63d4ac07a9df00de1a47995d6fec89d1390e107d7543eee41fd",
+            "size": 10928
+          },
+          {
+            "path": "README.md",
+            "sha256": "2942434831b3e1ba4e49b26ab2ddbac9650f9145c6439e206a14272f3f64da41",
+            "size": 9360
+          }
         ],
-        "secret_env": []
-      },
-      "guidance": "Packs a repository or folder into one compact file with token counts, and its compress mode keeps only signatures and types. A good fit for handing a whole codebase to an agent within a token budget. It loses the bodies that a specific edit needs."
+        "extra_files": []
+      }
     },
     {
       "id": "figma-context",
@@ -6226,7 +5918,7 @@
         "value": 15900,
         "as_of": "2026-09-25"
       },
-      "release_notes": "Pinned npm version 0.13.2 (published 2026-06-18). Design data is read from Figma with your token.",
+      "release_notes": "Pinned npm version 0.13.2 (published 2026-06-18). Design data is read from Figma with your token. Read at commit c083d65 on 2026-12-09; the licence and README hashes are recorded with the entry.",
       "last_updated": "2026-06-18",
       "tags": [
         "popular"
@@ -6259,64 +5951,25 @@
           "FIGMA_API_KEY"
         ]
       },
-      "guidance": "Reads the layout and styles of Figma designs so screens can be built to match, read only. A good fit for implementing a design that exists in Figma. It cannot change the design or read a frame nobody shared."
-    },
-    {
-      "id": "windows-mcp",
-      "name": "Windows Computer Use (Windows-MCP)",
-      "kind": "mcp",
-      "description": "Lets agents see the Windows desktop (screenshots and the UI tree) and click, type, scroll and open apps.",
-      "author": "CursorTouch",
-      "version": "0.8.5",
-      "license": "MIT",
-      "homepage": "https://github.com/CursorTouch/Windows-MCP",
-      "categories": [
-        "Automation"
-      ],
-      "recommended": false,
-      "trust": "community",
-      "capabilities": [
-        "mcp"
-      ],
-      "permissions": [
-        "read_files",
-        "write_files",
-        "run_commands",
-        "network",
-        "mcp"
-      ],
-      "supported_agents": [],
-      "supported_platforms": [
-        "windows"
-      ],
-      "required_tools": [
-        "uv"
-      ],
-      "min_agex_version": "2.0.0",
-      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.",
-      "popularity": {
-        "label": "GitHub stars of CursorTouch/Windows-MCP",
-        "value": 7153,
-        "as_of": "2026-09-24"
-      },
-      "release_notes": "Pinned PyPI version 0.8.5 (published 2026-08-01). Needs Python 3.13 through uv.",
-      "last_updated": "2026-08-01",
-      "tags": [
-        "advanced"
-      ],
-      "risk_note": "Full control of your desktop: it can click anything, type anywhere, run PowerShell and change files. The project warns it can perform irreversible operations. T-Rex asks before every use.",
-      "cost": "",
-      "auth": null,
-      "mcp": {
-        "transport": "stdio",
-        "command": "uvx",
-        "args": [
-          "windows-mcp==0.8.5",
-          "serve"
+      "guidance": "Reads the layout and styles of Figma designs so screens can be built to match, read only. A good fit for implementing a design that exists in Figma. It cannot change the design or read a frame nobody shared.",
+      "source": {
+        "repository": "GLips/Figma-Context-MCP",
+        "commit": "c083d65c7e002923e7cb98f4e3bdafb105e90f6d",
+        "base_path": "",
+        "files": [
+          {
+            "path": "LICENSE",
+            "sha256": "0b4a760a1cb4ff1cd3dd173d5c66137196773689d35dcbb04ce1a7948f8e2c95",
+            "size": 1071
+          },
+          {
+            "path": "README.md",
+            "sha256": "2475bde5427179d421a83ff4f45451b8c5095206fa595e6ce3f7abb7fb867c51",
+            "size": 4186
+          }
         ],
-        "secret_env": []
-      },
-      "guidance": "Sees the Windows desktop through screenshots and the UI tree and can click, type, scroll and open apps. A good fit for a Windows application with no API. It is the slowest way to do anything a dedicated tool already does."
+        "extra_files": []
+      }
     },
     {
       "id": "find-skills",
@@ -8798,9 +8451,6 @@
       "name": "Recommended starter pack",
       "description": "A light start: GitHub, web research, a browser, debugging, code review and testing.",
       "skills": [
-        "github-mcp",
-        "web-fetch",
-        "playwright-mcp",
         "systematic-debugging",
         "requesting-code-review",
         "test-driven-development"
@@ -8826,7 +8476,6 @@
       "name": "GitHub Workflow",
       "description": "Issues, pull requests, CI fixes and clean branches.",
       "skills": [
-        "github-mcp",
         "gh-fix-ci",
         "gh-address-comments",
         "finishing-a-development-branch",
@@ -8840,8 +8489,6 @@
       "description": "Design, build and test web front ends in a real browser.",
       "skills": [
         "frontend-design",
-        "playwright-mcp",
-        "chrome-devtools-mcp",
         "webapp-testing",
         "context7"
       ]
@@ -8851,13 +8498,10 @@
       "name": "Research Pack",
       "description": "Web search, page reading and official documentation.",
       "skills": [
-        "web-fetch",
         "exa-search",
         "context7",
         "deepwiki",
-        "microsoft-learn",
-        "aws-docs",
-        "cloudflare-docs"
+        "microsoft-learn"
       ]
     },
     {
@@ -8906,7 +8550,6 @@
       "name": "Token Saver Pack",
       "description": "Read less, answer shorter: repository packing, symbol-level code navigation and short answers.",
       "skills": [
-        "repomix",
         "caveman",
         "caveman-review"
       ]

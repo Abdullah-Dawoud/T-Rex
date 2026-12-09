@@ -5,7 +5,7 @@ namespace Trex.Tests;
 /// <summary>
 /// The MCP catalog is a promise about code that runs on a person's computer, with their files and their accounts. These tests hold every
 /// entry to the evidence it claims: a repository pinned to a commit, the licence file with its SHA-256 and the identifier read from that
-/// file, a README hash, the exact package version it starts, and a program a person would recognise.
+/// file, a README hash, the package version it starts or the hosted endpoint it connects to, and a program a person would recognise.
 /// </summary>
 public sealed class McpCatalogTests
 {
@@ -37,7 +37,7 @@ public sealed class McpCatalogTests
     }
 
     [Fact]
-    public void Every_entry_is_pinned_to_a_commit_a_licence_and_a_package_version()
+    public void Every_entry_carries_one_complete_evidence_set_of_its_two_shapes()
     {
         foreach (var entry in Catalog.Servers)
         {
@@ -45,10 +45,28 @@ public sealed class McpCatalogTests
             Assert.Matches("^[0-9a-f]{64}$", entry.Verify.License!.Sha256);
             Assert.Matches("^[0-9a-f]{64}$", entry.Verify.Readme!.Sha256);
             Assert.False(string.IsNullOrWhiteSpace(entry.Verify.License.Spdx));
-            Assert.False(string.IsNullOrWhiteSpace(entry.Verify.Package!.Version));
-            Assert.Equal(entry.Verify.Package.Version, entry.Manifest.Version);
             Assert.Equal(entry.Verify.License.Spdx, entry.Manifest.License);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Manifest.Version));
+            if (entry.Manifest.Mcp!.Transport == "stdio")
+            {
+                // A local server proves the package it starts, and that the package and the repository are tied together by evidence.
+                Assert.NotNull(entry.Verify.Package);
+                Assert.Equal(entry.Verify.Package!.Version, entry.Manifest.Version);
+                Assert.True(entry.Verify.Binding is "package-metadata" or "readme-documents-package", entry.Id + " does not say how its package was tied to its repository.");
+                Assert.Empty(entry.Verify.Endpoint);
+            }
+            else
+            {
+                // A hosted server starts no package: what it proves is the endpoint, and that the recorded one is the one it connects to.
+                Assert.Null(entry.Verify.Package);
+                Assert.False(string.IsNullOrWhiteSpace(entry.Verify.Endpoint), entry.Id + " records no endpoint.");
+                Assert.Equal(entry.Verify.Endpoint, entry.Manifest.Mcp.Url);
+                Assert.Equal("readme-documents-endpoint", entry.Verify.Binding);
+            }
         }
+        // Both shapes are real, not a branch nobody exercises.
+        Assert.Contains(Catalog.Servers, entry => entry.Manifest.Mcp!.Transport == "http");
+        Assert.Contains(Catalog.Servers, entry => entry.Manifest.Mcp!.Transport == "stdio");
     }
 
     [Fact]
@@ -177,6 +195,29 @@ public sealed class McpCatalogTests
                 Assert.True(covered, $"{entry.Id} asks for {name} without saying where it comes from.");
             }
         }
+    }
+
+    [Fact]
+    public void The_tab_offers_no_server_the_entry_cannot_prove()
+    {
+        // The rule follows the entry, not the file it lives in: a server reaches the tab only when that entry records what was checked, so
+        // the other path into the tab (an MCP entry the skill catalog carries) cannot skip it.
+        var skills = SkillManager.BuiltInCatalog().Skills;
+        var available = McpCatalog.Available(skills);
+        foreach (var skill in skills.Where(item => item.Kind == SkillKind.Mcp))
+        {
+            var offered = available.Contains(skill.Id) && !McpCatalog.PaidElsewhere.Contains(skill.Id);
+            Assert.Equal(McpCatalog.Proven(skill) && !McpCatalog.Unproven.Contains(skill.Id), offered);
+        }
+    }
+
+    [Fact]
+    public void Every_mcp_entry_in_the_skill_catalog_is_proven_or_named_as_unproven()
+    {
+        // A new MCP entry with nothing to check cannot arrive without someone naming it here and saying why in docs/MCP-CATALOG.md.
+        foreach (var skill in SkillManager.BuiltInCatalog().Skills.Where(item => item.Kind == SkillKind.Mcp))
+            Assert.True(McpCatalog.Proven(skill) || McpCatalog.Unproven.Contains(skill.Id),
+                skill.Id + " records nothing to check and is not named among the unproven entries.");
     }
 
     [Fact]

@@ -822,7 +822,7 @@ public sealed class TrexCore : IAgentStatistics
     /// <summary>True only for something inside T-Rex's own catalog. A request cannot claim it: the lookup is here.</summary>
     private bool IsCatalogInstall(Trex.Core.Installs.InstallRequest request) => request.Kind switch
     {
-        Trex.Core.Installs.InstallKind.Skill => Skills.Catalog().Skills.Any(skill => skill.Id.Equals(request.Id, StringComparison.OrdinalIgnoreCase)),
+        Trex.Core.Installs.InstallKind.Skill => Skills.Everything().Any(skill => skill.Id.Equals(request.Id, StringComparison.OrdinalIgnoreCase)),
         Trex.Core.Installs.InstallKind.Integration => Trex.Core.Integrations.IntegrationCatalog.Get(request.Id) is not null,
         Trex.Core.Installs.InstallKind.ProductionTool => Trex.Core.Connections.ProductionTools.FindDefinition(request.Id) is not null,
         _ => false,

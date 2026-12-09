@@ -60,7 +60,7 @@ public sealed class McpDiagnostics(IPlatformService platform, SkillManager skill
             if (!authorizeRead) return Finish(true, $"Connected; {session.Tools.Count} tool schemas checked. No tool or resource was called.", "Allow one harmless read to check that it works, or test it through an agent separately.");
             // Only reviewed, fixed argument calls are allowed. Generic read/get/list names are insufficient.
             var reviewed = installed.Manifest.Trust is SkillTrust.Curated or SkillTrust.Verified
-                && skills.Catalog().Skills.FirstOrDefault(item => item.Id == skillId) is { } catalog
+                && skills.ManifestOf(skillId) is { } catalog
                 && JsonSerializer.Serialize(catalog.Mcp) == JsonSerializer.Serialize(installed.Manifest.Mcp);
             (string Tool, string Arguments)? pick = reviewed ? skillId switch
             {

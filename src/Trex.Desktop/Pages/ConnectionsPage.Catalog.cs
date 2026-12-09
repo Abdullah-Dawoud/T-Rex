@@ -118,7 +118,9 @@ public sealed partial class ConnectionsPage
         text.TextWrapping = TextWrapping.Wrap;
         var facts = entry is null
             ? (builtin ? "Built into T-Rex" : MetaOf(id))
-            : $"Free · {entry.Manifest.License} · v{entry.Manifest.Version} · {KindLabel(entry)}";
+            : entry.Verify.Package is null
+                ? $"Free · {entry.Manifest.License} · hosted endpoint · checked {entry.Verify.Checked}"
+                : $"Free · {entry.Manifest.License} · v{entry.Manifest.Version} · {KindLabel(entry)}";
         var meta = Kit.Text(facts, "caption");
         meta.TextWrapping = TextWrapping.Wrap;
         if (entry is not null) ToolTip.SetTip(meta, $"Source: {entry.Verify.Repository} at {(entry.Verify.Commit.Length > 7 ? entry.Verify.Commit[..7] : entry.Verify.Commit)}, checked {entry.Verify.Checked}.");

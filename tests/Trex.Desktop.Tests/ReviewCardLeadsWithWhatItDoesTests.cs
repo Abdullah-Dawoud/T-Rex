@@ -30,7 +30,7 @@ public sealed class ReviewCardLeadsWithWhatItDoesTests
         var host = new Window { Content = main.Dialogs, Width = 1000, Height = 800 }; host.Show();
         try
         {
-            var description = core.Skills.Catalog().Skills.First(skill => skill.Id == "playwright-mcp").Description;
+            var description = core.Skills.ManifestOf("playwright-mcp")!.Description;
             var task = new ConnectWizard(main).RunAsync("playwright-mcp");
             await Until(() => { host.UpdateLayout(); return Blocks(host).Any(block => block.Text == description); });
             var paragraph = Blocks(host).First(block => block.Text == description);
