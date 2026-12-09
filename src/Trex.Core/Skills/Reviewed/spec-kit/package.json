@@ -32,10 +32,10 @@
   "cost": "free",
   "cost_note": "",
   "last_updated": "2026-12-08",
-  "risk_note": "Writes specification, plan and task documents into the project folder it is pointed at.",
-  "compatibility_note": "The command and template files are GitHub's, copied unmodified; SKILL.md is T-Rex's entry point that says where they are and in what order the steps run. It installs offline from the package inside the application. The specify CLI, presets, extensions and bundles are not included, so scaffolding a new project with `specify init` is still the person's own step.",
+  "risk_note": "",
+  "compatibility_note": "GitHub's command and template files, copied unmodified at a pinned commit, with T-Rex's SKILL.md as the entry point that says where they are and in what order the steps run. It installs offline from the package inside the application. The specify CLI, presets, extensions and bundles are not included.",
   "release_notes": "Vendored from github/spec-kit at commit 80556f5d4e9c12ae1d0ea99118ce8d28495245b3 on 2026-12-09: eighteen files, each with its SHA-256, plus this entry point.",
-  "guidance": "GitHub's Spec Kit workflow: a written specification comes first, then a plan derived from it, then ordered tasks, then an implementation checked back against the specification it came from. A good fit for a change whose requirements deserve to be written down and reviewed before code, and for work handed between agents, because each step leaves a document the next one reads. A poor fit for a one-line fix, and it does not replace tests or code review. The command files are GitHub's own text; the entry point that orders them is T-Rex's.",
+  "guidance": "GitHub's Spec Kit workflow: a written specification first, then a plan derived from it, then ordered tasks, then an implementation checked back against the specification. Each step leaves a document the next one reads. A good fit for a change whose requirements deserve to be written down before code, and for work handed between agents.",
   "source": {
     "repository": "github/spec-kit",
     "commit": "80556f5d4e9c12ae1d0ea99118ce8d28495245b3",
