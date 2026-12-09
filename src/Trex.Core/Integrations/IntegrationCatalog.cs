@@ -402,6 +402,18 @@ public static class IntegrationCatalog
         },
         new()
         {
+            Id = "ripgrep", Name = "ripgrep", Repository = "BurntSushi/ripgrep", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "Fast command-line search of file contents across a folder tree, with regular expressions and file-type filters.",
+            License = "MIT or Unlicense (dual)", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (rg)",
+            Concerns = "",
+            IdentityNote = "The repository carries LICENSE-MIT, UNLICENSE and COPYING; you may use it under either licence. The mcp-ripgrep server in the MCP catalogue needs this program on the PATH, which is why the two are listed separately.",
+            Install = IntegrationInstall.Command, WingetId = "BurntSushi.ripgrep.MSVC", WingetVersion = "16.0.0", Executable = "rg",
+            CheckedOn = "2026-12-09",
+            InstallUrl = "https://github.com/BurntSushi/ripgrep#readme",
+            TeamReasons = Teams(("software-builder", "Find where a name, error or setting is used across a project.")),
+        },
+        new()
+        {
             Id = "blender-mcp", Name = "Blender MCP", Repository = "ahujasid/mcp-for-blender", Category = "3D", Kind = IntegrationKind.CliTool,
             Description = "Connects agents to a running Blender through MCP: create and edit objects, materials, lights and cameras, and render.",
             License = "MIT", Dependencies = ["Blender 3.6+", "Python 3.10+"],
