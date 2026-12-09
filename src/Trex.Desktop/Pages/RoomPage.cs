@@ -121,6 +121,13 @@ public sealed class RoomPage(MainWindow window) : AppPage(window)
 
     public override void OnShown() { RefreshFilters(); ApplyFilter(); RefreshGraph(); RefreshMemory(); }
 
+    /// <summary>Opens the Task graph tab, so a frame harness can photograph that tab and not only the conversation.</summary>
+    internal void ShowTaskGraph()
+    {
+        if (_tabs is not null) _tabs.SelectedIndex = 1;
+        RefreshGraph();
+    }
+
     private void RefreshMemory()
     {
         _memory.Children.Clear();

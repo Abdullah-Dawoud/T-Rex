@@ -115,6 +115,14 @@ public sealed class NexusCanvas : Control
         }
         using var clip = context.PushClip(new Rect(Bounds.Size));
         var entities = _entities;
+        // How many recorded relationships each symbol has, so size can say "this is part of the work" instead of every symbol
+        // claiming the same weight.
+        var degree = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var relation in _snapshot.Relationships)
+        {
+            degree[relation.From] = degree.GetValueOrDefault(relation.From) + 1;
+            degree[relation.To] = degree.GetValueOrDefault(relation.To) + 1;
+        }
         foreach (var edge in _snapshot.Relationships)
         {
             if (!Visible(edge.From) || !Visible(edge.To) || !_positions.ContainsKey(edge.From) || !_positions.ContainsKey(edge.To)
@@ -122,7 +130,8 @@ public sealed class NexusCanvas : Control
             var chosen = edge.From == Selected || edge.To == Selected;
             if (Selected.Length > 0 && !chosen && Zoom < .55) continue;
             var from = Screen(Center(edge.From)); var to = Screen(Center(edge.To));
-            if (ConnectionGeometry(from, to, GlyphRadius(source.Kind, Zoom), GlyphRadius(target.Kind, Zoom)) is not { } curve) continue;
+            if (ConnectionGeometry(from, to, GlyphRadius(source.Kind, Zoom, degree.GetValueOrDefault(edge.From)),
+                GlyphRadius(target.Kind, Zoom, degree.GetValueOrDefault(edge.To))) is not { } curve) continue;
             var geometry = new StreamGeometry();
             using (var draw = geometry.Open()) { draw.BeginFigure(curve.Start, false); draw.CubicBezierTo(curve.Control1, curve.Control2, curve.End); draw.EndFigure(false); }
             var color = chosen ? Brush(dark ? "#8CE1DA" : "#137A80") : Brush(dark ? "#496378" : "#9AAEBE");
@@ -145,7 +154,7 @@ public sealed class NexusCanvas : Control
             var chosen = node.Id == Selected;
             using var opacity = context.PushOpacity(Selected.Length == 0 || _neighbors.Contains(node.Id) ? 1 : .55);
             var accent = KindBrush(node.Kind, dark);
-            var radius = GlyphRadius(node.Kind, Zoom);
+            var radius = GlyphRadius(node.Kind, Zoom, degree.GetValueOrDefault(node.Id));
             var fill = Brush(dark ? "#172735" : "#FFFFFF");
             if (chosen) context.DrawEllipse(null, PenFor(accent, 1.3), point, radius + 8, radius + 8);
             if (node.Active) context.DrawEllipse(null, PenFor(accent, 3), point, radius + 3, radius + 3);
@@ -172,7 +181,14 @@ public sealed class NexusCanvas : Control
 
     }
 
-    private static double GlyphRadius(NexusKind kind, double zoom) => Math.Max(6, (kind == NexusKind.Project ? 33 : 23) * zoom);
+    /// <summary>
+    /// How big an entity is drawn. A symbol with no recorded relationship is a note on the map, not a place in it: drawn at
+    /// seven tenths so the connected work leads the view. Every symbol used to be the same size, which let three records whose
+    /// labels were state words ("Completed", "Request started") sit in the middle of an empty canvas looking like a legend and
+    /// hiding the three real nodes at the bottom.
+    /// </summary>
+    private static double GlyphRadius(NexusKind kind, double zoom, int degree = 0) =>
+        Math.Max(6, (kind == NexusKind.Project ? 33 : degree == 0 ? 16 : 23) * zoom);
 
     internal static (Point Start, Point Control1, Point Control2, Point End, Vector Tangent, Point Wing1, Point Wing2)?
         ConnectionGeometry(Point from, Point to, double sourceRadius, double targetRadius)
