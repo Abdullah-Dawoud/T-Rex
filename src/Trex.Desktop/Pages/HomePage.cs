@@ -1069,8 +1069,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         using var perfTiming = PerfDiagnostics.Time("home.live");
         PerfDiagnostics.Mark("home.live");
-        // Only this chat's approvals show here; a chat running in the background keeps its own until it is opened.
-        var approvals = Workspace.PendingApprovals.Where(item => item.SessionId == (Workspace.Session?.Id ?? "")).ToList();
+        // Only this chat's approvals show here; a chat running in the background keeps its own until it is opened. A chat's turns are one
+        // chat: an approval raised on a continuation carries that turn's id, and matching only the session on screen hid the card while the
+        // run waited on it, which is how a person ends up with a question and no Allow or Deny.
+        var open = new HashSet<string>(StringComparer.Ordinal) { Workspace.Session?.Id ?? "" };
+        foreach (var turn in Workspace.Thread) open.Add(turn.Id);
+        var approvals = Workspace.PendingApprovals.Where(item => open.Contains(item.SessionId)).ToList();
         var approvalKey = string.Join(",", approvals.Select(item => item.Id));
         if (_approvalCardKey != approvalKey)
         {
