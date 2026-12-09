@@ -267,7 +267,11 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 
     private async Task PutBackAsync(string project, string snapshotRef, string path, CancellationToken cancellationToken)
     {
-        var restore = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", path], cancellationToken: cancellationToken).ConfigureAwait(false);
+        // A restore has to hand back the bytes that were there. The user's global git config is inherited on purpose, and with
+        // core.autocrlf=true - the common Windows default - git restore rewrites a file committed with LF as CRLF, so undoing a turn
+        // would change a file it was only supposed to put back. Measured on a scratch repo: LF in, CRLF out, six bytes become seven.
+        var restore = await GitAsync(project, ["restore", "--source", snapshotRef, "--worktree", "--", path],
+            configuration: ["-c", "core.autocrlf=false"], cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!restore.Succeeded) throw new IOException(Reason("That file could not be put back", restore));
     }
 
