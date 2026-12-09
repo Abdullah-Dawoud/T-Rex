@@ -16,6 +16,8 @@ public static class RunOutcomeWords
     public const string Incomplete = "Incomplete";
     /// <summary>The person refused an approval. That is their decision about one permission, not a request to stop the run.</summary>
     public const string Declined = "You declined";
+    /// <summary>The one sentence for a run the person ended by refusing file changes. The engine stores it as the headline and the result card draws it from the record.</summary>
+    public const string DeclinedHeadline = "You declined: file changes were not allowed.";
 
     /// <summary>
     /// The word for a recorded outcome code. Codes are what the engine records; this never reads a sentence and never prints

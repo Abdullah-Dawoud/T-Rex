@@ -1189,7 +1189,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             return;
         }
         var (text, tone, icon) = StatusLook(session.Status, outcome.ProductionReady, outcome.ReviewStatus, session.EndedByDenial);
-        var headlineText = Kit.Selectable(outcome.Headline, "title");
+        var headlineText = Kit.Selectable(session.EndedByDenial ? RunOutcomeWords.DeclinedHeadline : outcome.Headline, "title");
         headlineText.TextWrapping = TextWrapping.Wrap;
         var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
         var body = Kit.Column(12,
@@ -1307,6 +1307,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     {
         var outcome = session.Outcome;
         var answer = outcome is null ? SessionStatusText.Label(session.Status) : string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
+        if (session.EndedByDenial) answer = RunOutcomeWords.DeclinedHeadline + "\n\n" + answer;
         var respondent = HomeLiveProjection.Respondent(session);
         Control text = ConversationMarkdown(answer, session);
         if (answer.Length > 8000) text = new Expander { Header = $"Read full answer · {answer.Length:N0} characters", Content = text, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -1562,6 +1563,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             session.Mode == "plan" ? Kit.Button("Build this plan", () => _ = BuildPlanAsync(session), "primary", Icons.Tool, "The team carries out this plan") : null);
         var note = session.Mode is "chat" or "ask" ? null : Wrapped(outcome.Verification, "caption");
         var answer = string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
+        // A refusal names itself first: the card used to give the plan's own sentence and no reason at all.
+        if (session.EndedByDenial) answer = RunOutcomeWords.DeclinedHeadline + "\n\n" + answer;
         return Kit.Column(14, Who(session, outcome), PersistenceWarning(session), ConversationMarkdown(answer, session),
             DeliverableActions(session), note, BuildExecutionSummary(session), actions);
     }

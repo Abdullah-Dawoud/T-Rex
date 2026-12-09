@@ -3741,7 +3741,7 @@ public sealed partial class RequestEngine
         : SessionStatus.Unverified;
 
     /// <summary>What a run that stopped because the person refused the file change says. Not a failure, and it names the decision.</summary>
-    internal const string DenialHeadline = "You declined: file changes were not allowed.";
+    internal const string DenialHeadline = RunOutcomeWords.DeclinedHeadline;
 
     private async Task CompleteAsync(string reason, string leaderStatus, bool leaderSucceeded, string verification, bool cancelled, DateTimeOffset started)
     {

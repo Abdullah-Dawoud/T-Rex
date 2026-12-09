@@ -98,10 +98,16 @@ public sealed partial class WorkspacePanel
         return shown > 0 ? capture.Versions[shown].Modified : null;
     }
 
-    private bool RefuseWhileOlderCopyOpen(string path)
+    /// <summary>
+    /// Refuses a control that can only act on the live file while an older copy is drawn, and says which version is on screen and how to get back
+    /// in one sentence. Greying the control would have taught nothing; the refusal names the version and the way out.
+    /// </summary>
+    private bool RefuseWhileOlderCopyOpen(string path, string action)
     {
         if (!OlderCopyOpenFor(path)) return false;
-        _window.Toast("An older copy is open", "This acts on the latest file. Open the latest version first, or use Save to keep the copy you are looking at.", ToastKind.Info);
+        var savedAt = OlderCopySavedAt(path);
+        var version = savedAt is { } at ? $"An older copy, saved {at.ToLocalTime():HH:mm}, is open." : "An older copy is open.";
+        _window.Toast("An older copy is open", $"{version} Open Timeline and choose the latest to {action}.", ToastKind.Info);
         return true;
     }
 
@@ -202,7 +208,7 @@ public sealed partial class WorkspacePanel
             Kit.Wrap(
                 Kit.Button("Attach to task", () =>
                 {
-                    if (RefuseWhileOlderCopyOpen(path)) return;
+                    if (RefuseWhileOlderCopyOpen(path, "attach this file")) return;
                     if (_workspace.IsRunning) { _window.Toast("A request is running", "Attach files before starting the next task.", ToastKind.Info); return; }
                     if (!_workspace.PendingAttachments.Contains(path) && _workspace.PendingAttachments.Count < AttachmentService.MaxFiles && AttachmentService.Classify(path) != AttachmentKind.Unsupported)
                         _workspace.PendingAttachments.Add(path);
@@ -217,7 +223,7 @@ public sealed partial class WorkspacePanel
             Compact("Native", Icons.External, "Open in the app that owns this file type", () => _ = OpenExternallyAsync(path), iconOnly: true),
             Compact("Folder", Icons.Folder, "Show in the file manager", () => Reveal(path), iconOnly: true),
             Compact("Save", Icons.Download, "Save a copy", () => _ = SaveOutputAsync(SourceShownFor(path), Path.GetFileName(path)), iconOnly: true),
-            Compact("Path", Icons.Copy, "Copy the file path", () => { if (!RefuseWhileOlderCopyOpen(path)) _ = _window.CopyAsync(path); }, iconOnly: true),
+            Compact("Path", Icons.Copy, "Copy the file path", () => { if (!RefuseWhileOlderCopyOpen(path, "copy this file")) _ = _window.CopyAsync(path); }, iconOnly: true),
             more);
         var toolbarScroll = new ScrollViewer
         {
@@ -240,7 +246,7 @@ public sealed partial class WorkspacePanel
         return Kit.Wrap(preview, Kit.Button("Open Native App", () => _ = OpenExternallyAsync(path), "subtle", Icons.External),
             Kit.Button("Open Folder", () => Reveal(path), "subtle", Icons.Folder),
             Kit.Button("Save Copy", () => _ = SaveOutputAsync(snapshot ?? SourceShownFor(path), Path.GetFileName(path)), "subtle"),
-            Kit.Button("Copy Path", () => { if (!RefuseWhileOlderCopyOpen(path)) _ = _window.CopyAsync(path); }, "subtle", Icons.Copy));
+            Kit.Button("Copy Path", () => { if (!RefuseWhileOlderCopyOpen(path, "copy this file")) _ = _window.CopyAsync(path); }, "subtle", Icons.Copy));
     }
 
     private Control PreviewMetadata(string path, string logicalPath)

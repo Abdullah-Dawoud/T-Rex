@@ -736,7 +736,13 @@ public sealed partial class WorkspacePanel : UserControl
 
     public async Task SaveOutputAsync(string source, string? suggestedName = null)
     {
-        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save output", SuggestedFileName = suggestedName ?? Path.GetFileName(source) });
+        var file = await _window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save output",
+            // The picker adds the default extension when the name has none. A suggested name that already carried it was saved as "name.txt.txt".
+            SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName ?? Path.GetFileName(source)),
+            DefaultExtension = Path.GetExtension(suggestedName ?? Path.GetFileName(source)).TrimStart('.'),
+        });
         if (file?.TryGetLocalPath() is not { } destination) return;
         try
         {
