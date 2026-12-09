@@ -344,8 +344,9 @@ public sealed partial class ConnectionsPage
         _summary.ItemSpacing = 8; _summary.LineSpacing = 8;
         // The tabs carry the installed and discoverable counts, so the chips say only what no tab says. A fact stated twice on
         // one screen makes a person wonder which number to believe.
+        // The tabs carry the installed, discoverable and attention counts. A chip repeating one of them, especially a zero,
+        // is the same fact twice; the chips say only what no tab says.
         _summary.Children.Add(Kit.Badge($"{enabled} enabled", Tone.Accent));
-        _summary.Children.Add(Kit.Badge($"{attention} need attention", attention > 0 ? Tone.Warning : Tone.Neutral));
         _summaryActions.Children.Clear();
         _summaryActions.ItemSpacing = 8; _summaryActions.LineSpacing = 8;
         var updates = Workspace.Core.Skills.AvailableUpdates().Count;
