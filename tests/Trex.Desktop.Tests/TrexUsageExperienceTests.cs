@@ -61,7 +61,8 @@ public sealed class TrexUsageExperienceTests
             Assert.Contains("first-model", after); Assert.DoesNotContain("second-model", after);
             scope = view.GetVisualDescendants().OfType<ComboBox>().Single(item => Avalonia.Automation.AutomationProperties.GetName(item) == "Usage scope");
             scope.SelectedIndex = 2; host.UpdateLayout();
-            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Select this session's project to inspect its retained project usage.");
+            // baf332117 (wording lane, "Usage and activity say what they mean") reworded this hint; the assertion named the old sentence.
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Choose this chat's project to see what it has used.");
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
     }

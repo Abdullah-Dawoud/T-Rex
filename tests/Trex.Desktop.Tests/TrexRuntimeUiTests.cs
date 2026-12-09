@@ -125,7 +125,7 @@ public sealed class TrexRuntimeUiTests
             evidence.SelectedItem = first; host.UpdateLayout();
             Assert.Equal(first.Id, workspace.SelectedRuntimeEventId);
             Assert.Contains(first.Id, Assert.Single(graph.GetVisualDescendants().OfType<NexusGraphView>()).SelectedEntity!.EvidenceIds!);
-            activity.GetVisualDescendants().OfType<TextBox>().Single(text => Avalonia.Automation.AutomationProperties.GetName(text) == "Filter runtime activity").Text = "not-found";
+            activity.GetVisualDescendants().OfType<TextBox>().Single(text => Avalonia.Automation.AutomationProperties.GetName(text) == "Filter activity").Text = "not-found";
             Avalonia.Threading.Dispatcher.UIThread.RunJobs(); host.UpdateLayout();
             Assert.DoesNotContain(activity.GetVisualDescendants().OfType<SelectableTextBlock>(), text => text.Text == "First detail");
         }
@@ -217,7 +217,7 @@ public sealed class TrexRuntimeUiTests
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), text => (text.Text ?? "").Contains("Synthetic / demo"));
             view.SetTab("Graph");
             view.SetDisclosure(ActivityDisclosure.Detailed);
-            view.GetVisualDescendants().OfType<TextBox>().Single(text => Avalonia.Automation.AutomationProperties.GetName(text) == "Filter runtime activity").Text = "definitely-no-matching-runtime-event";
+            view.GetVisualDescendants().OfType<TextBox>().Single(text => Avalonia.Automation.AutomationProperties.GetName(text) == "Filter activity").Text = "definitely-no-matching-runtime-event";
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             host.UpdateLayout();
             Assert.Single(view.GetVisualDescendants().OfType<NexusGraphView>());
