@@ -55,7 +55,11 @@ public sealed class StoppedProcessOutputTests
         Assert.Contains("done", result.Stdout);
         Assert.True(result.StreamsIncomplete);
         // A child that holds the pipe and says nothing costs one quiet window, not a fixed wait on every run that leaves one behind.
-        Assert.True(result.Duration < TimeSpan.FromSeconds(1), $"The answer waited {result.Duration.TotalSeconds:0.00}s for a pipe a background child still holds.");
+        // The child lives 20 seconds, so an answer that waited for the pipe to close cannot come back in less than 20: this budget only has
+        // to separate that from the answer itself, which is one process start plus the quiet window and has been measured at 0.7 s and 2.0 s
+        // on Windows CI. Eight seconds leaves a loaded runner's cold start its room and is still far inside the 20 a wait on the child costs.
+        var budget = TimeSpan.FromSeconds(8);
+        Assert.True(result.Duration < budget, $"The answer waited {result.Duration.TotalSeconds:0.00}s for a pipe a background child still holds (budget {budget.TotalSeconds:0}s, the child lives 20 s).");
     }
 
     [Fact]
