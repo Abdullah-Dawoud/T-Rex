@@ -6,6 +6,7 @@ using Trex.Desktop.Pages;
 using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -35,14 +36,24 @@ public sealed class TrexActivityRetentionTests
         Assert.Same(metadata, fixture.View.GetVisualDescendants().OfType<Expander>().Single(item => item.Header as string == "Source metadata")); Assert.True(metadata.IsExpanded);
         var scroll = evidence.GetVisualDescendants().OfType<ScrollViewer>().Single();
         Assert.InRange(scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y, -1, 48);
-        scroll.Offset = default; Pump(fixture.Host);
+        // The reader wheels to the top, which is the only thing that makes the place theirs: assigning the offset is not a scroll
+        // anybody can make, and a state no reader can produce is not worth asserting.
+        var over = scroll.TranslatePoint(new Point(scroll.Bounds.Width / 2, scroll.Bounds.Height / 2), fixture.Host);
+        Assert.NotNull(over);
+        fixture.Host.MouseMove(over!.Value);
+        for (var notch = 0; notch < 200 && scroll.Offset.Y > 0; notch++) { fixture.Host.MouseWheel(over.Value, new Vector(0, 1)); Pump(fixture.Host); }
+        Pump(fixture.Host);
         var reading = scroll.Offset;
         Assert.Equal(0, reading.Y);
         RuntimeEvents.Append(fixture.Session, Event(RuntimeEventKind.CommandOutput, "More output") with { Detail = "New observation" });
         fixture.View.Refresh(); Pump(fixture.Host);
         Assert.Equal(reading, scroll.Offset);
         Assert.Contains(fixture.View.GetVisualDescendants().OfType<FollowScrollView>(), follow => follow.Scroll == scroll && !follow.IsFollowing && follow.JumpToLatestButton.IsVisible);
-        Assert.True(fixture.View.GetVisualDescendants().OfType<Expander>().Single(item => item.Tag as string == first.Id).IsExpanded);
+        // The row the reader expanded keeps its expansion across the append. The list virtualises, so the row is only in the tree
+        // while it is inside the realised range; the control the test expanded is the row itself, and a row that is realised has
+        // to be expanded too.
+        Assert.True(row.IsExpanded);
+        Assert.DoesNotContain(fixture.View.GetVisualDescendants().OfType<Expander>(), item => item.Tag as string == first.Id && !item.IsExpanded);
     }
 
     [AvaloniaFact]
@@ -96,6 +107,8 @@ public sealed class TrexActivityRetentionTests
 
     private static RuntimeEvent Event(RuntimeEventKind kind, string title) => new()
     { Kind = kind, Title = title, Agent = "Fixture engineer", RunId = "fixture-run", NativeId = "fixture-command", Source = RuntimeEventSource.Synthetic };
+    private static IEnumerable<string> Chain(object? start) { for (var node = start as Visual; node is not null; node = node.GetVisualParent()) yield return node.GetType().Name + "[" + node.Bounds + "]"; }
+
     private static void Pump(Window host) { host.UpdateLayout(); Dispatcher.UIThread.RunJobs(); host.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
     private sealed class Fixture : IDisposable
     {

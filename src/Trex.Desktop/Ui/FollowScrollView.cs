@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -15,6 +17,17 @@ public sealed class FollowScrollView : Grid
     private bool _pending;
     private bool _moving;
     private double _readingOffset;
+    // When the reader last touched the view with the wheel, the pointer, a touch or the keyboard. Avalonia reports the ScrollViewer's
+    // own corrections through the same ScrollChanged as a reader's scroll, so recency of input is the only honest attribution.
+    private DateTime _readerInputAt = DateTime.MinValue;
+    // One input step moves the view once. Counting them keeps a gesture's own scroll steps apart from the corrections the ScrollViewer
+    // makes on its own a moment later, which arrive inside the same short window and are not the reader choosing anything.
+    private int _readerSteps;
+    // Set when the person asked the app to show them something (the cue that says answers are waiting). That move is theirs, so the
+    // view keeps it; every other move the app makes on its own is not the reader choosing a place.
+    private DateTime _appScrollAt = DateTime.MinValue;
+    private static readonly TimeSpan ReaderInputWindow = TimeSpan.FromMilliseconds(300);
+    private static readonly Key[] ScrollKeys = [Key.Up, Key.Down, Key.PageUp, Key.PageDown, Key.Home, Key.End, Key.Space];
     private double? _appliedOffset;
     private readonly DispatcherTimer? _followMotion;
     private bool _snapToLatest = true;
@@ -51,23 +64,57 @@ public sealed class FollowScrollView : Grid
                 if (IsFollowing) SetOffset(_followMotion.IsEnabled ? Scroll.Offset.Y + .45 * gap : bottom);
             };
         }
+        void ReaderInput() { _readerInputAt = DateTime.UtcNow; _readerSteps++; }
+        scroll.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        scroll.AddHandler(InputElement.PointerPressedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        scroll.AddHandler(InputElement.PointerReleasedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        scroll.AddHandler(InputElement.PointerMovedEvent, (_, e) =>
+        {
+            // A drag: the scrollbar thumb, a touch pan. A pointer merely passing over the view is not the reader choosing a place.
+            var point = e.GetCurrentPoint(scroll);
+            if (e.Pointer.Type == PointerType.Touch || point.Properties.IsLeftButtonPressed || point.Properties.IsMiddleButtonPressed) ReaderInput();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        scroll.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (ScrollKeys.Contains(e.Key)) ReaderInput();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         scroll.ScrollChanged += (_, change) =>
         {
             if (_moving) return;
             var extentChanged = Math.Abs(change.ExtentDelta.Y) > .1 || Math.Abs(change.ViewportDelta.Y) > .1;
             // A virtualized list can change its measured extent in the same notification as an
             // upward user scroll. Do not let that extent correction overwrite reading intent.
+            // Only a change the reader made moves where they are reading. The ScrollViewer shifts the offset on its own when the
+            // realised rows change height, and adopting that shift records a place the reader never chose: measured, a reader at 150
+            // with an approval arriving ended up on the newest row with 2553 recorded as their position.
             if (Math.Abs(change.OffsetDelta.Y) > .1 && (_appliedOffset is not { } applied || Math.Abs(applied - scroll.Offset.Y) > .1))
             {
-                _followMotion?.Stop();
-                IsFollowing = Bottom - scroll.Offset.Y <= 48;
-                _readingOffset = scroll.Offset.Y;
-                JumpToLatestButton.IsVisible = !IsFollowing;
+                if (_readerSteps > 0 && DateTime.UtcNow - _readerInputAt < ReaderInputWindow)
+                {
+                    _readerSteps--;
+                    _followMotion?.Stop();
+                    IsFollowing = Bottom - scroll.Offset.Y <= 48;
+                    _readingOffset = scroll.Offset.Y;
+                    JumpToLatestButton.IsVisible = !IsFollowing;
+                }
+                else if (!IsFollowing && DateTime.UtcNow - _appScrollAt > ReaderInputWindow)
+                {
+                    // The ScrollViewer moved the offset on its own - it does that when rows are realised and unrealised - and no input
+                    // came from the reader. That is not the reader's new place, so the view goes back to the place they chose.
+                    SetOffset(Math.Min(_readingOffset, Bottom));
+                }
             }
             if (extentChanged) ContentChanged();
         };
         AttachedToVisualTree += (_, _) => ContentChanged();
         DetachedFromVisualTree += (_, _) => _followMotion?.Stop();
+    }
+
+    /// <summary>Runs a move the person asked for - showing something the app has to reveal - and keeps it.</summary>
+    public void ShowRequested(Action show)
+    {
+        _appScrollAt = DateTime.UtcNow;
+        show();
     }
 
     public void JumpToLatest()
@@ -96,6 +143,12 @@ public sealed class FollowScrollView : Grid
             }
             _followMotion?.Stop();
             _snapToLatest = false;
+            if (!IsFollowing && DateTime.UtcNow - _appScrollAt < ReaderInputWindow)
+            {
+                // The person asked for this move; where the view now sits is the place they chose.
+                _readingOffset = Scroll.Offset.Y;
+                return;
+            }
             SetOffset(IsFollowing ? Bottom : Math.Min(_readingOffset, Bottom));
         }, DispatcherPriority.Background);
     }

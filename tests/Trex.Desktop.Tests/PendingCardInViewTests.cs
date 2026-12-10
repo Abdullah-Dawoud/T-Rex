@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Trex.Core;
@@ -91,25 +92,28 @@ public sealed class PendingCardInViewTests
                 + $"offsetAfter={scroller.Offset.Y:F0} extentAfter={scroller.Extent.Height:F0}";
             Assert.True(card.Bounds.Height > viewport, "the card fits, so this is not the shape the tester was in: " + what);
             Assert.NotNull(top);
-            // The answers are inside the visible area of the panel the person is looking at.
-            Assert.True(top!.Value.Y >= -1 && top.Value.Y + allow.Bounds.Height <= viewport + 1, what);
+            // Nothing arriving moves a person who scrolled up to read: the panel is exactly where they put it, and the card's answers
+            // are below it rather than pulled into view.
+            Assert.InRange(scroller.Offset.Y, reading - 1, reading + 1);
+            Assert.True(top!.Value.Y > viewport, "the answers are inside the panel, so there is nothing for the cue to point at: " + what);
 
-            // The answers are inside the panel, so nothing on the page claims otherwise.
+            // The cue says what is waiting, and pressing it is the way to the answers.
             var cueAbove = main.GetVisualDescendants().OfType<Border>()
                 .FirstOrDefault(border => AutomationProperties.GetName(border) == "More of this request above");
-            var cueBelow = main.GetVisualDescendants().OfType<Border>()
-                .FirstOrDefault(border => AutomationProperties.GetName(border) == "Answers below the panel");
+            var cueBelow = main.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => AutomationProperties.GetName(button) == "Answers below the panel");
             Assert.True(cueAbove is not null && cueBelow is not null, "the page carries no cue for a card whose answers are out of sight");
-            Assert.False(cueBelow!.IsEffectivelyVisible, "the answers are in view and the page still points below: " + what);
-
-            // Now the person scrolls up to read the top of the request. The answers leave the panel below it, which is the state that strands someone.
-            main.MouseMove(over.Value);
-            for (var notch = 0; notch < 12; notch++) main.MouseWheel(over.Value, new Vector(0, 1));
-            for (var pass = 0; pass < 4; pass++) { Pump(main); await Task.Delay(20); }
-            var answersTop = allow.TranslatePoint(new Point(0, 0), scroller);
-            var stranded = $"answersTop={answersTop?.Y:F0} viewport={viewport:F0} offset={scroller.Offset.Y:F0}";
-            Assert.True(answersTop!.Value.Y > viewport, "the answers are still inside the panel, so there is nothing to point at: " + stranded);
-            Assert.True(cueBelow.IsEffectivelyVisible, "the answers are below the panel and nothing on the page says so: " + stranded);
+            Assert.True(cueBelow!.IsEffectivelyVisible, "the answers are below the panel and nothing on the page says so: " + what);
+            // It names what is waiting, counted from the cards on the page rather than a fixed number.
+            var waiting = workspace.PendingApprovals.Count;
+            Assert.Contains(cueBelow.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? ""),
+                text => text.Contains(waiting + " answer", StringComparison.Ordinal) && text.Contains("waiting below", StringComparison.Ordinal));
+            cueBelow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for (var pass = 0; pass < 6; pass++) { Pump(main); await Task.Delay(20); }
+            var shown = allow.TranslatePoint(new Point(0, 0), scroller);
+            Assert.NotNull(shown);
+            Assert.True(shown!.Value.Y >= -1 && shown.Value.Y + allow.Bounds.Height <= viewport + 1,
+                "pressing the cue did not show the answers it named: " + what);
 
             Assert.Equal(ApprovalDecision.Deny, await Cancel(workspace, first, followUp));
         }

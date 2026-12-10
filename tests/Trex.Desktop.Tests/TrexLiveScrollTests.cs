@@ -1,6 +1,7 @@
 using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -57,24 +58,39 @@ public sealed class TrexLiveScrollTests
             }
             for (var attempt = 0; attempt < 20 && follow.Scroll.Offset.Y < initial + 79; attempt++) await Settle(host);
             Assert.InRange(follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - follow.Scroll.Offset.Y, -1, 2);
-            follow.Scroll.Offset = new Vector(0, 300); await Settle(host);
+            // The reader wheels back up: input is the only thing that counts as choosing a place. Assert the wheel actually moved the
+            // view, so a broken wheel path cannot pass by leaving the offset at the end.
+            var atBottom = follow.Scroll.Offset.Y;
+            var over = follow.Scroll.TranslatePoint(new Point(follow.Scroll.Bounds.Width / 2, 20), host);
+            Assert.NotNull(over);
+            host.MouseMove(over!.Value);
+            for (var notch = 0; notch < 4; notch++) host.MouseWheel(over.Value, new Vector(0, 1));
+            await Settle(host);
+            var reading = follow.Scroll.Offset.Y;
             Assert.False(follow.IsFollowing);
+            Assert.True(reading < atBottom - 1, $"the wheel left the view at the end: {reading:F0} of {atBottom:F0}");
+            Assert.True(reading > 1, $"the wheel took the view to the top, which is not above the end: {reading:F0}");
             rows.Children.Add(new TextBlock { Text = "New evidence while reading", Height = 300 }); await Settle(host);
-            Assert.InRange(follow.Scroll.Offset.Y, 299, 301); Assert.True(follow.JumpToLatestButton.IsVisible);
+            Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1); Assert.True(follow.JumpToLatestButton.IsVisible);
             host.Height = 550; await Settle(host);
-            Assert.InRange(follow.Scroll.Offset.Y, 299, 301);
+            Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1);
+            // Jump to latest is the app's own action, not the reader's scroll, and it says so by setting following itself.
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(host);
             Assert.True(follow.IsFollowing); Assert.False(follow.JumpToLatestButton.IsVisible);
             Assert.InRange(follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - follow.Scroll.Offset.Y, -1, 2);
             rows.Children.Add(new TextBlock { Text = "Another appended line", Height = 300 });
             host.UpdateLayout();
-            follow.Scroll.Offset = new Vector(0, 350);
+            // Leaving the end again, and coming back to it, both by input: reaching the end with the wheel resumes following.
+            host.MouseMove(over.Value);
+            for (var notch = 0; notch < 3; notch++) host.MouseWheel(over.Value, new Vector(0, 1));
             await Settle(host);
+            var readingAgain = follow.Scroll.Offset.Y;
             Assert.False(follow.IsFollowing);
-            Assert.InRange(follow.Scroll.Offset.Y, 349, 351);
-            follow.Scroll.Offset = new Vector(0, follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height);
+            Assert.True(readingAgain < follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - 1,
+                $"the wheel did not leave the end: {readingAgain:F0} of {follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height:F0}");
+            for (var notch = 0; notch < 12; notch++) host.MouseWheel(over.Value, new Vector(0, -1));
             await Settle(host);
-            Assert.True(follow.IsFollowing);
+            Assert.True(follow.IsFollowing, "wheeling back to the end did not resume following");
         }
         finally { host.Close(); }
     }
@@ -96,18 +112,29 @@ public sealed class TrexLiveScrollTests
             var work = page.View.GetVisualDescendants().OfType<HomeLiveView>().Single();
             if (!work.DetailsOpen) work.ToggleDetails(); Assert.True(work.DetailsOpen);
             work.ToggleDetails();
-            await Settle(host); follow.Scroll.Offset = new Vector(0, 200); await Settle(host);
+            // The reader leaves the end with the wheel, which is the only thing that makes a place theirs; the offset is then whatever
+            // the wheel produced, and that is the number the rest of the test holds.
+            await Settle(host);
+            var atEnd = follow.Scroll.Offset.Y;
+            var overConversation = follow.Scroll.TranslatePoint(new Point(follow.Scroll.Bounds.Width / 2, 20), host);
+            Assert.NotNull(overConversation);
+            host.MouseMove(overConversation!.Value);
+            for (var notch = 0; notch < 4; notch++) host.MouseWheel(overConversation.Value, new Vector(0, 1));
+            await Settle(host);
+            var reading = follow.Scroll.Offset.Y;
             Assert.False(follow.IsFollowing, $"Extent={follow.Scroll.Extent}, viewport={follow.Scroll.Viewport}, offset={follow.Scroll.Offset}");
+            Assert.True(reading < atEnd - 1, $"the wheel left the view at the end: {reading:F0} of {atEnd:F0}");
+            Assert.True(reading > 1, $"the wheel took the view to the top, which is not above the end: {reading:F0}");
             page.SetRequest("Unsent draft");
             var composer = page.View.GetVisualDescendants().OfType<TextBox>().Single(item => item.Text == "Unsent draft"); Assert.True(composer.IsFocused);
             var question = workspace.AskUserAsync(new PendingQuestion { From = "Observed engineer", Question = "Which evidence should be retained?" }, CancellationToken.None);
             await Settle(host);
             Assert.True(composer.IsFocused); Assert.Equal("Unsent draft", composer.Text);
-            Assert.InRange(follow.Scroll.Offset.Y, 199, 201);
+            Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1);
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.CommandOutput, Agent = "Observed engineer", RunId = "run", Title = "New output", Detail = new string('x', 500) });
             workspace.ShowSession(session); await Settle(host);
             Assert.False(page.View.GetVisualDescendants().OfType<HomeLiveView>().Single().DetailsOpen);
-            Assert.InRange(follow.Scroll.Offset.Y, 199, 201); Assert.True(composer.IsFocused);
+            Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1); Assert.True(composer.IsFocused);
             workspace.Answer(null); await question;
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }

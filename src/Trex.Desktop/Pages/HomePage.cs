@@ -194,12 +194,15 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _cueAboveText = Kit.Text(CueAboveText, "caption");
         _cueBelowText.HorizontalAlignment = HorizontalAlignment.Center;
         _cueAboveText.HorizontalAlignment = HorizontalAlignment.Center;
-        _cueBelow = new Border
-        {
-            MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            IsHitTestVisible = false, IsVisible = false, Padding = new Thickness(0, 6), Margin = new Thickness(0, 0, 0, 28), Child = _cueBelowText,
-        };
-        _cueBelow.Res(Border.BackgroundProperty, "AppBgBrush");
+        // The cue is the way to the answers: nothing moves a person who scrolled up to read, so pressing this shows them what is waiting.
+        _cueBelow = Kit.Button("", BringAnswersIntoView, "subtle", tooltip: "Show the answers waiting below");
+        _cueBelow.Content = _cueBelowText;
+        _cueBelow.MaxWidth = 820;
+        _cueBelow.HorizontalAlignment = HorizontalAlignment.Center;
+        _cueBelow.VerticalAlignment = VerticalAlignment.Bottom;
+        _cueBelow.Padding = new Thickness(12, 6);
+        _cueBelow.Margin = new Thickness(0, 0, 0, 28);
+        _cueBelow.IsVisible = false;
         AutomationProperties.SetName(_cueBelow, "Answers below the panel");
         body.Children.Add(_cueBelow);
         _cueAbove = new Border
@@ -240,7 +243,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     private ScrollViewer? _conversationScroll;
     private FollowScrollView? _conversationFollow;
-    private Border? _cueAbove, _cueBelow;
+    private Border? _cueAbove;
+    private Button? _cueBelow;
     private TextBlock? _cueAboveText, _cueBelowText;
     internal const string CueAboveText = "Scroll up for the rest of the request";
     internal const string CueBelowText = "Scroll down to answer this request";
@@ -1081,6 +1085,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // taller than the panel puts them. The cue says which way to go, and it is on the edge they are past.
         var below = top is { } low && panel is not null && low.Y + answers!.Bounds.Height > panel.Viewport.Height + 1;
         var above = top is { } high && high.Y < -1;
+        if (below) _cueBelowText.Text = _approvalCards.Children.Count == 1
+            ? "1 answer waiting below - press to show it"
+            : _approvalCards.Children.Count + " answers waiting below - press to show them";
+        else _cueBelowText.Text = CueBelowText;
         if (_cueBelow.IsVisible != below) _cueBelow.IsVisible = below;
         if (_cueAbove.IsVisible != above) _cueAbove.IsVisible = above;
     }
@@ -1148,7 +1156,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (card.Parent is null) return;
             var answers = card.GetVisualDescendants().OfType<Button>()
                 .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
-            (answers as Control ?? card).BringIntoView();
+            void Show() => (answers as Control ?? card).BringIntoView();
+            // The person pressed the cue, so this move is theirs and the view keeps it. A card merely arriving does not move anyone.
+            if (_conversationFollow is { } follow) follow.ShowRequested(Show); else Show();
             RefreshAnswerCue();
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
@@ -1190,9 +1200,9 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (_approvalCards.Children.Count > 0)
             {
                 // A question arriving closes the plan list: the list is the person's to open, and a list that opens under a card pushes the
-                // card's answers towards the composer. The card is the thing that needs answering, so it keeps the room.
+                // card's answers towards the composer. The card is the thing that needs answering, so it keeps the room. The view itself
+                // does not move: a person who scrolled up to read keeps their place, and the cue below says something is waiting.
                 if (_planBar is { IsExpanded: true } planBar) planBar.Close("card");
-                BringAnswersIntoView();
             }
         }
         // Each of these depends on something the event stream rarely changes, so each keeps its own cheap key and is

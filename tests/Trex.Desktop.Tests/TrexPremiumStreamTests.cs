@@ -89,8 +89,18 @@ public sealed class TrexPremiumStreamTests
             page.SetRequest("Unsent mixed draft — مراجعة");
             var composer = page.View.GetVisualDescendants().OfType<TextBox>().Single(item => item.Text == "Unsent mixed draft — مراجعة");
             Assert.True(composer.IsFocused);
-            follow.Scroll.Offset = new Vector(0, 150); await Settle(main);
+            // The reader leaves the end with the wheel: input is what makes a place theirs, so the test drives the control rather than
+            // assigning the offset behind the app's back.
+            var atEnd = follow.Scroll.Offset.Y;
+            var overConversation = follow.Scroll.TranslatePoint(new Point(follow.Scroll.Bounds.Width / 2, 20), main);
+            Assert.NotNull(overConversation);
+            main.MouseMove(overConversation!.Value);
+            for (var notch = 0; notch < 4; notch++) main.MouseWheel(overConversation.Value, new Vector(0, 1));
+            await Settle(main);
+            var reading = follow.Scroll.Offset.Y;
             Assert.False(follow.IsFollowing);
+            Assert.True(reading < atEnd - 1, $"the wheel left the view at the end: {reading:F0} of {atEnd:F0}");
+            Assert.True(reading > 1, $"the wheel took the view to the top, which is not above the end: {reading:F0}");
             for (var index = 0; index < 10; index++) adapter.Emit(new(ActivityKind.ToolStarted, "Operation " + index)
             { EventKind = RuntimeEventKind.ToolStarted, Id = "operation-" + index });
             await Settle(main, 20);
@@ -117,7 +127,7 @@ public sealed class TrexPremiumStreamTests
             newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             Assert.True(composer.IsFocused); Assert.Equal("Unsent mixed draft — مراجعة", composer.Text);
-            Assert.InRange(follow.Scroll.Offset.Y, 149, 151); Assert.True(follow.JumpToLatestButton.IsVisible);
+            Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1); Assert.True(follow.JumpToLatestButton.IsVisible);
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(main);
             // A capture is taken in the app's dark theme, the one a new install opens in. The send is backdated and the
             // run carries the usage an agent reports, so the fixed column has real-shaped numbers to show; both are
@@ -137,7 +147,13 @@ public sealed class TrexPremiumStreamTests
                 await Settle(main);
             }
             Capture(main, "home-long-running-working");
-            follow.Scroll.Offset = new Vector(0, 150); await Settle(main);
+            main.MouseMove(overConversation.Value);
+            for (var notch = 0; notch < 4; notch++) main.MouseWheel(overConversation.Value, new Vector(0, 1));
+            await Settle(main);
+            var readingAtApproval = follow.Scroll.Offset.Y;
+            Assert.False(follow.IsFollowing);
+            Assert.True(readingAtApproval < follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - 1,
+                $"the wheel did not leave the end: {readingAtApproval:F0} of {follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height:F0}");
             var approval = workspace.RequestApprovalAsync(new ApprovalRequest("Review local access", "Synthetic scope: local read-only fixture. No account or network access.", [adapter.Name]), CancellationToken.None);
             await Until(main, () => workspace.PendingApprovals.Count == 1); await Settle(main, 20);
             Assert.False(approval.IsCompleted);
@@ -145,7 +161,7 @@ public sealed class TrexPremiumStreamTests
             Assert.Contains(live.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("An approval is pending while other work continues") == true);
             Assert.Contains(live.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Needs your approval");
             Assert.Contains(page.View.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Review local access");
-            Assert.True(composer.IsFocused); Assert.InRange(follow.Scroll.Offset.Y, 149, 151);
+            Assert.True(composer.IsFocused); Assert.InRange(follow.Scroll.Offset.Y, readingAtApproval - 1, readingAtApproval + 1);
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(main);
             Assert.True(follow.IsFollowing); Capture(main, "home-long-running");
             live.ToggleDetails(); await Settle(main); Capture(main, "home-waiting");
