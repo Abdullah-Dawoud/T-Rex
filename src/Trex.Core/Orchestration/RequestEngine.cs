@@ -3314,6 +3314,13 @@ public sealed partial class RequestEngine
         }
         var memory = await MemoryForAsync(member, prompt, taskId, purpose, cancellationToken).ConfigureAwait(false);
         prompt = memory.Prompt;
+        // A prompt is text T-Rex composes for a provider, not console output: it reads the same on every OS. StringBuilder.AppendLine
+        // ends each line with the host's newline, so without this the same request carries \r\n through every section on Windows (the
+        // "TASK RESULTS:" block, the assignment, the plan) while Linux carries \n. The text is what an agent reads and what the dispatch
+        // record measures, so the two must agree: the prompt characters and estimated tokens counted against the request budget
+        // (ReserveDispatch below) are taken from this string, and a Windows request would otherwise spend more of both than the identical
+        // Linux request, and hit the context and cumulative-prompt limits first.
+        prompt = prompt.Replace("\r\n", "\n").Replace('\r', '\n');
         var dispatch = ReserveDispatch(member, prompt, purpose, taskId,
             System.Diagnostics.Stopwatch.GetElapsedTime(contextStarted).TotalMilliseconds, out var budgetProblem, out var budgetBlocked);
         if (dispatch is null)
