@@ -112,8 +112,11 @@ public sealed class PendingCardInViewTests
             for (var pass = 0; pass < 6; pass++) { Pump(main); await Task.Delay(20); }
             var shown = allow.TranslatePoint(new Point(0, 0), scroller);
             Assert.NotNull(shown);
-            Assert.True(shown!.Value.Y >= -1 && shown.Value.Y + allow.Bounds.Height <= viewport + 1,
-                "pressing the cue did not show the answers it named: " + what);
+            // The panel lays itself out again when the taller card arrives, so the viewport the answers have to fit in is the live one,
+            // not the value captured before the card existed: measured, it is 196 now and was 190 then, and the answers sit at 164..196.
+            var liveViewport = scroller.Viewport.Height;
+            Assert.True(shown!.Value.Y >= -1 && shown.Value.Y + allow.Bounds.Height <= liveViewport + 1,
+                "pressing the cue did not show the answers it named: " + what + $" liveViewport={liveViewport:F0} shownY={shown.Value.Y:F0}");
 
             Assert.Equal(ApprovalDecision.Deny, await Cancel(workspace, first, followUp));
         }
