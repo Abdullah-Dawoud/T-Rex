@@ -113,8 +113,17 @@ public sealed class FollowScrollView : Grid
     /// <summary>Runs a move the person asked for - showing something the app has to reveal - and keeps it.</summary>
     public void ShowRequested(Action show)
     {
+        // The move is the person's, so the view stops following the end. A following view snaps back to the bottom on the next layout
+        // pass, and opening the plan list is one: measured on a 620 px window, the reveal put the answer row inside the 112 px panel and
+        // the follow then took the view to the bottom of the extent, which left the answer row 76 px above the panel with only the cue to
+        // say so. Jump to latest is the way back to the end, and it now says the view is not there.
+        IsFollowing = false;
+        JumpToLatestButton.IsVisible = true;
         _appScrollAt = DateTime.UtcNow;
         show();
+        // Wherever the reveal landed is the place to keep. BringIntoView can finish in a later pass, and ContentChanged records the final
+        // offset inside the window below; this is the place when nothing moved at all.
+        _readingOffset = Scroll.Offset.Y;
     }
 
     public void JumpToLatest()
