@@ -102,22 +102,48 @@ public sealed class MemoryPageTests
         var host = new Window { Content = TechnicalView(main), Width = 1200, Height = 800 }; host.Show();
         try
         {
-            await Task.Delay(600);
+            await WaitUntil(() => host.GetVisualDescendants().OfType<Expander>().Any(e => e.Header as string == "Advanced · search, graph and maintenance"), "the Advanced expander");
             host.GetVisualDescendants().OfType<Expander>().Single(e => e.Header as string == "Advanced · search, graph and maintenance").IsExpanded = true;
             host.UpdateLayout();
             host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory section").SelectedItem = "Overview";
-            await Task.Delay(600);
+            await WaitUntil(() => host.GetVisualDescendants().OfType<Button>().Any(button => AutomationProperties.GetName(button) == "Import T-Rex chats"), "the Import T-Rex chats button");
             var import = host.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Import T-Rex chats");
             import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(main.Dialogs.IsOpen);
-            var selector = host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory project");
+            var selector = await WaitFor(() => host.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => AutomationProperties.GetName(c) == "Memory project")!, "the Memory project selector");
             selector.SelectedIndex = core.Memory.Projects().ToList().FindIndex(p => p.Id == gb.ProjectId);
             main.Dialogs.Close(0);
-            await Task.Delay(600);
+            await WaitUntil(() => new MemoryIngestion(core.Memory).Search(ga, "treasury").Count > 0, "the imported entry to reach the original project");
             Assert.Single(new MemoryIngestion(core.Memory).Search(ga, "treasury"));
             Assert.Empty(new MemoryIngestion(core.Memory).Search(gb, "treasury"));
         }
         finally { host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
+    // The page is driven by timers and layout passes, so a fixed sleep is either
+    // too short, which is a flaky failure, or longer than the wait needed. Poll
+    // the condition the next line depends on, with a bound so a real fault still
+    // fails the test instead of hanging it.
+    private static async Task WaitUntil(Func<bool> condition, string what, int timeoutMs = 10000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (!condition())
+        {
+            if (Environment.TickCount64 >= deadline) throw new InvalidOperationException($"Timed out after {timeoutMs} ms waiting for {what}.");
+            await Task.Delay(50);
+        }
+    }
+
+    private static async Task<T> WaitFor<T>(Func<T> probe, string what, int timeoutMs = 10000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            var found = probe();
+            if (found is not null) return found;
+            if (Environment.TickCount64 >= deadline) throw new InvalidOperationException($"Timed out after {timeoutMs} ms waiting for {what}.");
+            await Task.Delay(50);
+        }
     }
 
     private static string FindRoot()
