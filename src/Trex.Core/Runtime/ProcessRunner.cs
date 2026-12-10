@@ -230,16 +230,26 @@ public sealed class ProcessRunner
                 await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
                 outcome = handle.HostTermination == "runner_shutdown" ? ProcessOutcome.Cancelled
                     : process.ExitCode == 0 ? ProcessOutcome.Ok : ProcessOutcome.ExitNonZero;
-                containment?.Dispose(); // A successful wrapper must not leave its owned servers behind.
+                // The containment job is deliberately not closed here. Closing it ends every process in it at once, and a child the program
+                // started is in it: its write end of this pipe would close before the drain could read the last line that child prints, so the
+                // run would report a complete stream over output it had just destroyed. The drain below decides when the pipe is done; the
+                // leftover branch closes the tree when it is not, and the finally closes it on every path, so a wrapper's servers are still
+                // never left behind.
                 // A drain deadline cannot change an exit already observed from the child. What the program wrote is already in the pipe, so
                 // the drain follows the output rather than a fixed wait: it stops once the pipe has been quiet for a moment, which a program
                 // that has exited reaches at once. A child it left behind that holds the pipe and says nothing costs that moment, not a
                 // fixed wait on every run, and one that is still writing is read until it stops. The ceiling only bounds a pipe that never
                 // goes quiet.
                 var drain = Task.WhenAll(stdoutPump, stderrPump);
-                var quietWindow = TimeSpan.FromMilliseconds(250);
+                // The quiet window is also what covers a child that was started moments before the program exited and has not finished
+                // starting: a fresh Windows shell needs a few hundred milliseconds before it writes its first byte, and a quarter of a second
+                // ended the answer in the middle of that start-up.
+                var quietWindow = TimeSpan.FromMilliseconds(500);
+                // The ceiling belongs to the drain, not to the run: a program that worked for a minute and then left a child holding the pipe
+                // must get the same grace as one that exited at once, or its last output is dropped for no reason at all.
                 var drainCeiling = TimeSpan.FromSeconds(10);
-                while (!drain.IsCompleted && started.Elapsed < drainCeiling
+                var exitedAt = started.Elapsed;
+                while (!drain.IsCompleted && started.Elapsed - exitedAt < drainCeiling
                     && TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency) < quietWindow)
                     await Task.WhenAny(drain, Task.Delay(25, linked.Token)).ConfigureAwait(false);
                 if (!drain.IsCompleted)
