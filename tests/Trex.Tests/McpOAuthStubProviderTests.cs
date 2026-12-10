@@ -248,16 +248,53 @@ public sealed class McpOAuthStubProviderTests
         public static async Task<Stub> StartAsync(string mode)
         {
             var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "oauth_stub_provider.py");
-            var info = new ProcessStartInfo(StubFactAttribute.Python() ?? "python3") { RedirectStandardOutput = true, UseShellExecute = false };
+            var info = new ProcessStartInfo(StubFactAttribute.Python() ?? "python3")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
             info.ArgumentList.Add(script);
             info.ArgumentList.Add("--mode");
             info.ArgumentList.Add(mode);
             var process = Process.Start(info) ?? throw new InvalidOperationException("The stub provider did not start.");
+            // Its error stream is read while it is written, never afterwards: a stub that stops before the ready line is otherwise completely
+            // silent, and "printed nothing" then costs a day of guessing. Reading it in the background also means a talkative child can never
+            // fill the pipe and block on a write.
+            var complaints = process.StandardError.ReadToEndAsync().ContinueWith(
+                read => read.Status == TaskStatus.RanToCompletion ? read.Result : "", TaskContinuationOptions.ExecuteSynchronously);
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var line = await process.StandardOutput.ReadLineAsync(limit.Token);
-            if (line is null) throw new InvalidOperationException("The stub provider printed nothing.");
+            string? line;
+            try
+            {
+                line = await process.StandardOutput.ReadLineAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // The wait is over, so the child ends here: left alone it outlives the test as an orphan nobody can see or stop.
+                Stop(process);
+                throw new InvalidOperationException("The stub provider printed no ready line in 30 seconds." + Reported(complaints));
+            }
+            if (line is null)
+            {
+                Stop(process);
+                throw new InvalidOperationException("The stub provider printed nothing." + Reported(complaints));
+            }
             using var ready = JsonDocument.Parse(line);
             return new Stub(process, ready.RootElement.GetProperty("port").GetInt32(), ready.RootElement.GetProperty("thumbprint").GetString()!);
+        }
+
+        /// <summary>Ends the stub and anything it started, so a wait that failed leaves no process behind.</summary>
+        private static void Stop(Process process)
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+        }
+
+        /// <summary>What the stub said on its error stream, for a failure message that says why instead of only that nothing arrived.</summary>
+        private static string Reported(Task<string> complaints)
+        {
+            var text = complaints.Wait(TimeSpan.FromSeconds(5)) ? complaints.Result.Trim() : "";
+            return text.Length == 0 ? " It wrote nothing to its error stream." : " Its error stream said: " + text;
         }
 
         /// <summary>Trusts exactly the stub's own certificate, by its SHA-256, and nothing else.</summary>
