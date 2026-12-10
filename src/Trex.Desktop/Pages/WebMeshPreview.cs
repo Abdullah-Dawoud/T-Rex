@@ -22,6 +22,13 @@ internal sealed class WebMeshPreview : UserControl, IDisposable
     /// <summary>The largest model this viewer opens. Above it the file is refused before it is read.</summary>
     internal const long MaximumBytes = 256L * 1024 * 1024;
 
+    /// <summary>
+    /// False in headless tests, where no thread can host a web view: the built-in viewer is what those tests are about, and this is the
+    /// same switch DocumentWebView carries for the same reason. A machine whose web engine cannot start still goes through CreateAsync,
+    /// which reports "no-engine" and falls back to the built-in viewer, so this changes nothing for a person.
+    /// </summary>
+    internal static bool UseNativeView { get; set; } = true;
+
     private readonly NativeWebView _view = new();
     private readonly LocalWebServer? _server;
     private readonly DispatcherTimer _poll;
@@ -34,7 +41,7 @@ internal sealed class WebMeshPreview : UserControl, IDisposable
     internal static bool CanShow(string path, out string extension)
     {
         extension = Path.GetExtension(path).ToLowerInvariant();
-        return MeshLoaderFor(extension) is not null && File.Exists(path) && new FileInfo(path).Length <= MaximumBytes;
+        return UseNativeView && MeshLoaderFor(extension) is not null && File.Exists(path) && new FileInfo(path).Length <= MaximumBytes;
     }
 
     /// <summary>The loader the bundled page uses for an extension, or null when it has none.</summary>

@@ -213,6 +213,10 @@ public sealed class TrexFileWorkspaceTests
     public async Task Docx_and_interactive_stl_open_in_the_same_preview_surface()
     {
         DocumentWebView.UseNativeView = false; // no browser engine in headless tests: the text fallback is what is under test here
+        // The same for the 3D viewer, and for a harder reason: a headless test thread on Windows is not an STA thread, so creating the
+        // WebView2 control there throws a COM error (0x80010106) outside the viewer's own fallback, and the built-in viewer is the half
+        // of this test that a runner can actually show.
+        WebMeshPreview.UseNativeView = false;
         var root = Path.Combine(Path.GetTempPath(), "tirex-docx-stl-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var document = Path.Combine(root, "review.docx");
