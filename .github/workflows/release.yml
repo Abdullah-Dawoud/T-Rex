@@ -231,7 +231,14 @@ jobs:
                       codesign -dv --verbose=4 pkg/T-Rex.app > out.txt 2>&1
                       grep -q '^Authority=Developer ID Application' out.txt || { echo "::error title=codesign::T-Rex.app has no Developer ID signature"; exit 1; }
                     fi ;;
-            *) check unzip -q "$package" -d pkg; bin=pkg/trex.exe; desktop=pkg/T-Rex.exe ;;
+            *) # unzip is not on every Windows runner (windows-11-arm lost it), so try it, then the
+               # bsdtar the runner ships as tar, then PowerShell, which is always there.
+               if command -v unzip >/dev/null 2>&1; then
+                 check unzip -q "$package" -d pkg
+               elif ! tar -xf "$package" -C pkg 2>/dev/null; then
+                 check pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$package' -DestinationPath pkg -Force"
+               fi
+               bin=pkg/trex.exe; desktop=pkg/T-Rex.exe ;;
           esac
           check test -f "$desktop"
           check "$bin" version
