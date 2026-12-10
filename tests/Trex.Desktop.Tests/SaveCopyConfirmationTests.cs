@@ -82,11 +82,18 @@ public sealed class SaveCopyConfirmationTests
             }
             Assert.Equal(destination, LoggedDestination("save_copy"));
 
-            // The confirmation the person sees carries the same path, not just the word "saved".
+            // The confirmation the person sees names the file and the folder it went into, which is what answers "where did my file go". It
+            // cannot be held to the whole path: the toast shortens a message over 110 characters (MainWindow.ToastText) and a machine's temp
+            // folder is what decides the length - /tmp leaves this destination at 67 characters, the Windows temp folder at 102, and the macOS
+            // per-user temp folder past the limit. Measured with a destination 112 characters long, the whole path no longer fitted and the
+            // toast read ".../saved/r52a.t…", losing the file name. What the toast can keep on every machine is the file inside its folder.
+            var fileName = Path.GetFileName(destination);
+            var folder = Path.GetFileName(Path.GetDirectoryName(destination)!);
+            var named = folder + Path.DirectorySeparatorChar + fileName;
             var shown = main.GetVisualDescendants().OfType<TextBlock>()
                 .Select(text => text.Text ?? "")
-                .FirstOrDefault(text => text.Contains(destination));
-            Assert.True(shown is not null, "no toast on screen names the destination: " + string.Join(" | ",
+                .FirstOrDefault(text => text.Contains(named, StringComparison.Ordinal));
+            Assert.True(shown is not null, $"no toast on screen names {named}: " + string.Join(" | ",
                 main.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").Where(text => text.Length > 0).Take(20)));
 
             // A save that fails must not read like a save that worked.

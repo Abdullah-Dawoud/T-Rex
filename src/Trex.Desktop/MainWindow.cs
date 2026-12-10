@@ -1095,6 +1095,15 @@ public sealed class MainWindow : Window, IWorkspaceUi
     {
         const int limit = 110;
         if (message.Length <= limit) return message;
+        // A path has no spaces in it, so there is no word boundary to cut at, and its tail is the part that answers "where did my file go":
+        // the file name. Measured with a destination 112 characters long, cutting the tail made the toast read ".../saved/r52a.t…". A message
+        // with no spaces keeps its start and its end and loses the middle instead.
+        if (!message.Contains(' '))
+        {
+            var tail = Math.Min(limit / 2, message.Length / 2);
+            var head = limit - tail - 1;
+            return message[..head].TrimEnd('/', '\\') + "…" + message[^tail..];
+        }
         var cut = message.LastIndexOf(' ', Math.Min(limit, message.Length - 1));
         return (cut > 40 ? message[..cut] : message[..limit]).TrimEnd(' ', ',', ';', ':') + "…";
     }
