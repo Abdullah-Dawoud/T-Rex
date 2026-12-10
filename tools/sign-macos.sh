@@ -40,7 +40,14 @@ else
 fi
 
 sign() {
-  if [ "$IDENTITY" = "-" ]; then codesign --force --sign - "$1"
+  if [ "$IDENTITY" = "-" ]; then
+    # A file can arrive already signed, and codesign refuses to replace that
+    # signature when the timestamp inside it no longer matches the file's own
+    # dates ("timestamps differ by N seconds - check your system clock"). The
+    # fix is to drop the old signature first, not to touch the clock. A file
+    # that carries no signature is fine: this line just fails and moves on.
+    codesign --remove-signature "$1" 2>/dev/null || true
+    codesign --force --sign - "$1"
   else codesign --force --timestamp --options runtime --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$1"; fi
 }
 
