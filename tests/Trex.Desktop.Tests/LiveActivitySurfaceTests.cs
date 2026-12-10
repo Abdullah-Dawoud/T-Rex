@@ -289,7 +289,10 @@ public sealed class LiveActivitySurfaceTests
             Assert.Equal("", header.CounterText);
             // The header carries nothing pressable: the one Stop is in the composer.
             Assert.Empty(header.GetVisualDescendants().OfType<Button>());
-            Assert.NotEqual(1, header.Pulse);
+            // The dot moves only where the machine allows animation: with client-area animations off on Windows, or Reduce Motion on
+            // macOS, the product holds it still at exactly 1, and that is the honest reading on such a runner. The rule is asserted
+            // both ways, from the same setting the header reads, so it holds on every platform.
+            Assert.Equal(MotionPreference.Enabled, header.Pulse != 1);
             Assert.Equal("", header.QuietText);
 
             var heardAt = new DateTimeOffset(2026, 12, 9, 2, 41, 0, TimeSpan.FromHours(2));
