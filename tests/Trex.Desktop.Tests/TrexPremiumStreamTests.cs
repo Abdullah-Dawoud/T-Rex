@@ -248,7 +248,11 @@ public sealed class TrexPremiumStreamTests
             // What the engine does for an approval it asks itself: its coordinator moves the ledger to Waiting (RefreshTimingPhase).
             lock (workspace.Session!) TaskTiming.Transition(workspace.Session!, TaskTimingPhase.Waiting);
             var column = main.GetVisualDescendants().OfType<RunStatsColumn>().Single();
-            await Settle(main, 60);
+            // The column redraws on a one-second tick, so wait for it to have drawn the wait once rather than assuming that tick lands
+            // inside a fixed number of layout passes: on a loaded runner the first tick arrives after the passes do. Every assertion below
+            // is unchanged; only the wait for that first tick is bounded.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (column.WaitedText.Length == 0 && DateTime.UtcNow < deadline) await Settle(main, 10);
             var first = column.WaitedText;
             await Settle(main, 130);
             var second = column.WaitedText;
