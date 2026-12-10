@@ -49,9 +49,11 @@ list_archive() {
         # bsdtar reads zip, and the Windows runner ships it as tar.
         printf '%s\n' "$listing" | tr '\\' '/'
       else
-        # Last resort: the Windows runner always has PowerShell.
+        # Last resort: .NET's zip API through Windows PowerShell. Never the Archive module:
+        # on windows-2025 its Expand-Archive calls a three-argument ExtractToDirectory overload
+        # the image's .NET does not have, so it throws instead of extracting.
         dir=$(mktemp -d)
-        powershell -NoProfile -Command "Expand-Archive -LiteralPath '$1' -DestinationPath '$dir' -Force" >/dev/null
+        powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('$1', '$dir')" >/dev/null
         (cd "$dir" && find . -type f | sed 's|^\./||' | tr '\\' '/')
         rm -rf "$dir"
       fi
