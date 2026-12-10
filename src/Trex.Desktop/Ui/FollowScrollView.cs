@@ -23,6 +23,11 @@ public sealed class FollowScrollView : Grid
     // One input step moves the view once. Counting them keeps a gesture's own scroll steps apart from the corrections the ScrollViewer
     // makes on its own a moment later, which arrive inside the same short window and are not the reader choosing anything.
     private int _readerSteps;
+    // Which way the wheel was pushing the view. One notch can arrive as more than one scroll change - the offset the wheel asked for, then
+    // another change in the same direction as the gesture finishes - and only the first of them has a step left to spend. Without the
+    // direction the second one read as the ScrollViewer's own correction and the view went back to where the reader started the notch, so
+    // the gesture moved nothing at all and following never came back on a platform whose wheel reports this way.
+    private int _readerDirection;
     // Set when the person asked the app to show them something (the cue that says answers are waiting). That move is theirs, so the
     // view keeps it; every other move the app makes on its own is not the reader choosing a place.
     private DateTime _appScrollAt = DateTime.MinValue;
@@ -64,8 +69,21 @@ public sealed class FollowScrollView : Grid
                 if (IsFollowing) SetOffset(_followMotion.IsEnabled ? Scroll.Offset.Y + .45 * gap : bottom);
             };
         }
-        void ReaderInput() { _readerInputAt = DateTime.UtcNow; _readerSteps++; }
-        scroll.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        void ReaderInput(int direction = 0) { _readerInputAt = DateTime.UtcNow; _readerSteps++; _readerDirection = direction; }
+        scroll.AddHandler(InputElement.PointerWheelChangedEvent, (_, e) =>
+        {
+            ReaderInput(Math.Sign(e.Delta.Y));
+            // The wheel is the reader's gesture, so where the view ends up after it is the reader's place even when the change arrived with no
+            // step left to spend: the notch that gets the view to the end is the notch that turns following back on.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsFollowing || DateTime.UtcNow - _readerInputAt >= ReaderInputWindow) return;
+                if (Bottom - Scroll.Offset.Y > 48) return;
+                IsFollowing = true;
+                _readingOffset = Scroll.Offset.Y;
+                JumpToLatestButton.IsVisible = false;
+            }, DispatcherPriority.Background);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         scroll.AddHandler(InputElement.PointerPressedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
         scroll.AddHandler(InputElement.PointerReleasedEvent, (_, _) => ReaderInput(), RoutingStrategies.Tunnel, handledEventsToo: true);
         scroll.AddHandler(InputElement.PointerMovedEvent, (_, e) =>
@@ -89,9 +107,12 @@ public sealed class FollowScrollView : Grid
             // with an approval arriving ended up on the newest row with 2553 recorded as their position.
             if (Math.Abs(change.OffsetDelta.Y) > .1 && (_appliedOffset is not { } applied || Math.Abs(applied - scroll.Offset.Y) > .1))
             {
-                if (_readerSteps > 0 && DateTime.UtcNow - _readerInputAt < ReaderInputWindow)
+                // A change that carries on in the direction the wheel was pushing belongs to the same gesture, whether or not a step is left.
+                var sameGesture = _readerDirection != 0 && DateTime.UtcNow - _readerInputAt < ReaderInputWindow
+                    && Math.Sign(change.OffsetDelta.Y) == -_readerDirection;
+                if (_readerSteps > 0 || sameGesture)
                 {
-                    _readerSteps--;
+                    if (_readerSteps > 0) _readerSteps--;
                     _followMotion?.Stop();
                     IsFollowing = Bottom - scroll.Offset.Y <= 48;
                     _readingOffset = scroll.Offset.Y;
@@ -162,7 +183,11 @@ public sealed class FollowScrollView : Grid
         }, DispatcherPriority.Background);
     }
 
-    private double Bottom => Math.Max(0, Scroll.Extent.Height - Scroll.Viewport.Height);
+    // The end is the scroll surface's own limit, not a number this class works out again: ScrollViewer reports the offset it will actually
+    // allow in ScrollBarMaximum, and on a machine where that differs from Extent minus Viewport by even one wheel notch, following would never
+    // come back on because the view can never reach the number this class invented. Measured on Linux the two agree exactly, which is why the
+    // difference only shows up on the platforms whose layout reports them differently.
+    private double Bottom => Math.Max(0, Scroll.ScrollBarMaximum.Y);
 
     private void SetOffset(double offset)
     {

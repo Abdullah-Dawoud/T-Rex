@@ -93,16 +93,26 @@ public sealed class TrexLiveScrollTests
             // One notch at a time, settled: a notch that does not move the view is the failure this test is about, and the message says
             // which of the two happened.
             var before = follow.Scroll.Offset.Y;
+            var trail = new List<string>();
             for (var notch = 0; notch < 40; notch++)
             {
                 host.MouseWheel(over.Value, new Vector(0, -1));
                 await Settle(host);
                 var now = follow.Scroll.Offset.Y;
-                if (now >= follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - 1) break;
-                Assert.True(now >= before - 1, $"the wheel stopped moving the view at {now:F0} of {before:F0}, {notch + 1} notches in");
+                // The end is the scroll surface's own limit, the same number FollowScrollView follows, so a platform whose layout reports it
+                // differently from Extent minus Viewport cannot make this loop chase a place the view is not allowed to reach.
+                var bottom = follow.Scroll.ScrollBarMaximum.Y;
+                trail.Add($"{notch + 1}:{before:F0}->{now:F0} following={follow.IsFollowing}");
+                if (trail.Count > 6) trail.RemoveAt(0);
+                if (now >= bottom - 1) break;
+                Assert.True(now >= before - 1, $"the wheel stopped moving the view at {now:F0} of {before:F0}, {notch + 1} notches in, bottom {bottom:F0}");
                 before = now;
             }
-            Assert.True(follow.IsFollowing, "wheeling back to the end did not resume following");
+            // The numbers go in the message because this test fails on platforms this machine cannot run: the bare sentence cannot say whether the
+            // view never moved, moved and stayed short of the end, or reached the end and did not follow. The last few notches are enough to tell
+            // those apart, and the guard above only reports backwards movement.
+            Assert.True(follow.IsFollowing,
+                $"wheeling back to the end did not resume following: offset {follow.Scroll.Offset.Y:F0}, bottom {follow.Scroll.ScrollBarMaximum.Y:F0}, last notches [{string.Join(", ", trail)}]");
         }
         finally { host.Close(); }
     }
