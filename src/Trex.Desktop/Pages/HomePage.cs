@@ -1156,7 +1156,18 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             if (card.Parent is null) return;
             var answers = card.GetVisualDescendants().OfType<Button>()
                 .FirstOrDefault(button => AutomationProperties.GetName(button) == "Allow once");
-            void Show() => (answers as Control ?? card).BringIntoView();
+            void Show()
+            {
+                var target = answers as Control ?? card;
+                target.BringIntoView();
+                // A card taller than the panel only reaches its full height once it has been laid out, so the first request can be
+                // measured against the shorter extent from before this pass and land nowhere. Ask again after the pass, so the cue
+                // shows the answers it named instead of promising something the layout could not reach.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (target.IsAttachedToVisualTree()) target.BringIntoView();
+                }, Avalonia.Threading.DispatcherPriority.Background);
+            }
             // The person pressed the cue, so this move is theirs and the view keeps it. A card merely arriving does not move anyone.
             if (_conversationFollow is { } follow) follow.ShowRequested(Show); else Show();
             RefreshAnswerCue();
