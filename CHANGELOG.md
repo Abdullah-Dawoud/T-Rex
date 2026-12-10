@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.6.17
+## 2.7.0
 
 - The catalog checks can be run by hand from a terminal, and the catalog now says what a version pin means: the pin is the exact version
   T-Rex starts, not a floor, so a package that has published something newer is reported rather than failed. An entry fails only when its
