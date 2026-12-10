@@ -300,6 +300,15 @@ public sealed class PlanListUnderCardTests
             .Last(button => AutomationProperties.GetName(button) == "Allow once");
         var scroller = allow.GetVisualAncestors().OfType<ScrollViewer>().Last(view => view.Extent.Height > view.Viewport.Height);
         var card = allow.GetVisualAncestors().OfType<Border>().First(border => border.GetVisualDescendants().Contains(allow));
+        // How much of a 1100 px window the panel gets is a platform fact: Windows draws taller chrome and text, and the same window left
+        // a 688 px panel there against the 700 px floor below. The window grows until the panel itself reaches the floor, so the test
+        // measures a real panel on every platform instead of assuming one platform's metrics. It stops at the floor: the card still has
+        // to be taller than the panel, which is the shape the tester was in.
+        for (var attempt = 0; attempt < 10 && scroller.Viewport.Height < 700; attempt++)
+        {
+            screen.Main.Height += 40;
+            for (var pass = 0; pass < 3; pass++) { screen.Pump(); await Task.Delay(20); }
+        }
         var top = allow.TranslatePoint(new Point(0, 0), scroller);
         var what = $"viewport={scroller.Viewport.Height:F0} extent={scroller.Extent.Height:F0} cardHeight={card.Bounds.Height:F0} "
             + $"offset={scroller.Offset.Y:F0} allowTop={top?.Y:F0} allowHeight={allow.Bounds.Height:F0}";
