@@ -42,7 +42,20 @@ compat_entries() {
 
 list_archive() {
   case "$1" in
-    *.zip) unzip -Z1 "$1" | tr '\\' '/' ;;
+    *.zip)
+      if command -v unzip >/dev/null 2>&1; then
+        unzip -Z1 "$1" | tr '\\' '/'
+      elif listing=$(tar -tf "$1" 2>/dev/null); then
+        # bsdtar reads zip, and the Windows runner ships it as tar.
+        printf '%s\n' "$listing" | tr '\\' '/'
+      else
+        # Last resort: the Windows runner always has PowerShell.
+        dir=$(mktemp -d)
+        powershell -NoProfile -Command "Expand-Archive -LiteralPath '$1' -DestinationPath '$dir' -Force" >/dev/null
+        (cd "$dir" && find . -type f | sed 's|^\./||' | tr '\\' '/')
+        rm -rf "$dir"
+      fi
+      ;;
     # Read from stdin: some tar builds treat "C:/..." in -f as a remote host.
     *.tar.gz) tar -tzf - < "$1" | sed 's|^\./||' ;;
   esac
