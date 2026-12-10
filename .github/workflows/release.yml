@@ -232,11 +232,11 @@ jobs:
                       grep -q '^Authority=Developer ID Application' out.txt || { echo "::error title=codesign::T-Rex.app has no Developer ID signature"; exit 1; }
                     fi ;;
             *) # unzip is not on every Windows runner (windows-11-arm lost it), so try it, then the
-               # bsdtar the runner ships as tar, then PowerShell, which is always there.
+               # bsdtar the runner ships as tar, then the .NET zip API, which needs no module.
                if command -v unzip >/dev/null 2>&1; then
                  check unzip -q "$package" -d pkg
                elif ! tar -xf "$package" -C pkg 2>/dev/null; then
-                 check pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$package' -DestinationPath pkg -Force"
+                 check pwsh -NoProfile -Command "[System.IO.Compression.ZipFile]::ExtractToDirectory('$package', 'pkg')"
                fi
                bin=pkg/trex.exe; desktop=pkg/T-Rex.exe ;;
           esac
