@@ -5,7 +5,9 @@ public static class PlatformFactory
     /// <summary>
     /// Creates the service for the running operating system. <c>TREX_HOME</c>
     /// (or <paramref name="homeOverride"/>) puts all data, logs and cache in one
-    /// isolated folder, which tests and portable installs use.
+    /// isolated folder, which tests and portable installs use. On macOS a profile
+    /// that keeps its data elsewhere also gets a keychain service of its own, since
+    /// the keychain itself is one store for the whole login.
     /// </summary>
     public static IPlatformService Create(string? homeOverride = null)
     {
@@ -17,6 +19,13 @@ public static class PlatformFactory
         if (OperatingSystem.IsLinux()) return new LinuxPlatformService(paths);
         throw new PlatformNotSupportedException("T-Rex supports Windows, macOS and Linux.");
     }
+
+    /// <summary>
+    /// The macOS profile folder when nothing overrides it: the one profile that keeps the plain keychain service name every release has
+    /// used, so the secrets its users already stored still read. See <c>MacPlatformService.KeychainServiceName</c>.
+    /// </summary>
+    internal static string DefaultMacDataRoot =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Trex");
 
     /// <summary>Explicit T-Rex profile, with the legacy variable retained for compatibility.</summary>
     public static string? ProfileHome => Environment.GetEnvironmentVariable("TREX_HOME") is { Length: > 0 } trex
@@ -39,7 +48,7 @@ public static class PlatformFactory
         if (OperatingSystem.IsMacOS())
         {
             var library = Path.Combine(user, "Library");
-            return new AppPaths(Path.Combine(library, "Application Support", "Trex"), Path.Combine(library, "Logs", "Trex"), Path.Combine(library, "Caches", "Trex"));
+            return new AppPaths(DefaultMacDataRoot, Path.Combine(library, "Logs", "Trex"), Path.Combine(library, "Caches", "Trex"));
         }
         static string Xdg(string variable, string fallback) =>
             Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value && Path.IsPathRooted(value) ? value : fallback;

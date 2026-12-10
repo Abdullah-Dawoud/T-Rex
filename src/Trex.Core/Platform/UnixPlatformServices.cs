@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Trex.Core.Platform;
@@ -124,15 +125,35 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
             """);
     }
 
-    /// <summary>The keychain item's service name: every T-Rex secret lives under it.</summary>
+    /// <summary>The keychain service name a profile that keeps its data in the usual place uses: every one of its secrets lives under it.</summary>
     internal const string KeychainService = "Trex";
+
+    /// <summary>
+    /// The service name this profile's secrets live under. The keychain belongs to the login rather than to the profile folder, so a profile
+    /// that keeps its data somewhere else (a portable install, or a test sandbox with its own <c>TREX_HOME</c>) would otherwise read, and
+    /// overwrite, the default profile's secrets: the isolation the profile folder gives would stop at the keychain, and one profile's sign-in
+    /// would answer for another's. Such a profile gets a service name of its own, worked out from its folder. The default profile keeps the
+    /// plain name every release has used, so the secrets users already stored still read.
+    /// </summary>
+    internal string KeychainServiceName => KeychainServiceFor(Paths.DataRoot);
+
+    /// <summary>The service name for the profile rooted at <paramref name="dataRoot"/>: the same folder always gives the same name.</summary>
+    internal static string KeychainServiceFor(string dataRoot)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataRoot));
+        if (string.Equals(root, PlatformFactory.DefaultMacDataRoot, StringComparison.OrdinalIgnoreCase)) return KeychainService;
+        return KeychainService + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..16].ToLowerInvariant();
+    }
 
     /// <summary>
     /// The arguments that store one secret without the value on the command line: security prompts for the password and for its confirmation, and
     /// both answers travel on stdin. A quote, backslash or newline in a value is then just a line of input, never a command.
     /// </summary>
-    internal static IReadOnlyList<string> KeychainStdinArguments(string key) =>
-        ["add-generic-password", "-U", "-s", KeychainService, "-a", key, "-w"];
+    internal static IReadOnlyList<string> KeychainStdinArguments(string service, string key) =>
+        ["add-generic-password", "-U", "-s", service, "-a", key, "-w"];
+
+    /// <summary>The same arguments, under the default profile's service name.</summary>
+    internal static IReadOnlyList<string> KeychainStdinArguments(string key) => KeychainStdinArguments(KeychainService, key);
 
     /// <summary>The two answers the prompt asks for: the secret, then the same secret again, each on its own line.</summary>
     internal static string KeychainStdin(string value) => value + "\n" + value + "\n";
@@ -142,17 +163,23 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
     /// prompt (it contains a line break). Such a value is refused rather than passed as an argument, because an argument is readable from the
     /// process list by any other account while security runs, which is the exposure this path exists to avoid.
     /// </summary>
+    internal static (IReadOnlyList<string> Arguments, string Stdin)? KeychainWrite(string service, string key, string value) =>
+        value.Contains('\n') || value.Contains('\r') ? null : (KeychainStdinArguments(service, key), KeychainStdin(value));
+
+    /// <summary>How one secret is written, under the default profile's service name.</summary>
     internal static (IReadOnlyList<string> Arguments, string Stdin)? KeychainWrite(string key, string value) =>
-        value.Contains('\n') || value.Contains('\r') ? null : (KeychainStdinArguments(key), KeychainStdin(value));
+        KeychainWrite(KeychainService, key, value);
 
     protected override ISecureStore CreateSecureStore()
     {
         const string tool = "/usr/bin/security";
+        // This profile's own service name, so a second profile in the same login cannot read these secrets or answer for them.
+        var service = KeychainServiceName;
         // The secret is answered at security's own prompt, so it is never in the process arguments. A value that cannot be typed at that prompt
         // is refused with a reason instead of being written as an argument.
         bool Store(string key, string value)
         {
-            if (KeychainWrite(key, value) is not { } write)
+            if (KeychainWrite(service, key, value) is not { } write)
             {
                 Trex.Core.Runtime.Background.Log?.Write("keychain_write_refused", new { key, reason = "the value contains a line break, which the keychain prompt cannot accept" });
                 return false;
@@ -161,8 +188,8 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
         }
         return new CommandKeyringStore("macOS Keychain", Paths.Secrets,
             set: Store,
-            get: key => RunHelper(tool, ["find-generic-password", "-s", KeychainService, "-a", key, "-w"])?.TrimEnd('\n'),
-            delete: key => RunHelper(tool, ["delete-generic-password", "-s", KeychainService, "-a", key]) is not null);
+            get: key => RunHelper(tool, ["find-generic-password", "-s", service, "-a", key, "-w"])?.TrimEnd('\n'),
+            delete: key => RunHelper(tool, ["delete-generic-password", "-s", service, "-a", key]) is not null);
     }
 }
 
