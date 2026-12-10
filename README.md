@@ -1,10 +1,40 @@
-# T-Rex
+<p align="center">
+  <img src="src/Trex.Desktop/Assets/trex-512.png" alt="T-Rex" width="150">
+</p>
 
-T-Rex is a desktop app that runs a team of AI coding agents on your own computer. You open a project, describe the work, and T-Rex plans it, hands each part to an agent you already have installed and signed in, checks what those agents actually changed, and shows you the result.
+<h1 align="center">T-Rex</h1>
+
+<p align="center">
+  <a href="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Abdullah-Dawoud/T-Rex/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abdullah-Dawoud/T-Rex"></a>
+  <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue">
+  <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
+</p>
+
+<p align="center">A desktop workspace that runs a team of AI coding agents on your own computer, and checks what they actually changed.</p>
+
+T-Rex is a desktop app for work that is bigger than one answer. You open a project, describe what you want, and T-Rex plans it, hands each part to an agent you already have installed and signed in, verifies every claimed file change against the folder, and shows you the result.
 
 The desktop app and the `trex` terminal command share one engine and one data folder, so a request started in one appears in the other's history.
 
-## The problem it solves
+- **Your agents, not ours.** T-Rex runs the CLIs you already have. No account, no server, no telemetry.
+- **Nothing is taken on trust.** A claimed change is checked against the files, and a task that never produced its output does not count as done.
+- **One engine, two front ends.** The Avalonia desktop app and the `trex` terminal command are the same program underneath.
+- **Windows, macOS and Linux** from one .NET codebase, built and tested in CI on all three.
+
+## Contents
+
+- [Why T-Rex](#why-t-rex)
+- [Download and install](#download-and-install)
+- [What it does](#what-it-does)
+- [Build from source](#build-from-source)
+- [Where your data lives](#where-your-data-lives)
+- [How it is put together](#how-it-is-put-together)
+- [Current state and known limitations](#current-state-and-known-limitations)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why T-Rex
 
 An AI coding agent is a chat window with a shell. You drive it one request at a time, re-explain the project each session, and take its word for what it did. Work that is bigger than one answer is where this breaks: there is no plan you can see, no record of which files changed, and no check that a claimed change exists.
 
@@ -12,9 +42,9 @@ T-Rex puts the parts that surround that agent in one place: the project and its 
 
 ## Download and install
 
-Published packages are on the [releases page](https://github.com/Abdullah-Dawoud/T-rex/releases). The latest release carries archives for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64, with a `SHA256SUMS.txt` and its signature published alongside, so a download can be checked before it is run. `docs/INSTALL.md` covers installing, verifying and updating, including the first-launch step a build needs when it is not notarized.
+Published packages are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases). A release carries archives for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64, with a `SHA256SUMS.txt` and its signature published alongside, so a download can be checked before it is run.
 
-To build from source instead, see [Build and run on Windows](#build-and-run-on-windows).
+[docs/INSTALL.md](docs/INSTALL.md) covers installing, verifying and updating, including the first-launch step a build needs when it is not notarized. To build from source instead, see [Build from source](#build-from-source).
 
 ## What it does
 
@@ -85,7 +115,7 @@ Every request records the files it changed, with the kind of change and the line
 
 When a build finishes, the result panel shows what the run verified and what it changed, and the decision is yours: **Accept result** records the session as accepted, **Request revision** opens the composer for your own words about what to change, and **Run again** repeats the request. T-Rex does not mark a build as accepted on your behalf.
 
-## Build and run on Windows
+## Build from source
 
 ### Prerequisites
 
@@ -123,7 +153,7 @@ To keep everything in one folder, set `TREX_HOME` before running. The tests do t
 
 Nothing works until at least one agent is installed and signed in. T-Rex detects agents but does not install one or change an agent's global configuration on its own. On Windows the embedded browser depends on the WebView2 runtime.
 
-## Settings and where things live
+## Where your data lives
 
 Settings are a single `settings.json` with a schema version and step-by-step migrations; a file written by a newer version is read as far as possible and not rewritten until you change something. Each project has its own small profile, keyed by the project path, holding its agents, models, instructions, ignored folders, write permission and trust. Settings can be exported and imported, and every import prints the changes and asks before applying them.
 
@@ -166,21 +196,25 @@ Views are built in C# rather than XAML, apart from the design system in `App.axa
 
 Model reasoning is never requested, read or displayed. Agent output is shown as text, and every message in the interface comes from what an agent returned or from what T-Rex itself did.
 
-## Contributing and documentation
-
-`CONTRIBUTING.md` has the rules: keep `Trex.Core` platform-independent, add agents as adapters rather than as command runners, and record runtime dependencies in `THIRD_PARTY_NOTICES.md`. `docs/DEVELOPMENT.md` covers the build, the tests, the skill catalog, adding an adapter and settings migrations. `docs/` is indexed in `docs/README.md`, and `docs/ARCHITECTURE.md` is the longer version of the section above.
-
 ## Current state and known limitations
 
-The version this checkout builds is in the `VERSION` file at the repository root. T-Rex is usable, and it is early.
+The version this checkout builds is in the [`VERSION`](VERSION) file at the repository root. T-Rex is usable, and it is early.
 
-- Real-device testing is Windows only. `reports/platform-compatibility.md` (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
+- Real-device testing is Windows only. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
 - Two adapters are marked Stable and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
-- Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in `docs/ROADMAP.md`.
+- Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - There is no budget limit. Usage is shown only where an agent reports it, and it is never estimated.
-- Code signing is not recorded as configured in this repository: `reports/platform-compatibility.md` lists Windows signing and the Apple Developer ID as not configured, so an unsigned Windows build gets a SmartScreen warning and an un-notarized macOS build needs the first-launch step in `docs/INSTALL.md`. The release workflow refuses to publish a version tag without those secrets.
+- Code signing is not recorded as configured in this repository: [`reports/platform-compatibility.md`](reports/platform-compatibility.md) lists Windows signing and the Apple Developer ID as not configured. While the repository variable `TREX_UNSIGNED_RELEASE` is `true`, a version tag builds and publishes without publisher signatures, so an unsigned Windows build gets a SmartScreen warning and an un-notarized macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). With that variable removed, the release workflow refuses to publish a version tag without the signing secrets.
 - T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
 - On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
 - Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Claude and Gemini history cannot be imported.
+
+## Contributing
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the rules: keep `Trex.Core` platform-independent, add agents as adapters rather than as command runners, and record runtime dependencies in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) covers the build, the tests, the skill catalog, adding an adapter and settings migrations. `docs/` is indexed in [`docs/README.md`](docs/README.md), and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the longer version of the section above.
+
+## License
 
 T-Rex is licensed under the PolyForm Noncommercial License. The exact text, including its version, is in [LICENSE](LICENSE).
