@@ -62,12 +62,13 @@ public sealed class SubagentsAndLibraryTests
     [Fact]
     public void Library_lists_the_original_15_the_creative_production_projects_and_the_program_an_mcp_entry_needs_with_verified_sources_and_real_teams()
     {
-        Assert.Equal(29, IntegrationCatalog.All.Count);
-        Assert.Equal(29, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
+        // 30 since Sculta joined: one program that is also an MCP server and an agent skill, added by name, not by bumping the number.
+        Assert.Equal(30, IntegrationCatalog.All.Count);
+        Assert.Equal(30, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
         foreach (var id in new[] { "freellmapi", "lemo-opuscar", "ponytail", "agent-reach", "openmontage", "open-higgsfield", "voicestudio", "openseo", "appflowy",
             "openwhispr", "openproject", "cal-diy", "chatwoot", "cap", "floorplan" })
             Assert.NotNull(IntegrationCatalog.Get(id));
-        foreach (var id in new[] { "moviepy", "editly", "remotion", "piper-tts", "espeak-ng", "comfyui", "imagemagick", "blender-mcp" })
+        foreach (var id in new[] { "moviepy", "editly", "remotion", "piper-tts", "espeak-ng", "comfyui", "imagemagick", "blender-mcp", "sculta" })
             Assert.NotNull(IntegrationCatalog.Get(id));
         // The one entry that exists because another catalogue row needs the program on the PATH: mcp-ripgrep runs rg, and the library is
         // the only place T-Rex installs a program from a pinned package. comfyui-mcp-server, cc-blender-skill and remotion-skills are here

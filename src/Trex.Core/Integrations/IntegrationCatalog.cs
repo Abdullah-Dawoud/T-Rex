@@ -435,6 +435,19 @@ public static class IntegrationCatalog
             Stars = "183", LastPush = "2026-10-12", InstallUrl = "https://github.com/RobLe3/cc-blender-skill#readme",
             TeamReasons = Teams(("modeling-animation", "Scripting guidance for Blender when 3D is requested.")),
         },
+        new()
+        {
+            Id = "sculta", Name = "Sculta", Repository = "wrong-nebula/sculta", Category = "3D", Kind = IntegrationKind.CliTool,
+            Description = "Headless 3D modeling from a short script: build watertight solids, cut and bevel them, and export .glb, .step, .stl, .obj, .3mf, .svg or a four-view .png without Blender or a GPU.",
+            License = "GPL-3.0-or-later", Dependencies = ["Node.js"],
+            Requirements = "T-Rex installs the pinned npm package sculta-3d 0.4.6 into its own tools folder and links the MCP server into its MCP list. The sculta command runs from there.",
+            Interfaces = "CLI (sculta), MCP server (sculta-mcp), agent skill",
+            Concerns = "GPL-3.0-or-later: T-Rex installs the published package and never copies its source into the app. It writes the model files you ask it for and reads the model files you point it at.",
+            IdentityNote = "The npm package forma-3d is the same project under its former name, now marked deprecated in favour of sculta-3d; the project itself was renamed from Forma to Sculta.",
+            Install = IntegrationInstall.Command, NpmPackages = ["sculta-3d"], NpmManifest = IntegrationPins.Text("sculta.package.json"), NpmLock = IntegrationPins.Text("sculta.package-lock.json"), Executable = "sculta", McpMatch = ["sculta-mcp", "sculta-3d-mcp"],
+            CheckedOn = "2026-12-11", LastPush = "2026-12-10", InstallUrl = "https://github.com/wrong-nebula/sculta#readme",
+            TeamReasons = Teams(("modeling-animation", "Real geometry files when a brief needs a part, not a picture of one.")),
+        },
     ];
 
     public static IntegrationEntry? Get(string id) => All.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));

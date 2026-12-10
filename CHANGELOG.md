@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Sculta is in the library: a 3D modeling program that builds watertight models from a short script and exports .glb, .step, .stl,
+  .obj, .3mf, .svg or a four-view .png without Blender or a GPU. It arrives as three things that share one download: the program, its
+  MCP server (four tools: eval, inspect, tx, export) and its agent skill. The npm package forma-3d is the same project under its
+  former name and is now deprecated in favour of sculta-3d. Its licence is GPL-3.0-or-later, so T-Rex installs the published package
+  and never copies its source into the app.
+
 ## 2.8.0
 
 - A provider that answered and then failed is no longer reported as "could not start". The decision reads the stage and failure code the adapter records instead of an event that can arrive late, so an OpenCode run that answered and then hit a rate limit ends as Failed. A command line that never got a reply, and a provider that needs a sign-in, still end as "could not start". Codex, Gemini CLI, Claude Code and Hermes record no stage, so their runs keep the older, imprecise wording.
