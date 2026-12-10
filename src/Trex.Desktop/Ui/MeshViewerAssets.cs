@@ -46,9 +46,15 @@ internal static class MeshViewerAssets
         finally { Gate.Release(); }
     }
 
-    /// <summary>The file names the viewer carries, for the test that every one of them is really in this build.</summary>
+    /// <summary>
+    /// The file names the viewer carries, in the layout the page is served from, for the test that every one of them is really in this
+    /// build. The project file builds the embedded name from %(RecursiveDir), which is '\'-separated on Windows, so the names are
+    /// normalized here: the viewer's own layout is "vendor/three.module.js" on every system, and the extraction below writes that.
+    /// </summary>
     internal static string[] Names() => typeof(MeshViewerAssets).Assembly.GetManifestResourceNames()
-        .Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).ToArray();
+        .Where(name => name.StartsWith(Prefix, StringComparison.Ordinal))
+        .Select(name => name.Replace('\\', '/'))
+        .ToArray();
 
     /// <summary>Viewer folders from earlier builds are removed once a newer one is in place; nothing outside that folder is touched.</summary>
     private static void Prune(string cacheRoot, string keep)
