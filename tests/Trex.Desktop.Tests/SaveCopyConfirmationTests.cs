@@ -65,8 +65,22 @@ public sealed class SaveCopyConfirmationTests
 
             var log = File.Exists(core.Log.CurrentFile) ? File.ReadAllText(core.Log.CurrentFile) : "";
             Assert.Contains("save_copy", log);
-            // The line has to say where it went, or it cannot answer "where did my file go" after the toast is gone.
-            Assert.Contains(destination, log);
+            // The line has to say where it went, or it cannot answer "where did my file go" after the toast is gone. The log is one JSON
+            // object per line, so a Windows path is written with its backslashes escaped: the value is read out of the line rather than
+            // searched for in the file, which only matched where the separator happens not to be escaped.
+            string? LoggedDestination(string evt)
+            {
+                foreach (var line in File.ReadLines(core.Log.CurrentFile))
+                {
+                    if (!line.StartsWith('{')) continue;
+                    using var entry = System.Text.Json.JsonDocument.Parse(line);
+                    var root = entry.RootElement;
+                    if (!root.TryGetProperty("event", out var name) || name.GetString() != evt) continue;
+                    if (root.TryGetProperty("data", out var data) && data.TryGetProperty("destination", out var value)) return value.GetString();
+                }
+                return null;
+            }
+            Assert.Equal(destination, LoggedDestination("save_copy"));
 
             // The confirmation the person sees carries the same path, not just the word "saved".
             var shown = main.GetVisualDescendants().OfType<TextBlock>()
