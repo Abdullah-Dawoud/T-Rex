@@ -88,8 +88,20 @@ public sealed class TrexLiveScrollTests
             Assert.False(follow.IsFollowing);
             Assert.True(readingAgain < follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - 1,
                 $"the wheel did not leave the end: {readingAgain:F0} of {follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height:F0}");
-            for (var notch = 0; notch < 12; notch++) host.MouseWheel(over.Value, new Vector(0, -1));
-            await Settle(host);
+            // Back to the end, by input. How far one notch moves the view is not the same on every platform (the step follows the theme's
+            // line height), so the wheel runs until the view is at the end instead of a fixed count that assumes one platform's distance.
+            // One notch at a time, settled: a notch that does not move the view is the failure this test is about, and the message says
+            // which of the two happened.
+            var before = follow.Scroll.Offset.Y;
+            for (var notch = 0; notch < 40; notch++)
+            {
+                host.MouseWheel(over.Value, new Vector(0, -1));
+                await Settle(host);
+                var now = follow.Scroll.Offset.Y;
+                if (now >= follow.Scroll.Extent.Height - follow.Scroll.Viewport.Height - 1) break;
+                Assert.True(now >= before - 1, $"the wheel stopped moving the view at {now:F0} of {before:F0}, {notch + 1} notches in");
+                before = now;
+            }
             Assert.True(follow.IsFollowing, "wheeling back to the end did not resume following");
         }
         finally { host.Close(); }
