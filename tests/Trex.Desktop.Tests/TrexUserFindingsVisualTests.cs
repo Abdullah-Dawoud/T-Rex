@@ -187,10 +187,22 @@ public sealed class TrexUserFindingsVisualTests
             Dispatcher.UIThread.RunJobs();
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
             Assert.Contains("Installed (0)", texts);
-            // The counter names its numerator, its denominator and what the difference is. The counts come from the skill
-            // catalog, which the catalogue lane grew tonight (79 of 80 with 1 for other systems at 698c5a587, against
-            // 73 of 75 with 2 before), so this asserts the sentence's shape rather than a count the data moves.
-            Assert.Contains(texts, text => System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d+ of \d+ skills \u00b7 \d+ (is|are) for other systems$"));
+            // The counter names its numerator, its denominator and what the difference is. Which sentence that is depends on the catalog:
+            // the one skill pinned to a single system is windows-mcp, so on Windows nothing is held back and the honest sentence is
+            // "All 80 skills", while on macOS and Linux the same counter names the skill it hides. Either way the whole sentence is
+            // checked, with its numbers, against what this machine's catalog actually holds.
+            var os = workspace.Core.Platform.Os switch
+            {
+                OsKind.Windows => "windows",
+                OsKind.MacOS => "macos",
+                _ => "linux",
+            };
+            var heldBack = workspace.Core.Skills.Catalog().Skills
+                .Count(skill => skill.SupportedPlatforms.Count > 0 && !skill.SupportedPlatforms.Contains(os));
+            var counter = heldBack > 0
+                ? @"^\d+ of \d+ skills \u00b7 \d+ (is|are) for other systems$"
+                : @"^All \d+ skills$";
+            Assert.Contains(texts, text => System.Text.RegularExpressions.Regex.IsMatch(text, counter));
             var showAll = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show all skills");
             showAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             main.UpdateLayout();
