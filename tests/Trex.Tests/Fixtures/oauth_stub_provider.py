@@ -24,7 +24,7 @@ Modes (one fault per process; the default is a well-behaved provider):
 Prints one JSON line on stdout when ready: {"port": N, "thumbprint": "<sha256 of the certificate, hex>"}.
 GET /_state returns what the stub saw, so a test can assert that a refused exchange never produced a token.
 """
-import argparse, base64, hashlib, html, json, os, secrets, ssl, subprocess, sys, tempfile, threading, time
+import argparse, base64, hashlib, html, json, os, secrets, socketserver, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -55,6 +55,23 @@ def is_loopback_callback(value):
         return parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and bool(parsed.port) and parsed.path == "/callback"
     except ValueError:
         return False
+
+
+class LoopbackServer(ThreadingHTTPServer):
+    """The stub's own HTTP server, bound without the reverse-DNS lookup.
+
+    http.server.HTTPServer.server_bind() calls socket.getfqdn() on the bind address only to fill
+    server_name, which this server never reads. On a machine whose resolver does not answer for
+    127.0.0.1 that call waits out the resolver's own timeouts before the port is known and the
+    ready line is printed, so a caller waiting for the line sees a live, silent process for as
+    long as it is willing to wait. The name and port are taken straight from the socket instead.
+    """
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -287,7 +304,7 @@ def main():
                     "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = LoopbackServer(("127.0.0.1", 0), Handler)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thumb = hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(cert).read())).hexdigest()
     print(json.dumps({"port": server.server_address[1], "thumbprint": thumb}), flush=True)
