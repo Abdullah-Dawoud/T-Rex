@@ -253,6 +253,21 @@ public sealed partial class Workspace : IEngineHost
 
     /// <summary>Skills switched off while this run is live. A skill switched off stops being given to agents from the next dispatch on.</summary>
     public HashSet<string> RunSkillsOff { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Installs a catalog skill the planner chose during a request (the user has just allowed it) and returns it ready to supply. The files
+    /// come from the catalog's pinned source and every SHA-256 is checked, the same install the Skills page runs.
+    /// </summary>
+    private async Task<SkillContext?> InstallCatalogSkillAsync(string id, CancellationToken token)
+    {
+        var manifest = Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (manifest is null) return null;
+        var installed = await Core.Skills.InstallAsync(manifest, null, null, token).ConfigureAwait(false);
+        var contexts = new List<SkillContext>();
+        Core.Skills.AddApproved(installed, contexts, []);
+        Avalonia.Threading.Dispatcher.UIThread.Post(NotifyConnectionsChanged);
+        return contexts.FirstOrDefault();
+    }
     public event Action? RunSkillsChanged;
 
     /// <summary>
@@ -1508,8 +1523,13 @@ public sealed partial class Workspace : IEngineHost
         var candidatesNeedingConsent = consentAnswered ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : (candidateActive?.NeedApproval ?? []).Select(item => item.Skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
+        // Skills in T-Rex's catalog that are not installed yet are candidates too: the best skill for a request is often one nobody installed
+        // in advance. Chosen, it is installed for the step after one question (see RequestEngine.InstallChosenSkillAsync).
+        var catalogCandidates = inspectionOnly || Core.Skills.SafeMode ? [] : SkillSelection.InstallableFromCatalog(Core.Skills.Catalog().Skills, installedSkills,
+            OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux").Where(manifest => !chosenSkills.Contains(manifest.Id)).ToList();
+        var candidatesToInstall = catalogCandidates.Select(manifest => manifest.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidateSet = CapabilityCandidateSet.Build(
-            candidateSkills.Select(SkillSelection.Describe),
+            candidateSkills.Select(SkillSelection.Describe).Concat(catalogCandidates.Select(SkillSelection.DescribeCatalog)),
             suggestions: teamPins);
         var skillPreparationMs = System.Diagnostics.Stopwatch.GetElapsedTime(skillsStarted).TotalMilliseconds;
         foreach (var (skill, ask) in active.NeedApproval)
@@ -1555,6 +1575,7 @@ public sealed partial class Workspace : IEngineHost
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
                     && fullAccess?.Invoke() != false,
                 candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, candidatesNeedingConsent: candidatesNeedingConsent, spareMembers: SpareMembersFor(profile, members),
+                candidatesToInstall: candidatesToInstall, installCandidateSkill: InstallCatalogSkillAsync,
                 skillsOffForRun: RunSkillsOff);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly)

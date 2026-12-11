@@ -65,4 +65,27 @@ public static class SkillSelection
         var kind = manifest.Kind == Trex.Core.Skills.SkillKind.Mcp || manifest.Mcp is not null ? CapabilityKind.Tool : CapabilityKind.Skill;
         return new(kind, skill.Id, manifest.Name, description);
     }
+
+    /// <summary>
+    /// Instruction skills in T-Rex's own catalog that are not installed yet and could be installed without an account: pinned, checksummed
+    /// sources only, never one that runs only on request or that is already installed. The planner sees them beside the installed library,
+    /// so a skill that fits is not missed just because nobody installed it in advance.
+    /// </summary>
+    public static IReadOnlyList<Trex.Core.Skills.SkillManifest> InstallableFromCatalog(IEnumerable<Trex.Core.Skills.SkillManifest> catalog,
+        IEnumerable<Trex.Core.Skills.InstalledSkill> installed, string platform)
+    {
+        var have = installed.Select(skill => skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return catalog.Where(manifest => manifest.Kind == Trex.Core.Skills.SkillKind.Instructions && manifest.Source is not null && manifest.Auth is null
+                && !manifest.ExplicitInvocationOnly && !have.Contains(manifest.Id) && !Trex.Core.Skills.SkillManager.RemovedCapability(manifest.Id)
+                && (manifest.SupportedPlatforms.Count == 0 || manifest.SupportedPlatforms.Contains(platform, StringComparer.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    /// <summary>A catalog skill as a candidate: its one-line description only, so a large catalog keeps the planning prompt short.</summary>
+    public static RegisteredCapability DescribeCatalog(Trex.Core.Skills.SkillManifest manifest)
+    {
+        var description = manifest.Description.Trim();
+        if (description.Length > 140) description = description[..140].TrimEnd() + "…";
+        return new(CapabilityKind.Skill, manifest.Id, manifest.Name, description + " (Not installed yet: T-Rex installs it if chosen.)");
+    }
 }

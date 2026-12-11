@@ -261,6 +261,11 @@ public sealed class RequestOptions
     /// <summary>Candidates whose permissions are "ask each time" and that Full Access or Trust this session did not already cover. The planner
     /// may still choose them; the engine asks the user once, before the first step they were chosen for, and withholds them if refused.</summary>
     public IReadOnlySet<string> CandidatesNeedingConsent { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Candidates from T-Rex's catalog that are not installed yet. If the planner chooses one, the user is asked once and
+    /// <see cref="InstallCandidateSkill"/> installs it from its pinned source before the step runs.</summary>
+    public IReadOnlySet<string> CandidatesToInstall { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Installs one catalog skill and returns it ready to supply, or null when it could not be installed.</summary>
+    public Func<string, CancellationToken, Task<SkillContext?>>? InstallCandidateSkill { get; init; }
     /// <summary>Address where T-Rex serves the project on this computer (empty when not needed).</summary>
     public string LocalUrl { get; init; } = "";
 }

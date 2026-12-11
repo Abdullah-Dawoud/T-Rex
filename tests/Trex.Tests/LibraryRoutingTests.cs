@@ -230,6 +230,85 @@ public sealed class LibraryRoutingTests
         Assert.Contains("CAPABILITIES CHOSEN FOR THIS STEP: Video Skill (skill), Gmail (connected tool)", call.Prompt);
     }
 
+    /// <summary>
+    /// Regression: the skills that fit a website (frontend-design, web-design-guidelines and the like) were in T-Rex's catalog but not
+    /// installed, and the planner saw installed skills only, so it picked none. Catalog skills are now candidates too: chosen, the user is
+    /// asked once, T-Rex installs it, and the step's agent gets it as chosen.
+    /// </summary>
+    [Fact]
+    public async Task A_catalog_skill_the_planner_chooses_is_installed_and_reaches_the_step()
+    {
+        using var box = new Sandbox("library-catalog-install");
+        var installs = new List<string>();
+        var design = new SkillContext("frontend-design", "Frontend Design", "Distinctive, production-grade web interfaces", "folder-design", "Design instructions");
+        var leader = FixtureAdapter.Member(box.Platform, "leader", true, run: invocation => Ok(invocation.Prompt.Contains("TASK RESULTS:\n[{") ? Done
+            : """{"goal_status":"CONTINUE","reason":"One step.","tasks":[{"id":"site","title":"Build the site","objective":"Build the flower shop site","executor":"worker","difficulty":"moderate","dependencies":[],"affected_files":[],"capabilities":["frontend-design"],"capability_reason":"a polished storefront"}]}"""));
+        var worker = FixtureAdapter.Member(box.Platform, "worker", true, run: _ => Ok("""{"result":"done"}"""));
+        var host = new ScriptedHost(ApprovalDecision.Allow);
+        await new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Build a flower shop website.", Leader = leader, Members = [leader, worker],
+            Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
+            CandidateCapabilities = CapabilityCandidateSet.Build([new(CapabilityKind.Skill, "frontend-design", "Frontend Design", "Web interfaces (Not installed yet: T-Rex installs it if chosen.)")]),
+            CandidatesToInstall = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "frontend-design" },
+            InstallCandidateSkill = (id, _) => { installs.Add(id); return Task.FromResult<SkillContext?>(design); },
+        }, new AgentRegistry(box.Platform, [leader.Adapter, worker.Adapter]), host, new SessionStore(box.Platform.Paths.Sessions)).RunAsync(default);
+        Assert.Equal(["frontend-design"], installs);
+        Assert.Contains(host.ApprovalList, request => request.Title == "Install Frontend Design for this request?");
+        var call = Assert.Single(((FixtureAdapter)worker.Adapter).Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:\nBuild the site"));
+        var skill = Assert.Single(call.Skills, item => item.Id == "frontend-design");
+        Assert.True(skill.Assigned);
+        Assert.Contains("CAPABILITIES CHOSEN FOR THIS STEP: Frontend Design (skill)", call.Prompt);
+    }
+
+    [Fact]
+    public void Installable_catalog_skills_leave_out_installed_explicit_and_account_ones()
+    {
+        var source = new SkillSource();
+        var catalog = new[]
+        {
+            new SkillManifest { Id = "frontend-design", Name = "Frontend Design", Kind = SkillKind.Instructions, Source = source },
+            new SkillManifest { Id = "installed-one", Name = "Installed", Kind = SkillKind.Instructions, Source = source },
+            new SkillManifest { Id = "slash-only", Name = "Slash", Kind = SkillKind.Instructions, Source = source, ExplicitInvocationOnly = true, InvocationCommand = "/slash" },
+            new SkillManifest { Id = "no-source", Name = "No source", Kind = SkillKind.Instructions },
+            new SkillManifest { Id = "mac-only", Name = "Mac", Kind = SkillKind.Instructions, Source = source, SupportedPlatforms = ["macos"] },
+        };
+        var result = SkillSelection.InstallableFromCatalog(catalog, [Installed("installed-one")], "windows");
+        Assert.Equal(["frontend-design"], result.Select(item => item.Id));
+        Assert.Contains("Not installed yet", SkillSelection.DescribeCatalog(catalog[0]).Description);
+    }
+
+    /// <summary>
+    /// Regression: after OpenCode dropped its connection on step 2, T-Rex marked it unavailable and step 3 was "Not started" because no other
+    /// agent could take it. The engine now waits for the same agent to answer its health check and runs the step.
+    /// </summary>
+    [Fact]
+    public async Task A_step_waits_for_its_only_agent_to_come_back_instead_of_not_starting()
+    {
+        using var box = new Sandbox("library-agent-recovers");
+        AgentRegistry? registry = null;
+        TeamMember? worker = null;
+        var leader = FixtureAdapter.Member(box.Platform, "leader", canWrite: false, run: invocation =>
+        {
+            if (invocation.Prompt.Contains("TASK RESULTS:\n[{")) return Ok(Done);
+            // The worker drops its connection while the plan is made, as OpenCode did between two steps of the user's run.
+            registry!.RegisterResult(worker!.Id, success: false, reason: "ECONNRESET", immediate: true);
+            return Ok("""{"goal_status":"CONTINUE","reason":"One step.","tasks":[{"id":"site","title":"Build the site","objective":"Build it","executor":"worker","difficulty":"moderate","dependencies":[],"affected_files":["index.html"]}]}""");
+        });
+        worker = FixtureAdapter.Member(box.Platform, "worker", canWrite: true, run: _ => { File.WriteAllText(Path.Combine(box.Project, "index.html"), "<html></html>"); return Ok("""{"result":"done"}"""); });
+        registry = new AgentRegistry(box.Platform, [leader.Adapter, worker.Adapter]);
+        var session = await new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Build the site.", Leader = leader, Members = [leader, worker],
+            Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
+            AutomaticRecovery = true, TransportRecoveryAttempts = 3, TransportRecoveryDelay = TimeSpan.FromMilliseconds(1), MaximumAutomaticHandoffs = 3,
+        }, registry, new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions)).RunAsync(default);
+        var timeline = string.Join("\n", session.Timeline.Select(entry => entry.Kind + ": " + entry.Text));
+        Assert.True(session.Timeline.Any(entry => entry.Text.Contains("worker is back")), timeline);
+        Assert.DoesNotContain(session.Timeline, entry => entry.Text.StartsWith("Not started", StringComparison.Ordinal));
+        Assert.Single(((FixtureAdapter)worker.Adapter).Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:"));
+    }
+
     private sealed class MemoryStore : Trex.Core.Platform.ISecureStore
     {
         private readonly Dictionary<string, string> _values = [];

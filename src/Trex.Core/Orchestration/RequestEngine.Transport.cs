@@ -57,6 +57,27 @@ public sealed partial class RequestEngine
     }
 
     /// <summary>
+    /// Waits for an agent that was marked unavailable to answer its own health check again, within the transport attempt budget and window.
+    /// True when it is back; its failure streak is then cleared so the next step can go to it.
+    /// </summary>
+    private async Task<bool> AgentRecoversAsync(TeamMember member, string taskId, CancellationToken cancellationToken)
+    {
+        var budget = TransportAttemptBudget;
+        if (!_options.AutomaticRecovery || budget == 0) return false;
+        var ends = DateTimeOffset.UtcNow + _options.TransportRecoveryWindow;
+        AddTimeline(TimelineKind.Fallback, $"{member.Name} was unavailable and no other agent can take this step. Waiting for it to come back.", taskId);
+        for (var attempt = 0; attempt < budget && DateTimeOffset.UtcNow < ends; attempt++)
+        {
+            await Task.Delay(TransportWait(attempt, _options.TransportRecoveryDelay), cancellationToken).ConfigureAwait(false);
+            if (!await TransportReachableAsync(member, cancellationToken).ConfigureAwait(false)) continue;
+            _registry.RegisterResult(member.Id, success: true);
+            AddTimeline(TimelineKind.Info, $"{member.Name} is back; the step continues.", taskId);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// What a continuation is told about the attempt that stopped: what it already did, the files as they were, and the text it had
     /// already produced. Used for a reconnect on the same agent and for a task the user continues from a saved checkpoint.
     /// </summary>

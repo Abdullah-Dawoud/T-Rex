@@ -231,13 +231,14 @@ public sealed partial class RequestEngine
         // agent is told to apply it; handing it over as "optional" is what let agents skip the skills chosen for them.
         var own = _skills.Select(skill => skill.Assigned ? skill : skill with { Assigned = true }).ToList();
         // A direct answer has no plan to choose for it, so the whole library goes with it as optional help: the agent picks what it needs.
+        var pool = CandidateSkillPool();
         if (taskId.Length == 0 && _directLibrary)
-            return own.Concat(_options.CandidateSkills.Where(skill => OpenToDirectAnswer(skill.Id) && own.All(have => have.Id != skill.Id))).ToList();
-        if (taskId.Length == 0 || _options.CandidateSkills.Count == 0) return own;
+            return own.Concat(pool.Where(skill => OpenToDirectAnswer(skill.Id) && own.All(have => have.Id != skill.Id))).ToList();
+        if (taskId.Length == 0 || pool.Count == 0) return own;
         var chosen = ChosenCapabilities(taskId);
         if (chosen.Count == 0) return own;
         var reason = Tasks().FirstOrDefault(task => task.Id == taskId)?.CapabilityReason ?? "";
-        return own.Concat(_options.CandidateSkills.Where(skill => chosen.Contains(skill.Id) && own.All(have => have.Id != skill.Id))
+        return own.Concat(pool.Where(skill => chosen.Contains(skill.Id) && own.All(have => have.Id != skill.Id))
             .Select(skill => skill with { Assigned = true, AssignedReason = reason })).ToList();
     }
 
@@ -267,6 +268,15 @@ public sealed partial class RequestEngine
                     + string.Join(", ", others) + ".");
         }
         return builder.ToString();
+    }
+
+    /// <summary>Catalog skills installed during this request because the planner chose them.</summary>
+    private readonly List<SkillContext> _installedForRun = [];
+
+    /// <summary>Every candidate skill this request can supply: the installed library plus what it installed from the catalog.</summary>
+    private IReadOnlyList<SkillContext> CandidateSkillPool()
+    {
+        lock (_installedForRun) return _installedForRun.Count == 0 ? _options.CandidateSkills : [.. _options.CandidateSkills, .. _installedForRun];
     }
 
     /// <summary>Set while a question or plan is answered directly, so the library goes with that one call.</summary>
@@ -1453,6 +1463,12 @@ public sealed partial class RequestEngine
     /// <summary>Why a skill is not given to this agent, or empty when it is. The reason is shown in the timeline.</summary>
     internal string SkillWithheldReason(string skillId, TeamMember member, IReadOnlySet<string>? validSkillIds, bool consentPendingCounts = false)
     {
+        if (skillId.Length > 0 && _options.CandidatesToInstall.Contains(skillId))
+        {
+            lock (_candidateConsent)
+                if (_candidateConsent.TryGetValue(skillId, out var installed)) return installed ? "" : "it could not be installed for this request";
+            return consentPendingCounts ? "" : "it is not installed yet";
+        }
         if (skillId.Length > 0 && _options.CandidatesNeedingConsent.Contains(skillId))
             lock (_candidateConsent)
             {
@@ -1466,7 +1482,8 @@ public sealed partial class RequestEngine
             return "the skill is pinned to other agents in Settings";
         if (_options.SkillProviderAgents.TryGetValue(skillId, out var compatible) && !compatible.Contains(member.Id))
             return "this agent's provider cannot take it";
-        if (validSkillIds is not null && !validSkillIds.Contains(skillId))
+        // A skill installed during this request was checked when it installed; the dispatch check list was built before it existed.
+        if (validSkillIds is not null && !validSkillIds.Contains(skillId) && !_options.CandidatesToInstall.Contains(skillId))
             return "it did not pass the check for this agent";
         if (skillId == Trex.Core.Connections.GraphifyExtension.Id && !member.CanReadFiles)
             return "this agent cannot read project files";
@@ -1484,8 +1501,8 @@ public sealed partial class RequestEngine
     /// </summary>
     private async Task ConsentToChosenCandidatesAsync(string taskId, TeamMember member, CancellationToken token)
     {
-        if (taskId.Length == 0 || _options.CandidatesNeedingConsent.Count == 0) return;
-        var pending = ChosenCapabilities(taskId).Where(_options.CandidatesNeedingConsent.Contains).ToList();
+        if (taskId.Length == 0 || _options.CandidatesNeedingConsent.Count + _options.CandidatesToInstall.Count == 0) return;
+        var pending = ChosenCapabilities(taskId).Where(id => _options.CandidatesNeedingConsent.Contains(id) || _options.CandidatesToInstall.Contains(id)).ToList();
         if (pending.Count == 0) return;
         await _candidateConsentGate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -1495,6 +1512,11 @@ public sealed partial class RequestEngine
                 lock (_candidateConsent) if (_candidateConsent.ContainsKey(id)) continue;
                 var name = _options.CandidateCapabilities.Candidates.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
                 var reason = Tasks().FirstOrDefault(task => task.Id == taskId)?.CapabilityReason ?? "";
+                if (_options.CandidatesToInstall.Contains(id))
+                {
+                    await InstallChosenSkillAsync(id, name, reason, taskId, member, token).ConfigureAwait(false);
+                    continue;
+                }
                 var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest($"Use {name} for this request?",
                     $"The planner chose {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. Its permissions are set to ask each time. "
                     + "Allowing it gives it to the agents this request assigns it to; every sensitive call it makes is still asked about separately.", [member.Name])
@@ -1505,6 +1527,23 @@ public sealed partial class RequestEngine
             }
         }
         finally { _candidateConsentGate.Release(); }
+    }
+
+    /// <summary>Asks once, then installs a catalog skill the planner chose, from its pinned and checksummed source, for this request's agents.</summary>
+    private async Task InstallChosenSkillAsync(string id, string name, string reason, string taskId, TeamMember member, CancellationToken token)
+    {
+        var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest($"Install {name} for this request?",
+            $"The planner chose the skill {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. It is in T-Rex's catalog but not installed. "
+            + "Installing downloads its files from the pinned source in the catalog, checks every file's SHA-256, and adds it to your skills.", [member.Name])
+            { Risk = ApprovalRisk.Network, Summary = $"Install the skill {name}", Target = id, ToolId = id, TaskId = taskId }, token, beforeDispatch: true).ConfigureAwait(false);
+        SkillContext? installed = null;
+        if (decision is (ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession) && _options.InstallCandidateSkill is { } install)
+            try { installed = await install(id, token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log?.Error("candidate_skill_install_failed", ex); }
+        if (installed is not null) lock (_installedForRun) _installedForRun.Add(installed with { Assigned = true, AssignedReason = reason });
+        lock (_candidateConsent) _candidateConsent[id] = installed is not null;
+        AddTimeline(installed is not null ? TimelineKind.Info : TimelineKind.Warning,
+            installed is not null ? $"Installed the skill {name} from T-Rex's catalog for this request." : $"The skill {name} was not installed, so the step runs without it.", taskId);
     }
 
     /// <summary>Puts one timeline warning per agent and skill for a chosen skill that was not given to the agent.</summary>
@@ -2189,6 +2228,11 @@ public sealed partial class RequestEngine
             RaiseTask(task);
             return true;
         }
+        // The agent was marked unavailable after a dropped connection or a failed run and nobody else can take the step: wait it out and check
+        // the same agent again before giving up on the step. Signed-out agents and spent consumption are not waited for here.
+        if (configuration is null && !exhausted && fitsWrite && !health.Healthy && !health.RequiresSignIn
+            && await AgentRecoversAsync(member, task.Id, cancellationToken).ConfigureAwait(false))
+            return true;
         UpdateTask(task, TaskState.Blocked, error: $"Not started. {why}. No compatible authorized agent is available.");
         Fail(task.Error, TaskUnit(task.Id));
         AddTimeline(TimelineKind.Failed, $"Not started: {task.Label}. {why}.", task.Id);
