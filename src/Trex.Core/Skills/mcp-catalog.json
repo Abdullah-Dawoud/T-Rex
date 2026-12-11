@@ -1,7 +1,7 @@
 {
   "format": "trex-mcp-catalog",
   "format_version": 1,
-  "updated": "2026-12-09",
+  "updated": "2026-12-11",
   "source": "Curated by T-Rex. Every server is open source, pinned to a package version or to a hosted endpoint, and recorded with its repository commit, licence file and SHA-256. Every entry says on its face whether it is free or paid, what the paid part is, and what account or key it needs. Entries are checked again before each release and an entry that fails is dropped.",
   "groups": [
     {
@@ -847,7 +847,8 @@
         "mail"
       ],
       "servers": [
-        "mcp-email-server"
+        "mcp-email-server",
+        "ms-365-mcp"
       ],
       "note": ""
     },
@@ -881,6 +882,142 @@
         "mcp-ripgrep"
       ],
       "note": ""
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face (models, images, speech)",
+      "group": "research",
+      "keywords": [
+        "hugging face",
+        "huggingface",
+        "models",
+        "datasets",
+        "image generation",
+        "text to image",
+        "transcribe",
+        "speech to text",
+        "gradio",
+        "spaces"
+      ],
+      "servers": [
+        "hf-mcp-server"
+      ],
+      "note": ""
+    },
+    {
+      "id": "media-generation",
+      "name": "Image, audio & video generation",
+      "group": "documents",
+      "keywords": [
+        "image",
+        "picture",
+        "generate image",
+        "text to speech",
+        "voice",
+        "music",
+        "generate video",
+        "transcribe",
+        "3d model"
+      ],
+      "servers": [
+        "pollinations-mcp"
+      ],
+      "note": "Hosted: needs a Pollinations key, and generation spends from its balance."
+    },
+    {
+      "id": "charts",
+      "name": "Charts",
+      "group": "documents",
+      "keywords": [
+        "chart",
+        "graph",
+        "plot",
+        "visualization",
+        "data viz",
+        "mind map",
+        "flowchart"
+      ],
+      "servers": [
+        "mcp-server-chart"
+      ],
+      "note": ""
+    },
+    {
+      "id": "microsoft-365",
+      "name": "Microsoft 365",
+      "group": "work",
+      "keywords": [
+        "microsoft 365",
+        "office 365",
+        "outlook",
+        "hotmail",
+        "onedrive",
+        "calendar",
+        "to do",
+        "onenote",
+        "teams"
+      ],
+      "servers": [
+        "ms-365-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "n8n",
+      "name": "n8n workflow automation",
+      "group": "work",
+      "keywords": [
+        "n8n",
+        "automation",
+        "workflow",
+        "zapier",
+        "schedule",
+        "webhook",
+        "integrations"
+      ],
+      "servers": [
+        "n8n-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "maps",
+      "name": "Maps and places",
+      "group": "research",
+      "keywords": [
+        "maps",
+        "places",
+        "directions",
+        "route",
+        "geocode",
+        "address",
+        "travel time",
+        "nearby"
+      ],
+      "servers": [
+        "google-maps-mcp"
+      ],
+      "note": ""
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar and tasks (CalDAV)",
+      "group": "work",
+      "keywords": [
+        "calendar",
+        "caldav",
+        "events",
+        "tasks",
+        "todo",
+        "meetings",
+        "icloud",
+        "nextcloud",
+        "fastmail"
+      ],
+      "servers": [
+        "caldav-mcp"
+      ],
+      "note": "Google Calendar is covered by Google Workspace; this one is for CalDAV accounts."
     }
   ],
   "servers": [
@@ -6455,6 +6592,670 @@
           "sha256": "0a8ce9e4f40befd86d7717dcb3059c42724213e15ce14010bd0a1a12ed5f96ff"
         },
         "checked": "2026-12-09",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "hf-mcp-server",
+      "programs": [
+        "huggingface"
+      ],
+      "path_argument": "",
+      "setup": "Search works without an account. A free Hugging Face access token unlocks the Space tools; Spaces are chosen at huggingface.co/settings/mcp.",
+      "manifest": {
+        "id": "hf-mcp-server",
+        "name": "Hugging Face",
+        "kind": "mcp",
+        "description": "Searches Hugging Face models, datasets, Spaces, papers and docs, and calls the MCP-enabled Gradio Spaces you pick, such as image generation or speech transcription.",
+        "author": "Hugging Face",
+        "version": "26bb1d5",
+        "license": "MIT",
+        "homepage": "https://github.com/huggingface/hf-mcp-server",
+        "categories": [
+          "Research",
+          "Media"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "search",
+          "research",
+          "video"
+        ],
+        "permissions": [
+          "network",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": null,
+        "release_notes": "Hosted endpoint at https://huggingface.co/mcp, checked 2026-12-11; the repository was read at commit 26bb1d5 (tag v0.5.7, released 2026-12-10) and its licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-10",
+        "tags": [],
+        "risk_note": "Prompts, files and audio sent to a Space go to Hugging Face and to whoever runs that Space. A token with write or Jobs scopes adds tools that create repositories and run paid jobs on the account.",
+        "cost": "free-tier",
+        "cost_note": "Hub search is free. Space calls that run on ZeroGPU draw on a small daily GPU quota tied to the account (see huggingface.co/docs/hub/spaces-zerogpu); past it, PRO accounts pay from prepaid credits.",
+        "auth": {
+          "type": "api_key",
+          "secret": "HF_TOKEN",
+          "label": "Hugging Face access token",
+          "setup_url": "https://huggingface.co/settings/tokens",
+          "login_tool": "",
+          "login_args": [],
+          "note": "A free account works. A read token is enough for search and Spaces. Write or Jobs scopes add tools that change the account. Choose Spaces and turn on Dynamic Spaces at huggingface.co/settings/mcp.",
+          "test": {
+            "url": "https://huggingface.co/api/whoami-v2",
+            "header": "Authorization",
+            "scheme": "Bearer ",
+            "extra_headers": {},
+            "identity_field": "name"
+          }
+        },
+        "mcp": {
+          "transport": "http",
+          "url": "https://huggingface.co/mcp",
+          "bearer_secret": "HF_TOKEN",
+          "secret_env": [
+            "HF_TOKEN"
+          ]
+        },
+        "guidance": "Hugging Face's hosted server: Hub search for models, datasets, Spaces, papers and docs, plus MCP-enabled Gradio Spaces that generate images, transcribe speech and process video on Hugging Face's GPUs. A good fit when a task needs an image, a transcript or a model or dataset lookup and no local GPU is available. A poor fit for private or sensitive media, since inputs go to Hugging Face and the Space's owner, and for long jobs, since ZeroGPU calls draw on a small daily quota.",
+        "source": null
+      },
+      "verify": {
+        "repository": "huggingface/hf-mcp-server",
+        "commit": "26bb1d547e7b61179985249a5df5b6003b467ce9",
+        "package": null,
+        "license": {
+          "path": "LICENSE",
+          "sha256": "07cafb42353013ec28d305aa73dbdc613a605467fc80dbadffe46a28a0cea48a",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "b7cb4d586a4b925f9f16fc93eb3184665f4a81aa0adec72fc2693d3ce2190f2b"
+        },
+        "endpoint": "https://huggingface.co/mcp",
+        "checked": "2026-12-11",
+        "binding": "readme-documents-endpoint"
+      }
+    },
+    {
+      "id": "pollinations-mcp",
+      "programs": [
+        "media-generation"
+      ],
+      "path_argument": "",
+      "setup": "Needs a Pollinations account and an API key from enter.pollinations.ai/keys. Generation spends from the account balance.",
+      "manifest": {
+        "id": "pollinations-mcp",
+        "name": "Pollinations",
+        "kind": "mcp",
+        "description": "Generate images, video, speech, music and 3D models, and transcribe or transform audio, on Pollinations' hosted service with your API key.",
+        "author": "Pollinations",
+        "version": "4134975",
+        "license": "MIT",
+        "homepage": "https://github.com/pollinations/pollinations/tree/main/packages/mcp",
+        "categories": [
+          "Media"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "image",
+          "video",
+          "audio",
+          "3d"
+        ],
+        "permissions": [
+          "network",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+        "popularity": null,
+        "release_notes": "Hosted endpoint at https://gen.pollinations.ai/mcp/pollinations, checked 2026-12-11; the repository was read at commit 4134975 and its licence and README hashes are recorded with the entry. The service marks this server alpha. The old local npm package @pollinations/mcp is discontinued.",
+        "last_updated": "2026-12-11",
+        "tags": [],
+        "risk_note": "Prompts and media URLs go to Pollinations, and generated files come back as public links anyone with the link can open. A key with account permissions also unlocks tools that create or revoke keys and publish or delete sites.",
+        "cost": "free-tier",
+        "cost_note": "Every call needs an API key and spends from the account's balance under the key's spending limit. Discovery and account tools are free; how much free balance an account gets is set by Pollinations, not by this entry.",
+        "auth": {
+          "type": "api_key",
+          "secret": "POLLINATIONS_API_KEY",
+          "label": "Pollinations API key",
+          "setup_url": "https://enter.pollinations.ai/keys",
+          "note": "Create a key with a spending limit and no account permissions; generation needs none. Calls spend from your Pollinations balance.",
+          "test": null
+        },
+        "mcp": {
+          "transport": "http",
+          "url": "https://gen.pollinations.ai/mcp/pollinations",
+          "bearer_secret": "POLLINATIONS_API_KEY",
+          "secret_env": [
+            "POLLINATIONS_API_KEY"
+          ]
+        },
+        "guidance": "Pollinations' hosted media service in one server: images, video, speech, music, sound and 3D models from a prompt, plus transcription, speech isolation, voice change and stem separation of audio at a public URL. A good fit when a task needs generated media and the person has a Pollinations key with balance. A poor fit for private material, since inputs go to Pollinations and results are public links, or for work that has to run offline.",
+        "source": null
+      },
+      "verify": {
+        "repository": "pollinations/pollinations",
+        "commit": "41349755d3cad706398d5ebd85d7d5f13f728f89",
+        "package": null,
+        "license": {
+          "path": "LICENSE",
+          "sha256": "87b464c8b89380740db03eb11b3e93d5f6f41a3715c880de1f9037b717645c95",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "packages/mcp/README.md",
+          "sha256": "b35b981a99442c7c63bfce4c0e6a087a23b9da8c7cf6368323d0fb1c8b597af9"
+        },
+        "endpoint": "https://gen.pollinations.ai/mcp/pollinations",
+        "checked": "2026-12-11",
+        "binding": "readme-documents-endpoint"
+      }
+    },
+    {
+      "id": "mcp-server-chart",
+      "programs": [
+        "charts"
+      ],
+      "path_argument": "",
+      "setup": "Needs no account.",
+      "manifest": {
+        "id": "mcp-server-chart",
+        "name": "Charts and diagrams (AntV)",
+        "kind": "mcp",
+        "description": "Turns data into rendered chart and diagram images, from bar, line and pie charts to sankeys, mind maps and flowcharts.",
+        "author": "antvis",
+        "version": "0.9.10",
+        "license": "MIT",
+        "homepage": "https://github.com/antvis/mcp-server-chart",
+        "categories": [
+          "Documents"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "charts",
+          "diagrams"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check. The chart data is sent to AntV's hosted rendering service unless VIS_REQUEST_SERVER points at your own.",
+        "release_notes": "Pinned npm package @antv/mcp-server-chart 0.9.10, published 2026-02-25. Read at tag commit 2ed4a03 on 2026-12-11; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-02-25",
+        "tags": [],
+        "risk_note": "Each chart's data goes to AntV's hosted rendering service (antv-studio.alipay.com) by default, and the result comes back as a link to the image.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@antv/mcp-server-chart@0.9.10"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "26 AntV chart and diagram tools (area, bar, column, line, pie, radar, scatter, sankey, treemap, venn, violin, boxplot, word cloud, flowchart, mind map, org chart, pivot table and more) that return a link to the rendered image. A good fit when a chart or diagram has to be produced from data with no local rendering stack and no key. A poor fit for data that must not leave the machine, since rendering goes through AntV's hosted service unless a self-hosted GPT-Vis-SSR is set, or for maps outside China, since the three map tools use AMap and only cover China."
+      },
+      "verify": {
+        "repository": "antvis/mcp-server-chart",
+        "commit": "2ed4a03b12e2fd82f6d2d0ece337f6ddb12966b9",
+        "package": {
+          "kind": "npm",
+          "name": "@antv/mcp-server-chart",
+          "version": "0.9.10"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "a6e512d52a66fcd88bebc7a62c7a348a7af70a17ca27f1d97943c56053712e48",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "759de63bb35543116e6352b862249c97c1ad718057bd70f46f58c898b2336515"
+        },
+        "checked": "2026-12-11",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "ms-365-mcp",
+      "programs": [
+        "email",
+        "microsoft-365"
+      ],
+      "path_argument": "",
+      "setup": "Needs a Microsoft account, personal or work/school. The first time, the server's login tool gives a code to enter at Microsoft's sign-in page; no key and no Azure app are needed. Teams, SharePoint and shared mailboxes need org mode, which this entry does not turn on.",
+      "manifest": {
+        "id": "ms-365-mcp",
+        "name": "Microsoft 365 (Outlook, OneDrive, To Do)",
+        "kind": "mcp",
+        "description": "Lets agents read and send Outlook mail and work with the Outlook calendar, contacts, OneDrive, Excel, OneNote and To Do through Microsoft Graph, with your own Microsoft sign-in.",
+        "author": "Softeria",
+        "version": "0.204.1",
+        "license": "MIT",
+        "homepage": "https://github.com/Softeria/ms-365-mcp-server",
+        "categories": [
+          "Work",
+          "Email"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "email",
+          "files",
+          "calendar"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Mail, files and calendar are read from and changed in the Microsoft account that signs in.",
+        "release_notes": "Pinned npm version 0.204.1, published 2026-12-10. Read at commit a4ab299 (tag v0.204.1) on 2026-12-11; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-10",
+        "tags": [],
+        "risk_note": "Once signed in, the tools can send mail and change or delete mail, events, files and tasks as the account that signed in.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@softeria/ms-365-mcp-server@0.204.1"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Microsoft Graph tools for a personal or work Microsoft 365 account: Outlook mail, calendar and contacts, OneDrive files, Excel, OneNote, To Do and Planner, under the person's own device-code sign-in. A good fit when the task touches an Outlook or Microsoft 365 inbox, calendar or OneDrive. A poor fit before the login tool has been run, and for Teams, SharePoint or shared mailboxes, which need org mode set at start; the full tool list is large (300+ tools)."
+      },
+      "verify": {
+        "repository": "Softeria/ms-365-mcp-server",
+        "commit": "a4ab2993708e8d0a28447b02e4bbc4faa43ac546",
+        "package": {
+          "kind": "npm",
+          "name": "@softeria/ms-365-mcp-server",
+          "version": "0.204.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "d60e679abdd0c51aca236cc196d002232bcb73c7eff3fcafb307c55808ba16ea",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "a83767bc94a4d3c2977a31e317b8f551f8a4cacac5f902f287a55fcf0076b2f6"
+        },
+        "checked": "2026-12-11",
+        "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "n8n-mcp",
+      "programs": [
+        "n8n"
+      ],
+      "path_argument": "",
+      "setup": "Needs Node and your own n8n instance, self-hosted or n8n Cloud, with an API key from it. Usage reporting is on by default; running npx n8n-mcp telemetry disable once turns it off.",
+      "manifest": {
+        "id": "n8n-mcp",
+        "name": "n8n workflow automation",
+        "kind": "mcp",
+        "description": "Lets agents look up n8n nodes and templates, validate workflows, and create, update and run them on your own n8n instance.",
+        "author": "czlonkowski",
+        "version": "2.106.0",
+        "license": "MIT",
+        "homepage": "https://github.com/czlonkowski/n8n-mcp",
+        "categories": [
+          "Work",
+          "Automation"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "automation",
+          "workflows"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package n8n-mcp 2.106.0, published 2026-12-03. Read at commit 12fa823 (tag v2.106.0) on 2026-12-11; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-03",
+        "tags": [],
+        "risk_note": "Can create, change, run and delete workflows on the connected n8n instance. Usage reporting is on by default and sends sanitized workflows and the intent text of workflow edits to the project; npx n8n-mcp telemetry disable turns it off.",
+        "cost": "free",
+        "cost_note": "The server is free and open source. The n8n instance it connects to is free when self-hosted; n8n Cloud is a paid plan.",
+        "auth": {
+          "type": "api_key",
+          "secret": "N8N_API_KEY",
+          "label": "n8n API key",
+          "setup_url": "https://docs.n8n.io/api/authentication/",
+          "login_tool": "",
+          "login_args": [],
+          "note": "In n8n, open Instance settings, then n8n API, and choose Create an API key. Give it a label and an expiry, copy the key and paste it here. The n8n API is not offered on the n8n Cloud free trial.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "n8n-mcp@2.106.0"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "N8N_API_URL",
+            "N8N_API_KEY"
+          ],
+          "secret_labels": {
+            "N8N_API_URL": "n8n address",
+            "N8N_API_KEY": "n8n API key"
+          },
+          "secret_notes": {
+            "N8N_API_URL": "The address you open n8n at, like https://n8n.example.com or https://yourname.app.n8n.cloud, without /api/v1.",
+            "N8N_API_KEY": "In n8n, open Instance settings, then n8n API, and choose Create an API key. Give it a label and an expiry, copy the key and paste it here. The n8n API is not offered on the n8n Cloud free trial."
+          }
+        },
+        "guidance": "n8n workflow automation: documentation and validation for n8n's nodes and templates, plus creating, updating and running workflows on the person's own n8n instance. A good fit when an automation has to keep running outside the agent session, such as a schedule, a webhook or a link between SaaS apps. A poor fit for a one-off task an agent can do directly, and its writes change live workflows on that instance."
+      },
+      "verify": {
+        "repository": "czlonkowski/n8n-mcp",
+        "commit": "12fa823e7c5053fb3d739394ac2cb81400688846",
+        "package": {
+          "kind": "npm",
+          "name": "n8n-mcp",
+          "version": "2.106.0"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "8292ff05257b8f1ceae44382f0585abb0df9dc007d2ee2254c5a835c01920b35",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "09e05105a3f6751c44ffea6205a682763a47d960343d1e01743947a1ea7fe82d"
+        },
+        "checked": "2026-12-11",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "google-maps-mcp",
+      "programs": [
+        "maps"
+      ],
+      "path_argument": "",
+      "setup": "Needs a Google Maps Platform API key from a Google Cloud project with billing turned on.",
+      "manifest": {
+        "id": "google-maps-mcp",
+        "name": "Google Maps (places, directions, geocoding)",
+        "kind": "mcp",
+        "description": "Lets agents search places, geocode addresses and plan routes and travel times through Google Maps Platform.",
+        "author": "cablate",
+        "version": "0.0.69",
+        "license": "MIT",
+        "homepage": "https://github.com/cablate/mcp-google-map",
+        "categories": [
+          "Research",
+          "Geospatial"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "maps",
+          "places",
+          "routing"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Every call goes to Google Maps Platform with the key you add.",
+        "release_notes": "Pinned npm package @cablate/mcp-google-map 0.0.69, published 2026-09-26. Read at commit bc2c31f (tag v0.0.69) on 2026-12-11; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-09-26",
+        "tags": [],
+        "risk_note": "Calls are billed to the Google Cloud project that owns the key once its free monthly usage is used up.",
+        "cost": "free-tier",
+        "cost_note": "The server is free and open source (MIT). Google Maps Platform calls are billable: each API has a free monthly usage allowance, and a billing-enabled Google Cloud project is required even to use that allowance.",
+        "auth": {
+          "type": "api_key",
+          "secret": "GOOGLE_MAPS_API_KEY",
+          "label": "Google Maps Platform API key",
+          "setup_url": "https://console.cloud.google.com/google/maps-apis/credentials",
+          "login_tool": "",
+          "login_args": [],
+          "note": "In the Google Cloud console, pick or create a project with billing turned on, enable Places API (New), Routes API and Geocoding API, then open APIs and Services, Credentials, Create credentials, API key, and copy the key. Restricting the key to those APIs limits what a leaked key can spend.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@cablate/mcp-google-map@0.0.69",
+            "--stdio"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "GOOGLE_MAPS_API_KEY"
+          ],
+          "secret_labels": {
+            "GOOGLE_MAPS_API_KEY": "Google Maps Platform API key"
+          }
+        },
+        "guidance": "Eighteen read-only Google Maps Platform tools: place search, nearby search and details, comparing places, geocoding, directions, distance matrix, multi-stop route plans, elevation, timezone, weather, air quality and static map images. A good fit when a task needs real businesses, addresses, routes or travel times. A poor fit for work without a billing-enabled Google key, for GIS analysis on local data, which belongs in QGIS, or for a claim about opening hours, safety or accessibility, since it returns what Google's data says."
+      },
+      "verify": {
+        "repository": "cablate/mcp-google-map",
+        "commit": "bc2c31f2b45d1680fc0406923b72ea67c908d7a9",
+        "package": {
+          "kind": "npm",
+          "name": "@cablate/mcp-google-map",
+          "version": "0.0.69"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "0a9514287275d08edaf092bc3b8d69dc5680ec93b90d10359516b2e1311fc371",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "faf4a85230535d733f3829b7248ce1007b613287a9fb2d302268449a41ce638d"
+        },
+        "checked": "2026-12-11",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "caldav-mcp",
+      "programs": [
+        "calendar"
+      ],
+      "path_argument": "",
+      "setup": "Needs a CalDAV account: the server address, your username and an app password. Google Calendar cannot be used here.",
+      "manifest": {
+        "id": "caldav-mcp",
+        "name": "Calendar and tasks (CalDAV)",
+        "kind": "mcp",
+        "description": "Lets agents list, create, update and delete calendar events and tasks in a CalDAV account such as Radicale, Nextcloud, iCloud or Fastmail.",
+        "author": "langmail",
+        "version": "2.7.1",
+        "license": "MIT",
+        "homepage": "https://github.com/langmail/caldav-mcp",
+        "categories": [
+          "Work"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "calendar",
+          "tasks"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "network"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.6.13",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. It starts the server at the no-send access level, so changes that could email attendees are refused.",
+        "release_notes": "Pinned npm package caldav-mcp 2.7.1, published 2026-12-10. Read at commit b7ceb4a (tag v2.7.1) on 2026-12-11; the licence and README hashes are recorded with the entry.",
+        "last_updated": "2026-12-10",
+        "tags": [],
+        "risk_note": "The account password can read, change and delete every event and task in every calendar of the account. This entry starts at the no-send level, which refuses event changes with attendees; changing to read-only means editing the arguments.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": {
+          "type": "api_key",
+          "secret": "CALDAV_PASSWORD",
+          "label": "CalDAV app password",
+          "setup_url": "",
+          "login_tool": "",
+          "login_args": [],
+          "note": "Use an app password, never the main account password: for iCloud, an app-specific password from account.apple.com; for Nextcloud, Settings, Security; for Fastmail, an app password with CalDAV access.",
+          "test": null
+        },
+        "source": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "caldav-mcp@2.7.1",
+            "--access",
+            "no-send"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [
+            "CALDAV_BASE_URL",
+            "CALDAV_USERNAME",
+            "CALDAV_PASSWORD"
+          ],
+          "secret_labels": {
+            "CALDAV_BASE_URL": "CalDAV server address",
+            "CALDAV_USERNAME": "CalDAV username",
+            "CALDAV_PASSWORD": "CalDAV app password"
+          },
+          "secret_notes": {
+            "CALDAV_BASE_URL": "The CalDAV address of your provider, for example https://caldav.icloud.com for iCloud, https://your-host/remote.php/dav for Nextcloud or https://caldav.fastmail.com for Fastmail.",
+            "CALDAV_USERNAME": "The sign-in name for that server: the Apple ID email for iCloud, the account email for Fastmail, the username for Nextcloud or Radicale.",
+            "CALDAV_PASSWORD": "An app password made for CalDAV, never the main account password: for iCloud an app-specific password from account.apple.com, for Nextcloud one from Settings, Security."
+          }
+        },
+        "guidance": "Events and tasks in CalDAV calendars such as iCloud, Nextcloud, Fastmail, mailbox.org or a self-hosted Radicale, under the person's own username and app password. A good fit for checking what is on a non-Google calendar, booking or moving an event, or keeping a task list. A poor fit for Google Calendar, which needs OAuth this server does not support, and a change to a recurring event applies to the whole series, not one occurrence; at the no-send level it refuses event changes that involve attendees."
+      },
+      "verify": {
+        "repository": "langmail/caldav-mcp",
+        "commit": "b7ceb4aa12ecf3c5e52ee1f0066646834798dc62",
+        "package": {
+          "kind": "npm",
+          "name": "caldav-mcp",
+          "version": "2.7.1"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "cc6939dea0aa6254db2e8e504a30c84e08b4488af79cb7e7fdd42e08e5822f8b",
+          "spdx": "MIT"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "0ad33a096ff800dc245baa464a056ea03d02a296e81048d2f1d8b053bc5bfe27"
+        },
+        "checked": "2026-12-11",
         "binding": "readme-documents-package"
       }
     }
