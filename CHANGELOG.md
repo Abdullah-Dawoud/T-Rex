@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.1
+
+- A backup model missing from its agent's model list is not used, and T-Rex says so at startup.
+- Agents are told the script a non-Latin request is written in, so an Arabic request is not read as another language.
+- T-Rex records which given skills show up in what the agent did, and says when a chosen skill left no trace.
+- The test suites pass on a developer machine with the agents installed, the capability graph reads Windows paths on every system, and the release script reads zip archives on the Windows build machine.
+
 ## 2.9.0
 
 - The planner is offered the whole library in every team mode, including skills from T-Rex's catalog that are not installed yet. A chosen catalog skill is installed after one question, from its pinned and checksummed source, and reaches the step that needs it.
