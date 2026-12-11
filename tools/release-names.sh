@@ -53,7 +53,10 @@ list_archive() {
         # on windows-2025 its Expand-Archive calls a three-argument ExtractToDirectory overload
         # the image's .NET does not have, so it throws instead of extracting.
         dir=$(mktemp -d)
-        powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('$1', '$dir')" >/dev/null
+        # Windows PowerShell does not read the shell's /tmp path, so both paths go to it in Windows form.
+        win_zip=$1; win_dir=$dir
+        if command -v cygpath >/dev/null 2>&1; then win_zip=$(cygpath -w "$1"); win_dir=$(cygpath -w "$dir"); fi
+        powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('$win_zip', '$win_dir')" >/dev/null
         (cd "$dir" && find . -type f | sed 's|^\./||' | tr '\\' '/')
         rm -rf "$dir"
       fi

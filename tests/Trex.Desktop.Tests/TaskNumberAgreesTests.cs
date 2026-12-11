@@ -40,7 +40,8 @@ public sealed class TaskNumberAgreesTests
     [Fact]
     public void The_plan_and_the_engine_read_the_same_helper()
     {
-        Assert.Contains("TaskNumber.Of", Read("Pages", "TaskPlanView.cs"));
+        // The plan card shows one line per step and no step number since the one-line plan rows, so it has no number to disagree on.
+        Assert.DoesNotContain("Task #", Read("Pages", "TaskPlanView.cs"));
         Assert.Contains("TaskNumber.Of(taskId)", Read("Orchestration", "RequestEngine.cs"));
         Assert.Contains("TaskNumber.Of(task.Id)", Read("Pages", "HomePage.Tables.cs"));
         Assert.DoesNotContain("(index + 1).ToString()", Read("Pages", "HomePage.Tables.cs"));
