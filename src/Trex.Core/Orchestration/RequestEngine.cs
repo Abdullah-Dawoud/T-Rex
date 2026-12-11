@@ -1574,6 +1574,33 @@ public sealed partial class RequestEngine
         }
     }
 
+    /// <summary>
+    /// After a step, records which of the skills given to its agent show up in what the agent did: its reply or its commands name the
+    /// skill or open the skill's folder. A skill chosen for the step that left no trace is said so in the timeline.
+    /// </summary>
+    private void NoteSkillUse(TeamMember member, string taskId, string resultText)
+    {
+        if (taskId.Length == 0) return;
+        var evidence = new System.Text.StringBuilder(resultText);
+        lock (Session)
+            foreach (var message in Session.Messages.Where(item => item.TaskId == taskId && item.From == member.Name && item.Type == MessageType.ToolEvent))
+                evidence.Append('\n').Append(message.Text);
+        var text = evidence.ToString();
+        var chosen = ChosenCapabilities(taskId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var skill in SuppliedSkills(taskId))
+        {
+            var folder = skill.Folder.Length > 0 ? Path.GetFileName(skill.Folder.TrimEnd('/', '\\')) : "";
+            var used = text.Contains(skill.Id, StringComparison.OrdinalIgnoreCase) || text.Contains(skill.Name, StringComparison.OrdinalIgnoreCase)
+                || folder.Length > 2 && text.Contains(folder, StringComparison.OrdinalIgnoreCase);
+            lock (Session.SkillDelivery)
+                if (Session.SkillDelivery.FirstOrDefault(entry => entry.Agent == member.Id && entry.Skill == skill.Id && entry.Given) is { } delivery && used)
+                    delivery.Used = true;
+            if (chosen.Contains(skill.Id))
+                AddTimeline(TimelineKind.Info, used ? $"{member.Name} used the skill {skill.Name} in {Number(taskId)}."
+                    : $"{member.Name} was given the skill {skill.Name} for {Number(taskId)}; nothing in its reply or commands shows it was used.", taskId);
+        }
+    }
+
     private string DescribeMember(TeamMember member)
     {
         var health = _registry.Health(member.Id);
@@ -2529,6 +2556,7 @@ public sealed partial class RequestEngine
             UpdateTask(task, TaskState.Done, error: "");
             AddMessage(member.Name, _leader.Name, MessageType.Result, ExecutorReply.ResultText(task.Result), task.Id);
             AddTimeline(TimelineKind.Done, $"{member.Name} completed {Number(task.Id)}", task.Id);
+            NoteSkillUse(member, task.Id, task.Result);
             SetAgent(member, AgentWorkState.Done, task.Id, "Finished " + Number(task.Id));
             foreach (var repaired in task.RepairFor)
             {
@@ -3483,6 +3511,8 @@ public sealed partial class RequestEngine
         if (taskId.Length > 0 && ChosenCapabilities(taskId).Where(id => SkillWithheldReason(id, member, null) == "you did not allow it for this request").ToList() is { Count: > 0 } refused)
             prompt += "\nNOT SUPPLIED AFTER ALL: " + string.Join(", ", refused) + " (the user did not allow it for this request). Do the step without it.";
         prompt = HostIdentity.Append(prompt, member.Adapter, member.Model);
+        // A fact, not a rule: a model once read an Egyptian Arabic request as Portuguese and built the page in Portuguese.
+        if (RequestLanguage.Of(_options.Request) is { Length: > 0 } language) prompt += "\nThe user's request is written in " + language + ".";
         if (member.PromptEffort is { Length: > 0 } depth) prompt += "\n" + ReasoningDepth.Instruction(depth);
         if (direct && _options.Department is not null)
         {

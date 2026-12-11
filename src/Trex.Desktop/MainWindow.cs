@@ -407,6 +407,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         WatchForOverlayAppearance();
         DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("after-open"), TimeSpan.FromMilliseconds(400));
         DispatcherTimer.RunOnce(() => WatchLightDismissOverlay("settled"), TimeSpan.FromMilliseconds(1600));
+        _workspace.Core.CheckBackupModels();
         foreach (var notice in _workspace.Core.StartupNotices) Toast(TrexInfo.DisplayName, notice, ToastKind.Info);
         _ = ReportUpdateOutcomeAsync();
         // Staged discovery: the window is already usable; results arrive in the background.

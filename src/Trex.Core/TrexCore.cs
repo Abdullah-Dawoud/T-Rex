@@ -397,13 +397,26 @@ public sealed class TrexCore : IAgentStatistics
         return result;
     }
 
+    /// <summary>Checks every saved backup model against its agent's model list, so one that is gone is reported at startup.</summary>
+    public void CheckBackupModels() => BackupModelsFor(null);
+
     internal Dictionary<string, string> BackupModelsFor(ProjectProfile? profile)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in Settings.AgentOptions.Keys.Concat(profile is null ? [] : profile.AgentOptions.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var options = profile?.AgentOptions.GetValueOrDefault(id) ?? Settings.AgentOptions.GetValueOrDefault(id);
-            if (options is { BackupModel.Length: > 0 } && !string.Equals(options.BackupModel, options.Model, StringComparison.Ordinal)) result[id] = options.BackupModel;
+            if (options is not { BackupModel.Length: > 0 } || string.Equals(options.BackupModel, options.Model, StringComparison.Ordinal)) continue;
+            // A backup the agent's own model list no longer has would only fail again after the main model failed: it is not offered,
+            // and the person is told once so the setting can be fixed.
+            var providerId = ProviderFor(id, profile)?.Id ?? options.ProviderId;
+            if (ModelSelection.Resolve(options.BackupModel, false, Models.Cached(id, providerId, profile?.Path)).Disappeared)
+            {
+                var notice = $"{Registry.Get(id)?.Name ?? id}: the backup model {options.BackupModel} is not in its model list any more, so it is not used. Choose another backup model in the agent's settings.";
+                if (!StartupNotices.Contains(notice)) StartupNotices.Add(notice);
+                continue;
+            }
+            result[id] = options.BackupModel;
         }
         return result;
     }

@@ -243,9 +243,9 @@ public sealed class LibraryRoutingTests
         var design = new SkillContext("frontend-design", "Frontend Design", "Distinctive, production-grade web interfaces", "folder-design", "Design instructions");
         var leader = FixtureAdapter.Member(box.Platform, "leader", true, run: invocation => Ok(invocation.Prompt.Contains("TASK RESULTS:\n[{") ? Done
             : """{"goal_status":"CONTINUE","reason":"One step.","tasks":[{"id":"site","title":"Build the site","objective":"Build the flower shop site","executor":"worker","difficulty":"moderate","dependencies":[],"affected_files":[],"capabilities":["frontend-design"],"capability_reason":"a polished storefront"}]}"""));
-        var worker = FixtureAdapter.Member(box.Platform, "worker", true, run: _ => Ok("""{"result":"done"}"""));
+        var worker = FixtureAdapter.Member(box.Platform, "worker", true, run: _ => Ok("""{"result":"Built the page following frontend-design."}"""));
         var host = new ScriptedHost(ApprovalDecision.Allow);
-        await new RequestEngine(new()
+        var session = await new RequestEngine(new()
         {
             Project = box.Project, Request = "Build a flower shop website.", Leader = leader, Members = [leader, worker],
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
@@ -259,6 +259,9 @@ public sealed class LibraryRoutingTests
         var skill = Assert.Single(call.Skills, item => item.Id == "frontend-design");
         Assert.True(skill.Assigned);
         Assert.Contains("CAPABILITIES CHOSEN FOR THIS STEP: Frontend Design (skill)", call.Prompt);
+        // The reply names the skill, so the record says it was used.
+        Assert.True(Assert.Single(session.SkillDelivery, entry => entry.Skill == "frontend-design").Used);
+        Assert.Contains(session.Timeline, entry => entry.Text == "worker used the skill Frontend Design in #1.");
     }
 
     [Fact]
@@ -308,6 +311,16 @@ public sealed class LibraryRoutingTests
         Assert.DoesNotContain(session.Timeline, entry => entry.Text.StartsWith("Not started", StringComparison.Ordinal));
         Assert.Single(((FixtureAdapter)worker.Adapter).Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:"));
     }
+
+    [Theory]
+    [InlineData("اعملي صفحة HTML واحدة فيها عداد", "Arabic")]
+    [InlineData("Build a counter page", "")]
+    [InlineData("Faça uma página com contador", "")]
+    [InlineData("сделай страницу", "Cyrillic script")]
+    [InlineData("カウンターのページを作って", "Japanese")]
+    [InlineData("12345", "")]
+    public void The_request_language_is_named_only_for_a_script_a_model_can_misread(string request, string expected) =>
+        Assert.Equal(expected, RequestLanguage.Of(request));
 
     private sealed class MemoryStore : Trex.Core.Platform.ISecureStore
     {

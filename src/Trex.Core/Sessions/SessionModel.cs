@@ -343,6 +343,8 @@ public sealed class SkillDelivery
     public string SkillName { get; set; } = "";
     public bool Given { get; set; }
     public string Reason { get; set; } = "";
+    /// <summary>The agent's reply or its commands named the skill or opened its folder: evidence it used it, not proof.</summary>
+    public bool Used { get; set; }
 }
 
 public sealed class Session

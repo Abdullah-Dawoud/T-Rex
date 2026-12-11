@@ -52,6 +52,22 @@ public class PerChatAgentsAndBackupTests
         Assert.Equal("fixture/p-backup", core.BackupModelsFor(profile)["opencode"]);
     }
 
+    /// <summary>Regression: OpenCode's saved backup, opencode/flint-40b-free, was gone from its model list, so the retry after the main
+    /// model ran out of quota failed as well. A backup the list no longer has is not used, and a notice says so.</summary>
+    [Fact]
+    public void A_backup_missing_from_the_model_list_is_not_used_and_is_reported()
+    {
+        using var sandbox = new Sandbox("backup-missing");
+        var core = sandbox.Core();
+        Trex.Core.Json.WriteFile(Path.Combine(sandbox.Platform.Paths.CacheRoot, "models", "opencode.json"),
+            Trex.Core.Agents.ModelDiscovery.From([new() { Id = "fixture/main" }, new() { Id = "fixture/listed" }], "Fixture", ""));
+        core.Settings.AgentOptions["opencode"] = new AgentOptions { Model = "fixture/main", BackupModel = "fixture/gone" };
+        Assert.False(core.BackupModelsFor(null).ContainsKey("opencode"));
+        Assert.Contains(core.StartupNotices, notice => notice.Contains("fixture/gone"));
+        core.Settings.AgentOptions["opencode"] = new AgentOptions { Model = "fixture/main", BackupModel = "fixture/listed" };
+        Assert.Equal("fixture/listed", core.BackupModelsFor(null)["opencode"]);
+    }
+
     [Fact]
     public void A_backup_equal_to_the_main_model_is_ignored()
     {
