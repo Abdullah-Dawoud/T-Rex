@@ -50,11 +50,25 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
 ```
 
+Windows (Command Prompt):
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile $env:TEMP\trex-install.ps1; & (Join-Path $env:TEMP trex-install.ps1)"
+```
+
 macOS and Linux (Terminal):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
 ```
+
+Linux without curl:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
+```
+
+The package is about 300 MB, because it carries the offline speech model. The installer shows the download progress, retries a dropped connection and resumes where it stopped.
 
 These builds are unsigned: no Windows code-signing certificate and no Apple Developer ID is configured for this release. The release workflow refuses to publish a version tag without the signing secrets, so a build only goes out unsigned while the repository is deliberately set that way. The one-command install fetches the package with curl, which does not set macOS's quarantine flag, so an installed build starts without a Gatekeeper block. A package downloaded by hand in a browser is marked quarantined, and the first launch then needs the step in [docs/INSTALL.md](docs/INSTALL.md); on Windows an unsigned build shows a SmartScreen warning. Packages for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64 are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases) with a `SHA256SUMS.txt` and its signature, so a manual download can be checked before it is run.
 

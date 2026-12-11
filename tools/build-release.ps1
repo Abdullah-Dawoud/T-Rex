@@ -117,6 +117,8 @@ function Publish-App([string]$Rid, [string]$Target) {
         & $dotnet publish (Join-Path $root $project) -c $Configuration -r $Rid --self-contained true @restoreArguments -o $Target --nologo -v quiet -p:TrexReleaseAssets=true -p:DebugType=none -p:GenerateDocumentationFile=false
         if ($LASTEXITCODE -ne 0) { throw "Publishing $project for $Rid failed." }
     }
+    # Native packages (SkiaSharp, HarfBuzz) bring their own debug symbols: about 27 MB nobody running the app needs.
+    Get-ChildItem $Target -Recurse -File -Filter '*.pdb' | Remove-Item -Force
 }
 
 function New-MacIcon([string]$Target) {

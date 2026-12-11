@@ -240,6 +240,20 @@ asset_url() {
   grep -o "\"browser_download_url\": *\"[^\"]*/$1\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1
 }
 
+# Downloads a URL to a file: curl when present (retries, resumes a cut download), else wget. "fetch -p" shows progress.
+fetch() {
+  progress=""; if [ "$1" = "-p" ]; then progress=1; shift; fi
+  if command -v curl >/dev/null 2>&1; then
+    if [ -n "$progress" ]; then curl -fL --retry 5 --retry-delay 3 --connect-timeout 30 -C - --progress-bar -H "User-Agent: T-Rex-Installer" "$1" -o "$2"
+    else curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 30 -H "User-Agent: T-Rex-Installer" "$1" -o "$2"; fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ -n "$progress" ]; then wget -c --tries=5 --timeout=30 -U T-Rex-Installer -O "$2" "$1"
+    else wget -q --tries=5 --timeout=30 -U T-Rex-Installer -O "$2" "$1"; fi
+  else
+    return 127
+  fi
+}
+
 ACTUAL=""
 if [ -n "$FROM_FOLDER" ]; then
   STEP="verify"
@@ -251,7 +265,7 @@ if [ -n "$FROM_FOLDER" ]; then
   owned_any_marker "$FROM_FOLDER/install.json" || fail "$FROM_FOLDER is not an AGEX or T-Rex installation, so it was not moved."
 else
   STEP="download"
-  command -v curl >/dev/null 2>&1 || [ -n "$PACKAGE" ] || fail "curl is required."
+  command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || [ -n "$PACKAGE" ] || fail "curl or wget is required."
   if [ -n "$PACKAGE" ]; then
     [ -f "$PACKAGE" ] || fail "Package not found: $PACKAGE"
     FILE="$PACKAGE"
@@ -268,14 +282,14 @@ else
   else
     # "latest" includes pre-releases: /releases lists the newest first (drafts are never visible here).
     if [ "$VERSION" = "latest" ]; then API="https://api.github.com/repos/$REPO/releases?per_page=1"; else API="https://api.github.com/repos/$REPO/releases/tags/v${VERSION#v}"; fi
-    if curl -fsSL -H "User-Agent: T-Rex-Installer" "$API" -o "$WORK/release.json"; then
+    if fetch "$API" "$WORK/release.json"; then
       TAG="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$WORK/release.json" | head -n 1)"
     else
       # The GitHub API limits unauthenticated calls per address (shared networks hit it first).
       # The public releases feed lists the same releases, newest first, without that limit.
       say "GitHub API unavailable; reading the releases feed instead"
       if [ "$VERSION" = "latest" ]; then
-        curl -fsSL "https://github.com/$REPO/releases.atom" -o "$WORK/releases.atom" || fail "Could not find a T-Rex release at github.com/$REPO."
+        fetch "https://github.com/$REPO/releases.atom" "$WORK/releases.atom" || fail "Could not find a T-Rex release at github.com/$REPO."
         TAG="$(grep -o "/releases/tag/v[0-9][^\"<]*" "$WORK/releases.atom" | head -n 1 | sed 's|.*/tag/||')"
       else
         TAG="v${VERSION#v}"
@@ -306,19 +320,20 @@ else
     [ -n "$SUMS_URL" ] || fail "Release $TAG has no checksum file, so it will not be installed."
     say "Downloading T-Rex $TAG for $PLATFORM-$ARCH..."
     FILE="$WORK/$NAME"
-    if ! curl -fL --progress-bar "$URL" -o "$FILE"; then
+    if ! fetch -p "$URL" "$FILE"; then
       # A hand-made or renamed release can carry the package under the friendly name only.
       if [ "$NAME" = "$ALT_NAME" ]; then fail "Download failed for $NAME."; fi
       ALT_URL="${URL%/*}/$ALT_NAME"
-      if curl -fL --progress-bar "$ALT_URL" -o "$FILE"; then
+      rm -f "$FILE"
+      if fetch -p "$ALT_URL" "$FILE"; then
         NAME="$ALT_NAME"; URL="$ALT_URL"; say "Downloaded $NAME instead"
       else
         fail "Download failed: neither $PRIMARY_NAME nor $ALT_NAME could be downloaded from $TAG."
       fi
     fi
-    curl -fsSL "$SUMS_URL" -o "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
+    fetch "$SUMS_URL" "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
     # Authenticity first: a checksum file from the same place as the package does not prove who published it.
-    curl -fsSL "$SUMS_URL.sig" -o "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
+    fetch "$SUMS_URL.sig" "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
     STEP="verify"
     verify_release_signature "$WORK/SHA256SUMS.txt" "$WORK/SHA256SUMS.txt.sig"
     EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$WORK/SHA256SUMS.txt" | head -n 1 | cut -d ' ' -f 1)"

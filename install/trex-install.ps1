@@ -153,6 +153,49 @@ function Get-Sha256([string]$Path) {
     finally { $stream.Dispose() }
 }
 
+# Downloads to a file. Invoke-WebRequest in Windows PowerShell 5.1 holds the whole response in memory and shows nothing until it ends,
+# so a large package on a slow line looks frozen. curl.exe (in Windows 10 1803 and later) streams to disk, shows progress, retries and
+# resumes; without it, .NET streams the file and the percentage is printed. Each way is tried a few times before the install stops.
+function Save-Download([string]$Url, [string]$Path, [switch]$Progress) {
+    $curl = Join-Path $env:SystemRoot "System32\curl.exe"
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        if (Test-Path -LiteralPath $curl -PathType Leaf) {
+            $arguments = @('-fL', '--retry', '5', '--retry-delay', '3', '--connect-timeout', '30', '-C', '-', '-o', $Path, $Url)
+            if ($Progress) { $arguments = @('--progress-bar') + $arguments } else { $arguments = @('-sS') + $arguments }
+            & $curl @arguments
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+        }
+        try {
+            Add-Type -AssemblyName System.Net.Http
+            $client = New-Object System.Net.Http.HttpClient
+            $client.Timeout = [TimeSpan]::FromHours(2)
+            $client.DefaultRequestHeaders.UserAgent.ParseAdd("T-Rex-Installer")
+            $response = $client.GetAsync($Url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+            [void]$response.EnsureSuccessStatusCode()
+            $total = $response.Content.Headers.ContentLength
+            $body = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            $output = [IO.File]::Create($Path)
+            try {
+                $buffer = New-Object byte[] 1048576; $done = 0L; $shown = -10
+                while (($read = $body.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $output.Write($buffer, 0, $read); $done += $read
+                    if ($Progress -and $total -gt 0) {
+                        $percent = [int](100 * $done / $total)
+                        if ($percent -ge $shown + 10) { $shown = $percent - ($percent % 10); Write-Host "  $percent%" }
+                    }
+                }
+            }
+            finally { $output.Dispose(); $body.Dispose(); $client.Dispose() }
+            return
+        }
+        catch {
+            if ($attempt -eq 4) { Stop-Install "Download failed: $Url ($($_.Exception.Message))." }
+            Write-Step "Download interrupted, trying again ($attempt of 3)..."
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
+}
+
 function Expand-Zip([string]$Zip, [string]$Destination) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     # Refuses entries that would land outside the destination folder.
@@ -376,11 +419,12 @@ try {
             if (-not $sigAsset.Count) { Stop-Install "The release $($info.tag_name) has no signed checksum file, so it will not be installed." }
             $zip = Join-Path $work $wanted
             $Checksums = Join-Path $work "SHA256SUMS.txt"
-            Write-Step "Downloading T-Rex $($info.tag_name) for $arch..."
-            Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile $zip -UseBasicParsing
-            Invoke-WebRequest -Uri $sumAsset[0].browser_download_url -OutFile $Checksums -UseBasicParsing
+            $megabytes = [math]::Round($asset[0].size / 1MB)
+            Write-Step "Downloading T-Rex $($info.tag_name) for $arch ($megabytes MB)..."
+            Save-Download $asset[0].browser_download_url $zip -Progress
+            Save-Download $sumAsset[0].browser_download_url $Checksums
             $signatureFile = "$Checksums.sig"
-            Invoke-WebRequest -Uri $sigAsset[0].browser_download_url -OutFile $signatureFile -UseBasicParsing
+            Save-Download $sigAsset[0].browser_download_url $signatureFile
             Set-Step "verify"
             # Authenticity first: the checksum list must carry T-Rex's release signature.
             if (-not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($signatureFile)))) {
