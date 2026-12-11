@@ -23,7 +23,7 @@ public sealed record SelectionError(string Id, string Code, string Message);
 public sealed class CapabilityCandidateSet
 {
     public const int MaximumRetries = 2;
-    private const int DescriptionLimit = 140;
+    private const int DescriptionLimit = 240;
 
     private readonly Dictionary<string, CapabilityCandidate> _candidates;
     private readonly Dictionary<string, SelectionError> _excluded;
@@ -87,8 +87,11 @@ public sealed class CapabilityCandidateSet
     {
         if (_candidates.Count == 0) return "";
         var builder = new StringBuilder();
-        builder.AppendLine("CAPABILITIES YOU MAY CHOOSE FROM (registered, enabled and permitted). Per task, list the ids that would help in \"capabilities\" and say why in \"capability_reason\". "
-            + "None is required; an empty list is valid. T-Rex rejects ids that are not on this list.");
+        builder.AppendLine("T-REX LIBRARY: AN OPEN TOOLBOX (skills, connected tools/MCP servers and workflows, registered, enabled and permitted). "
+            + "You may choose freely from all of it to give the best result. Per task, list in \"capabilities\" only the ids that step really needs, and say why in \"capability_reason\". "
+            + "T-Rex hands each chosen id to that task's agent only: a skill's instructions, a tool's live connection. Nothing is forced. None is required; an empty list is valid when no entry helps. "
+            + "When an agent lacks an ability natively (for example generating images or video, reading mail, searching the web), look here first: an entry often supplies it. "
+            + "T-Rex rejects ids that are not on this list.");
         foreach (var candidate in Candidates)
         {
             var description = candidate.Description.Replace('\r', ' ').Replace('\n', ' ').Trim();

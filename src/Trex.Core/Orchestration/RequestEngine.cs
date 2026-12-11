@@ -227,10 +227,43 @@ public sealed partial class RequestEngine
     /// <summary>Skills a task is given: the user's own choice plus what the planning model chose for this task.</summary>
     private IReadOnlyList<SkillContext> SuppliedSkills(string taskId)
     {
-        if (taskId.Length == 0 || _options.CandidateSkills.Count == 0) return _skills;
+        // Every skill T-Rex supplies was chosen, by the user (the request's own skills) or by the planning model for this task, so the
+        // agent is told to apply it; handing it over as "optional" is what let agents skip the skills chosen for them.
+        var own = _skills.Select(skill => skill.Assigned ? skill : skill with { Assigned = true }).ToList();
+        if (taskId.Length == 0 || _options.CandidateSkills.Count == 0) return own;
         var chosen = ChosenCapabilities(taskId);
-        if (chosen.Count == 0) return _skills;
-        return _skills.Concat(_options.CandidateSkills.Where(skill => chosen.Contains(skill.Id) && _skills.All(have => have.Id != skill.Id))).ToList();
+        if (chosen.Count == 0) return own;
+        var reason = Tasks().FirstOrDefault(task => task.Id == taskId)?.CapabilityReason ?? "";
+        return own.Concat(_options.CandidateSkills.Where(skill => chosen.Contains(skill.Id) && own.All(have => have.Id != skill.Id))
+            .Select(skill => skill with { Assigned = true, AssignedReason = reason })).ToList();
+    }
+
+    /// <summary>
+    /// The per-task capability section of an executor prompt: what the planning model chose for this step and why, so the agent knows
+    /// which supplied skill or connected tool is meant for it, plus the rest of the library it can ask the leader for.
+    /// </summary>
+    internal string ChosenCapabilitySection(TaskItem task, TeamMember member)
+    {
+        var builder = new StringBuilder();
+        // A choice still waiting for the user's permission is named here; if it is refused, the dispatch says so and withholds it.
+        var chosen = task.Capabilities.Where(id => SkillWithheldReason(id, member, null, consentPendingCounts: true).Length == 0).ToList();
+        if (chosen.Count > 0)
+        {
+            string Label(string id) =>
+                _options.CandidateCapabilities.Candidates.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is { } candidate
+                    ? $"{candidate.Name} ({(candidate.Kind == CapabilityKind.Tool ? "connected tool" : "skill")})" : id;
+            builder.AppendLine("CAPABILITIES CHOSEN FOR THIS STEP: " + string.Join(", ", chosen.Select(Label))
+                + (task.CapabilityReason.Length > 0 ? ". Why: " + task.CapabilityReason : "") + ".");
+            builder.AppendLine("T-Rex supplied them for this step: apply the chosen skills' instructions and call the chosen tools where they do the work better than guessing.");
+        }
+        if (_options.CandidateCapabilities.Any)
+        {
+            var others = _options.CandidateCapabilities.Candidates.Where(item => !chosen.Contains(item.Id, StringComparer.OrdinalIgnoreCase)).Select(item => item.Id).Take(40).ToList();
+            if (others.Count > 0)
+                builder.AppendLine("OTHER LIBRARY ENTRIES (not supplied to you now; if one would clearly improve the result, name it in your result and the leader can assign it): "
+                    + string.Join(", ", others) + ".");
+        }
+        return builder.ToString();
     }
 
     private IReadOnlyList<McpServerSpec> SuppliedServers(string taskId)
@@ -1404,8 +1437,14 @@ public sealed partial class RequestEngine
     internal bool SkillFor(string skillId, TeamMember member) => SkillWithheldReason(skillId, member, null).Length == 0;
 
     /// <summary>Why a skill is not given to this agent, or empty when it is. The reason is shown in the timeline.</summary>
-    internal string SkillWithheldReason(string skillId, TeamMember member, IReadOnlySet<string>? validSkillIds)
+    internal string SkillWithheldReason(string skillId, TeamMember member, IReadOnlySet<string>? validSkillIds, bool consentPendingCounts = false)
     {
+        if (skillId.Length > 0 && _options.CandidatesNeedingConsent.Contains(skillId))
+            lock (_candidateConsent)
+            {
+                if (_candidateConsent.TryGetValue(skillId, out var allowed)) { if (!allowed) return "you did not allow it for this request"; }
+                else if (!consentPendingCounts) return "it is waiting for your permission";
+            }
         // Switched off during the run from Home's skills strip: the run has chosen its skills, and this is the one change offered while it runs.
         if (skillId.Length > 0 && _options.SkillsOffForRun.Contains(skillId))
             return "you switched it off for this run";
@@ -1421,6 +1460,38 @@ public sealed partial class RequestEngine
     }
 
     private readonly HashSet<(string Agent, string Skill)> _withheldSkillNotices = [];
+    /// <summary>The user's answer, for this request, about each candidate in <see cref="EngineOptions.CandidatesNeedingConsent"/>.</summary>
+    private readonly Dictionary<string, bool> _candidateConsent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _candidateConsentGate = new(1, 1);
+
+    /// <summary>
+    /// Asks once per request about each capability the planner chose for <paramref name="taskId"/> whose permissions are "ask each time".
+    /// The planner choosing a capability never grants consent; until the user allows it, it is withheld from every agent.
+    /// </summary>
+    private async Task ConsentToChosenCandidatesAsync(string taskId, TeamMember member, CancellationToken token)
+    {
+        if (taskId.Length == 0 || _options.CandidatesNeedingConsent.Count == 0) return;
+        var pending = ChosenCapabilities(taskId).Where(_options.CandidatesNeedingConsent.Contains).ToList();
+        if (pending.Count == 0) return;
+        await _candidateConsentGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            foreach (var id in pending)
+            {
+                lock (_candidateConsent) if (_candidateConsent.ContainsKey(id)) continue;
+                var name = _options.CandidateCapabilities.Candidates.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+                var reason = Tasks().FirstOrDefault(task => task.Id == taskId)?.CapabilityReason ?? "";
+                var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest($"Use {name} for this request?",
+                    $"The planner chose {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. Its permissions are set to ask each time. "
+                    + "Allowing it gives it to the agents this request assigns it to; every sensitive call it makes is still asked about separately.", [member.Name])
+                    { Risk = ApprovalRisk.Sensitive, Summary = $"Use {name} for this request", Target = id, ToolId = id, TaskId = taskId }, token, beforeDispatch: true).ConfigureAwait(false);
+                var allowed = decision is ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession;
+                lock (_candidateConsent) _candidateConsent[id] = allowed;
+                AddTimeline(allowed ? TimelineKind.Info : TimelineKind.Warning, allowed ? $"You allowed {name} for this request." : $"{name} was not allowed, so no agent was given it.", taskId);
+            }
+        }
+        finally { _candidateConsentGate.Release(); }
+    }
 
     /// <summary>Puts one timeline warning per agent and skill for a chosen skill that was not given to the agent.</summary>
     private void NoteWithheldSkills(TeamMember member, string taskId, IReadOnlySet<string>? validSkillIds)
@@ -1521,6 +1592,7 @@ public sealed partial class RequestEngine
             builder.AppendLine("TOOLS T-Rex GAVE YOU FOR THIS TASK: " + string.Join(", ", tools.Select(tool => tool.Kind == ToolServerKind.Browser ? tool.Name + " (a real browser: open pages, click, type, press keys, take screenshots)" : tool.Name + " (see the screen, move the mouse, click and type)")) + ". Use them instead of guessing from the source.");
         else if (CapabilityRouting.HasNativeBrowser(member) && _options.Capabilities.BrowserAgents.Contains(member.Id))
             builder.AppendLine("Use your built-in browser to open and test pages.");
+        builder.Append(ChosenCapabilitySection(task, member));
         builder.AppendLine(SensitiveRules());
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine(WindowsEncodingHint);
         builder.AppendLine("COMMANDS: give every long command a time limit and visible progress, and never let one wait for input (disable prompts, add a timeout). "
@@ -3338,9 +3410,12 @@ public sealed partial class RequestEngine
         var phaseSeconds = StageSecondsRemaining(budgetPhase, Session.ExecutionBudget ?? _options.Budget);
         if (phaseSeconds <= 0) return BlockedDispatch(budgetPhase + " time limit reached.", RunOutcome.TimedOut);
         var contextStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        await ConsentToChosenCandidatesAsync(taskId, member, cancellationToken).ConfigureAwait(false);
         var validSkillIds = _options.ValidateSkillsForDispatch?.Invoke(member.Adapter);
         bool DispatchSkill(string id) => SkillWithheldReason(id, member, validSkillIds).Length == 0;
         NoteWithheldSkills(member, taskId, validSkillIds);
+        if (taskId.Length > 0 && ChosenCapabilities(taskId).Where(id => SkillWithheldReason(id, member, null) == "you did not allow it for this request").ToList() is { Count: > 0 } refused)
+            prompt += "\nNOT SUPPLIED AFTER ALL: " + string.Join(", ", refused) + " (the user did not allow it for this request). Do the step without it.";
         prompt = HostIdentity.Append(prompt, member.Adapter, member.Model);
         if (member.PromptEffort is { Length: > 0 } depth) prompt += "\n" + ReasoningDepth.Instruction(depth);
         if (direct && _options.Department is not null)

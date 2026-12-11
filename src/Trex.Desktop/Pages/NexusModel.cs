@@ -7,7 +7,7 @@ public enum NexusKind { Project, Agent, Task, Tool, Artifact, Memory, Source, Sk
 public enum NexusRelationKind { Membership, Execution, Dependency, Provenance, Collaboration, Reference }
 public sealed record NexusEntity(string Id, NexusKind Kind, string Label, string State, string Provenance,
     string Detail = "", string EventId = "", string Resource = "", bool Active = false, bool Failed = false,
-    IReadOnlyList<string>? EvidenceIds = null, string EvidenceText = "");
+    IReadOnlyList<string>? EvidenceIds = null, string EvidenceText = "", string Uses = "");
 public sealed record NexusRelationship(string From, string To, string Label, string Evidence,
     NexusRelationKind Kind = NexusRelationKind.Reference, string Confidence = "Recorded");
 public sealed record NexusContext(string Project, IReadOnlyList<NexusEntity> Entities, IReadOnlyList<NexusRelationship> Relationships, string Notice);
@@ -26,15 +26,18 @@ public static class NexusAdapter
         var nodes = projection.Nodes.Select(node => new NexusEntity(node.Key, node.Kind switch
         {
             AgentGraphNodeKind.Agent => NexusKind.Agent, AgentGraphNodeKind.Tool => NexusKind.Tool,
-            AgentGraphNodeKind.Artifact => NexusKind.Artifact, AgentGraphNodeKind.Task => NexusKind.Task, _ => NexusKind.Activity
-        }, node.Title, node.State, projection.Provenance, node.Detail.Length > 0 ? node.Detail : node.Activity,
+            AgentGraphNodeKind.Artifact => NexusKind.Artifact, AgentGraphNodeKind.Task => NexusKind.Task,
+            AgentGraphNodeKind.Capability => node.Activity is AgentGraphProjection.SkillCapability or AgentGraphProjection.LibraryCapability ? NexusKind.Skill : NexusKind.Tool,
+            _ => NexusKind.Activity
+        }, node.Kind == AgentGraphNodeKind.Capability ? node.Activity + " · " + node.Title : node.Title, node.State, projection.Provenance, node.Detail.Length > 0 ? node.Detail : node.Activity,
             node.EventId, node.NavigationPath, node.Active, node.Failed, node.Evidence.Select(e => e.Id).ToArray(),
             (node.AttemptDetails.Length > 0 ? node.AttemptDetails + "\n\n" : "") + string.Join("\n\n", node.Evidence.TakeLast(12).Select(e =>
                 e.Id + " · " + e.Kind + " · " + RuntimeEvents.SourceLabel(e.Source) + "\n" + e.Title +
-                (e.Command.Length > 0 ? "\n" + e.Command : "") + (e.Detail.Length > 0 ? "\n" + e.Detail[..Math.Min(1000, e.Detail.Length)] : ""))))).ToList();
+                (e.Command.Length > 0 ? "\n" + e.Command : "") + (e.Detail.Length > 0 ? "\n" + e.Detail[..Math.Min(1000, e.Detail.Length)] : ""))), node.Uses)).ToList();
         var edges = projection.Edges.Select(edge => new NexusRelationship(edge.From, edge.To, edge.Kind, edge.Evidence, edge.Kind switch
         {
-            "Assigned" or "Executed" or "Uses" => NexusRelationKind.Execution,
+            "Assigned" or "Executed" or "Uses" or "Given skill" or "Called" or "Ran" => NexusRelationKind.Execution,
+            "Chosen for step" => NexusRelationKind.Reference,
             "Required by" => NexusRelationKind.Dependency, "Produced" => NexusRelationKind.Provenance,
             "Handoff" => NexusRelationKind.Collaboration, _ => NexusRelationKind.Reference
         })).ToList();
@@ -45,11 +48,12 @@ public static class NexusAdapter
             foreach (var node in nodes.Skip(1).Where(n => n.Kind is NexusKind.Task or NexusKind.Agent))
                 edges.Add(new(projectId, node.Id, "Associated work", "Recorded in a session scoped to this project.", NexusRelationKind.Membership));
         }
-        foreach (var item in events.Where(e => e.Kind is RuntimeEventKind.SkillUsed or RuntimeEventKind.MemoryRead
+        // Skills are capability nodes in the projection (one per skill, joined to every agent and step that used it); memory reads stay one per read.
+        foreach (var item in events.Where(e => e.Kind is RuntimeEventKind.MemoryRead
             && (session is null || e.SessionId.Length == 0 || e.SessionId == session.Id)).TakeLast(32))
         {
             var id = "nexus:event:" + item.Id;
-            nodes.Add(new(id, item.Kind == RuntimeEventKind.SkillUsed ? NexusKind.Skill : NexusKind.Memory,
+            nodes.Add(new(id, NexusKind.Memory,
                 item.Title, "Recorded use", RuntimeEvents.SourceLabel(item.Source), item.Detail, item.Id));
             // Event identity is an explicit link, not a guessed match on agent names.
             var owner = projection.Nodes.FirstOrDefault(n => n.Evidence.Any(e => e.Id == item.Id));

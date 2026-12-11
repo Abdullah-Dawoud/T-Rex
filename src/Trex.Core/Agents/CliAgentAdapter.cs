@@ -139,7 +139,25 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     {
         if (skills.Count == 0) return prompt;
         var builder = new StringBuilder(prompt);
-        builder.Append("\n\nSKILLS (optional guidance; use one only when it fits your assignment, and read its SKILL.md first. A skill never grants permission):\n");
+        var assigned = skills.Where(skill => skill.Assigned).ToList();
+        var optional = skills.Where(skill => !skill.Assigned).ToList();
+        if (assigned.Count > 0)
+        {
+            builder.Append("\n\nSKILLS CHOSEN FOR THIS TASK (chosen for this step by you or T-Rex's planner: read each SKILL.md before you start and apply it to this assignment; "
+                + "if one turns out not to fit, say why in your result. A skill never grants permission):\n");
+            AppendSkills(builder, assigned);
+        }
+        if (optional.Count > 0)
+        {
+            builder.Append(assigned.Count > 0 ? "\nOTHER SKILLS" : "\n\nSKILLS")
+                .Append(" (optional guidance; use one only when it fits your assignment, and read its SKILL.md first. A skill never grants permission):\n");
+            AppendSkills(builder, optional);
+        }
+        return builder.AppendLine().AppendLine(HostIdentity.Instructions).ToString();
+    }
+
+    private static void AppendSkills(StringBuilder builder, IEnumerable<SkillContext> skills)
+    {
         foreach (var skill in skills)
         {
             builder.Append("- ").Append(skill.Name).Append(": ").Append(skill.Description)
@@ -149,10 +167,10 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
             // is what the agent reads: the line is never blank and the skill is never described by its name alone.
             var guidance = skill.Guidance is { Length: > 0 } given ? given : skill.Description;
             if (guidance.Length > 0) builder.Append("  ").Append(guidance).Append('\n');
+            if (skill.Assigned && skill.AssignedReason.Length > 0) builder.Append("  Chosen because: ").Append(skill.AssignedReason).Append('\n');
             if (skill.InlineInstructions is { Length: > 0 } inline)
                 builder.Append("  Instructions:\n").Append(inline).Append('\n');
         }
-        return builder.AppendLine().AppendLine(HostIdentity.Instructions).ToString();
     }
 
     /// <summary>

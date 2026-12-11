@@ -1491,20 +1491,25 @@ public sealed partial class Workspace : IEngineHost
         var active = Core.Skills.ForRequest(null, chosenSkills);
         var instructions = active.Instructions.ToList();
         var servers = active.McpServers.ToList();
-        // Team · Auto: everything registered, enabled and permitted is a candidate. Manual: the user decided, so there is nothing to choose.
-        var candidateSkills = auto is null || inspectionOnly ? [] : SkillSelection.Candidates(installedSkills, projectless ? null : profile.Skills, SkillOverrides)
-            .Where(skill => permittedSkills.Contains(skill.Id) && !chosenSkills.Contains(skill.Id) && !CapabilityRouting.KnownTools.ContainsKey(skill.Id)).ToList();
+        // The library is an open toolbox in every team mode: everything registered, enabled and permitted is a candidate, and the planning
+        // model picks per task. (It used to be built only when Auto matched a team from the request's words, so most requests, and every
+        // picked team, planned with an empty library and no skill reached an agent.) Browser and computer-control tools stay with the
+        // capability plan, which checks their own permission switches before routing them; every other entry is a candidate.
+        var routedTools = CapabilityRouting.KnownTools.Keys.Concat(capabilities.Tools.Select(tool => tool.SkillId)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var candidateSkills = inspectionOnly ? [] : SkillSelection.LibraryCandidates(installedSkills, projectless ? null : profile.Skills, SkillOverrides,
+            permittedSkills, chosenSkills, routedTools).ToList();
         var candidateActive = candidateSkills.Count == 0 ? null : Core.Skills.ForRequest(null, candidateSkills.Select(skill => skill.Id).ToArray());
         var candidateContexts = candidateActive?.Instructions.ToList() ?? [];
         var candidateServers = candidateActive?.McpServers.ToList() ?? [];
-        // A candidate that needs consent is a candidate only when Full Access or Trust this session already answers the consent question.
-        // Auto decides who chooses; it never grants consent. Otherwise the user can still add the skill themselves and is asked then.
+        // A candidate that needs consent stays in the library, so a service the user just connected (permissions "ask each time") is not
+        // invisible to the planner. Auto decides who chooses; it never grants consent: when Full Access or Trust this session does not
+        // already answer the question, the engine asks once, before the first step the planner gave it to, and withholds it if refused.
         var consentAnswered = Settings.Approvals.Mode == ApprovalMode.TrustSession || Access.Allows(AccessEffect.SkillConsent);
-        var needConsent = (candidateActive?.NeedApproval ?? []).Select(item => item.Skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (consentAnswered) foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
-        else candidateSkills = candidateSkills.Where(skill => !needConsent.Contains(skill.Id)).ToList();
+        var candidatesNeedingConsent = consentAnswered ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : (candidateActive?.NeedApproval ?? []).Select(item => item.Skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (skill, _) in candidateActive?.NeedApproval ?? []) Core.Skills.AddApproved(skill, candidateContexts, candidateServers);
         var candidateSet = CapabilityCandidateSet.Build(
-            candidateSkills.Select(skill => new RegisteredCapability(CapabilityKind.Skill, skill.Id, skill.Manifest.Name, skill.Manifest.Description)),
+            candidateSkills.Select(SkillSelection.Describe),
             suggestions: teamPins);
         var skillPreparationMs = System.Diagnostics.Stopwatch.GetElapsedTime(skillsStarted).TotalMilliseconds;
         foreach (var (skill, ask) in active.NeedApproval)
@@ -1549,7 +1554,7 @@ public sealed partial class Workspace : IEngineHost
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
                     && fullAccess?.Invoke() != false,
-                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members),
+                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, candidatesNeedingConsent: candidatesNeedingConsent, spareMembers: SpareMembersFor(profile, members),
                 skillsOffForRun: RunSkillsOff);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly)

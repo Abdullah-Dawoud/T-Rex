@@ -39,4 +39,30 @@ public static class SkillSelection
     /// Team and department pins. They are shown to the planning model as suggestions and never limit or add anything.
     /// </summary>
     public static IReadOnlyCollection<string> Suggestions(IReadOnlyCollection<string>? teamPins) => teamPins ?? [];
+
+    /// <summary>
+    /// The library the planning model chooses from for one request, in every team mode (Auto with or without a matched team,
+    /// General work, or a specific team). Before this existed the list was built only when Auto matched a team from the request's
+    /// words, so a request that matched none (or any picked team) planned with an empty library and no skill ever reached an agent.
+    /// </summary>
+    /// <param name="permitted">Skill ids the user's permissions allow.</param>
+    /// <param name="chosen">Skills the user already chose; they go to every task and are not candidates.</param>
+    /// <param name="routedTools">Browser and computer tools the capability plan routes itself, after checking their own switches.</param>
+    public static IReadOnlyList<Trex.Core.Skills.InstalledSkill> LibraryCandidates(IEnumerable<Trex.Core.Skills.InstalledSkill> installed,
+        IReadOnlyCollection<string>? projectSkills, IReadOnlyDictionary<string, bool>? overrides, IReadOnlySet<string> permitted,
+        IReadOnlyCollection<string> chosen, IReadOnlyCollection<string> routedTools) =>
+        Candidates(installed, projectSkills, overrides)
+            .Where(skill => permitted.Contains(skill.Id) && !chosen.Contains(skill.Id) && !routedTools.Contains(skill.Id, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+    /// <summary>How a library entry is shown to the planning model: a connected tool or a skill, with when it fits.</summary>
+    public static RegisteredCapability Describe(Trex.Core.Skills.InstalledSkill skill)
+    {
+        var manifest = skill.Manifest;
+        var description = manifest.Description.Trim();
+        if (manifest.Guidance.Trim() is { Length: > 0 } guidance && !description.Contains(guidance, StringComparison.Ordinal))
+            description = description.Length == 0 ? guidance : description + " When it fits: " + guidance;
+        var kind = manifest.Kind == Trex.Core.Skills.SkillKind.Mcp || manifest.Mcp is not null ? CapabilityKind.Tool : CapabilityKind.Skill;
+        return new(kind, skill.Id, manifest.Name, description);
+    }
 }

@@ -258,6 +258,9 @@ public sealed class RequestOptions
     public IReadOnlyList<SkillContext> CandidateSkills { get; init; } = [];
     /// <summary>Connected tools behind <see cref="CandidateCapabilities"/>, supplied per task like <see cref="CandidateSkills"/>.</summary>
     public IReadOnlyList<McpServerSpec> CandidateMcpServers { get; init; } = [];
+    /// <summary>Candidates whose permissions are "ask each time" and that Full Access or Trust this session did not already cover. The planner
+    /// may still choose them; the engine asks the user once, before the first step they were chosen for, and withholds them if refused.</summary>
+    public IReadOnlySet<string> CandidatesNeedingConsent { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     /// <summary>Address where T-Rex serves the project on this computer (empty when not needed).</summary>
     public string LocalUrl { get; init; } = "";
 }

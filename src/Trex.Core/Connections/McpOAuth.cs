@@ -580,6 +580,15 @@ public static class McpOAuthStore
         if (tokens.ExpiresAt is { } at) store.Set(Skills.SkillManager.SecretKey(skillId, ExpiresAt), at.ToString("O"));
     }
 
+    /// <summary>Every name <see cref="Save"/> can write.</summary>
+    public static readonly IReadOnlyList<string> Names = [AccessToken, RefreshToken, ClientId, ClientSecret, ClientAuthMethod, TokenEndpoint, Scopes, ExpiresAt];
+
+    /// <summary>Deletes everything a sign-in left in the secure store, so a disconnected server keeps no refresh token or client secret.</summary>
+    public static void Forget(ISecureStore store, string skillId)
+    {
+        foreach (var name in Names) store.Delete(Skills.SkillManager.SecretKey(skillId, name));
+    }
+
     /// <summary>The request needed to renew a token, rebuilt from what was stored when the server was connected.</summary>
     public static McpOAuthRequest? RenewalRequest(ISecureStore store, string skillId, string serverUrl)
     {

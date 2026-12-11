@@ -148,7 +148,16 @@ public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<st
 
 /// <summary>Instructions from an enabled skill, offered to the agent.</summary>
 /// <param name="Guidance">What the skill is and when it fits, written for the agent that decides whether to reach for it.</param>
-public sealed record SkillContext(string Id, string Name, string Description, string Folder, string? InlineInstructions, string? Guidance = null);
+public sealed record SkillContext(string Id, string Name, string Description, string Folder, string? InlineInstructions, string? Guidance = null)
+{
+    /// <summary>
+    /// The user or the planning model chose this skill for the task being run, so the agent is told to read and apply it rather than
+    /// being handed it as one optional idea among many (agents skipped chosen skills when every skill read as optional).
+    /// </summary>
+    public bool Assigned { get; init; }
+    /// <summary>Why it was chosen for this task, when the planning model said so.</summary>
+    public string AssignedReason { get; init; } = "";
+}
 
 public sealed record AgentInvocation
 {

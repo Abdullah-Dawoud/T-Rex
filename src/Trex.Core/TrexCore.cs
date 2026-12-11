@@ -516,7 +516,7 @@ public sealed class TrexCore : IAgentStatistics
         DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
         CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null,
-        IReadOnlyList<TeamMember>? spareMembers = null, IReadOnlySet<string>? skillsOffForRun = null)
+        IReadOnlySet<string>? candidatesNeedingConsent = null, IReadOnlyList<TeamMember>? spareMembers = null, IReadOnlySet<string>? skillsOffForRun = null)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -728,6 +728,7 @@ public sealed class TrexCore : IAgentStatistics
             PreviousNativeConversation = previousNativeConversation,
             LocalUrl = localUrl, Recovery = Settings.Recovery,
             CandidateCapabilities = candidates ?? CapabilityCandidateSet.Empty, CandidateSkills = candidateSkills, CandidateMcpServers = candidateServers,
+            CandidatesNeedingConsent = candidatesNeedingConsent ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             ValidateSkillsForDispatch = adapter =>
             {
                 var valid = Skills.ForProvider(new(skills.Concat(candidateSkills).ToArray(), mcpServers.Concat(candidateServers).ToArray(), []), adapter);

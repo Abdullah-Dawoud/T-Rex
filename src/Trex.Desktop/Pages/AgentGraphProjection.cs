@@ -3,10 +3,11 @@ using Trex.Core.Projects;
 
 namespace Trex.Desktop.Pages;
 
-public enum AgentGraphNodeKind { Agent, Task, Tool, Artifact, Activity, Start, Result }
+/// <summary>Capability: one skill, connected tool (MCP server) or program used in the request, shared by every agent and step that used it.</summary>
+public enum AgentGraphNodeKind { Agent, Task, Tool, Artifact, Activity, Start, Result, Capability }
 public sealed record AgentGraphNode(string Key, AgentGraphNodeKind Kind, string Title, string Agent, string State,
     string Task, string Activity, string Detail, string EventId, RuntimeEvent[] Evidence, bool Active = false, bool Failed = false,
-    string NavigationPath = "", string ThumbnailPath = "", string ThumbnailSha256 = "", string AttemptDetails = "");
+    string NavigationPath = "", string ThumbnailPath = "", string ThumbnailSha256 = "", string AttemptDetails = "", string Uses = "");
 public sealed record AgentGraphEdge(string From, string To, string Kind, string Evidence);
 public sealed record AgentGraphSnapshot(IReadOnlyList<AgentGraphNode> Nodes, IReadOnlyList<AgentGraphEdge> Edges, int Omitted, string Provenance);
 
@@ -14,12 +15,13 @@ public sealed record AgentGraphSnapshot(IReadOnlyList<AgentGraphNode> Nodes, IRe
 /// Session.Agents is a historical roster, not configuration or evidence of invocation.</summary>
 public static class AgentGraphProjection
 {
-    public const int MaximumAgents = 24, MaximumTasks = 48, MaximumTools = 48, MaximumArtifacts = 48;
+    public const int MaximumAgents = 24, MaximumTasks = 48, MaximumTools = 48, MaximumArtifacts = 48, MaximumCapabilities = 48;
     private static string Key(params string[] values) => string.Join("/", values.Select(Uri.EscapeDataString));
 
     public static AgentGraphSnapshot Build(RuntimeEvent[] events, Session? session = null, bool live = true, string selected = "")
     {
         TaskItem[] tasks = []; AgentMessage[] messages = []; RunRecord[] records = []; Artifact[] artifacts = []; var sessionId = session?.Id ?? "";
+        var skillNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var project = session?.Project ?? "";
         var status = SessionStatus.Running;
         if (session is not null) lock (session)
@@ -29,7 +31,11 @@ public static class AgentGraphProjection
                 Provider = run.Provider, TaskId = run.TaskId, Purpose = run.Purpose, Outcome = run.Outcome, Reason = run.Reason, ExitCode = run.ExitCode }).ToArray();
             tasks = session.Tasks.Select(task => new TaskItem { Id = task.Id, OriginalId = task.OriginalId, Aliases = [.. task.Aliases],
                 Title = task.Title, Objective = task.Objective, Agent = task.Agent, State = task.State, Dependencies = [.. task.Dependencies], Note = task.Note,
-                Error = task.Error, Verification = task.Verification, RepairFor = [.. task.RepairFor] }).ToArray();
+                Error = task.Error, Verification = task.Verification, RepairFor = [.. task.RepairFor],
+                Capabilities = [.. task.Capabilities], CapabilityReason = task.CapabilityReason }).ToArray();
+            lock (session.SkillDelivery)
+                foreach (var delivery in session.SkillDelivery.Where(item => item.Skill.Length > 0 && item.SkillName.Length > 0))
+                    skillNames[delivery.Skill] = delivery.SkillName;
             messages = session.Messages.TakeLast(RuntimeEvents.MaximumEvents).Select(message => new AgentMessage { Id = message.Id,
                 From = message.From, To = message.To, TaskId = message.TaskId, Type = message.Type }).ToArray();
             artifacts = session.Artifacts.TakeLast(RuntimeEvents.MaximumEvents).Select(item => new Artifact { Kind = item.Kind, Name = item.Name,
@@ -248,6 +254,7 @@ public static class AgentGraphProjection
         foreach (var message in messages.Where(message => message.Type is MessageType.Assignment or MessageType.Result or MessageType.Revision))
             if (Actor(message.From) is { } from && Actor(message.To) is { } to)
                 Edge(from, to, message.Type == MessageType.Result ? "Handoff" : "Assignment", "Recorded message " + message.Id);
+        AddCapabilities(nodes, Edge, Actor, retained, tasks, skillNames, sessionId, Logical);
         // Parent aliases must be unique within the session and provenance domain.
         var identities = new Dictionary<(string Session, bool Demo, string Id), HashSet<string>>();
         foreach (var node in nodes.Where(node => node.Kind == AgentGraphNodeKind.Agent))
@@ -266,7 +273,8 @@ public static class AgentGraphProjection
         foreach (var kind in Enum.GetValues<AgentGraphNodeKind>())
         {
             var candidates = nodes.Where(node => node.Kind == kind).ToArray(); var limit = kind switch { AgentGraphNodeKind.Agent => MaximumAgents,
-                AgentGraphNodeKind.Task => MaximumTasks, AgentGraphNodeKind.Tool => MaximumTools, AgentGraphNodeKind.Artifact => MaximumArtifacts, _ => 8 };
+                AgentGraphNodeKind.Task => MaximumTasks, AgentGraphNodeKind.Tool => MaximumTools, AgentGraphNodeKind.Artifact => MaximumArtifacts,
+                AgentGraphNodeKind.Capability => MaximumCapabilities, _ => 8 };
             var chosen = candidates.TakeLast(limit).ToList();
             if (candidates.FirstOrDefault(node => node.Key == selected || node.Evidence.Any(item => item.Id == selected)) is { } selectedNode && !chosen.Contains(selectedNode))
             { chosen.RemoveAt(0); chosen.Insert(0, selectedNode); }
@@ -300,6 +308,7 @@ public static class AgentGraphProjection
             [AgentGraphNodeKind.Activity] = 8,
             [AgentGraphNodeKind.Start] = 8,
             [AgentGraphNodeKind.Result] = 8,
+            [AgentGraphNodeKind.Capability] = MaximumCapabilities,
         };
         var shown = new List<AgentGraphNode>();
         foreach (var kind in Enum.GetValues<AgentGraphNodeKind>())
@@ -316,6 +325,145 @@ public static class AgentGraphProjection
         var synthetic = sources.Count(item => item.Source == RuntimeEventSource.Synthetic);
         return new(shown, edges.Where(edge => keys.Contains(edge.From) && keys.Contains(edge.To)).ToArray(), omitted,
             synthetic == 0 ? "Recorded evidence" : synthetic == sources.Length ? "Demo evidence; no AI ran" : "Contains demo evidence");
+    }
+
+    /// <summary>Kinds of capability shown on the graph, in the order a node's summary line lists them.</summary>
+    public const string SkillCapability = "Skill", ToolCapability = "MCP server", ProgramCapability = "Program", LibraryCapability = "Library entry";
+
+    /// <summary>
+    /// One node per skill, connected tool (MCP server) and program the request used, joined to each agent and step that used it, and a
+    /// short "uses" line on those agents and steps. Only recorded evidence counts: a skill T-Rex supplied, a connected-tool call an agent
+    /// made, a command it ran, or a library entry the planner chose for a step (labelled as chosen, not as used).
+    /// </summary>
+    private static void AddCapabilities(List<AgentGraphNode> nodes, Action<string, string, string, string> edge, Func<string, string?> actor,
+        RuntimeEvent[] retained, TaskItem[] tasks, IReadOnlyDictionary<string, string> skillNames, string sessionId, Func<string, string> logical)
+    {
+        var uses = new List<(string Kind, string Name, string Agent, string Task, string Relation, string Evidence, RuntimeEvent? Event)>();
+        foreach (var item in retained)
+        {
+            var (kind, name, relation) = item.Kind switch
+            {
+                RuntimeEventKind.SkillUsed => (SkillCapability, SkillName(item.Title), "Given skill"),
+                RuntimeEventKind.McpCall => (ToolCapability, ServerName(item), "Called"),
+                RuntimeEventKind.CommandStarted => (ProgramCapability, ProgramName(item.Command), "Ran"),
+                _ => ("", "", ""),
+            };
+            if (name.Length > 0) uses.Add((kind, name, item.Agent, item.TaskId.Length > 0 ? logical(item.TaskId) : "", relation, "Runtime event " + item.Id, item));
+        }
+        foreach (var task in tasks.Where(task => task.Id.Length > 0))
+            foreach (var id in task.Capabilities.Where(id => id.Length > 0))
+                uses.Add(skillNames.TryGetValue(id, out var name) ? (SkillCapability, name, "", logical(task.Id), "Chosen for step", "The planner chose it for task " + task.Id, null)
+                    : (LibraryCapability, id, "", logical(task.Id), "Chosen for step", "The planner chose it for task " + task.Id, null));
+        if (uses.Count == 0) return;
+        var summaries = new Dictionary<string, List<(string Kind, string Name)>>(StringComparer.Ordinal);
+        void Note(string owner, string kind, string name)
+        {
+            if (!summaries.TryGetValue(owner, out var list)) summaries[owner] = list = [];
+            if (!list.Contains((kind, name))) list.Add((kind, name));
+        }
+        foreach (var group in uses.GroupBy(use => (use.Kind, Name: use.Name.ToLowerInvariant())))
+        {
+            var first = group.First();
+            var key = Key("capability", sessionId, group.Key.Kind, group.Key.Name);
+            var agents = group.Select(use => use.Agent).Where(agent => agent.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+            var steps = group.Select(use => use.Task).Where(task => task.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+            var reasons = tasks.Where(task => task.CapabilityReason.Length > 0 && steps.Contains(logical(task.Id))
+                    && task.Capabilities.Any(id => id.Equals(first.Name, StringComparison.OrdinalIgnoreCase) || skillNames.GetValueOrDefault(id, "").Equals(first.Name, StringComparison.OrdinalIgnoreCase)))
+                .Select(task => task.Id + ": " + task.CapabilityReason).Distinct().Take(6).ToArray();
+            var state = (agents.Length, steps.Length) switch
+            {
+                (0, 0) => "Recorded",
+                (0, var s) => s == 1 ? "Chosen for 1 step" : $"Chosen for {s} steps",
+                (var a, 0) => a == 1 ? "Used by 1 agent" : $"Used by {a} agents",
+                (var a, var s) => $"{(a == 1 ? "1 agent" : a + " agents")} · {(s == 1 ? "1 step" : s + " steps")}",
+            };
+            var evidence = group.Select(use => use.Event).OfType<RuntimeEvent>().TakeLast(24).ToArray();
+            var detail = first.Kind + ": " + first.Name
+                + (agents.Length > 0 ? "\nAgents: " + string.Join(", ", agents) : "")
+                + (steps.Length > 0 ? "\nSteps: " + string.Join(", ", steps.Select(step => tasks.FirstOrDefault(task => task.Id == step)?.Label ?? step)) : "")
+                + (reasons.Length > 0 ? "\nWhy the planner chose it:\n" + string.Join("\n", reasons) : "")
+                + (group.All(use => use.Relation == "Chosen for step") ? "\nChosen by the planner; no use of it is recorded yet." : "");
+            nodes.Add(new(key, AgentGraphNodeKind.Capability, first.Name, "", state, "", first.Kind, detail, evidence.LastOrDefault()?.Id ?? "", evidence));
+            foreach (var use in group)
+            {
+                if (use.Agent.Length > 0 && actor(use.Agent) is { } agentKey) { edge(agentKey, key, use.Relation, use.Evidence); Note(agentKey, first.Kind, first.Name); }
+                if (use.Task.Length > 0 && nodes.FirstOrDefault(node => node.Kind == AgentGraphNodeKind.Task && node.Task == use.Task) is { } taskNode)
+                { edge(taskNode.Key, key, use.Relation, use.Evidence); Note(taskNode.Key, first.Kind, first.Name); }
+            }
+        }
+        for (var index = 0; index < nodes.Count; index++)
+            if (summaries.TryGetValue(nodes[index].Key, out var list))
+                nodes[index] = nodes[index] with { Uses = UsesLine(list) };
+    }
+
+    /// <summary>"Skills: a, b · MCP: gmail · Programs: ffmpeg" for one agent or step.</summary>
+    public static string UsesLine(IEnumerable<(string Kind, string Name)> items)
+    {
+        var parts = new List<string>();
+        foreach (var (kind, label) in new[] { (SkillCapability, "Skills"), (LibraryCapability, "Library"), (ToolCapability, "MCP"), (ProgramCapability, "Programs") })
+        {
+            var names = items.Where(item => item.Kind == kind).Select(item => item.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (names.Length > 0) parts.Add(label + ": " + string.Join(", ", names.Take(4)) + (names.Length > 4 ? $" +{names.Length - 4}" : ""));
+        }
+        return string.Join(" · ", parts);
+    }
+
+    internal static string SkillName(string title)
+    {
+        const string prefix = "Skill supplied:";
+        var name = title.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? title[prefix.Length..] : title;
+        return name.Trim();
+    }
+
+    /// <summary>The MCP server a recorded connected-tool call went to, from the shapes the adapters report.</summary>
+    internal static string ServerName(RuntimeEvent item)
+    {
+        if (item.NativeType == "memory_write") return "T-Rex memory";
+        var title = item.Title.Trim();
+        if (title.StartsWith("mcp__", StringComparison.Ordinal))
+        {
+            var rest = title[5..];
+            var end = rest.IndexOf("__", StringComparison.Ordinal);
+            return (end > 0 ? rest[..end] : rest.Split(':')[0]).Trim();
+        }
+        if (title.StartsWith("Using ", StringComparison.Ordinal) && title.IndexOf(':') is var colon and > 6) return title[6..colon].Trim();
+        foreach (var text in new[] { title, item.Detail })
+            if (text.IndexOf('/') is var slash and > 0 && !text[..slash].Contains(' ')) return text[..slash];
+        return title.Length is > 0 and <= 40 ? title : "";
+    }
+
+    private static readonly HashSet<string> Shells = new(StringComparer.OrdinalIgnoreCase) { "powershell", "pwsh", "bash", "sh", "zsh", "cmd" };
+    private static readonly HashSet<string> Builtins = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cd", "echo", "ls", "dir", "cat", "type", "mkdir", "md", "rm", "rmdir", "del", "cp", "copy", "mv", "move", "set", "export", "pwd", "test",
+        "true", "false", "sleep", "start-sleep", "get-childitem", "get-content", "set-content", "write-output", "write-host", "select-string",
+        "out-file", "new-item", "remove-item", "copy-item", "move-item", "test-path", "where", "which", "findstr", "grep", "find", "head", "tail",
+        "sed", "awk", "sort", "wc", "touch", "chmod", "timeout", "exit", "if", "for", "foreach", "get-item", "resolve-path", "join-path", "&",
+    };
+
+    /// <summary>The program a recorded command ran, looking through a shell wrapper ("bash -lc 'ffmpeg ...'"). Empty for shell built-ins.</summary>
+    internal static string ProgramName(string command)
+    {
+        var tokens = System.Text.RegularExpressions.Regex.Matches(command, "\"[^\"]*\"|'[^']*'|\\S+").Select(match => match.Value).Take(12).ToList();
+        static string Bare(string token)
+        {
+            var quoted = token.TrimStart().StartsWith('"') || token.TrimStart().StartsWith('\'');
+            var text = token.Trim().Trim('"', '\'').Trim();
+            // A quoted full path may contain spaces ("C:\Program Files\...\ffmpeg.exe"); a quoted command line has flags after the program.
+            var word = quoted && (text.Contains(":\\") || text.StartsWith('/')) && !text.Contains(" -") ? text : text.Split((char[])[' ', '\t'], 2)[0];
+            try { return Path.GetFileNameWithoutExtension(word).ToLowerInvariant(); } catch (ArgumentException) { return ""; }
+        }
+        var index = tokens.FindIndex(token => token != "&");
+        if (index < 0) return "";
+        var program = Bare(tokens[index]);
+        if (Shells.Contains(program))
+        {
+            var flag = tokens.FindIndex(index + 1, token => token is "-c" or "-lc" or "/c" or "/C" || token.Equals("-Command", StringComparison.OrdinalIgnoreCase));
+            if (flag < 0 || flag + 1 >= tokens.Count) return "";
+            var inner = tokens[flag + 1].Trim().Trim('"', '\'').TrimStart('&', ' ');
+            return inner.Length == 0 ? "" : ProgramName(inner);
+        }
+        return program.Length is 0 or > 40 || Builtins.Contains(program) ? "" : program;
     }
 }
 

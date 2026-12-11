@@ -44,7 +44,9 @@ public sealed class ModelDrivenSelectionTests
         using var box = new Sandbox("selection-prompt");
         var rig = await RunAsync(box, _ => PlanWith("[]"));
         var planning = rig.Leader.Invocations[0];
-        Assert.Contains("CAPABILITIES YOU MAY CHOOSE FROM", planning.Prompt);
+        Assert.Contains("T-REX LIBRARY: AN OPEN TOOLBOX", planning.Prompt);
+        Assert.Contains("You may choose freely from all of it", planning.Prompt);
+        Assert.Contains("Nothing is forced. None is required", planning.Prompt);
         Assert.Contains("skill-a (skill): Does the first thing", planning.Prompt);
         Assert.Contains("skill-b (skill): Does the second thing [suggested by the team]", planning.Prompt);
         Assert.Contains("\"capabilities\"", planning.Prompt);

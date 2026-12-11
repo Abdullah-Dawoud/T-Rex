@@ -311,6 +311,9 @@ public sealed partial class SkillManager
     public void Disconnect(string skillId, SkillManifest manifest)
     {
         foreach (var secret in manifest.Mcp?.SecretEnv ?? []) _platform.SecureStore.Delete(SecretKey(skillId, secret));
+        // A sign-in's refresh token and registered client go too: Disconnect must not leave a working credential behind.
+        Trex.Core.Connections.McpOAuthStore.Forget(_platform.SecureStore, skillId);
+        ForgetServerCredentials(skillId);
         _log?.Write("skill_disconnected", new { id = skillId });
     }
 
@@ -478,6 +481,8 @@ public sealed partial class SkillManager
                     throw new SkillRemovalException(skill.Manifest.Name, ex);
                 }
             foreach (var secret in skill.Manifest.Mcp?.SecretEnv ?? []) _platform.SecureStore.Delete(SecretKey(id, secret));
+            Trex.Core.Connections.McpOAuthStore.Forget(_platform.SecureStore, id);
+            ForgetServerCredentials(id);
             // Its last connection test no longer applies: connecting again needs a new test.
             new Trex.Core.Connections.ConnectionCheckStore(_platform).Forget(id);
             // The package T-Rex installed for this skill goes too.
@@ -491,6 +496,28 @@ public sealed partial class SkillManager
     }
 
     public static string SecretKey(string skillId, string name) => $"skill:{skillId}:{name}";
+
+    /// <summary>Catalog servers that store their own sign-in, and the variable that says where (from each server's own documentation).</summary>
+    internal static readonly IReadOnlyDictionary<string, string> ServerCredentialVariables =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["workspace-mcp"] = "WORKSPACE_MCP_CREDENTIALS_DIR" };
+
+    /// <summary>The folder under T-Rex's data folder where a server in <see cref="ServerCredentialVariables"/> keeps its sign-in.</summary>
+    internal string ServerCredentialFolder(string skillId)
+    {
+        var folder = Path.Combine(_platform.Paths.DataRoot, "mcp-credentials", skillId);
+        try { Directory.CreateDirectory(folder); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("mcp_credentials_folder_failed", ex); }
+        return folder;
+    }
+
+    /// <summary>Deletes the sign-in a server kept in its T-Rex folder, so Disconnect and Remove leave no working credential on disk.</summary>
+    private void ForgetServerCredentials(string skillId)
+    {
+        if (!IdPattern().IsMatch(skillId)) return;
+        var folder = Path.Combine(_platform.Paths.DataRoot, "mcp-credentials", skillId);
+        if (!Directory.Exists(folder)) return;
+        try { Directory.Delete(folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("mcp_credentials_remove_failed", ex); }
+    }
 
     // ----------------------------------------------------------- install
 
@@ -1344,6 +1371,10 @@ public sealed partial class SkillManager
             if (_platform.SecureStore.Get(SecretKey(skill.Id, name)) is { Length: > 0 } value) secrets[name] = value;
         // A server whose account key is missing would only fail inside the agent: leave it out until connected.
         if (mcp.SecretEnv.Any(name => !secrets.ContainsKey(name))) return;
+        // A server that keeps its own sign-in (a Google refresh token, say) is pointed at a folder T-Rex owns, so Disconnect and Remove
+        // can delete it; left to itself it writes under the user's home folder, where nothing in T-Rex would ever clean it up.
+        if (ServerCredentialVariables.TryGetValue(skill.Id, out var credentialVariable))
+            secrets[credentialVariable] = ServerCredentialFolder(skill.Id);
         var key = Regex.Replace(skill.Id, "[^A-Za-z0-9_]", "_");
         if (mcp.Transport == "http")
         {

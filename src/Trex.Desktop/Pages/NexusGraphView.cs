@@ -245,12 +245,13 @@ public sealed class NexusGraphView : UserControl
         {
             _inspector.Children.Add(Kit.Text("Explore your workspace", "subtitle"));
             _inspector.Children.Add(Kit.Text("Select a symbol to reveal its evidence and connections. Shapes identify entities; arrows identify recorded relationships.", "small"));
-            _inspector.Children.Add(Kit.Text("Circles · agents\nDiamonds · work\nHexagons · tools\nLenses · memory\nPentagons · outputs", "small"));
+            _inspector.Children.Add(Kit.Text("Circles · agents\nDiamonds · work\nHexagons · tools, MCP servers and programs\nTriangles · skills\nLenses · memory\nPentagons · outputs", "small"));
             _inspector.Children.Add(Kit.Selectable(_snapshot.Notice, "caption")); return;
         }
         _inspector.Children.Add(Kit.Wrap(Kit.Badge(node.Kind.ToString(), Tone.Info), Kit.Badge(node.State, node.Failed ? Tone.Danger : node.Active ? Tone.Accent : Tone.Neutral)));
         _inspector.Children.Add(Kit.Selectable(node.Label, "subtitle"));
         _inspector.Children.Add(Kit.Button("Close inspector", () => { _selected = ""; _state.Selected = ""; _depth = 0; ApplyVisibility(); Inspect(); Adapt(); _save?.Invoke(); }, "link"));
+        if (node.Uses.Length > 0) _inspector.Children.Add(Kit.Selectable("Uses · " + node.Uses.Replace(" · ", "\n"), "small"));
         if (node.Detail.Length > 0) _inspector.Children.Add(Kit.Selectable(node.Detail[..Math.Min(node.Detail.Length, 4000)], "small"));
         _inspector.Children.Add(new Expander { Header = "Provenance & scope", Content = Kit.Selectable(node.Provenance + "\n" + _snapshot.Notice, "caption") });
         if (node.EvidenceText.Length > 0) _inspector.Children.Add(new Expander { Header = $"Recorded events · {node.EvidenceIds?.Count ?? 0} (latest 12)",

@@ -175,6 +175,10 @@ public sealed class NexusCanvas : Control
                 if (rest.Length > 0) CenterText(context, rest, point + new Vector(0, radius + 25), ink, 12);
                 if (Zoom >= .9 || chosen) CenterText(context, node.State.Length > 26 ? node.State[..25] + "…" : node.State,
                     point + new Vector(0, radius + (rest.Length > 0 ? 43 : 28)), node.Failed ? Brush(dark ? "#FFAB9E" : "#A62D28") : muted, 10);
+                // What this agent or step used (skills, MCP servers, programs), so the map answers "with what" without opening the inspector.
+                if (node.Uses.Length > 0 && (Zoom >= .9 || chosen))
+                    CenterText(context, node.Uses.Length > 34 ? node.Uses[..33] + "…" : node.Uses,
+                        point + new Vector(0, radius + (rest.Length > 0 ? 57 : 42)), KindBrush(NexusKind.Skill, dark), 10);
             }
             if (node.Failed) context.DrawEllipse(Brush("#E57468"), null, point + new Vector(radius, -radius), 4, 4);
         }
