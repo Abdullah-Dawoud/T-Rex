@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.0
+
+- The planner is offered the whole library in every team mode, including skills from T-Rex's catalog that are not installed yet. A chosen catalog skill is installed after one question, from its pinned and checksummed source, and reaches the step that needs it.
+- A dropped provider connection is retried on the same agent, a step waits for its only agent to come back instead of not starting, and when nobody on the team can continue T-Rex offers to enable another agent that is already set up.
+- Arabic work requests are planned instead of answered directly, and the prompts T-Rex adds for agents are shorter.
+- Seven verified MCP servers were added to the catalog, and disconnecting a tool forgets its saved sign-in.
+- Home shows compact agent circles, quieter live activity, and one line per plan step.
+
 ## 2.8.0
 
 - A provider that answered and then failed is no longer reported as "could not start". The decision reads the stage and failure code the adapter records instead of an event that can arrive late, so an OpenCode run that answered and then hit a rate limit ends as Failed. A command line that never got a reply, and a provider that needs a sign-in, still end as "could not start". Codex, Gemini CLI, Claude Code and Hermes record no stage, so their runs keep the older, imprecise wording.
