@@ -16,6 +16,12 @@ public static class ProviderConnectionStatus
             return new(AgentAvailabilityState.Disconnected, "endpoint_unreachable");
         if (Has("ETIMEDOUT") || Has("connection timed out") || Has("connect timeout"))
             return new(AgentAvailabilityState.NotResponding, "connection_timeout");
+        // OpenCode reports a dropped provider connection as a structured error whose whole message is "Transport" (seen with its free
+        // routes, which recover seconds later); Node's fetch says "fetch failed" or "socket hang up". These are interruptions to reconnect
+        // after, not reasons to end the request.
+        if (evidence.Split('\n').Any(line => line.Trim().Equals("Transport", StringComparison.OrdinalIgnoreCase))
+            || Has("TransportError") || Has("fetch failed") || Has("socket hang up") || Has("APIConnectionError") || Has("UND_ERR_SOCKET"))
+            return new(AgentAvailabilityState.Disconnected, "stream_interrupted");
         if (streamIncomplete || Has("stream disconnected") || Has("stream interrupted") || Has("ECONNRESET") || Has("connection reset") || Has("response ended prematurely"))
             return new(AgentAvailabilityState.Disconnected, "stream_interrupted");
         return null;

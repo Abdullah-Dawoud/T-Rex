@@ -230,6 +230,9 @@ public sealed partial class RequestEngine
         // Every skill T-Rex supplies was chosen, by the user (the request's own skills) or by the planning model for this task, so the
         // agent is told to apply it; handing it over as "optional" is what let agents skip the skills chosen for them.
         var own = _skills.Select(skill => skill.Assigned ? skill : skill with { Assigned = true }).ToList();
+        // A direct answer has no plan to choose for it, so the whole library goes with it as optional help: the agent picks what it needs.
+        if (taskId.Length == 0 && _directLibrary)
+            return own.Concat(_options.CandidateSkills.Where(skill => OpenToDirectAnswer(skill.Id) && own.All(have => have.Id != skill.Id))).ToList();
         if (taskId.Length == 0 || _options.CandidateSkills.Count == 0) return own;
         var chosen = ChosenCapabilities(taskId);
         if (chosen.Count == 0) return own;
@@ -266,8 +269,16 @@ public sealed partial class RequestEngine
         return builder.ToString();
     }
 
+    /// <summary>Set while a question or plan is answered directly, so the library goes with that one call.</summary>
+    private bool _directLibrary;
+
+    /// <summary>A candidate a direct answer may have: anything except one still waiting for the user's permission.</summary>
+    private bool OpenToDirectAnswer(string id) => !_options.CandidatesNeedingConsent.Contains(id);
+
     private IReadOnlyList<McpServerSpec> SuppliedServers(string taskId)
     {
+        if (taskId.Length == 0 && _directLibrary && _options.Permissions.McpTools)
+            return _servers.Concat(_options.CandidateMcpServers.Where(server => OpenToDirectAnswer(server.SkillId) && _servers.All(have => have.Name != server.Name))).ToList();
         if (taskId.Length == 0 || _options.CandidateMcpServers.Count == 0 || !_options.Permissions.McpTools) return _servers;
         var chosen = ChosenCapabilities(taskId);
         if (chosen.Count == 0) return _servers;
@@ -1134,7 +1145,10 @@ public sealed partial class RequestEngine
         SetAgent(responder, kind == RequestKind.Plan ? AgentWorkState.Planning : AgentWorkState.Answering, "", kind == RequestKind.Plan ? "Writing the plan" : "Answering");
         var prompt = BuildDirectPrompt(kind, responder);
         var replyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-        var call = await DeliverAsync(responder, prompt, label, direct: true, cancellationToken).ConfigureAwait(false);
+        _directLibrary = kind != RequestKind.Chat;
+        AgentCall call;
+        try { call = await DeliverAsync(responder, prompt, label, direct: true, cancellationToken).ConfigureAwait(false); }
+        finally { _directLibrary = false; }
         if (kind == RequestKind.Chat && call.Result.Success)
             _registry.RecordReplySeconds(call.Member.Id, System.Diagnostics.Stopwatch.GetElapsedTime(replyStarted).TotalSeconds);
         if (!call.Result.Success)
@@ -1221,7 +1235,7 @@ public sealed partial class RequestEngine
             case RequestKind.Question:
                 builder.AppendLine(_options.Projectless
                     ? "Answer the user's general question using the message, attached files and your tools. If existing project files are needed, ask the user to choose a project."
-                    : "Answer the user's question about the project in the folder below. Read the files you need (start with the files the question names, or the README), and run commands when they help you answer. Change files only when the user asks for a change.");
+                    : "Answer the user. The project folder is below; read files, run commands and use the tools and skills you have whenever they help.");
                 if (Intent.Has(NeededCapability.ExternalNetwork)) builder.AppendLine("Use T-Rex web search or fetch tools for current sources and named websites. Cite the pages you read. Do not guess their contents.");
                 builder.Append(LocalTargets.LocalNetworkNote(Intent.Targets));
                 builder.AppendLine(_options.Projectless ? "Reply in plain text or Markdown, concise and specific. If you are not sure, say so." : "Reply in plain text or Markdown, concise and specific. Say what you read. If you are not sure, say so.");
@@ -1545,7 +1559,7 @@ public sealed partial class RequestEngine
         if (Intent.Wants(NeededCapability.ComputerControl) && plan.ComputerAgents.Count > 0)
             builder.AppendLine("COMPUTER: " + string.Join(" or ", plan.ComputerAgents.Select(id => _options.Members.FirstOrDefault(member => member.Id == id)?.Name ?? id)) + " can see the screen and use the mouse and keyboard. Prefer it for work in desktop programs.");
         // Missing production runtimes are not a reason to stop: T-Rex offers the install, and the production rules tell agents how to proceed.
-        foreach (var missing in plan.Missing.Where(item => item.Fix is not (RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools))) builder.AppendLine($"NOT AVAILABLE: {missing.Title}. Plan around it or return BLOCKED and say exactly this.");
+        foreach (var missing in plan.Missing.Where(item => item.Fix is not (RecoveryKind.InstallTool or RecoveryKind.OpenProductionTools))) builder.AppendLine($"NOT AVAILABLE: {missing.Title}. Plan around it.");
         builder.AppendLine(SensitiveRules());
         return builder.ToString();
     }
@@ -1553,10 +1567,8 @@ public sealed partial class RequestEngine
     /// <summary>Actions agents must never take without the user's explicit yes, whatever the approval mode.</summary>
     private string SensitiveRules()
     {
-        var never = new List<string> { "paying or buying anything", "changing passwords, keys, tokens or account and security settings", "publishing, releasing or submitting forms" };
-        never.Add(_options.Permissions.ExternalCommunication ? "sending an email or message (ask first each time)" : "sending emails or messages (not allowed in this request)");
-        never.Add(_options.Permissions.DestructiveActions ? "deleting significant data (ask first each time)" : "deleting files or data beyond what the task changes (not allowed in this request)");
-        return "Dedicated security approval is required before: " + string.Join("; ", never) + ". Clarification responses (NEEDS_INPUT, QUESTION, or trex_question) never authorize these actions. Use the existing tool approval gate; if no enforced approval route exists, return BLOCKED. Never treat a generic answer as a permission grant.";
+        // One general line. T-Rex's own gates enforce these when the agent acts; the line only tells the agent that the question will come.
+        return "T-Rex asks the user before paying, publishing, sending messages, changing credentials or security settings, or deleting data beyond the task; an answer to a clarifying question is not that approval.";
     }
 
     private string BuildExecutorPrompt(TaskItem task, TeamMember member, string mail)
@@ -1576,10 +1588,10 @@ public sealed partial class RequestEngine
         builder.Append(SteeringSection());
         // Task contract: inputs (below), action, output files, verification. The marker names are a protocol other code and tests rely on.
         builder.AppendLine("YOUR ASSIGNMENT:").AppendLine(task.Title.Length > 0 && task.Title != task.Objective ? task.Title + "\n" + task.Objective : task.Objective);
-        builder.AppendLine("Do only this assignment; other deliverables belong to other agents.");
-        builder.AppendLine("FILES YOU OWN: " + (task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "(none; do not change files)"));
-        if (task.AffectedFiles.Count > 0) builder.AppendLine("Create each owned file for real inside the project folder and change no other file.");
-        builder.AppendLine("VERIFY before you reply: open every output file and confirm it exists, is not empty and is correct (media: probe it). Report exact project-relative paths and the checks you ran.");
+        // The FILES YOU OWN line is a protocol: it holds the file list only (other code reads it), so the note goes on its own line.
+        builder.AppendLine("FILES YOU OWN: " + (task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "(none listed)"));
+        builder.AppendLine("Other agents may be working on other parts at the same time.");
+        builder.AppendLine("VERIFY before you reply: check that what you made exists and works, and say how you checked.");
         if (CreativeProduction.IsProduction(_options.Request, _options.Department)) builder.AppendLine(CreativeProduction.Bridge);
         if (_options.ProjectInstructions.Length > 0) builder.AppendLine("PROJECT INSTRUCTIONS:").AppendLine(_options.ProjectInstructions);
         AppendTeamAndStyle(builder);
@@ -1595,12 +1607,11 @@ public sealed partial class RequestEngine
         builder.Append(ChosenCapabilitySection(task, member));
         builder.AppendLine(SensitiveRules());
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine(WindowsEncodingHint);
-        builder.AppendLine("COMMANDS: give every long command a time limit and visible progress, and never let one wait for input (disable prompts, add a timeout). "
-            + "If a command prints nothing for 2 minutes, stop it and rerun a lighter version. Skip any step whose output file already exists and is valid.");
-        builder.AppendLine("OUTPUT FILES: write every test, probe or scratch render under _tmp/ (never name a final file test, tmp or scratch). T-Rex never delivers files from _tmp/ or _test/. "
-            + "Render media to _tmp/ first, wait for the command to exit, check the file with a media inspection tool you have, then move it to its final path in one step: never write the final media file directly, a half-written file will not play. "
-            + "Give the final file a clear name and check it (duration, video and audio streams) before you report it done. If the final render exists and passes, report success: never report failure because an earlier test file was bad.");
-        builder.AppendLine("Always finish with a reply, even after writing files. If you could not do the task, start the result with BLOCKED: and the reason. Reply with ONLY JSON: {\"result\":\"what you actually did, what you checked, and any blocker\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]}. The messages array is optional; T-Rex delivers messages.");
+        builder.AppendLine("Keep commands non-interactive. Put scratch and test files under _tmp/.");
+        // Media only: a half-written final .mp4 was opened by the previewer (Windows 0xc00d36f2). A website or code task never needs this.
+        if (CreativeProduction.IsProduction(_options.Request, _options.Department))
+            builder.AppendLine("Render media to _tmp/ first, wait for the command to exit and check the file, then move it into place: never write the final media file directly, a half-written file will not play.");
+        builder.AppendLine("Finish with ONLY JSON: {\"result\":\"what you did and how you checked it\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]} (messages optional).");
         return builder.ToString();
     }
 

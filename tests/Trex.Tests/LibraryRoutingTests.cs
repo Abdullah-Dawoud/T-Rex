@@ -156,6 +156,80 @@ public sealed class LibraryRoutingTests
         Assert.False(Directory.Exists(folder));
     }
 
+    /// <summary>
+    /// Regression: the request classifier knew only English, so "اعملي ويب سايت ب html لبيع الزهور" was answered directly as a question:
+    /// no plan, no team, no skill and no connected tool, which is what the user saw with Auto on.
+    /// </summary>
+    [Theory]
+    [InlineData("اعملي ويب سايت ب html  لبيع الزهور")]
+    [InlineData("ابنيلي لعبة بسيطة في المتصفح")]
+    [InlineData("صمم صفحة هبوط لمطعم")]
+    [InlineData("ممكن تعملي موقع لشركتي؟")]
+    [InlineData("عدل الكود وصلح الأخطاء")]
+    [InlineData("أنشئ تطبيق ويب لإدارة المهام")]
+    public void An_arabic_request_for_work_is_built_not_answered(string request) =>
+        Assert.Equal(RequestKind.Build, RequestClassifier.Classify(request).Kind);
+
+    [Theory]
+    [InlineData("ايه الفرق بين react و vue")]
+    [InlineData("ازاي اعمل موقع؟")]
+    [InlineData("اشرح لي المشروع ده")]
+    [InlineData("هل الكود ده فيه مشاكل؟")]
+    public void An_arabic_question_is_answered(string request) =>
+        Assert.Equal(RequestKind.Question, RequestClassifier.Classify(request).Kind);
+
+    /// <summary>A direct answer has no plan, so the library goes with it as optional help instead of nothing at all.</summary>
+    [Fact]
+    public async Task A_direct_answer_carries_the_library_as_optional_help()
+    {
+        using var box = new Sandbox("library-direct");
+        var responder = FixtureAdapter.Member(box.Platform, "leader", true, run: _ => Ok("Here is the answer."));
+        var candidates = CapabilityCandidateSet.Build([
+            new(CapabilityKind.Skill, VideoSkill.Id, VideoSkill.Name, VideoSkill.Description),
+            new(CapabilityKind.Tool, "gmail-mcp", "Gmail", "Reads and drafts mail")]);
+        await new RequestEngine(new()
+        {
+            Project = box.Project, Request = "What are my latest unread emails?", Leader = responder, Members = [responder],
+            Intent = new(RequestKind.Question, NeededCapability.ReadProject, "Fixture"),
+            CandidateCapabilities = candidates, CandidateSkills = [VideoSkill], CandidateMcpServers = [MailServer],
+        }, new AgentRegistry(box.Platform, [responder.Adapter]), new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions)).RunAsync(default);
+        var call = Assert.Single(((FixtureAdapter)responder.Adapter).Invocations);
+        Assert.Contains(call.McpServers, server => server.SkillId == "gmail-mcp");
+        var skill = Assert.Single(call.Skills, item => item.Id == "video-skill");
+        Assert.False(skill.Assigned);
+    }
+
+    /// <summary>
+    /// Regression: OpenCode's free routes drop the provider connection now and then and report it as a structured error whose message is
+    /// just "Transport". T-Rex did not know the word, so it tried one backup model and ended the request as failed. It is a dropped
+    /// connection, so the engine now waits it out and reconnects on the same agent.
+    /// </summary>
+    [Theory]
+    [InlineData("\nTransport")]
+    [InlineData("TypeError: fetch failed")]
+    [InlineData("Error: socket hang up")]
+    public void A_dropped_provider_connection_is_a_transport_interruption(string evidence) =>
+        Assert.True(ProviderConnectionStatus.RequiresExplicitContinuation(ProviderConnectionStatus.FromTransportError(evidence)));
+
+    /// <summary>
+    /// End to end for one step that the planner gave both a skill and a connected tool: both are in the worker's real invocation, and the
+    /// skill is in the stdin text a CLI agent (Claude Code, Codex, Gemini, OpenCode) is started with, marked as chosen for this step.
+    /// </summary>
+    [Fact]
+    public async Task A_step_given_a_skill_and_a_tool_starts_its_agent_with_both()
+    {
+        using var box = new Sandbox("library-both");
+        var (_, worker) = await RunAsync(box,
+            """{"goal_status":"CONTINUE","reason":"One step.","tasks":[{"id":"site","title":"Build and announce the site","objective":"Build the site and email the link","executor":"worker","difficulty":"moderate","dependencies":[],"affected_files":["index.html"],"capabilities":["video-skill","gmail-mcp"],"capability_reason":"a promo clip and an email"}]}""");
+        var call = Assert.Single(worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:\nBuild and announce the site"));
+        Assert.Contains(call.Skills, skill => skill.Id == "video-skill" && skill.Assigned);
+        Assert.Contains(call.McpServers, server => server.SkillId == "gmail-mcp");
+        var stdin = CliAgentAdapter.WithSkills(call.Prompt, call.Skills);
+        Assert.Contains("SKILLS CHOSEN FOR THIS TASK", stdin);
+        Assert.Contains("Video Skill", stdin);
+        Assert.Contains("CAPABILITIES CHOSEN FOR THIS STEP: Video Skill (skill), Gmail (connected tool)", call.Prompt);
+    }
+
     private sealed class MemoryStore : Trex.Core.Platform.ISecureStore
     {
         private readonly Dictionary<string, string> _values = [];

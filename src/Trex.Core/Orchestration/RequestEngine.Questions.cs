@@ -8,7 +8,7 @@ public sealed partial class RequestEngine
 {
     private readonly SemaphoreSlim _questionGate = new(1, 1);
     private string _questionResumeTaskId = "";
-    private const string QuestionProtocol = "\nIf genuinely blocked on user clarification, return ONLY JSON {\"trex_question\":true,\"questions\":[{\"id\":\"q1\",\"prompt\":\"Concise question\",\"optional\":false,\"multi_select\":false,\"options\":[{\"id\":\"a\",\"label\":\"Meaningful choice\"}]}]}. T-Rex provides Other/custom input. Prefer reasonable defaults. This is clarification only; never use it to grant permissions, approve sensitive actions, or bypass tool approvals. If structured questions are unavailable, a plain question string in the same trex_question envelope is supported. Do not invent options for facts only the user knows. Whenever you need the user to choose, confirm or clarify, use this JSON card; never write the question or a list of options as plain text in your reply. Return your normal final output after answers.\n";
+    private const string QuestionProtocol = "\nPrefer sensible defaults and keep going. If only the user can decide, reply with ONLY JSON {\"trex_question\":true,\"questions\":[{\"id\":\"q1\",\"prompt\":\"Concise question\",\"optional\":false,\"multi_select\":false,\"options\":[{\"id\":\"a\",\"label\":\"Meaningful choice\"}]}]} instead of asking in plain text.\n";
 
     private async Task<AgentRunResult> RunOnceAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowWrites, CancellationToken token, bool direct = false, StalledDelivery? delivery = null)
     {

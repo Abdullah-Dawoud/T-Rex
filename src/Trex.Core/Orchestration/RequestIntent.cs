@@ -164,6 +164,14 @@ public static partial class RequestClassifier
     [GeneratedRegex(@"\b(implement|build|create|add|fix|change|update|refactor|rewrite|write|make|save|export|delete|remove|rename|install|deploy|migrate|generate|convert|set ?up|improve|redesign|edit|modify|replace)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ChangeVerb();
 
+    // Arabic (Egyptian and Modern Standard) requests for work: the English lists above never matched them, so "اعملي ويب سايت" was
+    // answered directly as a question, with no plan, no team and no skill. Verb forms only, with the usual object suffixes.
+    [GeneratedRegex(@"(?:^|[\s،,.:؛]|و|ف)(?:ا|إ|أ|ت|ن|ي)?(?:عمل|بني|بن|نشئ|نشأ|صمم|كتب|عدل|عدّل|صلح|صلّح|ضيف|ضف|حذف|مسح|شغل|شغّل|حول|حوّل|ولد|ولّد|صنع|جهز|جهّز|طور|طوّر|نفذ|نفّذ|حسن|حسّن|غير|غيّر|ثبت|ثبّت|رفع|نشر|ركب|ركّب|سوي|سوّي|كمل|كمّل|ترجم|نظم|نظّم|رتب|رتّب|ظبط|ضبط|حدث|حدّث)(?:ي|ى|لي|لى|ها|هالي|هولي|وا|و|ه|هم|نا|يلي)?(?=$|[\s،,.:؛!؟?])")]
+    private static partial Regex ArabicAction();
+
+    [GeneratedRegex(@"^(?:ايه|إيه|ليه|ازاي|إزاي|فين|مين|امتى|إمتى|هل|ما هو|ما هي|ماذا|كيف|لماذا|متى|أين|اين|من هو|من هي|اشرح|إشرح|وضح|وضّح|لخص|لخّص|قارن|عرفني|عرّفني|قولي|قول لي|يعني ايه)(?=$|[\s،,؟?])")]
+    private static partial Regex ArabicQuestionStart();
+
     [GeneratedRegex(@"\b(report|document|spreadsheet|presentation|website|web ?app|file|artifact|code|summary|result)\b.*\b(create|make|write|save|export|generate|build)\b|\b(create|make|write|save|export|generate|build)\b.*\b(report|document|spreadsheet|presentation|website|web ?app|file|artifact|code|summary|result)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ArtifactRequest();
 
@@ -293,6 +301,9 @@ public static partial class RequestClassifier
         var acts = (needs & (NeededCapability.EditProject | NeededCapability.RunShell | NeededCapability.ComputerControl | NeededCapability.Destructive | NeededCapability.ExternalCommunication)) != 0
             || (needs & NeededCapability.Browser) != 0 && InteractWords().IsMatch(text);
         if (Imperative().IsMatch(text) && acts) return (RequestKind.Build, "Asks for work to be done.");
+        if (ArabicQuestionStart().IsMatch(text) || text.EndsWith('؟'))
+            return acts && !ArabicQuestionStart().IsMatch(text) ? (RequestKind.Build, "Asks for work to be done.") : (RequestKind.Question, "A question: answered directly.");
+        if (acts && ArabicAction().IsMatch(text)) return (RequestKind.Build, "Asks for work to be done.");
         if (QuestionStart().IsMatch(text) || text.EndsWith('?'))
         {
             // "Can you fix the login?" is a request for work phrased as a question.
@@ -317,7 +328,7 @@ public static partial class RequestClassifier
         // "Do not change any files" forbids changes; it does not ask for them.
         var asked = Regex.Replace(text, @"\b(do not|don't|dont|never|without|no need to)\s+(change|changing|modify|modifying|edit|editing|touch|touching|write|writing|delete|deleting)\b[^.,;!?]*", "", RegexOptions.IgnoreCase);
         var forbidsChanges = asked.Length < text.Length && Regex.IsMatch(text, @"\b(do not|don't|dont|never|without)\s+(change|modify|edit|touch|write)\w*\s+(any|the)?\s*(files?|code|project|anything)", RegexOptions.IgnoreCase);
-        if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
+        if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || ArabicAction().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
             || Trex.Core.Connections.ProductionTools.RequestsNewScene(asked))) needs |= NeededCapability.EditProject;
         if (ShellWords().IsMatch(text)) needs |= NeededCapability.RunShell;
         // Making an ad, video, voice-over or storyboard is production work: it writes files and runs media programs. A request such as
