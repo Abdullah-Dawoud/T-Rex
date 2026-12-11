@@ -49,6 +49,23 @@ public sealed class AutomaticFallbackTests
         Assert.Equal("backup", session.Leader.ToLowerInvariant());
     }
 
+    /// <summary>
+    /// Regression: the team's only agent (OpenCode) ran out of its free quota while planning and the request failed, although Codex was
+    /// set up. Planning and replies now get the same one-time offer a plan step gets: enable one more agent for this request.
+    /// </summary>
+    [Fact]
+    public async Task A_lone_leader_out_of_quota_while_planning_is_offered_a_spare_agent()
+    {
+        using var box = new Sandbox("fallback-spare-planning");
+        var lead = FixtureAdapter.Member(box.Platform, "lead", true, run: _ => Limited);
+        var spare = FixtureAdapter.Member(box.Platform, "spare", true, capabilities: [Capability.Planning, Capability.ReadFiles, Capability.WriteFiles],
+            run: Planner(PlanFor("Auto")));
+        var (session, host, _) = await RunAsync(box, [lead], lead, spares: [spare]);
+        Assert.Contains("Enable one more agent?", host.ApprovalTitles);
+        Assert.NotEmpty(((FixtureAdapter)spare.Adapter).Invocations);
+        Assert.True(session.Status != SessionStatus.Failed, string.Join("\n", session.Timeline.Select(entry => entry.Kind + ": " + entry.Text)));
+    }
+
     [Fact]
     public async Task A_failed_worker_goes_to_the_backup_worker_before_other_members_with_no_prompt()
     {

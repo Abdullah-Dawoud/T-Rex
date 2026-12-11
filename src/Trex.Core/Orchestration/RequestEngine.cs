@@ -2231,6 +2231,7 @@ public sealed partial class RequestEngine
         // The agent was marked unavailable after a dropped connection or a failed run and nobody else can take the step: wait it out and check
         // the same agent again before giving up on the step. Signed-out agents and spent consumption are not waited for here.
         if (configuration is null && !exhausted && fitsWrite && !health.Healthy && !health.RequiresSignIn
+            && _registry.Availability(member.Id).State is not (AgentAvailabilityState.RateLimited or AgentAvailabilityState.UsageExhausted)
             && await AgentRecoversAsync(member, task.Id, cancellationToken).ConfigureAwait(false))
             return true;
         UpdateTask(task, TaskState.Blocked, error: $"Not started. {why}. No compatible authorized agent is available.");
@@ -2968,7 +2969,10 @@ public sealed partial class RequestEngine
     private TeamMember? FallbackFor(TeamMember failed, bool needsWrite, bool requirePlanning, ICollection<string>? tried = null, bool requireCommands = false)
     {
         var leaderFailed = failed.Id.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase);
-        return _options.Members.Where(member => member.Id != failed.Id && !(tried?.Contains(member.Id) ?? false) && _registry.Health(member.Id).Healthy)
+        TeamMember[] enabledSpares;
+        lock (_enabledSpares) enabledSpares = [.. _enabledSpares];
+        // An agent the user enabled for this request after the team ran out can take later work too, not only the call it was enabled for.
+        return _options.Members.Concat(enabledSpares).Where(member => member.Id != failed.Id && !(tried?.Contains(member.Id) ?? false) && _registry.Health(member.Id).Healthy)
             .Where(member => PinsAllowTakeover(_options.Department?.Roles ?? [], failed, member))
             .Where(member => !needsWrite || member.CanWrite)
             .Where(member => !requireCommands || member.Adapter.Capabilities.Contains(Capability.RunCommands))
@@ -3376,6 +3380,13 @@ public sealed partial class RequestEngine
                 // A no from the user keeps the switch on the table; a limit hit is not the user's answer.
                 declined = SwitchDeclined(next) ? next : null;
                 next = null;
+            }
+            // Nobody on the team can take it over (for example the only agent ran out of quota while planning or replying): offer, once,
+            // to enable one more agent that is already set up, the same offer a plan step gets.
+            if (next is null && declined is null && !tried.Contains("spare-offered"))
+            {
+                tried.Add("spare-offered");
+                next = await ProposeSpareAgentAsync(member, purpose, needsWrite, requireCommands, result.Reason, cancellationToken).ConfigureAwait(false);
             }
             if (next is null)
             {
