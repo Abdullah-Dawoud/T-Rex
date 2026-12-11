@@ -451,7 +451,10 @@ public static class AgentGraphProjection
             var text = token.Trim().Trim('"', '\'').Trim();
             // A quoted full path may contain spaces ("C:\Program Files\...\ffmpeg.exe"); a quoted command line has flags after the program.
             var word = quoted && (text.Contains(":\\") || text.StartsWith('/')) && !text.Contains(" -") ? text : text.Split((char[])[' ', '\t'], 2)[0];
-            try { return Path.GetFileNameWithoutExtension(word).ToLowerInvariant(); } catch (ArgumentException) { return ""; }
+            // Both separators on every system: a Windows path recorded in a session is read on macOS and Linux too.
+            var name = word[(word.LastIndexOfAny(['/', '\\']) + 1)..];
+            var dot = name.LastIndexOf('.');
+            return (dot > 0 ? name[..dot] : name).ToLowerInvariant();
         }
         var index = tokens.FindIndex(token => token != "&");
         if (index < 0) return "";
