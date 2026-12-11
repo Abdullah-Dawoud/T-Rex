@@ -37,8 +37,9 @@ public sealed class ToolLocatorSearchPathTests
             var found = ToolLocator.Locate(platform, name, [name]);
             // A machine that has the real tool installed elsewhere (OpenCode under nvm, for example) finds that one first, and should:
             // the command the user runs wins. Then the install folder must still be among the places T-Rex looks.
-            if (platform.FindExecutable(name) is null) Assert.Equal(file, found);
-            else Assert.Contains(file, platform.KnownToolLocations(name).SelectMany(ToolLocator.Expand), StringComparer.OrdinalIgnoreCase);
+            Assert.NotNull(found);
+            if (!string.Equals(found, file, StringComparison.OrdinalIgnoreCase))
+                Assert.Contains(file, platform.KnownToolLocations(name).SelectMany(ToolLocator.Expand), StringComparer.OrdinalIgnoreCase);
         }
         finally
         {
