@@ -31,8 +31,11 @@ public sealed partial class HomePage
         _refreshModels.Click += (_, _) => _ = RefreshAllModelsAsync();
         var title = Kit.Text("Agents", "caption", "Text2Brush");
         title.VerticalAlignment = VerticalAlignment.Center;
-        var row = Kit.Row(4, title, _refreshModels);
-        row.Margin = new Thickness(Kit.Space5, 2, 0, 0);
+        // One row: the label, the refresh control and the agents' circles beside them.
+        _agentRoster.Margin = new Thickness(10, 0, 0, 0);
+        _agentRoster.VerticalAlignment = VerticalAlignment.Center;
+        var row = Kit.Row(4, title, _refreshModels, _agentRoster);
+        row.Margin = new Thickness(Kit.Space5, 6, 0, 8);
         return row;
     }
 
@@ -109,13 +112,71 @@ public sealed partial class HomePage
         _rosterSignature = signature;
         _agentRoster.Children.Clear();
         foreach (var (member, look, label, usage, signIn) in states)
-            _agentRoster.Children.Add(AgentCard(member, look, label, usage, signIn));
+            _agentRoster.Children.Add(AgentOrb(member, look, label, usage, signIn));
         // An empty roster is not a row. With no agent there is nothing to list and nothing to refresh, and the heading over an
         // empty line read as a hole between the run and the request. The row appears the moment an agent does.
         _agentRoster.IsVisible = states.Length > 0;
         if (_agentsHeader is not null) _agentsHeader.IsVisible = states.Length > 0;
         foreach (var member in members)
             if (Workspace.Core.Registry.Get(member.Id) is IAccountUsageSource) MaybeRefreshUsage(member.Id);
+    }
+
+    /// <summary>
+    /// One agent as a small circle in a row: its initials, a ring in its status colour, gold for the Leader, and a dimmed
+    /// face when the agent is off for this chat. A click opens the agent's full card beside the circle, so the row stays
+    /// small and every control the card had is still one click away.
+    /// </summary>
+    internal Control AgentOrb(TeamMember member, AgentStatusDot.Look look, string label, AgentUsageSummary usage, bool signIn)
+    {
+        const double size = 34;
+        var role = OrchestrationRoles.RoleOf(Workspace.Settings, member.Id);
+        var inChat = Workspace.UsesAgentInChat(member.Id);
+        var face = new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), BorderThickness = new Thickness(2),
+            Child = new TextBlock
+            {
+                Text = Initials(member.Adapter.Name), FontSize = 12, FontWeight = FontWeight.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        face.Res(Border.BackgroundProperty, "SurfaceBrush");
+        face.Res(Border.BorderBrushProperty, look.BrushKey);
+        ((TextBlock)face.Child).Res(TextBlock.ForegroundProperty, "TextBrush");
+        // The status dot keeps its name, so automation that asks an agent's state still finds it.
+        var dot = new Ellipse { Width = 9, Height = 9, StrokeThickness = 2, Name = "StatusDot", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        dot.Res(Shape.FillProperty, look.BrushKey);
+        dot.Res(Shape.StrokeProperty, "AppBgBrush");
+        var stack = new Grid { Width = size, Height = size };
+        stack.Children.Add(face);
+        stack.Children.Add(dot);
+        if (role == AgentRole.Leader)
+        {
+            var star = RoleGlyph(Icons.Star, LeaderGold, filled: true);
+            star.HorizontalAlignment = HorizontalAlignment.Right; star.VerticalAlignment = VerticalAlignment.Top;
+            star.Margin = new Thickness(0, -4, -4, 0);
+            stack.Children.Add(star);
+        }
+        var orb = new Button { Content = stack, Padding = new Thickness(0), Margin = new Thickness(0, 0, 10, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(size / 2) };
+        orb.Classes.Add("agent-orb");
+        orb.Opacity = inChat ? 1 : 0.45;
+        ToolTip.SetTip(orb, member.Adapter.Name + " · " + label + "\n" + look.Tooltip + (inChat ? "" : "\nOff in this chat"));
+        AutomationProperties.SetName(orb, member.Adapter.Name + " agent");
+        AutomationProperties.SetHelpText(orb, look.State.ToString());
+        // The card opens beside the circle, to its right. The roster redraws the circles whenever an agent's state
+        // changes, so the card built here is the one for the state on screen.
+        orb.Flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop, ShowMode = FlyoutShowMode.Standard,
+            Content = AgentCard(member, look, label, usage, signIn) };
+        return orb;
+    }
+
+    /// <summary>Up to two letters for an agent's circle: "Claude Code" reads CC, "Codex" reads Co.</summary>
+    internal static string Initials(string name)
+    {
+        var words = name.Split([' ', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length >= 2) return (char.ToUpperInvariant(words[0][0]).ToString() + char.ToUpperInvariant(words[1][0])).Trim();
+        if (words.Length == 1) return words[0].Length >= 2 ? char.ToUpperInvariant(words[0][0]) + words[0][1..2].ToLowerInvariant() : words[0].ToUpperInvariant();
+        return "?";
     }
 
     internal Control AgentCard(TeamMember member, AgentStatusDot.Look look, string label, AgentUsageSummary usage, bool signIn)
@@ -149,7 +210,7 @@ public sealed partial class HomePage
         var content = Kit.Column(2, header, Kit.Row(2, model, TuneButton(member)));
         if (signIn && member.Adapter.Setup.CanSignIn && !Workspace.IsRunning)
             content.Children.Add(Kit.Button("Sign in", () => _ = Workspace.StartSignInAsync(member.Id), "link", Icons.Shield));
-        var card = new Border { Child = content, Padding = new Thickness(10, 6, 8, 6), Margin = new Thickness(0, 0, 8, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), MinWidth = 200 };
+        var card = new Border { Child = content, Padding = new Thickness(10, 6, 8, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), MinWidth = 200 };
         card.Classes.Add("agent-card");
         card.Res(Border.BackgroundProperty, "SurfaceBrush");
         var role = OrchestrationRoles.RoleOf(Workspace.Settings, member.Id);

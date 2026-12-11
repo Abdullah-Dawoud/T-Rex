@@ -81,7 +81,8 @@ internal sealed partial class RuntimeDetailsView
     private void UpdateBlocks(ActivityGroup group)
     {
         _badges.Children.Clear();
-        foreach (var (text, tone, count) in Badges(group))
+        // "Completed" under a line that already says it finished is said twice. Home keeps only the badges that warn.
+        foreach (var (text, tone, count) in Badges(group).Where(badge => !_minimal || badge.Tone != Tone.Success))
         {
             _badges.Children.Add(Kit.Badge(text, tone));
             if (count > 1) _badges.Children.Add(Kit.Text(count + "×", "caption", "Text3Brush"));
@@ -101,8 +102,8 @@ internal sealed partial class RuntimeDetailsView
                 .Where(value => value.Length > 0)), "caption", "Text3Brush"));
         var lines = Kit.Column(6, calls.Select(call => (Control)Kit.Row(8,
             Kit.Text(call.Name, "mono"), Kit.Text(call.Detail, "caption", "Text3Brush"))).ToArray());
-        var expander = new Expander { Header = Kit.Text(calls.Length + " tool calls", "caption"), Content = lines, IsExpanded = _toolsOpen };
-        expander.PropertyChanged += (_, args) => { if (args.Property == Expander.IsExpandedProperty) _toolsOpen = expander.IsExpanded; };
+        var expander = new TextDisclosure { Header = calls.Length + " tool calls", Content = lines, IsExpanded = _toolsOpen };
+        expander.Toggled += open => _toolsOpen = open;
         _tools.Content = Kit.Column(6, header, Kit.Text(ToolSummary(group), "caption", "Text2Brush"), expander);
         _tools.IsVisible = true;
     }

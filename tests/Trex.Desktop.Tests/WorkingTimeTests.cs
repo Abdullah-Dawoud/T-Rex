@@ -81,14 +81,6 @@ public sealed class WorkingTimeTests
         Assert.True(later - first >= TimeSpan.FromSeconds(1.0), $"first {first.TotalSeconds:0.00}s later {later.TotalSeconds:0.00}s");
     }
 
-    [Fact]
-    public void The_stats_column_keeps_its_tick_running_while_the_run_waits_on_the_person()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Trex.slnx"))) directory = directory.Parent;
-        var column = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Trex.Desktop", "Pages", "RunStatsColumn.cs"));
-        Assert.Contains("if (_running || waitingOnPerson)", column);
-    }
 
     [Fact]
     public void While_the_request_waits_the_clock_ends_now_and_not_at_the_last_finished_run()

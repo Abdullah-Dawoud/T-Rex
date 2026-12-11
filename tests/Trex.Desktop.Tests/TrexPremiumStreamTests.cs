@@ -82,8 +82,8 @@ public sealed class TrexPremiumStreamTests
             if (!live.DetailsOpen) live.ToggleDetails();
             await Settle(main, 5);
             Assert.True(live.DetailsOpen);
-            // The newest step shows its detail inline; older steps stay one line, so there is exactly one detail block.
-            Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
+            // Every step is one line until the person opens one: no detail block appears on its own.
+            Assert.Empty(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             var follow = page.View.GetVisualDescendants().OfType<FollowScrollView>().Single(item => item.Name == "ConversationFollow");
             Assert.True(follow.IsFollowing);
             page.SetRequest("Unsent mixed draft — مراجعة");
@@ -122,10 +122,13 @@ public sealed class TrexPremiumStreamTests
             newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Settle(main);
             var timeline = Assert.IsAssignableFrom<Panel>(newestOperation.Parent);
-            var evidence = Assert.IsType<ContentControl>(timeline.Children[timeline.Children.IndexOf(newestOperation) + 1]);
+            // The detail hangs directly under the line it belongs to, stepped in behind a guide rule.
+            var host = Assert.IsType<Border>(timeline.Children[timeline.Children.IndexOf(newestOperation) + 1]);
+            var evidence = Assert.IsType<ContentControl>(host.Child);
             Assert.IsType<RuntimeDetailsView>(evidence.Content);
+            // A second click on the same line closes it again, and nothing else opens in its place.
             newestOperation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Single(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
+            if (!live.DetailsOpen) live.ToggleDetails(); Assert.True(live.DetailsOpen); Assert.Empty(live.GetVisualDescendants().OfType<RuntimeDetailsView>());
             Assert.True(composer.IsFocused); Assert.Equal("Unsent mixed draft — مراجعة", composer.Text);
             Assert.InRange(follow.Scroll.Offset.Y, reading - 1, reading + 1); Assert.True(follow.JumpToLatestButton.IsVisible);
             follow.JumpToLatestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle(main);
@@ -227,43 +230,6 @@ public sealed class TrexPremiumStreamTests
         finally { Application.Current.RequestedThemeVariant = oldTheme; host.Close(); main.Close(); workspace.Shutdown(); }
     }
 
-    [AvaloniaFact]
-    public async Task Waited_on_you_on_the_real_column_changes_between_ticks_while_an_approval_waits()
-    {
-        // The tester's screen: at 28 s of waiting the column read 00:16 and at 88 s it still read 00:16. This drives the real column inside the real
-        // window with a real run and a real pending approval, and reads the text the column renders, twice, with the clock moving between.
-        var core = new TrexCore(PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-waited-tick-" + Guid.NewGuid().ToString("N"))));
-        core.Settings.FirstRunComplete = true; core.Settings.CheckForUpdates = false;
-        core.Settings.EnabledAgents = ["premium-fixture"]; core.Settings.ActiveJobTeam = "";
-        var adapter = new StreamAdapter(core.Platform);
-        var adapters = (List<IAgentAdapter>)core.Registry.Adapters; adapters.Clear(); adapters.Add(adapter);
-        var workspace = new Workspace(core, null); var main = new MainWindow(workspace) { Width = 1200, Height = 750 };
-        try
-        {
-            main.Navigate("home"); main.Show(); await Settle(main);
-            Assert.True(await workspace.StartAsync("Explain this local demonstration.", agentIds: [adapter.Id], mode: ChatMode.Ask));
-            await Until(main, () => adapter.Invocation is not null);
-            var approval = workspace.RequestApprovalAsync(new ApprovalRequest("Review local access", "Synthetic scope.", [adapter.Name]), CancellationToken.None);
-            await Until(main, () => workspace.PendingApprovals.Count == 1);
-            // What the engine does for an approval it asks itself: its coordinator moves the ledger to Waiting (RefreshTimingPhase).
-            lock (workspace.Session!) TaskTiming.Transition(workspace.Session!, TaskTimingPhase.Waiting);
-            var column = main.GetVisualDescendants().OfType<RunStatsColumn>().Single();
-            // The column redraws on a one-second tick, so wait for it to have drawn the wait once rather than assuming that tick lands
-            // inside a fixed number of layout passes: on a loaded runner the first tick arrives after the passes do. Every assertion below
-            // is unchanged; only the wait for that first tick is bounded.
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (column.WaitedText.Length == 0 && DateTime.UtcNow < deadline) await Settle(main, 10);
-            var first = column.WaitedText;
-            await Settle(main, 130);
-            var second = column.WaitedText;
-            workspace.ResolveApproval(workspace.PendingApprovals.Single().Id, false);
-            await approval;
-            adapter.Complete();
-            Assert.True(first.Length > 0, $"The column printed no 'Waited on you' while the approval was pending. visible={column.IsVisible} time='{column.TimeText}' phase={workspace.Session?.Timing?.Phase} waitedSecs={workspace.Session?.Timing?.PhaseSeconds.GetValueOrDefault(TaskTimingPhase.Waiting)} status={workspace.Session?.Status} running={workspace.IsRunning} awaits={workspace.OpenChatAwaitsThePerson}");
-            Assert.NotEqual(first, second);
-        }
-        finally { main.Close(); workspace.Shutdown(); }
-    }
 
     [AvaloniaTheory]
     [InlineData(ChatMode.Ask)]

@@ -1,3 +1,4 @@
+using Avalonia.Controls.Primitives;
 using Trex.Core;
 using Trex.Core.Agents;
 using Trex.Core.Artifacts;
@@ -61,9 +62,12 @@ public sealed class TrexHomeRedesignTests
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
             Assert.DoesNotContain(texts, text => text.Contains("execution unverified", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain("Connected", texts);
-            var dots = main.GetVisualDescendants().OfType<Border>().Where(border => border.Name == "StatusDot").ToList();
-            Assert.Equal(2, dots.Count);
-            Assert.All(dots, dot => Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(dot) as string)));
+            // Each agent is a small circle with a status dot; its tooltip names the agent and its state, and its card opens beside it.
+            var orbs = main.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("agent-orb")).ToList();
+            Assert.Equal(2, orbs.Count);
+            Assert.All(orbs, orb => Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(orb) as string)));
+            Assert.All(orbs, orb => Assert.Single(orb.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(), dot => dot.Name == "StatusDot"));
+            Assert.All(orbs, orb => Assert.Equal(PlacementMode.RightEdgeAlignedTop, ((Flyout)orb.Flyout!).Placement));
             var refresh = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Refresh models");
             Assert.Equal("Refresh models", ToolTip.GetTip(refresh));
         }
@@ -79,7 +83,9 @@ public sealed class TrexHomeRedesignTests
             if (workspace.Members().Count < 2) return; // Home lists only agents installed on this machine; CI runners have none.
             RadioButton Choice(string agent, string title)
             {
-                var role = main.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RoleButton"
+                // The role control lives in the agent's card, which opens beside the agent's circle.
+                var role = main.GetVisualDescendants().OfType<Button>().Where(orb => orb.Classes.Contains("agent-orb"))
+                    .SelectMany(orb => ((Control)((Flyout)orb.Flyout!).Content!).GetLogicalDescendants().OfType<Button>()).Single(button => button.Name == "RoleButton"
                     && (AutomationProperties.GetName(button) ?? "").StartsWith("Role for " + agent + ":", StringComparison.Ordinal));
                 var panel = (Control)((Flyout)role.Flyout!).Content!;
                 return panel.GetLogicalDescendants().OfType<RadioButton>().Single(radio => AutomationProperties.GetName(radio) == title);

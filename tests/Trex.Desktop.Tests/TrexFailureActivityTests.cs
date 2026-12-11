@@ -115,7 +115,7 @@ public sealed class TrexFailureActivityTests
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), text => (text.Text ?? "").Contains("jsonrpc"));
             disclosures[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.UpdateLayout();
             Assert.Contains(view.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Close selected evidence");
-            var technical = view.GetVisualDescendants().OfType<Expander>().Single(expander => Equals(expander.Header, "Technical diagnostics"));
+            var technical = view.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>().Single(expander => Equals(expander.Header, "Technical diagnostics"));
             Assert.False(technical.IsExpanded);
             view.SetTab("Files"); main.UpdateLayout();
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Close selected evidence");
@@ -183,7 +183,7 @@ public sealed class TrexFailureActivityTests
         var host = new Window { Width = 500, Height = 700, Content = details }; host.Show(); host.UpdateLayout();
         try
         {
-            var diagnostics = details.GetVisualDescendants().OfType<Expander>().First(expander => Equals(expander.Header, "Technical diagnostics") && expander.Content is SelectableTextBlock text && (text.Text ?? "").Contains("retained"));
+            var diagnostics = details.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>().First(expander => Equals(expander.Header, "Technical diagnostics") && expander.Content is SelectableTextBlock text && (text.Text ?? "").Contains("retained"));
             Assert.False(diagnostics.IsExpanded);
             var text = Assert.IsType<SelectableTextBlock>(diagnostics.Content).Text;
             Assert.Contains("Stage: Initialize", text); Assert.Contains("retained", text);

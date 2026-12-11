@@ -321,7 +321,7 @@ public sealed class LiveActivitySurfaceTests
     }
 
     [AvaloniaFact]
-    public void The_newest_step_shows_its_detail_without_a_click_and_older_steps_stay_one_line()
+    public void Every_step_is_one_line_until_clicked_and_its_detail_opens_under_it()
     {
         var root = Path.Combine(Path.GetTempPath(), "trex-live-inline-" + Guid.NewGuid().ToString("N"));
         var core = new TrexCore(PlatformFactory.Create(root));
@@ -350,9 +350,19 @@ public sealed class LiveActivitySurfaceTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.True(view.DetailsOpen);
             Assert.Equal(3, view.RealisedRows);
+            Assert.Empty(view.GetVisualDescendants().OfType<RuntimeDetailsView>());
+            // A click on the line opens its detail directly under it; nothing else opens.
+            var rows = view.GetVisualDescendants().OfType<Button>().Where(item => item.Classes.Contains("activity-step")).ToArray();
+            Assert.Equal(3, rows.Length);
+            rows[1].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             var details = view.GetVisualDescendants().OfType<RuntimeDetailsView>().Where(item => item.IsVisible).ToArray();
             Assert.Single(details);
-            Assert.Contains("dotnet test --filter 2", details[0].GetVisualDescendants().OfType<SelectableTextBlock>().Select(item => item.Text ?? ""));
+            Assert.Contains("dotnet test --filter 1", details[0].GetVisualDescendants().OfType<SelectableTextBlock>().Select(item => item.Text ?? ""));
+            var timeline = (Panel)rows[1].Parent!;
+            Control hosted = details[0];
+            while (hosted.Parent is Control parent && parent != timeline) hosted = parent;
+            Assert.Equal(timeline.Children.IndexOf(rows[1]) + 1, timeline.Children.IndexOf(hosted));
             host.Close();
         }
         finally { main.Close(); }

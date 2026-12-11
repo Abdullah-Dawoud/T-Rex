@@ -27,13 +27,13 @@ public sealed class TrexActivityRetentionTests
         fixture.View.SetDisclosure(ActivityDisclosure.Detailed); fixture.View.Refresh(); fixture.Host.Show(); Pump(fixture.Host);
         fixture.Workspace.SelectRuntimeEvent(started.Id); Pump(fixture.Host);
         var evidence = fixture.View.GetVisualDescendants().OfType<ListBox>().Single(list => list.SelectedItem is RuntimeEvent);
-        var metadata = fixture.View.GetVisualDescendants().OfType<Expander>().Single(item => item.Header as string == "Source metadata"); metadata.IsExpanded = true;
-        var row = fixture.View.GetVisualDescendants().OfType<Expander>().Single(item => item.Tag as string == first.Id); row.IsExpanded = true;
+        var metadata = fixture.View.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>().Single(item => item.Header as string == "Source metadata"); metadata.IsExpanded = true;
+        var row = fixture.View.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>().Single(item => item.Tag as string == first.Id); row.IsExpanded = true;
         for (var index = 0; index < 100; index++) RuntimeEvents.Append(fixture.Session, Event(RuntimeEventKind.CommandOutput, "Output " + index) with { Detail = "Observed fixture output " + index });
         fixture.View.Refresh(); Pump(fixture.Host);
         Assert.Same(evidence, fixture.View.GetVisualDescendants().OfType<ListBox>().Single(list => list.SelectedItem is RuntimeEvent));
         Assert.Equal(started.Id, fixture.Workspace.SelectedRuntimeEventId);
-        Assert.Same(metadata, fixture.View.GetVisualDescendants().OfType<Expander>().Single(item => item.Header as string == "Source metadata")); Assert.True(metadata.IsExpanded);
+        Assert.Same(metadata, fixture.View.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>().Single(item => item.Header as string == "Source metadata")); Assert.True(metadata.IsExpanded);
         var scroll = evidence.GetVisualDescendants().OfType<ScrollViewer>().Single();
         Assert.InRange(scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y, -1, 48);
         // The reader wheels to the top, which is the only thing that makes the place theirs: assigning the offset is not a scroll
@@ -53,7 +53,7 @@ public sealed class TrexActivityRetentionTests
         // while it is inside the realised range; the control the test expanded is the row itself, and a row that is realised has
         // to be expanded too.
         Assert.True(row.IsExpanded);
-        Assert.DoesNotContain(fixture.View.GetVisualDescendants().OfType<Expander>(), item => item.Tag as string == first.Id && !item.IsExpanded);
+        Assert.DoesNotContain(fixture.View.GetVisualDescendants().OfType<Trex.Desktop.Ui.TextDisclosure>(), item => item.Tag as string == first.Id && !item.IsExpanded);
     }
 
     [AvaloniaFact]

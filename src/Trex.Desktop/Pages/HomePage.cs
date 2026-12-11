@@ -59,7 +59,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     /// <summary>While a run is live: the skills the run was actually given, in the composer column above the box.</summary>
     private readonly RunSetupStrip _runStrip = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private LiveActivityHeader? _liveHeader;
-    private RunStatsColumn? _stats;
     /// <summary>The curtain opens by itself once, the first time a plan exists. After that the person controls it.</summary>
     private bool _curtainOpened;
     private readonly ContentControl _steerPrompt = new();
@@ -183,10 +182,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
         _agentsHeader = AgentsHeader();
-        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _agentRoster, _setupStrip));
-        // The flow keeps the reading column; the request's totals sit in a fixed place at its right, outside the scroll.
-        _stats = new RunStatsColumn(Workspace);
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _setupStrip));
+        var body = new Grid();
         body.Children.Add(_conversationFollow);
         // The transcript fades into the page where the composer begins. A hard edge through a line of text is what makes a
         // window look unfinished, and the fade keeps the page's own surface between the last words and the box at any width.
@@ -223,8 +220,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _cueAbove.Res(Border.BackgroundProperty, "AppBgBrush");
         AutomationProperties.SetName(_cueAbove, "More of this request above");
         body.Children.Add(_cueAbove);
-        Grid.SetColumn(_stats, 1);
-        body.Children.Add(_stats);
         Grid.SetRow(body, 1);
         view.Children.Add(body);
         Grid.SetRow(composerHost, 2);
@@ -906,7 +901,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             _conversationFollow?.Reset();
             // The totals belong to the open chat. The column only ever resynced on its own tick, and that tick stops when nothing is
             // running, so after a switch it kept drawing the previous chat's numbers.
-            _stats?.Sync();
         }
         RefreshWelcome();
         RefreshThread();
@@ -1175,7 +1169,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // question is waiting for an answer: opening a sheet at the moment the app asks something is how the first press on the
         // card was spent closing it instead of answering.
         if (!_curtainOpened && Workspace.PendingApprovals.Count == 0 && _planBar is { IsVisible: true } bar && !bar.IsExpanded) { _curtainOpened = true; bar.Toggle("auto"); }
-        _stats?.Sync();
         _homeWork?.RefreshClock();
         // The stop window can expire with no event of any kind, so the clock is what turns it into words and a choice.
         if (_stopUnconfirmed != Workspace.StopUnconfirmed)

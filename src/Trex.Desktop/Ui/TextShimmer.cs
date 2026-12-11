@@ -40,12 +40,16 @@ internal sealed class TextShimmer
         {
             if (_labels.ContainsKey(label) || !_owner.TryFindResource(resource, out var baseBrush) || baseBrush is not ISolidColorBrush normal
                 || !_owner.TryFindResource("AccentBrush", out var accentBrush) || accentBrush is not ISolidColorBrush accent) continue;
-            static byte Mix(byte a, byte b) => (byte)((a + b * 2) / 3);
-            var highlight = Color.FromRgb(Mix(normal.Color.R, accent.Color.R), Mix(normal.Color.G, accent.Color.G), Mix(normal.Color.B, accent.Color.B));
+            // A dimmed line with a bright band sweeping across it, the way a coding agent marks the line it is on: the
+            // text rests at two thirds strength and the band lifts it to the accent's light.
+            static byte Dim(byte value, byte toward) => (byte)((value * 2 + toward) / 3);
+            static byte Lift(byte value, byte accent) => (byte)Math.Min(255, (value + accent * 3) / 4 + 40);
+            var resting = Color.FromArgb(normal.Color.A, Dim(normal.Color.R, 128), Dim(normal.Color.G, 128), Dim(normal.Color.B, 128));
+            var highlight = Color.FromRgb(Lift(normal.Color.R, accent.Color.R), Lift(normal.Color.G, accent.Color.G), Lift(normal.Color.B, accent.Color.B));
             var brush = new LinearGradientBrush { GradientStops = new GradientStops
             {
-                new GradientStop(normal.Color, 0), new GradientStop(normal.Color, .5), new GradientStop(highlight, .58),
-                new GradientStop(normal.Color, .66), new GradientStop(normal.Color, 1),
+                new GradientStop(resting, 0), new GradientStop(resting, .40), new GradientStop(normal.Color, .50), new GradientStop(highlight, .58),
+                new GradientStop(normal.Color, .66), new GradientStop(resting, .76), new GradientStop(resting, 1),
             } };
             label.Foreground = brush;
             _labels.Add(label, (resource, brush));

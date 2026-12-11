@@ -438,6 +438,13 @@ public sealed class HomeLiveView : UserControl
     private bool _showAll, _statusQuiet;
     private readonly ContentControl _attention = new();
     private readonly ContentControl _inlineEvidence = new();
+    /// <summary>
+    /// The opened step's detail hangs under its line, stepped in to the right behind a thin guide rule, the way a
+    /// professional agent's log nests output under the line that made it. No box and no background around it.
+    /// </summary>
+    private readonly Border _inlineHost = new() { Margin = new Thickness(6, 2, 0, 8), Padding = new Thickness(14, 2, 0, 2), BorderThickness = new Thickness(2, 0, 0, 0) };
+    /// <summary>The running T-Rex under the last line: the run is alive while it runs.</summary>
+    private readonly RunningDino _dino = new() { Margin = new Thickness(2, 6, 0, 0), IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _toggle;
     private readonly TextShimmer _shimmer;
     private string _headlineBrush = "TextBrush";
@@ -472,7 +479,10 @@ public sealed class HomeLiveView : UserControl
         _runs.IsVisible = false;
         _answer.TextWrapping = TextWrapping.Wrap;
         _answer.IsVisible = false;
-        Content = Kit.Column(6, _headline, _byline, _answer, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline);
+        _inlineHost.Child = _inlineEvidence;
+        _inlineHost.Res(Border.BorderBrushProperty, "BorderBrush");
+        AutomationProperties.SetName(_dino, "Working");
+        Content = Kit.Column(6, _headline, _byline, _answer, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline, _dino);
         _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
@@ -546,6 +556,8 @@ public sealed class HomeLiveView : UserControl
         _liveClock.Work(_working, Clock.GetUtcNow());
         if (projectionChanged) _liveClock.Event(Clock.GetUtcNow());
         if (_working) { if (!_tick.IsEnabled) _tick.Start(); } else _tick.Stop();
+        _dino.IsVisible = _working;
+        _dino.Running = _working;
         RefreshByline(snapshot);
         RefreshAnswer(session);
         RefreshStatus(snapshot, projectionChanged);
@@ -608,7 +620,7 @@ public sealed class HomeLiveView : UserControl
     public void Tick()
     {
         if (_snapshot is not { } snapshot) return;
-        if (!_working) { _tick.Stop(); RefreshHighlight(); return; }
+        if (!_working) { _tick.Stop(); _dino.IsVisible = _dino.Running = false; RefreshHighlight(); return; }
         SyncClockLimits();
         _liveClock.Work(_working, Clock.GetUtcNow());
         var changed = RefreshByline(snapshot);
@@ -689,7 +701,7 @@ public sealed class HomeLiveView : UserControl
         _statusClock.Text = clock;
         _dot.Res(Border.BackgroundProperty, dot);
         _statusMeta.Text = Meta(snapshot);
-        _statusMeta.IsVisible = _statusMeta.Text.Length > 0;
+        _statusMeta.IsVisible = false;
         SyncRuns(snapshot);
         return true;
     }
@@ -717,7 +729,7 @@ public sealed class HomeLiveView : UserControl
     private void SyncRuns(HomeWorkSnapshot snapshot)
     {
         var key = string.Join("|", snapshot.Runs.Select(run => run.Agent + ":" + run.Provider + ":" + run.Model + ":" + run.Elapsed + ":" + run.Usage));
-        _runs.IsVisible = snapshot.Runs.Length > 1;
+        _runs.IsVisible = false;
         if (_runsKey == key) return;
         _runsKey = key;
         _runs.Children.Clear();
@@ -743,7 +755,9 @@ public sealed class HomeLiveView : UserControl
             workspace.Engine is { } engine ? TaskContributionProjection.Duration(engine.LiveElapsedSeconds) + (engine.TimingResumed ? " since resume" : " elapsed")
                 + " · " + TaskContributionProjection.Duration(engine.ExecutionElapsedSeconds) + " execution" : "",
             completed > 0 ? completed + (completed == 1 ? " recorded milestone" : " recorded milestones") : "" }.Where(value => value.Length > 0));
-        _byline.IsVisible = text.Length > 0;
+        // The byline's facts (agents, timers, milestone counts) stay readable to automation but off the screen: the live
+        // view shows what is happening, not a ledger of it.
+        _byline.IsVisible = false;
         if (_byline.Text == text) return false;
         _byline.Text = text;
         return true;
@@ -757,6 +771,11 @@ public sealed class HomeLiveView : UserControl
             foreach (var step in snapshot.Steps.Where(step => step.Active)
                 .GroupBy(step => step.Group.Representative.RunId).Select(group => group.Last()))
                 if (_rows.TryGetValue(step.Id, out var row)) labels.Add((row.Label, "TextBrush"));
+        // The newest line is where the eye goes while work streams in, so it carries the light even when no step is
+        // marked active (a provider thinking between calls).
+        if (DetailsOpen && _snapshot is { Steps.Length: > 0 } latest && _rows.TryGetValue(latest.Steps[^1].Id, out var last)
+            && labels.All(item => item.Label != last.Label))
+            labels.Add((last.Label, "TextBrush"));
         if (labels.Count == 0 && _snapshot is { ActiveAgents: > 0 }) labels.Add((_headline, _headlineBrush));
         _shimmer.Update(labels);
     }
@@ -778,7 +797,7 @@ public sealed class HomeLiveView : UserControl
         var controlIndex = 0;
         foreach (var step in steps)
         {
-            if (controlIndex < _timeline.Children.Count && ReferenceEquals(_timeline.Children[controlIndex], _inlineEvidence))
+            if (controlIndex < _timeline.Children.Count && ReferenceEquals(_timeline.Children[controlIndex], _inlineHost))
                 controlIndex++;
             if (!_rows.TryGetValue(step.Id, out var row))
             {
@@ -1038,18 +1057,19 @@ public sealed class HomeLiveView : UserControl
 
     private void RefreshInlineEvidence()
     {
-        // The newest step shows its detail without a click; an inspected step takes over while the reader is on it.
-        var target = _inspectedGroup ?? _snapshot?.Steps.LastOrDefault()?.Id;
+        // Only a step the person opened shows its detail. Opening the newest step's detail by itself filled the live view
+        // with a terminal box nobody asked for; the lines alone say what is happening.
+        var target = _inspectedGroup;
         var group = _snapshot?.Steps.FirstOrDefault(step => step.Id == target)?.Group;
         if (!DetailsOpen || group is null || !_rows.TryGetValue(group.Id, out var row))
         {
-            _timeline.Children.Remove(_inlineEvidence);
+            _timeline.Children.Remove(_inlineHost);
             return;
         }
-        if (_timeline.Children.IndexOf(_inlineEvidence) != _timeline.Children.IndexOf(row.Button) + 1)
+        if (_timeline.Children.IndexOf(_inlineHost) != _timeline.Children.IndexOf(row.Button) + 1)
         {
-            _timeline.Children.Remove(_inlineEvidence);
-            _timeline.Children.Insert(_timeline.Children.IndexOf(row.Button) + 1, _inlineEvidence);
+            _timeline.Children.Remove(_inlineHost);
+            _timeline.Children.Insert(_timeline.Children.IndexOf(row.Button) + 1, _inlineHost);
         }
         var item = group.Events.FirstOrDefault(value => value.Id == _inspectedEvent) ?? group.Representative;
         var changes = _window.Workspace.Session?.Changes;
@@ -1058,7 +1078,7 @@ public sealed class HomeLiveView : UserControl
         {
             _inspectedEvent = id;
             RefreshInlineEvidence();
-        }, showEvidence: true, changes: changes);
+        }, showEvidence: true, changes: changes, minimal: true);
     }
 
 }

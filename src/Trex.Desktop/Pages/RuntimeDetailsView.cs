@@ -30,25 +30,27 @@ internal sealed partial class RuntimeDetailsView : UserControl
     private readonly StackPanel _single = Kit.Column(8);
     private readonly ListBox _evidence;
     private readonly Grid _evidenceLayer = new();
-    private readonly Expander _metadata;
+    private readonly TextDisclosure _metadata;
     /// <summary>A detail long enough to be a wall folds behind this, closed, so the run itself stays on the screen.</summary>
-    private readonly Expander _longDetail = new() { IsExpanded = false, IsVisible = false };
+    private readonly TextDisclosure _longDetail = new() { IsExpanded = false, IsVisible = false };
     private readonly ContentControl _operation = new();
     private readonly ContentControl _actions = new();
     private readonly Action<RuntimeEvent>? _open;
-    private readonly Expander _diagnostics = new() { Header = "Technical diagnostics" };
+    private readonly TextDisclosure _diagnostics = new() { Header = "Technical diagnostics" };
+    /// <summary>The short form shown under a line on Home: what happened and its output, without provenance or badges.</summary>
+    private readonly bool _minimal;
     private readonly bool _showEvidence;
     private FollowScrollView? _evidenceFollow;
     private string _selected = "";
     private bool _updating;
 
     public RuntimeDetailsView(ActivityGroup group, RuntimeEvent selected, bool compact, Action<string>? select, Action<RuntimeEvent>? open = null, bool showEvidence = false,
-        IReadOnlyList<FileChange>? changes = null)
+        IReadOnlyList<FileChange>? changes = null, bool minimal = false)
     {
-        _open = open; _showEvidence = showEvidence;
+        _open = open; _showEvidence = showEvidence; _minimal = minimal;
         Changes = changes ?? [];
         _single.Children.Add(_title); _single.Children.Add(_path); _single.Children.Add(_text);
-        _metadata = new Expander { Header = "Source metadata", Content = _metadataText };
+        _metadata = new TextDisclosure { Header = "Source metadata", Content = _metadataText };
         _evidence = new ListBox { MaxHeight = compact ? 160 : 240, ItemsSource = _items,
             AutoScrollToSelectedItem = !showEvidence,
             ItemTemplate = new FuncDataTemplate<RuntimeEvent>((item, _) =>
@@ -59,8 +61,8 @@ internal sealed partial class RuntimeDetailsView : UserControl
                 if (item.Detail.Length > 0 || item.Diagnostics.Length > 0 || item.FailureStage.Length > 0)
                 {
                     var evidence = string.Join('\n', new[] { item.FailureStage.Length > 0 ? "Stage: " + item.FailureStage : "", item.Detail, item.Diagnostics }.Where(value => value.Length > 0).Distinct());
-                    var expander = new Expander { Header = item.Diagnostics.Length > 0 || ActivityProjection.IsProtocol(item.Detail) || item.Kind == RuntimeEventKind.Error ? "Technical diagnostics" : "Details", Tag = item.Id, IsExpanded = _expanded.GetValueOrDefault(item.Id), Content = Kit.Selectable(Redactor.Redact(evidence), "small") };
-                    expander.PropertyChanged += (_, args) => { if (args.Property == Expander.IsExpandedProperty) _expanded[item.Id] = expander.IsExpanded; };
+                    var expander = new TextDisclosure { Header = item.Diagnostics.Length > 0 || ActivityProjection.IsProtocol(item.Detail) || item.Kind == RuntimeEventKind.Error ? "Technical diagnostics" : "Details", Tag = item.Id, IsExpanded = _expanded.GetValueOrDefault(item.Id), Content = Kit.Selectable(Redactor.Redact(evidence), "small") };
+                    expander.Toggled += open => _expanded[item.Id] = open;
                     row.Children.Add(expander);
                 }
                 return row;
@@ -90,6 +92,7 @@ internal sealed partial class RuntimeDetailsView : UserControl
     public void Update(ActivityGroup group, RuntimeEvent selected)
     {
         _category.Text = ActivityProjection.DisplayTitle(group); _source.Text = RuntimeEvents.SourceLabel(selected.Source); _selected = selected.Id;
+        _source.IsVisible = !_minimal;
         _updating = true;
         try
         {
@@ -145,8 +148,9 @@ internal sealed partial class RuntimeDetailsView : UserControl
         var metadata = new[] { ("Agent", selected.Agent), ("Provider", selected.Provider), ("Model", selected.Model), ("Task", selected.TaskId), ("Run", selected.RunId), ("Native event", selected.NativeType), ("Native ID", selected.NativeId) }
             .Where(pair => !string.IsNullOrWhiteSpace(pair.Item2)).Select(pair => pair.Item1 + ": " + Redactor.Redact(pair.Item2)).ToArray();
         _metadataText.Text = string.Join('\n', metadata);
-        if (metadata.Length > 0 && !_detail.Children.Contains(_metadata)) _detail.Children.Add(_metadata);
-        else if (metadata.Length == 0) _detail.Children.Remove(_metadata);
+        // Agent, run and native ids are provenance for the Activity page. Under a line on Home they are noise.
+        if (metadata.Length > 0 && !_minimal && !_detail.Children.Contains(_metadata)) _detail.Children.Add(_metadata);
+        else if (metadata.Length == 0 || _minimal) _detail.Children.Remove(_metadata);
         var retained = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var id in _expanded.Keys.Where(id => !retained.Contains(id)).ToArray()) _expanded.Remove(id);
         UpdateBlocks(group);
@@ -166,22 +170,25 @@ internal sealed partial class RuntimeDetailsView : UserControl
         // Output is folded after a bounded number of lines and says how many it is holding back.
         var expanded = _expandedOutput.Contains(group.Id);
         var (shown, hidden) = Fold(output, expanded);
-        var commandText = Kit.Selectable("$ " + command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
+        var commandText = Kit.Selectable("$ " + command, "mono"); commandText.Res(SelectableTextBlock.ForegroundProperty, _minimal ? "Text2Brush" : "TextBrush");
         var outputText = Kit.Selectable(shown.Length > 0 ? shown : "No output was recorded.", "mono"); outputText.Res(SelectableTextBlock.ForegroundProperty, "TextBrush");
         var outcome = Kit.Row(8,
             // A successful command shows no badge at all; a failure names the code here, in the detail, where it belongs.
             finish?.ExitCode is { } exit && exit != 0 ? Kit.Badge("Failed · exit " + exit, Tone.Danger) : null,
             finish?.Seconds is { } seconds && double.IsFinite(seconds) && seconds >= 0 ? Kit.Text(TaskContributionProjection.Precise(seconds), "caption", "Text3Brush") : null);
+        // The minimal form is the command and what it printed. The record's provenance lines belong to the Activity page.
         var terminal = new Border { Padding = new Thickness(0, 4), Child = Kit.Column(6,
-            Kit.Row(8, Kit.Text("Read-only command record", "caption"), outcome), commandText,
-            Kit.Text(directory is null ? "Working directory not reported" : "Working directory: " + Redactor.Redact(directory), "caption"),
-            Kit.Text(streams.Length > 0 ? "Reported output" : "Output (stream not reported)", "caption"),
+            _minimal ? (finish?.ExitCode is { } failed && failed != 0 ? outcome : null) : Kit.Row(8, Kit.Text("Read-only command record", "caption"), outcome), commandText,
+            _minimal ? null : Kit.Text(directory is null ? "Working directory not reported" : "Working directory: " + Redactor.Redact(directory), "caption"),
+            _minimal ? null : Kit.Text(streams.Length > 0 ? "Reported output" : "Output (stream not reported)", "caption"),
             group.Events.Any(item => item.OutputTruncated) ? Kit.Text("Retained output was truncated.", "caption") : null,
             new ScrollViewer { Content = outputText, MaxHeight = 160, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
             hidden > 0 ? Kit.Button(expanded ? "Show fewer lines" : "… " + hidden + " more line" + (hidden == 1 ? "" : "s"),
                 () => { if (!_expandedOutput.Remove(group.Id)) _expandedOutput.Add(group.Id); Update(group, selected); }, "link") : null) };
         // Only recorded output uses terminal contrast; command metadata inherits the row surface.
-        outputText.Margin = new Thickness(10, 8); outputText.Res(SelectableTextBlock.BackgroundProperty, "Surface2Brush");
+        // On Home the output reads as part of the line it hangs under: dim text, no slab behind it.
+        if (_minimal) { outputText.Res(SelectableTextBlock.ForegroundProperty, "Text3Brush"); }
+        else { outputText.Margin = new Thickness(10, 8); outputText.Res(SelectableTextBlock.BackgroundProperty, "Surface2Brush"); }
         AutomationProperties.SetName(terminal, "Read-only agent command evidence");
         return Kit.Column(8, terminal, Kit.Wrap(
             Kit.Button("Copy command", () => _ = CopyAsync(command), "link"),
