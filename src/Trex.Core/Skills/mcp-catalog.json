@@ -884,6 +884,23 @@
       "note": ""
     },
     {
+      "id": "sculta",
+      "name": "Sculta",
+      "group": "engineering",
+      "keywords": [
+        "3d",
+        "cad",
+        "modeling",
+        "mesh",
+        "step",
+        "glb"
+      ],
+      "servers": [
+        "sculta-mcp"
+      ],
+      "note": "The program and the server are the same download: the sculta command builds and exports a model, sculta-mcp offers the same work to an agent."
+    },
+    {
       "id": "huggingface",
       "name": "Hugging Face (models, images, speech)",
       "group": "research",
@@ -6593,6 +6610,95 @@
         },
         "checked": "2026-12-09",
         "binding": "readme-documents-package"
+      }
+    },
+    {
+      "id": "sculta-mcp",
+      "programs": [
+        "sculta"
+      ],
+      "path_argument": "",
+      "setup": "Needs Node.js on PATH. It writes the files you ask for (.glb, .step, .stl, .obj, .3mf, .svg, .png) into the folder the agent works in.",
+      "manifest": {
+        "id": "sculta-mcp",
+        "name": "Sculta",
+        "kind": "mcp",
+        "description": "Builds watertight 3D models from a short text script and exports them as .glb, .step, .stl, .obj, .3mf, .svg or a four-view .png, with no GPU and no Blender.",
+        "author": "wrong-nebula",
+        "version": "0.4.6",
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://github.com/wrong-nebula/sculta",
+        "categories": [
+          "Design & 3D",
+          "Engineering"
+        ],
+        "recommended": false,
+        "trust": "verified",
+        "capabilities": [
+          "3d",
+          "cad",
+          "render"
+        ],
+        "permissions": [
+          "run_commands",
+          "mcp",
+          "write_files"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.7.0",
+        "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
+        "release_notes": "Pinned npm package sculta-3d 0.4.6, read at the commit npm published it from (c2d1aa9) on 2026-12-11. The npm package forma-3d is the same project under its former name and is now marked deprecated in favour of sculta-3d.",
+        "last_updated": "2026-12-11",
+        "tags": [],
+        "risk_note": "GPL-3.0-or-later: T-Rex installs the published package and never copies its source into the app.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "-p",
+            "sculta-3d@0.4.6",
+            "sculta-mcp"
+          ],
+          "url": "",
+          "bearer_secret": "",
+          "secret_headers": {},
+          "secret_env": [],
+          "secret_labels": {}
+        },
+        "guidance": "Turns a short script into a solid 3D model and exports it: mechanical parts, gears, brackets, enclosures, threads, lofts, text. A good fit when the result has to exist as real geometry in a file. A poor fit for editing a mesh someone else made, or for animation."
+      },
+      "verify": {
+        "repository": "wrong-nebula/sculta",
+        "commit": "c2d1aa94b5be42c4445678d0114efd30eaaed51a",
+        "package": {
+          "kind": "npm",
+          "name": "sculta-3d",
+          "version": "0.4.6"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "spdx": "GPL-3.0-or-later"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "b9f8c1ed38569608534af031e78a540bb500aa9ef0a4c9c149ab6859344436ae"
+        },
+        "endpoint": "",
+        "checked": "2026-12-11",
+        "binding": "package-metadata"
       }
     },
     {

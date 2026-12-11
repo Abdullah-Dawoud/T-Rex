@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Sculta is in the library: a 3D modeling program that builds watertight models from a short script and exports .glb, .step, .stl,
+  .obj, .3mf, .svg or a four-view .png without Blender or a GPU. It arrives as three things that share one download: the program, its
+  MCP server (four tools: eval, inspect, tx, export) and its agent skill. The npm package forma-3d is the same project under its
+  former name and is now deprecated in favour of sculta-3d. Its licence is GPL-3.0-or-later, so T-Rex installs the published package
+  and never copies its source into the app.
+- The one-command install shows download progress, retries a dropped connection and resumes; Linux falls back to wget when curl is missing.
+
 ## 2.9.1
 
 - A backup model missing from its agent's model list is not used, and T-Rex says so at startup.
