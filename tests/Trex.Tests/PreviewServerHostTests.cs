@@ -88,8 +88,19 @@ public sealed class PreviewServerHostTests : IDisposable
     [Fact]
     public void A_link_inside_the_project_is_not_allowed_by_the_preview_policy()
     {
-        File.CreateSymbolicLink(Path.Combine(Site, "notes.txt"), Path.Combine(Outside, "secret.txt"));
-        Assert.False(PreviewPolicy.IsAllowed(new Uri(Path.Combine(Site, "notes.txt")), Site));
+        // Windows lets only an administrator or Developer Mode create a file symbolic link. Without that right the same escape is made
+        // with a directory junction, which any user may create: a folder inside the site that leads outside it.
+        var linked = Path.Combine(Site, "notes.txt");
+        try { File.CreateSymbolicLink(linked, Path.Combine(Outside, "secret.txt")); }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+        {
+            var junction = Path.Combine(Site, "linked");
+            using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", junction, Outside])
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+                mklink.WaitForExit(10_000);
+            linked = Path.Combine(junction, "secret.txt");
+        }
+        Assert.False(PreviewPolicy.IsAllowed(new Uri(linked), Site));
         Assert.True(PreviewPolicy.IsAllowed(new Uri(Path.Combine(Site, "index.html")), Site));
         Assert.False(PreviewPolicy.IsAllowed(new Uri(Path.Combine(Outside, "secret.txt")), Site));
     }

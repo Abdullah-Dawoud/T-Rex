@@ -255,14 +255,14 @@ public sealed class TrexUserFindingsVisualTests
             main.Navigate("agents");
             main.Show();
             // The cards start before the scan has answered and settle once it does, which takes about a second and a half here. The test
-            // waits for that answer on a real condition - no card still in the unchecked state, whether it says Checking while the scan
-            // runs or Sign-in not checked after it - instead of asserting one pump after Show, which only ever measured the state before
-            // the scan. Bounded, so a scan that never answers fails here and says so.
-            var deadline = DateTime.UtcNow.AddSeconds(20);
+            // waits for that answer on a real condition - no card still saying Checking (Sign-in not checked is a settled state for an agent
+            // that is installed, as on a developer machine) - instead of asserting one pump after Show, which only ever measured the state before
+            // the scan. Bounded (a machine with real agents installed takes longer than CI), so a scan that never answers fails here and says so.
+            var deadline = DateTime.UtcNow.AddSeconds(60);
             List<string> Names() => main.GetVisualDescendants().OfType<Button>()
                 .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
             bool Unchecked() => main.GetVisualDescendants().OfType<TextBlock>()
-                .Any(text => text.Text is "Checking" or "Sign-in not checked");
+                .Any(text => text.Text is "Checking");
             while (DateTime.UtcNow < deadline && Unchecked())
             {
                 Dispatcher.UIThread.RunJobs();
@@ -272,12 +272,19 @@ public sealed class TrexUserFindingsVisualTests
             Dispatcher.UIThread.RunJobs();
             main.UpdateLayout();
             var names = Names();
-            Assert.False(Unchecked(), "The cards never left their unchecked state, so the scan did not answer in 20 s.");
-            // Nothing is installed on this machine, so no card has a failed detection to retry.
-            Assert.DoesNotContain("Retry detection", names);
-            // The two moves a not-installed agent offers, and the one control that rescans the machine: the page's own, not one per card.
-            Assert.Contains(names, name => name is "Install" or "Install manually");
-            Assert.Contains("Setup instructions", names);
+            Assert.False(Unchecked(), "The cards never left their unchecked state, so the scan did not answer in 60 s.");
+            var registry = workspace.Core.Registry;
+            var detections = registry.Adapters.Select(adapter => registry.LastDetection(adapter.Id)?.Status).ToList();
+            // A card offers a retry only for a failed detection; on a clean machine there is none.
+            if (!detections.Contains(Trex.Core.Agents.AgentStatus.Broken)) Assert.DoesNotContain("Retry detection", names);
+            // The two moves a not-installed agent offers, where one is not installed (a developer machine may have them all).
+            if (detections.Contains(Trex.Core.Agents.AgentStatus.NotInstalled))
+            {
+                Assert.Contains(names, name => name is "Install" or "Install manually");
+                // Setup instructions go with an agent T-Rex can install itself; one that only installs by hand has the manual move alone.
+                if (names.Contains("Install")) Assert.Contains("Setup instructions", names);
+            }
+            // The one control that rescans the machine: the page's own, not one per card.
             Assert.Single(names, name => name == "Scan again");
         }
         finally { main.Close(); workspace.Shutdown(); }

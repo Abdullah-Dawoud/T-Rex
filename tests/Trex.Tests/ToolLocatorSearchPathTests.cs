@@ -35,7 +35,10 @@ public sealed class ToolLocatorSearchPathTests
             Environment.SetEnvironmentVariable("PATH", windows ? Environment.SystemDirectory : "/usr/bin:/bin");
             var platform = PlatformFactory.Create(Path.Combine(Path.GetTempPath(), "trex-path-probe-" + Guid.NewGuid().ToString("N")));
             var found = ToolLocator.Locate(platform, name, [name]);
-            Assert.Equal(file, found);
+            // A machine that has the real tool installed elsewhere (OpenCode under nvm, for example) finds that one first, and should:
+            // the command the user runs wins. Then the install folder must still be among the places T-Rex looks.
+            if (platform.FindExecutable(name) is null) Assert.Equal(file, found);
+            else Assert.Contains(file, platform.KnownToolLocations(name).SelectMany(ToolLocator.Expand), StringComparer.OrdinalIgnoreCase);
         }
         finally
         {
