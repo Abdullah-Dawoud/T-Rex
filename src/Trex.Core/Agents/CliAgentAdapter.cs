@@ -121,7 +121,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     [GeneratedRegex(@"\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.\-]+)?")]
     protected static partial Regex VersionPattern();
 
-    [GeneratedRegex(@"(?i)(not logged in|not signed in|login required|please (log|sign) ?in|unauthenticated|authentication required|invalid api key|401 unauthorized|auth(entication)? (failed|error)|set an auth method)")]
+    [GeneratedRegex(@"(?i)(not logged in|not signed in|login required|please (log|sign) ?in|must (log|sign) ?in|unauthenticated|authentication required|invalid api key|401 unauthorized|auth(entication)? (failed|error)|set an auth method)")]
     private static partial Regex AuthPattern();
 
     protected static bool LooksLikeAuthProblem(string text) => AuthPattern().IsMatch(text);

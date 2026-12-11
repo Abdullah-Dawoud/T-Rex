@@ -251,6 +251,21 @@ public sealed partial class Workspace : IEngineHost
 
     public void ResetSkillOverrides() { SkillOverrides.Clear(); SaveSkillOverrides(); RequestSkillsChanged?.Invoke(); }
 
+    /// <summary>Skills switched off while this run is live. A skill switched off stops being given to agents from the next dispatch on.</summary>
+    public HashSet<string> RunSkillsOff { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public event Action? RunSkillsChanged;
+
+    /// <summary>
+    /// Switches one skill off for the rest of the run. A run has already chosen its skills, so this is the only change Home offers
+    /// while it runs; switching a skill on stays in the composer's Skills picker, where the next request reads it.
+    /// </summary>
+    public void SwitchSkillOffForRun(string skillId)
+    {
+        if (skillId.Length == 0 || !RunSkillsOff.Add(skillId)) return;
+        Core.Log.Write("skill_off_for_run", new { skill = skillId, session = Session?.Id ?? "" });
+        RunSkillsChanged?.Invoke();
+    }
+
     public void ReplaceSkillOverrides(IReadOnlyDictionary<string, bool> choices)
     {
         SkillOverrides.Clear();
@@ -1511,6 +1526,8 @@ public sealed partial class Workspace : IEngineHost
         }
 
         var engineCreateStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Each run starts with every skill on: what was switched off belonged to the run that ended.
+        RunSkillsOff.Clear();
         RequestEngine engine;
         var grantOwner = new GrantOwner();
         var grantsFullAccess = false;
@@ -1532,7 +1549,8 @@ public sealed partial class Workspace : IEngineHost
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
                     && fullAccess?.Invoke() != false,
-                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members));
+                candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, spareMembers: SpareMembersFor(profile, members),
+                skillsOffForRun: RunSkillsOff);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly)
             {
@@ -1639,6 +1657,7 @@ public sealed partial class Workspace : IEngineHost
         LastBaseline = engine.Baseline ?? LastBaseline;
         StopDownloadActivity();
         Engine = null;
+        RunSkillsOff.Clear();
         _cancel?.Dispose();
         _cancel = null;
         Question = session.Question;

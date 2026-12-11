@@ -41,7 +41,8 @@ public sealed partial class RequestEngine
             ExitCode = activity.ExitCode,
             Command = activity.Command.Length > 0 ? activity.Command : activity.Surface == AgentSurface.Terminal && activity.Kind == ActivityKind.ToolStarted ? activity.Text : "",
             WorkingDirectory = activity.WorkingDirectory,
-            Stdout = Trex.Core.Runtime.Redactor.StripAnsi(activity.Stdout), Stderr = Trex.Core.Runtime.Redactor.StripAnsi(activity.Stderr), Seconds = activity.Seconds, State = activity.State,
+            Stdout = activity.Stdout is null ? null : Trex.Core.Runtime.Redactor.StripAnsi(activity.Stdout),
+            Stderr = activity.Stderr is null ? null : Trex.Core.Runtime.Redactor.StripAnsi(activity.Stderr), Seconds = activity.Seconds, State = activity.State,
             Usage = activity.Usage,
         });
     }

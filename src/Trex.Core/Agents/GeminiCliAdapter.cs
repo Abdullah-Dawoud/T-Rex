@@ -22,7 +22,7 @@ public sealed class GeminiCliAdapter(ProcessRunner runner, IPlatformService plat
     public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
     {
         Capability.ReadFiles, Capability.WriteFiles, Capability.RunCommands, Capability.WebResearch, Capability.CodeReview,
-        Capability.Planning, Capability.Debugging, Capability.Documents, Capability.Images,
+        Capability.Planning, Capability.Debugging, Capability.Documents, Capability.Images, Capability.Skills,
     };
     public override string DataDestination(string? model) => "Google cloud (Gemini)";
     public override ModelSettingsSupport ModelSettings { get; } = new()

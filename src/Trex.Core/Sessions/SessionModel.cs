@@ -334,10 +334,24 @@ public sealed class PendingQuestion
     public string SessionId { get; set; } = "";
 }
 
+/// <summary>One agent's outcome for one skill in a chat. Presentation only: it records what T-Rex handed over, not what the provider used.</summary>
+public sealed class SkillDelivery
+{
+    public string Agent { get; set; } = "";
+    public string AgentName { get; set; } = "";
+    public string Skill { get; set; } = "";
+    public string SkillName { get; set; } = "";
+    public bool Given { get; set; }
+    public string Reason { get; set; } = "";
+}
+
 public sealed class Session
 {
     /// <summary>The skills this one conversation added or removed. They belong to the chat and never carry over into another chat.</summary>
     public Dictionary<string, bool>? SkillOverrides { get; set; }
+    /// <summary>What each agent was actually given for this chat: one entry per agent and skill, with the reason when it was withheld.
+    /// Written at dispatch, so the screen can show a skill as given or withheld for a named agent instead of for the request as a whole.</summary>
+    public List<SkillDelivery> SkillDelivery { get; set; } = [];
     /// <summary>Agents chosen for this chat (null = the project's or app's usual agents). Another chat never sees this choice.</summary>
     public List<string>? AgentIds { get; set; }
     /// <summary>Model chosen for each agent in this chat (agent id to model id). Empty or null = the agent's saved model.</summary>

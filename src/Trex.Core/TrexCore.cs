@@ -516,7 +516,7 @@ public sealed class TrexCore : IAgentStatistics
         DateTimeOffset? submittedAt = null, long? submissionStamp = null, bool inspectionOnly = false, Session? resumeSession = null,
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
         CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null,
-        IReadOnlyList<TeamMember>? spareMembers = null)
+        IReadOnlyList<TeamMember>? spareMembers = null, IReadOnlySet<string>? skillsOffForRun = null)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -754,6 +754,8 @@ public sealed class TrexCore : IAgentStatistics
             SkillProviderAgents = Skills.Installed().ToDictionary(skill => skill.Id,
                 skill => (IReadOnlySet<string>)allowed.Where(member => skill.DisabledReason.Length == 0
                     && Trex.Core.Skills.SkillManager.ProviderCompatible(skill.Manifest, member.Adapter)).Select(member => member.Id).ToHashSet()),
+            // The set is the caller's own, read at each dispatch: a skill switched off mid-run stops being given to agents from the next one on.
+            SkillsOffForRun = skillsOffForRun ?? new HashSet<string>(),
             Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ComputerControl = ComputerControl, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
             AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && commandsApproved, InspectionOnly = inspectionOnly,
             CanWriteArtifacts = () => profile.AllowWrites != false && (FullAccessNow() || Settings.Permissions.WriteProject) && workspaceWriteAllowed?.Invoke() != false,

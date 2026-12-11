@@ -150,6 +150,65 @@ if (agent == "agy" && mode == "fail-once" && Environment.GetEnvironmentVariable(
     return 1;
 }
 if (mode == "fail-start") { Console.Error.WriteLine("error: fake agent failed to start"); return 3; }
+if (agent == "opencode" && mode.StartsWith("reliability-", StringComparison.Ordinal))
+{
+    void Tool(string id, string tool, string status, object input, int? exit = null, string? output = null,
+        string? error = null, string? stdout = null, string? stderr = null) => Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        type = "tool_use", part = new { id, tool, state = new { status, input, metadata = new { exit }, output, error, stdout, stderr } },
+    }));
+    void Text(string value) => Console.WriteLine(JsonSerializer.Serialize(new { type = "text", part = new { text = value } }));
+    const string denial = "The user rejected permission to use this specific tool call.";
+    switch (mode)
+    {
+        case "reliability-false-success":
+            Tool("call1", "shell", "error", new { command = "write fixture.txt" }, 1, error: denial);
+            Text("Done: fixture.txt was created.");
+            break;
+        case "reliability-read-refusal":
+            Tool("call1", "read", "error", new { filePath = "fixture.txt" }, error: denial);
+            break;
+        case "reliability-unknown-target":
+            Tool("call1", "read", "error", new { }, error: denial);
+            break;
+        case "reliability-command-error":
+            Tool("call1", "shell", "completed", new { command = "fixture command" }, 7, "fixture command: Permission denied");
+            Console.WriteLine("""{"type":"error","error":{"type":"fixture.failed","message":"Fixture stopped after command."}}""");
+            break;
+        case "reliability-optional-read":
+            Tool("call1", "read", "error", new { filePath = "optional.txt" }, error: denial);
+            Text("A triangle has three sides.");
+            break;
+        case "reliability-recovered":
+            Tool("call1", "shell", "error", new { command = "fixture write" }, error: denial);
+            File.WriteAllText("fixture.txt", "verified result");
+            Tool("call2", "write", "completed", new { filePath = "fixture.txt" });
+            Text("fixture.txt was created by the write tool.");
+            break;
+        case "reliability-output":
+            Tool("one", "shell", "running", new { command = "fixture #1" });
+            Tool("one", "shell", "completed", new { command = "fixture #1" }, 0, "\u001b[31mcombined fixture\u001b[0m\nAPI_KEY=fixture-only-secret\n" + new string('A', 9000));
+            Tool("two", "shell", "completed", new { command = "fixture #2" }, 0, stdout: "", stderr: "recorded error stream");
+            Tool("three", "shell", "completed", new { command = "fixture #3" }, 0);
+            Text("The synthetic fixture answered successfully.");
+            break;
+        case "reliability-auth":
+        case "reliability-transport":
+            Console.Error.WriteLine("OpenCode fixture started");
+            Console.Error.WriteLine(mode == "reliability-auth" ? "Unauthorized: please sign in" : "ECONNRESET socket hang up");
+            return 1;
+        case "reliability-optional-command":
+        case "reliability-failed-command-no-answer":
+            Tool("ok1", "shell", "completed", new { command = "fixture list" }, 0);
+            Tool("bad1", "shell", "error", new { command = "fixture probe missing" }, 1);
+            if (mode == "reliability-optional-command") Text("The folder has three files. I could not read the probe on the missing file, so its length is unknown.");
+            break;
+        case "reliability-normal-output":
+            Text("An example string is ‘ECONNRESET; please sign in’.");
+            break;
+    }
+    return 0;
+}
 // Live OpenCode 2.0.10 refusal when its free quota is spent: a structured error event, exit code 1, no tool call.
 if (agent == "opencode" && mode == "quota")
 {
@@ -298,6 +357,7 @@ else if (isDirect)
             ? "I read Connected document contents."
             : "TREX_TOOL_CALL " + JsonSerializer.Serialize(new { server, tool = "trex_read_resource", arguments = new { uri = "fake://current/document" } });
     }
+    else if (mode == "false-claim") reply = "Created notes.txt.";
     else reply = mode == "no-result" ? "" : prompt.Contains("REQUEST TO PLAN:", StringComparison.Ordinal) ? "Goal: plan.\nSteps:\n1. Add login.\n2. Add tests." : "Hello! I am a fake agent.";
 }
 else if (isDelivery)
@@ -309,10 +369,11 @@ else
     var owned = Regex.Match(prompt, @"FILES YOU OWN: (?<files>.*)").Groups["files"].Value.Trim();
     var created = new List<string>();
     if (!owned.StartsWith("(none", StringComparison.Ordinal) && owned.Length > 0
-        && mode is not ("no-files" or "planning-denied-exit-zero" or "empty-exit-zero"))
+        && mode is not ("no-files" or "planning-denied-exit-zero" or "empty-exit-zero" or "false-claim"))
     {
         foreach (var file in owned.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
+            if (mode == "partial-files" && created.Count > 0) break;
             var path = Path.Combine(Directory.GetCurrentDirectory(), file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, $"written by {agent}: مرحبا ✓ café\n", utf8);
@@ -322,6 +383,7 @@ else
     var result = created.Count > 0 ? "Created " + string.Join(", created ", created) + "." : "Checked the project; no changes needed.";
     if (mode == "prose-claims") result = "Updated README.md with the new section. Removed app.ts's unused import.";
     if (mode == "refuse") result = "I could not do this task: the fixture refuses.";
+    if (mode == "false-claim") result = "Created notes.txt.";
     if (mode == "echo") result = "ECHO:" + Regex.Match(prompt, @"ORIGINAL USER GOAL:\r?\n(?<goal>.*?)\r?\n", RegexOptions.Singleline).Groups["goal"].Value;
     var messages = mode == "ask-agent"
         ? ""","messages":[{"to":"Codex","type":"QUESTION","content":"Which database should I use?"}]"""
@@ -463,12 +525,31 @@ switch (agent)
             }
             // The folder is allowed, so this run behaves like any other: it does its task and writes the files it owns.
         }
+        if (mode == "answer-then-provider-error")
+        {
+            stdout.WriteLine("""{"type":"step_start","part":{"type":"step-start"}}""");
+            stdout.WriteLine("{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"The answer is 42.\"}}");
+            Thread.Sleep(400);
+            stdout.WriteLine("""{"type":"error","error":{"type":"provider.rate-limit","message":"Fixture provider stopped after answering.","status":429}}""");
+            return 1;
+        }
         if (mode is "shutdown-after-read" or "shutdown-after-command")
         {
             if (mode == "shutdown-after-command") stdout.WriteLine("""{"type":"tool_use","part":{"id":"cmd","tool":"shell","state":{"status":"completed","input":{"command":"Get-ChildItem -LiteralPath ."},"metadata":{"exit":0}}}}""");
             else stdout.WriteLine("""{"type":"tool_use","part":{"id":"read","tool":"read","state":{"status":"completed","input":{"filePath":"README.txt"}}}}""");
             stdout.WriteLine("""{"type":"error","error":{"type":"session.interrupted","message":"Session interrupted: shutdown"}}""");
             return 1;
+        }
+        if (mode is "optional-command-failed" or "failed-command-false-success" or "failed-command-no-answer")
+        {
+            stdout.WriteLine("""{"type":"step_start","part":{"type":"step-start"}}""");
+            stdout.WriteLine("""{"type":"tool_use","part":{"type":"tool","tool":"shell","state":{"status":"completed","input":{"command":"ls -l"},"metadata":{"exit":0}}}}""");
+            stdout.WriteLine("""{"type":"tool_use","part":{"type":"tool","tool":"shell","state":{"status":"error","input":{"command":"ffprobe missing.mp4"},"metadata":{"exit":1}}}}""");
+            var said = mode == "failed-command-no-answer" ? "" : mode == "optional-command-failed"
+                ? "The folder has three files. I could not read ffprobe on missing.mp4, so its duration is unknown."
+                : "Done. Everything ran without a problem.";
+            if (said.Length > 0) stdout.WriteLine("{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(said) + "}}");
+            return 0;
         }
         stdout.WriteLine("""{"type":"step_start","part":{"type":"step-start"}}""");
         stdout.WriteLine("""{"type":"tool_use","part":{"type":"tool","tool":"read","state":{"status":"completed","input":{"filePath":"README.md"}}}}""");

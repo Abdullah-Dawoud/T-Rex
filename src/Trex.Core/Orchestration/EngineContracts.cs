@@ -171,6 +171,8 @@ public sealed class RequestOptions
     /// <summary>Skills pinned to particular agents (skill id to agent ids). A skill not listed goes to every compatible agent.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
     public IReadOnlyDictionary<string, IReadOnlySet<string>> SkillProviderAgents { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
+    /// <summary>Skills the person switched off while this run was live. They stop being given to agents from the next dispatch on.</summary>
+    public IReadOnlySet<string> SkillsOffForRun { get; init; } = new HashSet<string>();
     /// <summary>Revalidate installed content and permission revocations after waiting for an execution slot.</summary>
     public Func<IAgentAdapter, IReadOnlySet<string>>? ValidateSkillsForDispatch { get; init; }
     public IReadOnlyList<Trex.Core.Attachments.Attachment> Attachments { get; init; } = [];

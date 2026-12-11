@@ -350,6 +350,9 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         if (invocation.Provider?.ApiKey is { Length: > 0 } providerKey) environment[ProviderKeyVariable] = providerKey;
 
         var shownOutput = new Dictionary<string, int>(StringComparer.Ordinal);
+        // The provider session is proven by its first structured event, not by the process existing: a CLI that never answered also
+        // has a process id. Recording it once is what lets a caller tell a run that reached the provider from one that never did.
+        var providerSessionStarted = 0;
         try
         {
             var run = await Runner.RunAsync(new ProcessRequest
@@ -366,6 +369,9 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
                 OnStdoutLine = line =>
                 {
                     if (TryParseJson(line) is not { } evt) return;
+                    if (Interlocked.Exchange(ref providerSessionStarted, 1) == 0)
+                        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "Codex started the provider session")
+                        { NativeType = "provider_initialization", Detail = "The provider sent its first structured event for this run." });
                     var type = Str(evt, "type") ?? "";
                     if (Obj(evt, "item") is { } item)
                     {

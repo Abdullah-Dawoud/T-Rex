@@ -74,9 +74,9 @@ Use the name of your package in place of `win-x64` or `osx-arm64` (for example `
 
 On macOS you can also open the `.dmg` and drag **T-Rex** to Applications.
 
-## macOS: first launch of an unsigned build
+## macOS: first launch
 
-Official releases are signed and notarized only when the project has an Apple Developer ID configured (see [DEVELOPMENT.md](DEVELOPMENT.md#signing)). If a release is not notarized, macOS says it "cannot check T-Rex for malicious software". To open it once:
+T-Rex's macOS builds are unsigned. There is no Apple Developer ID and none is planned, so Gatekeeper cannot verify them. The one-command install downloads the package with curl, which does not set macOS's quarantine flag, so a build installed that way starts without a block. A package downloaded by hand in a browser is quarantined, and macOS then says it "cannot check T-Rex for malicious software". To open a hand-downloaded build once:
 
 1. In Finder, open **Applications** (or `~/Applications`).
 2. Right-click (or Control-click) **T-Rex** and choose **Open**, then **Open** again.
@@ -85,7 +85,7 @@ macOS remembers the choice. Only do this for a package whose checksum the instal
 
 ## Windows: SmartScreen
 
-Unsigned Windows builds can show "Windows protected your PC" the first time. Choose **More info** → **Run anyway**. Signed releases do not show this once the certificate has built reputation.
+T-Rex's Windows builds are unsigned. There is no code-signing certificate and none is planned, so the first launch of a build can show "Windows protected your PC". Choose **More info** → **Run anyway**. The one-command install is the route that avoids this most often, because the package is fetched by the install script rather than by a browser.
 
 ## Updating
 

@@ -312,6 +312,8 @@ public sealed record AgentRunResult
     /// checkpoint keeps it so a continuation goes on from the half-written answer instead of starting over.
     /// </summary>
     public string PartialText { get; init; } = "";
+    // Do not promote a provider's contradicted completion claim to a saved partial answer.
+    internal bool SuppressUnverifiedPartial { get; init; }
     public string Reason { get; init; } = "";
     /// <summary>Set when the agent's CLI refused the user's access level and the run moved down a level; shown to the user with the CLI's reason.</summary>
     public string AccessNotice { get; init; } = "";

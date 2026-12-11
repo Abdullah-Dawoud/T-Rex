@@ -13,7 +13,7 @@ public sealed class HermesAdapter(ProcessRunner runner, IPlatformService platfor
     public override string Description => "One-shot chat, planning and review through Hermes. Connected tools run through T-Rex.";
     public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
     {
-        Capability.Planning, Capability.CodeReview, Capability.Debugging, Capability.Documents,
+        Capability.Planning, Capability.CodeReview, Capability.Debugging, Capability.Documents, Capability.Skills,
     };
     public override string DataDestination(string? model) => "The provider selected in Hermes";
     protected override string[] CommandNames => ["hermes"];
@@ -56,7 +56,7 @@ public sealed class HermesAdapter(ProcessRunner runner, IPlatformService platfor
             FileName = detection.Path,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
-            StdinText = invocation.Prompt,
+            StdinText = WithSkills(invocation.Prompt, invocation.Skills),
             Timeout = invocation.Timeout,
             Label = $"Hermes {invocation.Label}",
             OnStarted = handle => invocation.OnProcessStarted?.Invoke(handle.Pid),

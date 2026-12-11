@@ -165,7 +165,7 @@ foreach ($rid in $Runtime) {
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Copyright (c) T-Rex contributors. Licensed under PolyForm Noncommercial 1.0.0.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) T-Rex contributors. Licensed under the MIT License.</string>
 </dict>
 </plist>
 "@

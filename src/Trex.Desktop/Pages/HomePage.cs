@@ -54,6 +54,10 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private Border _trustBanner = new() { IsVisible = false };
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
+    /// <summary>Before a request: what is installed and what the next request would use. Hidden while a run is live or a chat is on screen.</summary>
+    private readonly RunSetupStrip _setupStrip = new() { Margin = new Thickness(Kit.Space5, 2, Kit.Space5, 6) };
+    /// <summary>While a run is live: the skills the run was actually given, in the composer column above the box.</summary>
+    private readonly RunSetupStrip _runStrip = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private LiveActivityHeader? _liveHeader;
     private RunStatsColumn? _stats;
     /// <summary>The curtain opens by itself once, the first time a plan exists. After that the person controls it.</summary>
@@ -89,6 +93,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             Workspace.SaveDraft(_composer.Text ?? "");
             // Editing the message withdraws a pending Steer confirmation.
             if (_steerText.Length > 0 && (_composer.Text ?? "").Trim() != _steerText) HideSteerPrompt();
+            // The skills the next request would use follow the draft, so the strip before a run follows it too.
+            RefreshRunSetupSoon();
         };
         Workspace.SteerTurns.CollectionChanged += (_, _) => RefreshSteerStream();
         // Like a chat app: Enter sends, Shift+Enter starts a new line.
@@ -126,6 +132,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshChips();
 
         Workspace.SessionChanged += Refresh;
+        Workspace.SessionChanged += RefreshRunSetup;
         Workspace.SessionChanged += SwitchComposerToOpenChat;
         Workspace.SessionChanged += RefreshUsageStrip;
         Workspace.SessionChanged += () => PerfDiagnostics.Mark("ev.session");
@@ -133,17 +140,20 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
         composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
         Workspace.ProjectChanged += () => { RestoreDraft(Workspace.DraftFor(Workspace.ComposerChatId)); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); Refresh(); };
-        Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
-        Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
+        Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); RefreshRunSetupSoon(); };
+        Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); RefreshRunSetupSoon(); };
         _clock.Tick += (_, _) => RefreshClock();
         Workspace.RuntimeChanged += RefreshLiveSoon;
+        Workspace.RuntimeChanged += RefreshRunSetupSoon;
+        Workspace.RunSkillsChanged += RefreshRunSetup;
         Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); };
         Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshAgentAccess(); };
         Workspace.AgentChanged += _ => { PerfDiagnostics.Mark("ev.agent"); RefreshAgentRoster(); };
         Workspace.Tasks.CollectionChanged += (_, _) => RefreshLiveSoon();
-        Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); };
+        Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); RefreshRunSetupSoon(); };
         Workspace.ChatAgentsChanged += RefreshAgentRosterSoon;
-        Workspace.ConnectionsChanged += () => { RefreshWelcome(); RefreshTipsSoon(); };
+        Workspace.ChatAgentsChanged += RefreshRunSetupSoon;
+        Workspace.ConnectionsChanged += () => { RefreshWelcome(); RefreshTipsSoon(); RefreshRunSetupSoon(); };
         Workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshTipsSoon();
         Workspace.ModeChanged += () => { SyncPickers(); RefreshPlaceholder(); RefreshChipsSoon(); };
         // The conversation is the page: one reading column, no boxes around the chat.
@@ -158,7 +168,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // A card that cannot fit is scrolled to its answers, which leaves its top above the fold. That is only honest if the page says so.
         scroll.ScrollChanged += (_, _) => RefreshAnswerCue();
         // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
-        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
+        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _runStrip, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
         // Every open and close of the plan list writes one line with its reason, so a session can be read in order instead of guessed at
@@ -173,7 +183,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
         _agentsHeader = AgentsHeader();
-        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _agentRoster));
+        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _agentRoster, _setupStrip));
         // The flow keeps the reading column; the request's totals sit in a fixed place at its right, outside the scroll.
         _stats = new RunStatsColumn(Workspace);
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -910,11 +920,44 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshQuestion();
         RefreshLive();
         RefreshResult();
+        RefreshRunSetup();
         if (Workspace.IsRunning) _clock.Start(); else _clock.Stop();
         // Empty sections take no space.
         RefreshInterrupted();
         foreach (var slot in new[] { _welcome, _interrupted, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
         _conversationFollow?.ContentChanged();
+    }
+
+    private bool _setupPending;
+
+    /// <summary>Coalesces the events that change the strip into one redraw per frame or so.</summary>
+    private void RefreshRunSetupSoon()
+    {
+        if (_setupPending) return;
+        _setupPending = true;
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _setupPending = false; RefreshRunSetup(); }, TimeSpan.FromMilliseconds(120));
+    }
+
+    /// <summary>
+    /// The two shapes of the skills strip. Before a run it shows only when nothing is running, no chat is on screen and nothing is
+    /// waiting for an answer, so it can never push a card or a question down the page. While a run is live it sits in the composer
+    /// column below the conversation, so it takes no height from the reading area above it and no press target moves.
+    /// </summary>
+    private void RefreshRunSetup()
+    {
+        if (RunSetupReading.During(Workspace) is { } during)
+        {
+            _setupStrip.Hide();
+            _runStrip.Show(during, Workspace.SwitchSkillOffForRun);
+            return;
+        }
+        _runStrip.Hide();
+        if (Workspace.IsRunning || Workspace.Session is not null || Workspace.PendingApprovals.Count > 0 || Workspace.Question is not null)
+        {
+            _setupStrip.Hide();
+            return;
+        }
+        _setupStrip.Show(RunSetupReading.Before(Workspace, _composer.Text ?? ""));
     }
 
     private bool _chipsPending, _livePending;

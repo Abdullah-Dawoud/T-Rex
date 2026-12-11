@@ -183,7 +183,18 @@ public sealed class ProcessRunner
         long firstOutput = -1;
         long lastOutput = started.ElapsedTicks;
         // Any byte the program prints counts as activity, not only a finished line: a program streaming without a line break is working, not stuck.
-        void ObserveActivity() => Interlocked.Exchange(ref lastOutput, started.ElapsedTicks);
+        // Never move backwards: a pump callback that was already running when the baseline was reset must not shorten the window.
+        void ObserveActivity()
+        {
+            var now = started.ElapsedTicks;
+            var seen = Interlocked.Read(ref lastOutput);
+            while (now > seen)
+            {
+                var was = Interlocked.CompareExchange(ref lastOutput, now, seen);
+                if (was == seen) return;
+                seen = was;
+            }
+        }
         void ObserveLine(string line, Action<string>? observer)
         {
             Interlocked.CompareExchange(ref firstOutput, started.ElapsedTicks, -1);
@@ -249,6 +260,9 @@ public sealed class ProcessRunner
                 // must get the same grace as one that exited at once, or its last output is dropped for no reason at all.
                 var drainCeiling = TimeSpan.FromSeconds(10);
                 var exitedAt = started.Elapsed;
+                // The quiet window is measured from the exit, not from the last byte a pump happened to observe: a run longer than the
+                // window whose output had not reached a callback yet would otherwise read as quiet and abandon its own drain.
+                Interlocked.Exchange(ref lastOutput, started.ElapsedTicks);
                 while (!drain.IsCompleted && started.Elapsed - exitedAt < drainCeiling
                     && TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency) < quietWindow)
                     await Task.WhenAny(drain, Task.Delay(25, linked.Token)).ConfigureAwait(false);

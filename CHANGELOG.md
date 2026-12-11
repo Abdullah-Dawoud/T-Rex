@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.8.0
+
+- A provider that answered and then failed is no longer reported as "could not start". The decision reads the stage and failure code the adapter records instead of an event that can arrive late, so an OpenCode run that answered and then hit a rate limit ends as Failed. A command line that never got a reply, and a provider that needs a sign-in, still end as "could not start". Codex, Gemini CLI, Claude Code and Hermes record no stage, so their runs keep the older, imprecise wording.
+- A plain "You must sign in to continue" is recognised as a sign-in problem, and a 403 is no longer one.
+- A run no longer reports itself complete when it wrote nothing, and an OpenCode run cannot report success its evidence does not support.
+- The reader that collects a program's output measures its quiet window from the exit rather than from the last byte a reader observed. Correct by reading; the intermittent empty-output loss under load is not claimed as fixed.
+- Installed skills reach Hermes, Gemini CLI and OpenCode, and each request records which skills went to which agent. The Skills strips read that record: the pre-run strip and the running strip, with mid-run switching off only and pinning unchanged.
+- The project returns to the MIT License. This release is unsigned: no Windows certificate and no Apple Developer ID, and none is planned.
+
 ## 2.7.0
 
 - The catalog checks can be run by hand from a terminal, and the catalog now says what a version pin means: the pin is the exact version

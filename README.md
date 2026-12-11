@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Abdullah-Dawoud/T-Rex/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abdullah-Dawoud/T-Rex"></a>
-  <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
 </p>
 
@@ -42,9 +42,23 @@ T-Rex puts the parts that surround that agent in one place: the project and its 
 
 ## Download and install
 
-Published packages are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases). A release carries archives for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64, with a `SHA256SUMS.txt` and its signature published alongside, so a download can be checked before it is run.
+The one-command install is the primary route on every platform. It downloads the newest release, checks its signature and checksum, installs T-Rex for your user and starts it.
 
-[docs/INSTALL.md](docs/INSTALL.md) covers installing, verifying and updating, including the first-launch step a build needs when it is not notarized. To build from source instead, see [Build from source](#build-from-source).
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
+```
+
+macOS and Linux (Terminal):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
+```
+
+These builds are unsigned. There is no Windows code-signing certificate and no Apple Developer ID, and none is planned. The one-command install fetches the package with curl, which does not set macOS's quarantine flag, so an installed build starts without a Gatekeeper block. A package downloaded by hand in a browser is marked quarantined, and the first launch then needs the step in [docs/INSTALL.md](docs/INSTALL.md); on Windows an unsigned build shows a SmartScreen warning. Packages for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64 are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases) with a `SHA256SUMS.txt` and its signature, so a manual download can be checked before it is run.
+
+[docs/INSTALL.md](docs/INSTALL.md) covers installing, verifying and updating. To build from source instead, see [Build from source](#build-from-source).
 
 ## What it does
 
@@ -204,7 +218,7 @@ The version this checkout builds is in the [`VERSION`](VERSION) file at the repo
 - Two adapters are marked Stable and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
 - Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - There is no budget limit. Usage is shown only where an agent reports it, and it is never estimated.
-- Code signing is not recorded as configured in this repository: [`reports/platform-compatibility.md`](reports/platform-compatibility.md) lists Windows signing and the Apple Developer ID as not configured. While the repository variable `TREX_UNSIGNED_RELEASE` is `true`, a version tag builds and publishes without publisher signatures, so an unsigned Windows build gets a SmartScreen warning and an un-notarized macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). With that variable removed, the release workflow refuses to publish a version tag without the signing secrets.
+- These builds are unsigned: there is no Windows code-signing certificate and no Apple Developer ID, and none is planned, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) records the same state.
 - T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
 - On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
 - Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Claude and Gemini history cannot be imported.
@@ -217,4 +231,4 @@ The version this checkout builds is in the [`VERSION`](VERSION) file at the repo
 
 ## License
 
-T-Rex is licensed under the PolyForm Noncommercial License. The exact text, including its version, is in [LICENSE](LICENSE).
+T-Rex is open source under the MIT License. The full text is in [LICENSE](LICENSE).

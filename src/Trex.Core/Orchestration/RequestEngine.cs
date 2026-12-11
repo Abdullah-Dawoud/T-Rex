@@ -1406,6 +1406,9 @@ public sealed partial class RequestEngine
     /// <summary>Why a skill is not given to this agent, or empty when it is. The reason is shown in the timeline.</summary>
     internal string SkillWithheldReason(string skillId, TeamMember member, IReadOnlySet<string>? validSkillIds)
     {
+        // Switched off during the run from Home's skills strip: the run has chosen its skills, and this is the one change offered while it runs.
+        if (skillId.Length > 0 && _options.SkillsOffForRun.Contains(skillId))
+            return "you switched it off for this run";
         if (skillId.Length > 0 && _options.SkillAgents.TryGetValue(skillId, out var agents) && agents.Count > 0 && !agents.Contains(member.Id))
             return "the skill is pinned to other agents in Settings";
         if (_options.SkillProviderAgents.TryGetValue(skillId, out var compatible) && !compatible.Contains(member.Id))
@@ -1425,10 +1428,25 @@ public sealed partial class RequestEngine
         foreach (var skill in SuppliedSkills(taskId))
         {
             var reason = SkillWithheldReason(skill.Id, member, validSkillIds);
+            RecordSkillDelivery(member, skill, reason);
             if (reason.Length == 0) continue;
             bool first;
             lock (_withheldSkillNotices) first = _withheldSkillNotices.Add((member.Id, skill.Id));
             if (first) AddTimeline(TimelineKind.Warning, $"Skill \"{skill.Name}\" was not given to {member.Name}, because {reason}. Its result does not use that skill.", taskId);
+        }
+    }
+
+    /// <summary>Keeps one record per agent and skill for the chat, so the screen can name the agent a skill reached and the reason it did not.</summary>
+    private void RecordSkillDelivery(TeamMember member, SkillContext skill, string reason)
+    {
+        lock (Session.SkillDelivery)
+        {
+            Session.SkillDelivery.RemoveAll(entry => entry.Agent == member.Id && entry.Skill == skill.Id);
+            Session.SkillDelivery.Add(new()
+            {
+                Agent = member.Id, AgentName = member.Name, Skill = skill.Id, SkillName = skill.Name,
+                Given = reason.Length == 0, Reason = reason,
+            });
         }
     }
 
@@ -2480,6 +2498,36 @@ public sealed partial class RequestEngine
     private static partial Regex WrittenClaim();
 
     /// <summary>
+    /// A claim a direct answer makes about itself: the verb opens a sentence or follows "I" or "we". The task verifier's wider pattern
+    /// also matches a subject the answer merely talks about ("the last run created notes.txt"), and a chat answer does that often.
+    /// </summary>
+    [GeneratedRegex(@"(?im)(?:^|[.!?]\s+|\bI(?:'ve|\s+have)?\s+|\bwe(?:'ve|\s+have)?\s+)(?:just\s+|now\s+)?(created|modified|updated|wrote|saved|edited|deleted|removed)\s+(?:the\s+)?(?:file\s+)?[`""']?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,12})(?![\w'’]|[.\-/\\]\w)")]
+    private static partial Regex DirectFileClaim();
+
+    /// <summary>
+    /// What a direct answer says it changed that the project does not show, in a sentence that names the file, or null when every
+    /// claim it makes holds. A path outside the project is not checked here: the answer may be describing a file elsewhere.
+    /// </summary>
+    private string? UnverifiedFileClaim(string text)
+    {
+        if (_options.Project.Length == 0) return null;
+        foreach (System.Text.RegularExpressions.Match match in DirectFileClaim().Matches(text))
+        {
+            var path = ResolveMentionedFile(match.Groups[2].Value);
+            if (!ProjectScanner.IsInside(_options.Project, path)) continue;
+            var full = Path.GetFullPath(Path.Combine(_options.Project, path));
+            var relative = Path.GetRelativePath(_options.Project, full);
+            var removed = match.Groups[1].Value is "deleted" or "removed";
+            bool exists;
+            try { exists = File.Exists(full) || Directory.Exists(full); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { continue; }
+            if (removed && exists) return $"says it deleted {relative}, but {relative} still exists in the project.";
+            if (!removed && !exists) return $"says it wrote {relative}, but {relative} does not exist in the project. A claim is not proof the work was done.";
+        }
+        return null;
+    }
+
+    /// <summary>
     /// A file the reply names in prose ("updated README.md") may be a short name for a file deeper in the project. When it is not at
     /// the named path, the one project file whose path ends with the name is the file meant; with none or several, the name stays.
     /// </summary>
@@ -2994,6 +3042,13 @@ public sealed partial class RequestEngine
             {
                 AddTimeline(TimelineKind.Warning, result.AccessNotice, taskId);
                 _log?.Write("native_access_refused", new { session = Session.Id, agent = member.Id, notice = result.AccessNotice });
+            }
+            // A direct answer that says it wrote or deleted a project file is checked against the disk before it is accepted. The
+            // sentence is not proof, and a file the person goes looking for and does not find is the worst thing this can get wrong.
+            if (direct && result.Success && UnverifiedFileClaim(result.Text) is { } unverifiedClaim)
+            {
+                AddTimeline(TimelineKind.Warning, $"{member.Name} {unverifiedClaim}", taskId);
+                result = result with { Outcome = RunOutcome.Failed, Reason = $"{member.Name} {unverifiedClaim}", FallbackEligible = false };
             }
             // A command outside the shared allowlist is denied by the agent. T-Rex asks the user about each one, shown in full. The denied
             // command never ran, but the call may have done other work around it (Claude reports denials on finished runs too). On a yes the
@@ -3651,7 +3706,13 @@ public sealed partial class RequestEngine
         // The side-effect guard, read once no more activity can arrive. A tool may have changed an external system even when local file
         // writes were disabled. Missing completion or failed provider output must never authorize replay of that side effect.
         result = result with { SideEffectsPossible = result.SideEffectsPossible || observedPotentialSideEffect || pendingCommands.Count > 0
-            || result.StreamsIncomplete, PartialText = result.PartialText.Length > 0 ? result.PartialText : Redactor.Redact(publicText.ToString()) };
+            || result.StreamsIncomplete, PartialText = result.SuppressUnverifiedPartial ? ""
+                : result.PartialText.Length > 0 ? result.PartialText : Redactor.Redact(publicText.ToString()) };
+        if (result.SuppressUnverifiedPartial)
+        {
+            lock (Session) Session.PartialResponse = "";
+            lock (invocationCallbackGate) publicText.Clear();
+        }
         // A real result wins over the stall guard: a call that finished as the guard fired keeps its answer.
         if (!cancellationToken.IsCancellationRequested && stalledFor is { } silent)
         {
@@ -3793,6 +3854,22 @@ public sealed partial class RequestEngine
         : done == 0 ? SessionStatus.Failed
         : SessionStatus.Unverified;
 
+    /// <summary>
+    /// True when a run got past initialization into the provider's own protocol. The provider_initialization event is written when the
+    /// provider sends its first structured event, which lands later than the start it describes, so the decision reads the stage the
+    /// adapter recorded instead: a session or tool stage, or a structured provider code, exist only after the provider spoke. A CLI
+    /// that launched and then printed "not logged in" or a startup error records neither, and correctly stays "could not start".
+    /// </summary>
+    internal static bool ProviderSpoke(RunRecord run)
+    {
+        // Written as the stages that exist before the provider speaks, so a stage an adapter names differently later still counts as
+        // started instead of silently reverting to "could not start". Measured on v2.7.0: Process launch, Initialization,
+        // Provider preflight and Adapter configuration are the pre-provider stages; Execution and Provider session are after it.
+        if (!string.IsNullOrEmpty(run.ProviderFailureCode)) return true;
+        if (string.IsNullOrEmpty(run.FailureStage)) return false;
+        return run.FailureStage is not ("Process launch" or "Initialization" or "Provider preflight" or "Adapter configuration");
+    }
+
     /// <summary>What a run that stopped because the person refused the file change says. Not a failure, and it names the decision.</summary>
     internal const string DenialHeadline = RunOutcomeWords.DeclinedHeadline;
 
@@ -3851,7 +3928,8 @@ public sealed partial class RequestEngine
         // A refusal of the file change is the person's decision, so the run ends as stopped by them rather than as a failure of its own.
         var denied = !cancelled && _writesAllowed == false;
         var status = DecideStatus(cancelled, leaderStatus, leaderSucceeded, _reviewStatus, recovered, productionEvidence, tasks.Count, done, failed + cancelledCount + blocked,
-            Session.Events.Any(item => item.NativeType == "provider_initialization") || Session.Runs.Any(run => run.HostTermination == "stalled"), _deliveryStalled && Session.PartialResponse.Length > 0, denied);
+            Session.Events.Any(item => item.NativeType == "provider_initialization")
+                || Session.Runs.Any(run => run.HostTermination == "stalled" || ProviderSpoke(run)), _deliveryStalled && Session.PartialResponse.Length > 0, denied);
         // The app was closed, not the request cancelled: the saved state says so, so reopening does not report a cancel the user never asked for.
         if (cancelled && _closing) status = SessionStatus.Interrupted;
         // A stalled final delivery keeps what it produced: the work finished and only the last step went silent, so the request is Partial

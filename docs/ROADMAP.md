@@ -11,7 +11,7 @@ Cross-platform desktop app and CLI; five agent adapters (two stable, three beta)
 | Item | Why | Notes |
 | --- | --- | --- |
 | Real-hardware validation on macOS and Linux | 2.0 is runtime-tested only on Windows x64 | Run the CI workflow on a tagged release; fix what a real Mac and a Linux desktop show. |
-| Signed and notarized releases | Removes the macOS first-launch step and SmartScreen warnings | Needs a code-signing certificate and an Apple Developer ID ([DEVELOPMENT.md](DEVELOPMENT.md#signing)). |
+| Signed and notarized releases | Would remove the macOS first-launch step and SmartScreen warnings | Not planned: there is no code-signing certificate and no Apple Developer ID, and none will be bought. The one-command install is the route that avoids both warnings. Kept here only so the limitation is written down ([DEVELOPMENT.md](DEVELOPMENT.md#signing) still describes how signing would work). |
 | Worktree isolation for parallel writers | Comparable tools give each agent its own Git worktree; T-Rex avoids conflicts by file ownership, which is weaker for broad changes | Optional per project; merge step shown in the Agent Room. |
 | GitHub issues and pull requests | Common workflow: "fix issue #12", "open a PR" | Through the GitHub skill plus a small PR view. |
 | More adapters | OpenCode, GitHub Copilot CLI, Cursor Agent CLI | Only once each has a stable non-interactive mode T-Rex can verify. Promote Claude Code and Gemini CLI from beta after real-account runs. |

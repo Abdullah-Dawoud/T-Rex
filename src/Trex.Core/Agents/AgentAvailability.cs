@@ -24,6 +24,9 @@ public static class AgentAvailability
     /// <summary>Only structured HTTP status/error codes establish rate/quota state. Never parse assistant claims.</summary>
     public static ProviderFailure HttpFailure(int status, string code, DateTimeOffset? retryAfter = null) => new(
         code is "insufficient_quota" or "usage_limit_reached" or "quota_exceeded" ? AgentAvailabilityState.UsageExhausted
+        // A signed-in account that is not allowed is not an account that has to sign in. When the provider names the scope or the
+        // permission it refused, that is a permission block: no sign-in prompt, no cooldown, and the provider's own code kept.
+        : status == 403 && code is "insufficient_scope" or "permission_denied" or "access_denied" ? AgentAvailabilityState.PermissionBlocked
         : status is 401 or 403 ? AgentAvailabilityState.AuthenticationRequired
         : status == 429 ? AgentAvailabilityState.RateLimited
         : status >= 500 ? AgentAvailabilityState.TemporarilyUnavailable

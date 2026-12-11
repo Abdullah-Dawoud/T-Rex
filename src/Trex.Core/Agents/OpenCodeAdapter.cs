@@ -27,7 +27,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     public override IReadOnlySet<Capability> Capabilities { get; } = new HashSet<Capability>
     {
         Capability.ReadFiles, Capability.WriteFiles, Capability.RunCommands, Capability.WebResearch, Capability.CodeReview,
-        Capability.Testing, Capability.Planning, Capability.Debugging, Capability.Documents, Capability.Images,
+        Capability.Testing, Capability.Planning, Capability.Debugging, Capability.Documents, Capability.Images, Capability.Skills,
     };
     protected override string[] CommandNames => ["opencode"];
     protected override string? NpmPackage => "opencode-ai";
@@ -467,13 +467,26 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         ? PermissionRefusedReason
         : "The agent needed permission to open " + folder + ", and a run cannot ask you, so it stopped. Allow that folder and run again to continue.";
 
-    /// <summary>Whether OpenCode refused this tool call for lack of permission: it never ran, so it changed nothing.</summary>
-    internal static bool RefusedByPermission(JsonElement? state, JsonElement part)
+    // Error-state diagnostics can prove an explicit denial. Ordinary command output cannot prove it never ran.
+    internal static bool RefusedByPermission(JsonElement? state)
+        => state is { } observed && Str(observed, "status") == "error" && IsPermissionRefusal(Str(observed, "error"));
+
+    private static string RefusedToolReason(string? tool, string? target)
     {
-        var text = (state is { } observed ? Str(observed, "error") ?? Str(observed, "output") ?? "" : "") + "\n" + (Str(part, "text") ?? "");
-        return text.Contains("rejected permission", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("permission to use this specific tool call", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("permission denied", StringComparison.OrdinalIgnoreCase);
+        var action = tool is { Length: > 0 } ? $"the {PublicDiagnostic(tool, 80)} tool" : "a tool";
+        var where = target is { Length: > 0 } ? $" ({PublicDiagnostic(target, 300)})" : "; the target was not reported";
+        return $"OpenCode refused {action} before it ran{where}. Check the action's permissions in OpenCode or choose an agent that can complete it.";
+    }
+
+    private static string PublicDiagnostic(string value, int limit)
+    {
+        var safe = Redactor.Redact(value);
+        return safe[..Math.Min(safe.Length, limit)];
+    }
+
+    private sealed record ToolRecord(string Name, string Target, bool ReadOnly, bool Finished, bool Refused, bool Failed)
+    {
+        public bool PossibleEffect => !ReadOnly && !Refused;
     }
 
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
@@ -494,11 +507,9 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         string? error = null;
         string? errorType = null;
         long? errorStatus = null;
-        // A tool OpenCode refused for lack of permission never ran, so it is not a possible side effect; one that ran is.
-        var nonReadTools = new HashSet<string>(StringComparer.Ordinal);
-        var refusedTools = new HashSet<string>(StringComparer.Ordinal);
-        bool UncertainTool() => nonReadTools.Except(refusedTools).Any();
-        var commands = new HashSet<string>(StringComparer.Ordinal);
+        var tools = new Dictionary<string, ToolRecord>(StringComparer.Ordinal);
+        // Without native identity we cannot reconcile a later event with an earlier invocation. Avoid equating unrelated calls.
+        var unidentifiedTools = 0;
         UsageReport? usage = null;
         string? sessionId = null;
         var environment = Platform.ChildEnvironment();
@@ -516,6 +527,9 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
 
         // The control entry lives in T-Rex's own folder, so OpenCode is pointed at it instead of reading it from the project.
         if (ConfigFrom(invocation.McpServers) is { } configFile) environment[Connections.ControlBridgeConfig.OpenCodeConfigVariable] = configFile;
+        // The provider session is only proven by its first structured protocol event. Recording that once is what tells a caller the
+        // run reached the provider, instead of guessing from a process id that also exists for a CLI that never answered.
+        var providerSessionStarted = false;
         var run = await Runner.RunAsync(new ProcessRequest
         {
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
@@ -530,6 +544,14 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             OnStdoutLine = line =>
             {
                 if (TryParseJson(line) is not { } evt) return;
+                if (!providerSessionStarted)
+                {
+                    providerSessionStarted = true;
+                    invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "OpenCode started the provider session")
+                    {
+                        NativeType = "provider_initialization", Detail = "The provider sent its first structured event for this run.",
+                    });
+                }
                 var part = Obj(evt, "part");
                 sessionId ??= Str(evt, "sessionID");
                 switch (Str(evt, "type"))
@@ -547,36 +569,47 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                         var input = state is { } details ? Obj(details, "input") : null;
                         var target = input is { } i ? Str(i, "filePath") ?? Str(i, "path") ?? Str(i, "command") ?? Str(i, "pattern") ?? Str(i, "url") ?? "" : "";
                         var toolName = Str(p, "tool") ?? "";
-                        var nativeId = Str(p, "id") ?? Str(p, "callID") ?? "";
+                        var nativeId = Str(p, "callID") ?? Str(p, "id") ?? "";
+                        if (nativeId.Length == 0) nativeId = "unidentified:" + (++unidentifiedTools).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        tools.TryGetValue(nativeId, out var prior);
+                        if (toolName.Length == 0) toolName = prior?.Name ?? "";
+                        if (target.Length == 0) target = prior?.Target ?? "";
                         var terminal = toolName is "shell" or "bash";
                         var read = toolName is "read" or "list" or "glob" or "grep";
-                        var refused = !read && RefusedByPermission(state, p);
-                        if (!read)
-                        {
-                            nonReadTools.Add(nativeId.Length > 0 ? nativeId : toolName);
-                            if (refused) refusedTools.Add(nativeId.Length > 0 ? nativeId : toolName);
-                        }
+                        var status = state is { } toolState ? Str(toolState, "status") : null;
+                        if (prior is { Finished: true }) break;
+                        var finished = status is "completed" or "error";
+                        var refused = RefusedByPermission(state);
+                        var exit = state is { } observed && Obj(observed, "metadata") is { } metadata ? Num(metadata, "exit") : null;
+                        var failed = refused || status == "error" || terminal && exit is not null and not 0;
+                        tools[nativeId] = new(toolName, target, read, finished, refused, failed);
                         var url = Uri.TryCreate(input is { } urlInput ? Str(urlInput, "url") : null, UriKind.Absolute, out var parsed) ? parsed : null;
-                        if (!terminal || nativeId.Length == 0 || commands.Add(nativeId))
-                            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, $"{toolName}{(target.Length > 0 ? ": " + Redactor.Redact(target.Length > 120 ? target[..117] + "..." : target) : "")}")
+                        if (prior is null && (terminal || !read && !refused))
+                            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, $"{toolName}{(target.Length > 0 ? ": " + PublicDiagnostic(target, 120) : "")}")
                             {
                                 Surface = terminal ? AgentSurface.Terminal : url is not null ? AgentSurface.Browser : AgentSurface.Activity,
-                                EventKind = terminal ? Trex.Core.Sessions.RuntimeEventKind.CommandStarted : read ? Trex.Core.Sessions.RuntimeEventKind.FileRead : null,
+                                EventKind = terminal ? Trex.Core.Sessions.RuntimeEventKind.CommandStarted : null,
                                 Id = nativeId, NativeType = toolName, Url = url, WorkingDirectory = invocation.WorkingDirectory,
-                                Command = terminal ? target : "", Path = read ? target : "",
+                                Command = terminal ? target : "",
                             });
-                        if (terminal && state is { } observed && Str(observed, "status") is "completed" or "error")
+                        if (!finished || state is not { } end) break;
+                        // Native tool output is payload, never evidence of provider authentication or transport state.
+                        var combined = Str(end, "output");
+                        var toolError = Str(end, "error");
+                        var evidence = string.Join("\n", new[] { combined is null ? null : "Combined output:\n" + combined,
+                            toolError is null ? null : "Tool error:\n" + toolError }.OfType<string>());
+                        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolFinished,
+                            terminal ? (failed ? "OpenCode command failed" : "OpenCode command completed") : refused ? $"OpenCode refused {toolName}" : $"OpenCode {toolName}")
                         {
-                            var exit = Obj(observed, "metadata") is { } metadata ? Num(metadata, "exit") : null;
-                            invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolFinished, "OpenCode command completed")
-                            {
-                                EventKind = Trex.Core.Sessions.RuntimeEventKind.CommandCompleted, Surface = AgentSurface.Terminal,
-                                Id = nativeId, NativeType = toolName, Command = target, WorkingDirectory = invocation.WorkingDirectory,
-                                State = refused || Str(observed, "status") != "completed" ? "Failed" : "Completed",
-                                ExecutionPrevented = refused,
-                                ExitCode = exit is >= int.MinValue and <= int.MaxValue ? (int?)exit : null,
-                            });
-                        }
+                            EventKind = terminal ? Trex.Core.Sessions.RuntimeEventKind.CommandCompleted : read && !failed
+                                ? Trex.Core.Sessions.RuntimeEventKind.FileRead : Trex.Core.Sessions.RuntimeEventKind.ToolCompleted,
+                            Surface = terminal ? AgentSurface.Terminal : AgentSurface.Activity,
+                            Id = nativeId, NativeType = toolName, Command = terminal ? target : "", WorkingDirectory = invocation.WorkingDirectory,
+                            Path = terminal ? "" : target, State = failed ? "Failed" : "Completed", ExecutionPrevented = refused,
+                            ExitCode = exit is >= int.MinValue and <= int.MaxValue ? (int?)exit : null,
+                            Detail = terminal ? evidence : refused ? RefusedToolReason(toolName, target) : "",
+                            Stdout = terminal ? Str(end, "stdout") : null, Stderr = terminal ? Str(end, "stderr") : null,
+                        });
                         break;
                     case "step_finish" when part is { } p && Obj(p, "tokens") is { } tokens:
                         var cache = Obj(tokens, "cache");
@@ -610,25 +643,51 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             usage = UsageFromExport(export);
         }
         var answer = text.ToString().Trim();
-        if (error is null && answer.Length > 0 && run.Outcome == ProcessOutcome.Ok)
+        var mutatingCalls = tools.Values.Where(item => !item.ReadOnly).ToArray();
+        var sideEffects = mutatingCalls.Any(item => item.PossibleEffect) || run.StreamsIncomplete;
+        // A sole failed operational action cannot be counted as success from the model's prose. A tool-free answer or
+        // an answer with only optional read failures is still text; task contracts separately verify required deliverables.
+        var noCompletedAction = mutatingCalls.Length > 0 && mutatingCalls.All(item => item.Failed);
+        var refusal = tools.Values.LastOrDefault(item => item.Refused);
+        var anySuccessfulAction = tools.Values.Any(item => item.Finished && !item.Failed);
+        var permissionRefused = IsPermissionRefusal(run.Stderr) || IsPermissionRefusal(error)
+            || refusal is not null && !anySuccessfulAction && (answer.Length == 0 || noCompletedAction);
+        if (error is null && answer.Length > 0 && run.Outcome == ProcessOutcome.Ok && !noCompletedAction && !permissionRefused)
         {
             RecordVerified(detection.Version);
             return new AgentRunResult { Outcome = RunOutcome.Ok, Text = answer, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
-                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = UncertainTool() };
+                ProcessOutcome = run.Outcome, HostTermination = run.HostTermination, StreamsIncomplete = run.StreamsIncomplete, SideEffectsPossible = sideEffects };
         }
-        // A refusal OpenCode made for the person is not an empty reply: the person never decided anything, and the run has to say so.
-        var permissionRefused = IsPermissionRefusal(run.Stderr) || IsPermissionRefusal(error);
-        var failure = FailureFrom(run with { Stdout = "", Stderr = "" }, error ?? FirstMeaningfulLine(run.Stderr));
+        // Stdout is the provider protocol (including assistant prose and tool payloads), not a diagnostic stream.
+        // Keep stderr for classification; retain only bounded, sanitized diagnostic lines, never the raw protocol.
+        var diagnostics = new[] { error, run.Stderr }.Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => PublicDiagnostic(value!, 4000));
+        var detail = error ?? DiagnosticLine(run.Stderr);
+        var failure = FailureFrom(run with { Stdout = "" }, detail);
         var signal = run.Outcome is ProcessOutcome.Ok or ProcessOutcome.ExitNonZero ? StructuredFailure(errorType, errorStatus) : null;
+        var providerTerminated = run.Outcome is ProcessOutcome.Cancelled or ProcessOutcome.TimedOut or ProcessOutcome.StartFailed;
+        var unverifiedClaim = run.Outcome == ProcessOutcome.Ok && noCompletedAction && answer.Length > 0;
+        if (providerTerminated) permissionRefused = false;
         return failure with { Usage = usage,
+            Outcome = !providerTerminated && permissionRefused ? RunOutcome.Failed
+                : !providerTerminated && signal?.State == AgentAvailabilityState.AuthenticationRequired ? RunOutcome.AuthRequired
+                : !providerTerminated && noCompletedAction ? RunOutcome.Failed : failure.Outcome,
             Failure = permissionRefused ? new ProviderFailure(AgentAvailabilityState.PermissionBlocked, "provider_permission_unanswered") : signal ?? failure.Failure,
-            Reason = permissionRefused ? PermissionRefusedReasonFor(invocation.ProjectFolder.Length > 0 ? invocation.ProjectFolder : startFolder)
+            Reason = permissionRefused ? RefusedToolReason(refusal?.Name, refusal?.Target)
                 : errorType == "provider.no-route" && signal is not null
-                ? failure.Reason + " Refresh models in T-Rex and select a route supported by your OpenCode catalog." : failure.Reason,
-            SideEffectsPossible = UncertainTool() || run.StreamsIncomplete,
-            // Quota, rate-limit and sign-in refusals move the work to another agent; a missing route or an interrupted session does not.
+                ? failure.Reason + " Refresh models in T-Rex and select a route supported by your OpenCode catalog."
+                : noCompletedAction && error is null && !providerTerminated ? "OpenCode reported that the requested action failed. T-Rex did not count its answer as proof of completion."
+                : failure.Reason,
+            Diagnostics = string.Join("\n", diagnostics), SuppressUnverifiedPartial = unverifiedClaim,
+            SideEffectsPossible = sideEffects,
             FallbackEligible = failure.FallbackEligible && signal?.State is not (AgentAvailabilityState.AdapterConfigurationError or AgentAvailabilityState.Disconnected)
-                && !UncertainTool() && !run.StreamsIncomplete,
-            FailureStage = error is not null ? "Provider session" : run.Pid > 0 ? "Process exit" : "Process launch" };
+                && !permissionRefused && !sideEffects,
+            FailureStage = run.Outcome == ProcessOutcome.StartFailed || run.Pid == 0 ? "Process launch"
+                : permissionRefused && refusal is not null || noCompletedAction ? "Provider tool"
+                : error is not null ? "Provider session" : "Process exit" };
     }
+
+    private static string? DiagnosticLine(string stderr) => stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .FirstOrDefault(line => LooksLikeAuthProblem(line) || ProviderConnectionStatus.FromTransportError(line) is not null)
+        ?? FirstMeaningfulLine(stderr);
 }
