@@ -25,26 +25,27 @@ public sealed class TruncatedStreamTests
     public async Task A_program_that_keeps_printing_without_a_line_break_is_not_treated_as_silent()
     {
         using var box = new Sandbox("silence-partial-line");
-        // One character every 200 ms for three seconds and never a line break: three times the silence limit, not one finished line.
+        // One character every 200 ms for six seconds and never a line break: three times the silence limit, not one finished line. The limit
+        // is two seconds rather than one because Windows PowerShell on a busy build machine can take over a second to start.
         var request = OperatingSystem.IsWindows()
             ? new ProcessRequest
             {
                 FileName = PowerShell, WorkingDirectory = box.Project, Environment = box.Platform.ChildEnvironment(),
-                Timeout = TimeSpan.FromSeconds(60), SilenceLimit = TimeSpan.FromSeconds(1),
+                Timeout = TimeSpan.FromSeconds(60), SilenceLimit = TimeSpan.FromSeconds(2),
                 Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand",
-                    Encoded("$i = 0; while ($i -lt 15) { [Console]::Out.Write('x'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 200; $i++ }")],
+                    Encoded("$i = 0; while ($i -lt 30) { [Console]::Out.Write('x'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 200; $i++ }")],
             }
             : new ProcessRequest
             {
                 FileName = "/bin/sh", WorkingDirectory = box.Project, Environment = box.Platform.ChildEnvironment(),
-                Timeout = TimeSpan.FromSeconds(60), SilenceLimit = TimeSpan.FromSeconds(1),
-                Arguments = ["-c", "i=0; while [ $i -lt 15 ]; do printf x; sleep 0.2; i=$((i+1)); done"],
+                Timeout = TimeSpan.FromSeconds(60), SilenceLimit = TimeSpan.FromSeconds(2),
+                Arguments = ["-c", "i=0; while [ $i -lt 30 ]; do printf x; sleep 0.2; i=$((i+1)); done"],
             };
         var result = await new ProcessRunner(box.Platform).RunAsync(request).WaitAsync(TimeSpan.FromSeconds(60));
         Assert.Equal(ProcessOutcome.Ok, result.Outcome);
         Assert.Null(result.HostTermination);
         // The last line had no line break and is still kept.
-        Assert.Equal(new string('x', 15), result.Stdout.Trim());
+        Assert.Equal(new string('x', 30), result.Stdout.Trim());
     }
 
     // ------------------------------------------------------------------ a handler that throws is not a clean run
