@@ -125,13 +125,6 @@ public sealed partial class HomePage
             }
             var steps = FlatActivity(HomeLiveProjection.TimelineGroups(events));
             if (steps is not null) body.Children.Add(steps);
-            if (session.Messages.Count > 0 || session.Timeline.Count > 0 && events.Length == 0)
-            {
-                body.Children.Add(Kit.Text("Saved messages and log", "caption", "Text2Brush"));
-                body.Children.Add(new ScrollViewer { MaxHeight = 280, Content = Kit.Selectable(Transcript(session), "small") });
-            }
-            if (session.DroppedEvents > 0)
-                body.Children.Add(Kit.Selectable($"{session.DroppedEvents:N0} earlier events exceeded the session retention limit.", "caption"));
             details.Content = body;
         }
         details.PropertyChanged += (_, args) =>

@@ -48,9 +48,6 @@ public static class TaskPlanView
             root.Children.Add(Kit.Text(plan.Phases.Count > 1 || phase.Name != "Tasks" ? $"Phase {index + 1} - {name}" : "Steps", "subtitle"));
             foreach (var view in phase.Tasks) root.Children.Add(TaskCard(view, ++number, agentName));
         }
-        if (plan.Next.Count > 0)
-            root.Children.Add(new Expander { Header = "What happens next", IsExpanded = plan.Unfinished,
-                Content = Kit.Column(3, plan.Next.Take(8).Select(line => (Control)Kit.Selectable(Redactor.Redact(line), "caption")).ToArray()) });
         return root;
     }
 
@@ -61,12 +58,8 @@ public static class TaskPlanView
         if ((task.BlockKind == "dependency" || task.State == TaskState.Queued) && view.Status == PlanStatus.Blocked) text = "Blocked by earlier step";
         var title = Kit.Selectable(task.Label, "small");
         title.TextWrapping = TextWrapping.Wrap;
-        var agentId = task.Contract?.AssignedAgent is { Length: > 0 } assigned ? assigned : task.Agent;
-        var lines = new List<Control?>
-        {
-            Kit.Row(6, Kit.Badge(text, tone), Kit.Selectable($"{number}. ", "caption"), title),
-            Kit.Selectable("Agent: " + (agentId.Length > 0 ? agentName(agentId) : "not assigned yet"), "caption"),
-        };
+        // One line per step: status, number and title. Only a step that stopped says why and what to do.
+        var lines = new List<Control?> { Kit.Row(6, Kit.Badge(text, tone), Kit.Selectable($"{number}. ", "caption"), title) };
         void Line(string label, string value, string? foreground = null)
         {
             if (value.Length == 0) return;
@@ -74,17 +67,11 @@ public static class TaskPlanView
             block.TextWrapping = TextWrapping.Wrap;
             lines.Add(block);
         }
-        if (task.Objective.Length > 0 && task.Objective != task.Title) Line("What: ", task.Objective.Length > 220 ? task.Objective[..220] + "..." : task.Objective);
-        Line("Depends on: ", string.Join(", ", task.Dependencies.Select(Trex.Core.Sessions.TaskNumber.Of)));
-        Line("Expected output: ", task.ExpectedOutput);
-        if (view.Status is PlanStatus.Failed or PlanStatus.Blocked && task.Error.Length > 0) Line("Why: ", task.Error, "DangerBrush");
-        else if (view.Detail.Length > 0 && view.Status != PlanStatus.Completed) Line("", view.Detail);
-        if (view.Status is PlanStatus.Failed or PlanStatus.Blocked) Line("What you can do: ", task.Remedy);
-        if (view.Status == PlanStatus.Completed) Line("Verified: ", task.Verification);
-        else if (view.Status == PlanStatus.Pending || view.Status == PlanStatus.Waiting) Line("Verification: ", "not yet - the task has not run");
-        else if (view.Status == PlanStatus.Failed && task.Verification.Length > 0) Line("Verification: ", task.Verification);
-        foreach (var check in task.ArtifactChecks.Take(6)) Line("Check: ", check);
-        foreach (var file in view.Artifacts.Take(6)) Line("File: ", file);
+        if (view.Status is PlanStatus.Failed or PlanStatus.Blocked && task.BlockKind != "dependency")
+        {
+            Line("Why: ", task.Error, "DangerBrush");
+            Line("What you can do: ", task.Remedy);
+        }
         return Kit.Panel(Kit.Column(3, lines.ToArray()));
     }
 }

@@ -34,11 +34,14 @@ public sealed class TaskPlanViewTests
         Assert.Contains("Phase 2 - Scene generation", text);
         Assert.Contains("Why: Antigravity blocked a command before it ran.", text);
         Assert.Contains("What you can do: Allow commands in Antigravity.", text);
-        Assert.Contains("Expected output: scene.py", text);
-        Assert.Contains(@"File: C:\p\scene.py", text);
         Assert.Contains("Waiting", text);
         Assert.Contains("Blocked by earlier step", text);
-        Assert.Contains("Waiting for Render (Running)", text);
-        Assert.Contains("Depends on: #2", text);
+        // Steps stay one line each: no small detail lines and no "What happens next" list.
+        Assert.DoesNotContain("Expected output:", text);
+        Assert.DoesNotContain("File: ", text);
+        Assert.DoesNotContain("Depends on:", text);
+        Assert.DoesNotContain("Agent: ", text);
+        Assert.DoesNotContain("Not run: #2", text);
+        Assert.DoesNotContain("What happens next", text);
     }
 }
