@@ -148,10 +148,9 @@ T-Rex starts an agent as a separate program with a fixed argument list and the p
 | Codex | `codex` | Stable |
 | Antigravity | `agy` | Stable |
 | Claude Code | `claude` | Beta |
-| Gemini CLI | `gemini` | Beta |
 | OpenCode | `opencode` | Beta |
 | Hermes | `hermes` | Beta |
-| T-Rex Models | configured OpenAI-compatible providers | Beta |
+| T-Rex Models | any model API you configure with your own key (OpenAI-compatible) | Beta |
 | Ollama | local models through the Ollama server | Beta |
 
 Availability depends on what is installed and signed in. T-Rex detects each agent, shows the state it found, and stops sending work to an agent that just failed. Sign-in runs the agent's own login in a visible terminal, so the credentials stay with the agent.
@@ -188,7 +187,7 @@ The Tools page is one list with a type on every row: skill, MCP server, connecto
 
 ### Memory
 
-Memory is a local SQLite database with full-text search, kept per project. It holds project knowledge, sources, recent work, and anything you import: ChatGPT `conversations.json`, the verified Codex rollout subset, OpenCode session exports, and T-Rex session exports. Claude and Gemini formats are not supported and say so. Imports are previewed and matched to a project before anything is written; an uncertain match stays unassigned.
+Memory is a local SQLite database with full-text search, kept per project. It holds project knowledge, sources, recent work, and anything you import: ChatGPT `conversations.json`, the verified Codex rollout subset, OpenCode session exports, and T-Rex session exports. Other formats are not supported and say so. Imports are previewed and matched to a project before anything is written; an uncertain match stays unassigned.
 
 Search is project-scoped and uses lexical retrieval, with an optional local embedding model for semantic retrieval. When that model is unavailable, search falls back to lexical rather than failing. Current source and tests always outrank memory.
 
@@ -232,7 +231,7 @@ dotnet run --project src/Trex.Desktop
 
 `dotnet run --project src/Trex.Cli -- help` lists the terminal commands, which include `trex run`, `trex doctor`, `trex agents`, `trex sessions`, `trex memory`, `trex skills`, `trex settings` and `trex repair`.
 
-The engine tests start `tests/Trex.FakeAgent`, a program that speaks the Codex, Antigravity, Claude Code and Gemini CLI protocols, so no account and no real agent are needed. The desktop tests render the Avalonia views headless. `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads the catalog sources from GitHub and checks every file hash.
+The engine tests start `tests/Trex.FakeAgent`, a program that speaks the protocols of Codex, Antigravity and Claude Code, so no account and no real agent are needed. The desktop tests render the Avalonia views headless. `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads the catalog sources from GitHub and checks every file hash.
 
 To keep everything in one folder, set `TREX_HOME` before running. The tests do this already, so they never touch your own settings or sessions.
 
@@ -294,7 +293,7 @@ The version this checkout builds is in the [`VERSION`](VERSION) file at the repo
 - These builds are unsigned: no certificate is configured for this release, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) records the same state.
 - T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
 - On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
-- Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Claude and Gemini history cannot be imported.
+- Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Other history formats cannot be imported.
 
 ## Contributing
 
