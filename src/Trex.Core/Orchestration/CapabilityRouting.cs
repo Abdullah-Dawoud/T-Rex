@@ -47,6 +47,8 @@ public sealed record ToolServer(string SkillId, string Name, ToolServerKind Kind
 {
     /// <summary>The user set this tool to "ask each time" under Skills: T-Rex asks before its first use in a request (except in Trust this session).</summary>
     public bool AskFirst { get; init; }
+    /// <summary>The tool's own manifest lists Windows and no other system, so it is not offered anywhere else.</summary>
+    public bool WindowsOnly { get; init; }
 }
 
 public enum ToolServerKind { Browser, Computer }
@@ -102,12 +104,21 @@ public static class CapabilityRouting
         ["playwright-mcp"] = ToolServerKind.Browser,
         ["chrome-devtools-mcp"] = ToolServerKind.Browser,
         ["windows-mcp"] = ToolServerKind.Computer,
+        ["munim-computer-use"] = ToolServerKind.Computer,
     };
+
+    /// <summary>The reviewed computer-control tool that runs on every system. Windows-MCP is faster on Windows but runs nowhere else.</summary>
+    public const string CrossPlatformComputerTool = "munim-computer-use";
+
+    private static bool RunsHere(ToolServer tool, bool windows) => windows || !tool.WindowsOnly;
 
     /// <summary>The first reviewed catalog entry of a kind, offered as the one-click connect fix. It is a suggestion for the user, never a requirement.</summary>
     public static string CatalogToolOf(ToolServerKind kind) => KnownTools.Where(pair => pair.Value == kind).Select(pair => pair.Key).FirstOrDefault() ?? "";
 
     public static bool HasNativeBrowser(TeamMember member) => member.Adapter.Capabilities.Contains(Capability.Browser);
+
+    /// <summary>These agents are handed T-Rex's own tools, which include the browser in the side panel (open, look, click, type, scroll).</summary>
+    internal static bool HasPanelBrowser(TeamMember member) => member.Adapter is ClaudeCodeAdapter or CodexAdapter or OpenCodeAdapter;
     public static bool AcceptsMcp(TeamMember member) => true;
 
     public static CapabilityPlan Plan(RequestIntent intent, IReadOnlyList<TeamMember> members, PermissionSettings permissions, IReadOnlyList<ToolServer> tools, bool windows, bool hostOwnsFileWrites = false)
@@ -115,7 +126,7 @@ public static class CapabilityRouting
         var missing = new List<MissingCapability>();
         var usable = tools.Where(tool => tool.Enabled && tool.Spec is not null && permissions.McpTools).ToList();
         var browserTools = usable.Where(tool => tool.Kind == ToolServerKind.Browser).ToList();
-        var computerTools = usable.Where(tool => tool.Kind == ToolServerKind.Computer).ToList();
+        var computerTools = usable.Where(tool => tool.Kind == ToolServerKind.Computer && RunsHere(tool, windows)).ToList();
         var chosen = new List<ToolServer>();
         var browserAgents = new List<string>();
         var computerAgents = new List<string>();
@@ -139,7 +150,7 @@ public static class CapabilityRouting
                 missing.Add(new(NeededCapability.Browser, "Browser use is turned off", "This request needs a real browser (to open and use a page), but 'Browser' is off in your permissions.", RecoveryKind.EnableBrowser, Blocking: intent.Has(NeededCapability.Browser)));
             else
             {
-                browserAgents.AddRange(members.Where(HasNativeBrowser).Select(member => member.Id));
+                browserAgents.AddRange(members.Where(member => HasNativeBrowser(member)).Select(member => member.Id));
                 if (browserTools.Count > 0)
                 {
                     // Every registered, enabled and permitted browser tool is offered; none is singled out.
@@ -161,13 +172,13 @@ public static class CapabilityRouting
         if (intent.Wants(NeededCapability.ComputerControl))
         {
             var required = intent.Has(NeededCapability.ComputerControl) && browserAgents.Count == 0;
-            if (!windows)
-            {
-                if (intent.Has(NeededCapability.ComputerControl))
-                    missing.Add(new(NeededCapability.ComputerControl, "Computer control is not available here", "T-Rex's reviewed computer-control tools work on Windows only.", RecoveryKind.Retry, Blocking: required));
-            }
-            else if (!permissions.ComputerControl)
+            if (!permissions.ComputerControl)
                 missing.Add(new(NeededCapability.ComputerControl, "Computer control is turned off", "Agents can use the mouse and keyboard only when 'Computer control' is on. You can take over or stop at any time.", RecoveryKind.EnableComputerControl, Blocking: required));
+            else if (!intent.Has(NeededCapability.ComputerControl) && members.Any(HasPanelBrowser))
+            {
+                // Nothing is forced on the agent: it works in T-Rex's own browser and terminal, and takes over the screen only when the request
+                // names the desktop itself. The computer-control tool stays connected for the person to turn on when they want it.
+            }
             else if (computerTools.Count > 0 && members.Any(AcceptsMcp))
             {
                 chosen.AddRange(computerTools);
@@ -175,14 +186,16 @@ public static class CapabilityRouting
             }
             else
             {
-                var installed = tools.FirstOrDefault(tool => tool.Kind == ToolServerKind.Computer);
+                var installed = tools.FirstOrDefault(tool => tool.Kind == ToolServerKind.Computer && RunsHere(tool, windows));
                 missing.Add(installed is { Enabled: false }
                     ? new(NeededCapability.ComputerControl, $"{installed.Name} is turned off", "Turn it on so agents can see the screen and use the mouse and keyboard.", RecoveryKind.TurnOnTool, installed.SkillId, required)
-                    : new(NeededCapability.ComputerControl, "No computer-control tool is connected", "Connect a computer-control tool so agents can see the screen, click and type.", RecoveryKind.ConnectTool, CatalogToolOf(ToolServerKind.Computer), required));
+                    : new(NeededCapability.ComputerControl, "No computer-control tool is connected", "Connect a computer-control tool so agents can see the screen, click and type.", RecoveryKind.ConnectTool,
+                        windows ? CatalogToolOf(ToolServerKind.Computer) : CrossPlatformComputerTool, required));
             }
         }
 
-        var network = permissions.Network && (intent.Wants(NeededCapability.ExternalNetwork) || intent.Wants(NeededCapability.LocalWeb) || intent.Wants(NeededCapability.Browser));
+        // The network switch is the person's: no word of a request turns it on or off for the agent.
+        var network = permissions.Network;
         if (intent.Has(NeededCapability.ExternalNetwork) && !permissions.Network)
             missing.Add(new(NeededCapability.ExternalNetwork, "Network use is turned off", "This request needs the internet, but 'Network' is off in your permissions.", RecoveryKind.EnableNetwork, Blocking: false));
         if (intent.Has(NeededCapability.Mcp) && !permissions.McpTools)

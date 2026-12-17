@@ -95,9 +95,14 @@ public interface IEngineHost
     Task<string?> AskUserAsync(PendingQuestion question, CancellationToken cancellationToken);
 }
 
+/// <summary>What installing a chosen candidate gave the run: instructions, a tool server, or both.</summary>
+public sealed record CandidateInstall(SkillContext? Context, McpServerSpec? Server);
+
 public sealed class RequestOptions
 {
     public Func<bool>? NativeWorkspaceAutonomy { get; init; }
+    /// <summary>Exact command lines the person chose to always allow.</summary>
+    public IReadOnlyList<string> AlwaysAllowedCommands { get; init; } = [];
     /// <summary>The built-in T-Rex control server, offered to agents only while the user's Full Access grant is on.</summary>
     public McpServerSpec? ControlBridge { get; init; }
     public RunRecord? PreviousNativeConversation { get; init; }
@@ -265,7 +270,9 @@ public sealed class RequestOptions
     /// <see cref="InstallCandidateSkill"/> installs it from its pinned source before the step runs.</summary>
     public IReadOnlySet<string> CandidatesToInstall { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     /// <summary>Installs one catalog skill and returns it ready to supply, or null when it could not be installed.</summary>
-    public Func<string, CancellationToken, Task<SkillContext?>>? InstallCandidateSkill { get; init; }
+    public Func<string, CancellationToken, Task<CandidateInstall?>>? InstallCandidateSkill { get; init; }
+    /// <summary>Where a candidate that is a hosted tool server connects, by id, so the install question can name it.</summary>
+    public IReadOnlyDictionary<string, string> CandidateEndpoints { get; init; } = new Dictionary<string, string>();
     /// <summary>Address where T-Rex serves the project on this computer (empty when not needed).</summary>
     public string LocalUrl { get; init; } = "";
 }

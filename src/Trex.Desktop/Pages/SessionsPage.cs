@@ -262,7 +262,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             _ = Workspace.StartAsync(session.Request, continueFrom: session);
             Window.Navigate("home");
         }, "", Icons.Refresh, blocked ? "Asks first, then clears the block this chat recorded and runs its request again" : "Asks first, then runs this chat's request again from where it stopped");
-        var clearAndRun = blocked ? Kit.Button("I checked the files · clear and run", async () =>
+        var clearAndRun = blocked ? Kit.Button("I checked the files · Continue", async () =>
         {
             if (!await Window.ConfirmAsync("Run this chat again?", spending, "Run again", "Cancel")) return;
             Workspace.ClearRecoveryBlocks(session);

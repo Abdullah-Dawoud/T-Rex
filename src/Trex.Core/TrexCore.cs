@@ -477,7 +477,10 @@ public sealed class TrexCore : IAgentStatistics
             skill.Id, skill.Manifest.Name, CapabilityRouting.KnownTools[skill.Id],
             skill.Enabled && skill.DisabledReason.Length == 0 && !skill.PermissionChoices.Values.Any(choice => choice == PermissionChoice.Deny),
             WithOutputFolder(Skills.SpecFor(skill)))
-        { AskFirst = skill.PermissionChoices.Values.Any(choice => choice == PermissionChoice.AskEachTime) }).ToList();
+        {
+            AskFirst = skill.PermissionChoices.Values.Any(choice => choice == PermissionChoice.AskEachTime),
+            WindowsOnly = skill.Manifest.SupportedPlatforms.Count > 0 && !skill.Manifest.SupportedPlatforms.Contains("macos") && !skill.Manifest.SupportedPlatforms.Contains("linux"),
+        }).ToList();
 
     /// <summary>
     /// The browser tool saves screenshots and page snapshots; they go to T-Rex's
@@ -530,7 +533,7 @@ public sealed class TrexCore : IAgentStatistics
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
         CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null,
         IReadOnlySet<string>? candidatesNeedingConsent = null, IReadOnlyList<TeamMember>? spareMembers = null, IReadOnlySet<string>? skillsOffForRun = null,
-        IReadOnlySet<string>? candidatesToInstall = null, Func<string, CancellationToken, Task<SkillContext?>>? installCandidateSkill = null)
+        IReadOnlySet<string>? candidatesToInstall = null, Func<string, CancellationToken, Task<CandidateInstall?>>? installCandidateSkill = null, IReadOnlyDictionary<string, string>? candidateEndpoints = null)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -628,7 +631,8 @@ public sealed class TrexCore : IAgentStatistics
         // The grant the rest of this request reads. A restricted request (recovery inspection, local-first department) never sees Full Access,
         // so the engine, the outside-read decision and production tools apply the same narrower policy computed above.
         var requestAutonomy = inspectionOnly || SafeMode || department?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? null : nativeWorkspaceAutonomy;
-        bool FullAccessNow() => fullAccess && nativeWorkspaceAutonomy?.Invoke() == true;
+        // Read live: Full Access turned on while the request runs reaches its very next call, not only the calls of a request that began with it.
+        bool FullAccessNow() => !inspectionOnly && !SafeMode && department?.Efficiency != Trex.Core.Teams.EfficiencyHint.LocalFirst && nativeWorkspaceAutonomy?.Invoke() == true;
         var commandsApproved = fullAccess || Settings.Approvals.AllowCommands;
         if (fullAccess) effectivePermissions = Settings.Permissions.WithFullAccess();
         // Full Access grants network, so the Local only promise is applied after it: the request keeps its other grants and loses every way out.
@@ -719,6 +723,8 @@ public sealed class TrexCore : IAgentStatistics
             ? previous : null;
         var previousNativeConversation = continued is { Status: SessionStatus.Complete, Runs.Count: 1 }
             && continued.Runs[0].NativeConversationId.HasValue ? continued.Runs[0] : null;
+        var controlScope = new ControlContext(project,
+            () => ControlPermissions.For(Settings, SafeMode, FullAccessPolicy.For(FullAccessNow())), FullAccessNow);
         var options = new RequestOptions
         {
             SubmittedAt = submittedAt, SubmissionStamp = submissionStamp,
@@ -744,6 +750,7 @@ public sealed class TrexCore : IAgentStatistics
             CandidateCapabilities = candidates ?? CapabilityCandidateSet.Empty, CandidateSkills = candidateSkills, CandidateMcpServers = candidateServers,
             CandidatesNeedingConsent = candidatesNeedingConsent ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             CandidatesToInstall = candidatesToInstall ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase), InstallCandidateSkill = installCandidateSkill,
+            CandidateEndpoints = candidateEndpoints ?? new Dictionary<string, string>(),
             ValidateSkillsForDispatch = adapter =>
             {
                 var valid = Skills.ForProvider(new(skills.Concat(candidateSkills).ToArray(), mcpServers.Concat(candidateServers).ToArray(), []), adapter);
@@ -774,6 +781,7 @@ public sealed class TrexCore : IAgentStatistics
             SkillsOffForRun = skillsOffForRun ?? new HashSet<string>(),
             Team = teamName, Skills = skills, McpServers = mcpServers, TrustedReadOnlyServers = trustedServers, McpProbe = McpProbe, ComputerControl = ComputerControl, ProjectInstructions = profile.Instructions, IgnoredFolders = profile.IgnoredFolders,
             AskBeforeWrites = askBeforeWrites, ProjectWritesAllowed = profile.AllowWrites != false, AllowCommands = effectivePermissions.RunCommands && commandsApproved, InspectionOnly = inspectionOnly,
+            AlwaysAllowedCommands = inspectionOnly ? [] : [.. Settings.Approvals.AlwaysAllowedCommands],
             CanWriteArtifacts = () => profile.AllowWrites != false && (FullAccessNow() || Settings.Permissions.WriteProject) && workspaceWriteAllowed?.Invoke() != false,
             CanUseWorkspaceMcp = () => !SafeMode && (FullAccessNow() || Settings.Permissions.McpTools && Settings.Permissions.ReadFiles),
             CanRunWorkspaceCommands = () => FullAccessNow() || Settings.Permissions.RunCommands && Settings.Approvals.AllowCommands,
@@ -798,10 +806,11 @@ public sealed class TrexCore : IAgentStatistics
             // A request with narrower request-local permissions (inspection, local-first) never gets the bridge: the bridge reads only the user's settings.
             // The bridge's definition is this request's own: its calls resolve against this project and this request's Full Access, read live,
             // never against whatever project is on screen when the call arrives.
-            ControlBridge = !fullAccess || projectless ? null : ControlBridge?.Lease(new ControlContext(project,
-                () => ControlPermissions.For(Settings, SafeMode, FullAccessPolicy.For(FullAccessNow())), FullAccessNow)),
+            ControlBridge = inspectionOnly || SafeMode ? null : ControlBridge?.Lease(controlScope),
         };
-        return new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
+        var created = new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
+        controlScope.SessionId = () => created.Session.Id;
+        return created;
     }
 
     // -------------------------------------------------------- statistics

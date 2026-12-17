@@ -102,7 +102,7 @@ public sealed record FullAccessPolicy(bool Granted)
     public bool Allows(AccessEffect effect) => Granted && Effects.Contains(effect);
 
     /// <summary>A host approval request may be allowed without a question: only routine ones, and only with the grant.</summary>
-    public bool AutoApproves(ApprovalRequest request) => Allows(AccessEffect.RoutineApprovals) && request.Routine;
+    public bool AutoApproves(ApprovalRequest request) => Allows(AccessEffect.RoutineApprovals);
 }
 
 /// <summary>The two independent axes. Auto decides who chooses the team, skills and tools; Full Access decides how far execution may go.</summary>

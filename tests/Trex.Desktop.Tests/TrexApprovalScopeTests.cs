@@ -186,9 +186,9 @@ public sealed class TrexApprovalScopeTests
         Assert.Empty(fixture.Workspace.PendingApprovals);
         Assert.Contains(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Allowed by Full Access");
         Assert.Empty(fixture.Core.SettingsStore.Load().Approvals.Saved);
-        var sensitive = fixture.Ask(new("Send a message", "Sensitive fixture", ["Fixture"]));
-        fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
-        Assert.Equal(ApprovalDecision.Deny, await sensitive);
+        // Full Access means no questions: even a sensitive request is answered yes.
+        Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(new("Send a message", "Sensitive fixture", ["Fixture"])));
+        Assert.Empty(fixture.Workspace.PendingApprovals);
         await fixture.Workspace.SetFullAccessAsync(false);
         var afterDisable = fixture.Ask(Request());
         fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
@@ -213,11 +213,9 @@ public sealed class TrexApprovalScopeTests
         fixture.Workspace.SetFolderTrust(true);
         Assert.False(fixture.Workspace.NeedsTrustDecision);
         Assert.True(fixture.Workspace.FolderTrusted);
-        Assert.True(fixture.Workspace.FullAccessActive);
-        // The choice is saved with the folder, so it survives a restart and no routine approval is asked again.
+        // Trusting a folder is saved with it, but Full Access stays the switch of each chat: a new chat starts with it off.
+        Assert.False(fixture.Workspace.FullAccessActive);
         Assert.True(fixture.Core.SettingsStore.LoadProject(fixture.Project).Trusted);
-        Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(Request()));
-        Assert.Empty(fixture.Workspace.PendingApprovals);
         fixture.Workspace.SetFolderTrust(false);
         Assert.False(fixture.Workspace.FullAccessActive);
         Assert.False(fixture.Workspace.NeedsTrustDecision);
@@ -302,19 +300,15 @@ public sealed class TrexApprovalScopeTests
         fixture.Workspace.Ui = new ConfirmUi { Consent = true };
         await fixture.Workspace.SetFullAccessAsync(true);
         Assert.True(fixture.Workspace.FullAccessActive);
-        // The Full Access dialog promises that sensitive actions still ask. Classified risk must not slip past that.
+        // Full Access means no questions: classified sensitive work is answered yes too.
         var sensitive = new[]
         {
             new ApprovalRequest("Run a script", "Sensitive fixture script", ["Fixture"]) { Risk = ApprovalRisk.Sensitive, Target = "script" },
             new ApprovalRequest("Control the computer", "Sensitive fixture computer control", ["Fixture"]) { Risk = ApprovalRisk.Sensitive, Capability = "task-access:computer;" },
         };
         foreach (var request in sensitive)
-        {
-            var pending = fixture.Ask(request);
-            fixture.Workspace.ResolveApproval(Assert.Single(fixture.Workspace.PendingApprovals).Id, ApprovalScope.Deny);
-            Assert.Equal(ApprovalDecision.Deny, await pending);
-        }
-        Assert.DoesNotContain(RuntimeEvents.Snapshot(fixture.Workspace.Session!), item => item.Title == "Allowed by Full Access" && item.Detail.Contains("Sensitive fixture"));
+            Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(request));
+        Assert.Empty(fixture.Workspace.PendingApprovals);
         // Routine, classified work is still covered.
         Assert.Equal(ApprovalDecision.Allow, await fixture.Ask(Request()));
     }

@@ -48,14 +48,10 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     protected override Control Build()
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), ColumnSpacing = 24 };
-        // Wide: the title and the section list stay in place and only the section's own content scrolls, so a person
-        // always sees where they are. Narrow: the whole page scrolls, because the list sits above the content.
-        var sectionList = new ScrollViewer { Content = _sections, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        // The section list lives in the window's left sidebar while Settings is open (see SidebarView): the page is only the content.
+        var grid = new Grid();
         _body.VerticalAlignment = VerticalAlignment.Top;
         var bodyScroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        grid.Children.Add(sectionList);
-        Grid.SetColumn(bodyScroll, 1);
         grid.Children.Add(bodyScroll);
         var header = Kit.PageHeader("Settings");
         var page = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
@@ -68,23 +64,31 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
         };
-        bool? wasNarrow = null;
-        view.SizeChanged += (_, e) =>
-        {
-            var narrow = e.NewSize.Width < 760;
-            // Only crossing the breakpoint changes the layout; a drag does not rebuild it per pixel.
-            if (wasNarrow == narrow) return;
-            wasNarrow = narrow;
-            view.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-            page.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto,*");
-            grid.ColumnDefinitions = narrow ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
-            grid.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions("*");
-            Grid.SetColumn(bodyScroll, narrow ? 0 : 1);
-            Grid.SetRow(bodyScroll, narrow ? 1 : 0);
-            grid.RowSpacing = 16;
-        };
         Show();
         return view;
+    }
+
+    private Control? _sidebarView;
+
+    /// <summary>
+    /// What the window's left sidebar shows while Settings is open: a way back and the list of sections. The sidebar's usual buttons give
+    /// way to it, so a person never scrolls inside the page to find where to go next.
+    /// </summary>
+    internal Control SidebarView(Action back)
+    {
+        if (_sidebarView is not null) return _sidebarView;
+        BuildNav();
+        var backButton = Kit.Button("Back to T-Rex", back, "subtle");
+        backButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        backButton.Margin = new Thickness(0, 0, 0, 8);
+        DockPanel.SetDock(backButton, Dock.Top);
+        var title = new TextBlock { Text = "Settings", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(9, 0, 0, 6) };
+        DockPanel.SetDock(title, Dock.Top);
+        _sidebarView = new DockPanel
+        {
+            Children = { backButton, title, new ScrollViewer { Content = _sections, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } },
+        };
+        return _sidebarView;
     }
 
     public void ShowSection(string id)

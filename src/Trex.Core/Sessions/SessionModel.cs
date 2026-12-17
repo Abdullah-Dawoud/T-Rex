@@ -414,6 +414,8 @@ public sealed class Session
     public List<string> Skills { get; set; } = [];
     public string ClonedFrom { get; set; } = "";
     public string ContinuedFrom { get; set; } = "";
+    /// <summary>Set on a side thread: the first session of the chat it was opened from. Empty on a main chat. A thread is an ordinary session otherwise.</summary>
+    public string ParentSessionId { get; set; } = "";
     /// <summary>How T-Rex handled the request: chat, ask, plan or build.</summary>
     public string Mode { get; set; } = "build";
     /// <summary>The composer mode the user chose (auto, ask, plan, build).</summary>
@@ -479,6 +481,8 @@ public sealed class SessionSummary
     public int Messages { get; set; }
     public string Mode { get; set; } = "";
     public string ContinuedFrom { get; set; } = "";
+    /// <summary>See <see cref="Session.ParentSessionId"/>.</summary>
+    public string ParentSessionId { get; set; } = "";
     /// <summary>See <see cref="Session.EndedByDenial"/>.</summary>
     public bool EndedByDenial { get; set; }
     public string Efficiency { get; set; } = "";

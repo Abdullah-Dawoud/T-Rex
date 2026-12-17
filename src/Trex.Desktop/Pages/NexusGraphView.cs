@@ -40,6 +40,9 @@ public sealed class NexusGraphView : UserControl
     private readonly ComboBox _kind = new() { ItemsSource = new[] { "All entities" }.Concat(Enum.GetNames<NexusKind>()).ToArray(), SelectedIndex = 0, MinWidth = 110 };
     private readonly Avalonia.Threading.DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private string _selected = "";
+    /// <summary>The last selection handed in by the page, so a repeat of it on the next update changes nothing.</summary>
+    private string _external = "";
+    private readonly HashSet<string> _expandedGroups = new(StringComparer.Ordinal);
     private int _depth;
     private bool _ready;
     private Window? _expandedWindow;
@@ -90,7 +93,7 @@ public sealed class NexusGraphView : UserControl
             expandable ? Tool(Icons.External, "Expand", Expand, "Open the atlas in its own window") : null, optionsButton);
         Grid.SetColumn(actions, 1); searchRow.Children.Add(actions);
         AutomationProperties.SetName(_navigator, "Nexus entity navigator");
-        _navigator.SelectionChanged += (_, _) => { if (_navigator.SelectedItem is NexusChoice choice) Select(choice.Id); };
+        _navigator.SelectionChanged += (_, _) => { if (_navigator.SelectedItem is NexusChoice choice) Open(choice.Id); };
         _kind.SelectionChanged += (_, _) => { if (_ready) { _state.NexusKindFilter = _kind.SelectedItem as string ?? "All entities"; ApplyVisibility(); } };
         _body.Children.Add(_canvas); Grid.SetColumn(_inspection, 1); _body.Children.Add(_inspection);
         var chrome = Kit.Column(2, searchRow, _results);
@@ -104,7 +107,11 @@ public sealed class NexusGraphView : UserControl
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ClipToBounds = true };
         root.Children.Add(chrome); Grid.SetRow(_body, 1); root.Children.Add(_body); Grid.SetRow(footer, 2); root.Children.Add(footer);
         Content = root;
-        _canvas.Picked += id => Select(id);
+        _canvas.Picked += id =>
+        {
+            if (!id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal)) { Open(id); return; }
+            _expandedGroups.Add(id); ApplyVisibility();
+        };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _save?.Invoke(); };
         _canvas.ViewChanged += () =>
         {
@@ -123,17 +130,19 @@ public sealed class NexusGraphView : UserControl
         };
         Unloaded += (_, _) => { _contextCancellation?.Cancel(); _saveTimer.Stop(); };
         Rebuild(); _ready = true;
+        _external = selected;
         Select(selected.Length > 0 ? selected : _state.Selected);
     }
 
     private void Adapt()
     {
         var wide = Bounds.Width >= 850;
-        _body.ColumnDefinitions = new ColumnDefinitions(wide ? "*,300" : "*");
+        var shown = !_state.InspectorClosed && (wide || SelectedEntity is not null);
+        _body.ColumnDefinitions = new ColumnDefinitions(wide && shown ? "*,300" : "*");
         _body.RowDefinitions = new RowDefinitions(wide ? "*" : "*,Auto");
-        Grid.SetColumn(_inspection, wide ? 1 : 0); Grid.SetRow(_inspection, wide ? 0 : 1);
+        Grid.SetColumn(_inspection, wide && shown ? 1 : 0); Grid.SetRow(_inspection, wide ? 0 : 1);
         _inspection.MaxHeight = wide ? double.PositiveInfinity : Math.Clamp(Bounds.Height * .25, 120, 230);
-        _inspection.IsVisible = wide || SelectedEntity is not null;
+        _inspection.IsVisible = shown;
         Reflow();
     }
 
@@ -158,7 +167,8 @@ public sealed class NexusGraphView : UserControl
     {
         if (!NexusAdapter.SameProject(_session?.Project ?? "", session?.Project ?? "")) { _contextCancellation?.Cancel(); _context = null; }
         _session = session; _events = events; _select = select; _live = live; _turns = turns;
-        Rebuild(); if (_selected.Length == 0 && selected.Length > 0) Select(selected);
+        Rebuild();
+        if (selected != _external) { _external = selected; if (_selected.Length == 0 && selected.Length > 0) Select(selected); }
         _expanded?.Update(session, events, select, selected, live, turns);
     }
     private void Rebuild()
@@ -199,7 +209,16 @@ public sealed class NexusGraphView : UserControl
         }
         return visible;
     }
-    private void ApplyVisibility() { _canvas.Set(_snapshot, _layout.Arrange(_snapshot.Entities, _aspect <= 0 ? 1 : _aspect), VisibleIds()); _canvas.Highlight(_selected); UpdateStatus(); }
+    private void ApplyVisibility()
+    {
+        var visible = VisibleIds();
+        // A filter or a focused neighborhood asks for exactly those items, so nothing is folded then.
+        var shown = visible is null ? NexusGrouping.Collapse(_snapshot, _expandedGroups, _selected) : _snapshot;
+        _canvas.Live = _live;
+        _canvas.Set(shown, _layout.Arrange(shown.Entities, _aspect <= 0 ? 1 : _aspect), visible, _snapshot.Entities); _canvas.Highlight(_selected); UpdateStatus();
+    }
+    /// <summary>A press by the person: selects and opens the inspector.</summary>
+    private void Open(string id) { _state.InspectorClosed = false; Select(id); Adapt(); }
     private void UpdateStatus()
     {
         var visible = VisibleIds()?.Count ?? _snapshot.Entities.Count;
@@ -207,14 +226,14 @@ public sealed class NexusGraphView : UserControl
     }
     public void Fit() => _canvas.Fit();
     public void FocusNeighborhood() { if (SelectedEntity is null) return; _depth = 1; _kind.SelectedIndex = 0; ApplyVisibility(); Inspect(); }
-    public void ShowAll() { _depth = 0; _kind.SelectedIndex = 0; ApplyVisibility(); Inspect(); }
+    public void ShowAll() { _expandedGroups.Clear(); _depth = 0; _kind.SelectedIndex = 0; ApplyVisibility(); Inspect(); }
     public bool Find(string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return false;
         var matches = Matches(query); if (matches.Length == 0) { _status.Text = "No matching entities"; return false; }
         var index = Array.FindIndex(matches, n => n.Id == _selected);
         _depth = 0; _kind.SelectedIndex = 0;
-        return Select(matches[(index + 1) % matches.Length].Id);
+        Open(matches[(index + 1) % matches.Length].Id); return true;
     }
     private NexusEntity[] Matches(string query) => _snapshot.Entities.Where(n => query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .All(term => (n.Label + " " + n.Kind + " " + n.State + " " + n.Resource).Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
@@ -223,7 +242,7 @@ public sealed class NexusGraphView : UserControl
         _results.Children.Clear(); if (string.IsNullOrWhiteSpace(_search.Text)) return;
         var matches = Matches(_search.Text);
         _results.Children.Add(Kit.Text(matches.Length == 0 ? "No matches" : $"{matches.Length} matches · Enter cycles results", "caption"));
-        foreach (var node in matches.Take(3)) _results.Children.Add(Kit.Button(node.Kind + " · " + node.Label, () => { _depth = 0; _kind.SelectedIndex = 0; Select(node.Id); }, "link"));
+        foreach (var node in matches.Take(3)) _results.Children.Add(Kit.Button(node.Kind + " · " + node.Label, () => { _depth = 0; _kind.SelectedIndex = 0; Open(node.Id); }, "link"));
     }
     public bool Select(string id)
     {
@@ -250,7 +269,7 @@ public sealed class NexusGraphView : UserControl
         }
         _inspector.Children.Add(Kit.Wrap(Kit.Badge(node.Kind.ToString(), Tone.Info), Kit.Badge(node.State, node.Failed ? Tone.Danger : node.Active ? Tone.Accent : Tone.Neutral)));
         _inspector.Children.Add(Kit.Selectable(node.Label, "subtitle"));
-        _inspector.Children.Add(Kit.Button("Close inspector", () => { _selected = ""; _state.Selected = ""; _depth = 0; ApplyVisibility(); Inspect(); Adapt(); _save?.Invoke(); }, "link"));
+        _inspector.Children.Add(Kit.Button("Close inspector", () => { _state.InspectorClosed = true; _selected = ""; _state.Selected = ""; _depth = 0; ApplyVisibility(); Inspect(); Adapt(); _save?.Invoke(); }, "link"));
         if (node.Uses.Length > 0) _inspector.Children.Add(Kit.Selectable("Uses · " + node.Uses.Replace(" · ", "\n"), "small"));
         if (node.Detail.Length > 0) _inspector.Children.Add(Kit.Selectable(node.Detail[..Math.Min(node.Detail.Length, 4000)], "small"));
         _inspector.Children.Add(new Expander { Header = "Provenance & scope", Content = Kit.Selectable(node.Provenance + "\n" + _snapshot.Notice, "caption") });
@@ -267,7 +286,7 @@ public sealed class NexusGraphView : UserControl
             var other = _snapshot.Entities.First(n => n.Id == (edge.From == node.Id ? edge.To : edge.From));
             _inspector.Children.Add(Kit.Column(3,
                 Kit.Text((edge.From == node.Id ? "OUT  " : "IN  ") + edge.Label + " · " + edge.Confidence, "caption"),
-                Kit.Button(other.Label, () => Select(other.Id), "link"), Kit.Selectable(edge.Evidence, "caption")));
+                Kit.Button(other.Label, () => Open(other.Id), "link"), Kit.Selectable(edge.Evidence, "caption")));
         }
         if (connections.Length > 60) _inspector.Children.Add(Kit.Text($"{connections.Length - 60} additional relationships in the atlas", "caption"));
     }

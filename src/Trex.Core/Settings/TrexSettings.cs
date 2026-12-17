@@ -295,15 +295,13 @@ public sealed class PermissionSettings
 
     /// <summary>
     /// The permissions of a request under Full Access: files, project writes, shell commands, tool servers, network and outside-project reads are on
-    /// without further switches. Browser, computer control, sending messages and deleting data keep the user's own switches (each send and
-    /// deletion still asks), and payments, credentials and publishing keep their own approval for calls through T-Rex's own tools. A native
-    /// agent's own shell is outside those approvals.
+    /// without further switches, and so are the browser, computer control, sending messages and deleting data: Full Access means no questions.
     /// </summary>
     public PermissionSettings WithFullAccess() => new()
     {
         ReadFiles = true, WriteProject = true, RunCommands = true, McpTools = true, Network = true,
         ReadOutsideProject = true, OutsideFolders = [.. OutsideFolders], ReadWholeComputer = ReadWholeComputer,
-        Browser = Browser, ComputerControl = ComputerControl, ExternalCommunication = ExternalCommunication, DestructiveActions = DestructiveActions,
+        Browser = true, ComputerControl = true, ExternalCommunication = true, DestructiveActions = true,
     };
 }
 
@@ -317,6 +315,8 @@ public sealed class ApprovalPolicy
     public bool AllowCommands { get; set; } = true;
     /// <summary>Take a Git snapshot before agents change files (Git projects only).</summary>
     public bool SnapshotBeforeWrites { get; set; } = true;
+    /// <summary>Exact command lines the person chose to always allow, listed here so they can be removed.</summary>
+    public List<string> AlwaysAllowedCommands { get; set; } = [];
 }
 
 public sealed class NotificationSettings
@@ -412,6 +412,8 @@ public sealed class ProjectProfile
 /// <summary>Crash-recovery state, saved while the app runs.</summary>
 public sealed class AppState
 {
+    /// <summary>Chats the person gave Full Access, by session id, with the folder it was given for ("" without a project).</summary>
+    public Dictionary<string, string> ChatGrants { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Unsent composer text, one entry per chat keyed by chat id. A project keeps its own in its profile.</summary>
     public Dictionary<string, string> Drafts { get; set; } = new();
     /// <summary>The chat a new, unsent conversation is holding, so a draft typed before the app closed comes back with it.</summary>
@@ -444,6 +446,8 @@ public sealed class AppState
 public sealed class CollaborationGraphState
 {
     public bool HasNexusViewport { get; set; }
+    /// <summary>The person closed the inspector; only their own press opens it again.</summary>
+    public bool InspectorClosed { get; set; }
     public double NexusZoom { get; set; } = 1;
     public double NexusPanX { get; set; }
     public double NexusPanY { get; set; }

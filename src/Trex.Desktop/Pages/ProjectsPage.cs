@@ -185,7 +185,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
 
         var agentNames = (profile.PreferredAgents.Count > 0 ? profile.PreferredAgents : Workspace.Settings.EnabledAgents)
             .Select(id => Workspace.Core.Registry.Get(id)?.Name ?? id).ToList();
-        var recent = Workspace.Core.Sessions.List(profile.Path).Take(3).ToList();
+        var recent = Workspace.Core.Sessions.List(profile.Path).Where(item => !Trex.Core.Sessions.SessionThreads.IsThread(item)).Take(3).ToList();
         var work = Kit.Column(8, Kit.Text("Recent AI work", "subtitle"));
         foreach (var session in recent)
         {

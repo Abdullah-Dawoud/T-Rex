@@ -131,12 +131,8 @@ public sealed class SidebarAndVoiceTests
             Click(Named(main, "Dictate"));
             await Pump(() => Buttons(main).Any(button => AutomationProperties.GetName(button) == "Finish dictation"));
             Assert.Contains("Finish dictation", Buttons(main).Select(AutomationProperties.GetName));
-            // The language toggle starts on Arabic, switches to English and back, and stays in the bar.
-            Assert.Equal("ar", DictationOptions.Language);
-            Click(Named(main, "Dictation language")); main.UpdateLayout();
-            Assert.Equal("en", DictationOptions.Language);
-            Click(Named(main, "Dictation language")); main.UpdateLayout();
-            Assert.Equal("ar", DictationOptions.Language);
+            // There is no language button: the recognizer is chosen from the system.
+            Assert.DoesNotContain("Dictation language", Buttons(main).Select(AutomationProperties.GetName));
             // Pause: the bar stays (now offering Resume); the toolbar chips and Send stay too.
             var pause = Buttons(main).Single(button => ToolTip.GetTip(button)?.ToString() == "Pause dictation");
             Click(pause); main.UpdateLayout();

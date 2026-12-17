@@ -75,7 +75,7 @@ public sealed class ProfilePermissionTests
     [Fact]
     public void The_hosted_provider_is_in_the_notice_exactly_when_its_server_is_added()
     {
-        var web = RequestClassifier.Classify("search the web for the current price", ChatMode.Auto);
+        var web = new RequestIntent(RequestKind.Build, NeededCapability.ExternalNetwork, "test");
         var chat = RequestClassifier.Classify("say hello", ChatMode.Ask);
         var on = new PermissionSettings { Network = true, McpTools = true };
         var off = new PermissionSettings { Network = false, McpTools = true };

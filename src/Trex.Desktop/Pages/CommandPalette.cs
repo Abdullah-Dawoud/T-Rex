@@ -44,7 +44,7 @@ public sealed class CommandPalette : Grid
         var commands = _window.Commands().ToList();
         foreach (var path in _window.Workspace.Settings.RecentProjects.Take(6))
             commands.Add(new PaletteCommand("Open project: " + Path.GetFileName(path.TrimEnd('/', '\\')), Icons.Folder, "", () => _window.Workspace.OpenProject(path)));
-        foreach (var session in _window.Workspace.Core.Sessions.List().Take(8))
+        foreach (var session in _window.Workspace.Core.Sessions.List().Where(item => !Trex.Core.Sessions.SessionThreads.IsThread(item)).Take(8))
             commands.Add(new PaletteCommand("Session: " + session.Title, Icons.History, "", () => { _window.Navigate("sessions"); _window.Page<SessionsPage>("sessions").Select(session.Id); }));
         _items = commands;
         _query.Text = "";

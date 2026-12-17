@@ -379,6 +379,12 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     internal static List<string> BuildArguments(AgentInvocation invocation, bool v2 = false)
     {
         var args = new List<string> { "run", "--format", "json" };
+        // OpenCode 2 hands a run to a background service that is already running, and that service keeps the environment it was started with:
+        // the control entry (OPENCODE_CONFIG) T-Rex sets for this run is silently ignored (a stale pipe from an earlier T-Rex, or another
+        // project's file), so the agent had no T-Rex browser and said it was "not connected". A private server per run reads this run's own
+        // environment. A private server hides providers the user configured themselves (checked live on 2.0.10), so it is used only for
+        // OpenCode's own built-in route, which it serves; any other route keeps the shared service.
+        if (v2 && ConfigFrom(invocation.McpServers) is not null && invocation.Model?.StartsWith("opencode/", StringComparison.Ordinal) == true) args.Add("--standalone");
         if (ModelName.IsValidRoute(invocation.Model))
         {
             var model = invocation.Model!;
@@ -388,7 +394,10 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         }
         // Read-only turns use OpenCode's built-in read-only "plan" agent: a call that may not write gets it at every level, and a switch the user
         // turned off is enforced separately by the edit deny rule in PermissionEnvironment, so a call that may still write keeps its own agent.
-        if (!invocation.AllowWrites) args.AddRange(["--agent", "plan"]);
+        // A call that carries T-Rex's tools (the panel's browser, the terminal) is not planning: OpenCode's plan agent answers every prompt for those
+        // tools with "rejected" in a run nobody can answer, so the task died on its first tool. Such a call keeps the default agent and gets the
+        // same protection as a deny rule on the edit tools instead (PermissionEnvironment).
+        if (!invocation.AllowWrites && !CarriesTools(invocation)) args.AddRange(["--agent", "plan"]);
         else if (invocation.AllowCommands) args.Add("--auto");
         foreach (var file in invocation.Attachments.SelectMany(Trex.Core.Attachments.AttachmentService.ReadableFiles)) args.AddRange(["--file", file]);
         return args;
@@ -411,6 +420,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     /// allowed back (OpenCode applies the last matching rule, so the deny catch-all comes first). Project writes switched off denies the edit
     /// tools the same way. The shell tool is "bash" before OpenCode 2.0 and "shell" after it; both keys are set and an unknown one is ignored.
     /// </summary>
+    private static bool CarriesTools(AgentInvocation invocation) => ConfigFrom(invocation.McpServers) is not null;
+
     internal static string? PermissionEnvironment(AgentInvocation invocation)
     {
         var rules = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -422,7 +433,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             rules["bash"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
             rules["shell"] = new Dictionary<string, string>(shell, StringComparer.Ordinal);
         }
-        if (invocation.WritesSwitchedOff) rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
+        if (invocation.WritesSwitchedOff || !invocation.AllowWrites && CarriesTools(invocation)) rules["edit"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["*"] = "deny" };
         // The folders this run works in are allowed without a prompt. A run cannot be asked: OpenCode's non-interactive runner answers
         // every permission prompt itself with "reject" (run.ts, permission.asked), which stopped a read-only dispatch in a project the
         // person had opened and trusted. Only these folders are allowed; every other path keeps OpenCode's own default, so the person's

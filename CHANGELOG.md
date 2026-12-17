@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- The built-in Whisper speech model is gone: it no longer ships in the app packages (190 MB smaller) and nothing is downloaded. Dictation on Windows uses the
+  speech recognizer Windows already has; the microphone button is hidden when there is no microphone or no recognizer for the language.
+  Earlier entries below about the bundled model no longer apply.
+- The skills strip and the skill tokens in the message box are gone; skills are still picked from the Skills button or with "/".
+- Light in the graph runs only while something is being read or written: into the agent for a read, out of it for a write.
+- Files and Changes work in a chat without a project and show the whole conversation, not only the last reply. A reply to a
+  question records the files it wrote, and a file it names can be previewed. Skills are listed as active only when chosen or used.
+- The graph folds four or more similar tools or files of one agent or task into a counted symbol that opens on press, draws what
+  each symbol is inside it, and shows light moving along connections in use. A closed inspector stays closed until you press.
+- Full Access reaches agents in a chat without a project, stays on that chat after a restart, and leaving a folder no longer ends it in
+  every other chat. Turning it on during a run applies from the next agent call.
+- An approval card shows every answer as a button, including "Always allow this command" (that exact line, kept in settings).
+- A run cut off because T-Rex closed has a Continue button. Installed skills are open to every step as optional help.
+- Sending while a task runs takes one press. Claude Code receives the message during its call; other agents get it with their next step.
+- Agents and models can be changed while a task runs. Running steps finish; later steps use the new team.
+- A request you stopped has a Continue button, and an agent card stays open while you change things in it.
+- Agents get short, optional advice on working fast, and the planner is told it may combine several skills and tools for one step.
+- The planner can now choose a hosted tool from T-Rex's catalog that needs no account (for example DeepWiki or Microsoft Learn)
+  and is not installed yet. T-Rex asks first and names the address it connects to. Local only, a local-first team, or MCP or
+  network switched off keeps these tools out. A tool that starts a program on this computer is never offered this way.
 - Sculta is in the library: a 3D modeling program that builds watertight models from a short script and exports .glb, .step, .stl,
   .obj, .3mf, .svg or a four-view .png without Blender or a GPU. It arrives as three things that share one download: the program, its
   MCP server (four tools: eval, inspect, tx, export) and its agent skill. The npm package forma-3d is the same project under its

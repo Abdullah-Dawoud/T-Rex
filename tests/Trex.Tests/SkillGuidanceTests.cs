@@ -16,16 +16,16 @@ public sealed class SkillGuidanceTests
     public void The_guidance_a_skill_carries_is_what_the_agent_reads()
     {
         var prompt = CliAgentAdapter.WithSkills("Do the work", [Skill("Use this when a folder of notes needs one page.")]);
-        // The bullet names the skill and its description; the line under it is the guidance, and it is the guidance that is read as the fit.
-        Assert.Contains("- Demo skill: Turns a folder of notes into one summary.", prompt);
-        Assert.Contains("\n  Use this when a folder of notes needs one page.\n", prompt);
+        // One line per skill: the guidance replaces the description, and nothing is said twice.
+        Assert.Contains("- Demo skill: Use this when a folder of notes needs one page. (instructions:", prompt);
+        Assert.DoesNotContain("Turns a folder of notes", prompt);
     }
 
     [Fact]
     public void A_skill_with_no_guidance_is_described_by_its_own_description()
     {
         var prompt = CliAgentAdapter.WithSkills("Do the work", [Skill("")]);
-        Assert.Contains("\n  Turns a folder of notes into one summary.\n", prompt);
-        Assert.DoesNotContain("\n  \n", prompt);
+        Assert.Contains("- Demo skill: Turns a folder of notes into one summary. (instructions:", prompt);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(prompt, "Turns a folder of notes").Count);
     }
 }

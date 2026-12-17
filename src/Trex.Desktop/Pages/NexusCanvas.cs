@@ -5,10 +5,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Trex.Desktop.Ui;
 
 namespace Trex.Desktop.Pages;
 
-/// <summary>Retained spatial model, immediate vector rendering. No layout physics, animation clock or per-edge controls.</summary>
+/// <summary>Retained spatial model, immediate vector rendering. No layout physics or per-edge controls; a clock runs only while light is flowing.</summary>
 public sealed class NexusCanvas : Control
 {
     private NexusSnapshot _snapshot = new([], [], "");
@@ -41,11 +42,12 @@ public sealed class NexusCanvas : Control
         ActualThemeVariantChanged += (_, _) => { _labels.Clear(); _pens.Clear(); InvalidateVisual(); };
     }
 
-    public void Set(NexusSnapshot snapshot, IReadOnlyDictionary<string, Rect> positions, HashSet<string>? visible)
+    public void Set(NexusSnapshot snapshot, IReadOnlyDictionary<string, Rect> positions, HashSet<string>? visible, IReadOnlyList<NexusEntity>? all = null)
     {
         _snapshot = snapshot; _positions = positions; _visible = visible;
         _entities = snapshot.Entities.DistinctBy(node => node.Id).ToDictionary(node => node.Id, StringComparer.Ordinal);
         _labels.Clear();
+        Watch(all ?? snapshot.Entities);
         Highlight(Selected);
     }
     public void Highlight(string id)
@@ -55,6 +57,118 @@ public sealed class NexusCanvas : Control
         InvalidateVisual();
     }
     private bool Visible(string id) => _visible is null || _visible.Contains(id);
+    /// <summary>Whether the work shown is running now. Only then does light travel along its connections.</summary>
+    internal bool Live { get; set; }
+    // Long enough to see a read that finishes at once; after that the light goes out with the work.
+    private const long Glow = 1200;
+    private readonly Dictionary<string, (int Evidence, long At, bool Active, bool Reads)> _seen = new(StringComparer.Ordinal);
+    private Avalonia.Threading.DispatcherTimer? _flow;
+    private static readonly Dictionary<string, Geometry> Shapes = new(StringComparer.Ordinal);
+
+    private bool Fresh(string id) => _seen.TryGetValue(id, out var seen) && seen.At > 0 && Environment.TickCount64 - seen.At < Glow;
+
+    /// <summary>Whether this item brings something to the agent (reading) rather than receiving its work (writing, running).</summary>
+    private static bool Reads(NexusEntity node) => node.Kind is NexusKind.Skill or NexusKind.Memory or NexusKind.Source
+        || node.Kind == NexusKind.Tool && System.Text.RegularExpressions.Regex.IsMatch(node.Label,
+            @"\b(read|view|list|search|grep|glob|find|fetch|open|cat|get-content)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The end the light leaves from while work is crossing this connection, or null when nothing is: from the item into the agent
+    /// for a read, from the agent out to the item for a write or a command. Agents and tasks linked to each other never glow.
+    /// </summary>
+    internal string? FlowFrom(NexusEntity source, NexusEntity target)
+    {
+        static bool Actor(NexusKind kind) => kind is NexusKind.Agent or NexusKind.Task or NexusKind.Project;
+        if (!Live || Actor(source.Kind) == Actor(target.Kind)) return null;
+        var (actor, item) = Actor(source.Kind) ? (source, target) : (target, source);
+        // A tool is used by an agent; its link to the task only says which step it belonged to.
+        if (item.Kind == NexusKind.Tool && actor.Kind != NexusKind.Agent) return null;
+        bool reads;
+        if (item.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
+        {
+            if (item.EvidenceIds?.FirstOrDefault(Fresh) is not { } member) return null;
+            reads = _seen[member].Reads;
+        }
+        else
+        {
+            if (!item.Active && !Fresh(item.Id)) return null;
+            reads = Reads(item);
+        }
+        return reads ? item.Id : actor.Id;
+    }
+
+    /// <summary>Notes what is new or has new records, and runs the clock while any of it should glow.</summary>
+    private void Watch(IReadOnlyList<NexusEntity> items)
+    {
+        var first = _seen.Count == 0;
+        foreach (var node in items)
+        {
+            var evidence = node.EvidenceIds?.Count ?? 0;
+            var known = _seen.TryGetValue(node.Id, out var seen);
+            if (known && seen.Evidence >= evidence && seen.Active == node.Active) continue;
+            // Something that was lit while it ran goes out when it finishes; something that ran between two looks gets one short glow.
+            var at = first || known && seen.Active && !node.Active ? 0 : known && seen.Evidence >= evidence ? seen.At : Environment.TickCount64;
+            _seen[node.Id] = (evidence, at, node.Active, Reads(node));
+        }
+        if (!AnyFlow()) return;
+        if (_flow is null)
+        {
+            _flow = new() { Interval = TimeSpan.FromMilliseconds(40) };
+            _flow.Tick += (_, _) => { if (!AnyFlow()) _flow!.Stop(); InvalidateVisual(); };
+        }
+        _flow.Start();
+    }
+    private bool AnyFlow() => _snapshot.Relationships.Any(edge => _entities.TryGetValue(edge.From, out var source)
+        && _entities.TryGetValue(edge.To, out var target) && FlowFrom(source, target) is not null);
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); _flow?.Stop(); }
+
+    /// <summary>Drops of light travelling the way the work goes.</summary>
+    private void DrawFlow(DrawingContext context, (Point Start, Point Control1, Point Control2, Point End, Vector Tangent, Point Wing1, Point Wing2) curve,
+        NexusEntity origin, bool reverse, bool dark)
+    {
+        var brush = KindBrush(origin.Kind, dark);
+        var phase = Environment.TickCount64 % 1400 / 1400.0;
+        for (var drop = 0; drop < 2; drop++)
+            for (var tail = 0; tail < 4; tail++)
+            {
+                var t = (phase + drop * .5) % 1 - tail * .035;
+                if (t < 0) continue;
+                if (reverse) t = 1 - t;
+                var u = 1 - t;
+                var point = new Point(u * u * u * curve.Start.X + 3 * u * u * t * curve.Control1.X + 3 * u * t * t * curve.Control2.X + t * t * t * curve.End.X,
+                    u * u * u * curve.Start.Y + 3 * u * u * t * curve.Control1.Y + 3 * u * t * t * curve.Control2.Y + t * t * t * curve.End.Y);
+                using (context.PushOpacity(.28 / (tail + 1))) context.DrawEllipse(brush, null, point, 7 - tail, 7 - tail);
+                using (context.PushOpacity(1 - tail * .24)) context.DrawEllipse(brush, null, point, 2.8 - tail * .4, 2.8 - tail * .4);
+            }
+    }
+
+    /// <summary>The picture inside a symbol, so it says what the thing is before its label is read.</summary>
+    private static string Picture(NexusEntity node)
+    {
+        if (node.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
+            return node.Kind switch { NexusKind.Artifact => Icons.Folder, NexusKind.Skill => Icons.Skills, NexusKind.Memory => Icons.MemoryChip, NexusKind.Source => Icons.Globe, _ => Icons.Tool };
+        bool Says(params string[] words) => words.Any(word => node.Label.Contains(word, StringComparison.OrdinalIgnoreCase));
+        return node.Kind switch
+        {
+            NexusKind.Project => Icons.Folder,
+            NexusKind.Task => Icons.Check,
+            NexusKind.Skill => Icons.Skills,
+            NexusKind.Memory => Icons.MemoryChip,
+            NexusKind.Artifact => Icons.File,
+            NexusKind.Source => Icons.Globe,
+            NexusKind.Tool => Says("mcp") ? Icons.Plug : Says("shell", "command", "powershell", "bash", "cmd") ? Icons.Terminal
+                : Says("read", "view", "list") ? Icons.Eye : Says("write", "edit", "patch") ? Icons.Pencil : Says("search", "grep", "find") ? Icons.Search
+                : Says("web", "fetch", "http", "browser") ? Icons.Globe : Icons.Tool,
+            _ => ""
+        };
+    }
+    private void DrawPicture(DrawingContext context, string data, Point center, double radius, IBrush brush)
+    {
+        if (!Shapes.TryGetValue(data, out var shape)) Shapes[data] = shape = Geometry.Parse(data);
+        var scale = radius * 1.15 / 24;
+        using var placed = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X - 12 * scale, center.Y - 12 * scale));
+        context.DrawGeometry(null, PenFor(brush, Math.Round(1.4 / scale, 1)), shape);
+    }
     public Point Screen(Point point) => new(Bounds.Width / 2 + Pan.X + point.X * Zoom, Bounds.Height / 2 + Pan.Y + point.Y * Zoom);
     private Point Center(string id) { var box = _positions[id]; return new(box.Center.X, box.Top + 38); }
     public void Restore(double zoom, Vector pan) { AutoFit = false; Zoom = double.IsFinite(zoom) ? Math.Clamp(zoom, .12, 2.4) : 1; Pan = double.IsFinite(pan.X) && double.IsFinite(pan.Y) ? pan : default; InvalidateVisual(); }
@@ -145,6 +259,11 @@ public sealed class NexusCanvas : Control
                 context.DrawLine(pen, curve.End, curve.Wing1);
                 context.DrawLine(pen, curve.End, curve.Wing2);
             }
+            if (FlowFrom(source, target) is { } origin)
+            {
+                using var full = context.PushOpacity(1 / (chosen ? .95 : Selected.Length > 0 ? .13 : edge.Kind == NexusRelationKind.Membership ? .25 : .5));
+                DrawFlow(context, curve, origin == source.Id ? source : target, origin != edge.From, dark);
+            }
         }
         var viewport = new Rect(Bounds.Size).Inflate(120);
         foreach (var node in _snapshot.Entities)
@@ -158,12 +277,15 @@ public sealed class NexusCanvas : Control
             var fill = Brush(dark ? "#172735" : "#FFFFFF");
             if (chosen) context.DrawEllipse(null, PenFor(accent, 1.3), point, radius + 8, radius + 8);
             if (node.Active) context.DrawEllipse(null, PenFor(accent, 3), point, radius + 3, radius + 3);
+            // A group looks like a small stack, so it reads as "several of these".
+            if (node.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
+                DrawGlyph(context, node.Kind, point + new Vector(6, -6), radius, fill, PenFor(accent, 1));
             DrawGlyph(context, node.Kind, point, radius, fill, PenFor(accent, chosen ? 2.5 : 1.5));
-            if (Zoom >= .55 || chosen)
+            var picture = Picture(node);
+            if (picture.Length > 0) DrawPicture(context, picture, point, radius, accent);
+            if (Zoom >= .55 || chosen || node.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
             {
-                var mark = node.Kind switch { NexusKind.Project => "N", NexusKind.Agent => Initials(node.Label), NexusKind.Task => "·", NexusKind.Tool => "+",
-                    NexusKind.Memory => "≡", NexusKind.Skill => "*", NexusKind.Source => "‹›", _ => "" };
-                CenterText(context, mark, point - new Vector(0, 9), accent, 15);
+                if (node.Kind == NexusKind.Agent) CenterText(context, Initials(node.Label), point - new Vector(0, 9), accent, 15);
                 var label = node.Label.Replace('\n', ' ').Replace('\r', ' ');
                 var width = Math.Max(18, (int)(23 * Math.Min(Zoom, 1.4)));
                 var split = label.Length > width ? label.LastIndexOf(' ', width) : -1;

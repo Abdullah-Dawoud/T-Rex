@@ -14,6 +14,7 @@ public sealed partial class Workspace
     private void UpdateGraphWatch()
     {
         var project = Project;
+        if (IsSideThread) return; // the chat this thread belongs to already watches the folder
         if (project is not { GraphifyEnabled: true, GraphifyAutoIndex: true } || Core.Skills.SafeMode
             || !Settings.Permissions.ReadFiles || Core.Graphify.Installed is null || !Directory.Exists(project.Path))
         {

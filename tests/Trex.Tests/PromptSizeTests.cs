@@ -37,4 +37,20 @@ public class PromptSizeTests(ITestOutputHelper output)
         Assert.True(ask < leader * 0.4, $"{ask} vs {leader}");
         Assert.True(hi < 800, $"{hi}");
     }
+
+    [Fact]
+    public async Task The_planning_prompt_is_general_and_holds_no_examples()
+    {
+        using var sandbox = new Sandbox("planning-text");
+        sandbox.LeaderPlans("""{"goal_status":"COMPLETE","reason":"Done.","verification":"Checked.","tasks":[]}""");
+        var core = sandbox.Core();
+        core.Settings.Leader = "codex";
+        var profile = core.SettingsStore.LoadProject(sandbox.Project);
+        var engine = core.CreateRequest(sandbox.Project, "open my mail", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]), profile, [], [], mode: ChatMode.Build);
+        await engine.RunAsync(CancellationToken.None);
+        var line = sandbox.FakeLog().First(entry => entry.Contains("|leader|"));
+        var size = int.Parse(line.Split('|')[2]);
+        output.WriteLine($"Planning prompt of an empty project: {size} chars.");
+        Assert.True(size < 4500, $"{size}");
+    }
 }

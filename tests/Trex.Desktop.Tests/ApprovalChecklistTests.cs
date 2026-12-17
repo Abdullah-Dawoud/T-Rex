@@ -53,8 +53,8 @@ public sealed class ApprovalChecklistTests
             {
                 var child = panel.Children[index];
                 if (Names(child).Any(name => name.Contains("Allow once", StringComparison.Ordinal))) allow = index;
-                if (Texts(child).Any(text => text.StartsWith("Risk ·", StringComparison.Ordinal))) risk = index;
-                if (Texts(child).Any(text => text.StartsWith("Requested by ·", StringComparison.Ordinal))) context = index;
+                if (Texts(child).Any(text => text.StartsWith("Risk:", StringComparison.Ordinal))) risk = index;
+                if (Texts(child).Any(text => text.Contains(" · ", StringComparison.Ordinal) && text.Contains("since ", StringComparison.Ordinal))) context = index;
             }
             Assert.True(allow >= 0, "The card has to offer the decision.");
             Assert.True(risk >= 0, "The card has to keep the risk it is asking about.");
@@ -64,10 +64,9 @@ public sealed class ApprovalChecklistTests
             // The rest qualifies the choice without blocking it, so it sits under the buttons.
             Assert.True(allow < context, "The context comes after the decision.");
             var all = Texts(panel);
-            Assert.Contains(all, text => text.StartsWith("Risk ·", StringComparison.Ordinal));
-            Assert.Contains(all, text => text.StartsWith("Requested by ·", StringComparison.Ordinal));
-            Assert.Contains(all, text => text.StartsWith("Project ·", StringComparison.Ordinal));
-            Assert.Contains(all, text => text.StartsWith("Provider ·", StringComparison.Ordinal));
+            Assert.Contains(all, text => text.StartsWith("Risk:", StringComparison.Ordinal));
+            // One quiet line holds who asked, which project and since when.
+            Assert.Contains(all, text => text.Contains("since ", StringComparison.Ordinal));
         });
     }
 

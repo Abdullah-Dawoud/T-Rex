@@ -18,6 +18,9 @@ public partial class App : Application
     private static readonly Dictionary<string, MainWindow> ProjectWindows = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<Workspace> OpenWorkspaces = [];
     internal static bool HasRunningRequests => OpenWorkspaces.Any(workspace => workspace.IsRunning);
+    /// <summary>A side thread's workspace counts as running work too, so the app never updates or closes under it unasked.</summary>
+    internal static void Track(Workspace workspace) => OpenWorkspaces.Add(workspace);
+    internal static void Untrack(Workspace workspace) => OpenWorkspaces.Remove(workspace);
 
     public static void OpenProjectWindow(string path)
     {

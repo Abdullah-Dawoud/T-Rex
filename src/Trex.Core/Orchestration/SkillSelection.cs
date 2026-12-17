@@ -59,33 +59,35 @@ public static class SkillSelection
     public static RegisteredCapability Describe(Trex.Core.Skills.InstalledSkill skill)
     {
         var manifest = skill.Manifest;
-        var description = manifest.Description.Trim();
-        if (manifest.Guidance.Trim() is { Length: > 0 } guidance && !description.Contains(guidance, StringComparison.Ordinal))
-            description = description.Length == 0 ? guidance : description + " When it fits: " + guidance;
+        // One plain sentence, the same everywhere the skill is listed; the skill's own file holds the rest.
+        var description = Trex.Core.Skills.SkillBlurb.One(manifest.Guidance, manifest.Description);
         var kind = manifest.Kind == Trex.Core.Skills.SkillKind.Mcp || manifest.Mcp is not null ? CapabilityKind.Tool : CapabilityKind.Skill;
         return new(kind, skill.Id, manifest.Name, description);
     }
 
     /// <summary>
     /// Instruction skills in T-Rex's own catalog that are not installed yet and could be installed without an account: pinned, checksummed
-    /// sources only, never one that runs only on request or that is already installed. The planner sees them beside the installed library,
+    /// sources only, never one that runs only on request or that is already installed. With <paramref name="hostedTools"/>, hosted tool servers
+    /// that need no account or key are candidates too; a server that starts a program on this computer never is. The planner sees them beside the installed library,
     /// so a skill that fits is not missed just because nobody installed it in advance.
     /// </summary>
     public static IReadOnlyList<Trex.Core.Skills.SkillManifest> InstallableFromCatalog(IEnumerable<Trex.Core.Skills.SkillManifest> catalog,
-        IEnumerable<Trex.Core.Skills.InstalledSkill> installed, string platform)
+        IEnumerable<Trex.Core.Skills.InstalledSkill> installed, string platform, bool hostedTools = false)
     {
         var have = installed.Select(skill => skill.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return catalog.Where(manifest => manifest.Kind == Trex.Core.Skills.SkillKind.Instructions && manifest.Source is not null && manifest.Auth is null
+        return catalog.Where(manifest => (manifest.Kind == Trex.Core.Skills.SkillKind.Instructions ? manifest.Source is not null : hostedTools && IsOpenHostedTool(manifest))
+                && manifest.Auth is null
                 && !manifest.ExplicitInvocationOnly && !have.Contains(manifest.Id) && !Trex.Core.Skills.SkillManager.RemovedCapability(manifest.Id)
                 && (manifest.SupportedPlatforms.Count == 0 || manifest.SupportedPlatforms.Contains(platform, StringComparer.OrdinalIgnoreCase)))
             .ToList();
     }
 
+    private static bool IsOpenHostedTool(Trex.Core.Skills.SkillManifest manifest) =>
+        manifest.Mcp is { Transport: "http", BearerSecret.Length: 0, SecretEnv.Count: 0, SecretHeaders.Count: 0 };
+
     /// <summary>A catalog skill as a candidate: its one-line description only, so a large catalog keeps the planning prompt short.</summary>
     public static RegisteredCapability DescribeCatalog(Trex.Core.Skills.SkillManifest manifest)
     {
-        var description = manifest.Description.Trim();
-        if (description.Length > 140) description = description[..140].TrimEnd() + "…";
-        return new(CapabilityKind.Skill, manifest.Id, manifest.Name, description + " (Not installed yet: T-Rex installs it if chosen.)");
+        return new(CapabilityKind.Skill, manifest.Id, manifest.Name, Trex.Core.Skills.SkillBlurb.One(manifest.Guidance, manifest.Description) + " (Not installed yet: T-Rex installs it if chosen.)");
     }
 }

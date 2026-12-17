@@ -24,6 +24,7 @@ public sealed partial class RequestEngine
     public TeamMember Leader => _leader;
 
     private readonly List<(DateTimeOffset At, string Text)> _steering = [];
+    private readonly LiveInput _live = new();
     private readonly ConcurrentDictionary<string, AgentLiveState> _liveAgents = new(StringComparer.Ordinal);
 
     private static readonly Regex StatusQuestion = new(
@@ -75,8 +76,9 @@ public sealed partial class RequestEngine
         }
         AddTimeline(TimelineKind.Input, "You (live): " + stored);
         Save();
+        var delivered = _live.Post(stored);
         var running = Tasks().Count(task => task.State is TaskState.Running or TaskState.Starting or TaskState.Verifying);
-        return new(SteerKind.Correction, running > 0
+        return new(SteerKind.Correction, delivered > 0 ? "Sent to the agent that is working now." : running > 0
             ? "Noted. The work already running continues without losing progress; every step that starts from now on follows your update."
             : "Noted. The next step follows your update.");
     }

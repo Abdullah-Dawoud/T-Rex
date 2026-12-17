@@ -12,7 +12,7 @@ public sealed partial class RequestEngine
     /// <summary>Exact command lines the user approved in this request.</summary>
     private IReadOnlyList<string> ApprovedCommands()
     {
-        lock (_approvedCommands) return [.. _approvedCommands];
+        lock (_approvedCommands) return [.. _approvedCommands.Union(_options.AlwaysAllowedCommands, StringComparer.Ordinal)];
     }
 
     /// <summary>What a call that was denied a command had already done: files seen changing, commands with their reported end, tool calls.</summary>
@@ -76,6 +76,7 @@ public sealed partial class RequestEngine
         foreach (var command in denied.Distinct(StringComparer.Ordinal).Take(5))
         {
             lock (_approvedCommands) if (_approvedCommands.Contains(command) || _refusedCommands.Contains(command)) continue;
+            if (_options.AlwaysAllowedCommands.Contains(command)) continue;
             if (!CommandPolicy.IsApprovable(command))
             {
                 lock (_approvedCommands) _refusedCommands.Add(command);

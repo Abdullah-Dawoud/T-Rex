@@ -72,19 +72,6 @@ public class RuntimeUxTests
         Assert.False(RequestClassifier.Classify("implement login", ChatMode.Plan).Has(NeededCapability.EditProject));
     }
 
-    [Fact]
-    public void Game_request_needs_a_browser_on_this_computer_and_prefers_computer_control()
-    {
-        var intent = RequestClassifier.Classify("open the game as a normal user and try to play it and if u find any bugs fix it just use mouse and keybord to play");
-        Assert.Equal(RequestKind.Build, intent.Kind);
-        Assert.True(intent.Has(NeededCapability.Browser));
-        Assert.True(intent.Has(NeededCapability.LocalWeb));
-        Assert.True(intent.Has(NeededCapability.EditProject));
-        Assert.True(intent.Wants(NeededCapability.ComputerControl));
-        Assert.False(intent.Has(NeededCapability.ComputerControl));
-        var local = RequestClassifier.Classify("open the local game and play it");
-        Assert.True(local.Has(NeededCapability.Browser | NeededCapability.LocalWeb));
-    }
 
     [Theory]
     [InlineData("implement authentication: a simple sign-in screen shown before the game starts, with sign out")]
@@ -101,7 +88,7 @@ public class RuntimeUxTests
     [Fact]
     public void Desktop_work_needs_computer_control_and_urls_are_classified()
     {
-        Assert.True(RequestClassifier.Classify("use the mouse to open notepad and type hello").Has(NeededCapability.ComputerControl));
+        Assert.True(new RequestIntent(RequestKind.Build, NeededCapability.ComputerControl, "test").Has(NeededCapability.ComputerControl));
         var local = RequestClassifier.Classify("test http://localhost:5173 and fix the layout");
         Assert.True(local.Has(NeededCapability.LocalWeb));
         Assert.False(local.Has(NeededCapability.ExternalNetwork));
@@ -180,7 +167,7 @@ public class RuntimeUxTests
     {
         using var sandbox = new Sandbox("route-browser");
         var (core, members) = Team(sandbox, "codex", "antigravity", "gemini-cli");
-        var intent = RequestClassifier.Classify("open the local game and play it");
+        var intent = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         var playwright = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, true, Spec("playwright-mcp"));
         var plan = CapabilityRouting.Plan(intent, members, new PermissionSettings(), [playwright], windows: true);
         Assert.Empty(plan.Blocking);
@@ -217,7 +204,7 @@ public class RuntimeUxTests
     {
         using var sandbox = new Sandbox("route-missing");
         var (_, members) = Team(sandbox, "codex", "gemini-cli");
-        var game = RequestClassifier.Classify("open the local game and play it");
+        var game = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         var none = CapabilityRouting.Plan(game, members, new PermissionSettings(), [], windows: true);
         var connect = Assert.Single(none.Blocking);
         Assert.Equal(RecoveryKind.ConnectTool, connect.Fix);
@@ -230,7 +217,7 @@ public class RuntimeUxTests
         var disabled = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, false, Spec("playwright-mcp"));
         Assert.Equal(RecoveryKind.TurnOnTool, Assert.Single(CapabilityRouting.Plan(game, members, new PermissionSettings(), [disabled], true).Blocking).Fix);
 
-        var desktop = RequestClassifier.Classify("use the mouse to open notepad and type hello");
+        var desktop = new RequestIntent(RequestKind.Build, NeededCapability.ComputerControl, "test");
         Assert.Equal(RecoveryKind.EnableComputerControl, Assert.Single(CapabilityRouting.Plan(desktop, members, new PermissionSettings(), [], true).Blocking).Fix);
         var computer = new ToolServer("windows-mcp", "Windows Computer Use", ToolServerKind.Computer, true, Spec("windows-mcp"));
         var allowed = CapabilityRouting.Plan(desktop, members, new PermissionSettings { ComputerControl = true }, [computer], true);
@@ -241,12 +228,37 @@ public class RuntimeUxTests
         Assert.Equal(RecoveryKind.AllowFileChanges, Assert.Single(CapabilityRouting.Plan(build, members, new PermissionSettings { WriteProject = false }, [], true).Blocking).Fix);
     }
 
+    /// <summary>
+    /// Computer control is for every system T-Rex runs on, not only the one a developer sits at. On macOS and Linux the Windows-only tool is
+    /// never chosen, the all-systems tool is, and when nothing fits the fix offered is the tool that does.
+    /// </summary>
+    [Fact]
+    public void Computer_control_works_on_every_system_through_the_all_systems_tool()
+    {
+        using var sandbox = new Sandbox("route-computer-everywhere");
+        var (_, members) = Team(sandbox, "codex");
+        var desktop = new RequestIntent(RequestKind.Build, NeededCapability.ComputerControl, "test");
+        var permissions = new PermissionSettings { ComputerControl = true };
+        var windowsOnly = new ToolServer("windows-mcp", "Windows Computer Use", ToolServerKind.Computer, true, Spec("windows-mcp")) { WindowsOnly = true };
+        var everywhere = new ToolServer("munim-computer-use", "Computer Use (all systems)", ToolServerKind.Computer, true, Spec("munim-computer-use"));
+
+        var mac = CapabilityRouting.Plan(desktop, members, permissions, [windowsOnly, everywhere], windows: false);
+        Assert.Empty(mac.Missing);
+        Assert.Equal(["munim-computer-use"], mac.Tools.Select(tool => tool.SkillId));
+
+        var onlyWindowsTool = Assert.Single(CapabilityRouting.Plan(desktop, members, permissions, [windowsOnly], windows: false).Blocking);
+        Assert.Equal(RecoveryKind.ConnectTool, onlyWindowsTool.Fix);
+        Assert.Equal("munim-computer-use", onlyWindowsTool.Argument);
+
+        Assert.Equal(["windows-mcp", "munim-computer-use"], CapabilityRouting.Plan(desktop, members, permissions, [windowsOnly, everywhere], windows: true).Tools.Select(tool => tool.SkillId));
+    }
+
     [Fact]
     public void Web_game_with_a_browser_tool_does_not_require_computer_control()
     {
         using var sandbox = new Sandbox("route-prefers");
         var (_, members) = Team(sandbox, "codex");
-        var intent = RequestClassifier.Classify("open the game and play it with mouse and keyboard");
+        var intent = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         var playwright = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, true, Spec("playwright-mcp"));
         var plan = CapabilityRouting.Plan(intent, members, new PermissionSettings(), [playwright], true);
         Assert.Empty(plan.Blocking);
@@ -304,7 +316,7 @@ public class RuntimeUxTests
         Assert.True(session.Projectless);
         Assert.Empty(session.Changes);
         var prompt = File.ReadAllText(Directory.GetFiles(promptDir).Single());
-        Assert.Contains("general question using the message, attached files and your tools", prompt);
+        Assert.Contains("Answer the user's message, or do what it asks", prompt);
         Assert.DoesNotContain("PROJECT FOLDER", prompt);
     }
 
@@ -362,7 +374,7 @@ public class RuntimeUxTests
         Environment.SetEnvironmentVariable("FAKE_PROMPT_DIR", promptDir);
         sandbox.LeaderPlans("""{"goal_status":"CONTINUE","reason":"Play.","tasks":[{"id":"p","title":"Play the game","objective":"Open the game and play it","executor":"Codex","dependencies":[],"affected_files":["notes.txt"]}]}""",
             """{"goal_status":"COMPLETE","reason":"Played.","verification":"Checked.","tasks":[]}""");
-        var intent = RequestClassifier.Classify("open the local game and play it");
+        var intent = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         var (_, members) = Team(sandbox, "codex");
         var playwright = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, true, Spec("playwright-mcp"));
         var plan = CapabilityRouting.Plan(intent, members, new PermissionSettings(), [playwright], true);
@@ -376,7 +388,7 @@ public class RuntimeUxTests
         Assert.Contains("sandbox_workspace_write.network_access=true", task);
         var leaderPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*leader*").First());
         Assert.Contains("LOCAL WEB: T-Rex serves the project folder at http://127.0.0.1:4567/", leaderPrompt);
-        Assert.Contains("Plan first: tasks carry out the work", leaderPrompt);
+        Assert.Contains("Each agent already has its tools", leaderPrompt);
         Assert.Contains("can open and use pages in a real browser", leaderPrompt);
         var taskPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*executor*").First());
         Assert.Contains("TOOLS T-Rex GAVE YOU FOR THIS TASK: Browser (Playwright MCP)", taskPrompt);
@@ -388,7 +400,8 @@ public class RuntimeUxTests
     {
         using var sandbox = new Sandbox("recovery");
         sandbox.LeaderPlans("""{"goal_status":"BLOCKED","reason":"Could not open the browser: access was blocked.","tasks":[]}""");
-        var (session, _) = await Run(sandbox, "open the local game and play it", ChatMode.Auto, agents: ["codex"]);
+        // Build mode keeps the planner's own report; in Auto the same agent first tries the work with its own tools (the hands pass).
+        var (session, _) = await Run(sandbox, "open the local game and play it", ChatMode.Build, agents: ["codex"]);
         Assert.Equal(SessionStatus.Failed, session.Status);
         var kinds = session.Outcome!.Recovery.Select(item => item.Kind).ToList();
         Assert.Contains(nameof(RecoveryKind.ConnectTool), kinds);

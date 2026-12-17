@@ -68,7 +68,7 @@ public sealed class CardPopupTests
             // A tip on a button is a popup over the card, and the popup's overlay takes the first press meant for the buttons.
             Assert.True(withTip.Length == 0, "these card buttons open a popup above the card: " + string.Join(" | ", withTip));
             // The control that used to carry one is still there and still named for a screen reader.
-            Assert.Contains(buttons, button => AutomationProperties.GetName(button) == "More choices");
+            Assert.Contains(buttons, button => AutomationProperties.GetName(button) == "Allow once");
             workspace.ResolveApproval(workspace.PendingApprovals.First().Id, ApprovalScope.Deny);
             await pending.WaitAsync(TimeSpan.FromSeconds(5));
         }

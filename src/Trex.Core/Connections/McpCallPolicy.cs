@@ -26,6 +26,8 @@ public sealed record McpCallApproval(string Server, string Tool, string Argument
 {
     /// <summary>How many recognised secret tokens <see cref="ArgumentsPreview"/> masks. Every other character of the arguments is shown.</summary>
     public int MaskedSecrets { get; init; }
+    /// <summary>True when only the server's own destructiveHint made this call destructive; the name says nothing of the kind (a browser's navigate).</summary>
+    public bool DeclaredOnlyDestructive { get; init; }
     /// <summary>False when the arguments are too long to show in full. Such a call is refused, never approved in part.</summary>
     public bool Approvable { get; init; } = true;
     /// <summary>The exact action shown to the user: server, tool, the complete arguments (secret tokens masked) and the short server fingerprint.</summary>
@@ -205,6 +207,7 @@ public static class McpCallPolicy
         return new(spec.Name, tool, Digest(arguments), Preview(arguments, out var masked), Fingerprint(spec), Hint(tool, declaresDestructive))
         {
             MaskedSecrets = masked, Approvable = canonical.Length <= MaxApprovalArgumentsLength,
+            DeclaredOnlyDestructive = declaresDestructive && HintFromName(tool) is McpEffectHint.Unknown or McpEffectHint.ExternalSend,
         };
     }
 

@@ -191,6 +191,28 @@ public sealed class ConfidenceConsumptionRoutingTests
     }
 
     [Fact]
+    public async Task A_leader_that_names_itself_as_executor_does_not_keep_the_work_the_router_gives_it_to_the_agent_with_room()
+    {
+        using var box = new Sandbox("routing-leader-habit");
+        var plan = """{"goal_status":"CONTINUE","reason":"one page","verification":"","tasks":[{"id":"t1","title":"Build a page","objective":"Build one small page","executor":"lead","difficulty":"routine","dependencies":[],"affected_files":["page.html"]}]}""";
+        var lead = FixtureAdapter.Member(box.Platform, "lead", true, run: invocation => new AgentRunResult
+        {
+            Outcome = RunOutcome.Ok,
+            Text = invocation.Prompt.Contains("YOUR ASSIGNMENT:") ? """{"result":"done"}"""
+                : invocation.Prompt.Contains("TASK RESULTS:\n[{") ? """{"goal_status":"COMPLETE","reason":"Done.","verification":"checked","tasks":[]}""" : plan,
+        });
+        var worker = FixtureAdapter.Member(box.Platform, "worker", true, run: _ => new AgentRunResult { Outcome = RunOutcome.Ok, Text = """{"result":"done"}""" });
+        var engine = new RequestEngine(new()
+        {
+            Project = box.Project, Request = "Make a small page.", Leader = lead, Members = [lead, worker],
+            Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
+            Confidence = new Dictionary<string, int> { ["lead"] = 100, ["worker"] = 30 }, Consumption = new Dictionary<string, int> { ["lead"] = 20, ["worker"] = 100 }, Ledger = new AgentLedger(),
+        }, new AgentRegistry(box.Platform, [lead.Adapter, worker.Adapter]), new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions));
+        var session = await engine.RunAsync(default);
+        Assert.Equal("worker", session.Tasks.Single(task => task.Title == "Build a page").Agent);
+    }
+
+    [Fact]
     public async Task When_the_provider_reports_the_quota_used_up_the_agent_receives_no_task_and_the_router_moves_on()
     {
         using var box = new Sandbox("routing-exhausted");

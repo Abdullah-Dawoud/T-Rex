@@ -49,8 +49,7 @@ public sealed partial class WorkspacePanel
 
     private void BuildChanges()
     {
-        var session = _workspace.Session;
-        var changes = session?.Changes.ToList() ?? [];
+        var changes = _workspace.ChatChanges();
         if (changes.Count == 0)
         {
             _diff.Content = Kit.EmptyState(Icons.Diff, "No changes yet", _workspace.IsRunning ? "Files the team creates, edits or deletes appear here as it works." : "When agents create, edit or delete files, you see them here with the lines added and removed.");
@@ -112,17 +111,17 @@ public sealed partial class WorkspacePanel
     {
         _showingDiff = true;
         Select(WorkspaceSurface.Changes);
-        if (_workspace.Project is not { } project) return;
-        var change = _workspace.Session?.Changes.FirstOrDefault(item => item.Path == relative) ?? new FileChange { Path = relative, Kind = "modified" };
+        if (_workspace.ChatFolder is not { } folder) return;
+        var change = _workspace.ChatChanges().FirstOrDefault(item => item.Path == relative) ?? new FileChange { Path = relative, Kind = "modified" };
         var baseline = _workspace.Baseline;
         var beforePath = change.Kind == "renamed" ? change.OldPath : relative;
         var before = change.Kind == "added" ? "" : baseline?.Before(beforePath);
-        var after = change.Kind == "deleted" ? "" : TextBaseline.ReadText(Path.Combine(project.Path, relative));
+        var after = change.Kind == "deleted" ? "" : TextBaseline.ReadText(Path.Combine(folder, relative));
         var (_, _, label) = Look(change);
         var back = Kit.Button("All changes", ShowChanges, "subtle", Icons.Undo);
         var toggle = Kit.Button(_sideBySide ? "Unified" : "Side by side", () => { _sideBySide = !_sideBySide; _ = ShowFileDiffAsync(relative); }, "subtle", Icons.SidePanel, "Switch the diff layout");
         var header = Kit.Column(4,
-            Kit.Wrap(back, toggle, change.Kind != "deleted" ? Kit.Button("Preview", () => Open(Path.Combine(project.Path, relative)), "subtle", Icons.Search) : null),
+            Kit.Wrap(back, toggle, change.Kind != "deleted" ? Kit.Button("Preview", () => Open(Path.Combine(folder, relative)), "subtle", Icons.Search) : null),
             Kit.Text(relative, "subtitle").Trimmed(360),
             Kit.Row(8, Kit.Text(label, "caption"), Counts(change.Added, change.Removed)));
         Control body;
@@ -134,7 +133,7 @@ public sealed partial class WorkspacePanel
         }
         else
         {
-            body = await GitDiffAsync(project.Path, relative);
+            body = await GitDiffAsync(folder, relative);
         }
         _diff.Content = new ScrollViewer { Content = Kit.Column(10, header, body), Padding = new Thickness(12) };
     }
@@ -246,16 +245,18 @@ public sealed partial class WorkspacePanel
     private void BuildTree()
     {
         var project = _workspace.Project;
-        var changes = _workspace.Session?.Changes.ToDictionary(change => change.Path.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase) ?? new Dictionary<string, FileChange>(StringComparer.OrdinalIgnoreCase);
+        var folder = _workspace.ChatFolder;
+        var changes = _workspace.ChatChanges().GroupBy(change => change.Path.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
         _treeNotes.Children.Clear();
-        if (project is null) { _tree.ItemsSource = null; _treeNotes.Children.Add(Kit.Text("Open a project to see its files.", "small")); return; }
-        _treeNotes.Children.Add(Kit.Row(8, Kit.Text(project.Name, "subtitle"), Kit.IconButton(Icons.Refresh, "Reload the file tree", () => { _treeProject = null; BuildTree(); })));
+        if (folder is null) { _tree.ItemsSource = null; _treeProject = null; _treeNotes.Children.Add(Kit.Text("Open a project to see its files.", "small")); return; }
+        _treeNotes.Children.Add(Kit.Row(8, Kit.Text(project?.Name ?? "This chat's files", "subtitle"), Kit.IconButton(Icons.Refresh, "Reload the file tree", () => { _treeProject = null; BuildTree(); })));
         var deleted = changes.Values.Where(change => change.Kind == "deleted").ToList();
         if (deleted.Count > 0) _treeNotes.Children.Add(Kit.Text("Deleted: " + string.Join(", ", deleted.Take(8).Select(change => change.Path)) + (deleted.Count > 8 ? $" and {deleted.Count - 8} more" : ""), "caption"));
-        var key = project.Path + "|" + string.Join(",", changes.Keys);
+        var key = folder + "|" + string.Join(",", changes.Keys);
         if (_treeProject == key) return;
         _treeProject = key;
-        _tree.ItemsSource = Children(project.Path, project.Path, changes, project.IgnoredFolders);
+        _tree.ItemsSource = Children(folder, folder, changes, project?.IgnoredFolders ?? []);
     }
 
     private List<TreeViewItem> Children(string root, string folder, IReadOnlyDictionary<string, FileChange> changes, IReadOnlyList<string> ignored)

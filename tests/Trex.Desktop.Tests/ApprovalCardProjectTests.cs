@@ -40,9 +40,8 @@ public sealed class ApprovalCardProjectTests
             var texts = card.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
 
             // The label the defect was: the folder id, printed as the project.
-            Assert.Contains("Project · No project", texts);
-            // The project line names no folder at all, least of all a 32-character id.
-            Assert.DoesNotContain(texts, text => text.StartsWith("Project · ", StringComparison.Ordinal) && text != "Project · No project");
+            // The card names no project folder at all, least of all a 32-character id.
+            Assert.DoesNotContain(texts, text => text.Contains(Path.GetFileName(folder)));
             // And the exact action no longer prints an absolute home path.
             Assert.DoesNotContain(texts, text => text.Contains(home));
             // Nor is the chat's own folder offered as a target: a 32-character id tells the person nothing.
@@ -70,7 +69,6 @@ public sealed class ApprovalCardProjectTests
             var card = PermissionsView.Prompt(workspace, new PendingRuntimeApproval("approval-empty", request, "", "chat-empty"));
             var texts = card.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
             Assert.DoesNotContain(texts, text => text.StartsWith("Target · ", StringComparison.Ordinal));
-            Assert.Contains(texts, text => text.StartsWith("Project · No project", StringComparison.Ordinal));
             Assert.DoesNotContain(texts, text => text.Contains("a3c5628264dc4ad19673bd96efd68325"));
         }
         finally { workspace.Shutdown(); }

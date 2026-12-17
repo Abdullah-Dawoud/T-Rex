@@ -45,7 +45,7 @@ public class CapabilityTreeTests
         var second = CapabilityCandidateSet.Build(registered).PromptSection();
         Assert.Equal(first, second);
         foreach (var id in new[] { "grounded-citations", "spike", "hyperframes" }) Assert.Contains(id, first);
-        Assert.Contains("None is required", first);
+        Assert.Contains("an empty list is valid", first);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class CapabilityTreeTests
             new ToolServer("browser-b", "Browser B", ToolServerKind.Browser, true, spec with { SkillId = "browser-b" }),
             new ToolServer("computer-a", "Computer A", ToolServerKind.Computer, true, spec with { SkillId = "computer-a" }),
         };
-        var intent = RequestClassifier.Classify("open the page in a browser and click the buy button", ChatMode.Build);
+        var intent = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         using var box = new Sandbox("routing-tools");
         var member = FixtureAdapter.Member(box.Platform, "agent");
         var plan = CapabilityRouting.Plan(intent, [member], new Trex.Core.Settings.PermissionSettings { Browser = true, McpTools = true, ComputerControl = true }, tools, windows: true);

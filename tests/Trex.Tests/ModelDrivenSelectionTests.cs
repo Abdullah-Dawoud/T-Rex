@@ -44,9 +44,9 @@ public sealed class ModelDrivenSelectionTests
         using var box = new Sandbox("selection-prompt");
         var rig = await RunAsync(box, _ => PlanWith("[]"));
         var planning = rig.Leader.Invocations[0];
-        Assert.Contains("T-REX LIBRARY: AN OPEN TOOLBOX", planning.Prompt);
-        Assert.Contains("You may choose freely from all of it", planning.Prompt);
-        Assert.Contains("Nothing is forced. None is required", planning.Prompt);
+        Assert.Contains("T-REX LIBRARY (optional skills and connected tools", planning.Prompt);
+        Assert.Contains("Per task, list in \"capabilities\" the ids that help", planning.Prompt);
+        Assert.Contains("an empty list is valid", planning.Prompt);
         Assert.Contains("skill-a (skill): Does the first thing", planning.Prompt);
         Assert.Contains("skill-b (skill): Does the second thing [suggested by the team]", planning.Prompt);
         Assert.Contains("\"capabilities\"", planning.Prompt);
@@ -64,7 +64,9 @@ public sealed class ModelDrivenSelectionTests
         Assert.Equal(["skill-a"], task.Capabilities);
         Assert.Equal("model reason", task.CapabilityReason);
         var assignment = Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:"));
-        Assert.Equal(["skill-a"], assignment.Skills.Select(skill => skill.Id));
+        Assert.Equal(["skill-a"], assignment.Skills.Where(skill => skill.Assigned).Select(skill => skill.Id));
+        // The rest of the library stays open to the step, assigned to nobody.
+        Assert.Contains(assignment.Skills, skill => skill.Id == "skill-b" && !skill.Assigned);
     }
 
     [Fact]
@@ -73,7 +75,7 @@ public sealed class ModelDrivenSelectionTests
         using var box = new Sandbox("selection-empty");
         var rig = await RunAsync(box, _ => PlanWith("[]"));
         Assert.Empty(Assert.Single(rig.Session.Tasks).Capabilities);
-        Assert.Empty(Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:")).Skills);
+        Assert.DoesNotContain(Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:")).Skills, skill => skill.Assigned);
     }
 
     [Fact]
@@ -85,7 +87,7 @@ public sealed class ModelDrivenSelectionTests
         Assert.Contains("unknown_capability", repair.Prompt);
         Assert.Contains("ghost-skill", repair.Prompt);
         Assert.Equal(["skill-b"], Assert.Single(rig.Session.Tasks).Capabilities);
-        Assert.Equal(["skill-b"], Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:")).Skills.Select(skill => skill.Id));
+        Assert.Equal(["skill-b"], Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:")).Skills.Where(skill => skill.Assigned).Select(skill => skill.Id));
     }
 
     [Fact]

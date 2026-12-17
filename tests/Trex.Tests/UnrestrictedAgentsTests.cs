@@ -122,7 +122,7 @@ public sealed class UnrestrictedAgentsTests
             Browser = false, ComputerControl = false, ExternalCommunication = false, DestructiveActions = false, OutsideFolders = ["C:/data"] };
         var full = user.WithFullAccess();
         Assert.True(full.WriteProject && full.RunCommands && full.McpTools && full.Network && full.ReadFiles && full.ReadOutsideProject);
-        Assert.False(full.Browser || full.ComputerControl || full.ExternalCommunication || full.DestructiveActions);
+        Assert.True(full.Browser && full.ComputerControl && full.ExternalCommunication && full.DestructiveActions);
         Assert.Equal(["C:/data"], full.OutsideFolders);
         Assert.NotSame(user.OutsideFolders, full.OutsideFolders);
     }

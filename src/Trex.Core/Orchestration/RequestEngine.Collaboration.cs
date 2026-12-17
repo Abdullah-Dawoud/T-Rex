@@ -127,7 +127,7 @@ public sealed partial class RequestEngine
             .Concat(plan.Tasks.Where(item => task.Dependencies.Contains(item.Id)).Select(item => item.Agent))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var tier = TierOf(task, role);
-        var candidates = _options.Members.Where(member => ConfigurationFailure(member) is null
+        var candidates = Team.Where(member => ConfigurationFailure(member) is null
             && !ConsumptionExhausted(member)
             && !IsReservedBackup(member)
             && CanReceiveSessionContext(member) && (!IsPinnedDestination(_leader) || member.Id == _leader.Id)

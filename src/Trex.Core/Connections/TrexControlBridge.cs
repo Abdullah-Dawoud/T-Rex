@@ -55,7 +55,11 @@ public sealed record ControlPermissions(bool Browser, bool Network, bool RunComm
 /// What one request's control calls are checked and resolved against, captured when the request starts: its own project, and its own switches and
 /// Full Access read live. A request parked in one project never borrows the project or the grant of whatever is on screen when it calls.
 /// </summary>
-public sealed record ControlContext(string Project, Func<ControlPermissions> Permissions, Func<bool> FullAccess);
+public sealed record ControlContext(string Project, Func<ControlPermissions> Permissions, Func<bool> FullAccess)
+{
+    /// <summary>The id of the session this request is writing, set once the request exists. Thread tools use it to find the chat the call belongs to.</summary>
+    public Func<string>? SessionId { get; set; }
+}
 
 /// <summary>One tool an agent can call to control T-Rex itself (the side panel, its browser, terminal, file viewer and installers).</summary>
 public sealed record ControlTool(string Name, string Description, object Properties, string[] Required, Func<JsonElement, CancellationToken, Task<object?>> Handler)
@@ -130,8 +134,10 @@ public sealed class TrexControlBridge : IAsyncDisposable
     /// <summary>Every tool the app offers. Providers that need an explicit allow rule per tool (Antigravity: "mcp(server/tool)") are given exactly these and nothing broader.</summary>
     public static readonly string[] KnownTools =
     [
-        "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_close", "file_open", "terminal_run",
+        "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_look", "browser_click", "browser_type", "browser_key", "browser_scroll", "browser_close", "file_open", "terminal_run",
         "tools_list", "tool_status", "tool_install", "install_request", "skills_list",
+        "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek",
+        "connection_status", "connection_retry",
     ];
 
     /// <summary>What opening or reading an address needs: Browser always, and Network unless the address is on this computer.</summary>
@@ -166,7 +172,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
     /// permission checks. Navigation and terminal commands are not in this list: the tool gateway asks about each exact call.
     /// </summary>
     public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
-        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "tools_list", "tool_status", "tool_install", "install_request", "skills_list" };
+        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek", "connection_status", "connection_retry" };
 
     public IReadOnlyList<string> ToolNames => _tools.Select(tool => tool.Name).ToList();
 

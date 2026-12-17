@@ -281,6 +281,15 @@ public static class PermissionsView
         _ => "Applies to this action only.",
     };
 
+    private static string ChoiceLabel(ApprovalScope scope) => scope switch
+    {
+        ApprovalScope.Task => "Allow for this task",
+        ApprovalScope.Session => "Allow for this chat",
+        ApprovalScope.Project => "Always for this project",
+        ApprovalScope.ProviderInProject => "Always for this agent",
+        _ => "Allow once",
+    };
+
     public static Control Prompt(Workspace workspace, PendingRuntimeApproval approval)
     {
         var choices = new List<(string Label, ApprovalScope Scope)> { ("Just this once", ApprovalScope.Once) };
@@ -294,24 +303,25 @@ public static class PermissionsView
                 if (approval.Request.Provider.Length > 0) choices.Add(("For this provider, in this project", ApprovalScope.ProviderInProject));
             }
         }
-        var picker = new ComboBox { ItemsSource = choices.Select(item => item.Label).ToArray(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(picker, "Approval scope");
-        // A card the person is deciding on must not change its answer because the wheel passed over it.
-        Trex.Desktop.Ui.WheelScroll.NoWheel(picker);
-        // One sentence per scope, carried in both places the card states it: the line beside the facts and the line under the menu. The card used to
-        // say "Applies to this action only." beside a menu set to "For this project" while its own help line promised the opposite.
-        var appliesLine = Kit.Text(ScopeSentence(ApprovalScope.Once), "caption");
-        var scopeHelp = Kit.Text(ScopeSentence(ApprovalScope.Once), "caption");
-        picker.SelectionChanged += (_, _) =>
+        // Every answer is a button on the card: nothing hides behind a second press. No hover tips: a tip opens a popup over the card, and
+        // the popup's light-dismiss overlay then takes the first press meant for the buttons.
+        var answers = choices.Select(choice => (Control)Kit.Button(ChoiceLabel(choice.Scope), () => Decide(workspace, approval, choice.Scope),
+            choice.Scope == ApprovalScope.Once ? "primary" : "outline")).ToList();
+        if (approval.Request.Risk == ApprovalRisk.LocalExecution && approval.Request.Payload.Length > 0 && approval.Request.Title == "Allow this command?")
         {
-            var sentence = ScopeSentence(choices[Math.Max(0, picker.SelectedIndex)].Scope);
-            scopeHelp.Text = sentence;
-            appliesLine.Text = sentence;
-        };
-        // No hover tip on this one: a tip opens a popup over the card, and the popup's light-dismiss overlay then takes the first press meant for the
-        // buttons. The label already says what it does, and the scopes it reveals explain the rest in place.
-        var moreChoices = Kit.Button("More choices", () => { }, "link");
-        AutomationProperties.SetName(moreChoices, "More choices");
+            answers.Add(Kit.Button("Always allow this command", () =>
+            {
+                workspace.AlwaysAllowCommand(approval.Request.Payload);
+                Decide(workspace, approval, ApprovalScope.Once);
+            }, "outline"));
+            if (approval.SessionId == workspace.Session?.Id && !workspace.FullAccessActive)
+                answers.Add(Kit.Button("Full Access for this chat", async () =>
+                {
+                    await workspace.SetFullAccessAsync(true);
+                    if (workspace.FullAccessActive) Decide(workspace, approval, ApprovalScope.Once);
+                }, "outline"));
+        }
+        answers.Add(Kit.Button("Deny", () => Decide(workspace, approval, ApprovalScope.Deny), "outline"));
         // The card answers one question, so it reads in the order the person decides: what is being asked, the exact
         // action, the two answers, and only then the facts that qualify the choice. The facts stay on the card, they
         // simply do not stand between the evidence and the decision.
@@ -319,33 +329,21 @@ public static class PermissionsView
         // A chat without a project runs in a T-Rex-owned folder whose name is a 32-character id. Naming that folder as the target told the person
         // nothing and read like a leak, so a projectless card carries no target line at all; a real project's target is written the short way.
         var projectless = IsProjectless(approval.Project, dataRoot);
-        var project = Kit.Text("Project · " + ProjectLabel(approval.Project, dataRoot), "caption");
-        if (approval.Project.Length > 0) ToolTip.SetTip(project, approval.Project);
-        var facts = Kit.Column(2,
-            approval.Request.Agents.Count > 0 ? Kit.Selectable("Requested by · " + string.Join(", ", approval.Request.Agents), "caption") : null,
-            !projectless && approval.Request.Target.Length > 0
-                ? Kit.Selectable("Target · " + Trex.Core.Runtime.Redactor.ForReading(approval.Request.Target), "caption") : null,
-            project,
-            Kit.Text(WaitCaption(approval), "caption"),
-            approval.Request.Provider.Length > 0 ? Kit.Text("Provider · " + (approval.Request.ProviderLabel.Length > 0 ? approval.Request.ProviderLabel : approval.Request.Provider), "caption") : null,
-            approval.Request.CanRemember ? appliesLine : Kit.Text("T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"));
-        var content = Kit.Column(6, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "small"),
-            // The risk is part of the decision, not context for it: it is the reason someone might say no, so it sits
-            // above the answers where it cannot be approved past.
-            Kit.Selectable("Risk · " + RiskText(approval.Request), "caption"),
+        // One quiet line for the facts, one readable size for everything the person must read: the question, what it does, the risk, the exact action.
+        var factParts = new List<string>();
+        if (approval.Request.Agents.Count > 0) factParts.Add(string.Join(", ", approval.Request.Agents));
+        if (!projectless) factParts.Add(ProjectLabel(approval.Project, dataRoot));
+        factParts.Add(WaitCaption(approval).Replace("Waiting for you since ", "since "));
+        var facts = Kit.Column(2, Kit.Text(string.Join(" · ", factParts), "caption"),
+            approval.Request.CanRemember ? null : Kit.Text("T-Rex cannot decide this one for you. Approve it yourself to continue.", "caption"));
+        var content = Kit.Column(8, Kit.Text(approval.Request.Title, "subtitle"), Kit.Text(approval.Request.Detail, "body"),
+            // The risk is part of the decision, so it sits above the answers where it cannot be approved past.
+            Kit.Selectable("Risk: " + RiskText(approval.Request), "body"),
             // The exact action (command or tool call) in full: never cut, wrapped, selectable. Secret tokens are masked with a visible marker.
             approval.Request.Payload.Length > 0
-                ? Kit.Selectable(Trex.Core.Runtime.Redactor.ForReading(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload)), "small") : null,
-            // Two answers, then the longer list of scopes only if it is asked for. Deny is a real choice, so it carries
-            // the weight of a button rather than the look of a footnote.
-            Kit.Wrap(Kit.Button("Allow once", () => Decide(workspace, approval, ApprovalScope.Once), "primary"),
-                Kit.Button("Deny", () => Decide(workspace, approval, ApprovalScope.Deny), "outline"),
-                moreChoices),
+                ? Kit.Selectable(Trex.Core.Runtime.Redactor.ForReading(Trex.Core.Runtime.Redactor.ShowInvisible(approval.Request.Payload)), "body") : null,
+            Kit.Wrap(answers.ToArray()),
             facts);
-        var longer = Kit.Column(6, picker, scopeHelp, Kit.Wrap(Kit.Button("Apply this choice", () => workspace.ResolveApproval(approval.Id, choices[Math.Max(0, picker.SelectedIndex)].Scope), "primary")));
-        longer.IsVisible = false;
-        moreChoices.Click += (_, _) => { longer.IsVisible = true; moreChoices.IsVisible = false; };
-        content.Children.Add(longer);
         content.Classes.Add("inline-detail");
         // A press that never arrives and a decision that never gets written look the same on screen. One line at each step turns a swallowed
         // press into a fact: shown, pressed, decided, in the log, in that order. The card is built on every layout pass, so this line is

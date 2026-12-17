@@ -62,20 +62,36 @@ public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard?
             var unavailable = new List<string>();
             foreach (var server in gatewayServers)
             {
-                McpSession session;
-                using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                connectTimeout.CancelAfter(TimeSpan.FromSeconds(45));
-                try { session = await probe.OpenSessionAsync(server, connectTimeout.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                McpSession? opened = null;
+                string? failure = null;
+                // A server that drops on the first try is tried again, twice, with a short wait: most drops are a slow start or a closed pipe.
+                for (var attempt = 1; attempt <= 3 && opened is null; attempt++)
                 {
-                    unavailable.Add($"{server.Name}: connection timed out");
+                    using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    connectTimeout.CancelAfter(TimeSpan.FromSeconds(attempt == 1 ? 45 : 25));
+                    try { opened = await probe.OpenSessionAsync(server, connectTimeout.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        failure = "connection timed out";
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or JsonException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                    {
+                        failure = Redactor.Redact(ex.Message);
+                        // A sign-in that expired and could not be renewed will not fix itself in two seconds.
+                        if (ex is InvalidOperationException && ex.InnerException is McpOAuthException) break;
+                    }
+                    if (opened is null && attempt < 3)
+                    {
+                        invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, $"Reconnecting {server.Name} (try {attempt + 1} of 3)"));
+                        await Task.Delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                if (opened is null)
+                {
+                    unavailable.Add($"{server.Name}: {failure ?? "connection failed"}");
                     continue;
                 }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or JsonException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-                {
-                    unavailable.Add($"{server.Name}: {Redactor.Redact(ex.Message)}");
-                    continue;
-                }
+                var session = opened;
                 sessions.Add(session);
                 // A computer-control server is the only thing here that moves the mouse and types, so it is registered with the guard: the take-over
                 // hotkey, Stop and turning the switch off end this session's process tree, which is the only way T-Rex can give the pointer back.
@@ -115,6 +131,8 @@ public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard?
             var adapterCalls = new List<AdapterCallUsage>();
             var sensitiveResults = new Dictionary<(string Fingerprint, string Server, string Tool, string Arguments), string>();
             var sideEffectsPossible = false;
+            var refusedCalls = 0;
+            var seenCalls = new Dictionary<string, int>(StringComparer.Ordinal);
             AgentRunResult Account(AgentRunResult result)
             {
                 var partial = adapterCalls.Any(call => call.Usage is null);
@@ -191,6 +209,16 @@ public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard?
                         .AppendLine(earlier);
                     continue;
                 }
+                // The same call again, with the same arguments, does nothing new. Say so and ask for the answer: a finished job must be handed over, not repeated.
+                var repeatKey = serverName + "/" + toolName + " " + McpCallPolicy.Digest(arguments);
+                seenCalls[repeatKey] = seenCalls.GetValueOrDefault(repeatKey) + 1;
+                if (seenCalls[repeatKey] >= 2)
+                {
+                    if (seenCalls[repeatKey] >= 3)
+                        return Account(run with { Text = "The work is done; the last tool call was repeated without a new result, so T-Rex stopped it here. Open the result and check it.", Outcome = RunOutcome.Ok });
+                    prompt.AppendLine().AppendLine("T-Rex TOOL ERROR: You already made this exact call and it worked. Do not call it again. If the work is finished, reply now with the final answer for the user in plain text, with no TREX_TOOL_CALL line.");
+                    continue;
+                }
                 McpCallApproval? approval = null;
                 if (sensitive)
                 {
@@ -209,6 +237,10 @@ public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard?
                     {
                         Audit("Connected tool call denied: " + serverName + "/" + toolName);
                         prompt.AppendLine().AppendLine("T-Rex TOOL ERROR: User approval was not granted. Do not retry this action. Report it as blocked.");
+                        // A model that keeps retrying a refused tool re-sends the whole conversation each time, which is most of a small request's cost.
+                        // After two refusals the run ends with a plain statement of what was blocked.
+                        if (++refusedCalls >= 2)
+                            return Account(run with { Text = $"I could not finish: the call to {serverName}/{toolName} was not allowed, so I stopped instead of trying again. Allow it when asked (or check Permissions) and send the request again." });
                         continue;
                     }
                     Audit("Connected tool call approved: " + serverName + "/" + toolName);
@@ -259,6 +291,7 @@ public sealed class AgentCapabilityGateway(McpProbe probe, ComputerControlGuard?
                     ? "Previous attempt may have changed external state. Inspect its effects before another call. " + output
                     : output;
                 prompt.AppendLine().AppendLine("AGENT TOOL REQUEST:").AppendLine(run.Text).AppendLine(ToolResultHeading).AppendLine(output);
+                prompt.AppendLine("When the work is done, reply with the final answer in plain text and no TREX_TOOL_CALL line.");
             }
             return Account(new AgentRunResult { Outcome = RunOutcome.Failed, Reason = "T-Rex stopped at the authorized adapter invocation budget." });
             }

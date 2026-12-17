@@ -537,7 +537,8 @@
         "desktop"
       ],
       "servers": [
-        "windows-mcp"
+        "windows-mcp",
+        "munim-computer-use"
       ],
       "note": ""
     },
@@ -5685,6 +5686,96 @@
         },
         "endpoint": "",
         "checked": "2026-12-09",
+        "binding": "package-metadata"
+      }
+    },
+    {
+      "id": "munim-computer-use",
+      "programs": [
+        "windows"
+      ],
+      "path_argument": "",
+      "setup": "Windows, macOS and Linux. Needs Node. On macOS it asks once for Accessibility and Screen Recording. On Linux it needs an X11 desktop; native Wayland apps get element actions but not pointer clicks.",
+      "manifest": {
+        "id": "munim-computer-use",
+        "name": "Computer Use (all systems)",
+        "kind": "mcp",
+        "description": "Lets agents read any app through its accessibility tree and click, type and scroll on Windows, macOS and Linux.",
+        "author": "munimtechnologies",
+        "version": "0.17.2",
+        "license": "Apache-2.0",
+        "homepage": "https://github.com/munimtechnologies/munim-computer-use",
+        "categories": [
+          "Automation"
+        ],
+        "recommended": false,
+        "trust": "community",
+        "capabilities": [
+          "mcp"
+        ],
+        "permissions": [
+          "read_files",
+          "write_files",
+          "run_commands",
+          "network",
+          "mcp"
+        ],
+        "supported_agents": [],
+        "supported_platforms": [
+          "windows",
+          "macos",
+          "linux"
+        ],
+        "required_tools": [
+          "node"
+        ],
+        "min_agex_version": "2.0.0",
+        "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.",
+        "popularity": {
+          "label": "GitHub stars of munimtechnologies/munim-computer-use",
+          "value": 52,
+          "as_of": "2026-12-17"
+        },
+        "release_notes": "Pinned npm version 0.17.2 (published 2026-12-14). Read at commit a41b6d2 on 2026-12-17; the licence and README hashes are recorded with the entry. A young project (about 52 stars): it has had little outside review.",
+        "last_updated": "2026-12-14",
+        "tags": [
+          "advanced"
+        ],
+        "risk_note": "Full control of your desktop: it can click anything, type anywhere and change what is on screen. A young project with little outside review. T-Rex asks before every use.",
+        "cost": "free",
+        "cost_note": "",
+        "auth": null,
+        "mcp": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "munim-computer-use@0.17.2"
+          ],
+          "secret_env": []
+        },
+        "guidance": "Reads a desktop app as a tree of buttons and fields, so the agent presses the control instead of guessing a pixel. Works on Windows, macOS and Linux. Slower than a dedicated tool for anything that has one.",
+        "source": null
+      },
+      "verify": {
+        "repository": "munimtechnologies/munim-computer-use",
+        "commit": "a41b6d2d5cbf05f03fd45da239b5ab66e01d7be7",
+        "package": {
+          "kind": "npm",
+          "name": "munim-computer-use",
+          "version": "0.17.2"
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "86eb2ea193b1adffcdb1366bd63e73b02d0f7df414542fb7323762df1e4af357",
+          "spdx": "Apache-2.0"
+        },
+        "readme": {
+          "path": "README.md",
+          "sha256": "a80fb3cbd4ad1ed690aff27e3d95ec47800b2edf2d9ea832cab847b08316ede3"
+        },
+        "endpoint": "",
+        "checked": "2026-12-17",
         "binding": "package-metadata"
       }
     },

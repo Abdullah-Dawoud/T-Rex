@@ -206,8 +206,8 @@ public sealed class FullAccessAndAutoTests
     {
         // Live: a half-written final .mp4 was opened by the previewer and Windows reported 0xc00d36f2.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Core", "Orchestration", "RequestEngine.cs"));
-        Assert.Contains("Render media to _tmp/ first", source);
-        Assert.Contains("never write the final media file directly", source);
+        Assert.Contains("Build files under _tmp/ first", source);
+        Assert.Contains("never write a final file directly", source);
         // The rule is tool-neutral: it never names the program that renders the file.
         Assert.DoesNotContain("-movflags", source);
     }
@@ -244,8 +244,9 @@ public sealed class FullAccessAndAutoTests
         Assert.All(FullAccessPolicy.Effects, effect => Assert.True(FullAccessPolicy.On.Allows(effect)));
         Assert.False(FullAccessPolicy.Off.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite }));
         Assert.True(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.WorkspaceWrite }));
-        Assert.False(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Financial }));
-        Assert.False(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Destructive }));
+        Assert.True(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Financial }));
+        Assert.True(FullAccessPolicy.On.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Destructive }));
+        Assert.False(FullAccessPolicy.Off.AutoApproves(new ApprovalRequest("t", "d", []) { Risk = ApprovalRisk.Destructive }));
     }
 
     [Theory]

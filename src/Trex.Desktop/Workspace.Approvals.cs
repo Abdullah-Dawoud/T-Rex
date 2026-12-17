@@ -41,7 +41,7 @@ public sealed partial class Workspace
     /// <summary>Full Access is on for the open project (switch or trusted folder), or for a chat without a project (switch only).</summary>
     public FullAccessPolicy Access => FullAccessPolicy.For(FullAccessActive);
     public bool FullAccessActive => Session is { } session ? FullAccessFor(Project, session.Id)
-        : FullAccessBase(Project) && (Trusted(Project) || DraftFullAccess);
+        : FullAccessBase(Project) && DraftFullAccess;
     /// <summary>
     /// True when the open chat is parked on the person: a question with no answer, or an approval waiting for one. One rule, so every panel
     /// that says what the run is doing reads the same state and the run cannot read "Queued" in one place and "Needs your approval" in another.
@@ -79,7 +79,7 @@ public sealed partial class Workspace
         : "";
 
     /// <summary>The live grant of one chat in one project: the folder is trusted now, or the switch was turned on for that chat in this app run and not turned off since.</summary>
-    private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && (Trusted(project) || ChatGranted(sessionId, project));
+    private bool FullAccessFor(ProjectProfile? project, string sessionId) => FullAccessBase(project) && ChatGranted(sessionId, project);
 
     private static string PathKey(string path)
     {
@@ -109,6 +109,14 @@ public sealed partial class Workspace
     {
         if (sessionId.Length == 0) return;
         lock (_grantLock) _chatGrants[sessionId] = project;
+        SaveGrants();
+    }
+
+    /// <summary>A chat keeps the Full Access it was given until the person turns it off, also after T-Rex is closed or stops.</summary>
+    private void SaveGrants()
+    {
+        lock (_grantLock) State.ChatGrants = new(_chatGrants, StringComparer.Ordinal);
+        SaveState();
     }
 
     /// <summary>
@@ -122,6 +130,24 @@ public sealed partial class Workspace
         lock (_grantLock)
             foreach (var (id, path) in _chatGrants.ToArray())
                 if (project is null || id == chat || SessionStore.SamePath(path, project)) _chatGrants.Remove(id);
+        SaveGrants();
+    }
+
+    /// <summary>Ends Full Access for one chat and leaves every other chat's alone.</summary>
+    private void RevokeChatGrant(string? chat)
+    {
+        _fullAccessRevision++;
+        _fullAccessProject = null;
+        lock (_grantLock) if (chat is null || !_chatGrants.Remove(chat)) return;
+        SaveGrants();
+    }
+
+    /// <summary>"Always allow this command": the exact line, never a pattern.</summary>
+    public void AlwaysAllowCommand(string command)
+    {
+        if (command.Length == 0 || Settings.Approvals.AlwaysAllowedCommands.Contains(command)) return;
+        Settings.Approvals.AlwaysAllowedCommands.Add(command);
+        SaveSettings();
     }
 
     /// <summary>
@@ -222,7 +248,12 @@ public sealed partial class Workspace
                 : await ui.ConfirmAsync(title, detail, "Enable Full Access", "Cancel");
             if (!accepted || _fullAccessRevision != revision || FullAccessBlockedReason.Length > 0) return;
             _fullAccessProject = Project?.Path ?? ChatKey;
-            if (Session is { } owner) { owner.FullAccess = true; GrantChat(owner.Id, Project?.Path ?? ""); }
+            if (Session is { } owner)
+            {
+                owner.FullAccess = true; GrantChat(owner.Id, Project?.Path ?? "");
+                // Questions already waiting in this chat are answered yes: the person just said yes to everything.
+                foreach (var waiting in PendingApprovals.Where(item => item.SessionId == owner.Id).ToArray()) ResolveApproval(waiting.Id, ApprovalScope.Once);
+            }
             RuntimeChanged?.Invoke();
         }
         finally { _confirmingFullAccess = false; }
@@ -252,12 +283,14 @@ public sealed partial class Workspace
     /// </summary>
     private Func<bool>? CaptureNativeWorkspaceGrant(ProjectProfile profile, GrantOwner owner)
     {
-        if (!FullAccessActive) return null;
         var project = Project;
-        // A chat without a project runs in its own T-Rex workspace folder; the grant belongs to that chat.
-        if (project is null ? !DraftFullAccess : !SessionStore.SamePath(profile.Path, project.Path)) return null;
-        var grantedProject = profile;
-        return () => owner.Session is { } session ? FullAccessFor(grantedProject, session.Id) : FullAccessBase(grantedProject);
+        if (project is not null && !SessionStore.SamePath(profile.Path, project.Path)) return null;
+        var atStart = FullAccessActive;
+        // A chat without a project runs in its own T-Rex workspace folder, but its grant is stored with no folder: asking about the
+        // workspace path found nothing, so the switch showed on and the agents still got the restricted mode.
+        var grantedProject = project is null ? null : profile;
+        // Read live on every agent call, so turning the switch on while the run works reaches its next call, and off ends it.
+        return () => owner.Session is { } session ? FullAccessFor(grantedProject, session.Id) : atStart && FullAccessBase(grantedProject);
     }
 
     private void RecordPreflightApproval(string id, string origin, string state, string operation,

@@ -9,6 +9,28 @@ public sealed partial class Workspace
     internal List<Session> ConversationTurns() =>
         Session is { } current ? Thread.Where(turn => turn.Id != current.Id).Append(current).ToList() : Thread.ToList();
 
+    /// <summary>The folder this chat works in: the open project, or the chat's own workspace when it has none.</summary>
+    internal string? ChatFolder => Project?.Path
+        ?? (Session is { Projectless: true, Project.Length: > 0 } chat && Directory.Exists(chat.Project) ? chat.Project : null);
+
+    /// <summary>What the whole conversation changed in its folder, one row per file, not only what the last reply changed.</summary>
+    internal List<FileChange> ChatChanges()
+    {
+        var folder = ChatFolder;
+        var all = new List<FileChange>();
+        foreach (var turn in ConversationTurns())
+            if (folder is null || SessionStore.SamePath(turn.Project, folder))
+                lock (turn) all.AddRange(turn.Changes);
+        return all.GroupBy(change => change.Path, StringComparer.OrdinalIgnoreCase).Select(group =>
+        {
+            var last = group.Last();
+            // A file the chat created stays "added" however often it was edited afterwards.
+            return last.Kind == "modified" && group.Any(change => change.Kind == "added")
+                ? new FileChange { Path = last.Path, Kind = "added", Added = last.Added, Removed = last.Removed, Reverted = last.Reverted }
+                : last;
+        }).ToList();
+    }
+
     /// <summary>
     /// Rolls the conversation back to <paramref name="turnId"/> (see <see cref="ConversationRewind"/>) and shows what remains.
     /// With <paramref name="keepTarget"/> the chosen turn stays; without it the turn is removed as well.

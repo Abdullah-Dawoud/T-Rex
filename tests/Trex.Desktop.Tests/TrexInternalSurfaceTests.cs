@@ -62,7 +62,6 @@ public sealed class TrexInternalSurfaceTests
                 name => Assert.Equal("Back", name),
                 name => Assert.Equal("Forward", name),
                 name => Assert.Equal("Reload", name),
-                name => Assert.Equal("Go to address", name),
                 name => Assert.Equal("Open in your browser", name));
             Assert.Single(preview.GetVisualDescendants().OfType<TextBox>());
             var viewport = (Border)typeof(WebPreview).GetField("_host", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(preview)!;

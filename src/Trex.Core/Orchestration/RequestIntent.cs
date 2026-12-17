@@ -169,6 +169,12 @@ public static partial class RequestClassifier
     [GeneratedRegex(@"(?:^|[\s،,.:؛]|و|ف)(?:ا|إ|أ|ت|ن|ي)?(?:عمل|بني|بن|نشئ|نشأ|صمم|كتب|عدل|عدّل|صلح|صلّح|ضيف|ضف|حذف|مسح|شغل|شغّل|حول|حوّل|ولد|ولّد|صنع|جهز|جهّز|طور|طوّر|نفذ|نفّذ|حسن|حسّن|غير|غيّر|ثبت|ثبّت|رفع|نشر|ركب|ركّب|سوي|سوّي|كمل|كمّل|ترجم|نظم|نظّم|رتب|رتّب|ظبط|ضبط|حدث|حدّث)(?:ي|ى|لي|لى|ها|هالي|هولي|وا|و|ه|هم|نا|يلي)?(?=$|[\s،,.:؛!؟?])")]
     private static partial Regex ArabicAction();
 
+    // "افتحلي يوتيوب وشغلي قران": open or play a named site or media. "شغل" is in the list above for "run the project", so without this check
+    // such a request was classed as a change to the project files, sent to a planner that has no hands, and answered with a link.
+    // It is one for the agent's own hands in T-Rex (browser panel), like the English "open youtube".
+    [GeneratedRegex(@"(?:افتح|إفتح|شغل|شغّل|ادخل|اعرض|وريني|روح)\S*.*(?:يوتيوب|youtube|جوجل|جوحل|فيسبوك|نتفليكس|انستجرام|تويتر|سبوتيفاي|ساوند كلاود|اغنية|أغنية|اغاني|أغاني|قران|قرآن|فيديو|مقطع|فيلم|مسلسل)", RegexOptions.IgnoreCase)]
+    private static partial Regex ArabicWebMedia();
+
     [GeneratedRegex(@"^(?:ايه|إيه|ليه|ازاي|إزاي|فين|مين|امتى|إمتى|هل|ما هو|ما هي|ماذا|كيف|لماذا|متى|أين|اين|من هو|من هي|اشرح|إشرح|وضح|وضّح|لخص|لخّص|قارن|عرفني|عرّفني|قولي|قول لي|يعني ايه)(?=$|[\s،,؟?])")]
     private static partial Regex ArabicQuestionStart();
 
@@ -309,8 +315,6 @@ public static partial class RequestClassifier
             // "Can you fix the login?" is a request for work phrased as a question.
             var polite = Regex.IsMatch(text, @"^(can|could|would|will) (you|u)\b", RegexOptions.IgnoreCase);
             var fix = FixRequest().IsMatch(text) || BugReport().IsMatch(text);
-            // This choice only picks the route (a direct answer or the team) and with it the team and skills. It never narrows the agent: a
-            // direct answer gets the same tools as a build under Full Access, and agents are never put in a read-only mode for it.
             var explains = Regex.IsMatch(text, @"^(what|why|how|where|which|who|whom|whose|when|explain|describe|summari[sz]e|tell me|show me|list|compare|define|walk me through|help me understand|review)\b", RegexOptions.IgnoreCase);
             return acts && (polite || fix || ArtifactRequest().IsMatch(text) || !explains) ? (RequestKind.Build, "Asks for work to be done.") : (RequestKind.Question, "A question: answered directly.");
         }
@@ -320,54 +324,33 @@ public static partial class RequestClassifier
         return (RequestKind.Question, "No change requested: answered directly.");
     }
 
+    /// <summary>
+    /// What a request needs. Addresses and paths are read by their structure. The words of a message may mark that it changes files (so writes are
+    /// checked and verified); they never select a tool, a browser, a program or computer control: the agent reads the request and chooses its own tools.
+    /// </summary>
     private static NeededCapability Capabilities(string text, string? project, out NeededCapability prefers, out List<(Uri, TargetKind)> targets)
     {
         var needs = NeededCapability.None;
         prefers = NeededCapability.None;
         targets = [];
         // "Do not change any files" forbids changes; it does not ask for them.
-        var asked = Regex.Replace(text, @"\b(do not|don't|dont|never|without|no need to)\s+(change|changing|modify|modifying|edit|editing|touch|touching|write|writing|delete|deleting)\b[^.,;!?]*", "", RegexOptions.IgnoreCase);
-        var forbidsChanges = asked.Length < text.Length && Regex.IsMatch(text, @"\b(do not|don't|dont|never|without)\s+(change|modify|edit|touch|write)\w*\s+(any|the)?\s*(files?|code|project|anything)", RegexOptions.IgnoreCase);
-        if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || ArabicAction().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
+        var asked = Regex.Replace(text, @"\b(do not|don't|dont|never|without|no need to)\s+(change|changing|modify|modifying|edit|editing|touch|touching|write|writing|delete|deleting)\b[^.,;!?]*", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var forbidsChanges = asked.Length < text.Length && Regex.IsMatch(text, @"\b(do not|don't|dont|never|without)\s+(change|modify|edit|touch|write)\w*\s+(any|the)?\s*(files?|code|project|anything)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || ArabicAction().IsMatch(asked) && !ArabicWebMedia().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
             || Trex.Core.Connections.ProductionTools.RequestsNewScene(asked))) needs |= NeededCapability.EditProject;
-        if (ShellWords().IsMatch(text)) needs |= NeededCapability.RunShell;
-        // Making an ad, video, voice-over or storyboard is production work: it writes files and runs media programs. A request such as
-        // "produce a 30 second ad" must never be answered read-only just because it has no verb from the generic lists.
         if (!forbidsChanges && CreativeProduction.IsProduction(asked, null)) needs |= NeededCapability.EditProject | NeededCapability.RunShell;
-        var browser = BrowserWords().IsMatch(text);
-        var interact = InteractWords().IsMatch(text);
         foreach (Match match in UrlPattern().Matches(text))
         {
             if (!Uri.TryCreate(match.Value.TrimEnd('.', ',', ';'), UriKind.Absolute, out var uri)) continue;
             var kind = LocalTargets.Classify(uri);
             targets.Add((uri, kind));
-            browser = true;
             needs |= kind switch
             {
                 TargetKind.Loopback or TargetKind.LocalFile => NeededCapability.LocalWeb,
                 _ => NeededCapability.ExternalNetwork,
             };
         }
-        var site = targets.Count == 0 && BareDomain().IsMatch(text);
-        if (site) needs |= NeededCapability.ExternalNetwork;
-        if (browser || interact && WebThings().IsMatch(text))
-        {
-            needs |= NeededCapability.Browser;
-            // "The page" of a named site is that site, not a page in the project.
-            if (LocalWords().IsMatch(text) && !site || targets.Count == 0 && !site && !NetworkWords().IsMatch(text)) needs |= NeededCapability.LocalWeb;
-        }
-        if (ComputerWords().IsMatch(text))
-        {
-            // Mouse and keyboard in a web page work through a browser tool; the real computer tool is preferred when available.
-            if ((needs & NeededCapability.Browser) != 0) prefers |= NeededCapability.ComputerControl;
-            else needs |= NeededCapability.ComputerControl;
-        }
-        else if (interact && (needs & NeededCapability.Browser) == 0) prefers |= NeededCapability.ComputerControl;
-        if (AppWords().IsMatch(text)) needs |= NeededCapability.AppControl | NeededCapability.Mcp;
-        if (ChangeVerb().IsMatch(text) && Regex.IsMatch(text, @"\b(blender|freecad|openscad|inkscape|gimp|ffmpeg)\b", RegexOptions.IgnoreCase))
-            needs |= NeededCapability.RunShell;
-        if (NetworkWords().IsMatch(text)) needs |= NeededCapability.ExternalNetwork;
-        if ((needs & NeededCapability.LocalWeb) != 0 && (needs & NeededCapability.EditProject) == 0 && Regex.IsMatch(text, @"\b(start|run|serve)\b", RegexOptions.IgnoreCase)) needs |= NeededCapability.RunShell;
+        if (targets.Count == 0 && BareDomain().IsMatch(text)) needs |= NeededCapability.ExternalNetwork;
         foreach (Match match in AbsolutePath().Matches(text))
         {
             var path = match.Value.TrimEnd('.', ',', ';', ')');

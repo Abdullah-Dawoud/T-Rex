@@ -34,7 +34,10 @@ public sealed partial class HomePage
     {
         if (_dictation is null)
         {
-            var mic = Kit.Button("", () => _ = BeginDictationAsync(), "round", Icons.Mic, "Dictate (speech to text, on this computer)");
+            // No microphone on this computer: no button that can only fail. It comes back on its own once one is plugged in.
+
+            if (DictationFactory.NoMicrophone) return new Border { IsVisible = false };
+            var mic = Kit.Button("", () => _ = BeginDictationAsync(), "round", Icons.Mic, "Dictate (speech to text)");
             AutomationProperties.SetName(mic, "Dictate");
             return mic;
         }
@@ -52,18 +55,10 @@ public sealed partial class HomePage
         _voiceWords.MaxWidth = 180; _voiceWords.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         var paused = _dictation.Paused;
         var pause = Kit.IconButton(paused ? Icons.Play : Icons.Pause, paused ? "Resume dictation" : "Pause dictation", () => { if (_dictation is { } d) { try { if (d.Paused) d.Resume(); else d.Pause(); } catch (Exception ex) when (ex is not OutOfMemoryException) { FailDictation(ex); return; } SyncVoiceClockForPause(); RefreshActions(); } });
-        var language = Kit.Button(DictationOptions.LabelOf(DictationOptions.Language), () =>
-        {
-            DictationOptions.Language = DictationOptions.Next(DictationOptions.Language);
-            SaveDictationLanguage();
-            RefreshActions();
-        }, "subtle");
-        ToolTip.SetTip(language, "Spoken language: Arabic or English. Click to switch.");
-        AutomationProperties.SetName(language, "Dictation language");
         var cancel = Kit.IconButton(Icons.Close, "Cancel dictation: discard what was said", CancelDictation);
         var done = Kit.Button("", () => _ = FinishDictationAsync(), "primary round", Icons.Check, "Done: add the words to the message");
         AutomationProperties.SetName(done, "Finish dictation");
-        var strip = Kit.Row(8, Kit.Icon(Icons.Dot, 14, "DangerBrush"), _voiceTimer, bars, _voiceWords, language, pause, cancel, done);
+        var strip = Kit.Row(8, Kit.Icon(Icons.Dot, 14, "DangerBrush"), _voiceTimer, bars, _voiceWords, pause, cancel, done);
         strip.VerticalAlignment = VerticalAlignment.Center;
         return strip;
     }
@@ -74,8 +69,7 @@ public sealed partial class HomePage
         IDictation? started = null;
         try
         {
-            DictationOptions.ModelFolder = Path.Combine(Workspace.Core.Platform.Paths.DataRoot, "runtimes", "whisper");
-            DictationOptions.Language = LoadDictationLanguage();
+
             // Creating the recognizer loads speech components and may probe devices: never on the UI thread.
             var culture = CultureInfo.CurrentUICulture;
             var (dictation, createProblem) = await Task.Run(() => DictationFactory.Create(culture));
@@ -129,20 +123,6 @@ public sealed partial class HomePage
         else _voiceStarted = DateTime.UtcNow;
     }
 
-    private const string DictationLanguageKey = "dictation_language";
-
-    /// <summary>The saved spoken language, or Arabic when nothing is saved: that is what T-Rex is used in, and a wrong guess reads as bad hearing.</summary>
-    private string LoadDictationLanguage() =>
-        Workspace.Settings.AdditionalData?.TryGetValue(DictationLanguageKey, out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.String
-            && value.GetString() is { } code && DictationOptions.Languages.Any(item => item.Code == code) ? code : "ar";
-
-    private void SaveDictationLanguage()
-    {
-        Workspace.Settings.AdditionalData ??= new();
-        Workspace.Settings.AdditionalData[DictationLanguageKey] = System.Text.Json.JsonSerializer.SerializeToElement(DictationOptions.Language);
-        Workspace.SaveSettings();
-    }
-
     private void SetVoiceWords(string words) { _voiceWordsText = words; _voiceWords.Text = words; }
 
     private void InsertDictated(string words)
@@ -156,6 +136,13 @@ public sealed partial class HomePage
         var spaceAfter = after.Length > 0 && !char.IsWhiteSpace(after[0]) ? " " : "";
         _composer.Text = before + spaceBefore + words + spaceAfter + after;
         _composer.CaretIndex = (before + spaceBefore + words).Length;
+    }
+
+    /// <summary>Enter while recording is the check mark: the words heard so far join the message first, then it is sent.</summary>
+    private async Task SendWhileDictatingAsync()
+    {
+        if (IsDictating) await FinishDictationAsync();
+        await SendAsync();
     }
 
     private async Task FinishDictationAsync()

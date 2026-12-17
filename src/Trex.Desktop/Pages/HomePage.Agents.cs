@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Trex.Core.Settings;
 
@@ -77,6 +78,7 @@ public sealed partial class HomePage
     }
 
     private bool _rosterPending;
+    private string _cardSignature = "";
 
     /// <summary>Coalesces bursts of agent, scan, settings and session events into one roster update per frame or so.</summary>
     private void RefreshAgentRosterSoon()
@@ -109,6 +111,18 @@ public sealed partial class HomePage
             + $"|{settings.Leader}|{settings.BackupAgent}|{settings.BackupEnabled}|{settings.BackupWorker}|{settings.BackupWorkerEnabled}"
             + "|chat:" + (Workspace.ChatAgents is null ? "*" : string.Join(",", Workspace.ChatAgents.Order())) + "|run:" + Workspace.IsRunning;
         if (signature == _rosterSignature && _agentRoster.Children.Count > 0) return;
+        // An open card stays open: rebuilding the row would destroy the circle it hangs from. Its content is redrawn in place
+        // (unless one of its own menus is open) and the row is rebuilt when the card closes.
+        if (_agentRoster.Children.OfType<Button>().FirstOrDefault(button => button.Flyout is { IsOpen: true }) is { Flyout: Flyout card, Tag: string openId }
+            && states.FirstOrDefault(item => item.Member.Id == openId) is { Member: not null } open)
+        {
+            if (signature != _cardSignature && !(card.Content as Control)!.GetLogicalDescendants().OfType<Button>().Any(button => button.Flyout is { IsOpen: true }))
+            {
+                _cardSignature = signature;
+                card.Content = AgentCard(open.Member, open.Look, open.Label, open.Usage, open.SignIn);
+            }
+            return;
+        }
         _rosterSignature = signature;
         _agentRoster.Children.Clear();
         foreach (var (member, look, label, usage, signIn) in states)
@@ -165,9 +179,21 @@ public sealed partial class HomePage
         AutomationProperties.SetHelpText(orb, look.State.ToString());
         // The card opens beside the circle, to its right. The roster redraws the circles whenever an agent's state
         // changes, so the card built here is the one for the state on screen.
-        orb.Flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop, ShowMode = FlyoutShowMode.Standard,
+        var flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop, ShowMode = FlyoutShowMode.Standard,
             Content = AgentCard(member, look, label, usage, signIn) };
+        flyout.Closed += (_, _) => RefreshAgentRosterSoon();
+        orb.Tag = member.Id;
+        orb.Flyout = flyout;
         return orb;
+    }
+
+    /// <summary>The picker covers the card, so the card is reopened when the picker closes.</summary>
+    private async Task ChooseModelAsync(TeamMember member)
+    {
+        await ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project);
+        RefreshAgentRoster();
+        if (_agentRoster.Children.OfType<Button>().FirstOrDefault(button => member.Id.Equals(button.Tag as string, StringComparison.Ordinal)) is { } orb)
+            orb.Flyout?.ShowAt(orb);
     }
 
     /// <summary>Up to two letters for an agent's circle: "Claude Code" reads CC, "Codex" reads Co.</summary>
@@ -195,7 +221,7 @@ public sealed partial class HomePage
 
         var model = new Button { Content = Kit.Row(4, Kit.Text(label, "caption", "Text2Brush").Trimmed(200), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush")), MaxWidth = 230 };
         model.Classes.Add("inline");
-        model.Click += (_, _) => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project);
+        model.Click += (_, _) => _ = ChooseModelAsync(member);
         ToolTip.SetTip(model, $"Model: {label}\nClick to choose the model and how hard it thinks.");
         AutomationProperties.SetName(model, "Choose model for " + member.Adapter.Name);
 
@@ -224,7 +250,7 @@ public sealed partial class HomePage
     private Control ChatUseToggle(TeamMember member)
     {
         var use = new CheckBox { IsChecked = Workspace.UsesAgentInChat(member.Id), Content = Kit.Text("In this chat", "caption", "Text2Brush"), HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = !Workspace.IsRunning, MinHeight = 24, Margin = new Thickness(6, 0, 4, 0) };
+            MinHeight = 24, Margin = new Thickness(6, 0, 4, 0) };
         ToolTip.SetTip(use, "Use this agent in this chat. The choice belongs to this chat only; other chats keep their own agents.");
         AutomationProperties.SetName(use, "Use " + member.Adapter.Name + " in this chat");
         use.IsCheckedChanged += (_, _) =>

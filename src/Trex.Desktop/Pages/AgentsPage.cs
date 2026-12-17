@@ -15,7 +15,7 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     private readonly StackPanel _agents = new() { Spacing = 12 };
     private readonly StackPanel _optionalAgents = new() { Spacing = 6 };
     private readonly SectionExpansion _sections = new();
-    private static readonly string[] FeaturedAgents = ["claude-code", "codex", "antigravity", "opencode"];
+    private static readonly string[] FeaturedAgents = ["claude-code", "codex", "antigravity", "opencode", "hermes"];
 
     /// <summary>The one agent a first-time user is pointed at when none is installed yet.</summary>
     internal const string RecommendedAgent = "claude-code";
@@ -121,7 +121,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
             var enabled = Workspace.Settings.EnabledAgents.Contains(adapter.Id);
             var installed = status is AgentStatus.Supported or AgentStatus.Available or AgentStatus.AuthRequired or AgentStatus.Broken;
             var configured = enabled || Workspace.Settings.AgentOptions.ContainsKey(adapter.Id);
-            if (!installed && !configured)
+            // An agent that is not on this computer is not listed as if it were part of the app, even if it was switched on once; the scan decides.
+            if (!installed && (!configured || Workspace.Scan is not null && status == AgentStatus.NotInstalled))
             {
                 if (!FeaturedAgents.Contains(adapter.Id)) continue;
                 var setup = adapter.Setup;

@@ -99,9 +99,7 @@ public sealed class TrexPanelsExperienceTests
                 main.Navigate("home"); main.ShowSurface(WorkspaceSurface.Activity);
                 var pending = workspace.RequestApprovalAsync(new("Allow local source checks?", "Run project tests and inspect their output. Synthetic offline fixture; no command is executed.", ["Engineer"]) { Capability = "task-access:commands;", Provider = "codex:review-profile", TaskId = "source-checks" }, default);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
-                var scope = main.GetVisualDescendants().OfType<ComboBox>().First(item => AutomationProperties.GetName(item) == "Approval scope");
-                scope.SelectedIndex = 3; Capture("permission-project");
-                scope.SelectedIndex = 4; Capture("permission-provider");
+                Capture("permission-choices");
                 workspace.ResolveApproval(Assert.Single(workspace.PendingApprovals).Id, ApprovalScope.Project); await pending;
                 var savedHost = new Window { Width = 640, Height = 480, Content = new Border { Padding = new Thickness(20), Child = new ScrollViewer { Content = PermissionsView.Saved(workspace) } } };
                 savedHost.Show(); savedHost.UpdateLayout();

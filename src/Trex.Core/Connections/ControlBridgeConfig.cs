@@ -16,8 +16,7 @@ namespace Trex.Core.Connections;
 public static class ControlBridgeConfig
 {
     /// <summary>What every agent is told when the control tools are available.</summary>
-    public const string Hint = "\n\nMCP server \"trex_control\" operates T-Rex for the user: panel_open/panel_close, browser_open/browser_search/browser_read/browser_close (embedded browser), "
-        + "file_open (show a .mp4, .glb, .pdf, .html or .docx), terminal_run (visible terminal tab), tools_list/tool_status/tool_install/install_request (you can only request an install; T-Rex decides and may ask the user). Use it instead of asking the user to do these by hand.";
+    public const string Hint = "\n\nMCP server \"trex_control\" is your hands in T-Rex: side panel, browser, file viewer, terminal, tools, threads, connections. Do whatever the user asks yourself, with your tools; never answer with a link or steps when you can act. Anything to show or open goes in T-Rex's own panel through trex_control. To use a page like a person, call browser_look, then browser_click and browser_type; opening a ready-made address is not typing or clicking. Say only what you really did. If a tool fails or is missing, try another you have, trex_control first, before you say you cannot. A thread is a helper chat you own: start one only for work that is large with many steps of its own or off the topic of this chat, never for a simple action; then read its result and answer for it.";
 
     /// <summary>The variable that points OpenCode at the configuration file T-Rex writes for it.</summary>
     public const string OpenCodeConfigVariable = "OPENCODE_CONFIG";

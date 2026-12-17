@@ -14,6 +14,8 @@ public sealed partial class WorkspacePanel
     public void OfferWebPreview(Uri uri)
     {
         if (!uri.IsAbsoluteUri || !PreviewPolicy.IsAllowedWebTab(uri) || uri.UserInfo.Length != 0) return;
+        // A data endpoint an agent called (JSON, an oEmbed or API address) is not a page to look at: offering it shows raw text.
+        if (IsDataEndpoint(uri)) return;
         if (uri.IsLoopback) uri = new UriBuilder(uri) { Query = "", Fragment = "" }.Uri;
         if (_pendingUrls.Count >= 8 || !_observedUrls.Add(uri.AbsoluteUri)) return;
         _pendingUrls.Add(uri);
@@ -22,6 +24,21 @@ public sealed partial class WorkspacePanel
         RefreshBrowserOffers(); BuildStrip();
         // A page the agent serves on this computer opens by itself while the agent works, once it answers; the person can close or switch it freely.
         if (uri.IsLoopback && _workspace.IsRunning && _workspace.Settings.AutoPreviewCompletedArtifacts) _ = OpenLocalPreviewAsync(uri, _browserScope);
+    }
+
+    internal static bool IsDataEndpoint(Uri uri)
+    {
+        var path = uri.AbsolutePath;
+        return path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || path.Contains("/oembed", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/youtubei/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A short label for an offered page: where it is, not the whole address (the address bar of an open tab shows that).</summary>
+    internal static string OfferLabel(Uri uri)
+    {
+        var path = uri.AbsolutePath.Length > 1 ? uri.AbsolutePath : "";
+        var text = uri.Host + (uri.IsDefaultPort ? "" : ":" + uri.Port) + path;
+        return text.Length > 48 ? text[..47] + "…" : text;
     }
 
     private async Task OpenLocalPreviewAsync(Uri uri, int scope)
@@ -53,8 +70,11 @@ public sealed partial class WorkspacePanel
     private void RefreshBrowserOffers()
     {
         _browserOffers.Children.Clear();
-        _browserOffers.IsVisible = _pendingUrls.Count > 0;
-        foreach (var uri in _pendingUrls.Take(8))
+        // A page that is already open in a tab is not offered again: its address is in the address bar.
+        var openPages = BrowserPages().Select(page => page.AbsoluteUri).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var offered = _pendingUrls.Where(uri => !openPages.Contains(uri.AbsoluteUri)).Take(8).ToList();
+        _browserOffers.IsVisible = offered.Count > 0;
+        foreach (var uri in offered)
         {
             var local = uri.IsLoopback;
             var verified = local ? _localPreviewStatus.GetValueOrDefault(uri.AbsoluteUri) : null;
@@ -65,10 +85,10 @@ public sealed partial class WorkspacePanel
                 false => "Local server unavailable or rejected the check",
                 _ => checking ? "Checking local server…" : "Check starts only when you open this preview",
             };
-            var label = Kit.Text(Trex.Core.Runtime.Redactor.ForSharing(uri.AbsoluteUri), "small");
+            var label = Kit.Text(OfferLabel(uri), "small");
             label.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
             label.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-            ToolTip.SetTip(label, status);
+            ToolTip.SetTip(label, Trex.Core.Runtime.Redactor.ForSharing(uri.AbsoluteUri) + "\n" + status);
             var destination = $"{uri.Host}:{uri.Port}{uri.AbsolutePath}";
             var open = Kit.Button(checking ? "Checking…" : "Open Preview",
                 () => { if (local) _ = OpenLocalPreviewAsync(uri, _browserScope); else OpenWeb(uri, observed: true); },

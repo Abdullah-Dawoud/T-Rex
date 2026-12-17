@@ -342,6 +342,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     !invocation.WritesSwitchedOff && (invocation.AllowAnyCommand || access != NativeAccessLevel.Standard), invocation.ApprovedCommands)));
             }
         }
+        // Stream input keeps the call open to messages the person sends while it works.
+        if (invocation.Live is not null) args.AddRange(["--input-format", "stream-json"]);
         if (ModelName.IsValid(invocation.Model)) args.AddRange(["--model", invocation.Model!]);
         if (invocation.Effort is { } effort && Efforts.Contains(effort)) args.AddRange(["--effort", effort]);
         foreach (var folder in invocation.Skills.Select(skill => skill.Folder).Distinct()) args.AddRange(["--add-dir", folder]);
@@ -428,19 +430,32 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
         McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: false));
 
+        IDisposable? live = null;
+        ProcessHandle? running = null;
+        var prompt = WithSkills(invocation.Prompt, invocation.Skills);
         var run = await Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
-            StdinText = WithSkills(invocation.Prompt, invocation.Skills),
+            StdinText = invocation.Live is null ? prompt : StreamMessage(prompt) + "\n",
+            KeepStdinOpen = invocation.Live is not null,
             Timeout = invocation.Timeout,
             Environment = environment,
             Label = $"Claude Code {invocation.Label}",
-            OnStarted = handle => invocation.OnProcessStarted?.Invoke(handle.Pid),
+            OnStarted = handle =>
+            {
+                invocation.OnProcessStarted?.Invoke(handle.Pid);
+                if (invocation.Live is null) return;
+                running = handle;
+                live = invocation.Live.Attach(message => handle.WriteStdinLine(StreamMessage(
+                    "The person sent this while you were working. Apply it, then give your final answer in the format asked for above:\n" + message)));
+            },
             OnStdoutLine = line =>
             {
                 if (TryParseJson(line) is not { } evt) return;
+                // A result means the turn is over: take no more messages, and closing input lets Claude Code finish what it has and exit.
+                if (running is not null && Str(evt, "type") == "result") { live?.Dispose(); running.CloseStdin(); }
                 toolUses += HandleOperationalEvent(evt, observing, agentTasks);
                 switch (Str(evt, "type"))
                 {
@@ -467,6 +482,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 }
             },
         }, cancellationToken).ConfigureAwait(false);
+        live?.Dispose();
 
         if (!isError && result is { Length: > 0 } && run.Outcome == ProcessOutcome.Ok)
         {
@@ -478,6 +494,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         return failure with { Usage = usage, FallbackEligible = failure.FallbackEligible && toolUses == 0, DeniedCommands = deniedCommands,
             SideEffectsPossible = failure.SideEffectsPossible || Volatile.Read(ref changingToolUses) > 0 };
     }
+
+    private static string StreamMessage(string text) => JsonSerializer.Serialize(new { type = "user", message = new { role = "user", content = text } });
 
     /// <summary>The Bash commands a print-mode run was denied, from the result event's permission_denials.</summary>
     internal static IEnumerable<string> DeniedCommands(JsonElement resultEvent)

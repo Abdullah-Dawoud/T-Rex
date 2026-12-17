@@ -16,10 +16,6 @@ This inventory records third-party components referenced by the current T-Rex/Tr
 
 Used only to build and test T-Rex, not shipped: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), Avalonia.BuildServices (build-time only; T-Rex's scripts opt out of its telemetry).
 
-## Speech model
-
-T-Rex ships `ggml-small-q5_1.bin` inside every package, under `runtimes/whisper`. Weights: OpenAI Whisper small, MIT, https://github.com/openai/whisper. Conversion to GGML and q5_1 quantisation: whisper.cpp, MIT, https://github.com/ggerganov/whisper.cpp. The file is pinned by size (190,085,487 bytes) and SHA-256, and a copy that does not match is refused before it is loaded into native code. The model file carries the upstream licence; no other model is bundled.
-
 ## Bundled 3D viewer
 
 `src/Trex.Desktop/Assets/mesh-viewer/` carries a page and the scripts it loads. The page is served from this computer by the app's own loopback server and drawn by the system web view. Nothing is fetched from a network or a CDN at run time, and every file below is free and open source with no paid tier.

@@ -181,11 +181,11 @@ public class ChatQualityTests
         core.Settings.Leader = "codex";
         var profile = core.SettingsStore.LoadProject(sandbox.Project);
         var members = core.BuildMembers(profile, agentIds: ["codex", "antigravity"]);
-        var intent = RequestClassifier.Classify("open the counter page in a browser and click Add one twice");
+        var intent = new RequestIntent(RequestKind.Build, NeededCapability.Browser | NeededCapability.LocalWeb | NeededCapability.EditProject, "test") { Prefers = NeededCapability.ComputerControl };
         var playwright = new ToolServer("playwright-mcp", "Browser (Playwright MCP)", ToolServerKind.Browser, true,
             new Trex.Core.Agents.McpServerSpec("playwright_mcp", "npx", ["-y", "playwright-mcp"], new Dictionary<string, string>(), SkillId: "playwright-mcp"));
         var capabilities = CapabilityRouting.Plan(intent, members, new PermissionSettings(), [playwright], windows: true);
-        var engine = core.CreateRequest(sandbox.Project, "open the counter page in a browser and click Add one twice", new ScriptedHost(), members, profile, [], [], mode: ChatMode.Auto, capabilities: capabilities);
+        var engine = core.CreateRequest(sandbox.Project, "open the counter page in a browser and click Add one twice", new ScriptedHost(), members, profile, [], [], mode: ChatMode.Auto, capabilities: capabilities, intentOverride: intent);
         var session = await engine.RunAsync(CancellationToken.None);
         Assert.Contains(session.Status, new[] { SessionStatus.Complete, SessionStatus.CompleteWithFallback });
         Assert.Single(session.Tasks);

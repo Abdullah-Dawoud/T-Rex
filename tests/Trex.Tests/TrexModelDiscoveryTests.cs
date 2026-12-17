@@ -100,6 +100,13 @@ public sealed class TrexModelDiscoveryTests
         var invocation = new AgentInvocation { Model = model.Id, Effort = "high", Prompt = "fixture", WorkingDirectory = Path.GetTempPath() };
         Assert.Contains("openrouter/fixture#high", OpenCodeAdapter.BuildArguments(invocation, v2: true));
         Assert.DoesNotContain("--variant", OpenCodeAdapter.BuildArguments(invocation, v2: true));
+        // OpenCode 2 reuses a running background service that ignores this run's environment (T-Rex control entry, permission rules).
+        // A private server is used only for OpenCode's own route with the T-Rex control entry; a user's own provider keeps the shared service.
+        var control = new McpServerSpec("trex_control", "x", [], new Dictionary<string, string>()) { ConfigFile = "control.json" };
+        Assert.Contains("--standalone", OpenCodeAdapter.BuildArguments(new AgentInvocation { Model = "opencode/free", Prompt = "x", WorkingDirectory = ".", McpServers = [control] }, v2: true));
+        Assert.DoesNotContain("--standalone", OpenCodeAdapter.BuildArguments(new AgentInvocation { Model = "opencode/free", Prompt = "x", WorkingDirectory = ".", McpServers = [control] }));
+        Assert.DoesNotContain("--standalone", OpenCodeAdapter.BuildArguments(new AgentInvocation { Model = "openrouter/x", Prompt = "x", WorkingDirectory = ".", McpServers = [control] }, v2: true));
+        Assert.DoesNotContain("--standalone", OpenCodeAdapter.BuildArguments(invocation, v2: true));
         Assert.Contains("--variant", OpenCodeAdapter.BuildArguments(invocation));
         Assert.Throws<JsonException>(() => OpenCodeAdapter.ParseCatalog("""{"error":"service unavailable"}"""));
         Assert.Empty(OpenCodeAdapter.ParseCatalog("""{"data":[]}"""));

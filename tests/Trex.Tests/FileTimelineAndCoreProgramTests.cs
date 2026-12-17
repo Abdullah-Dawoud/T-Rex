@@ -75,8 +75,12 @@ public sealed class FileTimelineAndCoreProgramTests
         Assert.Equal(HostApprovalPolicy.Outcome.FullAccess, HostApprovalPolicy.Decide(writeWithoutUndo, false, true, false, false, []));
         Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(writeWithoutUndo, false, false, false, false, []));
         Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(routine, true, true, false, false, []));
+        // Full Access means no questions: every kind of request is answered, and only an explicit ask-every-time rule or no grant asks.
         foreach (var request in new[] { sensitive, execution, unclassified })
-            Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(request, false, true, false, false, []));
+        {
+            Assert.Equal(HostApprovalPolicy.Outcome.FullAccess, HostApprovalPolicy.Decide(request, false, true, false, false, []));
+            Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(request, false, false, false, false, []));
+        }
         var named = new ApprovalRequest("t", "d", []) { ToolId = "graphify", Provider = "graphify", Risk = ApprovalRisk.LocalExecution };
         Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(named, false, false, false, false, []));
     }

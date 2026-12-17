@@ -160,13 +160,10 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     {
         foreach (var skill in skills)
         {
-            builder.Append("- ").Append(skill.Name).Append(": ").Append(skill.Description)
+            // One line per skill, said once: what it is, and where its instructions are. The line is never blank and never repeated.
+            var blurb = Trex.Core.Skills.SkillBlurb.One(skill.Guidance, skill.Description);
+            builder.Append("- ").Append(skill.Name).Append(blurb.Length > 0 ? ": " + blurb : "")
                 .Append(" (instructions: ").Append(Path.Combine(skill.Folder, "SKILL.md")).Append(")\n");
-            // What the entry is and when it fits, so a choice in Auto or Full access is made on the tool's own terms instead of its name.
-            // A catalogue entry always carries guidance. A skill the person wrote or brought in may not, and then the description
-            // is what the agent reads: the line is never blank and the skill is never described by its name alone.
-            var guidance = skill.Guidance is { Length: > 0 } given ? given : skill.Description;
-            if (guidance.Length > 0) builder.Append("  ").Append(guidance).Append('\n');
             if (skill.Assigned && skill.AssignedReason.Length > 0) builder.Append("  Chosen because: ").Append(skill.AssignedReason).Append('\n');
             if (skill.InlineInstructions is { Length: > 0 } inline)
                 builder.Append("  Instructions:\n").Append(inline).Append('\n');

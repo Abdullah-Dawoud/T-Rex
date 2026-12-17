@@ -30,19 +30,10 @@ public sealed class ApprovalScopeLabelTests
             var prompt = PermissionsView.Prompt(workspace, new PendingRuntimeApproval(request.DecisionId, request, project, "chat"));
             var window = new Window { Content = prompt };
             window.Show();
-            var picker = Assert.Single(prompt.GetLogicalDescendants().OfType<ComboBox>());
-            var labels = picker.ItemsSource!.Cast<string>().ToArray();
-
-            // Finding 8 removed "Allow once and ask again next time": it allowed the request while reading like a refusal.
-            Assert.DoesNotContain("Allow once and ask again next time", labels);
-            // The picker names a scope, not a verb: "Just this once", "For this task", "For this chat", "For this project",
-            // "For this provider, in this project". Each choice still has to say how long it lasts, and none may read as a refusal.
-            Assert.All(labels, label => Assert.True(label == "Just this once" || label.StartsWith("For this", StringComparison.Ordinal), label));
-            Assert.DoesNotContain("Ask every time", labels);
-            // Two buttons answer the card; the scope list is behind "More choices".
-            Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Deny");
-            Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Allow once");
-            Assert.Contains(prompt.GetLogicalDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "More choices");
+            // Every answer is its own button on the card; nothing is behind a second press.
+            var names = prompt.GetLogicalDescendants().OfType<Button>().Select(button => AutomationProperties.GetName(button) ?? "").ToArray();
+            Assert.Equal(["Allow once", "Allow for this task", "Allow for this chat", "Always for this project", "Always for this agent", "Deny"], names);
+            Assert.Empty(prompt.GetLogicalDescendants().OfType<ComboBox>());
             window.Close();
         }
         finally

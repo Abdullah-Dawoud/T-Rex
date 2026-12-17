@@ -138,6 +138,13 @@ public sealed class TrexControlBridgeTests
         Assert.DoesNotContain("browser_open", TrexControlBridge.ReadOnlyTools);
         Assert.DoesNotContain("browser_search", TrexControlBridge.ReadOnlyTools);
         Assert.DoesNotContain("terminal_run", TrexControlBridge.ReadOnlyTools);
+        // The hint tells every agent to act itself and to fall back to another tool before giving up. Regression: a model's own browser tool
+        // failed, and it ended with "not connected" instead of using T-Rex's panel, which was connected the whole time.
+        Assert.Contains("try another", ControlBridgeConfig.Hint);
+        Assert.Contains("never answer with a link", ControlBridgeConfig.Hint);
+        // The connection and thread helpers are offered, and a thread's owner can see its progress.
+        foreach (var name in new[] { "thread_peek", "connection_status", "connection_retry" })
+            Assert.Contains(name, TrexControlBridge.KnownTools);
     }
 
     [Theory]

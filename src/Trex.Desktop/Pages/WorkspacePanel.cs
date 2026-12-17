@@ -71,6 +71,8 @@ public sealed partial class WorkspacePanel : UserControl
     public event Action? CollapseRequested;
     public event Action? PopOutRequested;
     public event Action? ExpandRequested;
+    /// <summary>Raised when the Browser surface is brought forward, so the window can offer the chat's side thread beside it.</summary>
+    public event Action? BrowserShown;
     /// <summary>Raised when a surface appears, disappears or changes its count (the collapsed rail follows it).</summary>
     public event Action? IndicatorsChanged;
 
@@ -83,14 +85,13 @@ public sealed partial class WorkspacePanel : UserControl
         _surfaces[WorkspaceSurface.Files] = BuildFilesTab();
         _surfaces[WorkspaceSurface.Preview] = _preview;
         var browserPage = new DockPanel();
-        var browserToolbar = Kit.Row(6, Kit.Button("New tab", () => OpenWeb(new Uri("about:blank")), "subtle", Icons.Plus));
-        browserToolbar.Margin = new Thickness(8, 4, 8, 2);
-        DockPanel.SetDock(browserToolbar, Dock.Top);
-        browserPage.Children.Add(browserToolbar);
         var browserOffersScroll = new ScrollViewer { Content = _browserOffers, MaxHeight = 112,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         DockPanel.SetDock(browserOffersScroll, Dock.Top);
-        browserPage.Children.Add(browserOffersScroll); browserPage.Children.Add(_browserTabs);
+        // The new-tab button sits in the tab strip itself, at its right end, instead of in a bar of its own above the tabs.
+        var newTab = Kit.IconButton(Icons.Plus, "New tab", () => OpenWeb(new Uri("about:blank")));
+        newTab.HorizontalAlignment = HorizontalAlignment.Right; newTab.VerticalAlignment = VerticalAlignment.Top; newTab.Margin = new Thickness(0, 2, 4, 0);
+        browserPage.Children.Add(browserOffersScroll); browserPage.Children.Add(new Grid { Children = { _browserTabs, newTab } });
         _surfaces[WorkspaceSurface.Browser] = browserPage;
         RefreshBrowserOffers();
         _surfaces[WorkspaceSurface.Connections] = new ScrollViewer { Content = _connections };
@@ -156,14 +157,16 @@ public sealed partial class WorkspacePanel : UserControl
 
         _workspace.SessionChanged += () =>
         {
+            var restoreChat = SwitchChatPanel();
             if (_shownSessionId != (_workspace.Session?.Id ?? ""))
             {
                 _shownSessionId = _workspace.Session?.Id ?? "";
                 // The files the panel carries belong to one chat. The captures were kept across a chat change, so a brand new chat opened
                 // with the previous chats' file tabs and a LIVE or Final badge over a file this chat never produced.
                 ResetArtifactPreviews();
-                DropPreviewFromAnotherChat();
+                if (restoreChat is null) DropPreviewFromAnotherChat();
             }
+            restoreChat?.Invoke();
             ResetObservedPagesIfScopeChanged();
             QueueArtifactCapture();
             BuildStrip(); // keeps the LIVE badge in step with the run
@@ -242,8 +245,8 @@ public sealed partial class WorkspacePanel : UserControl
         if (_previewReadPath is not { Length: > 0 } path) return;
         var session = _workspace.Session;
         var produced = session is not null
-            && (ArtifactDelivery.Files(session).Any(item => Trex.Core.Sessions.SessionStore.SamePath(item.Path, path))
-                || session.Changes.Any(change => Trex.Core.Sessions.SessionStore.SamePath(change.Path, path)));
+            && _workspace.ConversationTurns().Any(turn => ArtifactDelivery.Files(turn).Any(item => Trex.Core.Sessions.SessionStore.SamePath(item.Path, path))
+                || turn.Changes.Any(change => Trex.Core.Sessions.SessionStore.SamePath(change.Path, path)));
         if (produced) return;
         _previewReadPath = null;
         _previewTimelineSlot = null;
@@ -391,7 +394,7 @@ public sealed partial class WorkspacePanel : UserControl
             _workspace.SaveSettings();
         }
         if (_surfaces[surface] is RuntimeActivityView runtime) runtime.SetTab(surface.ToString());
-        if (surface == WorkspaceSurface.Browser) OpenPendingPages();
+        if (surface == WorkspaceSurface.Browser) { OpenPendingPages(); BrowserShown?.Invoke(); }
         if (surface == WorkspaceSurface.Files) BuildTree();
         if (surface == WorkspaceSurface.Connections) BuildConnections();
         if (surface == WorkspaceSurface.Changes && !_showingDiff) BuildChanges();
@@ -546,12 +549,29 @@ public sealed partial class WorkspacePanel : UserControl
         tabs.Add(tab);
         Reset(_browserTabs, tabs, tab);
         web.Show(uri, null);
+        RefreshBrowserOffers();
         Select(WorkspaceSurface.Browser);
         return web;
     }
 
     /// <summary>The page the person sees in the browser surface: the selected browser tab.</summary>
     internal WebPreview? ActiveBrowser() => _browserTabs.SelectedItem is TabItem { Content: WebPreview page } ? page : BrowserTabs().Select(tab => tab.Content).OfType<WebPreview>().LastOrDefault();
+
+    /// <summary>The pages open in the browser tabs, in order. A chat keeps these when the person goes to another chat.</summary>
+    internal List<Uri> BrowserPages() => BrowserTabs().Select(tab => (tab.Content as WebPreview)?.Current).OfType<Uri>().ToList();
+
+    internal WorkspaceSurface SelectedSurface => _selected;
+
+    /// <summary>Closes every browser tab, so the next chat shows only its own pages.</summary>
+    internal void CloseAllBrowsers()
+    {
+        var tabs = BrowserTabs();
+        if (tabs.Count == 0) return;
+        tabs.Clear();
+        Reset(_browserTabs, tabs, null);
+        if (_selected == WorkspaceSurface.Browser) _selected = WorkspaceSurface.Activity;
+        BuildStrip();
+    }
 
     /// <summary>Closes the selected browser tab (agents use it to tidy up after themselves).</summary>
     internal bool CloseActiveBrowser()

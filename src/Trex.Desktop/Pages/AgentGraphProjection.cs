@@ -82,7 +82,8 @@ public static class AgentGraphProjection
                 && (item.RunId.Length > 0 ? invocations.Contains((item.RunId, item.TaskId)) : startIds.Contains(item.Id))
                 && (group.Key.Child.Length > 0 ? start.NativeId.Length > 0 ? item.NativeId == start.NativeId : startIds.Contains(item.Id)
                     : item.Kind is not (RuntimeEventKind.SubAgentStarted or RuntimeEventKind.SubAgentCompleted))).ToArray();
-            var actorKey = Key("agent", group.Key.SessionId, group.Key.Agent, group.Key.Demo.ToString(), group.Key.Child);
+            // One circle per agent for the whole chat: the key of a root agent does not carry the turn (session) it ran in.
+            var actorKey = Key("agent", group.Key.Child.Length > 0 ? group.Key.SessionId : "", group.Key.Agent, group.Key.Demo.ToString(), group.Key.Child);
             if (!group.Key.Demo && group.Key.Child.Length == 0)
             {
                 var runIds = group.Select(item => item.RunId).Where(id => id.Length > 0).ToHashSet(StringComparer.Ordinal);
@@ -121,7 +122,7 @@ public static class AgentGraphProjection
             if (nodes.Any(node => node.Kind == AgentGraphNodeKind.Agent && node.Agent == group.Key.Agent
                 && node.Evidence.Any(item => (item.Source == RuntimeEventSource.Synthetic) == group.Key.Demo))) continue;
             var evidence = group.ToArray(); var last = evidence.LastOrDefault(item => item.Kind != RuntimeEventKind.UsageUpdated) ?? evidence[^1];
-            nodes.Add(new(Key("agent", group.Key.SessionId, group.Key.Agent, group.Key.Demo.ToString(), ""), AgentGraphNodeKind.Agent,
+            nodes.Add(new(Key("agent", "", group.Key.Agent, group.Key.Demo.ToString(), ""), AgentGraphNodeKind.Agent,
                 group.Key.Agent, group.Key.Agent, "Evidence recorded", tasks.FirstOrDefault(task => task.Id == last.TaskId)?.Label ?? last.TaskId,
                 last.Title, "No start or finish record for this; it does not show what an agent is doing now.", last.Id, evidence));
         }
@@ -138,7 +139,7 @@ public static class AgentGraphProjection
             var stableIdentity = group.Where(run => run.AgentId.Length > 0 && run.Provider.Length > 0)
                 .Select(run => (run.AgentId, run.Provider)).Distinct().Take(2).ToArray();
             var recordKey = stableIdentity.Length == 1 ? Key("agent-identity", stableIdentity[0].AgentId, stableIdentity[0].Provider)
-                : Key("record", sessionId, group.Key);
+                : Key("record", "", group.Key);
             nodes.Add(new(recordKey, AgentGraphNodeKind.Agent, group.Key, group.Key, state,
                 task?.Label ?? (run.Purpose.Length > 0 ? RunWords.Purpose(run.Purpose) : run.TaskId), "Record of a past call",
                 "A record of a past call. Nothing is inferred about what is running now." + (run.Reason.Length > 0 ? " " + run.Reason : ""),

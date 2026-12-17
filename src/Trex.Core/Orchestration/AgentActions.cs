@@ -25,7 +25,7 @@ public static partial class AgentActions
     public const int MaximumPerReply = 4;
 
     /// <summary>The one line agents are told about the format. Kept short on purpose.</summary>
-    public const string Protocol = "\nTo offer the user a one-click step (open a web page, install a missing tool or skill, open a T-Rex page), add a fenced block ```trex-action {\"kind\":\"open_url|install_tool|open_page\",\"label\":\"Short button text\",\"target\":\"https URL, catalog id or page id\"}``` instead of telling the user to run commands.\n";
+    public const string Protocol = "\nTo give the user a one-click step, add a fenced block ```trex-action {\"kind\":\"open_url|install_tool|open_page\",\"label\":\"Short button text\",\"target\":\"https URL, catalog id or page id\"}``` instead of telling the user to run commands.\n";
 
     /// <summary>T-Rex pages an action may open.</summary>
     public static readonly IReadOnlySet<string> Pages = new HashSet<string>(StringComparer.Ordinal)

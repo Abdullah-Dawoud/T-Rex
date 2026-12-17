@@ -74,7 +74,7 @@ public sealed class ApprovalPolicyTests
         Assert.Equal(HostApprovalPolicy.Outcome.InternalReversible, HostApprovalPolicy.Decide(read, false, false, false, false, []));
         Assert.Equal(HostApprovalPolicy.Outcome.InternalReversible, HostApprovalPolicy.Decide(undoableWrite, false, false, false, false, []));
         foreach (var risk in new[] { ApprovalRisk.Network, ApprovalRisk.ExternalWrite, ApprovalRisk.Sensitive, ApprovalRisk.Destructive, ApprovalRisk.Financial, ApprovalRisk.LocalExecution, ApprovalRisk.Unknown })
-            Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(new ApprovalRequest("t", "d", []) { Risk = risk }, false, true, false, false, []));
+            Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(new ApprovalRequest("t", "d", []) { Risk = risk }, false, false, false, false, []));
         // An explicit ask-every-time rule is configuration and still wins.
         Assert.Equal(HostApprovalPolicy.Outcome.Ask, HostApprovalPolicy.Decide(read, askEveryTime: true, false, false, false, []));
     }

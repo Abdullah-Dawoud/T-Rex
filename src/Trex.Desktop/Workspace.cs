@@ -36,19 +36,30 @@ public sealed partial class Workspace : IEngineHost
     private TaskCompletionSource<string?>? _answer;
     private System.Timers.Timer? _draftTimer;
     private readonly bool _primaryState;
+    private readonly SideThreadScope? _side;
 
-    public Workspace(TrexCore core, string? projectPath = null)
+    /// <summary>Set when this workspace holds a side thread of another chat: it shares that chat's folder and never touches the folder's last chat or draft.</summary>
+    public bool IsSideThread => _side is not null;
+
+    /// <summary>The first session of the chat that is open here: what a side thread opened from it is tied to.</summary>
+    public string ConversationRootId => Thread.Count > 0 ? Thread[0].Id : Session?.Id ?? "";
+
+    public Workspace(TrexCore core, string? projectPath = null, SideThreadScope? side = null)
     {
         Core = core;
+        _side = side;
         // First subscribers, so every other handler sees the new team.
         SettingsChanged += InvalidateMembers; ProjectChanged += InvalidateMembers; ScanChanged += InvalidateMembers;
-        _primaryState = projectPath is null;
-        State = _primaryState ? core.SettingsStore.LoadState() : new AppState { Project = projectPath! };
+        _primaryState = projectPath is null && side is null;
+        State = _primaryState ? core.SettingsStore.LoadState() : new AppState { Project = projectPath ?? "" };
+        foreach (var (chat, folder) in State.ChatGrants) _chatGrants[chat] = folder;
         ComposerChatId = NewChatId();
         var selectedPath = projectPath ?? (State.Project.Length > 0 ? State.Project : core.Settings.LastProject);
-        if (selectedPath.Length > 0 && Directory.Exists(selectedPath)) Project = core.SettingsStore.LoadProject(selectedPath);
+        // A side thread works in the very profile of the chat it belongs to, so a grant given there holds here too.
+        if (side is not null) Project = side.Project;
+        else if (selectedPath.Length > 0 && Directory.Exists(selectedPath)) Project = core.SettingsStore.LoadProject(selectedPath);
         if (Project is { } initial) State.ChatMode = initial.ChatMode;
-        RestoreDraftAttachments(Project?.DraftAttachments ?? State.DraftAttachments);
+        if (side is null) RestoreDraftAttachments(Project?.DraftAttachments ?? State.DraftAttachments);
         _draftAttachmentSnapshot = PendingAttachments.ToArray();
         PendingAttachments.CollectionChanged += (_, _) =>
         {
@@ -67,9 +78,10 @@ public sealed partial class Workspace : IEngineHost
         // "Trust this session" lasts until T-Rex restarts.
         if (Settings.Approvals.Mode == ApprovalMode.TrustSession) { Settings.Approvals.Mode = ApprovalMode.Smart; core.SaveSettings(Settings); }
         Mode = Enum.TryParse<ChatMode>(State.ChatMode, true, out var mode) ? mode : ChatMode.Auto;
-        if (Project?.LastSessionId is { Length: > 0 } last && Core.Sessions.Load(last) is { } previous) ShowSession(previous);
+        if (side is not null) { }
+        else if (Project?.LastSessionId is { Length: > 0 } last && Core.Sessions.Load(last) is { } previous) ShowSession(previous);
         else if (Project is null && State.LastChatSessionId is { Length: > 0 } chat && Core.Sessions.Load(chat) is { Projectless: true } conversation) ShowSession(conversation);
-        if (Session is null) ResumeDraftChat();
+        if (Session is null && side is null) ResumeDraftChat();
         ProjectChanged += UpdateGraphWatch;
         SettingsChanged += UpdateGraphWatch;
         ConnectionsChanged += UpdateGraphWatch;
@@ -227,6 +239,7 @@ public sealed partial class Workspace : IEngineHost
     public DiscoveryResult? Scan { get; private set; }
     public bool Scanning { get; private set; }
     public RequestEngine? Engine { get; private set; }
+    private Func<IReadOnlyList<TeamMember>>? _teamNow;
     public Session? Session { get; private set; }
     public bool IsRunning => Engine is not null;
     public PendingQuestion? Question { get; private set; }
@@ -258,15 +271,16 @@ public sealed partial class Workspace : IEngineHost
     /// Installs a catalog skill the planner chose during a request (the user has just allowed it) and returns it ready to supply. The files
     /// come from the catalog's pinned source and every SHA-256 is checked, the same install the Skills page runs.
     /// </summary>
-    private async Task<SkillContext?> InstallCatalogSkillAsync(string id, CancellationToken token)
+    private async Task<CandidateInstall?> InstallCatalogSkillAsync(string id, CancellationToken token)
     {
         var manifest = Core.Skills.Catalog().Skills.FirstOrDefault(skill => skill.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         if (manifest is null) return null;
         var installed = await Core.Skills.InstallAsync(manifest, null, null, token).ConfigureAwait(false);
         var contexts = new List<SkillContext>();
-        Core.Skills.AddApproved(installed, contexts, []);
+        var servers = new List<McpServerSpec>();
+        Core.Skills.AddApproved(installed, contexts, servers);
         Avalonia.Threading.Dispatcher.UIThread.Post(NotifyConnectionsChanged);
-        return contexts.FirstOrDefault();
+        return contexts.Count + servers.Count == 0 ? null : new(contexts.FirstOrDefault(), servers.FirstOrDefault());
     }
     public event Action? RunSkillsChanged;
 
@@ -347,6 +361,9 @@ public sealed partial class Workspace : IEngineHost
             if (!IsRunning) Core.Sessions.Save(session);
         }
         InvalidateMembers();
+        if (IsRunning && Engine is { } engine && _teamNow is { } team && ReferenceEquals(engine.Session, Session))
+            try { if (team() is { Count: > 0 } next) engine.SetTeam(next); }
+            catch (InvalidOperationException ex) { Ui?.Toast("The running task keeps its agents", ex.Message, ToastKind.Info); }
         ChatAgentsChanged?.Invoke();
     }
 
@@ -374,7 +391,8 @@ public sealed partial class Workspace : IEngineHost
     {
         var installed = Core.Skills.Installed();
         var ids = SkillSelection.Resolve(installed, SkillContext(draft), SkillOverrides);
-        return installed.Where(skill => ids.Contains(skill.Id)).ToList();
+        // A skill whose files no longer match what was installed is not supplied, so it is not counted as on either.
+        return installed.Where(skill => ids.Contains(skill.Id) && Core.Skills.IntegrityProblem(skill) is null).ToList();
     }
 
     private string SkillContext(string request) => request + " " + string.Join(" ", PendingAttachments.Select(Path.GetFileName));
@@ -499,7 +517,7 @@ public sealed partial class Workspace : IEngineHost
         ClearDraftFullAccess();
         // Full Access is granted for a folder, so clearing the folder ends this chat's grant: reopening the same folder later must not restore a switch
         // the person has already been told is off. A run parked in the background keeps the grant it captured when it started.
-        RevokeFullAccess(null, Session?.Id);
+        RevokeChatGrant(Session?.Id);
         Project = null;
         var projectlessDraft = State.DraftAttachments.ToList();
         RestoreDraftAttachments([]);
@@ -1304,6 +1322,13 @@ public sealed partial class Workspace : IEngineHost
                     : member)
                 .Where(member => member.Privacy == Trex.Core.Agents.PrivacyKind.Local).ToList();
         }
+        // The same team rules apply when the person changes agents or models while this run is live.
+        Func<IReadOnlyList<TeamMember>>? teamNow = inspectionOnly ? null : () =>
+        {
+            var next = Core.BuildMembers(profile, teamId, ChatAgents is { Count: > 0 } ? ChatAgents.ToArray() : null, ChatModels);
+            if (jobTeam?.Approval == Trex.Core.Teams.ApprovalLevel.ReadOnly) next = next.Select(member => member with { CanWrite = false }).ToList();
+            return jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? next.Where(member => member.Privacy == Trex.Core.Agents.PrivacyKind.Local).ToList() : next;
+        };
         if (members.Count == 0)
         {
             Ui?.Toast("No AI is connected yet", jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst ? $"{jobTeam.Name} uses local models only. Start Ollama and turn it on in AI Team." : "Connect one to start.", ToastKind.Error);
@@ -1504,6 +1529,10 @@ public sealed partial class Workspace : IEngineHost
             Settings.Approvals.AllowCommands, jobTeam?.Efficiency == Trex.Core.Teams.EfficiencyHint.LocalFirst)).Select(skill => skill.Id).ToHashSet();
         chosenSkills = chosenSkills.Where(permittedSkills.Contains).ToArray();
         var active = Core.Skills.ForRequest(null, chosenSkills);
+        // A skill the user switched on must reach the agent. If it cannot (its files changed, a permission is denied), say so instead of dropping it.
+        foreach (var skill in installedSkills.Where(skill => chosenSkills.Contains(skill.Id, StringComparer.OrdinalIgnoreCase)
+            && !active.Instructions.Any(item => item.Id == skill.Id) && !active.NeedApproval.Any(item => item.Skill.Id == skill.Id) && skill.Manifest.Kind == SkillKind.Instructions))
+            Ui?.Toast("Skill not used: " + skill.Manifest.Name, Core.Skills.IntegrityProblem(skill) ?? "It could not be supplied.", ToastKind.Info);
         var instructions = active.Instructions.ToList();
         var servers = active.McpServers.ToList();
         // The library is an open toolbox in every team mode: everything registered, enabled and permitted is a candidate, and the planning
@@ -1526,7 +1555,12 @@ public sealed partial class Workspace : IEngineHost
         // Skills in T-Rex's catalog that are not installed yet are candidates too: the best skill for a request is often one nobody installed
         // in advance. Chosen, it is installed for the step after one question (see RequestEngine.InstallChosenSkillAsync).
         var catalogCandidates = inspectionOnly || Core.Skills.SafeMode ? [] : SkillSelection.InstallableFromCatalog(Core.Skills.Catalog().Skills, installedSkills,
-            OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux").Where(manifest => !chosenSkills.Contains(manifest.Id)).ToList();
+            OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux",
+            // A hosted tool sends data off this computer, so Local only, a team that prefers local, or MCP or network switched off keeps it out.
+            hostedTools: Settings.Permissions is { McpTools: true, Network: true } && Settings.Routing != RoutingPreset.LocalOnly
+                && jobTeam?.Efficiency != Trex.Core.Teams.EfficiencyHint.LocalFirst)
+            .Where(manifest => !chosenSkills.Contains(manifest.Id) && !routedTools.Contains(manifest.Id)
+                && SkillManager.PolicyAllows(manifest, Settings.Permissions, Settings.Approvals.AllowCommands, false)).ToList();
         var candidatesToInstall = catalogCandidates.Select(manifest => manifest.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidateSet = CapabilityCandidateSet.Build(
             candidateSkills.Select(SkillSelection.Describe).Concat(catalogCandidates.Select(SkillSelection.DescribeCatalog)),
@@ -1562,7 +1596,7 @@ public sealed partial class Workspace : IEngineHost
             var previous = continueFrom is null ? "" : ConversationContext(Thread.Where(turn => turn.Id != continueFrom.Id).Append(continueFrom));
             if (uncertainNote.Length > 0) previous += uncertainNote;
             var fullAccess = CaptureNativeWorkspaceGrant(profile, grantOwner);
-            grantsFullAccess = fullAccess is not null;
+            grantsFullAccess = fullAccess?.Invoke() == true;
             var teamName = teamId is not null ? Settings.Teams.FirstOrDefault(team => team.Id == teamId)?.Name ?? "" : "";
             // Approvals this run raises are attributed to its own chat and project and decided under its own grant, also in the background.
             var host = new RequestHost(this, new ApprovalOrigin(projectless ? null : profile, projectless ? "" : profile.Path, grantOwner));
@@ -1573,9 +1607,10 @@ public sealed partial class Workspace : IEngineHost
                 nativeWorkspaceAutonomy: fullAccess,
                 // The run keeps its own project's write permission while it is parked and another chat is on screen.
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
-                    && fullAccess?.Invoke() != false,
+                    && (!grantsFullAccess || fullAccess?.Invoke() == true),
                 candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, candidatesNeedingConsent: candidatesNeedingConsent, spareMembers: SpareMembersFor(profile, members),
                 candidatesToInstall: candidatesToInstall, installCandidateSkill: InstallCatalogSkillAsync,
+                candidateEndpoints: catalogCandidates.Where(manifest => manifest.Mcp is not null).ToDictionary(manifest => manifest.Id, manifest => manifest.Mcp!.Url, StringComparer.OrdinalIgnoreCase),
                 skillsOffForRun: RunSkillsOff);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
             if (inspectionOnly)
@@ -1593,6 +1628,9 @@ public sealed partial class Workspace : IEngineHost
         }
 
         // The new turn continues the conversation on screen, or starts a new one.
+        if (_side is not null) engine.Session.ParentSessionId = _side.ParentRootId;
+        // A thread opened in the main chat keeps being a thread: its next turn is listed under the chat it came from, not as a chat of its own.
+        else if ((continueFrom ?? Session)?.ParentSessionId is { Length: > 0 } threadOf) engine.Session.ParentSessionId = threadOf;
         if (!engine.PersistBeforeDispatch())
         {
             QueueComposerMessage(request, "draft");
@@ -1608,6 +1646,7 @@ public sealed partial class Workspace : IEngineHost
         PendingAttachments.Clear();
         LastAttachments = attachments;
         Engine = engine;
+        _teamNow = teamNow;
         grantOwner.Session = engine.Session;
         if (grantsFullAccess) { engine.Session.FullAccess = true; GrantChat(engine.Session.Id, projectless ? "" : profile.Path); }
         Session = engine.Session;
@@ -1618,7 +1657,8 @@ public sealed partial class Workspace : IEngineHost
         Core.Log.Write("request_preparation_timing", new { session = engine.Session.Id, kind = intent.Kind.ToString(), classificationMs, memberSelectionMs, autoTeamsMs, capabilityPlanMs, skillPreparationMs,
             engineCreateMs = System.Diagnostics.Stopwatch.GetElapsedTime(engineCreateStarted).TotalMilliseconds,
             elapsedMs = System.Diagnostics.Stopwatch.GetElapsedTime(submissionStamp).TotalMilliseconds });
-        if (Project is { } activeProject)
+        if (_side is not null) { }
+        else if (Project is { } activeProject)
         {
             activeProject.LastSessionId = engine.Session.Id;
             try { Core.SettingsStore.SaveProject(activeProject); }
@@ -1950,7 +1990,8 @@ public sealed partial class Workspace : IEngineHost
         MarkRead(session);
         LastAttachments = session.InputAttachments;
         Question = session.Question;
-        if (Project is { } activeProject && Trex.Core.Sessions.SessionStore.SamePath(activeProject.Path, session.Project))
+        if (_side is not null) { }
+        else if (Project is { } activeProject && Trex.Core.Sessions.SessionStore.SamePath(activeProject.Path, session.Project))
         {
             activeProject.LastSessionId = session.Id;
             Core.SettingsStore.SaveProject(activeProject);
@@ -1974,7 +2015,8 @@ public sealed partial class Workspace : IEngineHost
         SaveComposerChatId();
         _fullAccessProject = null; // a new chat starts with Full Access off (a trusted folder still grants it)
         Question = null;
-        if (Project is { } activeProject) { activeProject.LastSessionId = ""; Core.SettingsStore.SaveProject(activeProject); }
+        if (_side is not null) { }
+        else if (Project is { } activeProject) { activeProject.LastSessionId = ""; Core.SettingsStore.SaveProject(activeProject); }
         else State.LastChatSessionId = "";
         SaveState();
         Thread.Clear();
@@ -2030,6 +2072,7 @@ public sealed partial class Workspace : IEngineHost
 
     private void SaveComposerChatId()
     {
+        if (_side is not null) return;
         if (Project is { } project)
         {
             if (project.DraftChatId == ComposerChatId) return;
@@ -2068,7 +2111,7 @@ public sealed partial class Workspace : IEngineHost
     {
         try
         {
-        if (Project is { } project)
+        if (Project is { } project && _side is null)
         {
             project.DraftAttachments = _draftAttachmentSnapshot.ToList();
             project.DraftChatId = ComposerChatId;

@@ -43,6 +43,15 @@ public sealed class DeclaredToolEffectTests
     }
 
     [Fact]
+    public void A_declared_only_hint_is_flagged_so_a_browser_navigate_is_asked_about_not_refused()
+    {
+        var args = JsonSerializer.SerializeToElement(new { url = "https://mail.google.com" });
+        Assert.True(McpCallPolicy.Request(Spec(), "browser_navigate", args, declaresDestructive: true).DeclaredOnlyDestructive);
+        Assert.False(McpCallPolicy.Request(Spec(), "delete_file", args, declaresDestructive: true).DeclaredOnlyDestructive);
+        Assert.False(McpCallPolicy.Request(Spec(), "browser_navigate", args).DeclaredOnlyDestructive);
+    }
+
+    [Fact]
     public void Only_a_true_annotation_counts_as_a_declaration()
     {
         using var document = JsonDocument.Parse(

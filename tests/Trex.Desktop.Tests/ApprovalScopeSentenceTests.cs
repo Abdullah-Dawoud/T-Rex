@@ -33,20 +33,9 @@ public sealed class ApprovalScopeSentenceTests
             window.Show();
             List<string> Texts() => prompt.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
 
-            // The card opens on "Just this once", and says only that.
-            Assert.Contains(PermissionsView.ScopeSentence(ApprovalScope.Once), Texts());
-            Assert.DoesNotContain(PermissionsView.ScopeSentence(ApprovalScope.Project), Texts());
-
-            var picker = Assert.Single(prompt.GetLogicalDescendants().OfType<ComboBox>());
-            var labels = picker.ItemsSource!.Cast<string>().ToList();
-            picker.SelectedIndex = labels.IndexOf("For this project");
-            Assert.True(picker.SelectedIndex > 0);
-
-            var after = Texts();
-            Assert.Contains(PermissionsView.ScopeSentence(ApprovalScope.Project), after);
-            // The sentence that was true for "Just this once" must be gone, not left standing beside the new one.
-            Assert.DoesNotContain(PermissionsView.ScopeSentence(ApprovalScope.Once), after);
-            Assert.DoesNotContain("Saves this permission for this project, and keeps it after a restart.", string.Join("\n", after));
+            // No single sentence may sit beside several answers: "Applies to this action only." next to "Always for this project" said the opposite.
+            foreach (var scope in Enum.GetValues<ApprovalScope>())
+                Assert.DoesNotContain(PermissionsView.ScopeSentence(scope), Texts());
             window.Close();
         }
         finally

@@ -26,7 +26,7 @@ namespace Trex.Desktop;
 /// Application shell: navigation, top bar (project, team, search), the page
 /// area, the live team panel, dialogs, toasts and keyboard shortcuts.
 /// </summary>
-public sealed class MainWindow : Window, IWorkspaceUi
+public sealed partial class MainWindow : Window, IWorkspaceUi
 {
     // A page's digit belongs to the page, not to its place in the sidebar: adding a page never renumbers another, and a
     // page with no free digit gets none rather than pushing the others along. Settings keeps "," as its only key.
@@ -99,11 +99,26 @@ public sealed class MainWindow : Window, IWorkspaceUi
 
     internal bool SidebarCollapsed => _sidebarCollapsed;
 
+    private Control? _navDefault;
+    private string _previousPage = "home";
+
+    /// <summary>
+    /// Settings takes over the left sidebar: its section list replaces the usual buttons and chats, with a way back. On the narrow rail the
+    /// usual sidebar stays, because a list of section names does not fit there.
+    /// </summary>
+    private void ApplySidebarContent()
+    {
+        if (_navDefault is null) return;
+        var settings = _current is SettingsPage page && !_sidebarCollapsed ? page : null;
+        _navHost.Child = settings is null ? _navDefault : settings.SidebarView(() => Navigate(_previousPage is "settings" ? "home" : _previousPage));
+    }
+
     private void ApplySidebar()
     {
         var rail = _sidebarCollapsed;
         var width = rail ? SidebarRailWidth : SidebarWidth;
         _navSlot.Width = width; _navHost.Width = width;
+        ApplySidebarContent();
         _navHost.Padding = rail ? new Thickness(4, 12) : new Thickness(10, 12);
         foreach (var label in _navLabels) label.IsVisible = !rail;
         foreach (var button in _navItemButtons)
@@ -197,11 +212,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Closing += (_, e) =>
         {
             // Closing the window stops a running request, so it is asked about once, like a restart for an update.
-            if (!ShouldAskBeforeClosing(workspace.IsRunning, _closeConfirmed)) return;
+            if (!ShouldAskBeforeClosing(workspace.IsRunning || SideThreadRunning, _closeConfirmed)) return;
             e.Cancel = true;
             _ = ConfirmCloseWhileRunningAsync();
         };
-        Closed += (_, _) => { workspace.Core.ControlBridge = null; _ = _controlBridge.DisposeAsync().AsTask(); workspace.Core.Downloads.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueInstallToasts; };
+        Closed += (_, _) => { ShutdownSideThreads(); workspace.Core.ControlBridge = null; _ = _controlBridge.DisposeAsync().AsTask(); workspace.Core.Downloads.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueDownloadNavigationRefresh; workspace.Core.Integrations.Jobs.Changed -= QueueInstallToasts; };
         RefreshDownloadNavigation();
         _root.Children.Add(_shell);
         _root.Children.Add(_palette);
@@ -216,6 +231,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
         if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, BuildMacMenu());
         workspace.ProjectChanged += UpdateProjectButton;
         workspace.SessionChanged += UpdateTitle;
+        workspace.SessionChanged += KeepSideThreadWithChat;
+        // The first time an agent makes a plan in a chat, the side panel opens on the graph so the person sees the work take shape. Once per chat.
+        workspace.Tasks.CollectionChanged += (_, _) => ShowGraphForNewPlan();
+        workspace.ProjectChanged += () => CloseSideThread(dismiss: false);
+        // A thread opens only when the person clicks its dot or the agent starts one; showing the browser never opens or creates one.
         UpdateProjectButton();
         SizeChanged += (_, _) => UpdateLayoutForWidth();
         Opened += OnOpened;
@@ -413,6 +433,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         // Staged discovery: the window is already usable; results arrive in the background.
         await _workspace.ScanAsync();
         await CheckForUpdatesQuietlyAsync();
+        StartUpdateTimer();
     }
 
     /// <summary>
@@ -440,6 +461,39 @@ public sealed class MainWindow : Window, IWorkspaceUi
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("update_outcome_failed", ex); }
     }
 
+    private Button? _updateButton;
+    private string _updateNotified = "";
+    private Avalonia.Threading.DispatcherTimer? _updateTimer;
+
+    /// <summary>
+    /// A new release stays visible: a button above Settings until it is installed, and one toast per version. Checks repeat while T-Rex stays
+    /// open, so a person who never restarts still hears about it.
+    /// </summary>
+    private void ShowUpdateAvailable(string version)
+    {
+        if (_updateButton is null)
+        {
+            _updateButton = Kit.Button("Update available", () => { Navigate("settings"); Page<SettingsPage>("settings").ShowSection("updates"); }, "primary", Icons.Download);
+            _updateButton.IsVisible = false;
+            _updateButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _navBottom.Children.Insert(0, _updateButton);
+        }
+        _updateButton.IsVisible = version.Length > 0;
+        if (version.Length == 0) return;
+        _updateButton.Content = $"Update available · {version}";
+        if (_updateNotified == version) return;
+        _updateNotified = version;
+        Toast($"{TrexInfo.DisplayName} {version} is available", "Open Settings > Updates to install it.", ToastKind.Info);
+    }
+
+    private void StartUpdateTimer()
+    {
+        if (_updateTimer is not null) return;
+        _updateTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesQuietlyAsync();
+        _updateTimer.Start();
+    }
+
     /// <summary>At most once a day, and only when the user allows it. Offline is not an error, and a check that failed is tried again next start.</summary>
     private async Task CheckForUpdatesQuietlyAsync()
     {
@@ -451,7 +505,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         {
             var info = await _workspace.Core.Updates.CheckAsync(CancellationToken.None);
             completed = true;
-            if (info.Available) Toast($"{TrexInfo.DisplayName} {info.LatestVersion} is available", "Open Settings > Updates to install it.", ToastKind.Info);
+            ShowUpdateAvailable(info.Available ? info.LatestVersion : "");
         }
         catch (Exception ex) { _workspace.Core.Log.Error("update_check_failed", ex); }
         // Recorded only when the check reached the server: a failure here must not keep T-Rex from checking for the next day.
@@ -539,7 +593,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
         DockPanel.SetDock(_nav, Dock.Top);
         _navBottom.Margin = new Thickness(0, 8, 0, 0);
         _sidebarList.Margin = new Thickness(0, 6, 0, 0);
-        _navHost.Child = new DockPanel { Children = { _navBottom, _nav, _sidebarList } };
+        _navDefault = new DockPanel { Children = { _navBottom, _nav, _sidebarList } };
+        _navHost.Child = _navDefault;
         _navHost.Padding = new Thickness(10, 12);
         _navHost.Width = SidebarWidth;
         _navHost.HorizontalAlignment = HorizontalAlignment.Left;
@@ -569,6 +624,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
         Grid.SetColumn(_splitter, 2);
         _splitter.DragCompleted += (_, _) =>
         {
+            if (_threadSlot is not null) return;
             _workspace.Settings.WorkspacePanelWidth = Math.Round(Math.Clamp(_shell.ColumnDefinitions[3].ActualWidth, PanelMinWidth, PanelMaxWidth));
             _workspace.SaveSettings();
         };
@@ -746,7 +802,8 @@ public sealed class MainWindow : Window, IWorkspaceUi
         // The panel docks only while the page keeps a readable width beside it: the sidebar, the panel's own minimum and the
         // reading column. Narrower than that it floats over the page, because an empty panel taking the room from the work is
         // what squeezed the content column to about 150 px at 720 wide.
-        _overlay = Bounds.Width > 0 && Bounds.Width < SidebarWidth + PanelMinWidth + ReadingMinWidth;
+        var panelMin = _threadSlot is null ? PanelMinWidth : SplitMinWidth;
+        _overlay = Bounds.Width > 0 && Bounds.Width < SidebarWidth + panelMin + ReadingMinWidth;
         _rail.IsVisible = !(open && !_overlay);
         _sidePanel.IsVisible = open;
         _splitter.IsVisible = open && !_overlay;
@@ -759,11 +816,11 @@ public sealed class MainWindow : Window, IWorkspaceUi
             column.Width = new GridLength(0);
             Grid.SetColumn(_sidePanel, open ? 1 : 3);
             Grid.SetColumnSpan(_sidePanel, open ? 3 : 1);
-            _sidePanel.HorizontalAlignment = HorizontalAlignment.Stretch;
-            // Before the first layout the window has no size yet: fall back to the compact width.
-            // Over a narrow window the panel is a drawer, and a drawer that stops half way leaves the page's own words cut
-            // at its edge: it covers the page whole, and closing it gives the full reading column back.
-            _sidePanel.Width = double.NaN;
+            // Over a narrow window the panel is a drawer from the right edge. It never covers the page whole: a strip of the page stays
+            // visible and clickable, so there is always something to see and a way back (a panel over everything could not be closed).
+            var drawer = Bounds.Width > 0 ? Math.Min(Math.Max(PanelMinWidth, _workspace.Settings.WorkspacePanelWidth), Bounds.Width * 0.82) : double.NaN;
+            _sidePanel.HorizontalAlignment = open && !double.IsNaN(drawer) ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+            _sidePanel.Width = open ? drawer : double.NaN;
             _sidePanel.ZIndex = open ? 20 : 0;
             _sidePanel.BoxShadow = open ? BoxShadows.Parse("-8 0 24 0 #40000000") : default;
         }
@@ -776,11 +833,22 @@ public sealed class MainWindow : Window, IWorkspaceUi
             _sidePanel.ZIndex = 0;
             _sidePanel.BoxShadow = default;
             // Compact by default (the saved width, at most a third of the window); wide takes about half.
+            if (_threadSlot is not null)
+            {
+                // The browser and the thread share the panel's column, so it takes more of the window while they sit side by side.
+                var split = Math.Max(SplitMinWidth, Math.Min(SplitMaxWidth, Bounds.Width * 0.62));
+                if (column.Width.Value < SplitMinWidth || column.Width.Value > split) column.Width = new GridLength(split);
+                column.MinWidth = SplitMinWidth;
+                column.MaxWidth = Math.Max(SplitMinWidth, Math.Min(SplitMaxWidth, Bounds.Width * 0.75));
+            }
+            else
+            {
             var limit = Math.Max(PanelMinWidth, Math.Min(PanelMaxWidth, Bounds.Width * (_workspace.Settings.WorkspacePanelWide ? 0.5 : 0.34)));
             var width = _workspace.Settings.WorkspacePanelWide ? limit : Math.Clamp(_workspace.Settings.WorkspacePanelWidth, PanelMinWidth, limit);
             if (column.Width.Value < 1 || column.Width.Value > limit || _workspace.Settings.WorkspacePanelWide) column.Width = new GridLength(width);
             column.MinWidth = PanelMinWidth;
             column.MaxWidth = Math.Max(PanelMinWidth, Math.Min(PanelMaxWidth, Bounds.Width * 0.6));
+            }
         }
         // The rail and the panel's own header open and close it; the top bar stays free of it.
         _panelToggle.IsVisible = false;
@@ -818,6 +886,7 @@ public sealed class MainWindow : Window, IWorkspaceUi
     private void PopOutPanel()
     {
         if (_panelWindow is not null) { _panelWindow.Activate(); return; }
+        CloseSideThread(dismiss: false);
         _sidePanel.Child = null;
         _panelWindow = new Window
         {
@@ -855,7 +924,9 @@ public sealed class MainWindow : Window, IWorkspaceUi
     public void Navigate(string id)
     {
         if (!_pages.TryGetValue(id, out var page)) return;
+        if (_current is not null && _current.Id != "settings") _previousPage = _current.Id;
         _current = page;
+        ApplySidebarContent();
         _content.Content = page.View;
         // Skills has its own entry and its own page: pointing its highlight at Tools told a person standing on Skills that
         // they were on Tools.

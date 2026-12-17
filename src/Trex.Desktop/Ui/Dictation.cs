@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Trex.Desktop.Ui;
 
-/// <summary>One dictation session: speech in, text out, on this computer. Nothing is uploaded.</summary>
+/// <summary>One dictation session: speech in, text out. Windows dictation is heard by the browser's speech service; the other recognizers are local.</summary>
 public interface IDictation : IDisposable
 {
     /// <summary>Microphone level 0 to 1, a few times a second. Raised on a background thread.</summary>
@@ -27,11 +27,31 @@ public static class DictationFactory
 {
     /// <summary>
     /// Windows uses the built-in Windows speech recognizer (offline, live level and partial words).
-    /// macOS and Linux record with FFmpeg and transcribe with a local whisper.cpp binary and model when both are installed;
+    /// macOS and Linux record with FFmpeg and transcribe with a whisper.cpp binary and model the person installed, when both are there;
     /// otherwise the reason is returned so the button can explain exactly what is missing.
     /// </summary>
     /// <summary>Test seam: replaces the recognizer so the strip, pause and finish steps can be driven without a microphone.</summary>
     internal static Func<CultureInfo, (IDictation? Dictation, string Problem)>? Override { get; set; }
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint waveInGetNumDevs();
+
+    /// <summary>
+    /// True when this computer has no audio input at all (Windows: no capture device is listed). The microphone button is then left out of the
+    /// composer instead of failing when pressed; it returns by itself once a microphone is plugged in. Elsewhere T-Rex cannot tell cheaply, so
+    /// the button stays and explains the problem when pressed.
+    /// </summary>
+    internal static bool NoMicrophone
+    {
+        get
+        {
+            if (Override is not null || !OperatingSystem.IsWindows()) return false;
+            try { if (waveInGetNumDevs() == 0) return true; }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return false; }
+            // A microphone but nothing to understand it: no Windows recognizer for either language. The button would only say so when
+            // pressed, so it is left out. The recognizers are asked once; a speech pack installed later shows up at the next start.
+            return false;
+        }
+    }
 
     public static (IDictation? Dictation, string Problem) Create(CultureInfo culture)
     {
@@ -39,27 +59,13 @@ public static class DictationFactory
         try
         {
             if (OperatingSystem.IsWindows() && DictationHelp.WindowsPrivacyProblem() is { Length: > 0 } privacy) return (null, privacy);
-            // The speech recognition the operating system already has comes first wherever it covers the language: it is already on the
-            // machine, needs no model and nothing to download. Everything else is Whisper, which ships inside the app.
-            if (WindowsDictation.CanRecognize(DictationOptions.Language))
-            {
-                try { return (new WindowsDictation(DictationOptions.Language, culture), ""); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { } // the system recognizer refused: Whisper below still can
-            }
-            var (whisper, whisperProblem) = WhisperDictation.TryCreate();
-            if (whisper is not null) return (whisper, "");
-            if (OperatingSystem.IsWindows())
-            {
-                try { return (new WindowsDictation(DictationOptions.Language, culture), ""); }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    // Windows speech (a COM component) is unavailable: record with FFmpeg and transcribe with a local whisper.cpp instead.
-                    var (fallback, why) = FfmpegWhisperDictation.TryCreate();
-                    return fallback is not null ? (fallback, "") : (null, whisperProblem + " " + DictationHelp.Explain(ex) + " " + why);
-                }
-            }
+            // Every system: the browser's own speech recognition (Edge or Chrome). The old Windows desktop recognizer wrote wrong words and has no Arabic.
+            var (browser, browserProblem) = BrowserDictation.TryCreate(culture);
+            if (browser is not null) return (browser, "");
+            if (OperatingSystem.IsWindows()) return (null, browserProblem);
+            // macOS and Linux without Edge or Chrome: FFmpeg and a whisper.cpp the person already installed themselves.
             var (cli, cliProblem) = FfmpegWhisperDictation.TryCreate();
-            return cli is not null ? (cli, "") : (null, whisperProblem.Length > 0 && !whisperProblem.Contains("FFmpeg") ? whisperProblem : cliProblem);
+            return cli is not null ? (cli, "") : (null, cliProblem);
         }
         // Any failure becomes a message the user can read; the button never fails silently.
         catch (Exception ex) when (ex is not OutOfMemoryException)

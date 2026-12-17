@@ -19,7 +19,9 @@ public sealed partial class RequestEngine
         // One clarification batch and one continuation per invocation. Every adapter call keeps its own usage record.
         var result = await RunAdapterOnceAsync(member, original, purpose, taskId, allowWrites, token, direct, delivery: delivery).ConfigureAwait(false);
         // Plain-prose questions with listed choices become the same structured card (never for a plain chat reply).
-        if (!result.Success || !TryQuestion(result.Text, member.Name, taskId, out var pending, plain: Intent.Kind is RequestKind.Build or RequestKind.Plan && !direct)) return result;
+        if (!result.Success || !TryQuestion(result.Text, member.Name, taskId, out var pending, plain: Intent.Kind is RequestKind.Build or RequestKind.Plan && !direct && taskId.Length > 0)) return result;
+        // A planner that talks instead of planning (for example it tried to write, was refused, and asks "may I?") is not asking a real question:
+        // its prose goes back to the engine, which hands the work to an agent that has the tools.
         pending!.AgentId = member.Id;
         // The pause exists so a call that may have written is never replayed automatically, and the user reviews effects first. A direct answer
         // is not replayed: it is continued inline with the same workspace and tool permissions, and any side effect it reported travels with that

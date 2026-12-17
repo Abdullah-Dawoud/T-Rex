@@ -99,6 +99,9 @@ public sealed class ConversationList : UserControl
         Rebuild(all);
     }
 
+    /// <summary>Chats whose threads are shown under them. Closed by default: the arrow opens them.</summary>
+    private readonly HashSet<string> _threadsOpen = new(StringComparer.Ordinal);
+
     private void Rebuild(IReadOnlyList<SessionSummary> all)
     {
         using var perfTiming = PerfDiagnostics.Time("conversations.refresh");
@@ -107,7 +110,8 @@ public sealed class ConversationList : UserControl
         // A conversation is shown by its latest turn; turns continued by a later one are folded into it.
         var continued = all.Select(item => item.ContinuedFrom).Where(id => id.Length > 0).ToHashSet();
         var query = (_search.Text ?? "").Trim();
-        var heads = all.Where(item => !continued.Contains(item.Id))
+        // A thread is listed under the chat it was opened from, never as a chat of its own.
+        var heads = all.Where(item => !continued.Contains(item.Id) && !SessionThreads.IsThread(item))
             .Where(item => query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(item.Project.TrimEnd('/', '\\')).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         if (heads.Count == 0) { _items.Children.Add(Kit.Text(query.Length > 0 ? "No chat matches." : "No chats yet.", "small")); return; }
@@ -180,7 +184,32 @@ public sealed class ConversationList : UserControl
         inner.Margin = new Thickness(4, 0, 0, 4);
         // Four recent chats per folder; "Show more..." reveals the rest. A search shows every match.
         var showAll = searching || _showAll.Contains(key);
-        foreach (var head in showAll ? chats : chats.Take(RecentChatsShown)) inner.Children.Add(Row(head, all));
+        var byId = all.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        foreach (var head in showAll ? chats : chats.Take(RecentChatsShown))
+        {
+            var threads = SessionThreads.HeadsOf(SessionThreads.RootId(head.Id, byId), all);
+            var headRow = Row(head, all);
+            if (threads.Count == 0) { inner.Children.Add(headRow); continue; }
+            // A chat with threads gets an arrow: closed, only the chat shows; open, its threads sit under it. The thread on screen keeps its chat open.
+            var shownId = Workspace.Session?.Id ?? "";
+            var threadOpen = _threadsOpen.Contains(head.Id) || searching || threads.Any(thread => thread.Id == shownId);
+            var arrow = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
+            arrow.RenderTransform = new RotateTransform(threadOpen ? 0 : -90);
+            var toggle = new Button { Content = Kit.Row(4, arrow, Kit.Text(threads.Count.ToString(), "caption")), Padding = new Thickness(6, 2), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 6) };
+            toggle.Classes.Add("subtle");
+            AutomationProperties.SetName(toggle, $"{(threadOpen ? "Hide" : "Show")} {threads.Count} thread{(threads.Count == 1 ? "" : "s")} of {head.Title}");
+            ToolTip.SetTip(toggle, threadOpen ? "Hide threads" : "Show threads");
+            var headId = head.Id;
+            toggle.Click += (_, e) => { e.Handled = true; if (!_threadsOpen.Remove(headId)) _threadsOpen.Add(headId); Refresh(true); };
+            inner.Children.Add(new Grid { Children = { headRow, toggle } });
+            if (!threadOpen) continue;
+            foreach (var thread in threads)
+            {
+                var threadRow = Row(thread, all);
+                threadRow.Margin = new Thickness(14, 0, 0, 0);
+                inner.Children.Add(threadRow);
+            }
+        }
         if (!searching && chats.Count > RecentChatsShown)
         {
             var more = new Button { Content = Kit.Text(showAll ? "Show less" : "Show more...", "caption"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
@@ -431,6 +460,7 @@ public sealed class ConversationList : UserControl
             }
             if (loaded.Projectless) Workspace.ClearProject();
             else if (!SessionStore.SamePath(loaded.Project, Workspace.Project?.Path ?? "") && Directory.Exists(loaded.Project)) Workspace.OpenProject(loaded.Project);
+            // A thread is a chat inside its chat: it opens here, in the main chat, like any other row. Nothing opens beside it.
             Workspace.ShowSession(loaded);
             _window.Navigate("home");
             Picked?.Invoke();

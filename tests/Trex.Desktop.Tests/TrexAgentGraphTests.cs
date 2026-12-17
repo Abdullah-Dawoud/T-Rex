@@ -94,7 +94,7 @@ public sealed class TrexAgentGraphTests
     }
 
     [Fact]
-    public void Conversation_projection_deduplicates_replayed_evidence_and_never_merges_unproven_actor_names()
+    public void Conversation_projection_deduplicates_replayed_evidence_and_shows_one_circle_per_agent_across_turns()
     {
         var session = new Session { Id = "turn-one", Status = SessionStatus.Unverified };
         var start = new RuntimeEvent { Id = "event-one", SessionId = session.Id, RunId = "run-one", Agent = "Same label",
@@ -105,7 +105,10 @@ public sealed class TrexAgentGraphTests
         var other = new Session { Id = "turn-two", Status = SessionStatus.Unverified };
         var secondStart = start with { Id = "event-two", SessionId = other.Id, RunId = "run-two" };
         var unproven = AgentGraphProjection.BuildConversation([(session, new[] { start }), (other, new[] { secondStart })], live: false);
-        Assert.Equal(2, unproven.Nodes.Count(node => node.Kind == AgentGraphNodeKind.Agent));
+        // The same agent answering again in the same chat is the same circle, not a new one per message.
+        Assert.Single(unproven.Nodes, node => node.Kind == AgentGraphNodeKind.Agent);
+        var differentAgent = AgentGraphProjection.BuildConversation([(session, new[] { start }), (other, new[] { secondStart with { Agent = "Another label" } })], live: false);
+        Assert.Equal(2, differentAgent.Nodes.Count(node => node.Kind == AgentGraphNodeKind.Agent));
     }
 
 }

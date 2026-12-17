@@ -91,7 +91,7 @@ public sealed class FullAccessRevocationTests
         // A chat saved while Full Access was on, opened again in a later app run.
         workspace.ShowSession(new Session { Id = "saved-chat", Project = fixture.Project, FullAccess = true });
         Assert.False(workspace.FullAccessActive);
-        Assert.Null(RunGrant(workspace, workspace.Session!));
+        Assert.False(RunGrant(workspace, workspace.Session!)?.Invoke() == true);
 
         await workspace.SetFullAccessAsync(true);
         Assert.True(workspace.FullAccessActive);
@@ -108,6 +108,8 @@ public sealed class FullAccessRevocationTests
         var chat = new Session { Id = "trusted-chat", Project = fixture.Project };
         workspace.ShowSession(chat);
         workspace.SetFolderTrust(true);
+        Assert.False(workspace.FullAccessActive);
+        await workspace.SetFullAccessAsync(true);
         Assert.True(workspace.FullAccessActive);
         var running = RunGrant(workspace, chat);
         Assert.True(running!());

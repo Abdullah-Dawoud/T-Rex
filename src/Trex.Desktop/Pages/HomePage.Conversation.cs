@@ -260,7 +260,7 @@ public sealed partial class HomePage
 
     private static string ActionTargetText(Trex.Core.Orchestration.AgentAction action) => action.Kind switch
     {
-        Trex.Core.Orchestration.AgentActionKind.OpenUrl => "Opens " + new Uri(action.Target).Host + " in your browser",
+        Trex.Core.Orchestration.AgentActionKind.OpenUrl => "Opens " + new Uri(action.Target).Host + " in the side panel",
         Trex.Core.Orchestration.AgentActionKind.InstallTool => "Installs " + action.Target + " after you confirm",
         _ => "Opens " + action.Target + " in T-Rex",
     };
@@ -273,6 +273,8 @@ public sealed partial class HomePage
             {
                 case Trex.Core.Orchestration.AgentActionKind.OpenUrl:
                     var uri = new Uri(action.Target);
+                    // A page shows in T-Rex's own side panel, where the user is already signed in; a page it cannot show goes to the browser.
+                    if (PreviewPolicy.IsAllowedWebTab(uri)) { Window.WorkspacePanel.OpenWeb(uri); break; }
                     var open = await Window.Dialogs.ShowAsync("Open this page?",
                         Kit.Selectable($"An agent suggested this page.\n\n{uri.Host}\n{uri.AbsoluteUri}", "body"), ["Open in browser", "Cancel"], defaultIndex: 1, cancelIndex: 1);
                     if (open == 0) Workspace.Core.Platform.OpenUrl(uri);

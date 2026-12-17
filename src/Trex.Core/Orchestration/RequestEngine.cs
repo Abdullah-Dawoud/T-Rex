@@ -236,10 +236,13 @@ public sealed partial class RequestEngine
             return own.Concat(pool.Where(skill => OpenToDirectAnswer(skill.Id) && own.All(have => have.Id != skill.Id))).ToList();
         if (taskId.Length == 0 || pool.Count == 0) return own;
         var chosen = ChosenCapabilities(taskId);
-        if (chosen.Count == 0) return own;
         var reason = Tasks().FirstOrDefault(task => task.Id == taskId)?.CapabilityReason ?? "";
-        return own.Concat(pool.Where(skill => chosen.Contains(skill.Id) && own.All(have => have.Id != skill.Id))
-            .Select(skill => skill with { Assigned = true, AssignedReason = reason })).ToList();
+        // What the planner chose is assigned. The rest of the library goes along as optional help, at any step, so an agent can reach for
+        // a method nobody chose for it. Only a name and a description enter the prompt until the agent opens one.
+        var others = pool.Where(skill => own.All(have => have.Id != skill.Id)).ToList();
+        return own.Concat(others.Where(skill => chosen.Contains(skill.Id)).Select(skill => skill with { Assigned = true, AssignedReason = reason }))
+            .Concat(others.Where(skill => !chosen.Contains(skill.Id) && OpenToDirectAnswer(skill.Id)).Take(30).Select(skill => skill with { Assigned = false }))
+            .ToList();
     }
 
     /// <summary>
@@ -272,6 +275,7 @@ public sealed partial class RequestEngine
 
     /// <summary>Catalog skills installed during this request because the planner chose them.</summary>
     private readonly List<SkillContext> _installedForRun = [];
+    private readonly List<McpServerSpec> _serversInstalledForRun = [];
 
     /// <summary>Every candidate skill this request can supply: the installed library plus what it installed from the catalog.</summary>
     private IReadOnlyList<SkillContext> CandidateSkillPool()
@@ -289,10 +293,12 @@ public sealed partial class RequestEngine
     {
         if (taskId.Length == 0 && _directLibrary && _options.Permissions.McpTools)
             return _servers.Concat(_options.CandidateMcpServers.Where(server => OpenToDirectAnswer(server.SkillId) && _servers.All(have => have.Name != server.Name))).ToList();
-        if (taskId.Length == 0 || _options.CandidateMcpServers.Count == 0 || !_options.Permissions.McpTools) return _servers;
+        McpServerSpec[] installed;
+        lock (_installedForRun) installed = [.. _serversInstalledForRun];
+        if (taskId.Length == 0 || _options.CandidateMcpServers.Count + installed.Length == 0 || !_options.Permissions.McpTools) return _servers;
         var chosen = ChosenCapabilities(taskId);
         if (chosen.Count == 0) return _servers;
-        return _servers.Concat(_options.CandidateMcpServers.Where(server => (chosen.Contains(server.SkillId) || chosen.Contains(server.Name)) && _servers.All(have => have.Name != server.Name))).ToList();
+        return _servers.Concat(_options.CandidateMcpServers.Concat(installed).Where(server => (chosen.Contains(server.SkillId) || chosen.Contains(server.Name)) && _servers.All(have => have.Name != server.Name))).ToList();
     }
 
     private HashSet<string> ChosenCapabilities(string taskId) =>
@@ -562,6 +568,10 @@ public sealed partial class RequestEngine
         {
             // Chat, questions and plans change nothing: no project scan, no baseline, no planning protocol.
             var direct = ("", "", "", false);
+            // A question can still make an agent write (render the video it was asked about), so what changed is noted here too.
+            if (Intent.Kind != RequestKind.Chat && MayWriteProject() && Directory.Exists(_options.Project))
+                try { _before = ProjectScanner.List(_options.Project, _options.IgnoredFolders); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.Error("direct_baseline_failed", ex); }
             try { direct = await DirectRouteAsync(cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { direct = ("", "Cancelled by you.", "", false); }
             catch (Exception ex)
@@ -571,6 +581,8 @@ public sealed partial class RequestEngine
                 Fail(direct.Item2);
             }
             finally { foreach (var member in _options.Members) SetAgent(member, AgentWorkState.Idle, "", ""); }
+            UpdateChanges();
+            ObserveNamedFiles(string.Join("\n", direct.Item1, direct.Item2, direct.Item3));
             await CompleteAsync(direct.Item2, direct.Item1, direct.Item4, direct.Item3, cancellationToken.IsCancellationRequested, started);
             return Session;
         }
@@ -709,6 +721,14 @@ public sealed partial class RequestEngine
                 // T-Rex never picks a replacement, and the failure is surfaced when the retries run out.
                 var planRepairs = 0;
                 var planAbandoned = false;
+                // A reply with no JSON at all is the planner talking, not a plan with a mistake in it. A repair call would pay for the whole
+                // planning prompt again to get the same words back, so the reply is taken as the planner's answer and the hands pass below
+                // lets an agent with tools do the work.
+                if (parsedPlan is null && planFailure is not null && round == 0 && Tasks().Count == 0 && planText.Trim().Length > 0 && !planText.Contains('{'))
+                {
+                    parsedPlan = new LeaderPlan { Status = GoalStatus.Complete, Reason = planText.Trim() };
+                    planFailure = null;
+                }
                 while (parsedPlan is null && planFailure is not null)
                 {
                     var allowed = planFailure is CapabilitySelectionException ? CapabilityCandidateSet.MaximumRetries : 1;
@@ -737,6 +757,24 @@ public sealed partial class RequestEngine
 
                 reason = plan.Reason;
                 leaderStatus = plan.Status.ToString().ToUpperInvariant();
+                // Language-independent safety net. The planner has no tools. A work request that comes back COMPLETE with no task, before
+                // anything ran, was answered in words, not done: "I can give you a link" for "open YouTube". Whatever words the request was
+                // written in, the same agent now does it with its own tools (browser panel, terminal, files). Its failure keeps the planner's reply.
+                // A planner that says BLOCKED before anything ran only means ITS tools failed; the same agent has more tools in a task run.
+                if ((plan.Status == GoalStatus.Complete || plan.Status == GoalStatus.Blocked && BrowserTaskInstead(plan.Reason) is null) && round == 0 && plan.Tasks.Count == 0 && Tasks().Count == 0 && Intent.Kind == RequestKind.Build
+                    && _options.ChosenMode == ChatMode.Auto && Session.Changes.Count == 0 && !_handsPassDone)
+                {
+                    _handsPassDone = true;
+                    AddTimeline(TimelineKind.Info, $"The planner replied without doing the work. {_leader.Name} does it with its own tools.");
+                    var hands = await DirectAnswerAsync(cancellationToken, "A planner without tools already replied: \"" + Truncate(plan.Reason, 600)
+                        + "\". That reply did not do the work. Do what the user asked yourself, with your tools; if one tool fails, use another, trex_control first. If it truly needs no action, say so in one line.").ConfigureAwait(false);
+                    if (hands.Succeeded)
+                    {
+                        (leaderStatus, reason, verification, leaderSucceeded) = hands;
+                        break;
+                    }
+                    AddTimeline(TimelineKind.Warning, "The tool pass did not finish; the planner's reply stands. " + hands.Reason);
+                }
                 if (plan.Status == GoalStatus.Complete)
                 {
                     var open = Tasks().Where(task => task is not ({ State: TaskState.Done }
@@ -1070,12 +1108,12 @@ public sealed partial class RequestEngine
 
     private string? ResolveExecutor(string name)
     {
-        var member = _options.Members.FirstOrDefault(item => item.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase) || item.Id.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+        var member = Team.FirstOrDefault(item => item.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase) || item.Id.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
         return member?.Id;
     }
 
     private readonly List<TeamMember> _enabledSpares = [];
-    private TeamMember Member(string id) => _options.Members.Concat(_enabledSpares).First(member => member.Id == id);
+    private TeamMember Member(string id) => OnTeam(id) ?? _options.Members.Concat(_enabledSpares).First(member => member.Id == id);
     private TeamMember TaskMember(TaskItem task) =>
         _options.DepartmentRoleMembers.GetValueOrDefault(task.DepartmentRole) is { } pinned && pinned.Id == task.Agent ? pinned : Member(task.Agent);
 
@@ -1095,7 +1133,9 @@ public sealed partial class RequestEngine
         return await AskInteractiveAsync(new() { From = _leader.Name, Question = question }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<(string Status, string Reason, string Verification, bool Succeeded)> DirectAnswerAsync(CancellationToken cancellationToken)
+    private bool _handsPassDone;
+
+    private async Task<(string Status, string Reason, string Verification, bool Succeeded)> DirectAnswerAsync(CancellationToken cancellationToken, string note = "")
     {
         AddTimeline(TimelineKind.Start, $"{_leader.Name} is answering");
         var builder = new StringBuilder();
@@ -1107,6 +1147,7 @@ public sealed partial class RequestEngine
         builder.AppendLine(Trex.Core.Attachments.AttachmentService.PromptSection(AttachmentsFor(_leader), !_leader.NeedsFilesInPrompt));
         builder.AppendLine(ContextPack(new TaskItem { Objective = _options.Request }));
         builder.AppendLine("REQUEST:").AppendLine(_options.Request);
+        if (note.Length > 0) builder.AppendLine(note);
         var call = await DeliverAsync(_leader, builder.ToString(), "the answer", direct: false, cancellationToken).ConfigureAwait(false);
         if (!call.Result.Success)
         {
@@ -1244,8 +1285,8 @@ public sealed partial class RequestEngine
                 break;
             case RequestKind.Question:
                 builder.AppendLine(_options.Projectless
-                    ? "Answer the user's general question using the message, attached files and your tools. If existing project files are needed, ask the user to choose a project."
-                    : "Answer the user. The project folder is below; read files, run commands and use the tools and skills you have whenever they help.");
+                    ? "Answer the user's message, or do what it asks, using the message, attached files and your tools. If existing project files are needed, ask the user to choose a project."
+                    : "Answer the user, or do what they ask. The project folder is below; read files, run commands and use the tools and skills you have whenever they help.");
                 if (Intent.Has(NeededCapability.ExternalNetwork)) builder.AppendLine("Use T-Rex web search or fetch tools for current sources and named websites. Cite the pages you read. Do not guess their contents.");
                 builder.Append(LocalTargets.LocalNetworkNote(Intent.Targets));
                 builder.AppendLine(_options.Projectless ? "Reply in plain text or Markdown, concise and specific. If you are not sure, say so." : "Reply in plain text or Markdown, concise and specific. Say what you read. If you are not sure, say so.");
@@ -1346,48 +1387,44 @@ public sealed partial class RequestEngine
         List<string> answers;
         lock (Session) answers = Session.Answers.ToList();
 
-        var agents = string.Join("\n", _options.Members.Where(member => ConfigurationFailure(member) is null).Select(DescribeMember));
+        var agents = string.Join("\n", Team.Where(member => ConfigurationFailure(member) is null).Select(DescribeMember));
         var builder = new StringBuilder();
-        builder.AppendLine("You are the leader of a small team of AI agents coordinated by T-Rex. You plan the work, assign tasks to the team, and check results against the user's goal.");
+        builder.AppendLine("You are the leader of a team of agents. Plan the work, assign tasks, and check results against the user's goal.");
         if (_leader.CanReadFiles && _options.Permissions.ReadFiles)
         {
             builder.AppendLine(WorkspaceMcpRequested
-                ? "Use the supplied inventory, the T-Rex workspace MCP tools or your own tools to inspect the project."
-                : "Start from the T-Rex project inventory below. Read files with your file tools when their contents matter; the inventory saves you listing the project again with shell commands.");
-            builder.AppendLine("If the goal is a question you can answer by reading the project, read the files now and return COMPLETE with the answer itself in reason, what you read in verification, and no tasks.");
+                ? "Inspect the project with the supplied inventory, the T-Rex workspace tools or your own tools."
+                : "Start from the project inventory below and read files when their contents matter.");
+            builder.AppendLine("If the goal is only a question you can answer yourself, return COMPLETE with the answer in reason and no tasks. Anything the user wants opened, shown, played or done is a task, never an answer.");
         }
         else
         {
-            builder.AppendLine("Plan from the project evidence below. When you need a file's contents, assign a reading task to an agent that can read files.");
+            builder.AppendLine("Plan from the evidence below. When you need a file's contents, assign a reading task to an agent that can read files.");
         }
-        builder.AppendLine("PLANNING RULES:");
-        builder.AppendLine("- Files change only through tasks. List each task's files in affected_files; such a task needs an agent that can edit files. Tasks without dependencies run in parallel.");
-        builder.AppendLine("- Plan first: tasks carry out the work (programs, servers, browser or computer control), by an agent listed below with that ability. Never ask the user to enable access: T-Rex already gave each agent its tools.");
-        builder.AppendLine("- Agent claims are not proof. A FAILED or REPAIR_REQUIRED task needs a repair task (repair_for = its id). Return COMPLETE only for results you checked.");
-        builder.AppendLine("- Give every task a difficulty (hard, moderate, routine or trivial). T-Rex picks the agent for an Auto task by it.");
-        builder.AppendLine("- Executor: Auto, or the agent the user named. Begin an objective with ROLE: planner, executor, reviewer or tester when clear. Keep reviews separate from implementation.");
-        builder.AppendLine("- Use reasonable defaults. NEEDS_INPUT only when an answer is truly needed: up to eight questions, two to six options each (T-Rex adds a custom answer), never repeat an answered one. Answers never authorize sensitive actions. questions:[{id,prompt,optional,multi_select,options:[{id,label,description}]}]; a plain question string also works.");
-        if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine("- " + WindowsEncodingHint);
+        builder.AppendLine("RULES:");
+        builder.AppendLine("- Files change only through tasks; list them in affected_files and give the task to an agent that can edit files. Tasks without dependencies run in parallel.");
+        builder.AppendLine("- Assign work to the agent whose listed abilities fit it. Each agent already has its tools; never ask the user to enable access.");
+        builder.AppendLine("- Whatever the user wants done, shown or opened is a task, never an answer. A task that failed needs a repair task (repair_for = its id). Return COMPLETE only for results you checked.");
+        builder.AppendLine("- Give every task a difficulty: hard, moderate, routine or trivial.");
+        builder.AppendLine("- Executor is Auto or an agent the user named. You plan and check; give the work to your team and do it yourself only when no one else can. Keep review separate from the work.");
+        builder.AppendLine("- Use sensible defaults. Use NEEDS_INPUT only when an answer is needed: questions:[{id,prompt,optional,multi_select,options:[{id,label,description}]}].");
         if (UsesTaskShares)
             builder.AppendLine("- Each independently requested deliverable is its own execution task with executor Auto (T-Rex spreads them). Add dependencies only when a task needs another's output; add no review just to involve another agent.");
-        if (NeedsBlender)
-            builder.AppendLine(WorkspaceMcpRequested
-                ? "For 3D scenes, plan in logical stages when helpful (site layout, modular geometry, materials and lighting, verification checkpoints). Declare exact project-relative Python scripts and .blend outputs. The executor creates scripts using create_text, then calls execute_blender to generate and verify saved scenes."
-                : "For deliverables that require Blender, name Blender in the task objective and declare project-relative scene, script or rendered output paths. Plan in logical stages when helpful and use a file and command capable executor.");
         if (CreativeProduction.IsProduction(_options.Request, _options.Department))
             builder.AppendLine(CreativeProduction.Guidance(CreativeProduction.Requests3D(_options.Request)));
         var chooseTeams = _options.AutoTeams is not null && _plannerTeams is null;
         if (chooseTeams)
-            builder.AppendLine("- TEAM CHOICE: the team suggestion in the TEAM BRIEF was matched from words in the request; nobody has read it yet. Read the request and return in \"teams\" the ids of the teams its actual work needs (keep the suggestion when it fits, change it when it does not, [] for general work). Available teams: "
+            builder.AppendLine("- TEAM CHOICE: the suggested team was matched from words in the request. Return in \"teams\" the ids of the teams the work needs ([] for general work). Available teams: "
                 + string.Join("; ", _options.AutoTeams!.Available.Select(team => team.Key + " (" + team.Value.Name + ")")) + ".");
-        builder.AppendLine("Return ONLY JSON: {" + (chooseTeams ? "\"teams\":[\"team ids\"]," : "") + "\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name such as Planning, Generation or Validation\",\"expected_output\":\"what this task delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
-        builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} total tasks. Use only agents that add value; the selected team is an available pool, not a requirement to invoke everyone.");
+        builder.AppendLine("You are only the planner: do not write files, run commands or do the work yourself. The tasks you list are done by executors, so work done here is done twice and costs twice.");
+        builder.AppendLine("Return ONLY JSON: {" + (chooseTeams ? "\"teams\":[\"team ids\"]," : "") + "\"goal_status\":\"CONTINUE|COMPLETE|BLOCKED|NEEDS_INPUT\",\"reason\":\"short explanation; for a question, the answer\",\"question\":\"only for NEEDS_INPUT\",\"verification\":\"evidence required for COMPLETE\",\"tasks\":[{\"id\":\"unique-id\",\"title\":\"short title\",\"objective\":\"assignment\",\"executor\":\"Auto or agent name\",\"dependencies\":[],\"affected_files\":[],\"repair_for\":[],\"optional_review\":false,\"phase\":\"short phase name\",\"expected_output\":\"what it delivers\",\"difficulty\":\"hard|moderate|routine|trivial\"" + (_options.CandidateCapabilities.Any ? ",\"capabilities\":[\"candidate ids that help this task, or none\"],\"capability_reason\":\"why\"" : "") + "}]}");
+        builder.AppendLine($"At most {_options.MaxRounds} review rounds and {_options.Budget.MaximumTasks} tasks. Use only agents that add value; the team is a pool, not a requirement.");
         if (NoProjectReads) builder.AppendLine(NoProjectFilesNotice);
         else
         {
             builder.AppendLine($"PROJECT FOLDER: {_options.Project}");
-            if (_options.Projectless) builder.AppendLine("This is an Trex-owned conversation workspace, not a user project. Create requested reports, documents, code and other artifacts here; the user can save or export them later.");
-            builder.AppendLine("Work only in this folder. Every relative path below is inside it. Do not search other folders or use a scratch or default workspace.");
+            if (_options.Projectless) builder.AppendLine("This is the conversation's own workspace, not a user project. Create what is asked for here.");
+            builder.AppendLine("Work only in this folder; every relative path below is inside it.");
         }
         builder.Append(OutsideReadSection());
         builder.AppendLine("TEAM:").AppendLine(agents);
@@ -1532,15 +1569,22 @@ public sealed partial class RequestEngine
     /// <summary>Asks once, then installs a catalog skill the planner chose, from its pinned and checksummed source, for this request's agents.</summary>
     private async Task InstallChosenSkillAsync(string id, string name, string reason, string taskId, TeamMember member, CancellationToken token)
     {
+        var what = _options.CandidateEndpoints.TryGetValue(id, out var endpoint)
+            ? $"It is a hosted tool in T-Rex's catalog that needs no account. Installing connects the agents to {endpoint}; what they send to the tool leaves this computer."
+            : "It is in T-Rex's catalog but not installed. Installing downloads its files from the pinned source in the catalog, checks every file's SHA-256, and adds it to your skills.";
         var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest($"Install {name} for this request?",
-            $"The planner chose the skill {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. It is in T-Rex's catalog but not installed. "
-            + "Installing downloads its files from the pinned source in the catalog, checks every file's SHA-256, and adds it to your skills.", [member.Name])
+            $"The planner chose the skill {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. {what}", [member.Name])
             { Risk = ApprovalRisk.Network, Summary = $"Install the skill {name}", Target = id, ToolId = id, TaskId = taskId }, token, beforeDispatch: true).ConfigureAwait(false);
-        SkillContext? installed = null;
+        CandidateInstall? installed = null;
         if (decision is (ApprovalDecision.Allow or ApprovalDecision.AllowAndTrust or ApprovalDecision.AllowForSession) && _options.InstallCandidateSkill is { } install)
             try { installed = await install(id, token).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { _log?.Error("candidate_skill_install_failed", ex); }
-        if (installed is not null) lock (_installedForRun) _installedForRun.Add(installed with { Assigned = true, AssignedReason = reason });
+        if (installed is not null)
+            lock (_installedForRun)
+            {
+                if (installed.Context is { } context) _installedForRun.Add(context with { Assigned = true, AssignedReason = reason });
+                if (installed.Server is { } server) _serversInstalledForRun.Add(server);
+            }
         lock (_candidateConsent) _candidateConsent[id] = installed is not null;
         AddTimeline(installed is not null ? TimelineKind.Info : TimelineKind.Warning,
             installed is not null ? $"Installed the skill {name} from T-Rex's catalog for this request." : $"The skill {name} was not installed, so the step runs without it.", taskId);
@@ -1552,6 +1596,9 @@ public sealed partial class RequestEngine
         foreach (var skill in SuppliedSkills(taskId))
         {
             var reason = SkillWithheldReason(skill.Id, member, validSkillIds);
+            // Optional help an agent cannot take is left out quietly: nobody chose it, so there is nothing to warn about.
+            // Nothing is recorded for optional help until the agent uses it, so the screen does not list the whole library as active.
+            if (!skill.Assigned) continue;
             RecordSkillDelivery(member, skill, reason);
             if (reason.Length == 0) continue;
             bool first;
@@ -1592,6 +1639,13 @@ public sealed partial class RequestEngine
             var folder = skill.Folder.Length > 0 ? Path.GetFileName(skill.Folder.TrimEnd('/', '\\')) : "";
             var used = text.Contains(skill.Id, StringComparison.OrdinalIgnoreCase) || text.Contains(skill.Name, StringComparison.OrdinalIgnoreCase)
                 || folder.Length > 2 && text.Contains(folder, StringComparison.OrdinalIgnoreCase);
+            // The agent picked an optional skill up by itself: now it belongs on the record.
+            if (used && !skill.Assigned)
+            {
+                RecordSkillDelivery(member, skill, "");
+                Emit(new() { Kind = RuntimeEventKind.SkillUsed, Title = "Skill supplied: " + skill.Name, Agent = member.Name, TaskId = taskId, Detail = "The agent picked this optional skill up." });
+                AddTimeline(TimelineKind.Info, $"{member.Name} used the skill {skill.Name} in {Number(taskId)}.", taskId);
+            }
             lock (Session.SkillDelivery)
                 if (Session.SkillDelivery.FirstOrDefault(entry => entry.Agent == member.Id && entry.Skill == skill.Id && entry.Given) is { } delivery && used)
                     delivery.Used = true;
@@ -1657,7 +1711,8 @@ public sealed partial class RequestEngine
         // The FILES YOU OWN line is a protocol: it holds the file list only (other code reads it), so the note goes on its own line.
         builder.AppendLine("FILES YOU OWN: " + (task.AffectedFiles.Count > 0 ? string.Join(", ", task.AffectedFiles) : "(none listed)"));
         builder.AppendLine("Other agents may be working on other parts at the same time.");
-        builder.AppendLine("VERIFY before you reply: check that what you made exists and works, and say how you checked.");
+        builder.AppendLine("VERIFY before you reply: check that what you made exists and works, and say how you checked. Match the check to the size of the work: a small file needs one quick look, not a test script. When it is complete and checked, stop and reply; extra features, extra files and repeated checks cost tokens and are not asked for.");
+        builder.AppendLine(WorkSmartHints);
         if (CreativeProduction.IsProduction(_options.Request, _options.Department)) builder.AppendLine(CreativeProduction.Bridge);
         if (_options.ProjectInstructions.Length > 0) builder.AppendLine("PROJECT INSTRUCTIONS:").AppendLine(_options.ProjectInstructions);
         AppendTeamAndStyle(builder);
@@ -1673,19 +1728,20 @@ public sealed partial class RequestEngine
         builder.Append(ChosenCapabilitySection(task, member));
         builder.AppendLine(SensitiveRules());
         if (OperatingSystem.IsWindows() && !WorkspaceMcpRequested) builder.AppendLine(WindowsEncodingHint);
-        builder.AppendLine("Keep commands non-interactive. Put scratch and test files under _tmp/.");
-        // Media only: a half-written final .mp4 was opened by the previewer (Windows 0xc00d36f2). A website or code task never needs this.
-        if (CreativeProduction.IsProduction(_options.Request, _options.Department))
-            builder.AppendLine("Render media to _tmp/ first, wait for the command to exit and check the file, then move it into place: never write the final media file directly, a half-written file will not play.");
+        builder.AppendLine("Keep commands non-interactive. Build files under _tmp/ first and move one into place only when it is complete and checked: never write a final file directly, a half-written file cannot be opened.");
         builder.AppendLine("Finish with ONLY JSON: {\"result\":\"what you did and how you checked it\",\"messages\":[{\"to\":\"agent name or User\",\"type\":\"QUESTION|ANSWER|REQUEST|RESULT|BLOCKER|HANDOFF|REVIEW\",\"content\":\"short message\"}]} (messages optional).");
         return builder.ToString();
     }
+
+    /// <summary>Habits that save time and tokens. Advice only: nothing here limits what an agent may do.</summary>
+    private const string WorkSmartHints = "WORK SMART (advice, not rules): take the simplest way that meets the request and reuse what already does the job. "
+        + "Try long work on a small sample first, then scale. Read only what you need. The skills and tools listed for you are there to use; open any of them at any point.";
 
     /// <summary>
     /// Windows PowerShell 5.1 reads UTF-8 files without a BOM as the ANSI code
     /// page, so agents that read files through it see garbled non-English text.
     /// </summary>
-    private const string WindowsEncodingHint = "Use -LiteralPath for known Windows paths. Windows PowerShell can start with a different shell location even when its process working directory is correct. Use -Encoding UTF8 when reading or writing text.";
+    private const string WindowsEncodingHint = "Use -LiteralPath for known Windows paths. Windows PowerShell can start with a different shell location even when its process working directory is correct. Use -Encoding UTF8 when reading or writing text. " + Trex.Core.Agents.HostIdentity.WindowsShellHint;
 
     [GeneratedRegex(@"[A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*\.[A-Za-z0-9]{1,10}")]
     private static partial Regex FileMention();
@@ -1762,7 +1818,11 @@ public sealed partial class RequestEngine
             { pinnedRole = "executor"; pinnedExecutor = PinnedDepartmentMember(pinnedRole); }
             var execution = planned.RepairFor.Count == 0 && !planned.OptionalReview && declaredRole is not ("reviewer" or "tester" or "planner" or "risk-review");
             var distribute = UsesTaskShares && execution && pinnedExecutor is null && !UserNamedExecutor(planned.Agent);
-            var automatic = pinnedExecutor is null && (planned.Agent.Length == 0 || distribute);
+            // A plan that keeps every task with the leader hands nothing to the team. That is the leader's habit, not the user's choice: the router
+            // picks, by the user's confidence and consumption settings.
+            var leaderByHabit = execution && planned.Agent.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase) && !UserNamedExecutor(planned.Agent)
+                && plan.Tasks.All(item => item.Agent.Length == 0 || item.Agent.Equals(_leader.Id, StringComparison.OrdinalIgnoreCase));
+            var automatic = pinnedExecutor is null && (planned.Agent.Length == 0 || distribute || leaderByHabit);
             string? unassignable = null;
             var selected = pinnedExecutor?.Id ?? (automatic ? SelectTaskMember(planned, declaredRole, plan, out unassignable, distribute)?.Id ?? _leader.Id : planned.Agent);
             // A promoted Backup Leader leads; its worker share goes to the Backup Worker (or another compatible agent)
@@ -1887,12 +1947,11 @@ public sealed partial class RequestEngine
     /// </summary>
     private McpServerSpec? ControlServerFor(TeamMember member, string taskId, bool evidenceOnly)
     {
-        if (_options.Projectless) return null;
+        // A chat without a project still gets the bridge: opening the side browser needs no project.
         // Once per run, whether or not the bridge is in use now: earlier versions wrote their entry into the project's own files.
         CleanProjectWiring();
         if (_options.ControlBridge is not { } spec || evidenceOnly) return null;
-        // Under Full Access every call (chat, question, plan, review) gets the bridge, as a build task does.
-        if (!Access.Allows(AccessEffect.SameToolsEveryCall) && (taskId.Length == 0 || Intent.Kind != RequestKind.Build)) return null;
+        // Every call gets the bridge: the agent shows what the user asks about in T-Rex itself. Each tool checks the user's own switches and grant.
         // The token goes to a file under T-Rex's data folder, never into the project file.
         var tokens = Path.Combine(_options.DataRoot.Length > 0 ? _options.DataRoot : Path.Combine(Path.GetTempPath(), "trex"), "control");
         void Refused(string reason) => AddTimeline(TimelineKind.Warning, reason, taskId);
@@ -2002,6 +2061,7 @@ public sealed partial class RequestEngine
                 {
                     foreach (var task in pending)
                     {
+                        RebalanceWaiting(task);
                         var member = TaskMember(task);
                         var blocked = !DependenciesSatisfied(task) ? ("Task dependencies", "Waiting for a prerequisite task") : ResourceBlock(task, member);
                         if (blocked is { } reason) { Wait(task, reason.Item1, reason.Item2); continue; }
@@ -2015,8 +2075,10 @@ public sealed partial class RequestEngine
                         continue;
                     }
                 }
+                var teamChange = TeamChange;
                 var signals = running.Keys.Cast<Task>().ToList();
                 if (admission is { IsCompleted: false }) signals.Add(admission);
+                if (running.Count > 0) signals.Add(teamChange);
                 if (IsPaused) signals.Add(WaitIfPausedAsync(cancellationToken));
                 if (signals.Count == 0)
                 {
@@ -3000,7 +3062,7 @@ public sealed partial class RequestEngine
         TeamMember[] enabledSpares;
         lock (_enabledSpares) enabledSpares = [.. _enabledSpares];
         // An agent the user enabled for this request after the team ran out can take later work too, not only the call it was enabled for.
-        return _options.Members.Concat(enabledSpares).Where(member => member.Id != failed.Id && !(tried?.Contains(member.Id) ?? false) && _registry.Health(member.Id).Healthy)
+        return Team.Concat(enabledSpares).Where(member => member.Id != failed.Id && !(tried?.Contains(member.Id) ?? false) && _registry.Health(member.Id).Healthy)
             .Where(member => PinsAllowTakeover(_options.Department?.Roles ?? [], failed, member))
             .Where(member => !needsWrite || member.CanWrite)
             .Where(member => !requireCommands || member.Adapter.Capabilities.Contains(Capability.RunCommands))
@@ -3511,6 +3573,9 @@ public sealed partial class RequestEngine
         if (taskId.Length > 0 && ChosenCapabilities(taskId).Where(id => SkillWithheldReason(id, member, null) == "you did not allow it for this request").ToList() is { Count: > 0 } refused)
             prompt += "\nNOT SUPPLIED AFTER ALL: " + string.Join(", ", refused) + " (the user did not allow it for this request). Do the step without it.";
         prompt = HostIdentity.Append(prompt, member.Adapter, member.Model);
+        // The skills the user picked stay on until the user removes them: every reply applies them. Other skills are the agent's to add or drop.
+        if (_skills.Where(skill => DispatchSkill(skill.Id)).Select(skill => skill.Name).ToList() is { Count: > 0 } picked)
+            prompt += "\nThe user keeps these skills on for this chat: " + string.Join(", ", picked) + ". Apply them in this reply. You may use other skills you have too.";
         // A fact, not a rule: a model once read an Egyptian Arabic request as Portuguese and built the page in Portuguese.
         if (RequestLanguage.Of(_options.Request) is { Length: > 0 } language) prompt += "\nThe user's request is written in " + language + ".";
         if (member.PromptEffort is { Length: > 0 } depth) prompt += "\n" + ReasoningDepth.Instruction(depth);
@@ -3574,7 +3639,7 @@ public sealed partial class RequestEngine
             Detail = $"Prepared {prompt.Length:N0} prompt characters and saved the dispatch checkpoint. Provider token usage is recorded separately." });
         var suppliedForRun = SuppliedSkills(taskId).Where(skill => DispatchSkill(skill.Id)).ToList();
         var suppliedServersForRun = SuppliedServers(taskId).Where(server => DispatchSkill(server.SkillId)).ToList();
-        foreach (var skill in suppliedForRun)
+        foreach (var skill in suppliedForRun.Where(skill => skill.Assigned))
             Emit(new() { Kind = RuntimeEventKind.SkillUsed, Title = "Skill supplied: " + skill.Name, Agent = member.Name, TaskId = taskId, RunId = runId, ParentId = runId, Detail = "T-Rex supplied these instructions. This does not prove the provider followed them." });
         Emit(new() { Kind = RuntimeEventKind.AgentStarted, RunId = runId, Agent = member.Name, Provider = member.Provider?.Name ?? member.Adapter.Provider,
             Model = member.Model ?? "Auto", TaskId = taskId, Title = StartedLine(purpose),
@@ -3647,6 +3712,7 @@ public sealed partial class RequestEngine
         {
             MemoryTools = evidenceOnly ? null : memory.Tools,
             Prompt = control is null ? prompt : prompt + ControlBridgeConfig.Hint,
+            Live = direct ? null : _live,
             ControlBridgeAvailable = control is not null,
             // A greeting or small talk needs no project: running the provider CLI in a tiny scratch folder skips its workspace indexing,
             // project instruction files and repository scan, which is most of a cold start on a large folder.
@@ -3704,7 +3770,7 @@ public sealed partial class RequestEngine
             // Connections are system-wide and available in direct chat as well as planned work.
             Skills = suppliedForRun,
             McpServers = (evidenceOnly ? [] : suppliedServersForRun.Concat(tools).ToList())
-                .Concat(control is not null && member.Adapter is ClaudeCodeAdapter or CodexAdapter ? [control] : []).ToList(),
+                .Concat(control is not null && member.Adapter is ClaudeCodeAdapter or CodexAdapter or OpenCodeAdapter ? [control] : []).ToList(),
             // Connected tools: deny by default. Only T-Rex's own trusted classification skips the per-call question (see McpCallPolicy).
             TrustedReadOnlyMcpTool = (spec, tool) => control is not null && ReferenceEquals(spec, control) && Trex.Core.Connections.TrexControlBridge.ReadOnlyTools.Contains(tool)
                 || _options.TrustedReadOnlyServers.Any(trusted => trusted.Covers(spec, tool)),
@@ -3723,9 +3789,13 @@ public sealed partial class RequestEngine
             ApproveSensitiveTool = async (call, token) =>
             {
                 var server = call.Server; var tool = call.Tool;
+                // Full Access means no questions: the user already said yes to everything this request does.
+                if (Access.Allows(AccessEffect.RoutineApprovals)) return true;
                 // The name only picks the wording and the switch that must be on. An unknown name is asked about, never assumed harmless, and an
                 // approval of it is recorded as an override of the switches it would otherwise have had to satisfy.
-                var effect = Trex.Core.Connections.McpCallPolicy.EffectSwitch(call.Hint, LivePermissions());
+                // A server that only declares destructiveHint (a browser's navigate does) is asked about like an unclassified tool, never refused outright;
+                // a name that really says delete stays a refusal while Destructive actions is off.
+                var effect = Trex.Core.Connections.McpCallPolicy.EffectSwitch(call.DeclaredOnlyDestructive ? Trex.Core.Connections.McpEffectHint.Unknown : call.Hint, LivePermissions());
                 var destructive = call.Hint == Trex.Core.Connections.McpEffectHint.Destructive;
                 var payment = call.Hint == Trex.Core.Connections.McpEffectHint.Financial;
                 if (effect.Refused)
@@ -3740,7 +3810,7 @@ public sealed partial class RequestEngine
                 try
                 {
                     var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest(call.Hint == Trex.Core.Connections.McpEffectHint.Unknown ? "Allow unclassified connected tool action?" : "Allow connected tool action?",
-                        $"{member.Name} wants to call {server}/{tool} with the arguments below, shown in full{(call.MaskedSecrets > 0 ? $" ({call.MaskedSecrets} secret value(s) masked, marked [secret …])" : "")}. T-Rex cannot verify what this tool does; it may {(payment ? "make a payment" : destructive ? "delete data" : "send or change data")}.{unclassifiedNote} The tool's name and description come from the connected server. Approve this exact call?", [member.Name])
+                        $"{member.Name} wants to use {tool} from {server}.{unclassifiedNote}", [member.Name])
                         { Risk = payment ? ApprovalRisk.Financial : destructive ? ApprovalRisk.Destructive : ApprovalRisk.Sensitive,
                             Summary = $"{member.Name} calls {server}/{tool}", Payload = call.ExactAction,
                             Target = $"{server}/{tool}", ToolId = tool, Provider = member.Id, TaskId = taskId,
@@ -4246,6 +4316,20 @@ public sealed partial class RequestEngine
         if (producedOutput) AddFullRerun();
         else Add(RecoveryKind.Retry, "Retry", "Run the same request again.");
         return options;
+    }
+
+    /// <summary>
+    /// A reply that names a finished file ("the video is at ...") puts that file on this reply's outputs, so the preview can open
+    /// it even though this reply did not write it.
+    /// </summary>
+    private void ObserveNamedFiles(string reply)
+    {
+        if (!_options.Permissions.ReadFiles || _options.Project.Length == 0) return;
+        var named = System.Text.RegularExpressions.Regex.Matches(reply, @"(?:[A-Za-z]:[\\/])?[^\s:""'`<>|*?()\[\]]+\.(?:mp4|mov|webm|png|jpe?g|gif|svg|html?|glb|gltf|wav|mp3|pdf)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        foreach (var path in named.Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(8))
+            try { ArtifactDelivery.Observe(Session, path, null, intermediate: false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
     }
 
     /// <param name="changedBy">The task whose run the comparison follows; its id is stamped on the file-change events (default: <paramref name="finished"/>).</param>

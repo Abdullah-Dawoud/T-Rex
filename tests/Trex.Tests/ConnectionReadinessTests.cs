@@ -446,7 +446,7 @@ public class ConnectionReadinessTests
     [Fact]
     public void Default_research_is_independent_of_project_team_and_agent_and_obeys_network_permission()
     {
-        var intent = RequestClassifier.Classify("compare these two websites");
+        var intent = new RequestIntent(RequestKind.Question, NeededCapability.ExternalNetwork, "test");
         var defaults = ResearchCapability.AddDefault(intent, new PermissionSettings(), []);
         Assert.Single(defaults);
         Assert.Equal(ResearchCapability.Endpoint, defaults[0].Url);

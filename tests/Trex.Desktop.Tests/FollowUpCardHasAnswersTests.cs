@@ -43,9 +43,9 @@ public sealed class FollowUpCardHasAnswersTests
             var what = $"buttons=[{string.Join(",", buttons)}] texts=[{string.Join(" | ", texts)}]";
             Assert.Contains("Allow once", buttons);
             Assert.Contains("Deny", buttons);
-            Assert.Contains("More choices", buttons);
-            Assert.Contains(texts, text => text.StartsWith("Risk · ", StringComparison.Ordinal));
-            Assert.Contains(texts, text => text.StartsWith("Waiting", StringComparison.Ordinal));
+            Assert.DoesNotContain("More choices", buttons);
+            Assert.Contains(texts, text => text.StartsWith("Risk: ", StringComparison.Ordinal));
+            Assert.Contains(texts, text => text.Contains("since ", StringComparison.Ordinal));
             Assert.True(buttons.Length > 0, what);
             window.Close();
         }

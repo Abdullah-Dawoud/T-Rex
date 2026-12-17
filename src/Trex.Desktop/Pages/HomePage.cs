@@ -21,7 +21,7 @@ namespace Trex.Desktop.Pages;
 /// Home answers four questions at a glance: which project, which agents,
 /// what is happening now, and what to type next.
 /// </summary>
-public sealed partial class HomePage(MainWindow window) : AppPage(window)
+public sealed partial class HomePage(MainWindow window, Workspace? workspace = null) : AppPage(window, workspace)
 {
     private readonly TextBox _composer = new()
     {
@@ -55,15 +55,12 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private string _approvalCardKey = "";
     private readonly ContentControl _live = new();
     /// <summary>Before a request: what is installed and what the next request would use. Hidden while a run is live or a chat is on screen.</summary>
-    private readonly RunSetupStrip _setupStrip = new() { Margin = new Thickness(Kit.Space5, 2, Kit.Space5, 6) };
     /// <summary>While a run is live: the skills the run was actually given, in the composer column above the box.</summary>
-    private readonly RunSetupStrip _runStrip = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private LiveActivityHeader? _liveHeader;
     /// <summary>The curtain opens by itself once, the first time a plan exists. After that the person controls it.</summary>
     private bool _curtainOpened;
-    private readonly ContentControl _steerPrompt = new();
     private readonly StackPanel _steerStream = new() { Spacing = 10 };
-    private string _steerText = "", _steerKey = "";
+    private string _steerKey = "";
     private LivePlanBar? _planBar;
     private readonly ContentControl _result = new();
     private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal };
@@ -90,10 +87,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
             // From the first keystroke the box belongs to the person. A draft arriving later must not touch it.
             _composerTouched = true;
             Workspace.SaveDraft(_composer.Text ?? "");
-            // Editing the message withdraws a pending Steer confirmation.
-            if (_steerText.Length > 0 && (_composer.Text ?? "").Trim() != _steerText) HideSteerPrompt();
             // The skills the next request would use follow the draft, so the strip before a run follows it too.
-            RefreshRunSetupSoon();
         };
         Workspace.SteerTurns.CollectionChanged += (_, _) => RefreshSteerStream();
         // Like a chat app: Enter sends, Shift+Enter starts a new line.
@@ -105,13 +99,13 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 if (e.Key is Key.Tab or Key.Enter) { e.Handled = true; _ = PickSlashAsync(slashChoice); return; }
                 if (e.Key == Key.Escape) { e.Handled = true; _slash.Close(); return; }
             }
-            if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; _ = SendAsync(); return; }
+            if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; _ = SendWhileDictatingAsync(); return; }
             if (e.Key == Key.V && e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) _ = PasteAttachmentsAsync();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // Nothing is matched against the text while it is typed: skills and tools follow the submitted request, not substrings.
         // The text line is the first thing in the box and everything that appears inside it sits below, so a strip or a button
         // arriving can never push the line the person is typing on down under their hands.
-        var composer = new Border { Child = Kit.Column(2, _steerPrompt, _slash, _chips, _composer, _connection, _voiceRow, BuildComposerFooter()) };
+        var composer = new Border { Child = Kit.Column(2, _slash, _chips, _composer, _connection, _steerAsk, _voiceRow, BuildComposerFooter()) };
         BuildSlashAndContext();
         composer.Classes.Add("composer");
         // The notice strip and the pickers live inside the box, so the text line moves when they appear. A click that lands on the box
@@ -131,7 +125,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshChips();
 
         Workspace.SessionChanged += Refresh;
-        Workspace.SessionChanged += RefreshRunSetup;
         Workspace.SessionChanged += SwitchComposerToOpenChat;
         Workspace.SessionChanged += RefreshUsageStrip;
         Workspace.SessionChanged += () => PerfDiagnostics.Mark("ev.session");
@@ -139,20 +132,17 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         composer.AttachedToVisualTree += (_, _) => _connectionClock.Start();
         composer.DetachedFromVisualTree += (_, _) => _connectionClock.Stop();
         Workspace.ProjectChanged += () => { RestoreDraft(Workspace.DraftFor(Workspace.ComposerChatId)); _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); Refresh(); };
-        Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); RefreshRunSetupSoon(); };
-        Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); RefreshRunSetupSoon(); };
+        Workspace.ScanChanged += () => { RefreshAgents(); RefreshWelcome(); };
+        Workspace.SettingsChanged += () => { PerfDiagnostics.Mark("ev.settings"); RefreshAgents(); RefreshChipsSoon(); };
         _clock.Tick += (_, _) => RefreshClock();
         Workspace.RuntimeChanged += RefreshLiveSoon;
-        Workspace.RuntimeChanged += RefreshRunSetupSoon;
-        Workspace.RunSkillsChanged += RefreshRunSetup;
         Workspace.RuntimeChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshTrustBanner(); };
         Workspace.SettingsChanged += () => { _fullAccess.IsVisible = Workspace.FullAccessActive && !_composerCompact; RefreshAgentAccess(); };
         Workspace.AgentChanged += _ => { PerfDiagnostics.Mark("ev.agent"); RefreshAgentRoster(); };
         Workspace.Tasks.CollectionChanged += (_, _) => RefreshLiveSoon();
-        Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); RefreshRunSetupSoon(); };
+        Workspace.RequestSkillsChanged += () => { RefreshSkillChips(); RefreshTipsSoon(); };
         Workspace.ChatAgentsChanged += RefreshAgentRosterSoon;
-        Workspace.ChatAgentsChanged += RefreshRunSetupSoon;
-        Workspace.ConnectionsChanged += () => { RefreshWelcome(); RefreshTipsSoon(); RefreshRunSetupSoon(); };
+        Workspace.ConnectionsChanged += () => { RefreshWelcome(); RefreshTipsSoon(); };
         Workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshTipsSoon();
         Workspace.ModeChanged += () => { SyncPickers(); RefreshPlaceholder(); RefreshChipsSoon(); };
         // The conversation is the page: one reading column, no boxes around the chat.
@@ -167,7 +157,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         // A card that cannot fit is scrolled to its answers, which leaves its top above the fold. That is only honest if the page says so.
         scroll.ScrollChanged += (_, _) => RefreshAnswerCue();
         // The composer keeps its own row with air above it, so the transcript ends before the box rather than against it.
-        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _runStrip, _tips, composer) };
+        var composerHost = new Border { Padding = new Thickness(Kit.Space5, Kit.Space3, Kit.Space5, Kit.Space4), MaxWidth = 820, Child = Kit.Column(6, _tips, composer) };
         var view = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         _planBar = new LivePlanBar(id => Workspace.Core.Registry.Get(id)?.Name ?? id);
         // Every open and close of the plan list writes one line with its reason, so a session can be read in order instead of guessed at
@@ -182,7 +172,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
         _agentsHeader = AgentsHeader();
-        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader, _setupStrip));
+        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader));
         var body = new Grid();
         body.Children.Add(_conversationFollow);
         // The transcript fades into the page where the composer begins. A hard edge through a line of text is what makes a
@@ -777,7 +767,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         _composer.Focus();
     }
 
-    public override void OnShown() { SyncPickers(); Refresh(); }
+    public override void OnShown() { SyncPickers(); Refresh(); SendHeldMessage(); }
 
     private bool _sending;
 
@@ -793,9 +783,8 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }
         if (Workspace.IsRunning)
         {
-            // Live steering is explicit: the first send shows a Steer card, the second (Enter again or the button) commits it.
-            if (_steerText.Length == 0) { ShowSteerPrompt((_composer.Text ?? "").Trim()); return; }
-            CommitSteer();
+            // The person decides: tell the running agent now (nothing is stopped), or send it once the run ends.
+            ShowSteerAsk();
             return;
         }
         _sending = true;
@@ -823,36 +812,41 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
 
     // ---------------------------------------------------------------- steering
 
-    internal void ShowSteerPromptForTest(string text) => ShowSteerPrompt(text);
     internal LiveActivityHeader? LiveHeaderForTest => _liveHeader;
 
-    private void ShowSteerPrompt(string text)
+    private readonly ContentControl _steerAsk = new() { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 2) };
+    private string? _afterRun;
+
+    private void ShowSteerAsk()
     {
-        _steerText = text;
-        var preview = Kit.Text(text.Length > 220 ? text[..220] + "…" : text, "small");
-        preview.TextWrapping = TextWrapping.Wrap;
-        var steer = Kit.Button("Send it now", CommitSteer, "primary", Icons.Send, "Send this to the running task now. Nothing is stopped.");
-        var queue = Kit.Button("Send after it finishes", () => { Workspace.QueueComposerMessage(_composer.Text, "busy"); HideSteerPrompt(); RefreshConnectionStatus(); }, "subtle");
-        var discard = Kit.Button("Cancel", () => { HideSteerPrompt(); _composer.Focus(); }, "subtle");
-        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
-            Child = Kit.Column(6, Kit.Text("Send this to the task that is running?", "small"), preview, Kit.Row(6, steer, queue, discard)) };
-        card.Classes.Add("panel");
-        AutomationProperties.SetName(card, "Confirm sending while the task runs");
-        _steerPrompt.Content = card;
-        _steerPrompt.IsVisible = true;
+        var text = (_composer.Text ?? "").Trim();
+        if (text.Length == 0) return;
+        void Close() { _steerAsk.Content = null; _steerAsk.IsVisible = false; }
+        var now = Kit.Button("Send now", () => { Close(); CommitSteer(); }, "primary", null, "The running agent reads it at once and keeps working");
+        var later = Kit.Button("After it finishes", () =>
+        {
+            Close();
+            _afterRun = text; _composer.Text = ""; Workspace.SaveDraft("");
+        }, "", null, "Wait for the run to end, then send it as the next message");
+        var cancel = Kit.Button("Cancel", Close, "subtle");
+        AutomationProperties.SetName(now, "Send now to the running agent");
+        AutomationProperties.SetName(later, "Send after the run finishes");
+        _steerAsk.Content = Kit.Row(8, Kit.Text("The agent is working.", "caption"), now, later, cancel);
+        _steerAsk.IsVisible = true;
     }
 
-    private void HideSteerPrompt()
+    /// <summary>A message held back until the run ended goes out as the next message of the same chat.</summary>
+    private void SendHeldMessage()
     {
-        _steerText = "";
-        _steerPrompt.Content = null;
-        _steerPrompt.IsVisible = false;
+        if (_afterRun is not { Length: > 0 } held || Workspace.IsRunning || _sending) return;
+        _afterRun = null;
+        _composer.Text = held;
+        _ = SendAsync();
     }
 
     private void CommitSteer()
     {
         var text = (_composer.Text ?? "").Trim();
-        HideSteerPrompt();
         if (text.Length == 0) return;
         if (!Workspace.IsRunning) { _ = SendAsync(); return; }
         if (Workspace.Steer(text) is null) { Workspace.QueueComposerMessage(text, "busy"); RefreshConnectionStatus(); return; }
@@ -914,8 +908,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         RefreshQuestion();
         RefreshLive();
         RefreshResult();
-        RefreshRunSetup();
-        if (Workspace.IsRunning) _clock.Start(); else _clock.Stop();
+        if (Workspace.IsRunning) _clock.Start(); else { _clock.Stop(); if (_steerAsk.IsVisible) { _steerAsk.Content = null; _steerAsk.IsVisible = false; } if (_afterRun is not null) Avalonia.Threading.Dispatcher.UIThread.Post(SendHeldMessage); }
         // Empty sections take no space.
         RefreshInterrupted();
         foreach (var slot in new[] { _welcome, _interrupted, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
@@ -923,36 +916,6 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     }
 
     private bool _setupPending;
-
-    /// <summary>Coalesces the events that change the strip into one redraw per frame or so.</summary>
-    private void RefreshRunSetupSoon()
-    {
-        if (_setupPending) return;
-        _setupPending = true;
-        Avalonia.Threading.DispatcherTimer.RunOnce(() => { _setupPending = false; RefreshRunSetup(); }, TimeSpan.FromMilliseconds(120));
-    }
-
-    /// <summary>
-    /// The two shapes of the skills strip. Before a run it shows only when nothing is running, no chat is on screen and nothing is
-    /// waiting for an answer, so it can never push a card or a question down the page. While a run is live it sits in the composer
-    /// column below the conversation, so it takes no height from the reading area above it and no press target moves.
-    /// </summary>
-    private void RefreshRunSetup()
-    {
-        if (RunSetupReading.During(Workspace) is { } during)
-        {
-            _setupStrip.Hide();
-            _runStrip.Show(during, Workspace.SwitchSkillOffForRun);
-            return;
-        }
-        _runStrip.Hide();
-        if (Workspace.IsRunning || Workspace.Session is not null || Workspace.PendingApprovals.Count > 0 || Workspace.Question is not null)
-        {
-            _setupStrip.Hide();
-            return;
-        }
-        _setupStrip.Show(RunSetupReading.Before(Workspace, _composer.Text ?? ""));
-    }
 
     private bool _chipsPending, _livePending;
     private string _rosterKey = "", _planKey = "";
@@ -1367,7 +1330,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
                 blocked ? Kit.Text("This chat only. Other chats in this project can still run.", "caption", "Text3Brush") : null,
                 // The program already has the request, so clearing offers to run it: asking someone to send the same message again is the wrong
                 // end of the loop.
-                Kit.Wrap(blocked ? Kit.Button("I checked the files · clear and run", () =>
+                Kit.Wrap(blocked ? Kit.Button("I checked the files · Continue", () =>
                 {
                     Workspace.ClearRecoveryBlocks(session);
                     _ = Workspace.StartAsync(session.Request, continueFrom: session);
@@ -1574,7 +1537,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private void RefreshWelcome()
     {
         using var perfTiming = PerfDiagnostics.Time("home.welcome");
-        if (Workspace.Session is not null || Workspace.Thread.Count > 0) { _welcome.Content = null; _welcome.IsVisible = false; return; }
+        if (Workspace.Session is not null || Workspace.Thread.Count > 0 || Workspace.IsSideThread) { _welcome.Content = null; _welcome.IsVisible = false; return; }
         var active = Trex.Core.Teams.DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
         var examples = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var prompts = active?.TypicalTasks.Take(3).ToList() ?? ["What can T-Rex do?", "Explain how OAuth works", "Review the project I open", "Build a landing page"];
@@ -1646,39 +1609,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
     private void RefreshSkillChips()
     {
         using var perfTiming = PerfDiagnostics.Time("home.skills");
-        var skills = Workspace.EffectiveSkills();
-        var chosen = Workspace.SkillOverrides.Count > 0;
         _skillsButton.IsVisible = true;
-        _skillsButton.Content = Kit.Row(4, Kit.Icon(Icons.Skills, 13), Kit.Text(skills.Count == 0 ? "Skills" : $"Skills · {skills.Count}", "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
-        ToolTip.SetTip(_skillsButton, skills.Count == 0 ? "No skills for this message (you removed them)" : (chosen ? "Your choice: " : "Suggested for this message: ") + string.Join(", ", skills.Select(skill => skill.Manifest.Name)));
-        RefreshSkillTokens();
-    }
-
-    private readonly List<Control> _skillTokens = [];
-
-    /// <summary>One removable token per skill the user picked (slash menu or picker), next to the attachment cards, like a file.</summary>
-    private void RefreshSkillTokens()
-    {
-        foreach (var old in _skillTokens) _chips.Children.Remove(old);
-        _skillTokens.Clear();
-        var installed = Workspace.Core.Skills.Installed();
-        // A skill the user turned off is not used even when an override adds it, so it gets no token.
-        foreach (var (id, on) in Workspace.SkillOverrides.Where(pair => pair.Value).ToArray())
-        {
-            if (installed.FirstOrDefault(skill => string.Equals(skill.Id, id, StringComparison.OrdinalIgnoreCase)) is { } found && (!found.Enabled || found.DisabledReason.Length > 0)) continue;
-            var name = installed.FirstOrDefault(skill => string.Equals(skill.Id, id, StringComparison.OrdinalIgnoreCase))?.Manifest.Name ?? id;
-            var captured = id;
-            var close = Kit.IconButton(Icons.Close, "Remove skill " + name, () => Workspace.SetSkillOverride(captured, null));
-            var token = new Border
-            {
-                Child = Kit.Row(6, Kit.Icon(Icons.Skills, 13), Kit.Text(SlashCommands.SkillCommand(name), "small"), close),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 2, 2), Margin = new Thickness(0, 0, 6, 6),
-            };
-            token.Res(Border.BackgroundProperty, "Surface2Brush");
-            AutomationProperties.SetName(token, "Skill " + name);
-            _skillTokens.Add(token); _chips.Children.Insert(0, token);
-        }
-        _chips.IsVisible = _chips.Children.Count > 0;
+        // The number of skills the user keeps on for this chat: it stays until they remove one. Skills an agent adds on its own are not counted.
+        var kept = Workspace.EffectiveSkills().Count;
+        _skillsButton.Content = Kit.Row(4, Kit.Icon(Icons.Skills, 13), Kit.Text(kept > 0 ? "Skills · " + kept : "Skills", "small"), Kit.Icon(Icons.ChevronDown, 11, "Text3Brush"));
+        ToolTip.SetTip(_skillsButton, kept > 0 ? $"{kept} skill(s) stay on for this chat until you remove them" : "Add or remove skills for this chat");
     }
 
     private bool _tipsPending;
@@ -1807,6 +1742,11 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         if (RequestEngine.CanContinue(session))
             buttons.Children.Add(Kit.Button("Continue unfinished work", () => _ = Workspace.StartAsync(session.Request,
                 continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true), "primary"));
+        // A run that stopped, by the person or because T-Rex closed, can be picked up again: the next turn of this chat carries the history and reads the files already written.
+        else if (!inspectionRequired && (session.Status == SessionStatus.Interrupted || session.Status == SessionStatus.Cancelled && !session.EndedByDenial))
+            buttons.Children.Add(Kit.Button("Continue", () => _ = Workspace.StartAsync(
+                "Continue where you stopped. Check what is already on disk, keep completed work and do only what is left of this request:\n" + session.Request,
+                continueFrom: session, mode: session.Mode == "build" ? ChatMode.Build : null), "primary"));
         foreach (var option in outcome.Recovery.Take(4))
         {
             if (inspectionRequired && option.Kind is nameof(Trex.Core.Orchestration.RecoveryKind.Retry) or nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent)) continue;
@@ -1838,7 +1778,7 @@ public sealed partial class HomePage(MainWindow window) : AppPage(window)
         }, "subtle", Icons.File));
         // The way out. Without it a chat that stopped before running stays stopped: the block it recorded is never cleared by anything
         // the person can press, and every new message is saved instead of run.
-        if (inspectionRequired) buttons.Children.Add(Kit.Button("I checked the files · clear and run", () =>
+        if (inspectionRequired) buttons.Children.Add(Kit.Button("I checked the files · Continue", () =>
         {
             Workspace.ClearRecoveryBlocks(session);
             _ = Workspace.StartAsync(session.Request, continueFrom: session);

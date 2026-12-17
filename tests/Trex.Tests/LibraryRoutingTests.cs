@@ -35,7 +35,7 @@ public sealed class LibraryRoutingTests
     {
         var tool = SkillSelection.Describe(Installed("gmail", SkillKind.Mcp, "Use when the task reads or drafts the user's mail."));
         Assert.Equal(CapabilityKind.Tool, tool.Kind);
-        Assert.Contains("When it fits: Use when the task reads or drafts", tool.Description);
+        Assert.Equal("Use when the task reads or drafts the user's mail.", tool.Description);
         Assert.Equal(CapabilityKind.Skill, SkillSelection.Describe(Installed("video")).Kind);
     }
 
@@ -82,7 +82,7 @@ public sealed class LibraryRoutingTests
             """{"goal_status":"CONTINUE","reason":"Two steps.","tasks":[{"id":"render","title":"Render the video","objective":"Render the video","executor":"worker","difficulty":"moderate","dependencies":[],"affected_files":[],"capabilities":["video-skill"],"capability_reason":"it renders clips through a hosted API"},{"id":"mail","title":"Email the video","objective":"Email the video","executor":"worker","difficulty":"routine","dependencies":["render"],"affected_files":[],"capabilities":["gmail-mcp"],"capability_reason":"it sends mail"}]}""");
         Assert.Equal(2, session.Tasks.Count);
         var render = Assert.Single(worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:\nRender the video"));
-        var skill = Assert.Single(render.Skills);
+        var skill = Assert.Single(render.Skills, item => item.Assigned);
         Assert.Equal("video-skill", skill.Id);
         Assert.True(skill.Assigned);
         Assert.Equal("it renders clips through a hosted API", skill.AssignedReason);
@@ -91,11 +91,11 @@ public sealed class LibraryRoutingTests
         Assert.Contains("OTHER LIBRARY ENTRIES", render.Prompt);
 
         var mail = Assert.Single(worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:\nEmail the video"));
-        Assert.Empty(mail.Skills);
+        Assert.DoesNotContain(mail.Skills, item => item.Assigned);
         Assert.Contains(mail.McpServers, server => server.SkillId == "gmail-mcp");
         Assert.Contains("CAPABILITIES CHOSEN FOR THIS STEP: Gmail (connected tool)", mail.Prompt);
         // The unchosen skill reached no one.
-        Assert.DoesNotContain(worker.Invocations.SelectMany(invocation => invocation.Skills), item => item.Id == "notes-skill");
+        Assert.DoesNotContain(worker.Invocations.SelectMany(invocation => invocation.Skills), item => item.Id == "notes-skill" && item.Assigned);
     }
 
     private const string MailPlan = """{"goal_status":"CONTINUE","reason":"One step.","tasks":[{"id":"mail","title":"Email the video","objective":"Email the video","executor":"worker","difficulty":"routine","dependencies":[],"affected_files":[],"capabilities":["gmail-mcp"],"capability_reason":"it sends mail"}]}""";
@@ -178,6 +178,53 @@ public sealed class LibraryRoutingTests
     public void An_arabic_question_is_answered(string request) =>
         Assert.Equal(RequestKind.Question, RequestClassifier.Classify(request).Kind);
 
+    /// <summary>
+    /// Regression: "افتحلي يوتيوب وشغلي قران ..." matched the Arabic "run" verb, was classed as a change to project files, went to the
+    /// planner (which has no hands) and came back as "I can provide a link". Opening or playing a named site is the agent's own work in T-Rex.
+    /// </summary>
+    [Theory]
+    [InlineData("افتحلي يوتيوب وشغلي قران صوره الضحى بصوت احمد نعينع")]
+    [InlineData("شغلي اغنية على يوتيوب")]
+    public void An_arabic_request_to_open_or_play_a_site_is_not_a_project_change(string request)
+    {
+        var intent = RequestClassifier.Classify(request);
+        Assert.NotEqual(RequestKind.Build, intent.Kind);
+        Assert.False(intent.Has(NeededCapability.EditProject));
+    }
+
+    /// <summary>Building something that only mentions a site still builds it.</summary>
+    [Theory]
+    [InlineData("اعملي موقع زي يوتيوب")]
+    [InlineData("اعملي تطبيق فيديو بسيط")]
+    public void An_arabic_request_to_build_a_site_like_another_is_still_built(string request) =>
+        Assert.Equal(RequestKind.Build, RequestClassifier.Classify(request).Kind);
+
+    /// <summary>
+    /// Regression, in any language: the planner has no tools. A work request it answers COMPLETE with no task was talked about, not done
+    /// ("I can give you a link"). The same agent must then run once more with its tools, and its answer is the result.
+    /// </summary>
+    [Fact]
+    public async Task A_work_request_the_planner_only_talked_about_is_done_by_the_agent_with_its_tools()
+    {
+        using var box = new Sandbox("empty-plan-hands");
+        var calls = 0;
+        var agent = FixtureAdapter.Member(box.Platform, "leader", true, run: invocation =>
+        {
+            calls++;
+            return invocation.Prompt.Contains("Return ONLY JSON", StringComparison.Ordinal)
+                ? Ok("""{"goal_status":"COMPLETE","reason":"I can provide a link.","verification":"Link provided","tasks":[]}""")
+                : Ok("Opened it.");
+        });
+        var session = await new RequestEngine(new()
+        {
+            Project = box.Project, Request = "fix the login page", Leader = agent, Members = [agent],
+            Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), ChosenMode = ChatMode.Auto,
+        }, new AgentRegistry(box.Platform, [agent.Adapter]), new ScriptedHost(), new SessionStore(box.Platform.Paths.Sessions)).RunAsync(default);
+        Assert.Equal(2, calls);
+        Assert.Contains(session.Messages, message => message.Type == MessageType.Result && message.Text.Contains("Opened it."));
+        Assert.DoesNotContain(session.Messages, message => message.Text.Contains("I can provide a link."));
+    }
+
     /// <summary>A direct answer has no plan, so the library goes with it as optional help instead of nothing at all.</summary>
     [Fact]
     public async Task A_direct_answer_carries_the_library_as_optional_help()
@@ -251,7 +298,7 @@ public sealed class LibraryRoutingTests
             Intent = new(RequestKind.Build, NeededCapability.EditProject, "Fixture"), AllowCommands = false, AskBeforeWrites = false,
             CandidateCapabilities = CapabilityCandidateSet.Build([new(CapabilityKind.Skill, "frontend-design", "Frontend Design", "Web interfaces (Not installed yet: T-Rex installs it if chosen.)")]),
             CandidatesToInstall = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "frontend-design" },
-            InstallCandidateSkill = (id, _) => { installs.Add(id); return Task.FromResult<SkillContext?>(design); },
+            InstallCandidateSkill = (id, _) => { installs.Add(id); return Task.FromResult<CandidateInstall?>(new(design, null)); },
         }, new AgentRegistry(box.Platform, [leader.Adapter, worker.Adapter]), host, new SessionStore(box.Platform.Paths.Sessions)).RunAsync(default);
         Assert.Equal(["frontend-design"], installs);
         Assert.Contains(host.ApprovalList, request => request.Title == "Install Frontend Design for this request?");
@@ -279,6 +326,15 @@ public sealed class LibraryRoutingTests
         var result = SkillSelection.InstallableFromCatalog(catalog, [Installed("installed-one")], "windows");
         Assert.Equal(["frontend-design"], result.Select(item => item.Id));
         Assert.Contains("Not installed yet", SkillSelection.DescribeCatalog(catalog[0]).Description);
+
+        var tools = new[]
+        {
+            new SkillManifest { Id = "hosted-open", Name = "Open", Kind = SkillKind.Mcp, Mcp = new() { Transport = "http", Url = "https://example.test/mcp" } },
+            new SkillManifest { Id = "hosted-keyed", Name = "Keyed", Kind = SkillKind.Mcp, Mcp = new() { Transport = "http", Url = "https://example.test/mcp", SecretEnv = ["KEY"] } },
+            new SkillManifest { Id = "local-program", Name = "Local", Kind = SkillKind.Mcp, Mcp = new() { Transport = "stdio" } },
+        };
+        Assert.Empty(SkillSelection.InstallableFromCatalog(tools, [], "windows"));
+        Assert.Equal(["hosted-open"], SkillSelection.InstallableFromCatalog(tools, [], "windows", hostedTools: true).Select(item => item.Id));
     }
 
     /// <summary>

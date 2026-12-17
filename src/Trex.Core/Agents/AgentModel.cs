@@ -168,6 +168,8 @@ public sealed record AgentInvocation
     public int AdapterRunLimit { get; init; } = 20;
     public Trex.Core.Memory.MemoryTools? MemoryTools { get; init; }
     public required string Prompt { get; init; }
+    /// <summary>Messages the person sends while this call runs, for an adapter that can take them.</summary>
+    public LiveInput? Live { get; init; }
     public required string WorkingDirectory { get; init; }
     /// <summary>
     /// The folder the request is about, when it is not the folder the agent starts in (a chat reply starts in a scratch folder).
