@@ -76,6 +76,9 @@ flowchart LR
     <td colspan="2"><img src="docs/images/who-did-what.png" alt="Execution summary: Claude Code and OpenCode worked on the same request, with tokens and time per agent"><br><b>Several agents, one request.</b> Claude Code and OpenCode worked on the same request, and the summary shows the tokens and time each one used.</td>
   </tr>
   <tr>
+    <td colspan="2" align="center"><img src="docs/images/graph-map.png" alt="The capability graph: agents, tools, files and skills, with similar tools folded into one counted symbol" width="380"><br><b>See everything at once.</b> Agents, tools, files and skills in one live graph. Many similar tools fold into a single symbol, like these 34 tools.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/images/auto-team.png" alt="Pick a team, or leave it on Automatic"><br><b>Auto team mode.</b> Pick a team for your field, or let T-Rex choose for each request.</td>
     <td width="50%"><img src="docs/images/roles.png" alt="Agent roles: Primary Leader, Backup Leader, Backup Worker, Normal Worker"><br><b>Roles for every agent.</b> One leader plans and reviews. Backups take over when an agent fails.</td>
   </tr>
