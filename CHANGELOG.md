@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-- The built-in Whisper speech model is gone: it no longer ships in the app packages (190 MB smaller) and nothing is downloaded. Dictation on Windows uses the
-  speech recognizer Windows already has; the microphone button is hidden when there is no microphone or no recognizer for the language.
+## 2.10.0
+
+- The side panel, terminal and Preview tabs belong to each chat; the graph opens once when an agent makes a plan. One graph circle per agent per chat.
+- Dictation uses the speech engine of Edge or Chrome on every system, so Arabic and other languages work without Windows dictation settings. Enter while dictating finishes it and sends.
+- When an agent is running and you send a message, T-Rex asks: send now or after it finishes.
+- The agent drives the browser panel with its own tools (look, click, type, key, scroll) and a visible cursor shows what it is doing.
+- Words of a request no longer choose tools, a browser, a program or computer control: the agent decides. The network switch is yours alone.
+- The tool gateway stops a repeated identical call and asks for the final answer. A planner reply with no JSON is taken as its answer instead of paying for a repair call; the planner is told to plan only.
+- Full Access is a switch of each chat: a trusted folder no longer turns it on in a new chat. A planner question that is only a permission request no longer ends the run.
+- The Skills button counts only skills that can reach the agent, and a skill that cannot is reported.
+- Agents that are not installed are not listed; Hermes is offered as a manual install.
+- A new release shows a toast once per version and a button above Settings until installed; the check repeats every six hours while T-Rex is open.
+
+- The built-in Whisper speech model is gone: it no longer ships in the app packages (190 MB smaller) and nothing is downloaded. Dictation uses the browser speech engine
+  (see above); the microphone button is hidden when there is no microphone or no browser.
   Earlier entries below about the bundled model no longer apply.
 - The skills strip and the skill tokens in the message box are gone; skills are still picked from the Skills button or with "/".
 - Light in the graph runs only while something is being read or written: into the agent for a read, out of it for a write.
