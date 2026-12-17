@@ -150,7 +150,7 @@ T-Rex starts an agent as a separate program with a fixed argument list and the p
 | Claude Code | `claude` | Beta |
 | OpenCode | `opencode` | Beta |
 | Hermes | `hermes` | Beta |
-| T-Rex Models | any model API you configure with your own key (OpenAI-compatible) | Beta |
+| T-Rex Models | any AI model you connect with your own API key | Beta |
 | Ollama | local models through the Ollama server | Beta |
 
 Availability depends on what is installed and signed in. T-Rex detects each agent, shows the state it found, and stops sending work to an agent that just failed. Sign-in runs the agent's own login in a visible terminal, so the credentials stay with the agent.
