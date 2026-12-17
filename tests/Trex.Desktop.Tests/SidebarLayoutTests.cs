@@ -85,7 +85,7 @@ public sealed class SidebarLayoutTests
     public void The_composer_keeps_its_toolbar_Send_and_Dictate_and_has_no_conversation_actions_chevron()
     {
         // The button is hidden on a computer with no microphone (a build machine); the layout is what is tested here, not the hardware.
-        DictationFactory.Override = _ => (null, "test");
+        Trex.Desktop.Ui.DictationFactory.Override = _ => (null, "test");
         var home = Path.Combine(Path.GetTempPath(), "composer-" + Guid.NewGuid().ToString("N"));
         var core = new TrexCore(PlatformFactory.Create(home)); core.Settings.FirstRunComplete = true;
         var workspace = new Workspace(core, null); var main = new MainWindow(workspace);
@@ -99,7 +99,7 @@ public sealed class SidebarLayoutTests
             Assert.Contains("Attach a file", names);
             Assert.DoesNotContain("Conversation actions", names);
         }
-        finally { DictationFactory.Override = null; main.Close(); workspace.Shutdown(); }
+        finally { Trex.Desktop.Ui.DictationFactory.Override = null; main.Close(); workspace.Shutdown(); }
     }
 
     [AvaloniaFact]
