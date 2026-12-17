@@ -20,7 +20,12 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-<!-- TODO: add a 30-60 second demo GIF or video here (open a project, type a request, plan, agents work, result), then 3-4 screenshots under Highlights. Put the files in docs/images/ and link them. -->
+<table align="center">
+  <tr>
+    <td valign="middle"><img src="docs/images/app.png" alt="T-Rex workspace: a team of agents, a live question card and the capability graph" width="680"></td>
+    <td valign="middle"><img src="docs/images/graph-demo.gif" alt="The capability graph while an agent works: tools and files light up as they are used" width="250"></td>
+  </tr>
+</table>
 
 T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result.
 
@@ -41,6 +46,44 @@ T-Rex fixes that. Your agents stop being separate tools and start working as one
 - **Local.** No T-Rex account, no server, no telemetry. Desktop app and terminal, on Windows, macOS and Linux.
 
 T-Rex is an early release, and I develop it continuously. I keep adding new skills and MCP servers and updating the library, so it grows with every release. See [Current state and known limitations](#current-state-and-known-limitations) and the [changelog](CHANGELOG.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    U([Your request]) --> L{{Leader agent<br/>plans the work}}
+    L --> A[Strong agent<br/>hard tasks]
+    L --> B[Cheaper or free agent<br/>routine tasks]
+    L --> C[Any other agent<br/>on your computer]
+    A & B & C <--> M[(Shared project memory)]
+    A & B & C <--> T[[Skills and MCP tools<br/>set up once]]
+    A & B & C --> R{{Leader reviews<br/>the result}}
+    R --> O([You accept it])
+```
+
+1. You describe the work. T-Rex decides whether it needs a plan at all.
+2. The leader splits it into tasks and gives each one to the agent that fits it best, by confidence and remaining quota.
+3. Agents work in parallel, share one memory, and use the same set of skills and tools.
+4. Another agent reviews the result, and you decide whether to accept it.
+
+## Get started in a minute
+
+1. Install at least one agent you already use and sign in to it.
+2. [Install T-Rex](#download-and-install) with one command.
+3. Open a project, or just start a chat, and describe what you want. Leave the team on Auto if you are not sure.
+
+## See it in action
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/auto-team.png" alt="Pick a team, or leave it on Automatic"><br><b>Auto team mode.</b> Pick a team for your field, or let T-Rex choose for each request.</td>
+    <td width="50%"><img src="docs/images/roles.png" alt="Agent roles: Primary Leader, Backup Leader, Backup Worker, Normal Worker"><br><b>Roles for every agent.</b> One leader plans and reviews. Backups take over when an agent fails.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/confidence-consumption.png" alt="Confidence and consumption sliders for an agent"><br><b>Confidence and consumption.</b> Strong agents get the hard tasks, cheaper ones get the routine work, and nobody goes past the limit you set.</td>
+    <td width="50%"><img src="docs/images/catalog.png" alt="Skills, MCP servers and programs in one list"><br><b>One library for every agent.</b> Skills, MCP servers and programs in one place, installed once.</td>
+  </tr>
+</table>
 
 ## Contents
 
@@ -81,7 +124,7 @@ Linux without curl:
 wget -qO- https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
 ```
 
-The package is about 300 MB, because it carries the offline speech model. The installer shows the download progress, retries a dropped connection and resumes where it stopped.
+The installer shows the download progress, retries a dropped connection and resumes where it stopped.
 
 These builds are unsigned: no Windows code-signing certificate and no Apple Developer ID is configured for this release. The release workflow refuses to publish a version tag without the signing secrets, so a build only goes out unsigned while the repository is deliberately set that way. The one-command install fetches the package with curl, which does not set macOS's quarantine flag, so an installed build starts without a Gatekeeper block. A package downloaded by hand in a browser is marked quarantined, and the first launch then needs the step in [docs/INSTALL.md](docs/INSTALL.md); on Windows an unsigned build shows a SmartScreen warning. Packages for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64 are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases) with a `SHA256SUMS.txt` and its signature, so a manual download can be checked before it is run.
 
