@@ -20,12 +20,9 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-<table align="center">
-  <tr>
-    <td valign="middle"><img src="docs/images/app.png" alt="T-Rex workspace: a team of agents, a live question card and the capability graph" width="680"></td>
-    <td valign="middle"><img src="docs/images/graph-demo.gif" alt="The capability graph while an agent works: tools and files light up as they are used" width="250"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/demo.gif" alt="T-Rex at work: the agents run, the capability graph lights up as tools and files are used" width="900">
+</p>
 
 T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result.
 
@@ -75,6 +72,9 @@ flowchart LR
 ## See it in action
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/images/who-did-what.png" alt="Execution summary: Claude Code and OpenCode worked on the same request, with tokens and time per agent"><br><b>Several agents, one request.</b> Claude Code and OpenCode worked on the same request, and the summary shows the tokens and time each one used.</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/images/auto-team.png" alt="Pick a team, or leave it on Automatic"><br><b>Auto team mode.</b> Pick a team for your field, or let T-Rex choose for each request.</td>
     <td width="50%"><img src="docs/images/roles.png" alt="Agent roles: Primary Leader, Backup Leader, Backup Worker, Normal Worker"><br><b>Roles for every agent.</b> One leader plans and reviews. Backups take over when an agent fails.</td>
