@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an idea or an agent, skill or tool to support.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like T-Rex to do?
+    validations:
+      required: true

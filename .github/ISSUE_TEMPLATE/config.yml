@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Abdullah-Dawoud/T-Rex/discussions
+    about: Ask a question or share an idea in Discussions.
+  - name: Security issue
+    url: https://github.com/Abdullah-Dawoud/T-Rex/blob/main/SECURITY.md
+    about: Please report vulnerabilities privately, as described in SECURITY.md.
