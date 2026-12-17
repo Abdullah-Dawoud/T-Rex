@@ -147,8 +147,8 @@ T-Rex starts an agent as a separate program with a fixed argument list and the p
 | --- | --- | --- |
 | Codex | `codex` | Stable |
 | Antigravity | `agy` | Stable |
-| Claude Code | `claude` | Beta |
-| OpenCode | `opencode` | Beta |
+| Claude Code | `claude` | Stable |
+| OpenCode | `opencode` | Stable |
 | Hermes | `hermes` | Beta |
 | T-Rex Models | any AI model you connect with your own API key | Beta |
 | Ollama | local models through the Ollama server | Beta |
@@ -287,7 +287,7 @@ Model reasoning is never requested, read or displayed. Agent output is shown as 
 The version this checkout builds is in the [`VERSION`](VERSION) file at the repository root. T-Rex is usable, and it is early.
 
 - Real-device testing is Windows only. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
-- Two adapters are marked Stable and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
+- Four adapters are marked Stable (Codex, Antigravity, Claude Code and OpenCode) and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
 - Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - There is no budget limit. Usage is shown only where an agent reports it, and it is never estimated.
 - These builds are unsigned: no certificate is configured for this release, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) records the same state.
