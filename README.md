@@ -11,34 +11,47 @@
   <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
 </p>
 
-<p align="center">A desktop workspace that runs a team of AI coding agents on your own computer, and checks what they actually changed.</p>
+<p align="center"><b>One workspace where all the AI agents on your computer work together as a team, with shared memory and smart token spending.</b></p>
 
-T-Rex is a desktop app for work that is bigger than one answer. You open a project, describe what you want, and T-Rex plans it, hands each part to an agent you already have installed and signed in, verifies every claimed file change against the folder, and shows you the result.
+<p align="center">
+  <a href="#download-and-install">Download</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#features-in-detail">Features in detail</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-The desktop app and the `trex` terminal command share one engine and one data folder, so a request started in one appears in the other's history.
+<!-- TODO: add a 30-60 second demo GIF or video here (open a project, type a request, plan, agents work, result), then 3-4 screenshots under Highlights. Put the files in docs/images/ and link them. -->
 
-- **Your agents, not ours.** T-Rex runs the CLIs you already have. No account, no server, no telemetry.
-- **Nothing is taken on trust.** A claimed change is checked against the files, and a task that never produced its output does not count as done.
-- **One engine, two front ends.** The Avalonia desktop app and the `trex` terminal command are the same program underneath.
-- **Windows, macOS and Linux** from one .NET codebase, built and tested in CI on all three.
+T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result.
+
+## Why I built it
+
+I kept switching between Claude Code and Codex. Every new model or feature made me want to try it on my own project, and every switch cost me the same thing: memory, notes and instructions lived in different places, and some of them just disappeared. Plugins, skills and tools were never shared between agents either, so I set them up again for each one.
+
+T-Rex fixes that. Your agents stop being separate tools and start working as one team, on one project, with one shared project memory.
+
+## Highlights
+
+- **One team, many agents.** T-Rex detects the agents already on your computer, such as Claude Code, Codex, OpenCode and Antigravity, and puts them to work together. A leader plans, the others work in parallel, and no two tasks touch the same file at once. It goes beyond coding: research, design, documents and any other task your agents can do.
+- **Auto team mode: no expertise needed.** Pick a team for your field, or just choose Auto. T-Rex reads your request, and only if the request needs extra tools, it finds the skills and MCP servers that fit and sets them up. A simple request gets none. It uses the programs and connections you already have, and can set up free, open-source alternatives from the catalog when you don't. For example, it can install Blender and its MCP server, then use a matching skill to drive it. Catalog items install after one question, or silently with Full Access. Anything from an outside source always asks first.
+- **Spend tokens where they matter.** Give each agent a confidence level and a consumption limit. Your strongest model plans and takes the hard tasks. A cheaper or free one (for example DeepSeek through OpenCode) gets the routine work. If an agent fails or runs out of quota, its work moves to the next one automatically.
+- **One memory for every agent.** Each agent keeps its own memory, so notes and instructions get lost when you switch. T-Rex keeps one local project memory that every agent can search, and it can import the history you already have from your agents, such as Codex and OpenCode.
+- **Set up once, use everywhere.** Install a skill or MCP server one time and enable it for any agent or team. T-Rex runs the tool connection for all of them and checks every call. The catalog is curated, pinned to exact versions and checksummed, with free options marked.
+- **A second opinion.** The leader reviews what another agent did, so no agent grades its own work.
+- **Local.** No T-Rex account, no server, no telemetry. Desktop app and terminal, on Windows, macOS and Linux.
+
+T-Rex is an early release, and I develop it continuously. I keep adding new skills and MCP servers and updating the library, so it grows with every release. See [Current state and known limitations](#current-state-and-known-limitations) and the [changelog](CHANGELOG.md).
 
 ## Contents
 
-- [Why T-Rex](#why-t-rex)
 - [Download and install](#download-and-install)
-- [What it does](#what-it-does)
+- [Features in detail](#features-in-detail)
 - [Build from source](#build-from-source)
 - [Where your data lives](#where-your-data-lives)
 - [How it is put together](#how-it-is-put-together)
 - [Current state and known limitations](#current-state-and-known-limitations)
 - [Contributing](#contributing)
 - [License](#license)
-
-## Why T-Rex
-
-An AI coding agent is a chat window with a shell. You drive it one request at a time, re-explain the project each session, and take its word for what it did. Work that is bigger than one answer is where this breaks: there is no plan you can see, no record of which files changed, and no check that a claimed change exists.
-
-T-Rex puts the parts that surround that agent in one place: the project and its permissions, the team of agents, the plan and its tasks, the approvals, the file changes, and a saved record of each request. Nothing an agent says is taken as proof. T-Rex compares claimed file changes against the folder and reports what it found.
 
 ## Download and install
 
@@ -74,7 +87,7 @@ These builds are unsigned: no Windows code-signing certificate and no Apple Deve
 
 [docs/INSTALL.md](docs/INSTALL.md) covers installing, verifying and updating. To build from source instead, see [Build from source](#build-from-source).
 
-## What it does
+## Features in detail
 
 ### Projects
 
