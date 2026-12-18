@@ -26,23 +26,23 @@
 
 T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result.
 
-## Why I built it
+## Why T-Rex
 
-I kept switching between Claude Code and Codex. Every new model or feature made me want to try it on my own project, and every switch cost me the same thing: memory, notes and instructions lived in different places, and some of them just disappeared. Plugins, skills and tools were never shared between agents either, so I set them up again for each one.
+AI agents are powerful on their own, but using several of them has a cost. Memory, notes and instructions end up scattered across tools, and some of them disappear when you switch. Skills, plugins and tools are never shared between agents, so you set them up again for each one.
 
-T-Rex fixes that. Your agents stop being separate tools and start working as one team, on one project, with one shared project memory.
+T-Rex fixes that. Your agents stop being separate tools and start working as one team, on one project, with one shared memory.
 
 ## Highlights
 
-- **One team, many agents.** T-Rex detects the agents already on your computer, such as Claude Code, Codex, OpenCode and Antigravity, and puts them to work together. A leader plans, the others work in parallel, and no two tasks touch the same file at once. It goes beyond coding: research, design, documents and any other task your agents can do.
-- **Auto team mode: no expertise needed.** Pick a team for your field, or just choose Auto. T-Rex reads your request, and only if the request needs extra tools, it finds the skills and MCP servers that fit and sets them up. A simple request gets none. It uses the programs and connections you already have, and can set up free, open-source alternatives from the catalog when you don't. For example, it can install Blender and its MCP server, then use a matching skill to drive it. Catalog items install after one question, or silently with Full Access. Anything from an outside source always asks first.
-- **Spend tokens where they matter.** Give each agent a confidence level and a consumption limit. Your strongest model plans and takes the hard tasks. A cheaper or free one (for example DeepSeek through OpenCode) gets the routine work. If an agent fails or runs out of quota, its work moves to the next one automatically.
-- **One memory for every agent.** Each agent keeps its own memory, so notes and instructions get lost when you switch. T-Rex keeps one local project memory that every agent can search, and it can import the history you already have from your agents, such as Codex and OpenCode.
-- **Set up once, use everywhere.** Install a skill or MCP server one time and enable it for any agent or team. T-Rex runs the tool connection for all of them and checks every call. The catalog is curated, pinned to exact versions and checksummed, with free options marked.
+- **One team, many agents.** T-Rex scans your computer, finds the agents you already have, such as Claude Code, Codex, OpenCode or Antigravity, and makes them work as one team. A leader plans, the others work in parallel, and no two tasks touch the same file at once. It goes beyond coding: research, design, documents and any other task your agents can do.
+- **Shared memory.** Each agent keeps its own memory, so notes and instructions get lost when you switch. T-Rex keeps one local project memory that every agent can search, and it can import the history you already have from your agents, such as Codex or OpenCode.
+- **Smart spending.** Give each agent two percentages: how hard a task it takes, and how much it is used. Your strongest model plans and takes the hard tasks, and a cheaper or free one (for example DeepSeek through OpenCode) handles the routine work. If an agent fails or runs out of quota, its work moves to the next one.
+- **A ready library.** Skills and MCP servers from a curated catalog, set up once and used by every agent. The catalog is pinned to exact versions and checksummed, free options are marked, and the library keeps growing with every release.
+- **Teams for your field.** Pick a team for software, marketing, design, 3D or video, or leave it on Auto. T-Rex reads your request, and only when it needs extra tools does it find the skills and MCP servers that fit and set them up, so you don't have to be an expert. It can set up free, open-source options from the catalog when you don't have a program, for example installing Blender and its MCP server, then using a matching skill to drive it. Catalog items install after one question, or silently with Full Access. Anything from an outside source always asks first.
 - **A second opinion.** The leader reviews what another agent did, so no agent grades its own work.
 - **Local.** No T-Rex account, no server, no telemetry. Desktop app and terminal, on Windows, macOS and Linux.
 
-T-Rex is an early release, and I develop it continuously. I keep adding new skills and MCP servers and updating the library, so it grows with every release. See [Current state and known limitations](#current-state-and-known-limitations) and the [changelog](CHANGELOG.md).
+T-Rex is an early release and is developed continuously. New skills and MCP servers are added and the library is updated with every release. See [Current state and known limitations](#current-state-and-known-limitations) and the [changelog](CHANGELOG.md).
 
 ## How it works
 
