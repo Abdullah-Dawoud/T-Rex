@@ -49,6 +49,8 @@ def test_input_structures_have_the_size_windows_expects():
 
 
 CANVAS_APP = r'''
+import ctypes
+ctypes.windll.shcore.SetProcessDpiAwareness(2)  # its positions are real screen pixels, on a scaled screen too
 import json, sys, tkinter as tk
 out = sys.argv[1]
 root = tk.Tk()
