@@ -680,11 +680,15 @@ public sealed class SpinoConversation : IDisposable
         }
         if (_tools is null) return null;
         var brain = SpinoBrains.Resolve(_core, Settings.SpinoBrain);
-        var key = brain + "#" + Settings.SpinoTalkLanguage + "#" + (SpinoBrains.OpenCodePath(_core) is null ? "" : "oc") + "#" + (_bridge is null ? "" : "tools");
+        var second = Settings.SpinoBackupBrain is { Length: > 0 } chosen && chosen != brain ? chosen : "";
+        var key = brain + "#" + second + "#" + Settings.SpinoTalkLanguage + "#" + (SpinoBrains.OpenCodePath(_core) is null ? "" : "oc") + "#" + (_bridge is null ? "" : "tools");
         if (_model is not null && key == _modelKey) return _model;
         _modelKey = key;
-        _model = SpinoBrains.Create(_core, _tools, brain, null, brain.StartsWith(SpinoBrains.OpenCode, StringComparison.Ordinal) ? OpenCodeServer() : null,
-            Settings.SpinoTalkLanguage, _bridge);
+        ISpinoThinker? Thinker(string setting) => SpinoBrains.Create(_core, _tools, setting, null,
+            setting.StartsWith(SpinoBrains.OpenCode, StringComparison.Ordinal) ? OpenCodeServer() : null, Settings.SpinoTalkLanguage, _bridge);
+        _model = Thinker(brain);
+        // The backup the person chose answers when the chosen model can't.
+        if (second.Length > 0 && _model is { } first && Thinker(second) is { } backup) _model = new SpinoBackedThinker(first, backup);
         if (_model is not null) Wire(_model);
         return _model;
     }

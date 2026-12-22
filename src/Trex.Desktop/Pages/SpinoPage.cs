@@ -266,6 +266,8 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         }
         else if (!thinking) _workingClock?.Stop();
         _working.IsVisible = thinking;
+        // Stopped before an answer: nothing half-written stays on the page.
+        if (!thinking && SpinoHost.Conversation?.Activity != SpinoActivity.Speaking) EndLiveAnswer();
         TickWorking();
     }
 
@@ -379,10 +381,16 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         {
             // Only the open chat's own lines show: a line said in another chat never appears here.
             if (!ReferenceEquals(_listening, conversation) || conversation.History.ChatId != CurrentChatId) return;
+            if (!entry.FromPerson) EndLiveAnswer();
             AddBubble(entry);
+            if (entry.FromPerson) KeepLiveAnswerLast();
             VoiceSaid(entry);
             _live.Text = "";
             if (entry.FromPerson) ChatsChanged?.Invoke();
+        });
+        conversation.Saying += words => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_listening, conversation) && conversation.History.ChatId == CurrentChatId && conversation.Activity != SpinoActivity.Idle) ShowLiveAnswer(words);
         });
         conversation.Partial += words => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { _live.Text = words; Flow(_live); VoiceHeard(words); } });
         conversation.Level += level => _voiceLevel = Math.Max(_voiceLevel, level);
@@ -418,6 +426,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
     {
         if (_section == "Chat") _heading.Text = "Spino";
         _chat.Children.Clear();
+        _liveAnswer = null;
         var history = CurrentHistory();
         IReadOnlyList<SpinoHistoryEntry> entries;
         try { entries = history.Load(200); }
@@ -427,6 +436,36 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
             _chat.Children.Add(Kit.Text("Nothing here yet. Type a request, or press the wave button and talk.", "small"));
         foreach (var entry in entries) AddBubble(entry, scroll: false);
         Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    /// <summary>The answer while it is being written; the finished one takes its place.</summary>
+    private Border? _liveAnswer;
+
+    internal void ShowLiveAnswer(string words)
+    {
+        if (_liveAnswer is null)
+        {
+            if (_chat.Children.Count == 1 && _chat.Children[0] is TextBlock) _chat.Children.Clear();
+            _liveAnswer = new Border { Padding = new Thickness(2, 4), HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(_liveAnswer, "Spino is answering");
+            _chat.Children.Add(_liveAnswer);
+        }
+        _liveAnswer.Child = Markdown.View(words, 880, text => _ = Window.CopyAsync(text));
+        Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    private void EndLiveAnswer()
+    {
+        if (_liveAnswer is { } live) _chat.Children.Remove(live);
+        _liveAnswer = null;
+    }
+
+    /// <summary>What the person adds while Spino works stands above the answer still being written.</summary>
+    private void KeepLiveAnswerLast()
+    {
+        if (_liveAnswer is not { } live) return;
+        _chat.Children.Remove(live);
+        _chat.Children.Add(live);
     }
 
     internal void AddBubble(SpinoHistoryEntry entry, bool scroll = true)

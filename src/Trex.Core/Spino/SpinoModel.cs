@@ -97,7 +97,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     public static readonly HashSet<string> LookTools = new(StringComparer.Ordinal)
     {
         "window_controls", "screen_state", "read_screen_text", "contact_find", "planner_list", "routine_list", "routine_get", "spino_identity", "app_guide",
-        "form_fields", "project_list", "project_files", "project_search", "project_read", "recall", "run_command", "read_file",
+        "form_fields", "project_list", "project_files", "project_search", "project_read", "project_context", "recall", "run_command", "read_file",
         SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool,
     };
 
@@ -112,7 +112,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         "routine_save", "planner_update", "planner_defer", "contact_save", "app_guide", "app_guide_save",
         // Forms filled in one go, the person's project folders (read only) and notes, and exact edits that save a new file beside
         // the original.
-        "form_fields", "fill_form", "project_list", "project_save", "project_files", "project_search", "project_read", "video_trim",
+        "form_fields", "fill_form", "project_list", "project_save", "project_files", "project_search", "project_read", "project_context", "video_trim",
         "picture_edit", "remember", "recall", "forget",
         // Spino's hidden terminal and whole-file writing, asked for by the person for speed. The tool itself refuses what harms the
         // system and waits for the person's yes before deleting or sending.
@@ -166,8 +166,10 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
           nothing opens on their screen. Open a file in a program only when they ask to see it.
         - Otherwise a tool made for the step, then the app's keyboard shortcuts and named controls, and the mouse at a position only when
           nothing else can, at the "at" position screen_state gives.
-        - Speed matters: put every step you already know in one answer, and don't look again at what a result already told you. set_control changes a value in one step; click_control with then picks from a
-          menu or list in one call; window_size maximizes, minimizes or restores.
+        - Speed matters: put every step you already know in one answer, and don't look again at what a result already told you.
+          look true on a step brings the screen after it with its result: no separate look. set_control changes a value in one
+          step; click_control with then picks from a menu or list in one call; window_size maximizes, minimizes, restores or
+          moves to another screen.
         - app_guide holds each app's shortcuts and surest ways (it also comes with results when an app comes to the front): follow it, and
           keep a better way you find with app_guide_save. Few named controls (a chat app, a game, a canvas): shortcuts and read_screen_text.
         - Web pages open in the person's own browser (open_url), signed in; work there with form_fields, fill_form, click_control and the

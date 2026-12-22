@@ -149,6 +149,7 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
     public async Task<string> AskAsync(SpinoAsk ask, CancellationToken cancellationToken)
     {
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var release = true;
         try
         {
             await ServerAsync(ask.Rules, cancellationToken).ConfigureAwait(false);
@@ -166,16 +167,17 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
             }
             catch (OperationCanceledException)
             {
-                _ = InterruptAsync(session);
-                _talk.Told(ask.History, ask.Said, "");
+                // Stopped: the next request waits until OpenCode says this one has ended, so its end isn't taken for the next one's.
+                release = false;
+                _ = InterruptAsync(turn, ask);
                 throw;
             }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or HttpRequestException) { Drop(); throw; }
-            finally { _current = null; }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or HttpRequestException) { _current = null; Drop(); throw; }
+            _current = null;
             if (!ask.Aside) _talk.Told(ask.History, ask.Said, SpinoToolThinker.Marked(turn.Last).Reply);
             return turn.Last;
         }
-        finally { _turn.Release(); }
+        finally { if (release) _turn.Release(); }
     }
 
     /// <summary>The server's events: every step, word and end of the running request.</summary>
@@ -245,10 +247,17 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
         turn.Done.TrySetException(new InvalidOperationException("The model failed: OpenCode: " + (why.Length > 0 ? Shorten(why) : "the model's service keeps failing.")));
     }
 
-    private async Task InterruptAsync(string session)
+    private async Task InterruptAsync(Turn turn, SpinoAsk ask)
     {
-        try { using var _ = await SendAsync(HttpMethod.Post, "api/session/" + session + "/interrupt", new JsonObject(), new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or OperationCanceledException) { }
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using (await SendAsync(HttpMethod.Post, "api/session/" + turn.Session + "/interrupt", new JsonObject(), limit.Token).ConfigureAwait(false)) { }
+            await turn.Done.Task.WaitAsync(limit.Token).ConfigureAwait(false);
+            _talk.Told(ask.History, ask.Said, "");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException) { Drop(); }
+        finally { _current = null; _turn.Release(); }
     }
 
     /// <summary>Leaves the session and deletes it: Spino's talks don't stay in the person's OpenCode history.</summary>

@@ -206,7 +206,7 @@ public sealed partial class SpinoPage
             panel.Children.Clear();
             panel.Children.Add(Kit.Text(item.Name + " in Spino", "body"));
             foreach (var line in RouteAndSpeed(item)) panel.Children.Add(Wrapped(line, "small"));
-            if (Workspace.Core.Registry.Get(item.AgentId) is CodexAdapter)
+            if (Workspace.Core.Registry.Get(item.AgentId) is CodexAdapter or ClaudeCodeAdapter or OpenCodeAdapter)
             {
                 var settings = Workspace.Core.Settings;
                 panel.Children.Add(Kit.SettingRow("Keep it running", "Between requests, so answers start sooner.",
