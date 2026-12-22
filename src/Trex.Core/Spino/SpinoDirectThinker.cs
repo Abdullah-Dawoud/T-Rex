@@ -75,6 +75,8 @@ public sealed class SpinoDirectThinker : ISpinoThinker
     public Task<string?> SayAsync(string said, string done, IReadOnlyList<SpinoChatLine> history, CancellationToken cancellationToken) =>
         CallsTools == true ? _native.SayAsync(said, done, history, cancellationToken) : _steps.SayAsync(said, done, history, cancellationToken);
 
+    public bool Steer(string words) => _native.Steer(words) || _steps.Steer(words);
+
     private static string Key(SpinoEndpoint endpoint) => endpoint.BaseUrl + "\n" + endpoint.Model;
 
     /// <summary>

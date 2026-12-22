@@ -25,6 +25,9 @@ public sealed class SpinoBridge
     public Action<string, JsonElement>? ToolStarting { get; set; }
     public Action<SpinoToolRun>? ToolFinished { get; set; }
 
+    /// <summary>What the person says while the request runs reaches the agent with its next step's result.</summary>
+    public SpinoSteering? Steering { get; set; }
+
     /// <summary>The server definition an agent is started with: the app itself, started with the relay flag (a stdio server).</summary>
     public McpServerSpec Spec { get; }
 
@@ -139,6 +142,7 @@ public sealed class SpinoBridge
         // The arguments belong to the request's JSON, which is freed once the call has answered; the run keeps its own copy (it is read
         // again later, for the conversation's history and the app's view).
         arguments = arguments.Clone();
+        if (Steering?.Hold(arguments) is { } held) return held;
         var at = Environment.TickCount64;
         ToolStarting?.Invoke(name, arguments);
         JsonElement result;
@@ -146,6 +150,6 @@ public sealed class SpinoBridge
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
         { result = JsonSerializer.SerializeToElement(new { ok = false, error = "Spino's tools didn't answer: " + ex.Message }); }
         ToolFinished?.Invoke(new SpinoToolRun(name, arguments, result, at));
-        return result;
+        return Steering?.With(result) ?? result;
     }
 }

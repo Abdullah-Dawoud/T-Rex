@@ -108,6 +108,9 @@ public sealed class SpinoOpenCode : IAsyncDisposable
     /// <summary>Spino's tools, served to OpenCode as the "spino" MCP server; null until the app has them.</summary>
     public McpServerSpec? Tools { get; set; }
 
+    /// <summary>Whatever agent ends up answering, it may not edit files or run commands with OpenCode's own tools.</summary>
+    internal const string NothingOfItsOwn = """{"edit":"deny","bash":"deny","shell":"deny","webfetch":"deny"}""";
+
     private McpServerSpec? _startedWith;
 
     private static bool Same(McpServerSpec? a, McpServerSpec? b) =>
@@ -118,7 +121,7 @@ public sealed class SpinoOpenCode : IAsyncDisposable
     /// The configuration Spino adds on top of the person's own OpenCode settings: its own agent, whose only tools are Spino's (from
     /// <paramref name="tools"/>), with OpenCode's file and command tools off. It is never OpenCode's "plan" or "build" agent.
     /// </summary>
-    public static string Config(McpServerSpec? tools = null)
+    public static string Config(McpServerSpec? tools = null, string? prompt = null)
     {
         var off = new JsonObject();
         foreach (var name in BuiltInTools) off[name] = false;
@@ -130,7 +133,7 @@ public sealed class SpinoOpenCode : IAsyncDisposable
                 {
                     ["mode"] = "primary",
                     ["description"] = "Spino, T-Rex's fast voice and computer-control mode (used by T-Rex only).",
-                    ["prompt"] = "You are Spino. Follow the system instructions exactly and act at once.",
+                    ["prompt"] = prompt ?? "You are Spino. Follow the system instructions exactly and act at once.",
                     ["tools"] = off,
                     ["permission"] = new JsonObject { ["edit"] = "deny", ["bash"] = "deny", ["webfetch"] = "deny" },
                 },
@@ -364,7 +367,7 @@ public sealed class SpinoOpenCode : IAsyncDisposable
     internal bool ServerOffForTests { set => _serverUnusable = value; }
 
     /// <summary>OpenCode's major version: as T-Rex detected it, or asked once of OpenCode itself when T-Rex didn't say.</summary>
-    private async Task<int> MajorAsync(CancellationToken cancellationToken)
+    internal async Task<int> MajorAsync(CancellationToken cancellationToken)
     {
         if (_major > 0) return _major;
         if (_detectedMajor > 0 || _executable.Length == 0) return Math.Max(1, _detectedMajor);
@@ -395,12 +398,12 @@ public sealed class SpinoOpenCode : IAsyncDisposable
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _folder,
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            // Written as UTF-8: in the computer's own code page every Arabic letter reached the model as a question mark.
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         Launch(start, _executable, RunArguments(model, major), _runner);
         start.Environment["OPENCODE_CONFIG_CONTENT"] = Config(Tools);
-        // Belt and braces: whatever agent ends up answering, it may not edit files or run commands.
-        start.Environment["OPENCODE_PERMISSION"] = """{"edit":"deny","bash":"deny","shell":"deny","webfetch":"deny"}""";
+        start.Environment["OPENCODE_PERMISSION"] = NothingOfItsOwn;
         using var process = Process.Start(start) ?? throw new InvalidOperationException("OpenCode didn't start.");
         // The prompt goes in through standard input: no length limit and nothing for a command shell to read.
         await process.StandardInput.WriteAsync(prompt).ConfigureAwait(false);

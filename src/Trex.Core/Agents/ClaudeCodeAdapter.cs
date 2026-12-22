@@ -398,6 +398,22 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         return args;
     }
 
+    /// <summary>
+    /// The arguments (given the file that holds the system prompt) and environment of a Claude Code that stays running and takes one request
+    /// per line, with the same permissions and tools <paramref name="invocation"/> gets on its own run. The person's hooks and commands belong
+    /// to their own sessions and stay out of it; their account and provider settings stay in.
+    /// </summary>
+    internal (Func<string, IReadOnlyList<string>> Arguments, IDictionary<string, string?> Environment) WarmSetup(AgentInvocation invocation)
+    {
+        var args = BuildArguments(invocation with { Live = null });
+        args.AddRange(["--input-format", "stream-json", "--include-partial-messages", "--no-session-persistence", "--disable-slash-commands",
+            "--settings", "{\"disableAllHooks\":true}"]);
+        var environment = AgentEnvironment();
+        McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: false));
+        environment["ENABLE_TOOL_SEARCH"] = "false";
+        return (rules => [.. args, "--system-prompt-file", rules], environment);
+    }
+
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
         var result = await RunAtLevelAsync(detection, invocation, cancellationToken).ConfigureAwait(false);

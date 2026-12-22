@@ -164,7 +164,8 @@ public sealed class SpinoRealAgentTests
         var invocation = SpinoBrains.Invocation(folder, "system", "x", model, bridge.HttpSpec);
         var (overrides, environment) = adapter.AppServerSetup(codex, invocation);
         await using var warm = new SpinoCodexWarm(codex, overrides, environment, folder, new Trex.Core.Runtime.ProcessRunner(box.Platform));
-        var thinker = new SpinoToolThinker("Codex", (system, text, ct) => warm.AskAsync(system + "\n\n" + text, model.Length > 0 ? model : null, null, ct), bridge);
+        var thinker = new SpinoToolThinker("Codex", (_, _, _) => throw new InvalidOperationException("The kept Codex should have answered."), bridge)
+        { Session = _ => Task.FromResult<ISpinoSession?>(warm) };
         foreach (var round in new[] { 1, 2, 3 })
         {
             lock (tools.Calls) tools.Calls.Clear();

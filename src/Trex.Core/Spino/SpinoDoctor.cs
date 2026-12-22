@@ -183,13 +183,12 @@ public static class SpinoDoctor
                         },
                     };
                     var detection = core.Registry.DetectionForRun(id);
-                    if (adapter is CodexAdapter codex && detection.Path is { Length: > 0 } codexPath
-                        && await SpinoBrains.WarmCodexAsync(core, codex, codexPath, folder, invocation, ct).ConfigureAwait(false) is { Length: > 0 } warmReply)
+                    if (await SpinoBrains.KeptAsync(core, id, model, bridge.Spec, ct).ConfigureAwait(false) is { } kept)
                     {
                         warmUsed = true;
-                        timing = $"{adapter.Name} kept running{(invocation.Effort is { } quick ? " (reasoning " + quick + ")" : "")}: first tool at {firstTool} ms, "
-                            + $"finished at {watch.ElapsedMilliseconds} ms.";
-                        return warmReply;
+                        var answered = await kept.AskAsync(new SpinoAsk(system, [], text), ct).ConfigureAwait(false);
+                        timing = $"{adapter.Name} kept running{(invocation.Effort is { } quick ? " (reasoning " + quick + ")" : "")}: finished at {watch.ElapsedMilliseconds} ms.";
+                        return answered;
                     }
                     var result = await adapter.RunAsync(detection, invocation, ct).ConfigureAwait(false);
                     timing = $"{adapter.Name}{(invocation.Effort is { } effort ? " (reasoning " + effort + ")" : "")}: started in {session} ms, first tool at "

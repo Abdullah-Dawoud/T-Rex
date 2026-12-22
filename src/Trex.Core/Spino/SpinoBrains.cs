@@ -46,7 +46,18 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
 
     public string Label { get; } = label;
 
+    private readonly SpinoSteering _steering = new();
+
+    public bool Steer(string words) => _steering.Add(words);
+
     public async Task<SpinoModelResult> RunAsync(string said, IReadOnlyList<SpinoChatLine> history, Action<string>? speak, CancellationToken cancellationToken)
+    {
+        _steering.Open();
+        try { return await RunOpenAsync(said, history, speak, cancellationToken).ConfigureAwait(false); }
+        finally { _steering.Close(); }
+    }
+
+    private async Task<SpinoModelResult> RunOpenAsync(string said, IReadOnlyList<SpinoChatLine> history, Action<string>? speak, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
         long firstToken = -1, firstAction = -1;
@@ -100,6 +111,8 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
             var failed = false;
             foreach (var (tool, arguments) in answer.Calls)
             {
+                // The person said something: the rest of these steps wait until the model has heard it.
+                if (_steering.Waiting) { results.Append(tool).AppendLine(" -> not run yet: the person said something, see below. Name it again if it still fits."); continue; }
                 if (firstAction < 0) firstAction = clock.ElapsedMilliseconds;
                 var run = await CallAsync(tool, arguments, clock, cancellationToken).ConfigureAwait(false);
                 runs.Add(run);
@@ -111,9 +124,15 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
             }
             // Finished when the model says so, or when it asked for nothing more to do. A step that failed gets one more round, so the
             // model can fix it (or say what failed) instead of claiming it was done.
-            if (answer.Calls.Count == 0) break;
-            if (answer.Done && !(failed && !fixing)) break;
-            if (answer.Done) { fixing = true; lastSay = ""; results.AppendLine("(A step failed: fix it, or say what failed.)"); }
+            // What the person said meanwhile is told with the results, and gets a round of its own when nothing else is left.
+            if ((answer.Calls.Count == 0 || answer.Done && !(failed && !fixing) ? _steering.TakeOrClose() : _steering.Take()) is { } more)
+            {
+                lastSay = "";
+                results.Append("The person just said: ").AppendLine(JsonSerializer.Serialize(more, Readable)).Append('(').Append(SpinoSteering.Meaning).AppendLine(")");
+            }
+            else if (answer.Calls.Count == 0) break;
+            else if (answer.Done && !(failed && !fixing)) break;
+            if (answer.Done && failed && !fixing) { fixing = true; lastSay = ""; results.AppendLine("(A step failed: fix it, or say what failed.)"); }
             // After acting, the model sees the screen as it is now before its next step.
             if (acted)
             {
@@ -241,9 +260,12 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
     {
         var whole = Message(history, said, results);
         if (whole.Length <= room) return whole;
-        var recent = history.TakeLast(2).Select(line => line with { Text = Shorten(OneLine(line.Text), 200) }).ToList();
+        var recent = history.Where(line => !line.Background).TakeLast(2).Select(line => line with { Text = Shorten(OneLine(line.Text), 200) }).ToList();
         var left = Math.Max(0, room - Message(recent, said, "").Length - 120);
         var kept = results.Length <= left ? results : left == 0 ? "" : "…" + results[^left..];
+        // As much of the chat's folder as still fits.
+        var background = SpinoChatLine.BackgroundOf(history);
+        if (background.Length > 0 && left - kept.Length is > 300 and var free) recent.Insert(0, new SpinoChatLine(false, Shorten(background, free - 1), Background: true));
         return Message(recent, said, kept);
     }
 
@@ -270,7 +292,8 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
     public static string Message(IReadOnlyList<SpinoChatLine> history, string said, string results)
     {
         var builder = new StringBuilder();
-        if (history.Count > 0)
+        if (SpinoChatLine.BackgroundOf(history) is { Length: > 0 } background) builder.AppendLine(background).AppendLine();
+        if (history.Any(line => !line.Background))
         {
             builder.AppendLine("Conversation so far:");
             foreach (var line in SpinoModel.Recent(history, 16, 5000)) builder.Append(line.FromPerson ? "Person: " : "Spino: ").AppendLine(Shorten(OneLine(line.Text), 500));
@@ -394,10 +417,6 @@ public static class SpinoBrains
         Directory.CreateDirectory(folder);
         var invocation = Invocation(folder, system, text, model, ForAdapter(adapter, tools, folder, Path.Combine(core.Platform.Paths.DataRoot, "spino-control")))
             with { Effort = QuickEffort(core, adapter, model) };
-        // Codex with Spino's tools: one Codex kept running answers each request (no start-up per request); 'codex exec' if it can't.
-        if (tools is not null && adapter is CodexAdapter codex && detection.Path is { Length: > 0 } codexPath
-            && await WarmCodexAsync(core, codex, codexPath, folder, invocation, cancellationToken).ConfigureAwait(false) is { Length: > 0 } warmReply)
-            return warmReply;
         // Claude Code, Codex and OpenCode start Spino's tools themselves; any other agent gets them the way T-Rex gives tools to an agent
         // without its own MCP support (T-Rex runs each call it asks for and hands back the result).
         var result = tools is null || CarriesToolsItself(adapter)
@@ -442,41 +461,77 @@ public static class SpinoBrains
         return Trex.Core.Connections.ControlBridgeConfig.OpenCodeConfig(folder, tools, tokenFolder) is { } file ? tools with { ConfigFile = file } : tools;
     }
 
-    private static SpinoCodexWarm? _codexWarm;
-    private static readonly SemaphoreSlim CodexWarmGate = new(1, 1);
+    /// <summary>The agents kept running, the one used last at the end: the chosen model and, when there is one, its backup.</summary>
+    private static readonly List<(string Key, ISpinoSession Session)> Kept = [];
+    private const int MostKept = 2;
+    private static readonly SemaphoreSlim KeptGate = new(1, 1);
 
     /// <summary>
-    /// The request through Spino's long-running Codex: null when it can't be used (the caller then runs 'codex exec'). A Codex whose
-    /// settings changed (Spino's tools restarted, a switch) is replaced; one that proved unusable stays aside for the app's lifetime.
+    /// The agent kept running between Spino's requests (Claude Code or Codex), or null when it can't be: the caller then runs it once per
+    /// request. Two are kept at most; another model, or Spino's tools started again, replaces the one used longest ago.
     /// </summary>
-    internal static async Task<string?> WarmCodexAsync(TrexCore core, CodexAdapter codex, string executable, string folder, AgentInvocation invocation,
-        CancellationToken cancellationToken)
+    internal static async Task<ISpinoSession?> KeptAsync(TrexCore core, string id, string model, McpServerSpec tools, CancellationToken cancellationToken)
     {
-        if (core.Settings.SpinoWarmAgent == false) return null;
-        SpinoCodexWarm warm;
-        await CodexWarmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!core.Settings.SpinoWarmAgent || core.Registry.Get(id) is not { } adapter || adapter is not (CodexAdapter or ClaudeCodeAdapter or OpenCodeAdapter)) return null;
+        // OpenCode's private server has OpenCode's own models; a provider the person set up is reached another way.
+        if (adapter is OpenCodeAdapter && !model.StartsWith("opencode/", StringComparison.Ordinal)) return null;
+        if (core.Registry.DetectionForRun(id).Path is not { Length: > 0 } executable) return null;
+        var folder = Path.Combine(core.Platform.Paths.DataRoot, "spino-brain");
+        var invocation = Invocation(folder, "", "", model, ForAdapter(adapter, tools, folder, Path.Combine(core.Platform.Paths.DataRoot, "spino-control")));
+        var effort = QuickEffort(core, adapter, model);
+        await KeptGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var (overrides, environment) = codex.AppServerSetup(executable, invocation);
-            var candidate = new SpinoCodexWarm(executable, overrides, environment, folder, core.Runner);
-            if (_codexWarm is { } running && running.Key == candidate.Key)
+            string key;
+            Func<ISpinoSession> make;
+            if (adapter is ClaudeCodeAdapter claude)
             {
-                if (running.Unusable) return null;
-                warm = running;
+                var (arguments, environment) = claude.WarmSetup(invocation with { Effort = effort });
+                key = string.Join("\n", [executable, .. arguments("")]);
+                make = () => new SpinoClaudeWarm(executable, arguments, environment, folder, core.Runner, model);
+            }
+            else if (adapter is OpenCodeAdapter)
+            {
+                var served = SpinoBridge.Shared?.HttpOrRelay ?? tools;
+                key = string.Join("\n", [executable, model, served.Url, served.Command, .. served.Arguments]);
+                make = () => new SpinoOpenCodeWarm(executable, folder, model, served, core.Log, core.Runner);
             }
             else
             {
-                if (_codexWarm is { } old) await old.DisposeAsync().ConfigureAwait(false);
-                _codexWarm = warm = candidate;
+                var (overrides, environment) = ((CodexAdapter)adapter).AppServerSetup(executable, invocation);
+                key = string.Join("\n", [executable, model, effort ?? "", .. overrides]);
+                make = () => new SpinoCodexWarm(executable, overrides, environment, folder, core.Runner, model, effort);
             }
+            var at = Kept.FindIndex(kept => kept.Key == key);
+            if (at >= 0)
+            {
+                var running = Kept[at];
+                Kept.RemoveAt(at);
+                Kept.Add(running);
+                return running.Session.Unusable ? null : running.Session;
+            }
+            while (Kept.Count >= MostKept)
+            {
+                await Kept[0].Session.DisposeAsync().ConfigureAwait(false);
+                Kept.RemoveAt(0);
+            }
+            var made = make();
+            Kept.Add((key, made));
+            return made;
         }
-        finally { CodexWarmGate.Release(); }
-        try { return await warm.AskAsync(invocation.Prompt, invocation.Model, invocation.Effort, cancellationToken, _ => invocation.OnActivity?.Invoke(new AgentActivity(Trex.Core.Agents.ActivityKind.ToolStarted, "tool"))).ConfigureAwait(false); }
-        catch (Exception ex) when ((ex is IOException or InvalidOperationException or JsonException) && !cancellationToken.IsCancellationRequested)
+        finally { KeptGate.Release(); }
+    }
+
+    /// <summary>Ends the kept agents (T-Rex is closing, or Spino was turned off).</summary>
+    public static async Task ReleaseAsync()
+    {
+        await KeptGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            core.Log.Error("spino_codex_warm_failed", ex);
-            return null;
+            foreach (var (_, session) in Kept) await session.DisposeAsync().ConfigureAwait(false);
+            Kept.Clear();
         }
+        finally { KeptGate.Release(); }
     }
 
     /// <summary>
@@ -485,7 +540,7 @@ public static class SpinoBrains
     /// </summary>
     internal static string? QuickEffort(TrexCore core, IAgentAdapter adapter, string model)
     {
-        if (model.Length == 0 || adapter is not CodexAdapter) return null;
+        if (model.Length == 0 || adapter is not (CodexAdapter or ClaudeCodeAdapter)) return null;
         var offered = core.Models.Cached(adapter.Id)?.Models.FirstOrDefault(info => info.Id == model)?.Efforts ?? [];
         return new[] { "low", "minimal" }.FirstOrDefault(effort => offered.Contains(effort, StringComparer.Ordinal)
             && adapter.ModelSettings.ReasoningEfforts.Contains(effort, StringComparer.Ordinal));
@@ -587,6 +642,9 @@ public static class SpinoBrains
                     {
                         Language = language,
                         ToolsKept = () => openCode.AnsweredWithTools,
+                        // OpenCode 1 has a server of its own kind (SpinoOpenCode's).
+                        Session = async ct => await openCode.MajorAsync(ct).ConfigureAwait(false) < 2 ? null
+                            : await KeptAsync(core, "opencode", model, bridge.Spec, ct).ConfigureAwait(false),
                         Fallback = new SpinoOpenCodeThinker(tools, "OpenCode · " + ShortModel(model), model,
                             (system, text, ct) => openCode.AskAsync(model, system, text, ct, shared), core.Log, askSeconds: 100) { Language = language },
                     }
@@ -605,6 +663,7 @@ public static class SpinoBrains
                 ? new SpinoToolThinker(label, AgentAsker(core, id, model, bridge.Spec), bridge, core.Log)
                 {
                     Language = language,
+                    Session = ct => KeptAsync(core, id, model, bridge.Spec, ct),
                     Fallback = new SpinoOpenCodeThinker(tools, label, model, AgentAsker(core, id, model), core.Log, askSeconds: 150) { Language = language },
                 }
                 : new SpinoOpenCodeThinker(tools, label, model, AgentAsker(core, id, model), core.Log, askSeconds: 150) { Language = language };
@@ -649,6 +708,10 @@ public sealed class SpinoBackedThinker : ISpinoThinker
 
     public Task<string?> SayAsync(string said, string done, IReadOnlyList<SpinoChatLine> history, CancellationToken cancellationToken) =>
         _used.SayAsync(said, done, history, cancellationToken);
+
+    public bool Steer(string words) => _used.Steer(words);
+
+    public Task WarmAsync(CancellationToken cancellationToken) => primary.WarmAsync(cancellationToken);
 
     public async Task<SpinoModelResult> RunAsync(string said, IReadOnlyList<SpinoChatLine> history, Action<string>? speak, CancellationToken cancellationToken)
     {

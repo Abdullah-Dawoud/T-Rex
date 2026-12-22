@@ -30,6 +30,9 @@ if (Environment.GetEnvironmentVariable("FAKE_ENV_LOG") is { Length: > 0 } && arg
     return 0;
 }
 
+if (argsList.FirstOrDefault() == "kept-claude") return KeptAgents.Claude(stdout);
+if (argsList is ["serve", _, _, "--port", var servePort] && Environment.GetEnvironmentVariable("OPENCODE_SERVER_PASSWORD") is not null) return KeptAgents.OpenCode(servePort);
+
 // "mcp-server": a small MCP server over stdio (FAKE_MCP_MODE ok | crash | no-tools).
 if (argsList.FirstOrDefault() == "mcp-server")
 {

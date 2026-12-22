@@ -73,6 +73,52 @@ public sealed class SpinoWindowTests
             Task.FromResult<string?>("model words");
     }
 
+    /// <summary>A model in the middle of a job, which hears what the person adds.</summary>
+    private sealed class WorkingThinker : ISpinoThinker
+    {
+        public readonly List<string> Heard = [];
+        public readonly TaskCompletionSource Finish = new();
+        public int Requests;
+        public bool Stopped;
+        public string Label => "working-model";
+        public Action<string, JsonElement>? ToolStarting { get; set; }
+        public Action<SpinoToolRun>? ToolFinished { get; set; }
+
+        public bool Steer(string words) { Heard.Add(words); return true; }
+
+        public async Task<SpinoModelResult> RunAsync(string said, IReadOnlyList<SpinoChatLine> history, Action<string>? speak, CancellationToken cancellationToken)
+        {
+            Requests++;
+            speak?.Invoke("On it.");
+            try { await Finish.Task.WaitAsync(cancellationToken); }
+            catch (OperationCanceledException) { Stopped = true; throw; }
+            speak?.Invoke("Done.");
+            return new SpinoModelResult("On it. Done.", [], 1, 1, 2, "");
+        }
+
+        public Task<string?> SayAsync(string said, string done, IReadOnlyList<SpinoChatLine> history, CancellationToken cancellationToken) => Task.FromResult<string?>("");
+    }
+
+    [Fact]
+    public async Task Words_added_while_Spino_works_join_the_running_request_and_its_answer_shows_as_it_is_written()
+    {
+        using var conversation = Loop(new FakeTools((_, _) => new { ok = true })).Conversation;
+        var model = new WorkingThinker();
+        conversation.ModelForTests = model;
+        var live = new List<string>();
+        conversation.Saying += live.Add;
+        var turn = conversation.SubmitTextAsync("open the calculator");
+        for (var i = 0; i < 200 && model.Requests == 0; i++) await Task.Delay(20);
+        await conversation.SubmitTextAsync("and notepad too");
+        Assert.Equal(["and notepad too"], model.Heard);
+        Assert.False(model.Stopped);
+        model.Finish.SetResult();
+        await turn;
+        Assert.Equal(1, model.Requests);
+        Assert.Equal(["On it.", "On it. Done."], live);
+        Assert.Equal(["open the calculator", "and notepad too"], conversation.History.Load(5).Where(e => e.FromPerson).Select(e => e.Text));
+    }
+
     private static SpinoWindow Window(Func<string, string, object> answer, out FakeTools tools, out SpinoConversation conversation)
     {
         tools = new FakeTools(answer);

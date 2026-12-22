@@ -28,6 +28,13 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     /// </summary>
     public ISpinoThinker? Fallback { get; set; }
 
+    /// <summary>
+    /// The same agent kept running between requests (<see cref="ISpinoSession"/>), or null where it can't be: the agent is then run once
+    /// per request.
+    /// </summary>
+    public Func<CancellationToken, Task<ISpinoSession?>>? Session { get; set; }
+
+    private readonly SpinoSteering _steering = new();
     private bool _sawTools, _withoutTools;
 
     /// <summary>
@@ -36,19 +43,34 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     /// </summary>
     public Func<bool>? ToolsKept { get; set; }
 
+    public bool Steer(string words) => _steering.Add(words) || Fallback?.Steer(words) == true;
+
+    public async Task WarmAsync(CancellationToken cancellationToken)
+    {
+        if (Session is not null && await Session(cancellationToken).ConfigureAwait(false) is { Unusable: false } session)
+            await session.StartAsync(Rules, cancellationToken).ConfigureAwait(false);
+    }
+
+    private string Rules => SpinoModel.Rules(Language) + Mark;
+
     public async Task<SpinoModelResult> RunAsync(string said, IReadOnlyList<SpinoChatLine> history, Action<string>? speak, CancellationToken cancellationToken)
     {
         if (_withoutTools && Fallback is { } other) return await ViaFallbackAsync(other, said, history, speak, cancellationToken).ConfigureAwait(false);
         var connectionsBefore = bridge.Connections;
         var clock = Stopwatch.StartNew();
-        long firstAction = -1;
+        long firstAction = -1, firstWord = -1;
         var runs = new List<SpinoToolRun>();
         await OneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
         var released = false;
         // The bridge serves one request at a time: its calls are this request's.
+        SentenceSplitter? opening = null;
+        _steering.Open();
+        bridge.Steering = _steering;
         bridge.ToolStarting = (tool, arguments) =>
         {
             KeepAlive();
+            // What it said before this step is heard now, a finished sentence or not.
+            opening?.Flush();
             if (firstAction < 0) firstAction = clock.ElapsedMilliseconds;
             ToolStarting?.Invoke(tool, arguments);
         };
@@ -58,22 +80,47 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
             lock (runs) runs.Add(done);
             ToolFinished?.Invoke(done);
         };
+        // What it says before its first step is heard sentence by sentence as it writes; what it says between steps isn't; its last
+        // words are the reply.
+        var spoken = new List<string>();
+        opening = new SentenceSplitter(Say);
+        void Say(string sentence)
+        {
+            sentence = Marked(sentence).Reply;
+            lock (spoken)
+            {
+                if (sentence.Length == 0 || spoken.Contains(sentence)) return;
+                if (firstWord < 0) firstWord = clock.ElapsedMilliseconds;
+                spoken.Add(sentence);
+            }
+            speak?.Invoke(sentence);
+        }
+        List<SpinoToolRun> Done() { lock (runs) return [.. runs]; }
         try
         {
             string text;
-            var message = Message(history, said) + Mark;
-            try { text = await AskAsync(SpinoModel.Instructions(DateTime.Now, Language), message, cancellationToken).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or JsonException)
+            try
+            {
+                text = await AskAsync(new SpinoAsk(Rules, history, said, words => { KeepAlive(); opening.Add(words); }), cancellationToken).ConfigureAwait(false);
+                opening.Flush();
+                // Something the person said that no step's result carried to it: it hears that now, before the request counts as done.
+                for (var line = said; _steering.TakeOrClose() is { } more; line = more)
+                {
+                    history = [.. history, new SpinoChatLine(true, line), new SpinoChatLine(false, Marked(Clean(text)).Reply)];
+                    said = more;
+                    text = await AskAsync(new SpinoAsk(Rules, history, more, Note: "(" + SpinoSteering.Meaning + ")"), cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (Broke(ex))
             {
                 log?.Error("spino_agent_failed", ex, new { label = Label });
-                List<SpinoToolRun> doneSoFar;
-                lock (runs) doneSoFar = [.. runs];
-                return new SpinoModelResult("", doneSoFar, -1, firstAction, clock.ElapsedMilliseconds, "", doneSoFar.Count == 0, ex.Message);
+                var doneSoFar = Done();
+                return new SpinoModelResult(string.Join(" ", spoken), doneSoFar, firstWord, firstAction, clock.ElapsedMilliseconds, "",
+                    doneSoFar.Count == 0 && spoken.Count == 0, ex.Message);
             }
             var (reply, kind) = Marked(Clean(text));
-            List<SpinoToolRun> all;
-            lock (runs) all = [.. runs];
-            if (bridge.Connections > connectionsBefore || all.Count > 0 || ToolsKept?.Invoke() == true) _sawTools = true;
+            var all = Done();
+            if (bridge.Connections > connectionsBefore || all.Count > 0 || ToolsKept?.Invoke() == true || _session?.HasTools == true) _sawTools = true;
             // The message needed an action and no tool ran (whatever the model wrote about why): it is asked once more, told plainly that
             // its tools work. Nothing here depends on its wording, only on what it marked and on which tools really ran.
             if (all.Count == 0 && kind is "blocked" or "acted" && _sawTools)
@@ -81,17 +128,15 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
                 log?.Write("spino_agent_no_action", new { label = Label, kind });
                 try
                 {
-                    text = await AskAsync(SpinoModel.Instructions(DateTime.Now, Language), message + Retry, cancellationToken).ConfigureAwait(false);
+                    text = await AskAsync(new SpinoAsk(Rules, history, _session is null ? said : "", Note: Retry, Aside: true), cancellationToken).ConfigureAwait(false);
                     (reply, kind) = Marked(Clean(text));
                 }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or JsonException)
-                { log?.Error("spino_agent_failed", ex, new { label = Label }); }
-                lock (runs) all = [.. runs];
+                catch (Exception ex) when (Broke(ex)) { log?.Error("spino_agent_failed", ex, new { label = Label }); }
+                all = Done();
                 // Still nothing: Spino runs the steps itself (the model only writes them).
                 if (all.Count == 0 && kind is "blocked" or "acted" && Fallback is { } retryWay)
                 {
-                    OneAtATime.Release();
-                    released = true;
+                    Release();
                     return await ViaFallbackAsync(retryWay, said, history, speak, cancellationToken,
                         "the model didn't use its tools, so Spino ran the steps itself").ConfigureAwait(false);
                 }
@@ -102,23 +147,33 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
             {
                 _withoutTools = true;
                 log?.Write("spino_agent_without_tools", new { label = Label });
-                OneAtATime.Release();
-                released = true;
+                Release();
                 return await ViaFallbackAsync(fallback, said, history, speak, cancellationToken).ConfigureAwait(false);
             }
-            if (reply.Length == 0 && all.Count > 0)
+            if (reply.Length == 0 && spoken.Count == 0 && all.Count > 0)
                 reply = await SayAsync(said, string.Join("; ", all.Select(r => r.Name + " -> " + Shorten(r.Result.GetRawText(), 300))), history, cancellationToken)
                     .ConfigureAwait(false) ?? "";
-            if (reply.Length > 0) speak?.Invoke(reply);
-            return new SpinoModelResult(reply, all, clock.ElapsedMilliseconds, firstAction, clock.ElapsedMilliseconds, "");
+            // Its last words, unless they are the ones already heard as it wrote them.
+            var heard = string.Join(" ", spoken);
+            if (reply.Length > 0 && OneLine(reply) != OneLine(heard)) { Say(reply); reply = string.Join(" ", spoken); }
+            else if (reply.Length == 0) reply = heard;
+            return new SpinoModelResult(reply, all, firstWord, firstAction, clock.ElapsedMilliseconds, "");
         }
-        finally
+        finally { if (!released) Release(); }
+
+        void Release()
         {
+            released = true;
             bridge.ToolStarting = null;
             bridge.ToolFinished = null;
-            if (!released) OneAtATime.Release();
+            bridge.Steering = null;
+            _steering.Close();
+            OneAtATime.Release();
         }
     }
+
+    private static bool Broke(Exception ex) =>
+        ex is IOException or InvalidOperationException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or JsonException;
 
     private static async Task<SpinoModelResult> ViaFallbackAsync(ISpinoThinker other, string said, IReadOnlyList<SpinoChatLine> history,
         Action<string>? speak, CancellationToken cancellationToken, string note = "the agent didn't get Spino's tools, so Spino ran the steps itself")
@@ -131,11 +186,11 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     {
         try
         {
-            var text = Marked(Clean(await AskAsync(SpinoModel.Instructions(DateTime.Now, Language), Message(history, ISpinoThinker.DoneMessage(said, done)), cancellationToken)
+            var text = Marked(Clean(await AskAsync(new SpinoAsk(Rules, history, ISpinoThinker.DoneMessage(said, done), Aside: true), cancellationToken)
                 .ConfigureAwait(false))).Reply;
             return text.Length > 0 ? text : null;
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or JsonException)
+        catch (Exception ex) when (Broke(ex))
         {
             log?.Error("spino_say_failed", ex, new { label = Label });
             return null;
@@ -154,12 +209,35 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
         catch (ObjectDisposedException) { }
     }
 
-    private async Task<string> AskAsync(string system, string message, CancellationToken cancellationToken)
+    private ISpinoSession? _session;
+
+    private async Task<string> AskAsync(SpinoAsk ask, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(seconds));
         _limit = limit;
-        try { return await run(system, message, limit.Token).ConfigureAwait(false); }
+        ask = ask with { Note = "(Now: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm, dddd", System.Globalization.CultureInfo.InvariantCulture) + ")" + (ask.Note.Length > 0 ? "\n" + ask.Note : "") };
+        try
+        {
+            _session = Session is null ? null : await Session(limit.Token).ConfigureAwait(false);
+            if (_session is { Unusable: false } session)
+            {
+                try { return await session.AskAsync(ask, limit.Token).ConfigureAwait(false); }
+                // The kept agent broke down before it did anything (the model's own refusal is an answer, not a breakdown): this once, the
+                // agent is run on its own.
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException && !ex.Message.StartsWith("The model failed: ", StringComparison.Ordinal))
+                {
+                    log?.Error("spino_session_failed", ex, new { label = Label });
+                    if (session.HasTools) throw;
+                }
+            }
+            _session = null;
+            var answer = await run(ask.Rules, Message(ask.History, ask.Said) + ask.Note, limit.Token).ConfigureAwait(false);
+            // An agent that was stopped may answer nothing instead of saying it was stopped.
+            cancellationToken.ThrowIfCancellationRequested();
+            return answer;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             if (limit.IsCancellationRequested) throw new TimeoutException("The model stopped answering: nothing came for " + seconds + " seconds.");
@@ -189,10 +267,11 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     public static string Message(IReadOnlyList<SpinoChatLine> history, string said)
     {
         var builder = new StringBuilder();
-        if (history.Count > 0)
+        if (SpinoChatLine.BackgroundOf(history) is { Length: > 0 } background) builder.AppendLine(background).AppendLine();
+        if (history.Any(line => !line.Background))
         {
             builder.AppendLine("Conversation so far (context; what it asked for is already done):");
-            foreach (var line in history.TakeLast(6)) builder.Append(line.FromPerson ? "Person: " : "Spino: ").AppendLine(OneLine(line.Text));
+            foreach (var line in history.Where(line => !line.Background).TakeLast(6)) builder.Append(line.FromPerson ? "Person: " : "Spino: ").AppendLine(OneLine(line.Text));
             builder.AppendLine();
         }
         builder.Append("Person: ").AppendLine(said);
