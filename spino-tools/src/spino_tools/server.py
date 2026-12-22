@@ -1027,9 +1027,14 @@ def _settle(tool: str, given: dict) -> None:
     """Between two steps: until the window has taken the keys or the press, so the next step meets what came of it."""
     keys = str(given.get("shortcut", "")).lower()
     if tool in ("click_control", "mouse_click", "set_control") or tool == "press_keys" and ("+" in keys or "enter" in keys or "esc" in keys):
-        taken = getattr(control.hands().io, "taken", None)
-        if taken is not None:
-            taken()
+        try:
+            taken = getattr(control.hands().io, "taken", None)
+            if taken is not None:
+                taken()
+        except live.Stopped:
+            raise
+        except (ValueError, RuntimeError, OSError):
+            pass  # the step itself is done; a window that can't be waited for doesn't undo it
 
 
 def _wait_for(name: str, seconds: float = 10.0) -> dict:

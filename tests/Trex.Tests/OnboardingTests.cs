@@ -200,50 +200,29 @@ public class OnboardingTests
         Assert.Contains("no longer offers", member.ModelConfigurationProblem);
     }
 
-    // ----------------------------------------------- repository name migration
-
-    [Fact]
-    public void Install_marker_from_the_old_repository_name_is_migrated_once()
-    {
-        var folder = Path.Combine(Path.GetTempPath(), "trex-tests", "marker-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(folder);
-        try
-        {
-            var legacy = TrexInfo.LegacyRepositories[0];
-            File.WriteAllText(Path.Combine(folder, InstallMarker.FileName), "﻿" + $$"""{"version":"2.0.0","source":"github:{{legacy}}@v2.0.0","repository":"{{legacy}}","sha256":"AB"}""");
-            Assert.True(InstallMarker.MigrateRepository(folder));
-            var marker = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, InstallMarker.FileName)))!;
-            Assert.Equal(TrexInfo.Repository, (string?)marker["repository"]);
-            Assert.Equal(legacy, (string?)marker["migrated_from_repository"]);
-            Assert.Equal($"github:{TrexInfo.Repository}@v2.0.0", (string?)marker["source"]);
-            Assert.Equal("AB", (string?)marker["sha256"]);
-            Assert.False(InstallMarker.MigrateRepository(folder));
-            Assert.False(InstallMarker.MigrateRepository(Path.Combine(folder, "missing")));
-        }
-        finally { Directory.Delete(folder, recursive: true); }
-    }
+    // ----------------------------------------------------- the product's name
 
     [Fact]
     public void Product_uses_the_canonical_repository_and_no_old_name()
     {
         Assert.Equal("Abdullah-Dawoud/T-rex", TrexInfo.Repository);
         var root = RepositoryRoot();
-        foreach (var oldName in new[] { "Ai-" + "COGY", "Abdullah-Dawoud/" + "Agex" })
-        {
-        var active = new[] { "src", "install", "tools", ".github", "docs" }.Select(dir => Path.Combine(root, dir))
-            .SelectMany(dir => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            .Append(Path.Combine(root, "README.md"))
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .Where(file => Path.GetExtension(file) is ".cs" or ".ps1" or ".sh" or ".yml" or ".md" or ".json" or ".axaml")
-            .Where(file => File.ReadAllText(file).Contains(oldName, StringComparison.OrdinalIgnoreCase))
-            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
-            .ToList();
-        // The only allowed mention is the migration list itself (TrexInfo.LegacyNames).
-        Assert.Equal(["src/Trex.Core/TrexInfo.cs"], active);
-        }
         Assert.Contains("Abdullah-Dawoud/T-rex", File.ReadAllText(Path.Combine(root, "install", "trex-install.ps1")));
         Assert.Contains("Abdullah-Dawoud/T-rex", File.ReadAllText(Path.Combine(root, "install", "trex-install.sh")));
-        Assert.Contains("Abdullah-Dawoud/Agex", TrexInfo.LegacyNames.Repositories);
+
+        // What an earlier version saved is recognised in one file and its test; the signing secret cannot be renamed on GitHub. Nothing else
+        // in the repository, a file name included, carries the earlier name.
+        var old = new System.Text.RegularExpressions.Regex("(?<![a-z])(" + "ag" + "ex|ai-" + "cogy)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var separator = Path.DirectorySeparatorChar;
+        var mentions = new[] { "src", "tests", "install", "tools", ".github", "docs", "bridges", "spino-tools" }.Select(folder => Path.Combine(root, folder)).Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(root))
+            .Where(file => !new[] { "bin", "obj", "node_modules", ".venv", "Fixtures", "__pycache__" }.Any(folder => file.Contains(separator + folder + separator, StringComparison.Ordinal)))
+            .Where(file => old.IsMatch(Path.GetRelativePath(root, file))
+                || (Path.GetExtension(file) is ".cs" or ".csproj" or ".ps1" or ".sh" or ".yml" or ".md" or ".json" or ".axaml" or ".py" or ".toml" or ".patch" && old.IsMatch(File.ReadAllText(file))))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal([".github/workflows/release.yml", "src/Trex.Core/EarlierNames.cs", "tests/Trex.Tests/EarlierNamesTests.cs"], mentions);
+        Assert.Single(File.ReadAllLines(Path.Combine(root, ".github", "workflows", "release.yml")), line => old.IsMatch(line));
     }
 
     private static string RepositoryRoot()

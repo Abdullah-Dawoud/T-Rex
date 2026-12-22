@@ -13,18 +13,15 @@
 #   4. Installs to %LOCALAPPDATA%\Programs\T-Rex, replacing only T-Rex's own files. The previous version is kept aside until the
 #      new one answers "trex version" and, when it is started, reports that its window is ready. If any step fails, the previous
 #      version is put back (and started again when the in-app updater closed it).
-#   5. Adds the "trex" command to your user PATH, an "agex" command that forwards to it, and a "T-Rex" Start Menu shortcut. The first
-#      install also adds a desktop shortcut, and T-Rex is listed in Windows' Installed apps, where it can be removed.
+#   5. Adds the "trex" command to your user PATH and a "T-Rex" Start Menu shortcut. The first install also adds a desktop shortcut,
+#      and T-Rex is listed in Windows' Installed apps, where it can be removed.
 #   6. Starts T-Rex.
-#   7. Retires an installation of the earlier product (AGEX) in %LOCALAPPDATA%\Programs\AGEX: its folder, its PATH entry and its
-#      Start Menu shortcut. Only folders whose install.json was written by the AGEX or T-Rex installer are touched.
 # It never installs, changes or removes Codex, Antigravity, other agents or your projects. Settings and history in
 # %LOCALAPPDATA%\Trex are never touched (except with -Uninstall -Purge).
 #
 # Other uses:
 #   -Uninstall [-Purge]                       remove T-Rex (and with -Purge also its settings and history)
 #   -Package <zip> -ExpectedSha256 <hash>     install a package that was already downloaded and verified (the in-app updater)
-#   -FromFolder <dir>                         move an existing AGEX-era installation (identified by its install.json) to the T-Rex folder
 #   -ResultFile <json> -LogFile <log> -ReadyFile <json>
 #                                             used by the in-app updater: where to record the outcome, a transcript of this run,
 #                                             and the file the new T-Rex writes once its window is ready (the health check)
@@ -36,13 +33,11 @@ param(
     [string]$Package,
     [string]$Checksums,
     [string]$ExpectedSha256,
-    [string]$FromFolder,
     [int]$WaitForExit = 0,
     [string]$ResultFile,
     [string]$LogFile,
     [string]$ReadyFile,
     [int]$ReadyTimeoutSeconds = 180,
-    [string]$LegacyDir = (Join-Path $env:LOCALAPPDATA "Programs\AGEX"),
     [string]$PathVariable = "Path",
     [string]$ShortcutFolder = [Environment]::GetFolderPath("Programs"),
     [switch]$NoLaunch,
@@ -103,14 +98,12 @@ function Exit-Failure {
 }
 
 $InstallDir = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\', '/')
-$LegacyDir = [IO.Path]::GetFullPath($LegacyDir).TrimEnd('\', '/')
 $parent = [IO.Directory]::GetParent($InstallDir)
 if (-not $parent -or $InstallDir -eq $parent.Root.FullName.TrimEnd('\', '/')) { Exit-Failure "Choose an installation subdirectory." }
 if ($PathVariable -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { Exit-Failure "Invalid PATH variable name." }
 $marker = Join-Path $InstallDir "install.json"
 $shortcutPath = Join-Path $ShortcutFolder "T-Rex.lnk"
-$legacyShortcutPath = Join-Path $ShortcutFolder "AGEX.lnk"
-$dataRoot = if ($env:TREX_HOME) { $env:TREX_HOME } elseif ($env:TIREX_HOME) { $env:TIREX_HOME } elseif ($env:AGEX_HOME) { $env:AGEX_HOME } else { Join-Path $env:LOCALAPPDATA "Trex" }
+$dataRoot = if ($env:TREX_HOME) { $env:TREX_HOME } elseif ($env:TIREX_HOME) { $env:TIREX_HOME } else { Join-Path $env:LOCALAPPDATA "Trex" }
 $dataRoot = [IO.Path]::GetFullPath($dataRoot).TrimEnd('\', '/')
 $compare = [StringComparison]::OrdinalIgnoreCase
 if (("$dataRoot\").StartsWith("$InstallDir\", $compare) -or ("$InstallDir\").StartsWith("$dataRoot\", $compare)) {
@@ -212,13 +205,13 @@ function Assert-NoReparsePoint([string]$Path) {
     }
 }
 
-# True when the folder holds an install.json written by the T-Rex or AGEX installer.
+# True when the folder holds an install.json written by the T-Rex installer.
 function Test-OwnedFolder([string]$Folder) {
     $file = Join-Path $Folder "install.json"
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
     $item = Get-Item -LiteralPath $file -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
-    try { return ((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).product -in @("T-Rex", "AGEX")) }
+    try { return ((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).product -eq "T-Rex") }
     catch { return $false }
 }
 
@@ -339,13 +332,13 @@ if ($Uninstall) {
         Close-ProcessesIn @($InstallDir)
         if (-not $NoPath) { Set-UserPath -Remove @($InstallDir, (Join-Path $InstallDir "bin")) }
         if (-not $NoShortcut) {
-            foreach ($link in $legacyShortcutPath, $shortcutPath, $desktopShortcutPath) {
+            foreach ($link in $shortcutPath, $desktopShortcutPath) {
                 if ((Test-Path -LiteralPath $link) -and (Test-InFolder (Get-ShortcutTarget $link) $InstallDir)) { Remove-Item -LiteralPath $link -Force; Write-Step "Removed the Start Menu shortcut $(Split-Path -Leaf $link)" }
             }
             $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
             $desktopPath = Join-Path $InstallDir 'T-Rex.exe'
             $ownCommands = @($desktopPath, ('"{0}"' -f $desktopPath), ('"{0}" --minimized' -f $desktopPath))
-            foreach ($name in 'T-Rex', 'Trex', 'AGEX') {
+            foreach ($name in 'T-Rex', 'Trex') {
                 $entry = Get-ItemProperty -LiteralPath $runKey -Name $name -ErrorAction SilentlyContinue
                 if ($entry -and $entry.$name -in $ownCommands) {
                     Remove-ItemProperty -LiteralPath $runKey -Name $name
@@ -411,82 +404,71 @@ try {
     $work = Join-Path $env:TEMP ("trex-install-" + $id)
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     $actual = $null
-    if ($FromFolder) {
-        Set-Step "verify"
-        $FromFolder = [IO.Path]::GetFullPath($FromFolder).TrimEnd('\', '/')
-        Assert-NoReparsePoint $FromFolder
-        if ($FromFolder -ieq $InstallDir) { Stop-Install "The folder to move from is already the installation folder." }
-        # Only an existing installation (its install.json written by the AGEX or T-Rex installer) is moved; never an arbitrary folder.
-        if (-not (Test-OwnedFolder $FromFolder)) { Stop-Install "$FromFolder is not an AGEX or T-Rex installation, so it was not moved." }
-        $source = "migrated:" + $FromFolder
+    Set-Step "download"
+    if ($Package) {
+        if (-not (Test-Path -LiteralPath $Package -PathType Leaf)) { Stop-Install "Package not found: $Package" }
+        $zip = (Resolve-Path -LiteralPath $Package).Path
+        $source = "local:" + (Split-Path -Leaf $zip)
     }
     else {
-        Set-Step "download"
-        if ($Package) {
-            if (-not (Test-Path -LiteralPath $Package -PathType Leaf)) { Stop-Install "Package not found: $Package" }
-            $zip = (Resolve-Path -LiteralPath $Package).Path
-            $source = "local:" + (Split-Path -Leaf $zip)
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        # "latest" includes pre-releases: /releases lists the newest first.
+        $api = if ($Version -eq "latest") { "https://api.github.com/repos/$Repository/releases?per_page=10" } else { "https://api.github.com/repos/$Repository/releases/tags/v$($Version.TrimStart('v'))" }
+        # Assign first: Windows PowerShell 5.1 emits a JSON array as one object, and piping the variable enumerates it.
+        try { $releases = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "T-Rex-Installer" } -TimeoutSec 30; $info = $releases | Where-Object { -not $_.draft } | Select-Object -First 1 }
+        catch { Stop-Install "Could not find a T-Rex release at github.com/$Repository ($($_.Exception.Message))." }
+        if (-not $info) { Stop-Install "No T-Rex release has been published at github.com/$Repository yet." }
+        $script:TargetVersion = $info.tag_name.TrimStart('v')
+        $wanted = "trex-$($script:TargetVersion)-win-$arch.zip"
+        # The release publishes the same package under the friendly download name too; either one installs.
+        $friendly = "T-Rex-win-$arch.zip"
+        $asset = @($info.assets | Where-Object { $_.name -eq $wanted })
+        if (-not $asset.Count) { $asset = @($info.assets | Where-Object { $_.name -eq $friendly }) }
+        if ($asset.Count -and $asset[0].name -ne $wanted) { $wanted = $asset[0].name }
+        $sumAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" })
+        $sigAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt.sig" })
+        if (-not $asset.Count) { Stop-Install "The release $($info.tag_name) has no package for Windows $arch (looked for trex-$($script:TargetVersion)-win-$arch.zip and $friendly)." }
+        if (-not $sumAsset.Count) { Stop-Install "The release $($info.tag_name) has no checksum file, so it will not be installed." }
+        if (-not $sigAsset.Count) { Stop-Install "The release $($info.tag_name) has no signed checksum file, so it will not be installed." }
+        $zip = Join-Path $work $wanted
+        $Checksums = Join-Path $work "SHA256SUMS.txt"
+        $megabytes = [math]::Round($asset[0].size / 1MB)
+        Write-Step "Downloading T-Rex $($info.tag_name) for $arch ($megabytes MB)..."
+        Save-Download $asset[0].browser_download_url $zip -Progress
+        Save-Download $sumAsset[0].browser_download_url $Checksums
+        $signatureFile = "$Checksums.sig"
+        Save-Download $sigAsset[0].browser_download_url $signatureFile
+        Set-Step "verify"
+        # Authenticity first: the checksum list must carry T-Rex's release signature.
+        if (-not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($signatureFile)))) {
+            Stop-Install "The release signature is not valid. The download may be altered; nothing was installed."
         }
-        else {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            # "latest" includes pre-releases: /releases lists the newest first.
-            $api = if ($Version -eq "latest") { "https://api.github.com/repos/$Repository/releases?per_page=10" } else { "https://api.github.com/repos/$Repository/releases/tags/v$($Version.TrimStart('v'))" }
-            # Assign first: Windows PowerShell 5.1 emits a JSON array as one object, and piping the variable enumerates it.
-            try { $releases = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "T-Rex-Installer" } -TimeoutSec 30; $info = $releases | Where-Object { -not $_.draft } | Select-Object -First 1 }
-            catch { Stop-Install "Could not find a T-Rex release at github.com/$Repository ($($_.Exception.Message))." }
-            if (-not $info) { Stop-Install "No T-Rex release has been published at github.com/$Repository yet." }
-            $script:TargetVersion = $info.tag_name.TrimStart('v')
-            $wanted = "trex-$($script:TargetVersion)-win-$arch.zip"
-            # The release publishes the same package under the friendly download name too; either one installs.
-            $friendly = "T-Rex-win-$arch.zip"
-            $asset = @($info.assets | Where-Object { $_.name -eq $wanted })
-            if (-not $asset.Count) { $asset = @($info.assets | Where-Object { $_.name -eq $friendly }) }
-            if ($asset.Count -and $asset[0].name -ne $wanted) { $wanted = $asset[0].name }
-            $sumAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" })
-            $sigAsset = @($info.assets | Where-Object { $_.name -eq "SHA256SUMS.txt.sig" })
-            if (-not $asset.Count) { Stop-Install "The release $($info.tag_name) has no package for Windows $arch (looked for trex-$($script:TargetVersion)-win-$arch.zip and $friendly)." }
-            if (-not $sumAsset.Count) { Stop-Install "The release $($info.tag_name) has no checksum file, so it will not be installed." }
-            if (-not $sigAsset.Count) { Stop-Install "The release $($info.tag_name) has no signed checksum file, so it will not be installed." }
-            $zip = Join-Path $work $wanted
-            $Checksums = Join-Path $work "SHA256SUMS.txt"
-            $megabytes = [math]::Round($asset[0].size / 1MB)
-            Write-Step "Downloading T-Rex $($info.tag_name) for $arch ($megabytes MB)..."
-            Save-Download $asset[0].browser_download_url $zip -Progress
-            Save-Download $sumAsset[0].browser_download_url $Checksums
-            $signatureFile = "$Checksums.sig"
-            Save-Download $sigAsset[0].browser_download_url $signatureFile
-            Set-Step "verify"
-            # Authenticity first: the checksum list must carry T-Rex's release signature.
-            if (-not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($signatureFile)))) {
-                Stop-Install "The release signature is not valid. The download may be altered; nothing was installed."
+        Write-Step "Release signature verified"
+        $source = "github:$Repository@$($info.tag_name)"
+    }
+
+    # Verify before anything is extracted or run.
+    Set-Step "verify"
+    $name = Split-Path -Leaf $zip
+    $expected = $ExpectedSha256
+    if (-not $expected) {
+        if (-not $Checksums) { $Checksums = Join-Path (Split-Path -Parent $zip) "SHA256SUMS.txt" }
+        if (-not (Test-Path -LiteralPath $Checksums -PathType Leaf)) { Stop-Install "SHA256SUMS.txt not found, so the package cannot be verified." }
+        # A local checksum list proves authenticity only with T-Rex's signature beside it.
+        if ($Package) {
+            $localSignature = "$Checksums.sig"
+            if (-not (Test-Path -LiteralPath $localSignature -PathType Leaf) -or
+                -not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($localSignature)))) {
+                Stop-Install "SHA256SUMS.txt is not signed with the T-Rex release key. Pass -ExpectedSha256 with a hash you obtained from a trusted source, or use the signed release files."
             }
             Write-Step "Release signature verified"
-            $source = "github:$Repository@$($info.tag_name)"
         }
-
-        # Verify before anything is extracted or run.
-        Set-Step "verify"
-        $name = Split-Path -Leaf $zip
-        $expected = $ExpectedSha256
-        if (-not $expected) {
-            if (-not $Checksums) { $Checksums = Join-Path (Split-Path -Parent $zip) "SHA256SUMS.txt" }
-            if (-not (Test-Path -LiteralPath $Checksums -PathType Leaf)) { Stop-Install "SHA256SUMS.txt not found, so the package cannot be verified." }
-            # A local checksum list proves authenticity only with T-Rex's signature beside it.
-            if ($Package) {
-                $localSignature = "$Checksums.sig"
-                if (-not (Test-Path -LiteralPath $localSignature -PathType Leaf) -or
-                    -not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($Checksums)) ([IO.File]::ReadAllBytes($localSignature)))) {
-                    Stop-Install "SHA256SUMS.txt is not signed with the T-Rex release key. Pass -ExpectedSha256 with a hash you obtained from a trusted source, or use the signed release files."
-                }
-                Write-Step "Release signature verified"
-            }
-            $expected = @(Get-Content -LiteralPath $Checksums | Where-Object { $_ -match ('\s\*?' + [regex]::Escape($name) + '$') } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
-            if (-not $expected) { Stop-Install "$name is not listed in SHA256SUMS.txt." }
-        }
-        $actual = Get-Sha256 $zip
-        if ($actual -ne $expected.ToUpperInvariant()) { Stop-Install "Checksum mismatch for $name. The download may be damaged or altered; nothing was installed." }
-        Write-Step "Checksum verified (SHA-256 $($actual.Substring(0, 16))...)"
+        $expected = @(Get-Content -LiteralPath $Checksums | Where-Object { $_ -match ('\s\*?' + [regex]::Escape($name) + '$') } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
+        if (-not $expected) { Stop-Install "$name is not listed in SHA256SUMS.txt." }
     }
+    $actual = Get-Sha256 $zip
+    if ($actual -ne $expected.ToUpperInvariant()) { Stop-Install "Checksum mismatch for $name. The download may be damaged or altered; nothing was installed." }
+    Write-Step "Checksum verified (SHA-256 $($actual.Substring(0, 16))...)"
 
     Set-Step "extract"
     if (Test-Path -LiteralPath $InstallDir) {
@@ -498,21 +480,13 @@ try {
     New-Item -ItemType Directory -Path $parent.FullName -Force | Out-Null
     $candidate = (New-Item -ItemType Directory -Path (Join-Path $parent.FullName ".trex-new-$id")).FullName
     $previous = Join-Path $parent.FullName ".trex-old-$id"
-    if ($FromFolder) { Copy-Item -Path (Join-Path $FromFolder '*') -Destination $candidate -Recurse -Force }
-    else { Expand-Zip $zip $candidate }
+    Expand-Zip $zip $candidate
     foreach ($entry in 'trex.exe', 'T-Rex.exe', 'VERSION') {
         if (-not (Test-Path -LiteralPath (Join-Path $candidate $entry) -PathType Leaf)) { Stop-Install "The package does not contain $entry." }
-    }
-    # The compatibility package for AGEX installs carries agex.exe and AgexDesktop.exe for the AGEX installer; T-Rex does not
-    # install them (the "agex" command below forwards to trex and says so). An older install record is replaced.
-    foreach ($entry in 'agex.exe', 'AgexDesktop.exe', 'install.json') {
-        $path = Join-Path $candidate $entry
-        if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
     }
     $installed = ([IO.File]::ReadAllText((Join-Path $candidate "VERSION"))).Trim()
     if ($installed -notmatch '^\d+\.\d+\.\d+$') { Stop-Install "The package specifies an invalid version." }
     $script:TargetVersion = $installed
-    [IO.File]::WriteAllText((Join-Path $candidate "agex.cmd"), "@echo off`r`necho agex is now trex 1>&2`r`n`"%~dp0trex.exe`" %*`r`n", [Text.Encoding]::ASCII)
     @{ product = "T-Rex"; version = $installed; repository = $Repository; source = $source; runtime = "win-$arch"; installed_at = (Get-Date).ToUniversalTime().ToString("o"); sha256 = $actual } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $candidate 'install.json') -Encoding UTF8
 
     Set-Step "close-processes"
@@ -542,7 +516,7 @@ try {
     foreach ($entry in 'trex.exe', 'T-Rex.exe') {
         if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $entry) -PathType Leaf)) { Stop-Install "$entry is not in $InstallDir after the install." }
     }
-    # The install folder always goes on the user PATH (every install: downloaded, updated or moved). -NoPath is an explicit opt-out.
+    # The install folder always goes on the user PATH, for a first install and for an update. -NoPath is an explicit opt-out.
     if (-not $NoPath) {
         Set-Step "path"
         # Older T-Rex builds put a "bin" folder on PATH and a launcher in WindowsApps; retire both.
@@ -569,7 +543,7 @@ try {
         Write-Step "Start Menu shortcut: T-Rex"
         if ($isDefaultInstall) {
             # The first install only: an update never brings back a desktop shortcut the person removed. Neither part can fail the install.
-            if (-not $movedAside -and -not $FromFolder -and -not (Test-Path -LiteralPath $desktopShortcutPath)) {
+            if (-not $movedAside -and -not (Test-Path -LiteralPath $desktopShortcutPath)) {
                 try { Copy-Item -LiteralPath $shortcutPath -Destination $desktopShortcutPath; Write-Step "Desktop shortcut: T-Rex" } catch { Write-Step "No desktop shortcut: $($_.Exception.Message)" }
             }
             try { Set-InstalledApp $installed } catch { Write-Step "Not listed in Installed apps: $($_.Exception.Message)" }
@@ -611,34 +585,6 @@ try {
         if ($stale.FullName -ne $kept -and (Test-OwnedFolder $stale.FullName)) { [void](Remove-Tree $stale.FullName) }
     }
 
-    # Retire an installation of the earlier product (own files only, identified by its install marker). A custom -InstallDir
-    # (tests, side-by-side installs) never touches another installation unless -LegacyDir or -FromFolder names it.
-    if ($FromFolder) { $LegacyDir = $FromFolder }
-    $retire = $isDefaultInstall -or $PSBoundParameters.ContainsKey('LegacyDir') -or $FromFolder
-    if ($retire -and ($LegacyDir -ine $InstallDir) -and (Test-Path -LiteralPath $LegacyDir -PathType Container)) {
-        if (Test-OwnedFolder $LegacyDir) {
-            try {
-                Assert-NoReparsePoint $LegacyDir
-                Close-ProcessesIn @($LegacyDir)
-                if (-not $NoPath) { Set-UserPath -Add $InstallDir -Remove @($LegacyDir, (Join-Path $LegacyDir "bin")); Write-Step "Removed $LegacyDir from PATH" }
-                if (Remove-Tree $LegacyDir) { Write-Step "Removed the old AGEX installation ($LegacyDir)" }
-                else { Write-Step "Could not remove $LegacyDir yet (a file is in use). Delete it later; T-Rex no longer uses it." }
-            }
-            catch {
-                $script:StopMessage = $null
-                Write-Step "Could not retire the old AGEX installation: $($_.Exception.Message)"
-            }
-        }
-        else { Write-Step "Left $LegacyDir in place: it has no install record from AGEX or T-Rex." }
-    }
-    if (-not $NoShortcut -and (Test-Path -LiteralPath $legacyShortcutPath)) {
-        $target = Get-ShortcutTarget $legacyShortcutPath
-        if ((Test-InFolder $target $InstallDir) -or (Test-InFolder $target $LegacyDir)) {
-            Remove-Item -LiteralPath $legacyShortcutPath -Force
-            Write-Step "Removed the old AGEX Start Menu shortcut"
-        }
-    }
-
     Write-Host "T-Rex $installed is installed." -ForegroundColor Green
     Write-Result $true "T-Rex $installed is installed." $kept
 }
@@ -668,12 +614,9 @@ catch {
     $script:Step = $failedStep
     Write-Result $false $text $restoredTo
     # The in-app updater closed T-Rex: start the previous version again so the user is not left without it. It shows this failure.
-    if ($appClosed -and -not $NoLaunch) {
-        $relaunchFolder = if ($FromFolder -and (Test-Path -LiteralPath $FromFolder -PathType Container)) { $FromFolder } else { $restoredTo }
-        if ($relaunchFolder) {
-            $oldApp = @('T-Rex.exe', 'AgexDesktop.exe') | ForEach-Object { Join-Path $relaunchFolder $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-            if ($oldApp) { try { Start-Process -FilePath $oldApp -WorkingDirectory $relaunchFolder; Write-Step "Started the previous version again" } catch { } }
-        }
+    if ($appClosed -and -not $NoLaunch -and $restoredTo) {
+        $oldApp = Join-Path $restoredTo 'T-Rex.exe'
+        if (Test-Path -LiteralPath $oldApp -PathType Leaf) { try { Start-Process -FilePath $oldApp -WorkingDirectory $restoredTo; Write-Step "Started the previous version again" } catch { } }
     }
     $exitCode = 1
 }

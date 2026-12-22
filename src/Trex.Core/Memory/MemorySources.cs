@@ -37,7 +37,7 @@ public sealed class MemorySourceRegistry(MemoryStore store)
         grant.DemandRead(MemoryScope.Project); if (!grant.ReadImports) return [];
         using var c = store.Open(); using var cmd = MemoryStore.Command(c, "SELECT id,body FROM memory_sources WHERE project=$p LIMIT 100", null, ("$p", grant.ProjectId));
         using var reader = cmd.ExecuteReader(); var result = new List<RegisteredMemorySource>();
-        while (reader.Read()) { var item = JsonSerializer.Deserialize<RegisteredMemorySource>(reader.GetString(1), Json.Options); if (item is not null) result.Add(item with { Id = reader.GetString(0), ProjectId = grant.ProjectId }); }
+        while (reader.Read()) { var item = JsonSerializer.Deserialize<RegisteredMemorySource>(reader.GetString(1), Json.Options); if (item is not null) result.Add(item with { Id = reader.GetString(0), ProjectId = grant.ProjectId, Provider = EarlierNames.Provider(item.Provider) }); }
         return result;
     }
     public void Disconnect(MemoryGrant grant, string id)

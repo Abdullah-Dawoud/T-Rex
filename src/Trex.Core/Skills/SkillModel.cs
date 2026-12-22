@@ -171,8 +171,8 @@ public sealed class SkillManifest
     public List<string> SupportedAgents { get; set; } = [];
     public List<string> SupportedPlatforms { get; set; } = ["windows", "macos", "linux"];
     public List<string> RequiredTools { get; set; } = [];
-    public string MinAgexVersion { get; set; } = "";
-    public string TestedAgexVersion { get; set; } = "";
+    public string MinTrexVersion { get; set; } = "";
+    public string TestedTrexVersion { get; set; } = "";
     public string CompatibilityNote { get; set; } = "";
     public Popularity? Popularity { get; set; }
     public string ReleaseNotes { get; set; } = "";

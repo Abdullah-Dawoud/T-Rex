@@ -2,11 +2,9 @@
 
 # T-Rex Memory
 
-## Phase 2 local review build
+## Semantic search (experimental)
 
-Phase 2 extends this subsystem with schema 2, optional offline ONNX embeddings, semantic/hybrid retrieval, Arabic prose normalization, C# syntax indexing, imported-source candidates and inspectable context categories. See Phase 2 delivery and review instructions (local report `reports/trex-memory-phase2-delivery.md`, not in the repository) for measured results and remaining gaps. Semantic inference is experimental and remains opt-in; lexical search works without a bundle. No model is automatically downloaded or enabled by the application.
-
-Use `scripts/launch-memory-phase2.ps1 -Build` to review the Debug desktop with a separate ignored `TREX_HOME`. Add `-Semantic` to prepare the already downloaded local MiniLM evaluation bundle. In Memory > Overview, explicitly choose that bundle's `embedding.json`, then build its semantic index. The installed T-Rex profile is not used by this launcher.
+Besides plain text search, memory has optional offline ONNX embeddings with semantic and hybrid retrieval, Arabic prose normalization, C# syntax indexing, imported-source candidates and inspectable context categories. Semantic search is experimental and off until you turn it on; text search works without a model, and T-Rex never downloads or enables a model by itself. To use one, choose its `embedding.json` in Memory > Overview, then build the semantic index.
 
 Search exposes Lexical/Semantic/Hybrid and a visible effective mode/fallback. Code shows hash-current Roslyn syntax locations; Index C# code is bounded, incremental and cancellable. Candidates contains source-linked local extraction suggestions; accepting one creates unverified imported project memory. Memory Used distinguishes prepared context from submission to an agent adapter and groups evidence by category. Provider receipt is not attested.
 

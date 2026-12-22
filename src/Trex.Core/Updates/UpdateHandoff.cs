@@ -26,12 +26,10 @@ public static class UpdateHandoff
     public const string ResultFileName = "update-result.json";
     public const string PendingFileName = "update-pending.json";
     public const string ReadyFileName = "ready.json";
-    public const string MigrationFileName = "legacy-migration.json";
 
     public static string ResultPath(AppPaths paths) => Path.Combine(paths.Updates, ResultFileName);
     public static string PendingPath(AppPaths paths) => Path.Combine(paths.Updates, PendingFileName);
     public static string ReadyPath(AppPaths paths) => Path.Combine(paths.Updates, ReadyFileName);
-    public static string MigrationPath(AppPaths paths) => Path.Combine(paths.Updates, MigrationFileName);
     public static string LogPath(AppPaths paths, string version) => Path.Combine(paths.LogsRoot, $"update-{version}.log");
 
     /// <summary>Clears the files of an earlier run and records that an installer for <paramref name="version"/> is starting.</summary>
@@ -185,7 +183,7 @@ public static class UpdateHandoff
     /// <summary>
     /// Removes folders an earlier install left next to <paramref name="installFolder"/>: the Windows updater's ".trex-old-*",
     /// ".trex-failed-*" and ".trex-new-*", and the macOS and Linux installer's ".trex-install.*" swap folder, which holds the previous
-    /// version in "previous/" when it could not be removed. Only folders that carry a T-Rex or AGEX install record are touched. Never throws;
+    /// version in "previous/" when it could not be removed. Only folders that carry a T-Rex install record are touched. Never throws;
     /// returns how many were removed.
     /// </summary>
     public static int CleanLeftovers(string installFolder, TrexLog? log = null) =>
@@ -236,9 +234,8 @@ public static class UpdateHandoff
     private static bool IsOwnedLeftover(string folder) =>
         IsOwnedFolder(folder) || IsOwnedFolder(Path.Combine(folder, "previous"));
 
-    /// <summary>True when the folder holds an install.json written by the T-Rex or AGEX installer.</summary>
-    public static bool IsOwnedFolder(string folder) => ProductOf(Path.Combine(folder, InstallMarker.FileName)) is { } product &&
-        (product == TrexInfo.DisplayName || TrexInfo.LegacyNames.Products.Contains(product, StringComparer.Ordinal));
+    /// <summary>True when the folder holds an install.json written by the T-Rex installer.</summary>
+    public static bool IsOwnedFolder(string folder) => ProductOf(Path.Combine(folder, InstallMarker.FileName)) == TrexInfo.DisplayName;
 
     /// <summary>The "product" of an install record, or null.</summary>
     public static string? ProductOf(string markerPath)

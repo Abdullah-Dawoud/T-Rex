@@ -180,7 +180,7 @@ public sealed class Discovery(IPlatformService platform, AgentRegistry registry,
 
     public DiscoveryResult? LoadCached()
     {
-        try { return File.Exists(platform.Paths.Scan) ? JsonSerializer.Deserialize<DiscoveryResult>(File.ReadAllText(platform.Paths.Scan), Json.Options) : null; }
+        try { return File.Exists(platform.Paths.Scan) ? JsonSerializer.Deserialize<DiscoveryResult>(EarlierNames.Upgrade(File.ReadAllText(platform.Paths.Scan)), Json.Options) : null; }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or NotSupportedException) { return null; }
     }
 }

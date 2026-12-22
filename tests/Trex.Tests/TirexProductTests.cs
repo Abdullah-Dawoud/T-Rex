@@ -14,19 +14,19 @@ public sealed class TirexProductTests
     }
 
     [Fact]
-    public void Explicit_Tirex_profile_wins_and_legacy_profile_remains_compatible()
+    public void An_explicit_profile_folder_is_used_and_the_current_variable_wins()
     {
-        var old = Environment.GetEnvironmentVariable("AGEX_HOME");
+        var trex = Environment.GetEnvironmentVariable("TREX_HOME");
         var current = Environment.GetEnvironmentVariable("TIREX_HOME");
         try
         {
-            Environment.SetEnvironmentVariable("AGEX_HOME", Path.Combine(Path.GetTempPath(), "agex-compat-test"));
+            Environment.SetEnvironmentVariable("TREX_HOME", null);
             Environment.SetEnvironmentVariable("TIREX_HOME", Path.Combine(Path.GetTempPath(), "tirex-isolated-test"));
-            Assert.EndsWith("tirex-isolated-test", PlatformFactory.Create().Paths.DataRoot);
-            Environment.SetEnvironmentVariable("TIREX_HOME", null);
-            Assert.EndsWith("agex-compat-test", PlatformFactory.Create().Paths.DataRoot);
+            Assert.EndsWith("tirex-isolated-test", PlatformFactory.ProfileHome);
+            Environment.SetEnvironmentVariable("TREX_HOME", Path.Combine(Path.GetTempPath(), "trex-isolated-test"));
+            Assert.EndsWith("trex-isolated-test", PlatformFactory.ProfileHome);
         }
-        finally { Environment.SetEnvironmentVariable("AGEX_HOME", old); Environment.SetEnvironmentVariable("TIREX_HOME", current); }
+        finally { Environment.SetEnvironmentVariable("TREX_HOME", trex); Environment.SetEnvironmentVariable("TIREX_HOME", current); }
     }
 }
 

@@ -112,11 +112,11 @@ public sealed class UnifiedHistoryAndRewindTests
     {
         var removed = new[]
         {
-            new Session { Id = "b", CreatedAt = T0.AddMinutes(2), SnapshotRef = "refs/agex/snapshots/b" },
+            new Session { Id = "b", CreatedAt = T0.AddMinutes(2), SnapshotRef = "refs/trex/snapshots/b" },
             new Session { Id = "a", CreatedAt = T0.AddMinutes(1), SnapshotRef = "" },
-            new Session { Id = "c", CreatedAt = T0.AddMinutes(3), SnapshotRef = "refs/agex/snapshots/c" },
+            new Session { Id = "c", CreatedAt = T0.AddMinutes(3), SnapshotRef = "refs/trex/snapshots/c" },
         };
-        Assert.Equal("refs/agex/snapshots/b", ConversationRewind.EarliestSnapshot(removed));
+        Assert.Equal("refs/trex/snapshots/b", ConversationRewind.EarliestSnapshot(removed));
         Assert.Null(ConversationRewind.EarliestSnapshot([new Session { Id = "z" }]));
     }
 }

@@ -19,7 +19,7 @@ public sealed class GitChangeCheckTests
     {
         using var box = new Sandbox("git-change-check");
 
-        var failure = await Assert.ThrowsAsync<GitChangeCheckException>(() => Git(box).ChangedSinceAsync(box.Project, "refs/agex/snapshots/missing"));
+        var failure = await Assert.ThrowsAsync<GitChangeCheckException>(() => Git(box).ChangedSinceAsync(box.Project, "refs/trex/snapshots/missing"));
 
         Assert.Contains("snapshot could not be read", failure.Message);
     }
@@ -33,7 +33,7 @@ public sealed class GitChangeCheckTests
         var second = new Session
         {
             Id = "t2", Request = "Second", Project = box.Project, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
-            SnapshotRef = "refs/agex/snapshots/missing",
+            SnapshotRef = "refs/trex/snapshots/missing",
         };
         Assert.True(store.Save(first));
         Assert.True(store.Save(second));

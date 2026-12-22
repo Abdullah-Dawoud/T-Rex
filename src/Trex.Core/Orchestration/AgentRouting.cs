@@ -128,7 +128,7 @@ public sealed class AgentLedger
         if (path is null || !File.Exists(path)) return;
         try
         {
-            var loaded = JsonSerializer.Deserialize<Dictionary<string, AgentCounters>>(File.ReadAllText(path));
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, AgentCounters>>(EarlierNames.Upgrade(File.ReadAllText(path)));
             if (loaded is not null) foreach (var (id, counters) in loaded) _counters[id] = counters;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }

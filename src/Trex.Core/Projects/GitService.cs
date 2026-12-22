@@ -6,11 +6,17 @@ namespace Trex.Core.Projects;
 /// <summary>
 /// Git-aware safety: status, diffs, and snapshots that never touch the user's
 /// working tree, index or branches. Snapshots are commits under
-/// <c>refs/agex/snapshots/</c>, built with a temporary index file.
+/// <c>refs/trex/snapshots/</c>, built with a temporary index file.
 /// </summary>
 public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 {
+    private const string SnapshotRefs = "refs/trex/snapshots/";
+
     public string? GitPath => platform.FindExecutable("git");
+
+    /// <summary>The name a snapshot was taken under (the session it belongs to), or empty when T-Rex did not make the reference.</summary>
+    internal static string SnapshotName(string reference) =>
+        new[] { SnapshotRefs, EarlierNames.SnapshotRefs }.FirstOrDefault(prefix => reference.StartsWith(prefix, StringComparison.Ordinal)) is { } made ? reference[made.Length..] : "";
 
     public bool IsRepository(string project) =>
         GitPath is not null && (Directory.Exists(Path.Combine(project, ".git")) || File.Exists(Path.Combine(project, ".git")));
@@ -103,7 +109,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
 
     /// <summary>
     /// Records every file (tracked and untracked, respecting .gitignore) in a
-    /// commit object under refs/agex/snapshots/&lt;name&gt;. The working tree,
+    /// commit object under refs/trex/snapshots/&lt;name&gt;. The working tree,
     /// the index and HEAD are unchanged.
     /// </summary>
     public async Task<string?> SnapshotAsync(string project, string name, CancellationToken cancellationToken = default)
@@ -128,7 +134,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
             if (head.Succeeded) commitArgs.AddRange(["-p", head.Stdout.Trim()]);
             var commit = await Git(commitArgs).ConfigureAwait(false);
             if (!commit.Succeeded) return null;
-            var reference = "refs/agex/snapshots/" + name;
+            var reference = SnapshotRefs + name;
             var update = await Git(["update-ref", reference, commit.Stdout.Trim()]).ConfigureAwait(false);
             return update.Succeeded ? reference : null;
         }
@@ -179,7 +185,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     public async Task<IReadOnlyList<string>> SnapshotRefsAsync(string project, CancellationToken cancellationToken = default)
     {
         if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return [];
-        var list = await GitAsync(project, ["for-each-ref", "--format=%(refname)", "refs/agex/snapshots/"],
+        var list = await GitAsync(project, ["for-each-ref", "--format=%(refname)", SnapshotRefs, EarlierNames.SnapshotRefs],
             cancellationToken: cancellationToken, configuration: neutral).ConfigureAwait(false);
         return list.Succeeded
             ? list.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Length > 0).ToList()
@@ -193,7 +199,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     /// </summary>
     public async Task<bool> DeleteSnapshotAsync(string project, string snapshotRef, CancellationToken cancellationToken = default)
     {
-        if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal)) return false;
+        if (SnapshotName(snapshotRef).Length == 0) return false;
         if (await NeutralConfigurationAsync(project, cancellationToken).ConfigureAwait(false) is not { } neutral) return false;
         var delete = await GitAsync(project, ["update-ref", "-d", snapshotRef], cancellationToken: cancellationToken, configuration: neutral).ConfigureAwait(false);
         return delete.Succeeded;
@@ -207,7 +213,7 @@ public sealed class GitService(IPlatformService platform, ProcessRunner runner)
     /// </summary>
     public async Task<GitRestoreReport> RestoreAsync(string project, string snapshotRef, IReadOnlyCollection<string>? paths = null, CancellationToken cancellationToken = default)
     {
-        if (!snapshotRef.StartsWith("refs/agex/snapshots/", StringComparison.Ordinal))
+        if (SnapshotName(snapshotRef).Length == 0)
             throw new GitChangeCheckException("That is not a snapshot T-Rex made, so nothing was restored.");
         if (paths is { Count: 0 }) return GitRestoreReport.Empty;
         // Finding what changed runs no configured program. Writing the files back is the user's confirmed undo and keeps the repository's

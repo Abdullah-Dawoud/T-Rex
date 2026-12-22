@@ -17,7 +17,7 @@ namespace Trex.Desktop.Pages;
 /// </summary>
 public sealed class RoomPage(MainWindow window) : AppPage(window)
 {
-    private static string DisplayAgent(string name) => name is "T-Rex" or "Trex" or "AGEX" or "Agex" or "Tirex" or "TIREX" ? "T-Rex" : name;
+    private static string DisplayAgent(string name) => name is "Trex" or "Tirex" or "TIREX" ? "T-Rex" : name;
     private readonly ObservableCollection<AgentMessage> _visible = [];
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Single };
     private readonly TextBox _search = new() { PlaceholderText = "Search messages", MinWidth = 200 };

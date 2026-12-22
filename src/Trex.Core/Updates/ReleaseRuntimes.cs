@@ -1,8 +1,8 @@
 namespace Trex.Core.Updates;
 
 /// <summary>
-/// Release package names, from one table per runtime id. The exact current name ("trex-&lt;version&gt;-&lt;rid&gt;") is preferred; earlier
-/// and alternative spellings are accepted as fallbacks, compared without regard to case.
+/// Release package names, from one table per runtime id. The exact current name ("trex-&lt;version&gt;-&lt;rid&gt;") is preferred;
+/// alternative spellings are accepted as fallbacks, compared without regard to case.
 /// </summary>
 public static class ReleaseRuntimes
 {
@@ -21,8 +21,8 @@ public static class ReleaseRuntimes
         new("linux-arm64", "Linux on ARM", "tar.gz", ["linux"], ["arm64"]),
     ];
 
-    /// <summary>Package name prefixes: the current one first, then the earlier product name (AGEX) and the display spelling.</summary>
-    public static IReadOnlyList<string> Prefixes { get; } = ["trex", .. TrexInfo.LegacyNames.AssetPrefixes, "t-rex"];
+    /// <summary>Package name prefixes: the usual one first, then the display spelling.</summary>
+    public static IReadOnlyList<string> Prefixes { get; } = ["trex", "t-rex"];
 
     public static Runtime? Find(string runtimeId) => Table.FirstOrDefault(item => item.Id.Equals(runtimeId, StringComparison.OrdinalIgnoreCase));
 

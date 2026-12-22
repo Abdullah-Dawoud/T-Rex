@@ -55,7 +55,7 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
 
     /// <summary>
     /// PEM public key (ECDSA P-256) that verifies SHA256SUMS.txt.sig. Every update must carry a valid signature from this key;
-    /// an unsigned or checksum-only release is never installed. The private key lives only in the GitHub secret AGEX_RELEASE_SIGNING_KEY.
+    /// an unsigned or checksum-only release is never installed. The private key lives only in the repository's GitHub secrets.
     /// </summary>
     public const string ReleasePublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
@@ -338,51 +338,6 @@ public sealed class UpdateService(IPlatformService platform, TrexLog? log = null
         var (fileName, arguments) = InstallerCommand(platform.Os, script, update, installed ? folder : null, Environment.ProcessId, launch.ResultPath, logPath, launch.ReadyPath);
         Start(fileName, arguments, update.Version, fromRelease);
         return launch;
-    }
-
-    /// <summary>
-    /// Moves an installation made by the AGEX installer (the compatibility package it installs into %LOCALAPPDATA%\Programs\AGEX) to the
-    /// T-Rex folder, with the installer that came in that package: this is the code that is running, so nothing new is trusted. Runs once per
-    /// version; a failed attempt is reported and not repeated automatically.
-    /// </summary>
-    public UpdateLaunch StartLegacyMigration(string legacyFolder, bool confirmed)
-    {
-        if (!confirmed)
-            throw new InvalidOperationException("Moving an AGEX installation runs the installer script inside that folder, which T-Rex cannot verify. "
-                + "Nothing was started; confirm the move in T-Rex to do it.");
-        var script = Path.Combine(legacyFolder, "install", InstallerName(platform.RuntimeId));
-        if (!File.Exists(script)) throw new InvalidOperationException("The installer is missing from this copy of T-Rex.");
-        var paths = platform.Paths;
-        var logPath = UpdateHandoff.LogPath(paths, TrexInfo.Version);
-        var launch = new UpdateLaunch(script, false, UpdateHandoff.ResultPath(paths), logPath, UpdateHandoff.ReadyPath(paths));
-        UpdateHandoff.BeginRun(paths, TrexInfo.Version, TrexInfo.Version, logPath, false);
-        File.WriteAllText(UpdateHandoff.MigrationPath(paths), System.Text.Json.JsonSerializer.Serialize(new { version = TrexInfo.Version, from = legacyFolder, at = DateTimeOffset.UtcNow }));
-        var pid = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var (fileName, arguments) = platform.Os == OsKind.Windows
-            ? (Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), (IReadOnlyList<string>)
-                ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-FromFolder", legacyFolder,
-                 "-WaitForExit", pid, "-ResultFile", launch.ResultPath, "-LogFile", logPath, "-ReadyFile", launch.ReadyPath])
-            : ("/bin/sh", [script, "--from-folder", legacyFolder, "--wait-pid", pid, "--result-file", launch.ResultPath, "--log-file", logPath, "--ready-file", launch.ReadyPath]);
-        Start(fileName, arguments, TrexInfo.Version, false);
-        return launch;
-    }
-
-    /// <summary>
-    /// An installation by the AGEX installer: AgexDesktop (the compatibility forwarder) beside an install record from AGEX, and no
-    /// earlier migration attempt for this version.
-    /// </summary>
-    public static bool NeedsLegacyMigration(OsKind os, string installFolder, AppPaths paths)
-    {
-        if (os == OsKind.MacOS) return false;
-        var forwarder = Path.Combine(installFolder, os == OsKind.Windows ? "AgexDesktop.exe" : "AgexDesktop");
-        if (!File.Exists(forwarder) || UpdateHandoff.ProductOf(Path.Combine(installFolder, InstallMarker.FileName)) is not { } product ||
-            !TrexInfo.LegacyNames.Products.Contains(product, StringComparer.Ordinal)) return false;
-        try
-        {
-            var attempt = Path.Combine(paths.Updates, UpdateHandoff.MigrationFileName);
-            return !File.Exists(attempt) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(attempt))?["version"]?.GetValue<string>() != TrexInfo.Version;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { return false; }
     }
 
     /// <summary>

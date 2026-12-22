@@ -172,8 +172,8 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 
 - Updates: "Restart to update" in Settings downloads and verifies the update, closes T-Rex, installs and starts the new version. The installer comes from the release being installed and is checked against the signed `SHA256SUMS.txt`; the script on disk is used only when a release has none. Desktop updates are enabled again.
 - The installer writes a log (`logs/update-<version>.log`) and `update-result.json`. It keeps the previous version until the new one answers `trex version` and its window reports that it is ready; on any failure it puts the previous version back, starts it again, and T-Rex shows the failed step, the reason, the log path and the download page. A previous version that cannot be removed yet no longer fails the update; it is removed on a later start.
-- The installer closes only processes running from the install folder or the AGEX folder (by exact path), says which process would not close, and broadcasts PATH changes so new terminals find `trex`. Only exact, owned T-Rex or AGEX folders are removed from PATH.
-- Installs of the earlier product (AGEX) can update again: `agex-<version>-<rid>` on Windows and Linux is a compatibility package with the `agex` and `AgexDesktop` programs the AGEX installer requires. T-Rex then moves itself to its own folder on first start, removes the AGEX folder, its PATH entry and its Start Menu shortcut, and keeps an `agex` command that forwards to `trex`.
+- The installer closes only processes running from the install folder (by exact path), says which process would not close, and broadcasts PATH changes so new terminals find `trex`. Only exact, owned T-Rex folders are removed from PATH.
+- Installs made under the earlier name can update again, and move themselves to T-Rex's own folder.
 - The update screen states what the signature check found ("Signature verified ...") instead of a fixed sentence; a release whose signature does not match is not offered.
 - The same changes apply to `trex-install.sh` on macOS and Linux (log, result file, rollback, relaunch, health check).
 - Agent access (Settings > Approvals and permissions): Codex, Claude Code and Antigravity each get a level, Standard (the default), Extended or Full. A higher level passes the agent's own documented permission flags (for example `--sandbox danger-full-access`, `--permission-mode bypassPermissions`, `--mode auto` without `--sandbox`) after a confirmation that names the exact flags. It applies only to calls that may change files, is recorded with its time in `access-grants.jsonl`, can be turned off at any time, and is shown in the request header while active. T-Rex's own tools keep their approvals: no flag that approves connected tool calls is used, and under Claude Code's bypass mode every connected server T-Rex has not approved is denied by name. When the agent refuses a level (for example an organization policy), T-Rex shows its reason and runs one level lower.
@@ -186,7 +186,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 - Shell commands follow one shared allowlist for Claude Code and Antigravity. Without Full Access only read-only commands and commands you approve run; a denied command is asked about, shown in full, and on a yes the call runs again. Claude Code no longer gets a bare `--allowedTools Bash`.
 - Approvals show the whole command or tool arguments. Secrets are masked visibly and nothing else is cut; arguments too long to show are refused. More key formats are masked in logs (Stripe, GitLab, Google OAuth, Slack app, AWS session, Hugging Face, npm, PyPI, Groq, xAI, Perplexity, Replicate, OpenRouter, DigitalOcean, SendGrid, JWT).
 - Reading files outside the project: a new permission (off by default), an allowed-folders list and a separate "Read the whole computer" choice. T-Rex asks once per folder, records the answer and gives agents read-only copies. Keys, credentials, browser profiles, password stores and T-Rex's secret store are always refused.
-- Updates: the repository name is `Abdullah-Dawoud/T-rex` everywhere; earlier names are kept only in `TrexInfo.LegacyNames`. The updater matches packages from one table per runtime id and says plainly when the new version is not yet available for this computer, with the download page. Releases also publish `agex-<version>-<rid>` copies for installs of the earlier product.
+- Updates: the repository name is `Abdullah-Dawoud/T-rex` everywhere. The updater matches packages from one table per runtime id and says plainly when the new version is not yet available for this computer, with the download page.
 - Sign-in: Claude Code's and Codex's sign-in, sign-in check and runs share one environment, so a sign-in is saved where it is read. T-Rex warns when `ANTHROPIC_API_KEY` overrides the Claude Code sign-in and offers an optional long-lived token (`claude setup-token`) kept only in the secure store.
 - Codex approves MCP tools only for servers T-Rex explicitly decided for. The MCP tools switch also covers browser and computer tool servers. The control pipe requires a per-session token. The recovery page offers only the choices T-Rex honours.
 
@@ -196,7 +196,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 - The Full Access control bridge honours the Browser, Network and Run commands switches at every call and again at the operation. Opening an address on another computer needs Network. The terminal tool also needs the command policy and Full Access. Installs requested through the bridge need Network.
 - Agents can no longer enable a skill (the `skill_enable` bridge tool is removed). Enabling a skill stays the user's choice in Skills.
 - "Test with agent" calls a tool automatically only when it is on T-Rex's reviewed list; any other test call is shown to the user first.
-- The one-command installers verify the ECDSA signature of `SHA256SUMS.txt` before trusting a checksum, like the in-app updater. An install to a custom folder no longer removes an old AGEX installation in the default folder.
+- The one-command installers verify the ECDSA signature of `SHA256SUMS.txt` before trusting a checksum, like the in-app updater. An install to a custom folder no longer removes an older installation in the default folder.
 - CI: the install check waits up to 40 minutes for the release packages, which take about 18 minutes to publish.
 
 ## 2.6.9
@@ -355,9 +355,9 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ### Fixed
 
-- Antigravity now retries one process failure before tool work, after a health check. Error results are no longer accepted as successful replies. Process recovery leaves AGEX project, model, skill, connection and conversation state intact.
+- Antigravity now retries one process failure before tool work, after a health check. Error results are no longer accepted as successful replies. Process recovery leaves T-Rex project, model, skill, connection and conversation state intact.
 - MCP validation accepts tool-only and resource-only servers. A failing optional resource list cannot hide working tools. Agent process failure does not mark a healthy server broken.
-- Autodesk bridge host no longer advertises unsupported MCP resources. Connection checks require a connected application and an open document, and show the missing step. AGEX distinguishes an installed app, a running app and a connected bridge.
+- Autodesk bridge host no longer advertises unsupported MCP resources. Connection checks require a connected application and an open document, and show the missing step. T-Rex distinguishes an installed app, a running app and a connected bridge.
 - Explicit skill choices persist even when a skill was also suggested for the current message. Skills now opens with Active and Available lists, search and optional advanced controls.
 - Home now shows a folded live work summary under the running request. Expand edited files, commands, tools, browser actions, tests and retries without leaving the chat; the details clear when the final answer arrives.
 
@@ -369,7 +369,7 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ### Fixed
 
-- Connection cards now lead with a real AGEX connection. Opening a service website no longer makes an uninstalled connection look available or connected. CLI sign-in launches the correct executable, verifies the account, and then tests agent access.
+- Connection cards now lead with a real T-Rex connection. Opening a service website no longer makes an uninstalled connection look available or connected. CLI sign-in launches the correct executable, verifies the account, and then tests agent access.
 - Home shows a live, compact execution feed and brings agent questions into view. Workspace shows a live plan, and Agent Room renders task dependencies and progress as a navigable graph.
 - Agents shows measured current, daily and weekly token use across providers, with provider-reported quota only where available.
 - Removed the obsolete Efficiency control and its hidden request effects. Settings migrate to schema 7 without that value.
@@ -382,20 +382,20 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ### Fixed
 
-- Connected MCP files and current documents can be listed and read through AGEX's gateway, including resource-only servers and direct chat. Connection checks verify a real read before showing Connected.
+- Connected MCP files and current documents can be listed and read through T-Rex's gateway, including resource-only servers and direct chat. Connection checks verify a real read before showing Connected.
 - Manually selected skills persist across messages in the current project or projectless conversation.
 - Failed agent processes are checked and recovered before later requests; sign-in failures remain visible until credentials are fixed.
 - The right Workspace is available on every major page. Projects can stay open in separate windows with independent chats, drafts, selected agents, models and skills.
-- OmniRoute models can be used through AGEX Models or Codex; model and provider choices are available per project and in the request composer. Hermes now has an adapter; Kilo, Goose and Crush are detected honestly when installed.
+- OmniRoute models can be used through T-Rex Models or Codex; model and provider choices are available per project and in the request composer. Hermes now has an adapter; Kilo, Goose and Crush are detected honestly when installed.
 
 
 ## 2.5.1
 
 ### Fixed
 
-- AGEX now provides MCP connections to every enabled agent through native MCP support or its own capability gateway. The gateway keeps each server session open across tool calls and asks for approval before sensitive calls.
+- T-Rex now provides MCP connections to every enabled agent through native MCP support or its own capability gateway. The gateway keeps each server session open across tool calls and asks for approval before sensitive calls.
 - Connection cards no longer restrict tools to named agents. They show Connected only after verification, and expired MCP checks return to Needs attention.
-- CLI sign-in stays visible in a connection dialog, shows Waiting for sign-in, verifies account state, returns focus to AGEX, and refreshes cards. Sign-in is checked again on startup and when AGEX regains focus.
+- CLI sign-in stays visible in a connection dialog, shows Waiting for sign-in, verifies account state, returns focus to T-Rex, and refreshes cards. Sign-in is checked again on startup and when T-Rex regains focus.
 - Web pages that the embedded browser cannot open fall back to the system browser.
 
 
@@ -412,24 +412,24 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ### Fixed
 
-- A quick reply failed when the first agent failed: AGEX now tries every other ready agent, skips agents that just failed, and signs the answer with the agent that gave it. An Antigravity error ended its run only at the timeout.
+- A quick reply failed when the first agent failed: T-Rex now tries every other ready agent, skips agents that just failed, and signs the answer with the agent that gave it. An Antigravity error ended its run only at the timeout.
 - Failures of an agent offered "Try another tool"; the actions are now Retry, Use another agent and Check agents.
 - A planner without a browser (tools are given to task runs) reported browser work as blocked; the work now goes to an agent with the browser tool.
 - "Do not change any files" was read as a request to change files, and a site named without http (example.com) as a page in the project.
 - Files rewritten with the same text were listed as modified.
-- AGEX could not start when the workspace panel had been left open (a negative width before the first layout).
+- T-Rex could not start when the workspace panel had been left open (a negative width before the first layout).
 - The finished-request toast no longer covers the result on Home.
 
 ## 2.4.0
 
 ### Added
 
-- **Install & Connect does the whole setup**: reviewed npm and PyPI MCP servers are installed at their pinned version into AGEX's own folder (`tools/<id>/<version>`), started directly from there, and removed on Disconnect. A failed install leaves the previous version (or nothing) behind.
-- **Install dependency**: when a connection needs Node.js or uv, AGEX installs it from the official download (nodejs.org, astral-sh/uv releases) after showing where it comes from, checks the published SHA-256, puts it in AGEX's folder for this user (no administrator rights, system PATH unchanged), then continues with the connection. Other tools (Git, Docker, CLIs) still open their official download page.
+- **Install & Connect does the whole setup**: reviewed npm and PyPI MCP servers are installed at their pinned version into T-Rex's own folder (`tools/<id>/<version>`), started directly from there, and removed on Disconnect. A failed install leaves the previous version (or nothing) behind.
+- **Install dependency**: when a connection needs Node.js or uv, T-Rex installs it from the official download (nodejs.org, astral-sh/uv releases) after showing where it comes from, checks the published SHA-256, puts it in T-Rex's folder for this user (no administrator rights, system PATH unchanged), then continues with the connection. Other tools (Git, Docker, CLIs) still open their official download page.
 - **Update** on connected tools when the catalog pins a newer version; the old version stays until the new one is installed.
 - **Autodesk AI Bridge, prebuilt**: the bridge source is now in `bridges/autodesk-ai-bridge`, built by CI and published with every release as `autodesk-ai-bridge-win-x64.zip` (host, Revit 2025-2027 add-ins, AutoCAD 2025+ plug-in; no Autodesk binaries). **Install & Connect** on Revit or AutoCAD finds the installed programs, downloads the package, checks it against the release checksums, installs the host and registers each plug-in for the current user, configures the connection, tests the host and shows each program as Installed or Connected. Failed installs roll back; Uninstall removes everything.
 - Connection states follow one pattern: Not installed (Install & Connect), Needs another program (Install dependency), Sign-in required (Sign in or Add key), Installed but not connected (Connect), Connected (Test, Settings, Disconnect, and Update when available).
-- `AGEX_HIDE_TOOLS=node,uv` (diagnostics) makes AGEX behave as if those tools were missing, to check the Install dependency path.
+- `TREX_HIDE_TOOLS=node,uv` (diagnostics) makes T-Rex behave as if those tools were missing, to check the Install dependency path.
 
 ### Fixed
 
@@ -443,15 +443,15 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 - **Fast chat and modes**: every message is classified first (no model call). Greetings and small talk get one short reply with no project scan, no plan and no skills; questions get one read-only answer that reads only the files it needs; "plan ..." writes a plan without changing anything; work requests go to the team as before. The composer has a mode button: **Auto** (default), **Ask**, **Plan**, **Build**. A plan's answer has **Build this plan**.
 - **Home as a chat**: a conversation list (New chat, project switcher, recent conversations of this project or all projects, reopen); a message sent while a conversation is open continues it, and earlier turns stay on screen. Answers show headings, lists, bold and code. Chat, answers and plans show a typing line instead of a task board.
-- **Capability routing**: before dispatch AGEX works out what the request needs (read or change the project, commands, a browser, pages on this computer, computer control, files outside the project, the internet, other programs, connected tools) and which agents and tools really have it. Browser work goes to an agent with a built-in browser or to Codex/Claude Code with the Browser (Playwright) tool; the leader is told not to do such work while planning. A missing capability is named with its one-click fix (Enable browser, Enable computer control, Allow commands, Allow file changes, Connect required tool, Turn it on, Open Agents).
-- **Local web**: when a request needs a page on this computer, AGEX serves the project over `http://127.0.0.1:<port>` (loopback only, GET/HEAD, files inside the project only, never hidden files such as `.env`), so pages that use JavaScript modules work; the web preview uses the same server for project HTML files. Your own computer (localhost) is told apart from other private-network addresses.
-- **Approval modes**: Ask every time (per task), Smart approvals (sensitive actions, changes that cannot be undone, and taking over the mouse and keyboard), Trust this session (until AGEX restarts). Payments, sending messages, deleting significant data, account and security changes, publishing and changing secrets always ask. Approval dialogs offer "Trust this session".
+- **Capability routing**: before dispatch T-Rex works out what the request needs (read or change the project, commands, a browser, pages on this computer, computer control, files outside the project, the internet, other programs, connected tools) and which agents and tools really have it. Browser work goes to an agent with a built-in browser or to Codex/Claude Code with the Browser (Playwright) tool; the leader is told not to do such work while planning. A missing capability is named with its one-click fix (Enable browser, Enable computer control, Allow commands, Allow file changes, Connect required tool, Turn it on, Open Agents).
+- **Local web**: when a request needs a page on this computer, T-Rex serves the project over `http://127.0.0.1:<port>` (loopback only, GET/HEAD, files inside the project only, never hidden files such as `.env`), so pages that use JavaScript modules work; the web preview uses the same server for project HTML files. Your own computer (localhost) is told apart from other private-network addresses.
+- **Approval modes**: Ask every time (per task), Smart approvals (sensitive actions, changes that cannot be undone, and taking over the mouse and keyboard), Trust this session (until T-Rex restarts). Payments, sending messages, deleting significant data, account and security changes, publishing and changing secrets always ask. Approval dialogs offer "Trust this session".
 - **Permissions** in plain words (Settings > Approvals and permissions, and the Approvals button in Home): read files, write project files, run commands, browser, computer control, network, MCP tools, external communication, destructive actions.
 - **Model settings follow each agent**: the Agents page shows only settings the agent accepts: reasoning effort for Codex (per model when Codex reports it) and Antigravity (low, medium, high, max from `agy --help`); temperature and context window for Ollama; model only for Claude Code, Gemini CLI and OpenCode. Saved settings an agent cannot use are not sent.
 - **Account usage**: Codex shows its plan and 5-hour and weekly usage (percent used, reset time, source, when checked) through `codex app-server`; no model quota is used and no account details are read. Other agents say "Usage not reported by this agent"; Ollama says local models have no quota.
-- **Usage per request and history**: each answer shows "This request: N in · M out" with per-agent input, cached, output and reasoning tokens and any cost an agent reported (AGEX keeps no price list). Sessions shows totals for Today, This week, This project or all sessions.
+- **Usage per request and history**: each answer shows "This request: N in · M out" with per-agent input, cached, output and reasoning tokens and any cost an agent reported (T-Rex keeps no price list). Sessions shows totals for Today, This week, This project or all sessions.
 - **One-click MCP connections**: Connect on a reviewed MCP tool shows source, what runs, permissions, network use, account needs and which agents use it, then checks prerequisites, installs, stores the key, hands it to Codex and Claude Code, and tests it with the MCP handshake (initialize and tools/list; no tool is called). The Autodesk bridge has the same step list (programs found, bridge found, connect, test) and says plainly that the bridge itself has no public installer.
-- `agex run --mode auto|ask|plan|build`.
+- `trex run --mode auto|ask|plan|build`.
 
 ### Changed
 
@@ -462,9 +462,9 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ### Fixed
 
-- MCP tools handed to Codex were refused inside `codex exec` ("MCP tool call requires approval, but approval policy is never"). AGEX now approves the tools of the servers it passes (after its own approvals), so the browser and other tools work.
+- MCP tools handed to Codex were refused inside `codex exec` ("MCP tool call requires approval, but approval policy is never"). T-Rex now approves the tools of the servers it passes (after its own approvals), so the browser and other tools work.
 - A web page opened from `file://` could not load its JavaScript modules, so local games and apps failed to start for agents and in the preview.
-- The Browser tool saved screenshots and page snapshots into the project folder; they now go to AGEX's temporary folder.
+- The Browser tool saved screenshots and page snapshots into the project folder; they now go to T-Rex's temporary folder.
 - Chat, questions and plans no longer scan and snapshot the whole project.
 
 ## 2.2.0
@@ -472,14 +472,14 @@ Includes everything in 2.6.2, which was tagged but not published.
 ### Added
 
 - **Connections** page: agents' tools, programs on this computer, web services and MCP servers in one place, each with one clear state (Connected, Available to connect, Installed but not connected, Not installed, Sign-in required, Needs another program, Not supported yet) and its next step (Connect, Official download, Sign in, Add key, Test, Settings, Disconnect, Open project, Use as preferred editor, Learn more). Filters for connected, needs attention, available and on this computer.
-- **Found existing MCP connections**: servers already set up in Claude Code, Claude Desktop, Codex, Gemini CLI, Antigravity, VS Code, Cursor, Windsurf, OpenCode and project files are listed with Import into AGEX, Use as-is and View details. Setting values stay in the source file unless the user imports them, and servers that match a reviewed catalog entry offer that pinned version instead.
+- **Found existing MCP connections**: servers already set up in Claude Code, Claude Desktop, Codex, Gemini CLI, Antigravity, VS Code, Cursor, Windsurf, OpenCode and project files are listed with Import into T-Rex, Use as-is and View details. Setting values stay in the source file unless the user imports them, and servers that match a reviewed catalog entry offer that pinned version instead.
 - **Add connection**: search programs and services; for anything without a reviewed connection, search the public MCP Registry. Results are labelled "not reviewed", show exactly what will run, ask for required settings, and start with "ask each time".
 - Program detection for Revit, AutoCAD, Navisworks, Bluebeam Revu, SketchUp, Blender, Figma, Chrome, Edge, Word, Excel, PowerPoint, LibreOffice, Obsidian, Docker, Git, GitHub CLI (with its own sign-in), Node.js, uv, Python and ffmpeg, each with an honest connection method (MCP, command line, files only, open project, or none yet).
 - **Chat-first Home**: the conversation fills the page (your request, progress, the answer and a change summary); the composer sits at the bottom with compact Team, Skills, Efficiency and Agents menus; steps and tasks fold away. With no conversation, Home asks "What do you want to do?" and shows the chosen team's tools, readiness and example requests.
 - **Skills per request**: Auto or your own choice for the next request, skill chips, profiles (Quick coding, Deep research, Save tokens, Architecture review, Marketing research, Local only, and your own), pin skills to a team, and (advanced) assign skills to particular agents. "Use now" on ready skills.
 - **Changes** in the workspace panel: every created, modified, deleted or renamed file with lines added and removed, unified or side-by-side diffs (also for projects without Git), and a "Changes: N files +A -R" summary on each result. **Files** tab with a project tree that highlights changed files. **Connections** tab with the active team's recommended connections.
 - **Smart tips** above the composer: connect a detected program the team needs, add the PDF skill for a PDF attachment, web research for research questions, code review and tests for code changes, Save tokens for large projects, Local-first when a local model is ready. At most two, each can be dismissed for good.
-- Teams: each team lists the files it starts from, actions that always need your confirmation (also added to its brief) and paid tools it works alongside, based on O*NET task and technology data (reports/team-research.md). Setup reads READY / TO SET UP / OPTIONAL, with programs and services, "Set up recommended" and "Use free alternative".
+- Teams: each team lists the files it starts from, actions that always need your confirmation (also added to its brief) and paid tools it works alongside, based on O*NET task and technology data ([docs/internal/TEAM-RESEARCH.md](docs/internal/TEAM-RESEARCH.md)). Setup reads READY / TO SET UP / OPTIONAL, with programs and services, "Set up recommended" and "Use free alternative".
 - Catalog: Figma Designs (Framelink), read-only, with a Figma token (57 entries).
 
 ### Fixed
@@ -502,21 +502,21 @@ Includes everything in 2.6.2, which was tagged but not published.
 - Other tools are actionable: editors get Open project and Use as preferred editor (and Open in <editor> in the workspace panel); agents without an adapter get Learn more and Request integration.
 - Embedded web preview (system web engine) for HTML files and local dev servers in the workspace panel, limited to the page's folder and this computer; other links open in the browser only on request.
 - Live Computer view: a screenshot of the main screen every 2 seconds while a request runs (Windows and macOS; kept in memory only, can be switched off), the window in front, and the latest reported action, next to Pause, Resume, Take control and Stop.
-- `AGEX_HIGH_CONTRAST=1` previews the high-contrast theme without changing the system setting.
+- `TREX_HIGH_CONTRAST=1` previews the high-contrast theme without changing the system setting.
 
 - Agent setup: every agent card shows one clear state (Ready, Sign-in required, Not working, Not installed, Not available on this system, Detected - not integrated) and only the actions that apply: Install, Install manually, Sign in, Check sign-in, Test connection, Refresh models, Retry detection.
 - One-click install of Codex, Claude Code and Gemini CLI from their official npm packages after a confirmation that shows source, size, administrator rights and data destination; official instructions for Antigravity and Ollama.
-- Sign in opens the agent's own sign-in in a terminal; AGEX re-checks sign-in without using model quota (`codex login status`, local markers for Claude Code and Gemini CLI, `agy models` on request).
+- Sign in opens the agent's own sign-in in a terminal; T-Rex re-checks sign-in without using model quota (`codex login status`, local markers for Claude Code and Gemini CLI, `agy models` on request).
 - Model discovery from the agents themselves (`codex debug models`, `agy models`, Ollama `/api/tags`), cached for 12 hours, and a model picker with Auto; custom model IDs under Advanced. A saved model that disappears falls back to Auto with a notice.
-- `agex models [agent] [--refresh]`; `agex agents` shows install and sign-in state.
+- `trex models [agent] [--refresh]`; `trex agents` shows install and sign-in state.
 - Skills catalog expanded from 19 to 53 reviewed entries (36 instruction skills, 17 MCP tools), including Caveman, more Superpowers, Trail of Bits security skills, deploy skills, and Brave, Tavily, Firecrawl, Exa, Notion, Linear, Sentry, Supabase, Microsoft Learn, AWS, Cloudflare and DeepWiki tools.
 - Skills page: search, filters (category, tier, trust, installed, agent, account, system), sorting, details view, nine packs, readiness per skill (Ready, Account required, Dependency missing, …), Add key / Test connection / Disconnect for account-based tools, and the tool's own sign-in for CLI-based ones.
 - docs/AGENT_INSTALLATION.md.
 
 ### Changed
 
-- Trust labels: Official, AGEX Curated, Community, Local. Community skills start risky permissions at "Ask each time".
-- The repository is now `Abdullah-Dawoud/Agex`: git remote, installers, updater and README use the new name; install markers written by 2.0.0 installers are migrated once.
+- Trust labels: Official, T-Rex Curated, Community, Local. Community skills start risky permissions at "Ask each time".
+- The repository has a new name: git remote, installers, updater and README use it.
 - One broken catalog entry is skipped instead of hiding the whole catalog.
 
 ### Fixed
@@ -526,7 +526,7 @@ Includes everything in 2.6.2, which was tagged but not published.
 
 ## 2.0.0
 
-AGEX is now a cross-platform desktop application (Windows, macOS, Linux) written in C# on .NET 10 with Avalonia. The Windows-only WPF app and PowerShell engine were replaced.
+T-Rex is now a cross-platform desktop application (Windows, macOS, Linux) written in C# on .NET 10 with Avalonia. The Windows-only WPF app and PowerShell engine were replaced.
 
 ### Added
 
@@ -536,9 +536,9 @@ AGEX is now a cross-platform desktop application (Windows, macOS, Linux) written
 - Engine: leader plans with task dependencies and parallel work, one repair round, agent questions to the user, messages between agents, approval before file changes, Git snapshot and undo per request, independent verification of changed files, direct-answer mode for text-only teams.
 - Skills: curated catalog of 19 skills (14 instruction skills pinned to commits with per-file SHA-256, 5 MCP servers), one-click install, custom skills from GitHub, zip or folder, permissions, trust levels, updates, compatibility checks, re-verification at start.
 - Sessions: search, export, clone, continue, retry with another agent, retention settings, crash recovery.
-- `agex` command: `run`, `doctor`, `agents`, `project`, `sessions`, `skills`, `update`, `repair`, `settings export|import`, `backup`, `uninstall`.
+- `trex` command: `run`, `doctor`, `agents`, `project`, `sessions`, `skills`, `update`, `repair`, `settings export|import`, `backup`, `uninstall`.
 - Updates from GitHub Releases for the running platform and architecture, verified against `SHA256SUMS.txt` and, once a release key is published, an ECDSA signature.
-- Installers for Windows (`agex-install.ps1`) and macOS/Linux (`agex-install.sh`); release workflow for Windows x64/ARM64, macOS arm64/x64 (zip and DMG) and Linux x64/ARM64; signing hooks that stay off without real certificates.
+- Installers for Windows and for macOS/Linux; release workflow for Windows x64/ARM64, macOS arm64/x64 (zip and DMG) and Linux x64/ARM64; signing hooks that stay off without real certificates.
 - Settings migrations from the 1.x format, with a backup.
 
 ### Fixed
@@ -546,10 +546,10 @@ AGEX is now a cross-platform desktop application (Windows, macOS, Linux) written
 - Codex was located inside the Codex desktop app instead of the CLI on PATH.
 - The leader did not read project files and was not told the project folder; Antigravity searched the whole drive.
 - Leader JSON followed by extra text was rejected.
-- A second AGEX process marked a running session as interrupted.
+- A second T-Rex process marked a running session as interrupted.
 - Non-English text written by agents through Windows PowerShell 5.1 was garbled.
 - A crash in a page could close the app; double-clicking Send could start two requests.
-- `agex version` migrated settings.
+- `trex version` migrated settings.
 - Gemini CLI sign-in problems were shown as `"error": {` instead of a sign-in message.
 
 ### Removed
@@ -559,29 +559,29 @@ AGEX is now a cross-platform desktop application (Windows, macOS, Linux) written
 
 ## 1.0.0
 
-First release as **AGEX**, a local desktop control center for multiple AI coding agents.
+First public release: a local desktop control center for multiple AI coding agents.
 
 ### Added
 
 - Desktop app (WPF, .NET Framework 4.8): Home, Projects, Agents, Sessions, Agent Room (live collaboration feed and agent graph), Settings, Diagnostics, first-run scan and setup, light and dark themes.
 - Agent adapters for Codex CLI and Antigravity CLI, with capability-aware routing (file edits only go to agents allowed to write).
 - Allowlisted discovery of agents, IDEs, Git and MCP configuration, with honest "Supported / Detected, not integrated / Unavailable" states.
-- Collaboration messages (assignment, result, question, answer, review, revision request, status, system) built only from explicit agent output and AGEX events.
+- Collaboration messages (assignment, result, question, answer, review, revision request, status, system) built only from explicit agent output and T-Rex events.
 - Session history with request, tasks, messages, changed files and result.
-- One-command per-user installer with SHA-256 verification; `agex update`, `agex repair`, `agex uninstall`, `agex doctor`, `agex agents`, `agex project`; release workflow.
-- Settings and data in `%LOCALAPPDATA%\AGEX`, with one-time migration from the previous settings location.
+- One-command per-user installer with SHA-256 verification; `trex update`, `trex repair`, `trex uninstall`, `trex doctor`, `trex agents`, `trex project`; release workflow.
+- Settings and data in `%LOCALAPPDATA%\Trex`, with one-time migration from the previous settings location.
 
 ### Fixed
 
 - Prompts with non-ASCII text failed ("input is not valid UTF-8"); agent stdin and stdout are now UTF-8 without BOM, and the Antigravity result contract is encoding-proof.
 - Wrong PARTIAL status and "0/0 tasks, assignments 1" after a leader failure; outcomes are now COMPLETE, COMPLETE_WITH_FALLBACK, PARTIAL, FAILED, START_FAILED, UNVERIFIED or CANCELLED by precise rules.
 - A leader answer without tasks was rejected as an invalid plan.
-- No fallback when an agent failed to start; AGEX now retries once with the other agent and pauses failing agents.
+- No fallback when an agent failed to start; T-Rex now retries once with the other agent and pauses failing agents.
 - Terminal flicker, cursor jumps and lost drafts; single diff-based renderer.
 - The desktop engine could hang when started agent processes inherited a stdin handle with a pending read.
 - A finished worker could remain shown as running.
 
 ### Changed
 
-- Product renamed to AGEX everywhere; the previous name is no longer used.
+- Product renamed everywhere; the previous name is no longer used.
 - Legacy dashboard renderer, dead launcher code and the unused Codex prompt hook were removed.

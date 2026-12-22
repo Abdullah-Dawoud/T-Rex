@@ -10,7 +10,7 @@
 # -AsOf date). Cost labels (free, free-tier, paid; empty = derived: instruction
 # skills are local, other tools free) come from each service's own pricing page
 # on the -AsOf date. Selection criteria and the evidence for every entry:
-# reports/skills-research.md.
+# docs/internal/SKILLS-RESEARCH.md.
 param([string]$AsOf = (Get-Date -Format 'yyyy-MM-dd'))
 $ErrorActionPreference = 'Stop'
 $research = Join-Path ([IO.Path]::GetTempPath()) ('trex-skill-sources-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -49,7 +49,7 @@ function Instr([hashtable]$s) {
         id = $s.id; name = $s.name; kind = 'instructions'; description = $s.desc; author = $s.author; version = $commit.Substring(0, 7)
         license = $s.license; homepage = "https://github.com/$($s.repo)/tree/$commit/$($s.base)"; categories = $s.cat; recommended = [bool]$s.rec
         trust = $s.trust; capabilities = $s.caps; permissions = $s.perms; supported_agents = @(if ($s.agents) { $s.agents } else { $cli })
-        supported_platforms = @(if ($s.platforms) { $s.platforms } else { $all }); required_tools = @($s.tools | Where-Object { $_ }); min_agex_version = '2.0.0'; compatibility_note = [string]$s.note
+        supported_platforms = @(if ($s.platforms) { $s.platforms } else { $all }); required_tools = @($s.tools | Where-Object { $_ }); min_trex_version = '2.0.0'; compatibility_note = [string]$s.note
         popularity = [ordered]@{ label = "GitHub stars of $($s.repo) (whole repository)"; value = $s.stars; as_of = $asOf }
         release_notes = "Pinned to commit $($commit.Substring(0, 7)) of $($s.repo) ($date)."
         last_updated = $date; tags = @($s.tags | Where-Object { $_ }); risk_note = [string]$s.risk; cost = [string]$s.cost
@@ -64,7 +64,7 @@ function Mcp([hashtable]$s) {
         id = $s.id; name = $s.name; kind = 'mcp'; description = $s.desc; author = $s.author; version = $s.version
         license = $s.license; homepage = $s.homepage; categories = $s.cat; recommended = [bool]$s.rec
         trust = $(if ($s.trust) { $s.trust } else { 'verified' }); capabilities = $s.caps; permissions = $s.perms; supported_agents = @('codex', 'claude-code')
-        supported_platforms = @(if ($s.platforms) { $s.platforms } else { $all }); required_tools = @($s.tools | Where-Object { $_ }); min_agex_version = '2.0.0'; compatibility_note = $agentNote + $(if ($s.note) { ' ' + $s.note } else { '' })
+        supported_platforms = @(if ($s.platforms) { $s.platforms } else { $all }); required_tools = @($s.tools | Where-Object { $_ }); min_trex_version = '2.0.0'; compatibility_note = $agentNote + $(if ($s.note) { ' ' + $s.note } else { '' })
         popularity = $(if ($s.pop) { [ordered]@{ label = $s.pop.label; value = $s.pop.value; as_of = $asOf } } else { $null })
         release_notes = $s.notes; last_updated = $s.date; tags = @($s.tags | Where-Object { $_ }); risk_note = [string]$s.risk; cost = [string]$s.cost
         auth = $s.auth

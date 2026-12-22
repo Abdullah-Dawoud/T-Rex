@@ -11,8 +11,6 @@ namespace Trex.Core.Sessions;
 /// </summary>
 public sealed class SnapshotSweep(SessionStore sessions, GitService git, TrexLog? log = null)
 {
-    private const string Prefix = "refs/agex/snapshots/";
-
     public async Task<(int Removed, int Kept)> RunAsync(CancellationToken cancellationToken = default)
     {
         var summaries = sessions.List();
@@ -24,7 +22,7 @@ public sealed class SnapshotSweep(SessionStore sessions, GitService git, TrexLog
             if (!Directory.Exists(project) || !git.IsRepository(project)) continue;
             foreach (var reference in await git.SnapshotRefsAsync(project, cancellationToken).ConfigureAwait(false))
             {
-                var name = reference.StartsWith(Prefix, StringComparison.Ordinal) ? reference[Prefix.Length..] : "";
+                var name = GitService.SnapshotName(reference);
                 if (!IsSessionId(name))
                 {
                     // Not provably one of ours: leave it and say so.

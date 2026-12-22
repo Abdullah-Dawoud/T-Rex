@@ -45,7 +45,6 @@ public sealed class ReleaseNamesTests
     }
 
     [Theory]
-    [InlineData("agex-2.6.10-win-x64.zip")]
     [InlineData("T-Rex-win-x64.zip")]
     [InlineData("trex-win-x64.zip")]
     [InlineData("trex-2.6.10-windows-x64.zip")]
@@ -65,7 +64,7 @@ public sealed class ReleaseNamesTests
     public void The_exact_current_name_is_preferred_over_every_other_spelling()
     {
         var release = Release();
-        Add(release, "agex-2.6.10-win-x64.zip");
+        Add(release, "t-rex-2.6.10-win-x64.zip");
         Add(release, "trex-2.6.10-windows-x64.zip");
         Assert.Equal("trex-2.6.10-win-x64.zip", UpdateService.Evaluate(Element(release), "2.6.9", "win-x64").Package!.Name);
         Assert.Equal("trex-2.6.10-win-x64.zip", ReleaseRuntimes.CandidateNames("2.6.10", "win-x64")[0]);
@@ -130,63 +129,18 @@ public sealed class ReleaseNamesTests
         Assert.Contains("https://github.com/Abdullah-Dawoud/T-rex/releases/tag/v2.6.10", unsigned.Message);
     }
 
-    /// <summary>The matching rule of the earlier product's updater (commit 58775f2, Agex.Core UpdateService), copied verbatim in substance.</summary>
-    private static string OldPackageName(string version, string runtimeId) =>
-        $"agex-{version}-{runtimeId}.{(runtimeId.StartsWith("linux", StringComparison.Ordinal) ? "tar.gz" : "zip")}";
-
     [Fact]
-    public void An_old_install_finds_no_package_in_the_real_release_which_is_the_reported_failure()
-    {
-        var assets = Assets(Release()).Select(asset => asset!["name"]!.GetValue<string>()).ToList();
-        Assert.DoesNotContain(OldPackageName("2.6.10", "win-x64"), assets);
-        // /releases/latest, which the old updater calls, skips pre-releases; v2.6.10 is not one, so the old updater reaches it.
-        Assert.False(Release()["prerelease"]!.GetValue<bool>());
-    }
-
-    [Theory]
-    [InlineData("win-x64")]
-    [InlineData("win-arm64")]
-    [InlineData("linux-x64")]
-    [InlineData("linux-arm64")]
-    public void An_old_install_finds_its_package_in_a_bridged_release_and_its_checksum_line_verifies(string runtimeId)
-    {
-        // Names and checksum lines only: the legacy name is a compatibility package on Windows and Linux (InstallerScriptTests runs it).
-        // macOS has no legacy name (MacLegacyAssetTests); SHA256SUMS.txt is made over every file.
-        var dist = Directory.CreateTempSubdirectory("trex-bridge-").FullName;
-        try
-        {
-            var ext = ReleaseRuntimes.Extension(runtimeId);
-            var current = Path.Combine(dist, $"trex-2.6.10-{runtimeId}.{ext}");
-            File.WriteAllBytes(current, RandomNumberGenerator.GetBytes(4096));
-            foreach (var prefix in TrexInfo.LegacyNames.AssetPrefixes) File.Copy(current, Path.Combine(dist, $"{prefix}-2.6.10-{runtimeId}.{ext}"));
-            var sums = string.Join("\n", Directory.EnumerateFiles(dist).Order(StringComparer.Ordinal)
-                .Select(file => $"{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant()}  {Path.GetFileName(file)}")) + "\n";
-
-            var oldName = OldPackageName("2.6.10", runtimeId);
-            var published = Directory.EnumerateFiles(dist).Select(Path.GetFileName).ToList();
-            Assert.Contains(oldName, published);
-            // The old updater's checksum lookup is the same as today's ExpectedHash.
-            var listed = UpdateService.ExpectedHash(sums, oldName);
-            Assert.Equal(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(dist, oldName)))).ToLowerInvariant(), listed);
-            Assert.Equal(UpdateService.ExpectedHash(sums, Path.GetFileName(current)), listed);
-        }
-        finally { Directory.Delete(dist, recursive: true); }
-    }
-
-    [Fact]
-    public void The_release_workflow_publishes_legacy_names_before_the_checksums_and_fails_when_one_is_missing()
+    public void The_release_workflow_checks_every_name_after_the_checksums_and_before_signing_them()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Trex.slnx"))) root = root.Parent;
         var workflow = File.ReadAllText(Path.Combine(root!.FullName, ".github", "workflows", "release.yml"));
-        var bridge = workflow.IndexOf("tools/release-names.sh bridge", StringComparison.Ordinal);
         var sums = workflow.IndexOf("> SHA256SUMS.txt", StringComparison.Ordinal);
         var check = workflow.IndexOf("tools/release-names.sh check", sums, StringComparison.Ordinal);
         var sign = workflow.IndexOf("sign-release.cs -- sign", StringComparison.Ordinal);
-        Assert.True(bridge > 0 && bridge < sums && sums < check && check < sign);
+        Assert.True(sums > 0 && sums < check && check < sign);
         var script = File.ReadAllText(Path.Combine(root.FullName, "tools", "release-names.sh"));
         foreach (var runtime in ReleaseRuntimes.Table) Assert.Contains(runtime.Id, script);
-        foreach (var prefix in TrexInfo.LegacyNames.AssetPrefixes) Assert.Contains($"LEGACY_PREFIXES=\"{prefix}\"", script);
     }
 
     private sealed class Answer(string json) : HttpMessageHandler

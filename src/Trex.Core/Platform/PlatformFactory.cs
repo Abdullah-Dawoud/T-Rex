@@ -27,9 +27,8 @@ public static class PlatformFactory
     internal static string DefaultMacDataRoot =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Trex");
 
-    /// <summary>Explicit T-Rex profile, with the legacy variable retained for compatibility.</summary>
-    public static string? ProfileHome => Environment.GetEnvironmentVariable("TREX_HOME") is { Length: > 0 } trex
-        ? trex : Environment.GetEnvironmentVariable("TIREX_HOME") is { Length: > 0 } home ? home : Environment.GetEnvironmentVariable("AGEX_HOME");
+    /// <summary>The folder of an explicitly chosen T-Rex profile (portable installs and tests), or null for the usual place.</summary>
+    public static string? ProfileHome => Environment.GetEnvironmentVariable("TREX_HOME") is { Length: > 0 } trex ? trex : Environment.GetEnvironmentVariable("TIREX_HOME");
 
     public static AppPaths ResolvePaths(string? home)
     {

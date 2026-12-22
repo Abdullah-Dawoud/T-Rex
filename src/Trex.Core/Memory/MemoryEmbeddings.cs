@@ -73,7 +73,7 @@ public sealed class OnnxMemoryEmbedding : ILocalEmbeddingProvider, IAsyncDisposa
         {
             ValidateModel();
             var fingerprint = Convert.ToHexString(SHA256.HashData(
-                manifestBytes.Concat(Encoding.UTF8.GetBytes("agex-xlmr-mean-l2-v1")).ToArray())).ToLowerInvariant();
+                manifestBytes.Concat(Encoding.UTF8.GetBytes(EarlierNames.EmbeddingRecipe)).ToArray())).ToLowerInvariant();
             Profile = new(_manifest.ModelId, _manifest.Revision, _manifest.Dimensions, fingerprint);
         }
         catch { _session.Dispose(); throw; }

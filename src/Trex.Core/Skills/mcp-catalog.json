@@ -1077,7 +1077,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package blender-mcp 2.0.0, published 2026-09-16.",
         "last_updated": "2026-09-16",
@@ -1160,7 +1160,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package freecad-mcp 0.1.33, published 2026-11-29.",
         "last_updated": "2026-11-29",
@@ -1241,7 +1241,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package revit-mcp 1.0.1, published 2026-04-09.",
         "last_updated": "2026-03-11",
@@ -1322,7 +1322,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package fusion360-mcp 0.2.0, published 2026-12-04.",
         "last_updated": "2026-12-04",
@@ -1403,7 +1403,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package solidworks-mcp-python 2.2.0, published 2026-11-27.",
         "last_updated": "2026-11-27",
@@ -1486,7 +1486,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package inkscape-mcp 2.0.0, published 2026-11-08.",
         "last_updated": "2026-11-08",
@@ -1569,7 +1569,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package qgis-mcp 0.3.0, published 2026-09-07.",
         "last_updated": "2026-09-07",
@@ -1653,7 +1653,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package godot-mcp 0.1.0, published 2025-07-29.",
         "last_updated": "2025-07-29",
@@ -1739,7 +1739,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package workspace-mcp 2.10.0, published 2026-12-08.",
         "last_updated": "2026-12-08",
@@ -1842,7 +1842,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-atlassian 0.24.8, published 2026-11-23.",
         "last_updated": "2026-11-23",
@@ -1947,7 +1947,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-obsidian 0.2.3, published 2026-08-20.",
         "last_updated": "2026-08-20",
@@ -2044,7 +2044,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package postgres-mcp 0.3.0, published 2025-05-16.",
         "last_updated": "2025-05-16",
@@ -2140,7 +2140,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-sqlite 0.3.2, published 2025-10-25.",
         "last_updated": "2025-10-25",
@@ -2224,7 +2224,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @zereight/mcp-gitlab 3.1.2, published 2026-12-03.",
         "last_updated": "2026-12-03",
@@ -2321,7 +2321,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package markitdown-mcp 0.0.1a9, published 2026-12-03.",
         "last_updated": "2026-12-03",
@@ -2404,7 +2404,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-pdf 2026.9.22, published 2026-09-22.",
         "last_updated": "2026-09-22",
@@ -2487,7 +2487,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package office-word-mcp-server 1.1.11, published 2025-12-31.",
         "last_updated": "2025-12-31",
@@ -2572,7 +2572,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package powerpoint-mcp 0.0.27, published 2026-04-09.",
         "last_updated": "2026-04-09",
@@ -2656,7 +2656,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package excel-mcp-server 2.3.10, published 2026-12-08.",
         "last_updated": "2026-12-08",
@@ -2738,7 +2738,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package drawio-mcp-server 2.6.0, published 2026-11-29.",
         "last_updated": "2026-11-29",
@@ -2822,7 +2822,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package mongodb-mcp-server 3.4.0, published 2026-11-24.",
         "last_updated": "2026-11-24",
@@ -2919,7 +2919,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package redis-mcp-server 0.5.1, published 2026-08-05.",
         "last_updated": "2026-08-05",
@@ -3003,7 +3003,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mysql-mcp-server 0.4.5, published 2026-10-28.",
         "last_updated": "2026-10-28",
@@ -3112,7 +3112,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-server-docker 0.3.0, published 2026-08-07.",
         "last_updated": "2026-08-07",
@@ -3194,7 +3194,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package mcp-server-kubernetes 4.2.5, published 2026-12-07.",
         "last_updated": "2026-12-07",
@@ -3278,7 +3278,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package terraform-mcp-server 0.13.0, published 2025-03-30.",
         "last_updated": "2025-03-30",
@@ -3363,7 +3363,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package airtable-mcp-server 1.14.0, published 2026-07-27.",
         "last_updated": "2026-07-27",
@@ -3460,7 +3460,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @delorenj/mcp-server-trello 1.8.1, published 2026-07-25.",
         "last_updated": "2026-07-25",
@@ -3564,7 +3564,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package arxiv-mcp-server 0.8.2, published 2026-10-08.",
         "last_updated": "2026-10-08",
@@ -3648,7 +3648,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package wikipedia-mcp 2.0.1, published 2026-05-01.",
         "last_updated": "2026-05-01",
@@ -3731,7 +3731,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package zotero-mcp 0.3.3, published 2026-12-07.",
         "last_updated": "2026-12-07",
@@ -3815,7 +3815,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package duckduckgo-mcp-server 0.7.0, published 2026-09-04.",
         "last_updated": "2026-09-04",
@@ -3899,7 +3899,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package homeassistant-mcp 3.2.1, published 2026-05-05.",
         "last_updated": "2026-05-05",
@@ -4000,7 +4000,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @modelcontextprotocol/server-filesystem 2.4.2, published 2026-12-05.",
         "last_updated": "2026-12-05",
@@ -4083,7 +4083,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @modelcontextprotocol/server-memory 2.2.3, published 2026-12-05.",
         "last_updated": "2026-12-05",
@@ -4166,7 +4166,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @modelcontextprotocol/server-sequential-thinking 2.2.1, published 2026-12-05.",
         "last_updated": "2026-12-05",
@@ -4249,7 +4249,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-server-git 2026.12.5, published 2026-12-05.",
         "last_updated": "2026-12-05",
@@ -4333,7 +4333,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-server-time 2026.12.5, published 2026-12-05. The licence file at the pinned commit records the project's move from MIT to Apache-2.0.",
         "last_updated": "2026-12-05",
@@ -4419,7 +4419,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @wonderwhy-er/desktop-commander 0.3.5, published 2026-12-03.",
         "last_updated": "2026-12-03",
@@ -4504,7 +4504,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package next-devtools-mcp 0.4.2, published 2026-11-28.",
         "last_updated": "2026-11-28",
@@ -4588,7 +4588,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package serena-agent 2.1.0, published 2026-10-19. The licence file splits the project: the language-server layer is MIT, the application is GPL-3.0-or-later.",
         "last_updated": "2026-10-19",
@@ -4677,7 +4677,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package mcp-searxng 2.13.0, published 2026-12-08.",
         "last_updated": "2026-12-08",
@@ -4768,7 +4768,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @bytebase/dbhub 2.1.0, published 2026-11-21.",
         "last_updated": "2026-11-21",
@@ -4859,7 +4859,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned PyPI package mcp-clickhouse 0.9.0, published 2026-12-07.",
         "last_updated": "2026-12-07",
@@ -4956,7 +4956,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package @sveltejs/mcp 0.1.31, published 2026-11-17.",
         "last_updated": "2026-11-17",
@@ -5040,7 +5040,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package fallow 3.55.0, published 2026-12-08. The package ships the fallow-mcp launcher.",
         "last_updated": "2026-12-08",
@@ -5129,7 +5129,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": {
           "label": "npm downloads of @playwright/mcp, last month",
@@ -5222,7 +5222,7 @@
           "node",
           "chrome"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": {
           "label": "npm downloads of chrome-devtools-mcp, last month",
@@ -5312,7 +5312,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. It can reach local network addresses; use it only with sites you trust.",
         "popularity": null,
         "release_notes": "Pinned PyPI version 2026.12.5 (published 2026-12-05). Read at commit e849e7c on 2026-12-09; the licence and README hashes are recorded with the entry.",
@@ -5394,7 +5394,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": null,
         "release_notes": "Pinned PyPI version 1.2.8 (published 2026-11-30). Read at commit 56b072f on 2026-12-09; the licence and README hashes are recorded with the entry.",
@@ -5473,7 +5473,7 @@
           "linux"
         ],
         "required_tools": [],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": null,
         "release_notes": "Hosted endpoint at https://docs.mcp.cloudflare.com/mcp, checked 2026-12-09; the repository was read at commit a21972e and its licence and README hashes are recorded with the entry.",
@@ -5550,7 +5550,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The project states that compress mode reduces tokens by about 70%; T-Rex has not measured this and the saving depends on the code.",
         "popularity": {
           "label": "GitHub stars of yamadashy/repomix",
@@ -5639,7 +5639,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.",
         "popularity": {
           "label": "GitHub stars of CursorTouch/Windows-MCP",
@@ -5729,7 +5729,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Use it only with the Computer Operator team, and take control or stop from the workspace panel at any time.",
         "popularity": {
           "label": "GitHub stars of munimtechnologies/munim-computer-use",
@@ -5818,7 +5818,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Works only for videos that have captions.",
         "popularity": {
           "label": "GitHub stars of kimtaeyoon83/mcp-server-youtube-transcript",
@@ -5904,7 +5904,7 @@
           "linux"
         ],
         "required_tools": [],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": null,
         "release_notes": "Hosted endpoint at https://api.githubcopilot.com/mcp/, checked 2026-12-09; the repository was read at commit 0f01201 and its licence and README hashes are recorded with the entry.",
@@ -5998,7 +5998,7 @@
           "node",
           "az"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The tools act on the subscription the Azure CLI is signed in to.",
         "popularity": null,
         "release_notes": "Pinned npm version 3.0.3. Read at commit b07c4a2 on 2026-12-09; the licence and README hashes are recorded with the entry.",
@@ -6095,7 +6095,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.0.0",
+        "min_trex_version": "2.0.0",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Scans are sent to Snyk's service.",
         "popularity": null,
         "release_notes": "Pinned npm version 1.1309.1. Read at commit a811285 on 2026-12-09; the licence and README hashes are recorded with the entry.",
@@ -6199,7 +6199,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Messages are read from and posted to your own Slack workspace.",
         "release_notes": "Pinned npm version 1.3.0. Read at commit b88c0de on 2026-12-09; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-09",
@@ -6301,7 +6301,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. The text goes to the LibreTranslate server whose address you give it.",
         "release_notes": "Pinned npm version 1.0.2. Read at commit 6cf7ab5 on 2026-12-09; the licence and README hashes are recorded with the entry. The licence is AGPL-3.0-only.",
         "last_updated": "2026-12-09",
@@ -6399,7 +6399,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Files are read and written on this computer.",
         "release_notes": "Pinned PyPI package kinocut 2.2.0, published 2026-11-25. Read at commit f98904b on 2026-12-09; the licence and README hashes are recorded with the entry. Formerly named mcp-video.",
         "last_updated": "2026-12-09",
@@ -6485,7 +6485,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Mail is read from and sent through the account you add.",
         "release_notes": "Pinned PyPI package mcp-email-server 1.19.1, published 2026-12-09. Read at commit b4b1ec4 on 2026-12-09; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-09",
@@ -6570,7 +6570,7 @@
         "required_tools": [
           "uv"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Scans run on this computer.",
         "release_notes": "Pinned PyPI package semgrep 1.188.0, published 2026-12-02. The server now ships inside the semgrep package as the mcp subcommand; the standalone semgrep/mcp repository is deprecated and is not used. Read at tag v1.188.0 (commit 009c041) on 2026-12-09.",
         "last_updated": "2026-12-09",
@@ -6657,7 +6657,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Searches run on this computer.",
         "release_notes": "Pinned npm package mcp-ripgrep 0.4.0, published 2025-04-29. Read at commit f76ae1c on 2026-12-09; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-09",
@@ -6744,7 +6744,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.7.0",
+        "min_trex_version": "2.7.0",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package sculta-3d 0.4.6, read at the commit npm published it from (c2d1aa9) on 2026-12-11. The npm package forma-3d is the same project under its former name and is now marked deprecated in favour of sculta-3d.",
         "last_updated": "2026-12-11",
@@ -6830,7 +6830,7 @@
           "linux"
         ],
         "required_tools": [],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": null,
         "release_notes": "Hosted endpoint at https://huggingface.co/mcp, checked 2026-12-11; the repository was read at commit 26bb1d5 (tag v0.5.7, released 2026-12-10) and its licence and README hashes are recorded with the entry.",
@@ -6922,7 +6922,7 @@
           "linux"
         ],
         "required_tools": [],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
         "popularity": null,
         "release_notes": "Hosted endpoint at https://gen.pollinations.ai/mcp/pollinations, checked 2026-12-11; the repository was read at commit 4134975 and its licence and README hashes are recorded with the entry. The service marks this server alpha. The old local npm package @pollinations/mcp is discontinued.",
@@ -7007,7 +7007,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check. The chart data is sent to AntV's hosted rendering service unless VIS_REQUEST_SERVER points at your own.",
         "release_notes": "Pinned npm package @antv/mcp-server-chart 0.9.10, published 2026-02-25. Read at tag commit 2ed4a03 on 2026-12-11; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-02-25",
@@ -7095,7 +7095,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Mail, files and calendar are read from and changed in the Microsoft account that signs in.",
         "release_notes": "Pinned npm version 0.204.1, published 2026-12-10. Read at commit a4ab299 (tag v0.204.1) on 2026-12-11; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-10",
@@ -7181,7 +7181,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex gives these tools to the agents you enable, through its own permission check.",
         "release_notes": "Pinned npm package n8n-mcp 2.106.0, published 2026-12-03. Read at commit 12fa823 (tag v2.106.0) on 2026-12-11; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-03",
@@ -7287,7 +7287,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. Every call goes to Google Maps Platform with the key you add.",
         "release_notes": "Pinned npm package @cablate/mcp-google-map 0.0.69, published 2026-09-26. Read at commit bc2c31f (tag v0.0.69) on 2026-12-11; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-09-26",
@@ -7386,7 +7386,7 @@
         "required_tools": [
           "node"
         ],
-        "min_agex_version": "2.6.13",
+        "min_trex_version": "2.6.13",
         "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway. It starts the server at the no-send access level, so changes that could email attendees are refused.",
         "release_notes": "Pinned npm package caldav-mcp 2.7.1, published 2026-12-10. Read at commit b7ceb4a (tag v2.7.1) on 2026-12-11; the licence and README hashes are recorded with the entry.",
         "last_updated": "2026-12-10",

@@ -44,7 +44,7 @@ After a signed build, `tools/Test-PackageSignature.ps1` checks the packages them
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | Authenticode signing of `T-Rex.exe` and `trex.exe` (`tools/sign-windows.ps1`) | A code-signing certificate from a CA (OV/EV), exported as PFX, base64-encoded. |
 | `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY` | Developer ID signing with hardened runtime (`tools/sign-macos.sh`, entitlements in `tools/macos-entitlements.plist`) | Apple Developer Program membership; "Developer ID Application" certificate exported as .p12; identity string such as `Developer ID Application: Name (TEAMID)`. |
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Notarization and stapling of the DMG | Apple ID with an app-specific password. |
-| `AGEX_RELEASE_SIGNING_KEY` | ECDSA P-256 signature of `SHA256SUMS.txt` (`SHA256SUMS.txt.sig`) | `dotnet run tools/sign-release.cs -- new-key private.pem`; store the private key as the secret, delete the file, and paste the printed public key into `UpdateService.ReleasePublicKeyPem`. From then on T-Rex refuses unsigned updates. |
+| `TREX_RELEASE_SIGNING_KEY` | ECDSA P-256 signature of `SHA256SUMS.txt` (`SHA256SUMS.txt.sig`) | `dotnet run tools/sign-release.cs -- new-key private.pem`; store the private key as the secret, delete the file, and paste the printed public key into `UpdateService.ReleasePublicKeyPem`. From then on T-Rex refuses unsigned updates. |
 
 ## Portable review package
 
@@ -66,7 +66,7 @@ The review package's entry point is `T-Rex.exe`, the same apphost the published 
 
 ## Skill catalog
 
-`src/Trex.Core/Skills/skills-catalog.json` is embedded in T-Rex. Regenerate it with `tools/update-skill-catalog.ps1` (clones the sources, pins commits, hashes files) and review the diff. The online test verifies every hash against GitHub. Criteria for what belongs in the catalog: [reports/skills-research.md](../reports/skills-research.md).
+`src/Trex.Core/Skills/skills-catalog.json` is embedded in T-Rex. Regenerate it with `tools/update-skill-catalog.ps1` (clones the sources, pins commits, hashes files) and review the diff. The online test verifies every hash against GitHub. Criteria for what belongs in the catalog: [internal/SKILLS-RESEARCH.md](internal/SKILLS-RESEARCH.md).
 
 ## Adding an agent adapter
 
@@ -99,7 +99,7 @@ Share it as a GitHub folder link or a `.zip`. To propose it for the curated cata
   "categories": ["Developer"], "recommended": false, "trust": "curated",
   "permissions": ["read_files"], "supported_agents": ["codex", "claude-code", "antigravity", "gemini-cli"],
   "supported_platforms": ["windows", "macos", "linux"], "required_tools": [],
-  "min_agex_version": "2.0.0", "tested_agex_version": "",
+  "min_trex_version": "2.0.0", "tested_trex_version": "",
   "source": { "repository": "owner/repo", "commit": "<40-char sha>", "base_path": "skills/my-skill",
               "files": [{ "path": "SKILL.md", "sha256": "<64 hex>", "size": 1234 }], "extra_files": [] }
 }
@@ -107,7 +107,7 @@ Share it as a GitHub folder link or a `.zip`. To propose it for the curated cata
 
 MCP skills use `"kind": "mcp"` and an `"mcp"` object: `transport` (`stdio` or `http`), `command` + `args` with a pinned version, or `url` (https) + `bearer_secret` and `secret_headers` (header name to secret name, for example `{"X-API-Key": "MCP_HEADER_X_API_KEY"}`), and `secret_env` (names only).
 
-Compatibility fields are enforced: an entry whose `min_agex_version` is newer than the running T-Rex, or whose `supported_platforms` excludes this OS, cannot be installed and says why; `tested_agex_version` produces a warning.
+Compatibility fields are enforced: an entry whose `min_trex_version` is newer than the running T-Rex, or whose `supported_platforms` excludes this OS, cannot be installed and says why; `tested_trex_version` produces a warning.
 
 ## Settings migrations
 

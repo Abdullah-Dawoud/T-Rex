@@ -62,7 +62,7 @@ parent exits is outside the fallback tree-cleanup guarantee.
 
 The user approved Iciclecreek.Avalonia.Terminal 4.1.1 and its dependencies. Exact
 versions, primary sources, native binary implications and license notes are in
-[the assessment](design/trex-native-terminal-assessment.md) and
+[the assessment](internal/TERMINAL-ASSESSMENT.md) and
 [third-party notices](../THIRD_PARTY_NOTICES.md). Restore uses the ignored local
 package cache; no global configuration changes were made.
 

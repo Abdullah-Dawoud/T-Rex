@@ -41,7 +41,7 @@ public sealed class SettingsStore
         {
             if (!File.Exists(_paths.Settings)) return Normalize(new TrexSettings());
             string text;
-            try { text = File.ReadAllText(_paths.Settings); }
+            try { text = EarlierNames.Upgrade(File.ReadAllText(_paths.Settings)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 LoadIssues.Add($"Settings could not be read ({ex.Message}); defaults are in use.");
@@ -297,8 +297,8 @@ public sealed class SettingsStore
     public SettingsImportPreview PreviewImport(string file, bool includeProjects)
     {
         if (new FileInfo(file).Length > 5 * 1024 * 1024) throw new InvalidDataException("The file is too large to be a T-Rex settings export.");
-        var node = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new InvalidDataException("Not a T-Rex settings export.");
-        if ((string?)node["format"] is not ("trex-settings-export" or "agex-settings-export")) throw new InvalidDataException("Not a T-Rex settings export.");
+        var node = JsonNode.Parse(EarlierNames.Upgrade(File.ReadAllText(file))) as JsonObject ?? throw new InvalidDataException("Not a T-Rex settings export.");
+        if ((string?)node["format"] != "trex-settings-export") throw new InvalidDataException("Not a T-Rex settings export.");
         // The same guard as Load: settings from a newer T-Rex would lose the fields this version does not know and be rewritten as current.
         var schema = node["settings"]?["schema_version"]?.GetValue<int>() ?? 0;
         if (schema > TrexSettings.CurrentSchema)
@@ -317,7 +317,7 @@ public sealed class SettingsStore
     /// <summary>Applies a preview the user has already been shown and confirmed. Returns the skill ids the export lists.</summary>
     public IReadOnlyList<string> ApplyImport(SettingsImportPreview preview)
     {
-        var node = JsonNode.Parse(File.ReadAllText(preview.Path)) as JsonObject;
+        var node = JsonNode.Parse(EarlierNames.Upgrade(File.ReadAllText(preview.Path))) as JsonObject;
         Backup("before-import");
         Save(preview.Settings);
         if (preview.IncludeProjects && node?["projects"] is JsonArray projects)

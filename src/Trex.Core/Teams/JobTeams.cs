@@ -40,7 +40,7 @@ public sealed record JobTeam
     public IReadOnlyList<string> FallbackRules { get; init; } = [];
     public IReadOnlyList<string> TypicalTasks { get; init; } = [];
     public IReadOnlyList<string> Outputs { get; init; } = [];
-    /// <summary>Files people in this role usually start from (from O*NET task and tool data; see reports/team-research.md).</summary>
+    /// <summary>Files people in this role usually start from (from O*NET task and tool data; see docs/internal/TEAM-RESEARCH.md).</summary>
     public IReadOnlyList<string> InputFiles { get; init; } = [];
     /// <summary>Actions that always need the user's confirmation for this kind of work.</summary>
     public IReadOnlyList<string> SensitiveActions { get; init; } = [];

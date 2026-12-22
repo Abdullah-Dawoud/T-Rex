@@ -53,7 +53,6 @@ public sealed class TrexUniversalIdentityTests
         Assert.Contains("assistant inside T-Rex", prompt);
         Assert.Contains(HostIdentity.Instructions, prompt);
         Assert.Contains("Selected executor: " + members[0].Name, prompt);
-        Assert.DoesNotContain("assistant inside AGEX", prompt);
         Assert.Contains(history, prompt);
         Assert.True(prompt.LastIndexOf(HostIdentity.Instructions, StringComparison.Ordinal) > prompt.IndexOf(history, StringComparison.Ordinal));
     }
@@ -66,7 +65,6 @@ public sealed class TrexUniversalIdentityTests
         {
             var brief = JobTeamCatalog.Brief(team);
             Assert.StartsWith("T-Rex Team: ", brief);
-            Assert.DoesNotContain("AGEX", brief, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Tirex", brief, StringComparison.OrdinalIgnoreCase);
         }
     }

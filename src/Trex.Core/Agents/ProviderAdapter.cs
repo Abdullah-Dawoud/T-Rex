@@ -10,7 +10,8 @@ namespace Trex.Core.Agents;
 public sealed class ProviderAdapter(Func<IReadOnlyList<ProviderProfile>> profiles, ProviderService providers) : IAgentAdapter
 {
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    public string Id => "agex-models";
+    internal const string AgentId = "trex-models";
+    public string Id => AgentId;
     public string Name => "T-Rex Models";
     public string Provider => "Configured model endpoint";
     public string Description => "Use models from OmniRoute or another OpenAI-compatible provider. Connected tools run through T-Rex.";

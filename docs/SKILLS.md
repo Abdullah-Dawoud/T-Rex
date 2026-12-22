@@ -13,7 +13,7 @@ T-Rex supports two kinds:
 
 ## The catalog
 
-The built-in catalog ships reviewed instruction skills and MCP tools, plus twelve offline department workflows. Selection criteria, sources, and the candidates that were rejected are in [reports/skills-research.md](../reports/skills-research.md). Every entry shows its author, licence, version and date, trust level, declared capabilities, account and program requirements, risk, and available popularity evidence with its source and date. Repository stars describe the entire repository, not skill downloads or proof of quality.
+The built-in catalog ships reviewed instruction skills and MCP tools, plus twelve offline department workflows. Selection criteria, sources, and the candidates that were rejected are in [internal/SKILLS-RESEARCH.md](internal/SKILLS-RESEARCH.md). Every entry shows its author, licence, version and date, trust level, declared capabilities, account and program requirements, risk, and available popularity evidence with its source and date. Repository stars describe the entire repository, not skill downloads or proof of quality.
 
 Every entry also carries a **guidance** line, separate from the one-line description: what the entry is, what it is good for, when it fits and when it does not. The description is what a person reads in a list; the guidance is what an agent reads when it chooses in Auto or Full access, so it is written as statements about the skill, never as instructions to the reader. A catalog entry without it is not offered.
 

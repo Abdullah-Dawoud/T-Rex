@@ -9,6 +9,6 @@ Thanks for helping. Please:
 5. Never commit secrets, tokens, logs, session files, machine paths or build output (`bin/`, `obj/`, `dist/`).
 6. New agents come as adapters (see "Adding an agent adapter" in DEVELOPMENT.md). Do not add generic command execution.
 7. Agent Room content must stay truthful: only explicit agent output and T-Rex events, never hidden model reasoning.
-8. Only mark a platform as tested in [reports/platform-compatibility.md](reports/platform-compatibility.md) if you ran T-Rex on it.
+8. Only mark a platform as tested in [docs/PLATFORMS.md](docs/PLATFORMS.md) if you ran T-Rex on it.
 
 By contributing you agree that your contribution is licensed under the MIT License in [LICENSE](LICENSE).

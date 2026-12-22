@@ -80,5 +80,5 @@ public static class Json
     }
 
     public static T? ReadFile<T>(string path) where T : class =>
-        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
+        File.Exists(path) ? JsonSerializer.Deserialize<T>(EarlierNames.Upgrade(File.ReadAllText(path)), Options) : null;
 }

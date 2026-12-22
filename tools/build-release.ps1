@@ -8,7 +8,6 @@
 #   trex-<version>-win-x64.zip / win-arm64.zip      app folder (desktop + trex command)
 #   trex-<version>-osx-arm64.zip / osx-x64.zip      T-Rex.app bundle
 #   trex-<version>-linux-x64.tar.gz / linux-arm64   app folder
-#   agex-<version>-win-*.zip, linux-*.tar.gz        compatibility packages for AGEX installs (tools/New-CompatPackage.ps1)
 #   T-Rex-Setup.exe                                 Windows: open it and T-Rex is installed (install/setup, built on Windows)
 #   trex-install.ps1, trex-install.sh               one-command installers
 #   skills-catalog.json                             curated skill catalog
@@ -133,7 +132,7 @@ foreach ($rid in $Runtime) {
 <dict>
   <key>CFBundleName</key><string>T-Rex</string>
   <key>CFBundleDisplayName</key><string>T-Rex</string>
-  <key>CFBundleIdentifier</key><string>com.agex.desktop</string>
+  <key>CFBundleIdentifier</key><string>io.github.abdullah-dawoud.trex</string>
   <key>CFBundleExecutable</key><string>T-Rex</string>
   <key>CFBundleIconFile</key><string>trex.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -181,11 +180,6 @@ foreach ($rid in $Runtime) {
             $archiveCandidate = Join-Path $staging "$name.zip"
             Compress-Archive -Path (Join-Path $app "*") -DestinationPath $archiveCandidate
         }
-        # Installs of the earlier product (AGEX) download agex-<version>-<rid>; see tools/New-CompatPackage.ps1.
-        $compat = & (Join-Path $root "tools/New-CompatPackage.ps1") -AppFolder $app -Runtime $rid -Version $version -Output $staging
-        $compatTarget = Join-Path $Output (Split-Path $compat -Leaf)
-        Move-Item -LiteralPath $compat -Destination $compatTarget -Force
-        $artifacts.Add($compatTarget)
     }
     Move-Item -LiteralPath $archiveCandidate -Destination $archive -Force
     $artifacts.Add($archive)

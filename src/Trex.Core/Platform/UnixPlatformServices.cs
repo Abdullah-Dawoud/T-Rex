@@ -10,6 +10,9 @@ public abstract class UnixPlatformServiceBase(AppPaths paths) : PlatformServiceB
 {
     protected static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    /// <summary>File.Delete throws when the folder is missing too, which on a fresh account is the usual case.</summary>
+    protected static void DeleteIfThere(string path) { if (File.Exists(path)) File.Delete(path); }
+
     protected override IReadOnlyList<string> BuildSearchPath()
     {
         var list = new List<string>();
@@ -104,12 +107,15 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
     protected override bool NotifyCore(string title, string body) => StartDetached("/usr/bin/osascript",
         "-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body);
 
-    private static string LaunchAgentPath => Path.Combine(Home, "Library", "LaunchAgents", "com.agex.desktop.plist");
-    public override bool IsStartWithSystemEnabled() => File.Exists(LaunchAgentPath);
+    private static string LaunchAgentFile(string label) => Path.Combine(Home, "Library", "LaunchAgents", label + ".plist");
+    private static string LaunchAgentPath => LaunchAgentFile(TrexInfo.MacBundleId);
+    public override bool IsStartWithSystemEnabled() => File.Exists(LaunchAgentPath) || File.Exists(LaunchAgentFile(EarlierNames.MacStartLabel));
 
     public override void SetStartWithSystem(bool enabled, string executablePath)
     {
-        if (!enabled) { if (File.Exists(LaunchAgentPath)) File.Delete(LaunchAgentPath); return; }
+        // Either choice replaces the entry an earlier version wrote.
+        DeleteIfThere(LaunchAgentFile(EarlierNames.MacStartLabel));
+        if (!enabled) { DeleteIfThere(LaunchAgentPath); return; }
         Directory.CreateDirectory(Path.GetDirectoryName(LaunchAgentPath)!);
         var escaped = System.Security.SecurityElement.Escape(executablePath);
         File.WriteAllText(LaunchAgentPath, $"""
@@ -117,7 +123,7 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
             <plist version="1.0">
             <dict>
-              <key>Label</key><string>com.agex.desktop</string>
+              <key>Label</key><string>{TrexInfo.MacBundleId}</string>
               <key>ProgramArguments</key><array><string>{escaped}</string><string>--minimized</string></array>
               <key>RunAtLoad</key><true/>
             </dict>
@@ -196,6 +202,9 @@ public sealed class MacPlatformService(AppPaths paths) : UnixPlatformServiceBase
 [SupportedOSPlatform("linux")]
 public sealed class LinuxPlatformService(AppPaths paths) : UnixPlatformServiceBase(paths)
 {
+    /// <summary>The service name T-Rex's keys have in the desktop's keyring.</summary>
+    private const string Service = "trex";
+
     public override OsKind Os => OsKind.Linux;
     public override string ShortcutModifier => "Ctrl";
     public override string FileManagerName => "file manager";
@@ -252,14 +261,17 @@ public sealed class LinuxPlatformService(AppPaths paths) : UnixPlatformServiceBa
     protected override bool NotifyCore(string title, string body) =>
         FindExecutable("notify-send") is { } tool && StartDetached(tool, "--app-name=Trex", title, body);
 
-    private static string AutostartPath => Path.Combine(
-        Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Home, ".config"), "autostart", "agex.desktop");
+    private static string AutostartFile(string name) => Path.Combine(
+        Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Home, ".config"), "autostart", name + ".desktop");
+    private static string AutostartPath => AutostartFile("trex");
 
-    public override bool IsStartWithSystemEnabled() => File.Exists(AutostartPath);
+    public override bool IsStartWithSystemEnabled() => File.Exists(AutostartPath) || File.Exists(AutostartFile(EarlierNames.Short));
 
     public override void SetStartWithSystem(bool enabled, string executablePath)
     {
-        if (!enabled) { if (File.Exists(AutostartPath)) File.Delete(AutostartPath); return; }
+        // Either choice replaces the entry an earlier version wrote.
+        DeleteIfThere(AutostartFile(EarlierNames.Short));
+        if (!enabled) { DeleteIfThere(AutostartPath); return; }
         Directory.CreateDirectory(Path.GetDirectoryName(AutostartPath)!);
         var exec = "\"" + executablePath.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\" --minimized";
         File.WriteAllText(AutostartPath, $"[Desktop Entry]\nType=Application\nName=Trex\nExec={exec}\nX-GNOME-Autostart-enabled=true\n", new UTF8Encoding(false));
@@ -270,8 +282,20 @@ public sealed class LinuxPlatformService(AppPaths paths) : UnixPlatformServiceBa
         var tool = FindExecutable("secret-tool");
         if (tool is null) return new PlainFileSecureStore(Paths.Secrets);
         return new CommandKeyringStore("Secret Service (secret-tool)", Paths.Secrets,
-            set: (key, value) => RunHelper(tool, ["store", "--label=T-Rex " + key, "service", "agex", "account", key], value) is not null,
-            get: key => RunHelper(tool, ["lookup", "service", "agex", "account", key]),
-            delete: key => RunHelper(tool, ["clear", "service", "agex", "account", key]) is not null);
+            set: (key, value) => { if (!Store(key, value)) return false; Clear(EarlierNames.Short, key); return true; },
+            get: key => Lookup(Service, key) is { Length: > 0 } value ? value : Copied(key),
+            delete: key => Clear(EarlierNames.Short, key) | Clear(Service, key));
+
+        bool Store(string key, string value) => RunHelper(tool, ["store", "--label=T-Rex " + key, "service", Service, "account", key], value) is not null;
+        string? Lookup(string service, string key) => RunHelper(tool, ["lookup", "service", service, "account", key])?.TrimEnd('\n');
+        bool Clear(string service, string key) => RunHelper(tool, ["clear", "service", service, "account", key]) is not null;
+        // A key that an earlier version saved is under that version's service name. It is copied to this one the first time it is needed and
+        // stays where it was until it is changed or deleted here, so going back to the earlier version keeps working.
+        string? Copied(string key)
+        {
+            if (Lookup(EarlierNames.Short, key) is not { Length: > 0 } saved) return null;
+            Store(key, saved);
+            return saved;
+        }
     }
 }

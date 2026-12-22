@@ -30,7 +30,7 @@ public sealed class MemoryPageTests
     [Fact]
     public void Activation_pipe_is_scoped_to_test_profile_and_canonical_default()
     {
-        var original = Environment.GetEnvironmentVariable("AGEX_HOME");
+        var original = Environment.GetEnvironmentVariable("TREX_HOME");
         try
         {
             Environment.SetEnvironmentVariable("TREX_HOME", "review-profile-one"); var first = Trex.Desktop.Program.ActivationPipe;

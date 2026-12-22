@@ -68,7 +68,7 @@ The Bridge communicates through local authenticated named pipes. The Host starts
 
 ## Project status
 
-The source MVP and productization architecture are prepared. A public release is not production-ready until a compiled installer passes the real Revit, AutoCAD, AntiGravity, fresh-install, upgrade, repair, and uninstall tests. See [release readiness](reports/release-readiness.md).
+The source MVP and productization architecture are prepared. A public release is not production-ready until a compiled installer passes the real Revit, AutoCAD, AntiGravity, fresh-install, upgrade, repair, and uninstall tests.
 
 ## For developers and release builders
 

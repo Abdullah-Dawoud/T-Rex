@@ -181,7 +181,7 @@ public sealed class ReleaseSigningTests
         var require = Assert.Single(lines, line => line.TrimStart().StartsWith("REQUIRE_SIGNING:", StringComparison.Ordinal));
         Assert.Contains("startsWith(github.ref, 'refs/tags/v') && !inputs.unsigned", require);
         Assert.DoesNotContain("inputs.publish", require);
-        Assert.DoesNotContain("AGEX_STABLE_RELEASE", require);
+        Assert.DoesNotContain("TREX_STABLE_RELEASE", require);
         Assert.Contains(lines, line => line.Contains("-Unsigned:$unsigned", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("throw 'A version-tag release requires Authenticode", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("throw 'A version-tag release requires Developer ID", StringComparison.Ordinal));

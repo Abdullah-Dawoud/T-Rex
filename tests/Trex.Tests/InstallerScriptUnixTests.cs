@@ -5,9 +5,8 @@ using System.Text.Json.Nodes;
 namespace Trex.Tests;
 
 /// <summary>
-/// Linux: the AGEX installer from commit 58775f2 (which AGEX installs run for "Install now") against the compatibility package
-/// layout, then install/trex-install.sh moving that installation to the T-Rex folder. Fixture programs are small shell scripts;
-/// HOME and XDG_DATA_HOME point into a temporary folder.
+/// Linux: install/trex-install.sh against small fixture packages whose programs are shell scripts. HOME and the XDG folders point into a
+/// temporary folder.
 /// </summary>
 public sealed class InstallerScriptUnixTests : IDisposable
 {
@@ -49,38 +48,44 @@ public sealed class InstallerScriptUnixTests : IDisposable
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    [LinuxFact(needsCurl: true)]
-    public void The_AGEX_installer_accepts_the_compatibility_layout_and_T_Rex_then_moves_the_install_and_keeps_an_agex_command()
+    /// <summary>A signed-off package of one version, as the release build lays it out for Linux, and its checksum.</summary>
+    private (string Package, string Hash) Package(string version)
     {
-        // The layout tools/New-CompatPackage.ps1 produces for linux-*: a top folder "agex" with the app and its two forwarders.
-        var app = Directory.CreateDirectory(Path.Combine(_root, "stage", "agex")).FullName;
-        const string cli = "#!/bin/sh\n[ \"$1\" = version ] && echo \"T-Rex $(cat \"$(dirname \"$0\")/VERSION\") (fixture)\"\n";
-        foreach (var name in new[] { "trex", "agex" }) Executable(Path.Combine(app, name), cli);
-        foreach (var name in new[] { "T-Rex", "AgexDesktop" }) Executable(Path.Combine(app, name), "#!/bin/sh\nexit 0\n");
-        File.WriteAllText(Path.Combine(app, "VERSION"), "2.0.0\n");
-        Directory.CreateDirectory(Path.Combine(app, "install"));
-        File.Copy(Path.Combine(RepositoryRoot(), "install", "trex-install.sh"), Path.Combine(app, "install", "trex-install.sh"));
-        var package = Path.Combine(_root, "agex-2.0.0-linux-x64.tar.gz");
-        Assert.Equal(0, Run("/bin/tar", "-czf", package, "-C", Path.Combine(_root, "stage"), "agex").Code);
-        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package))).ToLowerInvariant();
+        var app = Directory.CreateDirectory(Path.Combine(_root, "stage-" + version, "trex")).FullName;
+        Executable(Path.Combine(app, "trex"), "#!/bin/sh\n[ \"$1\" = version ] && echo \"T-Rex $(cat \"$(dirname \"$0\")/VERSION\") (fixture)\"\n");
+        Executable(Path.Combine(app, "T-Rex"), "#!/bin/sh\nexit 0\n");
+        File.WriteAllText(Path.Combine(app, "VERSION"), version + "\n");
+        var package = Path.Combine(_root, $"trex-{version}-linux-x64.tar.gz");
+        Assert.Equal(0, Run("/bin/tar", "-czf", package, "-C", Path.GetDirectoryName(app)!, "trex").Code);
+        return (package, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package))).ToLowerInvariant());
+    }
 
-        var (code, output) = Run("/bin/sh", Path.Combine(AppContext.BaseDirectory, "Fixtures", "agex-install-58775f2.sh"), "--package", package, "--sha256", hash, "--no-launch");
-        Assert.True(code == 0, output);
-        var legacy = Path.Combine(_root, "home", ".local", "share", "agex", "app");
-        Assert.True(File.Exists(Path.Combine(legacy, "AgexDesktop")), output);
-
-        var result = Path.Combine(_root, "data", "cache", "updates", "update-result.json");
-        var (moved, moveOutput) = Run("/bin/sh", Path.Combine(legacy, "install", "trex-install.sh"), "--from-folder", legacy, "--no-launch", "--result-file", result);
-        Assert.True(moved == 0, moveOutput);
-        Assert.True(JsonNode.Parse(File.ReadAllText(result))!["ok"]!.GetValue<bool>());
+    [LinuxFact]
+    public void An_install_is_updated_in_place_and_an_uninstall_removes_the_program_its_commands_and_its_start_entry()
+    {
+        var script = Path.Combine(RepositoryRoot(), "install", "trex-install.sh");
         var installed = Path.Combine(_root, "home", ".local", "share", "trex", "app");
-        Assert.Equal("2.0.0", File.ReadAllText(Path.Combine(installed, "VERSION")).Trim());
-        Assert.False(Directory.Exists(legacy));
-        var agex = Path.Combine(_root, "home", ".local", "bin", "agex");
-        Assert.Contains("agex is now trex", File.ReadAllText(agex));
-        var (forwarded, forwardedOutput) = Run(agex, "version");
-        Assert.Equal(0, forwarded);
-        Assert.Contains("T-Rex 2.0.0", forwardedOutput);
+        var result = Path.Combine(_root, "data", "cache", "updates", "update-result.json");
+        foreach (var version in new[] { "2.0.0", "2.1.0" })
+        {
+            var (package, hash) = Package(version);
+            var (code, output) = Run("/bin/sh", script, "--package", package, "--sha256", hash, "--no-launch", "--result-file", result);
+            Assert.True(code == 0, output);
+            Assert.True(JsonNode.Parse(File.ReadAllText(result))!["ok"]!.GetValue<bool>());
+            Assert.Equal(version, File.ReadAllText(Path.Combine(installed, "VERSION")).Trim());
+        }
+        Assert.Equal(["app"], Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(installed)!).Select(Path.GetFileName));
+
+        // An entry that starts this installation, whatever wrote it, and one that starts something else.
+        var autostart = Directory.CreateDirectory(Path.Combine(_root, "home", ".config", "autostart")).FullName;
+        File.WriteAllText(Path.Combine(autostart, "earlier-name.desktop"), $"[Desktop Entry]\nExec=\"{installed}/T-Rex\" --minimized\n");
+        File.WriteAllText(Path.Combine(autostart, "other.desktop"), "[Desktop Entry]\nExec=\"/opt/other/app\"\n");
+        var (removed, removeOutput) = Run("/bin/sh", script, "--uninstall");
+        Assert.True(removed == 0, removeOutput);
+        Assert.False(Directory.Exists(installed));
+        Assert.False(File.Exists(Path.Combine(_root, "home", ".local", "bin", "trex")));
+        Assert.False(File.Exists(Path.Combine(_root, "home", ".local", "share", "applications", "trex.desktop")));
+        Assert.Equal(["other.desktop"], Directory.EnumerateFiles(autostart).Select(Path.GetFileName));
     }
 
     [LinuxFact]

@@ -217,7 +217,7 @@ public sealed class UpdaterTests
         var update = new DownloadedUpdate(package, Version, true) { Sha256 = new string('0', 64) };
         var (fileName, arguments) = UpdateService.InstallerCommand(os, script, update, install, exited, result, log, Path.Combine(sandbox.Root, "ready.json"));
         var start = UpdateService.InstallerStartInfo(fileName, arguments);
-        foreach (var name in new[] { "HOME", "LOCALAPPDATA", "TREX_HOME", "AGEX_HOME" }) start.Environment[name] = Path.Combine(sandbox.Root, "profile", name);
+        foreach (var name in new[] { "HOME", "LOCALAPPDATA", "TREX_HOME" }) start.Environment[name] = Path.Combine(sandbox.Root, "profile", name);
         using var process = System.Diagnostics.Process.Start(start)!;
         Assert.True(process.WaitForExit(120_000), "The installer did not finish.");
         Assert.Equal(1, process.ExitCode);
@@ -336,7 +336,7 @@ public sealed class UpdaterTests
             return folder;
         }
         var old = Make(".trex-old-1", "T-Rex");
-        var failed = Make(".trex-failed-2", "AGEX");
+        var failed = Make(".trex-failed-2", "T-Rex");
         var foreign = Make(".trex-old-3", "Other");
         var unmarked = Make(".trex-old-4", null);
         var unrelated = Make("notes", "T-Rex");
@@ -391,48 +391,5 @@ public sealed class UpdaterTests
         UpdateHandoff.CleanLeftovers(install, previous);
         Assert.True(Directory.Exists(swap), "the swap folder the running program sits in must be kept");
         Assert.True(File.Exists(Path.Combine(previous, "install.json")));
-    }
-
-    [Fact]
-    public void An_AGEX_installation_of_the_compatibility_package_is_migrated_once_per_version()
-    {
-        using var sandbox = new Sandbox("update-legacy");
-        var os = sandbox.Platform.Os;
-        if (os == OsKind.MacOS) return;
-        var folder = Directory.CreateDirectory(Path.Combine(sandbox.Root, "AGEX")).FullName;
-        File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"AGEX\", \"version\": \"" + TrexInfo.Version + "\"}");
-        Assert.False(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-        File.WriteAllBytes(Path.Combine(folder, os == OsKind.Windows ? "AgexDesktop.exe" : "AgexDesktop"), [0]);
-        Assert.True(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-        // A T-Rex install record (after the move) or an earlier attempt for this version stops it.
-        Directory.CreateDirectory(sandbox.Platform.Paths.Updates);
-        File.WriteAllText(UpdateHandoff.MigrationPath(sandbox.Platform.Paths), "{\"version\": \"" + TrexInfo.Version + "\"}");
-        Assert.False(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-        File.WriteAllText(UpdateHandoff.MigrationPath(sandbox.Platform.Paths), "{\"version\": \"0.0.1\"}");
-        Assert.True(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-        File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"T-Rex\"}");
-        Assert.False(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-    }
-
-    [Fact]
-    public void Moving_an_AGEX_installation_runs_nothing_without_the_users_answer()
-    {
-        using var sandbox = new Sandbox("update-legacy-consent");
-        var os = sandbox.Platform.Os;
-        if (os == OsKind.MacOS) return;
-        var folder = Directory.CreateDirectory(Path.Combine(sandbox.Root, "AGEX")).FullName;
-        File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"AGEX\", \"version\": \"" + TrexInfo.Version + "\"}");
-        File.WriteAllBytes(Path.Combine(folder, os == OsKind.Windows ? "AgexDesktop.exe" : "AgexDesktop"), [0]);
-        var installer = Path.Combine(folder, "install", os == OsKind.Windows ? "trex-install.ps1" : "trex-install.sh");
-        Directory.CreateDirectory(Path.GetDirectoryName(installer)!);
-        File.WriteAllText(installer, "#!/bin/sh\nexit 0\n");
-        Assert.True(UpdateService.NeedsLegacyMigration(os, folder, sandbox.Platform.Paths));
-
-        var service = new UpdateService(sandbox.Platform, releaseUpdatesEnabled: false);
-        // The script in that folder is not covered by a signature T-Rex can check, so it never starts on its own.
-        var refused = Assert.Throws<InvalidOperationException>(() => service.StartLegacyMigration(folder, confirmed: false));
-        Assert.Contains("cannot verify", refused.Message);
-        Assert.False(File.Exists(UpdateHandoff.MigrationPath(sandbox.Platform.Paths)));
-        Assert.False(File.Exists(UpdateHandoff.ResultPath(sandbox.Platform.Paths)));
     }
 }

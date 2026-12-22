@@ -21,7 +21,8 @@ public interface IConversationImporter
 
 public sealed class TrexSessionImporter : IConversationImporter
 {
-    public string Provider => "agex";
+    internal const string Name = "trex";
+    public string Provider => Name;
     public IEnumerable<ImportedConversation> Parse(string json)
     {
         var session = JsonSerializer.Deserialize<Session>(json, Json.Options) ?? throw new JsonException("Missing session.");
@@ -93,7 +94,7 @@ public sealed class MemoryIngestion(MemoryStore store)
         async Task Persist(ImportedConversation conversation)
         {
             token.ThrowIfCancellationRequested();
-            if (provider == "agex" && !SessionStore.SamePath(conversation.SourceMetadata ?? "", projectRoot)) throw new ArgumentException("Session belongs to another project.");
+            if (provider == TrexSessionImporter.Name && !SessionStore.SamePath(conversation.SourceMetadata ?? "", projectRoot)) throw new ArgumentException("Session belongs to another project.");
             var id = await Task.Run(() => Import(grant, conversation), token).ConfigureAwait(false);
             count++;
             progress?.Report(new(count, id));
@@ -169,10 +170,14 @@ public sealed class MemoryIngestion(MemoryStore store)
         };
         var body = Redactor.Redact(JsonSerializer.Serialize(sanitized, Json.Compact));
         if (body.Length > 2 * 1024 * 1024) throw new ArgumentException("Conversation exceeds 2 MiB. Split the export.");
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(grant.ProjectId + "\n" + conversation.Provider + "\n" + conversation.OriginalId))).ToLowerInvariant();
+        var id = SourceId(grant.ProjectId, conversation.Provider, conversation.OriginalId);
         using var c = store.Open();
         using var t = c.BeginTransaction();
-        var accepted = MemoryStore.Scalar(c, "SELECT body FROM imports WHERE id=$id AND project=$p", t, ("$id", id), ("$p", grant.ProjectId)) as string;
+        string? Accepted(string source) => MemoryStore.Scalar(c, "SELECT body FROM imports WHERE id=$id AND project=$p", t, ("$id", source), ("$p", grant.ProjectId)) as string;
+        // A T-Rex chat an earlier version imported keeps the id it got then, so importing it again still finds it.
+        if (conversation.Provider == TrexSessionImporter.Name && SourceId(grant.ProjectId, EarlierNames.Short, conversation.OriginalId) is var earlier && Accepted(earlier) is not null)
+            return earlier;
+        var accepted = Accepted(id);
         if (accepted is not null && accepted != body)
             throw new InvalidOperationException("Imported source changed. Existing evidence was preserved. Explicit revision selection is not supported; export the revision separately or delete and deliberately replace the source.");
         MemoryStore.Execute(c, "INSERT OR IGNORE INTO imports VALUES($id,$p,$provider,$title,$at,$body)", t,
@@ -188,6 +193,9 @@ public sealed class MemoryIngestion(MemoryStore store)
         return id;
     }
 
+    private static string SourceId(string project, string provider, string originalId) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(project + "\n" + provider + "\n" + originalId))).ToLowerInvariant();
+
     public IReadOnlyList<ImportedHit> Search(MemoryGrant grant, string query, int limit = 10)
     {
         if (!grant.ReadImports || !grant.ReadProject) return [];
@@ -199,7 +207,7 @@ public sealed class MemoryIngestion(MemoryStore store)
         using var cmd = MemoryStore.Command(c, sql, null, ("$q", match), ("$p", grant.ProjectId), ("$limit", Math.Clamp(limit, 1, 50)));
         using var reader = cmd.ExecuteReader();
         var result = new List<ImportedHit>();
-        while (reader.Read()) result.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        while (reader.Read()) result.Add(new(reader.GetString(0), EarlierNames.Provider(reader.GetString(1)), reader.GetString(2), reader.GetString(3)));
         return result;
     }
 
@@ -208,7 +216,8 @@ public sealed class MemoryIngestion(MemoryStore store)
         if (!grant.ReadImports || !grant.ReadProject) return null;
         using var c = store.Open();
         var body = MemoryStore.Scalar(c, "SELECT body FROM imports WHERE id=$id AND project=$p", null, ("$id", id), ("$p", grant.ProjectId)) as string;
-        return body is null ? null : JsonSerializer.Deserialize<ImportedConversation>(body, Json.Options);
+        var conversation = body is null ? null : JsonSerializer.Deserialize<ImportedConversation>(body, Json.Options);
+        return conversation is null ? null : conversation with { Provider = EarlierNames.Provider(conversation.Provider) };
     }
 
     public void Delete(MemoryGrant grant, string id)

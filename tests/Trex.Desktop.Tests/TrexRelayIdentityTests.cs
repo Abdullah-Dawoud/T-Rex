@@ -68,8 +68,7 @@ public sealed class TrexTyrannosaurIdentityTests
         if (!portable) return;
         var resources = AssetLoader.GetAssets(new Uri("avares://T-Rex/Assets"), null).Select(uri => uri.AbsolutePath).ToArray();
         Assert.Contains(resources, path => path.EndsWith("/trex-256.png", StringComparison.Ordinal));
-        Assert.DoesNotContain(resources, path => path.Contains("/agex", StringComparison.OrdinalIgnoreCase)
-            || path.Contains("/tirex", StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain(resources, path => path.Contains("/tirex", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/trex-source.png", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)

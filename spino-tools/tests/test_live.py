@@ -39,6 +39,17 @@ def test_steps_stop_at_the_one_that_fails(monkeypatch):
     assert server.do_steps([{"do": "run_command", "command": "rm a.txt"}])["ok"] is False
 
 
+def test_a_window_that_cannot_be_waited_for_never_undoes_a_step(monkeypatch):
+    def nothing():
+        raise RuntimeError("no hands on this system")
+    live.begin()
+    monkeypatch.setattr(server, "_observed", lambda result, look=False, wait=0.0: result)
+    monkeypatch.setattr(server, "press_keys", lambda shortcut, look=True: {"ok": True})
+    monkeypatch.setattr(server.control, "hands", nothing)
+    result = server.do_steps([{"do": "press_keys", "shortcut": "enter"}, {"do": "press_keys", "shortcut": "tab"}])
+    assert result["ok"] is True and [step["do"] for step in result["steps"]] == ["press_keys", "press_keys"]
+
+
 def test_steps_wait_when_the_person_speaks(monkeypatch):
     monkeypatch.setattr(server, "press_keys", lambda shortcut, look=True: (live._spoke.set(), {"ok": True})[1])
     live.begin()

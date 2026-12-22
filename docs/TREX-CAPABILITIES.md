@@ -32,5 +32,3 @@ The existing request engine still filters actual permissions, provider support, 
 ## Internal surfaces
 
 Project terminal actions route to the existing user-owned ConPTY surface. Agent processes keep hidden redirected execution and separate observed terminal tabs. Browser-engine and navigation failure remain internal until an explicit external-browser action. Observed provider pages have separate browser state; Pause team/Resume team does not claim control of an agent's authenticated browser session. Official authentication flows remain explicit trusted/manual actions.
-
-See `reports/trex-unified-capabilities-delivery.md` for final verification, strict headless evidence, limitations and exact manual launch paths.

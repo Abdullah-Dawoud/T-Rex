@@ -169,7 +169,7 @@ public sealed class RewindUndoScopeTests
         File.WriteAllText(Path.Combine(box.Project, "a.cs"), "second\n");
         var store = Store(box);
         var kept = Turn("t1", box, DateTimeOffset.UtcNow.AddMinutes(-2), "");
-        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), "refs/agex/snapshots/missing", new FileChange { Path = "a.cs", Kind = "modified" });
+        var undone = Turn("t2", box, DateTimeOffset.UtcNow.AddMinutes(-1), "refs/trex/snapshots/missing", new FileChange { Path = "a.cs", Kind = "modified" });
         Assert.True(store.Save(kept));
         Assert.True(store.Save(undone));
 

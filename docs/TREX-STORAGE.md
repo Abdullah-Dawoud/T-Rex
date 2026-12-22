@@ -53,9 +53,6 @@ Runtime changes take effect after an ordinary rebuild/restart. A running review 
 
 ```powershell
 & ./scripts/Test-TrexStorage.ps1
-& ./scripts/Test-TrexReviewTarget.ps1 -ReviewName Reliability
 & "$env:USERPROFILE/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" ./scripts/tests/test_trex_storage.py
 & "$env:USERPROFILE/.dotnet/dotnet.exe" test ./tests/Trex.Tests/Trex.Tests.csproj --no-restore "-p:TirexReviewArtifacts=$PWD/.tmp/trex-ownership-build" --filter FullyQualifiedName~TrexStorageReliabilityTests
 ```
-
-`Test-TrexStorage.ps1 -CheckRunningReview` additionally verifies that an already running current review blocks rebuilding, using read-only process inspection. It starts no application or build.

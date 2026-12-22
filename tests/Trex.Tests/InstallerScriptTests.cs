@@ -8,8 +8,7 @@ using Trex.Core.Updates;
 namespace Trex.Tests;
 
 /// <summary>
-/// Runs install/trex-install.ps1 (and the AGEX installer from commit 58775f2, which existing AGEX installs still run) in Windows
-/// PowerShell against small fixture packages in a temporary folder. The fixture programs stand in for trex.exe and T-Rex.exe:
+/// Runs install/trex-install.ps1 in Windows PowerShell against small fixture packages in a temporary folder. The fixture programs stand in for trex.exe and T-Rex.exe:
 /// "trex version" prints the package version, and the desktop program writes the ready file the health check waits for.
 /// Every run uses a temporary install folder, profile folder, Start Menu folder and PATH variable; nothing of the real
 /// installation is read or changed.
@@ -31,7 +30,7 @@ public sealed class InstallerScriptTests : IDisposable
                 string version = File.ReadAllText(Path.Combine(dir, "VERSION")).Trim();
                 string modeFile = Path.Combine(dir, "fixture-mode.txt");
                 string mode = File.Exists(modeFile) ? File.ReadAllText(modeFile).Trim() : "";
-                if (name == "trex" || name == "agex")
+                if (name == "trex")
                 {
                     if (args.Length > 0 && args[0] == "version") { Console.WriteLine("T-Rex " + (mode == "bad-version" ? "0.0.1" : version) + " (fixture)"); return 0; }
                     return 2;
@@ -56,7 +55,6 @@ public sealed class InstallerScriptTests : IDisposable
     private readonly string _home;
     private readonly string _shortcuts;
     private readonly string _installDir;
-    private readonly string _legacyDir;
     private readonly List<string> _pathVariables = [];
     private readonly List<string> _denied = [];
 
@@ -67,7 +65,6 @@ public sealed class InstallerScriptTests : IDisposable
         _home = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
         _shortcuts = Directory.CreateDirectory(Path.Combine(_root, "start-menu")).FullName;
         _installDir = Path.Combine(_localAppData, "Apps", "T-Rex");
-        _legacyDir = Path.Combine(_localAppData, "Apps", "AGEX");
     }
 
     public void Dispose()
@@ -86,7 +83,6 @@ public sealed class InstallerScriptTests : IDisposable
     }
 
     private static string Installer => Path.Combine(RepositoryRoot(), "install", "trex-install.ps1");
-    private static string AgexInstaller => Path.Combine(AppContext.BaseDirectory, "Fixtures", "agex-install-58775f2.ps1");
 
     private static string CompileFixture()
     {
@@ -122,17 +118,12 @@ public sealed class InstallerScriptTests : IDisposable
         return (process.ExitCode, stdout.Result + stderr.Result);
     }
 
-    private (int Code, string Output) Install(params string[] arguments) => RunScript(Installer, arguments);
-
-    private (int Code, string Output) RunScript(string script, IEnumerable<string> arguments) =>
-        RunPowerShell(new[] { "-File", script }.Concat(arguments), new()
-        {
-            ["TREX_HOME"] = _home, ["LOCALAPPDATA"] = _localAppData, ["TIREX_HOME"] = null, ["AGEX_HOME"] = Path.Combine(_root, "agex-data"),
-            // T-Rex's installer runs with the test host's module path: under PowerShell 7 (the release build and CI run the tests there),
-            // Windows PowerShell inherits PowerShell 7's module path and has no Get-FileHash. The installer must not depend on such
-            // commands. The AGEX installer cannot change, so it runs with Windows PowerShell's own default path.
-            ["PSModulePath"] = script.EndsWith("trex-install.ps1", StringComparison.OrdinalIgnoreCase) ? Environment.GetEnvironmentVariable("PSModulePath") : null,
-        });
+    /// <summary>
+    /// The installer runs with the test host's module path: under PowerShell 7 (the release build and CI run the tests there), Windows
+    /// PowerShell inherits PowerShell 7's module path and has no Get-FileHash. The installer must not depend on such commands.
+    /// </summary>
+    private (int Code, string Output) Install(params string[] arguments) =>
+        RunPowerShell(new[] { "-File", Installer }.Concat(arguments), new() { ["TREX_HOME"] = _home, ["LOCALAPPDATA"] = _localAppData, ["TIREX_HOME"] = null });
 
     [Fact]
     public void The_updater_starts_Windows_PowerShell_without_an_inherited_module_path()
@@ -149,11 +140,11 @@ public sealed class InstallerScriptTests : IDisposable
         finally { Environment.SetEnvironmentVariable("PSModulePath", previous); }
     }
 
-    /// <summary>A package folder with the fixture under the given program names, a VERSION file and an optional fixture mode.</summary>
-    private string Folder(string name, string version, string? mode = null, params string[] programs)
+    /// <summary>A package folder with the fixture under the names of T-Rex's two programs, a VERSION file and an optional fixture mode.</summary>
+    private string Folder(string name, string version, string? mode = null)
     {
         var folder = Directory.CreateDirectory(Path.Combine(_root, "packages", name)).FullName;
-        foreach (var program in programs.Length > 0 ? programs : ["trex.exe", "T-Rex.exe"]) File.Copy(FixtureExe.Value, Path.Combine(folder, program), overwrite: true);
+        foreach (var program in new[] { "trex.exe", "T-Rex.exe" }) File.Copy(FixtureExe.Value, Path.Combine(folder, program), overwrite: true);
         File.WriteAllText(Path.Combine(folder, "VERSION"), version + "\n");
         if (mode is not null) File.WriteAllText(Path.Combine(folder, "fixture-mode.txt"), mode);
         return folder;
@@ -174,13 +165,12 @@ public sealed class InstallerScriptTests : IDisposable
     }
 
     /// <summary>An installed copy of version 1.0.0 in the install folder, with its install record.</summary>
-    private void InstallPrevious(string product = "T-Rex", string? folder = null)
+    private void InstallPrevious()
     {
-        folder ??= _installDir;
         var package = Folder("previous-" + Guid.NewGuid().ToString("N")[..6], "1.0.0");
-        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
-        Directory.Move(package, folder);
-        File.WriteAllText(Path.Combine(folder, "install.json"), "{\"product\": \"" + product + "\", \"version\": \"1.0.0\"}");
+        Directory.CreateDirectory(Path.GetDirectoryName(_installDir)!);
+        Directory.Move(package, _installDir);
+        File.WriteAllText(Path.Combine(_installDir, "install.json"), "{\"product\": \"T-Rex\", \"version\": \"1.0.0\"}");
     }
 
     private string ResultFile => Path.Combine(_home, "cache", "updates", "update-result.json");
@@ -268,8 +258,7 @@ public sealed class InstallerScriptTests : IDisposable
         // The health check saw the new T-Rex write its ready file.
         Assert.Contains("\"2.0.0\"", File.ReadAllText(ReadyFile));
         Assert.Contains("The new version is running", File.ReadAllText(LogFile));
-        // The agex command forwards to trex; the install record is T-Rex's; the Start Menu shortcut points at T-Rex.
-        Assert.Contains("agex is now trex", File.ReadAllText(Path.Combine(_installDir, "agex.cmd")));
+        // The install record names the product, and the Start Menu shortcut is there.
         Assert.Contains("\"T-Rex\"", File.ReadAllText(Path.Combine(_installDir, "install.json")));
         Assert.True(File.Exists(Path.Combine(_shortcuts, "T-Rex.lnk")));
         Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_installDir)!, ".trex-*"));
@@ -350,21 +339,18 @@ public sealed class InstallerScriptTests : IDisposable
     }
 
     [WindowsPowerShell51Fact]
-    public void Path_gains_the_install_folder_and_loses_only_owned_AGEX_folders()
+    public void Path_gains_the_install_folder_and_loses_only_its_own_old_command_folder()
     {
         var variable = "TREX_TEST_PATH_" + Guid.NewGuid().ToString("N")[..8];
         _pathVariables.Add(variable);
-        InstallPrevious("AGEX", _legacyDir);
-        var unownedAgex = Directory.CreateDirectory(Path.Combine(_root, "other", "AGEX")).FullName;
         var unrelated = Path.Combine(_root, "tools");
-        Environment.SetEnvironmentVariable(variable, string.Join(';', unrelated, _legacyDir + "\\", Path.Combine(_legacyDir, "bin"), unownedAgex, Path.Combine(_installDir, "bin")), EnvironmentVariableTarget.User);
+        var otherBin = Path.Combine(_root, "other", "bin");
+        Environment.SetEnvironmentVariable(variable, string.Join(';', unrelated, otherBin, Path.Combine(_installDir, "bin") + "\\"), EnvironmentVariableTarget.User);
         var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
-        var arguments = UpdaterArguments(zip, "-NoLaunch", "-PathVariable", variable, "-LegacyDir", _legacyDir).Where(argument => argument != "-NoPath").ToArray();
+        var arguments = UpdaterArguments(zip, "-NoLaunch", "-PathVariable", variable).Where(argument => argument != "-NoPath").ToArray();
         var (code, output) = Install(arguments);
         Assert.True(code == 0, output);
-        Assert.Equal([unrelated, unownedAgex, _installDir], Environment.GetEnvironmentVariable(variable, EnvironmentVariableTarget.User)!.Split(';'));
-        Assert.False(Directory.Exists(_legacyDir));
-        Assert.True(Directory.Exists(unownedAgex));
+        Assert.Equal([unrelated, otherBin, _installDir], Environment.GetEnvironmentVariable(variable, EnvironmentVariableTarget.User)!.Split(';'));
     }
 
     [WindowsPowerShell51Fact]
@@ -411,67 +397,16 @@ public sealed class InstallerScriptTests : IDisposable
     }
 
     [WindowsPowerShell51Fact]
-    public void The_AGEX_installer_stops_on_a_plain_T_Rex_package_as_AGEX_installs_saw_it()
+    public void A_folder_that_T_Rex_did_not_install_is_never_replaced()
     {
-        var zip = Zip(Folder("plain", "2.0.0"), "agex-2.0.0-win-x64.zip");
-        var agexDir = Path.Combine(_localAppData, "Programs", "AGEX");
-        var (code, output) = RunScript(AgexInstaller, ["-Package", zip, "-ExpectedSha256", Sha256(zip), "-InstallDir", agexDir, "-NoPath", "-NoShortcut", "-NoLaunch"]);
-        Assert.Equal(1, code);
-        Assert.Contains("The package does not contain agex.exe.", output);
-    }
-
-    [WindowsPowerShell51Fact]
-    public void The_AGEX_installer_accepts_the_compatibility_package_and_T_Rex_then_moves_the_install_to_its_own_folder()
-    {
-        // The package T-Rex publishes as agex-<version>-win-<arch>.zip (tools/New-CompatPackage.ps1 builds it from the app folder).
-        var app = Folder("app", "2.0.0");
-        Directory.CreateDirectory(Path.Combine(app, "install"));
-        File.Copy(Installer, Path.Combine(app, "install", "trex-install.ps1"));
-        var output = Path.Combine(_root, "dist");
-        var (packed, packOutput) = RunPowerShell(["-File", Path.Combine(RepositoryRoot(), "tools", "New-CompatPackage.ps1"), "-AppFolder", app, "-Runtime", "win-x64", "-Version", "2.0.0", "-Output", output]);
-        Assert.True(packed == 0, packOutput);
-        var zip = Path.Combine(output, "agex-2.0.0-win-x64.zip");
-        using (var archive = ZipFile.OpenRead(zip))
-        {
-            var names = archive.Entries.Select(entry => entry.FullName.Replace('\\', '/')).ToHashSet();
-            foreach (var entry in new[] { "agex.exe", "AgexDesktop.exe", "trex.exe", "T-Rex.exe", "VERSION", "install/trex-install.ps1" }) Assert.Contains(entry, names);
-        }
-
-        // The AGEX installer that AGEX 2.x runs for "Install now" (unchanged, from commit 58775f2).
-        var (code, agexOutput) = RunScript(AgexInstaller, ["-Package", zip, "-ExpectedSha256", Sha256(zip), "-InstallDir", _legacyDir, "-NoPath", "-NoShortcut", "-NoLaunch"]);
-        Assert.True(code == 0, agexOutput);
-        Assert.Contains("AGEX is installed.", agexOutput);
-        Assert.True(File.Exists(Path.Combine(_legacyDir, "AgexDesktop.exe")));
-        // What T-Rex sees on its first start from that folder: an AGEX install of this package, which it moves.
-        Assert.True(UpdateService.NeedsLegacyMigration(Trex.Core.Platform.OsKind.Windows, _legacyDir, new TrexPathsFor(_home).Paths));
-
-        var (moved, moveOutput) = RunScript(Path.Combine(_legacyDir, "install", "trex-install.ps1"),
-            ["-FromFolder", _legacyDir, "-InstallDir", _installDir, "-ResultFile", ResultFile, "-LogFile", LogFile, "-ShortcutFolder", _shortcuts, "-NoPath", "-NoLaunch"]);
-        Assert.True(moved == 0, moveOutput);
-        Assert.True(Result()["ok"]!.GetValue<bool>());
-        Assert.Equal("2.0.0", InstalledVersion(_installDir));
-        Assert.True(File.Exists(Path.Combine(_installDir, "agex.cmd")));
-        Assert.False(File.Exists(Path.Combine(_installDir, "agex.exe")));
-        Assert.False(File.Exists(Path.Combine(_installDir, "AgexDesktop.exe")));
-        Assert.Contains("\"T-Rex\"", File.ReadAllText(Path.Combine(_installDir, "install.json")));
-        Assert.False(Directory.Exists(_legacyDir));
-        // The profile folder is never part of a move.
-        Assert.True(Directory.Exists(_home));
-    }
-
-    [WindowsPowerShell51Fact]
-    public void A_folder_without_an_install_record_is_never_moved()
-    {
-        var foreign = Folder("foreign", "2.0.0");
-        var (code, output) = Install("-FromFolder", foreign, "-InstallDir", _installDir, "-ResultFile", ResultFile, "-NoPath", "-NoShortcut", "-NoLaunch");
+        // Somebody else's program in that folder, without T-Rex's install record.
+        Directory.CreateDirectory(_installDir);
+        File.WriteAllText(Path.Combine(_installDir, "theirs.txt"), "keep");
+        var zip = Zip(Folder("new", "2.0.0"), "trex-2.0.0-win-x64.zip");
+        var (code, output) = Install(UpdaterArguments(zip, "-NoLaunch"));
         Assert.True(code == 1, output);
-        Assert.Contains("is not an AGEX or T-Rex installation", Result()["message"]!.GetValue<string>());
-        Assert.True(File.Exists(Path.Combine(foreign, "trex.exe")));
-        Assert.False(Directory.Exists(_installDir));
-    }
-
-    private sealed class TrexPathsFor(string home)
-    {
-        public Trex.Core.Platform.AppPaths Paths { get; } = Trex.Core.Platform.PlatformFactory.Create(home).Paths;
+        Assert.Contains("is not an owned installation", Result()["message"]!.GetValue<string>());
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(_installDir, "theirs.txt")));
+        Assert.Equal(["theirs.txt"], Directory.EnumerateFileSystemEntries(_installDir).Select(Path.GetFileName));
     }
 }

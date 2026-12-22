@@ -150,7 +150,7 @@ public class StorageTests
         var git = new GitService(platform, runner);
         var statusBefore = await git.StatusAsync(sandbox.Project);
         var snapshot = await git.SnapshotAsync(sandbox.Project, "test-1");
-        Assert.Equal("refs/agex/snapshots/test-1", snapshot);
+        Assert.Equal("refs/trex/snapshots/test-1", snapshot);
         Assert.Equal(statusBefore, await git.StatusAsync(sandbox.Project));
         File.WriteAllText(Path.Combine(sandbox.Project, "keep.txt"), "changed by agent");
         File.WriteAllText(Path.Combine(sandbox.Project, "new.txt"), "added by agent");

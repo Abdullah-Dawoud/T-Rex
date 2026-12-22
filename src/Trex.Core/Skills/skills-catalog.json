@@ -33,7 +33,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -179,7 +179,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -289,7 +289,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -389,7 +389,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -502,7 +502,7 @@
       "required_tools": [
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -620,7 +620,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Written for agents that can start a separate reviewer; other agents follow the same checklist themselves.",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -729,7 +729,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -832,7 +832,7 @@
       "required_tools": [
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -936,7 +936,7 @@
       "required_tools": [
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -1048,7 +1048,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Changes how agents write, not what they do. Its rules add about 1,000-1,500 input tokens per turn, so savings depend on how long the answers would have been.",
       "popularity": {
         "label": "GitHub stars of JuliusBrussee/caveman (whole repository)",
@@ -1159,7 +1159,7 @@
       "required_tools": [
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of JuliusBrussee/caveman (whole repository)",
@@ -1266,7 +1266,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of JuliusBrussee/caveman (whole repository)",
@@ -1380,7 +1380,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -1515,7 +1515,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -1608,7 +1608,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -1786,7 +1786,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -2046,7 +2046,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2233,7 +2233,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2351,7 +2351,7 @@
         "python",
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2501,7 +2501,7 @@
         "gh",
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2621,7 +2621,7 @@
         "gh",
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2746,7 +2746,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2880,7 +2880,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -2978,7 +2978,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -3140,7 +3140,7 @@
       "required_tools": [
         "vercel"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -3275,7 +3275,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -3411,7 +3411,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -6289,7 +6289,7 @@
       "required_tools": [
         "render"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -6493,7 +6493,7 @@
       "required_tools": [
         "dotnet"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -6707,7 +6707,7 @@
       "required_tools": [
         "dotnet"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of openai/skills (whole repository)",
@@ -6958,7 +6958,7 @@
       "required_tools": [
         "git"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of trailofbits/skills (whole repository)",
@@ -7111,7 +7111,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of trailofbits/skills (whole repository)",
@@ -7283,7 +7283,7 @@
       "required_tools": [
         "uv"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of trailofbits/skills (whole repository)",
@@ -7520,7 +7520,7 @@
       "required_tools": [
         "semgrep"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of trailofbits/skills (whole repository)",
@@ -7737,7 +7737,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of github/awesome-copilot (whole repository)",
@@ -7918,7 +7918,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of github/awesome-copilot (whole repository)",
@@ -8076,7 +8076,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of NousResearch/hermes-agent (whole repository)",
@@ -8206,7 +8206,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "",
       "popularity": {
         "label": "GitHub stars of NousResearch/hermes-agent (whole repository)",
@@ -8303,7 +8303,7 @@
         "node",
         "ffmpeg"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Needs Node.js and FFmpeg on your computer. Its setup script is not run by T-Rex.",
       "popularity": {
         "label": "GitHub stars of NousResearch/hermes-agent (whole repository)",
@@ -8484,7 +8484,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of @upstash/context7-mcp, last month",
@@ -8558,7 +8558,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of exa-mcp-server, last month",
@@ -8629,7 +8629,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of @brave/brave-search-mcp-server, last month",
@@ -8713,7 +8713,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of tavily-mcp, last month",
@@ -8798,7 +8798,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of firecrawl-mcp, last month",
@@ -8879,7 +8879,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
       "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
@@ -8925,7 +8925,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
       "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
@@ -8974,7 +8974,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of @notionhq/notion-mcp-server, last month",
@@ -9063,7 +9063,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
       "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
@@ -9119,7 +9119,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": null,
       "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
@@ -9189,7 +9189,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of @sentry/mcp-server, last month",
@@ -9273,7 +9273,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "npm downloads of @supabase/mcp-server-supabase, last month",
@@ -9363,7 +9363,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
       "popularity": {
         "label": "GitHub stars of GLips/Figma-Context-MCP",
@@ -9455,7 +9455,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Search needs Node.js (npx) and the network. The skill's own text suggests installing with npx skills add. In T-Rex, install what you find from Skills (it is scanned and pinned there); ask the agent to only search and name the source, not to install. Nothing is installed without you.",
       "popularity": {
         "label": "GitHub stars of vercel-labs/skills (whole repository)",
@@ -9557,7 +9557,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "A questioning process for the start of creative work. It ships a small local visual companion that runs only when the agent starts it.",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -9805,7 +9805,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "The map for the Superpowers set; the method itself lives in the other skills.",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -9954,7 +9954,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Instructions only; nothing is installed or run.",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -10156,7 +10156,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Needs an agent that can dispatch subagents; on a single-agent setup it has nothing to drive.",
       "popularity": {
         "label": "GitHub stars of obra/superpowers (whole repository)",
@@ -10392,7 +10392,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Its questions live in the sibling skill grilling; the pair is what makes the interview work. Invoked by name, not chosen automatically.",
       "popularity": {
         "label": "GitHub stars of mattpocock/skills (whole repository)",
@@ -10488,7 +10488,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Carries the question set for Grill Me; on its own it has no starting point. Invoked by name, not chosen automatically.",
       "popularity": {
         "label": "GitHub stars of mattpocock/skills (whole repository)",
@@ -10582,7 +10582,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Rules for a React or Next.js project; nothing is installed or run.",
       "popularity": {
         "label": "GitHub stars of vercel-labs/agent-skills (whole repository)",
@@ -11339,7 +11339,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "A review checklist; it reads the files it is pointed at and changes nothing.",
       "popularity": {
         "label": "GitHub stars of vercel-labs/agent-skills (whole repository)",
@@ -11435,7 +11435,7 @@
         "linux"
       ],
       "required_tools": [],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Rules for Postgres; it needs no Supabase project and connects to nothing.",
       "popularity": {
         "label": "GitHub stars of supabase/agent-skills (whole repository)",
@@ -11835,7 +11835,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Ships Python scripts for working on the document itself; they run only when the agent runs them.",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -12503,7 +12503,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Ships Python scripts for PDF operations; they run only when the agent runs them.",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -12685,7 +12685,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Ships Python scripts for working on the deck itself; they run only when the agent runs them.",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -13323,7 +13323,7 @@
       "required_tools": [
         "python"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Ships Python scripts for working on the workbook itself; they run only when the agent runs them.",
       "popularity": {
         "label": "GitHub stars of anthropics/skills (whole repository)",
@@ -13896,7 +13896,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "Installs one skill of the plugin's eight (egm-review) with the reviewer personas, document standards and execution instructions it reads. Its text refers to those files by the plugin's own layout, so they sit at the skill's root here rather than two folders up. A review needs a session that can create fresh subagents.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: SKILL.md, its test files, the execution instructions, five document standards and ten reviewer personas, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -14190,7 +14190,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-draft folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -14493,7 +14493,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-brainstorm folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -14787,7 +14787,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-resolve folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -15081,7 +15081,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-review-loop folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -15375,7 +15375,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-drift-report folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -15669,7 +15669,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-bootstrap folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -15981,7 +15981,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "compatibility_note": "One skill of Google's eight-skill Elephant-Goldfish plugin, installed with the reviewer personas, document standards and execution instructions its text reads. Those files are addressed by the plugin's own layout, so they sit at the skill's root here rather than two folders up. The steps that need fresh subagents stop rather than running in the same context.",
       "release_notes": "Read at commit 1843d18 on 2026-12-09: the egm-lite folder and the plugin-root files it reads, each with its SHA-256.",
       "last_updated": "2026-12-08",
@@ -16282,7 +16282,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -16456,7 +16456,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -16755,7 +16755,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -16849,7 +16849,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -19499,7 +19499,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -19639,7 +19639,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -19767,7 +19767,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -20159,7 +20159,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -22220,7 +22220,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -22339,7 +22339,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -23219,7 +23219,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -23320,7 +23320,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-09",
@@ -26457,7 +26457,7 @@
       "required_tools": [
         "node"
       ],
-      "min_agex_version": "2.7.0",
+      "min_trex_version": "2.7.0",
       "compatibility_note": "Written for the Sculta CLI and its MCP server; both come from the same npm package.",
       "release_notes": "Pinned to commit c2d1aa9 of wrong-nebula/sculta (v0.4.6, 2026-12-11).",
       "last_updated": "2026-12-11",
@@ -26513,7 +26513,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-19",
@@ -26575,7 +26575,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-19",
@@ -26640,7 +26640,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-19",
@@ -26695,7 +26695,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-19",
@@ -26750,7 +26750,7 @@
         "macos",
         "linux"
       ],
-      "min_agex_version": "2.0.0",
+      "min_trex_version": "2.0.0",
       "cost": "free",
       "cost_note": "",
       "last_updated": "2026-12-19",

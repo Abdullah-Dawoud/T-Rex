@@ -30,7 +30,7 @@ public static class MemoryImportReview
             {
                 if (root.TryGetProperty("sessionId", out _) && root.TryGetProperty("projectHash", out _) && root.TryGetProperty("messages", out _)) return "gemini";
                 if (root.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object && info.TryGetProperty("id", out _) && root.TryGetProperty("messages", out _)) return "opencode";
-                if (root.TryGetProperty("project", out _) && root.TryGetProperty("messages", out _) && root.TryGetProperty("id", out _)) return "agex";
+                if (root.TryGetProperty("project", out _) && root.TryGetProperty("messages", out _) && root.TryGetProperty("id", out _)) return TrexSessionImporter.Name;
             }
         }
         catch (JsonException) { /* A documented Codex export is JSONL rather than one JSON value. */ }
@@ -42,7 +42,7 @@ public static class MemoryImportReview
                 && type.GetString() == "session_meta" && line.RootElement.TryGetProperty("payload", out _)) return "codex";
         }
         catch (JsonException) { }
-        throw new ArgumentException("This format is not supported. Choose ChatGPT conversations.json, a Codex rollout, an OpenCode session export, or a T-Rex/T-Rex session. Claude consumer text arrays, legacy Gemini session JSON and Gemini Apps activity JSON subsets are supported; other versions need a structured snapshot.");
+        throw new ArgumentException("This format is not supported. Choose ChatGPT conversations.json, a Codex rollout, an OpenCode session export, or a T-Rex session. Claude consumer text arrays, legacy Gemini session JSON and Gemini Apps activity JSON subsets are supported; other versions need a structured snapshot.");
     }
 
     private static async Task<byte[]> ReadAsync(string file, CancellationToken token)

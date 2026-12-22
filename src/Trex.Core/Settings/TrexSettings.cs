@@ -60,7 +60,7 @@ public sealed class TrexSettings
         ["gemini-cli"] = new AgentOptions(),
         ["ollama"] = new AgentOptions(),
         ["hermes"] = new AgentOptions(),
-        ["agex-models"] = new AgentOptions(),
+        ["trex-models"] = new AgentOptions(),
     };
     public int MaxParallelTasks { get; set; } = 3;
     public int ProgressReviewRounds { get; set; } = 1;

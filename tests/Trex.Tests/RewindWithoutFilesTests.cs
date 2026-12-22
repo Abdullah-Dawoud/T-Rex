@@ -57,7 +57,7 @@ public sealed class RewindWithoutFilesTests
         var git = new GitService(box.Platform, new ProcessRunner(box.Platform));
         // The turn recorded a snapshot reference, but the project is not a repository, so the files cannot be put back.
         var kept = Turn(box, "t1", DateTimeOffset.UtcNow.AddMinutes(-3), "");
-        var undone = Turn(box, "t2", DateTimeOffset.UtcNow.AddMinutes(-2), "refs/agex/snapshots/20250101-120000-abcdef",
+        var undone = Turn(box, "t2", DateTimeOffset.UtcNow.AddMinutes(-2), "refs/trex/snapshots/20250101-120000-abcdef",
             new FileChange { Path = "a.cs", Kind = "modified" });
         Assert.True(store.Save(kept));
         Assert.True(store.Save(undone));

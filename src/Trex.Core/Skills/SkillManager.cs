@@ -387,10 +387,10 @@ public sealed partial class SkillManager
         var warnings = new List<string>();
         var os = _platform.Os switch { OsKind.Windows => "windows", OsKind.MacOS => "macos", _ => "linux" };
         if (manifest.SupportedPlatforms.Count > 0 && !manifest.SupportedPlatforms.Contains(os)) problems.Add($"This skill does not support {os}.");
-        if (manifest.MinAgexVersion.Length > 0 && TrexInfo.CompareVersions(TrexInfo.Version, manifest.MinAgexVersion) < 0)
-            problems.Add($"This skill needs T-Rex {manifest.MinAgexVersion} or newer (you have {TrexInfo.Version}).");
-        if (manifest.TestedAgexVersion.Length > 0 && TrexInfo.CompareVersions(TrexInfo.Version, manifest.TestedAgexVersion) > 0)
-            warnings.Add($"This skill was tested up to T-Rex {manifest.TestedAgexVersion}.");
+        if (manifest.MinTrexVersion.Length > 0 && TrexInfo.CompareVersions(TrexInfo.Version, manifest.MinTrexVersion) < 0)
+            problems.Add($"This skill needs T-Rex {manifest.MinTrexVersion} or newer (you have {TrexInfo.Version}).");
+        if (manifest.TestedTrexVersion.Length > 0 && TrexInfo.CompareVersions(TrexInfo.Version, manifest.TestedTrexVersion) > 0)
+            warnings.Add($"This skill was tested up to T-Rex {manifest.TestedTrexVersion}.");
         foreach (var tool in MissingTools(manifest)) warnings.Add($"Needs {tool.Label}, which was not found on this computer.");
         return new CompatibilityReport(problems.Count == 0, problems, warnings);
     }

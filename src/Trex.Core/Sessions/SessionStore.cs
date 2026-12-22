@@ -822,7 +822,7 @@ public sealed class SessionStore
         try
         {
             if (!File.Exists(IndexPath)) return false;
-            index = JsonSerializer.Deserialize<List<SessionSummary>>(File.ReadAllText(IndexPath), Json.Options) ?? [];
+            index = JsonSerializer.Deserialize<List<SessionSummary>>(EarlierNames.Upgrade(File.ReadAllText(IndexPath)), Json.Options) ?? [];
             return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
@@ -913,7 +913,7 @@ public sealed class SessionStore
     /// </summary>
     private static Session? ReadRecorded(string path)
     {
-        var text = File.ReadAllText(path);
+        var text = EarlierNames.Upgrade(File.ReadAllText(path));
         var session = JsonSerializer.Deserialize<Session>(text, Json.Options);
         if (session is null) return session;
         if (!Records(text, "status")) session.Status = SessionStatus.Interrupted;

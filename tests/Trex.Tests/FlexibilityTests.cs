@@ -44,8 +44,8 @@ public class FlexibilityTests
         var core = sandbox.Core();
         core.Settings.Providers.Add(new ProviderProfile { Id = "omniroute", Name = "OmniRoute", BaseUrl = server.Url });
         var profile = core.SettingsStore.LoadProject(sandbox.Project);
-        profile.PreferredAgents = ["agex-models"];
-        profile.AgentOptions["agex-models"] = new AgentOptions { ProviderId = "omniroute", Model = "auto", CustomModel = true };
+        profile.PreferredAgents = ["trex-models"];
+        profile.AgentOptions["trex-models"] = new AgentOptions { ProviderId = "omniroute", Model = "auto", CustomModel = true };
         var member = Assert.Single(core.BuildMembers(profile));
         Assert.Equal("auto", member.Model);
         Assert.Equal(server.Url, member.Provider!.BaseUrl);

@@ -212,7 +212,7 @@ Roles are resolved by `Core/Settings/OrchestrationRoles.cs` (`IsLeader`, `IsBack
 * `Workspace.ConversationContext(turns)` turns earlier turns into the `previous` text. The engine truncates it (1500 characters for Chat, 4000 otherwise) in `BuildDirectPrompt`.
 * `Workspace.BuildContext()` (`Workspace.Context.cs`) returns the `ContextBreakdown` shown by the context inspector: messages, system prompt, tools, skills versus the largest member context window. Everything comes from this conversation only.
 * **Compaction.** `Workspace.CompactContext()` replaces older turns by a short summary stored on the latest turn (`Session.CompactedSummary`, `CompactedAt`). Files and history are untouched. `AutoCompactIfNeeded()` runs it before a request when `NearLimit`; `/compact` runs it on demand.
-* **Rewind.** `ConversationRewind` (`Core/Sessions/ConversationRewind.cs`) deletes later turns from the store, detaches the provider's own thread, and can restore project files from a Git snapshot ref (`refs/agex/snapshots/...`). The UI keeps one action: **Undo from here** (`HomePage.UndoFromAsync`), which removes the message and everything after it and puts the text back in the composer. **Edit** (`EditMessageAsync`) does the same and runs the edited text again.
+* **Rewind.** `ConversationRewind` (`Core/Sessions/ConversationRewind.cs`) deletes later turns from the store, detaches the provider's own thread, and can restore project files from a Git snapshot ref (`refs/trex/snapshots/...`). The UI keeps one action: **Undo from here** (`HomePage.UndoFromAsync`), which removes the message and everything after it and puts the text back in the composer. **Edit** (`EditMessageAsync`) does the same and runs the edited text again.
 
 ### 3.2 Full Access and folder trust
 

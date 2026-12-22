@@ -17,12 +17,11 @@
 #
 # Options: --uninstall [--purge] | --package <file> --sha256 <hash> [--wait-pid <pid>] | --no-launch
 # --install-dir <absolute path> uses a custom app location without shell/menu integration.
-# --from-folder <dir> (Linux) moves an installation made by the AGEX installer (identified by its install.json) to the T-Rex folder.
 # --result-file <json> --log-file <log> --ready-file <json> are used by the in-app updater: where to record the outcome, a log of
 # this run, and the file the new T-Rex writes once its window is open (the health check).
 set -eu
 
-REPO="${AGEX_REPOSITORY:-Abdullah-Dawoud/T-rex}"
+REPO="${TREX_REPOSITORY:-Abdullah-Dawoud/T-rex}"
 VERSION="latest"
 PACKAGE=""
 EXPECTED=""
@@ -31,7 +30,6 @@ UNINSTALL=0
 PURGE=0
 LAUNCH=1
 LOCATION=""
-FROM_FOLDER=""
 RESULT_FILE=""
 LOG_FILE=""
 READY_FILE=""
@@ -46,7 +44,6 @@ while [ $# -gt 0 ]; do
     --purge) PURGE=1; shift ;;
     --no-launch) LAUNCH=0; shift ;;
     --install-dir) LOCATION="$2"; shift 2 ;;
-    --from-folder) FROM_FOLDER="$2"; shift 2 ;;
     --result-file) RESULT_FILE="$2"; shift 2 ;;
     --log-file) LOG_FILE="$2"; shift 2 ;;
     --ready-file) READY_FILE="$2"; shift 2 ;;
@@ -101,7 +98,6 @@ case "$(uname -m)" in
 esac
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/trex.desktop"
-LEGACY_DESKTOP_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/agex.desktop"
 # The default location keeps the shell and menu integration even when the updater names it explicitly.
 if [ -n "$LOCATION" ] && [ "$LOCATION" = "$APP_DIR" ]; then LOCATION=""; fi
 if [ -n "$LOCATION" ]; then
@@ -125,11 +121,6 @@ owned_marker() {
   [ -f "$1" ] && [ ! -L "$1" ] && grep -Eq '"product"[[:space:]]*:[[:space:]]*"T-Rex"' "$1"
 }
 
-# An install record written by the T-Rex or the AGEX installer.
-owned_any_marker() {
-  [ -f "$1" ] && [ ! -L "$1" ] && grep -Eq '"product"[[:space:]]*:[[:space:]]*"(T-Rex|AGEX)"' "$1"
-}
-
 owned_install() {
   [ -d "$APP_DIR" ] && [ ! -L "$APP_DIR" ] && { owned_marker "$MARKER" || owned_marker "$LEGACY_MARKER"; }
 }
@@ -151,7 +142,10 @@ if [ "$UNINSTALL" -eq 1 ]; then
   if [ -L "$BIN_DIR/T-Rex" ] && [ "$(readlink "$BIN_DIR/T-Rex")" = "$(dirname "$BIN_TARGET")/T-Rex" ]; then rm -f "$BIN_DIR/T-Rex"; fi
   if [ -z "$LOCATION" ]; then
     [ -f "$DESKTOP_FILE" ] && rm -f "$DESKTOP_FILE"
-    rm -f "$HOME/Library/LaunchAgents/com.agex.desktop.plist" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/trex.desktop" 2>/dev/null || true
+    # Whatever starts this installation with the system, under any name.
+    for entry in "$HOME/Library/LaunchAgents/"*.plist "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/"*.desktop; do
+      if [ -f "$entry" ] && grep -Fq "$APP_DIR/" "$entry"; then rm -f "$entry"; fi
+    done
   fi
   rm -rf "$APP_DIR"
   if [ "$PLATFORM" = "osx" ] && owned_marker "$MARKER"; then rm -f "$MARKER"; fi
@@ -207,7 +201,7 @@ finish() {
     [ -n "$RESTORED" ] && [ "$RESTORED" = "$APP_DIR" ] && { [ "$SWAPPED" -eq 1 ] || [ "$MOVED_ASIDE" -eq 1 ]; } && say "Put the previous version back in $APP_DIR"
     write_result false "$message" "$RESTORED"
     if [ "$APP_CLOSED" -eq 1 ] && [ "$LAUNCH" -eq 1 ]; then
-      if [ -n "$FROM_FOLDER" ] && [ -d "$FROM_FOLDER" ]; then start_app "$FROM_FOLDER"; elif [ -n "$RESTORED" ]; then start_app "$RESTORED"; fi
+      if [ -n "$RESTORED" ]; then start_app "$RESTORED"; fi
     fi
   fi
   rm -rf "$WORK"
@@ -255,95 +249,85 @@ fetch() {
 }
 
 ACTUAL=""
-if [ -n "$FROM_FOLDER" ]; then
+STEP="download"
+command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || [ -n "$PACKAGE" ] || fail "curl or wget is required."
+if [ -n "$PACKAGE" ]; then
+  [ -f "$PACKAGE" ] || fail "Package not found: $PACKAGE"
+  FILE="$PACKAGE"
+  NAME="$(basename "$PACKAGE")"
   STEP="verify"
-  [ "$PLATFORM" = "linux" ] || fail "Moving an AGEX installation is supported on Linux only."
-  case "$FROM_FOLDER" in /*) ;; *) fail "Choose an absolute folder to move from." ;; esac
-  [ -d "$FROM_FOLDER" ] && [ ! -L "$FROM_FOLDER" ] || fail "$FROM_FOLDER is not a folder."
-  [ "$FROM_FOLDER" != "$APP_DIR" ] || fail "The folder to move from is already the installation folder."
-  # Only an existing installation (install.json from the AGEX or T-Rex installer) is moved; never an arbitrary folder.
-  owned_any_marker "$FROM_FOLDER/install.json" || fail "$FROM_FOLDER is not an AGEX or T-Rex installation, so it was not moved."
-else
-  STEP="download"
-  command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || [ -n "$PACKAGE" ] || fail "curl or wget is required."
-  if [ -n "$PACKAGE" ]; then
-    [ -f "$PACKAGE" ] || fail "Package not found: $PACKAGE"
-    FILE="$PACKAGE"
-    NAME="$(basename "$PACKAGE")"
-    STEP="verify"
-    if [ -z "$EXPECTED" ]; then
-      SUMS="$(dirname "$PACKAGE")/SHA256SUMS.txt"
-      [ -f "$SUMS" ] || fail "SHA256SUMS.txt not found, so the package cannot be verified."
-      # A local checksum list proves authenticity only with T-Rex's signature beside it.
-      [ -f "$SUMS.sig" ] || fail "SHA256SUMS.txt is not signed. Pass --sha256 with a hash from a trusted source, or use the signed release files."
-      verify_release_signature "$SUMS" "$SUMS.sig"
-      EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$SUMS" | head -n 1 | cut -d ' ' -f 1)"
-    fi
-  else
-    # "latest" includes pre-releases: /releases lists the newest first (drafts are never visible here).
-    if [ "$VERSION" = "latest" ]; then API="https://api.github.com/repos/$REPO/releases?per_page=1"; else API="https://api.github.com/repos/$REPO/releases/tags/v${VERSION#v}"; fi
-    if fetch "$API" "$WORK/release.json"; then
-      TAG="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$WORK/release.json" | head -n 1)"
-    else
-      # The GitHub API limits unauthenticated calls per address (shared networks hit it first).
-      # The public releases feed lists the same releases, newest first, without that limit.
-      say "GitHub API unavailable; reading the releases feed instead"
-      if [ "$VERSION" = "latest" ]; then
-        fetch "https://github.com/$REPO/releases.atom" "$WORK/releases.atom" || fail "Could not find a T-Rex release at github.com/$REPO."
-        TAG="$(grep -o "/releases/tag/v[0-9][^\"<]*" "$WORK/releases.atom" | head -n 1 | sed 's|.*/tag/||')"
-      else
-        TAG="v${VERSION#v}"
-      fi
-      : > "$WORK/release.json"
-    fi
-    [ -n "$TAG" ] || fail "The release information could not be read."
-    VER="${TAG#v}"
-    TARGET_VERSION="$VER"
-    # The release publishes the same package under the versioned name and the friendly download name; either one installs.
-    if [ "$PLATFORM" = "osx" ]; then
-      NAME="trex-$VER-osx-$ARCH.zip"; ALT_NAME="T-Rex-macos-$ARCH.tar.gz"
-    else
-      NAME="trex-$VER-linux-$ARCH.tar.gz"; ALT_NAME="T-Rex-linux-$ARCH.tar.gz"
-    fi
-    PRIMARY_NAME="$NAME"
-    URL="$(asset_url "$NAME")"
-    if [ -z "$URL" ]; then
-      URL="$(asset_url "$ALT_NAME")"
-      if [ -n "$URL" ]; then NAME="$ALT_NAME"; say "This release carries the package as $NAME"; fi
-    fi
-    SUMS_URL="$(grep -o "\"browser_download_url\": *\"[^\"]*/$TAG/SHA256SUMS.txt\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1)"
-    if [ ! -s "$WORK/release.json" ]; then
-      URL="https://github.com/$REPO/releases/download/$TAG/$NAME"
-      SUMS_URL="https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
-    fi
-    [ -n "$URL" ] || fail "Release $TAG has no package for $PLATFORM-$ARCH (looked for $NAME and $ALT_NAME)."
-    [ -n "$SUMS_URL" ] || fail "Release $TAG has no checksum file, so it will not be installed."
-    say "Downloading T-Rex $TAG for $PLATFORM-$ARCH..."
-    FILE="$WORK/$NAME"
-    if ! fetch -p "$URL" "$FILE"; then
-      # A hand-made or renamed release can carry the package under the friendly name only.
-      if [ "$NAME" = "$ALT_NAME" ]; then fail "Download failed for $NAME."; fi
-      ALT_URL="${URL%/*}/$ALT_NAME"
-      rm -f "$FILE"
-      if fetch -p "$ALT_URL" "$FILE"; then
-        NAME="$ALT_NAME"; URL="$ALT_URL"; say "Downloaded $NAME instead"
-      else
-        fail "Download failed: neither $PRIMARY_NAME nor $ALT_NAME could be downloaded from $TAG."
-      fi
-    fi
-    fetch "$SUMS_URL" "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
-    # Authenticity first: a checksum file from the same place as the package does not prove who published it.
-    fetch "$SUMS_URL.sig" "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
-    STEP="verify"
-    verify_release_signature "$WORK/SHA256SUMS.txt" "$WORK/SHA256SUMS.txt.sig"
-    EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$WORK/SHA256SUMS.txt" | head -n 1 | cut -d ' ' -f 1)"
+  if [ -z "$EXPECTED" ]; then
+    SUMS="$(dirname "$PACKAGE")/SHA256SUMS.txt"
+    [ -f "$SUMS" ] || fail "SHA256SUMS.txt not found, so the package cannot be verified."
+    # A local checksum list proves authenticity only with T-Rex's signature beside it.
+    [ -f "$SUMS.sig" ] || fail "SHA256SUMS.txt is not signed. Pass --sha256 with a hash from a trusted source, or use the signed release files."
+    verify_release_signature "$SUMS" "$SUMS.sig"
+    EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$SUMS" | head -n 1 | cut -d ' ' -f 1)"
   fi
-
-  [ -n "$EXPECTED" ] || fail "$NAME is not listed in SHA256SUMS.txt."
-  ACTUAL="$($HASH "$FILE" | cut -d ' ' -f 1)"
-  [ "$(printf '%s' "$ACTUAL" | tr 'A-F' 'a-f')" = "$(printf '%s' "$EXPECTED" | tr 'A-F' 'a-f')" ] || fail "Checksum mismatch for $NAME. The download may be damaged or altered; nothing was installed."
-  say "Checksum verified"
+else
+  # "latest" includes pre-releases: /releases lists the newest first (drafts are never visible here).
+  if [ "$VERSION" = "latest" ]; then API="https://api.github.com/repos/$REPO/releases?per_page=1"; else API="https://api.github.com/repos/$REPO/releases/tags/v${VERSION#v}"; fi
+  if fetch "$API" "$WORK/release.json"; then
+    TAG="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$WORK/release.json" | head -n 1)"
+  else
+    # The GitHub API limits unauthenticated calls per address (shared networks hit it first).
+    # The public releases feed lists the same releases, newest first, without that limit.
+    say "GitHub API unavailable; reading the releases feed instead"
+    if [ "$VERSION" = "latest" ]; then
+      fetch "https://github.com/$REPO/releases.atom" "$WORK/releases.atom" || fail "Could not find a T-Rex release at github.com/$REPO."
+      TAG="$(grep -o "/releases/tag/v[0-9][^\"<]*" "$WORK/releases.atom" | head -n 1 | sed 's|.*/tag/||')"
+    else
+      TAG="v${VERSION#v}"
+    fi
+    : > "$WORK/release.json"
+  fi
+  [ -n "$TAG" ] || fail "The release information could not be read."
+  VER="${TAG#v}"
+  TARGET_VERSION="$VER"
+  # The release publishes the same package under the versioned name and the friendly download name; either one installs.
+  if [ "$PLATFORM" = "osx" ]; then
+    NAME="trex-$VER-osx-$ARCH.zip"; ALT_NAME="T-Rex-macos-$ARCH.tar.gz"
+  else
+    NAME="trex-$VER-linux-$ARCH.tar.gz"; ALT_NAME="T-Rex-linux-$ARCH.tar.gz"
+  fi
+  PRIMARY_NAME="$NAME"
+  URL="$(asset_url "$NAME")"
+  if [ -z "$URL" ]; then
+    URL="$(asset_url "$ALT_NAME")"
+    if [ -n "$URL" ]; then NAME="$ALT_NAME"; say "This release carries the package as $NAME"; fi
+  fi
+  SUMS_URL="$(grep -o "\"browser_download_url\": *\"[^\"]*/$TAG/SHA256SUMS.txt\"" "$WORK/release.json" | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1)"
+  if [ ! -s "$WORK/release.json" ]; then
+    URL="https://github.com/$REPO/releases/download/$TAG/$NAME"
+    SUMS_URL="https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
+  fi
+  [ -n "$URL" ] || fail "Release $TAG has no package for $PLATFORM-$ARCH (looked for $NAME and $ALT_NAME)."
+  [ -n "$SUMS_URL" ] || fail "Release $TAG has no checksum file, so it will not be installed."
+  say "Downloading T-Rex $TAG for $PLATFORM-$ARCH..."
+  FILE="$WORK/$NAME"
+  if ! fetch -p "$URL" "$FILE"; then
+    # A hand-made or renamed release can carry the package under the friendly name only.
+    if [ "$NAME" = "$ALT_NAME" ]; then fail "Download failed for $NAME."; fi
+    ALT_URL="${URL%/*}/$ALT_NAME"
+    rm -f "$FILE"
+    if fetch -p "$ALT_URL" "$FILE"; then
+      NAME="$ALT_NAME"; URL="$ALT_URL"; say "Downloaded $NAME instead"
+    else
+      fail "Download failed: neither $PRIMARY_NAME nor $ALT_NAME could be downloaded from $TAG."
+    fi
+  fi
+  fetch "$SUMS_URL" "$WORK/SHA256SUMS.txt" || fail "Checksum download failed."
+  # Authenticity first: a checksum file from the same place as the package does not prove who published it.
+  fetch "$SUMS_URL.sig" "$WORK/SHA256SUMS.txt.sig" || fail "Release $TAG has no signed checksum file, so it will not be installed."
+  STEP="verify"
+  verify_release_signature "$WORK/SHA256SUMS.txt" "$WORK/SHA256SUMS.txt.sig"
+  EXPECTED="$(grep " \*\{0,1\}$NAME\$" "$WORK/SHA256SUMS.txt" | head -n 1 | cut -d ' ' -f 1)"
 fi
+
+[ -n "$EXPECTED" ] || fail "$NAME is not listed in SHA256SUMS.txt."
+ACTUAL="$($HASH "$FILE" | cut -d ' ' -f 1)"
+[ "$(printf '%s' "$ACTUAL" | tr 'A-F' 'a-f')" = "$(printf '%s' "$EXPECTED" | tr 'A-F' 'a-f')" ] || fail "Checksum mismatch for $NAME. The download may be damaged or altered; nothing was installed."
+say "Checksum verified"
 
 STEP="extract"
 if [ -e "$APP_DIR" ] || [ -L "$APP_DIR" ]; then
@@ -355,25 +339,16 @@ fi
 PARENT="$(dirname "$APP_DIR")"
 mkdir -p "$PARENT"
 SWAP="$(mktemp -d "$PARENT/.trex-install.XXXXXX")"
-if [ -n "$FROM_FOLDER" ]; then
-  cp -R "$FROM_FOLDER" "$SWAP/payload"
-  # The compatibility programs and the AGEX install record are not part of a T-Rex installation.
-  rm -f "$SWAP/payload/agex" "$SWAP/payload/AgexDesktop" "$SWAP/payload/install.json"
-  SOURCE_KIND="migrated:$FROM_FOLDER"
-else
-  STAGE="$WORK/stage"
-  mkdir -p "$STAGE"
-  case "$NAME" in
-    *.zip) if command -v ditto >/dev/null 2>&1; then ditto -x -k "$FILE" "$STAGE"; else unzip -q "$FILE" -d "$STAGE"; fi ;;
-    *.tar.gz) tar -xzf "$FILE" -C "$STAGE" ;;
-    *) fail "Unknown package type: $NAME" ;;
-  esac
-  if [ "$PLATFORM" = "osx" ]; then SOURCE="$STAGE/T-Rex.app"; elif [ -d "$STAGE/trex" ]; then SOURCE="$STAGE/trex"; else SOURCE="$STAGE/agex"; fi
-  [ -d "$SOURCE" ] || fail "The package layout is not what this installer expects."
-  mv "$SOURCE" "$SWAP/payload"
-  [ "$PLATFORM" = "osx" ] || rm -f "$SWAP/payload/agex" "$SWAP/payload/AgexDesktop" "$SWAP/payload/install.json"
-  SOURCE_KIND="package"
-fi
+STAGE="$WORK/stage"
+mkdir -p "$STAGE"
+case "$NAME" in
+  *.zip) if command -v ditto >/dev/null 2>&1; then ditto -x -k "$FILE" "$STAGE"; else unzip -q "$FILE" -d "$STAGE"; fi ;;
+  *.tar.gz) tar -xzf "$FILE" -C "$STAGE" ;;
+  *) fail "Unknown package type: $NAME" ;;
+esac
+if [ "$PLATFORM" = "osx" ]; then SOURCE="$STAGE/T-Rex.app"; else SOURCE="$STAGE/trex"; fi
+[ -d "$SOURCE" ] || fail "The package layout is not what this installer expects."
+mv "$SOURCE" "$SWAP/payload"
 if [ "$PLATFORM" = "osx" ]; then
   EXE_DIR="$SWAP/payload/Contents/MacOS"
   STAGED_MARKER="$SWAP/install.json"
@@ -387,7 +362,7 @@ chmod +x "$EXE_DIR/T-Rex" "$EXE_DIR/trex" 2>/dev/null || true
 VERSION_INSTALLED="$(tr -d '[:space:]' < "$EXE_DIR/VERSION")"
 printf '%s' "$VERSION_INSTALLED" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "The package specifies an invalid version."
 TARGET_VERSION="$VERSION_INSTALLED"
-printf '{"product":"T-Rex","version":"%s","runtime":"%s-%s","sha256":"%s","source":"%s"}\n' "$VERSION_INSTALLED" "$PLATFORM" "$ARCH" "$ACTUAL" "$SOURCE_KIND" > "$STAGED_MARKER"
+printf '{"product":"T-Rex","version":"%s","runtime":"%s-%s","sha256":"%s","source":"%s"}\n' "$VERSION_INSTALLED" "$PLATFORM" "$ARCH" "$ACTUAL" "package" > "$STAGED_MARKER"
 
 STEP="close-processes"
 require_closed
@@ -526,18 +501,6 @@ if [ -d "$SWAP/previous" ]; then
   else KEPT="$SWAP/previous"; say "Could not remove the previous version yet; it stays in $KEPT."; fi
 fi
 rm -f "$SWAP/previous.install.json"
-
-# Retire the installation that was moved (Linux): its folder, its agex command and its menu entry. Only owned files are touched.
-if [ -n "$FROM_FOLDER" ] && owned_any_marker "$FROM_FOLDER/install.json"; then
-  if [ -L "$BIN_DIR/agex" ]; then
-    case "$(readlink "$BIN_DIR/agex")" in "$FROM_FOLDER"/*) rm -f "$BIN_DIR/agex" ;; esac
-  fi
-  if [ ! -e "$BIN_DIR/agex" ]; then
-    printf '#!/bin/sh\necho "agex is now trex" >&2\nexec "%s" "$@"\n' "$BIN_TARGET" > "$BIN_DIR/agex" && chmod +x "$BIN_DIR/agex" && say "The agex command now forwards to trex"
-  fi
-  if [ -f "$LEGACY_DESKTOP_FILE" ] && grep -Fq "$FROM_FOLDER/" "$LEGACY_DESKTOP_FILE"; then rm -f "$LEGACY_DESKTOP_FILE"; fi
-  if rm -rf "$FROM_FOLDER" 2>/dev/null; then say "Removed the old AGEX installation ($FROM_FOLDER)"; else say "Could not remove $FROM_FOLDER; T-Rex no longer uses it."; fi
-fi
 
 INSTALLING=0
 echo "T-Rex $VERSION_INSTALLED is installed."

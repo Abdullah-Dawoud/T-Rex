@@ -63,9 +63,7 @@ T-Rex starts, but does not include, programs the user installed: the agent CLIs 
 
 The reviewed Caveman General skill is bundled from Microsoft HVE Core at commit `854593cab3f35b3c57035c88794b705b4b64e6a0` under the MIT License. Its unmodified skill text and complete upstream license are retained in `src/Trex.Core/Skills/Reviewed/caveman-hve/`. Copyright (c) Microsoft Corporation. Source: https://github.com/microsoft/hve-core/tree/854593cab3f35b3c57035c88794b705b4b64e6a0/.github/skills/experimental/caveman. This is a separate publisher and version from other Caveman skills. Installing the bundled reviewed version remains an explicit user action.
 
-Competitor projects reviewed for [reports/competitive-analysis.md](reports/competitive-analysis.md) were studied for features only.
-
-The T-Rex brand images originate from user-supplied JPEGs. The active transparent PNG is a background-extraction edit of the replacement supplied on 2026-11-03; see `src/Trex.Desktop/Assets/TREX-IDENTITY.md` for provenance. Creator and public redistribution rights remain unverified. This notice is not a license grant. See [the T-Rex release-readiness report](reports/trex-product-recovery-release-readiness.md).
+The T-Rex brand images originate from user-supplied JPEGs. The active transparent PNG is a background-extraction edit of the replacement supplied on 2026-11-03; see `src/Trex.Desktop/Assets/TREX-IDENTITY.md` for provenance. Creator and public redistribution rights remain unverified. This notice is not a license grant.
 
 ## Bundled Spec Kit files
 

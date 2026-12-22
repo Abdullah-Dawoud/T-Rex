@@ -11,7 +11,7 @@ public sealed class TrexCapabilityProjectionTests
     public void Instruction_compatibility_matches_dispatch_but_MCP_gateway_remains_universal()
     {
         using var box = new Sandbox("capability-instructions");
-        var adapter = box.Core().Registry.Get("agex-models")!;
+        var adapter = box.Core().Registry.Get("trex-models")!;
         Assert.False(AgentToolSupport.CanReceive(adapter, new SkillManifest { Kind = SkillKind.Instructions }));
         Assert.True(AgentToolSupport.CanReceive(new OllamaAdapter(() => "fixture"), new SkillManifest { Kind = SkillKind.Instructions }));
         Assert.True(AgentToolSupport.CanReceive(adapter, new SkillManifest { Kind = SkillKind.Mcp, SupportedAgents = ["codex"] }));

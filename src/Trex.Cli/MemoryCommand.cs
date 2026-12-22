@@ -60,7 +60,7 @@ internal static class MemoryCommand
                 if (args.Contains("--review-tools"))
                 {
                     var reviewCore = new TrexCore(platform);
-                    var executable = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "trex.exe" : "agex");
+                    var executable = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "trex.exe" : "trex");
                     reviewCore.Skills.AddMcpServer("T-Rex demo knowledge", executable, ["memory", "mcp", "--project", projectPath], new Dictionary<string, string>(),
                         "tirex-demo-knowledge", "Local review fixture: read-only memory for the synthetic demo project. No external API, package download or agent call is needed for a server handshake.");
                     reviewCore.Skills.AddMcpServer("T-Rex demo code", executable, ["memory", "mcp", "--project", projectPath, "--code-read"], new Dictionary<string, string>(),
@@ -69,7 +69,7 @@ internal static class MemoryCommand
                 foreach (var text in new[] { "Payment certificates require an idempotency key to prevent duplicate treasury entries.", "المستخلص يحتاج مفتاح منع التكرار قبل إنشاء حركة الخزينة.", "Current source and tests outrank historical AI claims." })
                     store.Record(user, new() { Content = text, Kind = MemoryKind.Decision, Source = new("user", "phase2-demo", "Synthetic review fixture") });
                 store.Record(user, new() { Content = "Prefer small reversible changes with focused tests.", Scope = MemoryScope.Global, Kind = MemoryKind.DeveloperPreference, Source = new("user", "phase2-demo-global", "Explicit synthetic reusable preference") });
-                new MemoryIngestion(store).Import(user, new("agex", "phase2-demo-source", "Synthetic candidate review", DateTimeOffset.UnixEpoch,
+                new MemoryIngestion(store).Import(user, new("trex", "phase2-demo-source", "Synthetic candidate review", DateTimeOffset.UnixEpoch,
                     [new("demo-message", "user", "Decision: preserve project isolation before ranking.\nLesson: stale code summaries require current-source inspection.", null)]));
                 if (args.Contains("--review-tools"))
                 {
@@ -108,7 +108,7 @@ internal static class MemoryCommand
             case "rebuild": store.RebuildIndexes(); result = new { rebuilt = true }; break;
             case "import":
                 if (file is null || new FileInfo(file).Length > 32 * 1024 * 1024) throw new ArgumentException("Choose an export up to 32 MiB.");
-                var provider = Option(args, "--provider") ?? "agex";
+                var provider = Option(args, "--provider") ?? "trex";
                 var importer = MemoryIngestion.Importers.FirstOrDefault(i => i.Provider == provider) ?? throw new ArgumentException("Unsupported provider. Supported: trex, chatgpt, opencode, codex.");
                 result = new { completed = await new MemoryIngestion(store).ImportFileAsync(user, provider, file, projectPath) }; break;
             default: throw new ArgumentException("Unknown memory command.");
