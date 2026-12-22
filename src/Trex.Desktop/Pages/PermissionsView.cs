@@ -179,9 +179,10 @@ public static class PermissionsView
             modes.Children.Add(radio);
         }
         var switches = Kit.Column(4);
+        switches.Classes.Add("rows");
         foreach (var (label, help, get, set) in Items)
         {
-            var toggle = new ToggleSwitch { IsChecked = get(workspace.Settings.Permissions), OnContent = "On", OffContent = "Off" };
+            var toggle = new ToggleSwitch { IsChecked = get(workspace.Settings.Permissions), OnContent = "", OffContent = "" };
             AutomationProperties.SetName(toggle, label);
             toggle.IsCheckedChanged += async (_, _) =>
             {
@@ -212,7 +213,7 @@ public static class PermissionsView
         exception.FontWeight = FontWeight.SemiBold;
         var always = Kit.Column(4, Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Headline, "small"), exception,
             Kit.Text(Trex.Core.Orchestration.ApprovalPromises.Detail, "caption"));
-        return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), projectProfile, modeLine, profileReason,
+        return Kit.Column(10, Kit.Text("How the AI may work in this project", "subtitle"), Kit.Column(10, projectProfile, modeLine, profileReason),
             Kit.Text("Approval mode", "subtitle"), modes,
             // The promise text describes what the switch does, and read on its own it sounds like what is already happening. A row
             // that says "Off." first cannot be mistaken for the current state (trial: a new install read it as already on).

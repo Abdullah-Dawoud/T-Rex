@@ -29,7 +29,7 @@ public sealed class SettingsStickyTitleTests
             main.Navigate("settings");
             main.Page<Trex.Desktop.Pages.SettingsPage>("settings").ShowSection("diagnostics");
             for (var i = 0; i < 20; i++) { main.UpdateLayout(); await Task.Delay(50); }
-            var title = main.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Settings" && text.Classes.Contains("title"));
+            var title = main.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Diagnostics" && text.Classes.Contains("title"));
             var general = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "General");
             var before = (title.TranslatePoint(default, main)!.Value.Y, general.TranslatePoint(default, main)!.Value.Y);
             var body = main.GetVisualDescendants().OfType<ScrollViewer>().Where(viewer => viewer.Extent.Height > viewer.Viewport.Height + 1

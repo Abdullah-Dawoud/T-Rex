@@ -300,7 +300,7 @@ public static class Kit
 
     public static ToggleSwitch Toggle(string label, bool value, Action<bool> changed, string? description = null)
     {
-        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "On", OffContent = "Off" };
+        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
         toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
         AutomationProperties.SetName(toggle, label);
         return toggle;
@@ -313,6 +313,10 @@ public static class Kit
         return new AdaptivePair(Column(2, Text(label, "body"), help is null ? null : Text(help, "small")), control)
         { Margin = new Thickness(0, Space2) };
     }
+
+    /// <summary>A settings row whose left side says more than one line of help.</summary>
+    public static Control DetailRow(string label, Control detail, Control control) =>
+        new AdaptivePair(Column(2, Text(label, "body"), detail), control) { Margin = new Thickness(0, Space2) };
 
     public static Grid IconLabel(Control icon, Control label, double gap)
     {

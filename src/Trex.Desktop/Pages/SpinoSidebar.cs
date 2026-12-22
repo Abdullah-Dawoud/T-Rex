@@ -20,7 +20,8 @@ public sealed class SpinoSidebar : DockPanel
     private readonly ScrollViewer _scroll;
     private readonly List<TextBlock> _labels = [];
     private readonly List<Button> _buttons = [];
-    private readonly Button _settings, _newChat, _contacts, _routines, _tasks;
+    private readonly Button _settings, _newChat, _contacts, _routines, _tasks, _newFolder;
+    private readonly Avalonia.Controls.Primitives.UniformGrid _pairs = new() { Columns = 2, ColumnSpacing = 4, RowSpacing = 2 };
     private readonly TextBlock _chatsTitle;
     private bool _rail;
 
@@ -31,13 +32,14 @@ public sealed class SpinoSidebar : DockPanel
         _contacts = Row(Icons.Person, "Contacts", "Contacts", () => _ = page.OpenContactsAsync());
         _routines = Row(Icons.Repeat, "Routines", "Routines", () => _ = page.OpenRoutinesAsync());
         _tasks = Row(Icons.Calendar, "Tasks", "Tasks", () => _ = page.OpenTasksAsync());
+        _newFolder = Row(Icons.Folder, "New folder", "New folder", () => _ = page.NewFolderAsync());
         _settings = Row(Icons.Gear, "Settings", "Spino settings", () => page.ShowSection("Settings"));
         _chatsTitle = Kit.Text("Chats", "caption", "Text3Brush");
         _chatsTitle.Margin = new Thickness(9, 12, 0, 4);
         _scroll = new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        var line = new Border { Height = 1, Margin = new Thickness(6, 6) };
-        line.Res(Border.BackgroundProperty, "BorderBrush");
-        var top = new StackPanel { Spacing = 4, Children = { _newChat, line, _contacts, _routines, _tasks } };
+        // Two to a row, like T-Rex's side, so the chats get the room.
+        _pairs.Children.AddRange([_contacts, _routines, _tasks, _newFolder]);
+        var top = new StackPanel { Spacing = 2, Children = { _newChat, _pairs } };
         var bottom = new StackPanel { Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Children = { _settings } };
         SetDock(top, Dock.Top);
         SetDock(bottom, Dock.Bottom);
@@ -62,6 +64,7 @@ public sealed class SpinoSidebar : DockPanel
             button.HorizontalContentAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             button.Padding = rail ? new Thickness(0, 5) : new Thickness(9, 5);
         }
+        _pairs.Columns = rail ? 1 : 2;
         _chatsTitle.IsVisible = !rail;
         _scroll.IsVisible = !rail;
     }
@@ -80,15 +83,8 @@ public sealed class SpinoSidebar : DockPanel
         var byId = chats.ToDictionary(chat => chat.Id, StringComparer.Ordinal);
         var inFolder = folders.SelectMany(f => f.Chats).ToHashSet(StringComparer.Ordinal);
 
-        // Folders first ("Applications" with its CV), each with its references and its chats.
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(9, 4, 0, 2) };
-        head.Children.Add(Kit.Text("Folders", "caption", "Text3Brush"));
-        var add = Kit.IconButton(Icons.Plus, "New folder", () => _ = _page.NewFolderAsync());
-        add.Classes.Add("inline");
-        head.Children[0].VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(add, 1);
-        head.Children.Add(add);
-        _list.Children.Add(head);
+        // Folders first ("Applications" with its CV), each with its references and its chats. "New folder" stands with the buttons above.
+        if (folders.Count > 0) _list.Children.Add(ChatRow.PeriodTitle("Folders", first: true));
         foreach (var folder in folders)
         {
             _list.Children.Add(FolderButton(folder));
@@ -99,12 +95,23 @@ public sealed class SpinoSidebar : DockPanel
                 else if (id == current) _list.Children.Add(Indented(ChatButton(new SpinoChat(current, "New chat", DateTimeOffset.Now), saved: false)));
         }
 
-        var chatsTitle = Kit.Text("Chats", "caption", "Text3Brush");
-        chatsTitle.Margin = new Thickness(9, 10, 0, 2);
-        _list.Children.Add(chatsTitle);
+        var period = "";
+        void Heading(DateTimeOffset when)
+        {
+            if (ChatRow.Period(when, DateTimeOffset.Now) is var heading && heading == period) return;
+            _list.Children.Add(ChatRow.PeriodTitle(heading, first: _list.Children.Count == 0));
+            period = heading;
+        }
         if (chats.All(chat => chat.Id != current) && !inFolder.Contains(current))
+        {
+            Heading(DateTimeOffset.Now);
             _list.Children.Add(ChatButton(new SpinoChat(current, "New chat", DateTimeOffset.Now), saved: false));
-        foreach (var chat in chats.Where(chat => !inFolder.Contains(chat.Id))) _list.Children.Add(ChatButton(chat, saved: true));
+        }
+        foreach (var chat in chats.Where(chat => !inFolder.Contains(chat.Id)))
+        {
+            Heading(chat.Updated);
+            _list.Children.Add(ChatButton(chat, saved: true));
+        }
         if (chats.Count == 0)
         {
             var hint = Kit.Text("Your chats with Spino show here.", "small", "Text3Brush");
@@ -172,17 +179,9 @@ public sealed class SpinoSidebar : DockPanel
 
     private Button ChatButton(SpinoChat chat, bool saved)
     {
-        var title = new TextBlock { Text = chat.Title, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
-        title.FlowDirection = SpinoEngine.IsArabic(chat.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        title.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var button = new Button { Content = title, Tag = chat.Id, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 5) };
-        button.Classes.Add("nav");
-        button.Click += (_, _) => _page.OpenChat(chat.Id);
-        AutomationProperties.SetName(button, chat.Title);
-        ToolTip.SetTip(button, chat.Title);
-        if (saved)
+        var menu = saved ? new ContextMenu() : null;
+        if (menu is not null)
         {
-            var menu = new ContextMenu();
             var move = new MenuItem { Header = "Move to folder" };
             foreach (var folder in _folders)
             {
@@ -203,8 +202,12 @@ public sealed class SpinoSidebar : DockPanel
             var delete = new MenuItem { Header = "Delete chat" };
             delete.Click += (_, _) => _page.DeleteChat(chat.Id);
             menu.Items.Add(delete);
-            button.ContextMenu = menu;
         }
+        var button = ChatRow.Create(chat.Title, saved ? ChatRow.Ago(chat.Updated) : "", menu);
+        button.Tag = chat.Id;
+        button.Click += (_, _) => _page.OpenChat(chat.Id);
+        AutomationProperties.SetName(button, chat.Title);
+        ToolTip.SetTip(button, chat.Title);
         return button;
     }
 
@@ -212,7 +215,7 @@ public sealed class SpinoSidebar : DockPanel
     {
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
         _labels.Add(text);
-        var button = new Button { Content = Kit.Row(12, Kit.Icon(icon, 18), text) };
+        var button = new Button { Content = Kit.Row(label is "New chat" or "Settings" ? 12 : 8, Kit.Icon(icon, 18), text) };
         button.Classes.Add("nav");
         button.Click += (_, _) => action();
         AutomationProperties.SetName(button, name);

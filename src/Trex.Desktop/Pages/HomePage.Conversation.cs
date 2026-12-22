@@ -11,7 +11,8 @@ namespace Trex.Desktop.Pages;
 public sealed partial class HomePage
 {
     private readonly HashSet<string> _expandedTaskDetails = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _collapsedSummaries = new(StringComparer.Ordinal);
+    /// <summary>The turns whose details the person opened or closed; the others follow the default (open only when something needs a look).</summary>
+    private readonly Dictionary<string, bool> _summaryOpen = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Under a finished reply: one bordered table (agents that ran, tokens, time, total, files changed) with a single collapse toggle,
@@ -24,7 +25,42 @@ public sealed partial class HomePage
         var table = summary.Rows.Count > 0 || summary.Files.Count > 0 ? SummaryTable(session, summary) : null;
         var hasSteps = session.Mode != "chat" && session.Events.Count > 0;
         var details = summary.HasErrors || session.Tasks.Count > 0 || hasSteps ? BuildTaskDetails(session, summary.HasErrors) : null;
-        return table is null && details is null ? null : Kit.Column(8, table, details);
+        return table is null && details is null ? null : DetailsLine(session, summary, Kit.Column(8, table, details));
+    }
+
+    /// <summary>
+    /// What a finished turn cost, on one quiet line under its answer: the time, the tokens, who answered and how many files changed. The table, the
+    /// plan and the steps open under it, so a chat reads as a chat. A turn with an error or unfinished work opens by itself.
+    /// </summary>
+    private Control DetailsLine(Session session, ExecutionSummary summary, Control body)
+    {
+        var needsLook = summary.HasErrors || session.Tasks.Any(task => task.State is not (TaskState.Done or TaskState.Skipped or TaskState.Cancelled));
+        var open = _summaryOpen.TryGetValue(session.Id, out var chosen) ? chosen : needsLook;
+        body.IsVisible = open;
+        var agents = summary.Rows.Select(row => row.Agent).Distinct(StringComparer.Ordinal).ToArray();
+        var parts = new[]
+        {
+            TaskContributionProjection.Precise(summary.TotalSeconds),
+            summary.TotalTokens is { } tokens ? $"{tokens:N0} tokens" : "",
+            agents.Length == 1 ? agents[0] : agents.Length > 1 ? $"{agents.Length} agents" : "",
+            summary.Files.Count > 0 ? $"{summary.Files.Count} file{(summary.Files.Count == 1 ? "" : "s")} changed" : "",
+        };
+        var chevron = Kit.Icon(Icons.ChevronDown, 11, "Text3Brush");
+        chevron.RenderTransform = new RotateTransform(open ? 0 : -90);
+        var line = new Button { Content = Kit.Row(6, chevron, Kit.Text(string.Join(" · ", parts.Where(part => part.Length > 0)), "caption", "Text3Brush")),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(6, 3), MinHeight = 26, Margin = new Avalonia.Thickness(-6, 0, 0, 0) };
+        line.Classes.Add("subtle");
+        void Name() => Avalonia.Automation.AutomationProperties.SetName(line, "Details of this answer, " + (body.IsVisible ? "shown" : "hidden"));
+        Name();
+        // Shows or hides in place: nothing is rebuilt, so the scroll position does not jump.
+        line.Click += (_, _) =>
+        {
+            body.IsVisible = !body.IsVisible;
+            _summaryOpen[session.Id] = body.IsVisible;
+            chevron.RenderTransform = new RotateTransform(body.IsVisible ? 0 : -90);
+            Name();
+        };
+        return Kit.Column(6, line, body);
     }
 
     /// <summary>
@@ -36,13 +72,13 @@ public sealed partial class HomePage
         var name = SessionStore.MakeTitle(session.Request);
         var text = Kit.Text("· " + name, "caption", "Text3Brush");
         text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.TextWrapping = TextWrapping.NoWrap;
         text.MaxWidth = 360;
         return text;
     }
 
     private Control SummaryTable(Session session, ExecutionSummary summary)
     {
-        var open = !_collapsedSummaries.Contains(session.Id);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 18, RowSpacing = 4 };
         var row = 0;
         void Cell(string text, int column, bool header = false, bool bold = false, bool right = false)
@@ -75,22 +111,9 @@ public sealed partial class HomePage
         filesLine.TextWrapping = TextWrapping.Wrap;
         var body = Kit.Column(8, grid, filesLine);
         body.Margin = new Avalonia.Thickness(12, 0, 12, 10);
-        body.IsVisible = open;
 
-        var chevron = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
-        chevron.RenderTransform = new RotateTransform(open ? 0 : -90);
-        var header = new Button { Content = Kit.Row(8, Kit.Text("Execution summary", "small"), Kit.Text(TaskContributionProjection.Precise(summary.TotalSeconds), "caption", "Text2Brush"), TurnName(session), chevron),
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(12, 8) };
-        header.Classes.Add("subtle");
-        Avalonia.Automation.AutomationProperties.SetName(header, "Execution summary, " + (open ? "shown" : "hidden"));
-        // Shows or hides in place: nothing is rebuilt, so the scroll position does not jump.
-        header.Click += (_, _) =>
-        {
-            body.IsVisible = !body.IsVisible;
-            if (body.IsVisible) _collapsedSummaries.Remove(session.Id); else _collapsedSummaries.Add(session.Id);
-            chevron.RenderTransform = new RotateTransform(body.IsVisible ? 0 : -90);
-            Avalonia.Automation.AutomationProperties.SetName(header, "Execution summary, " + (body.IsVisible ? "shown" : "hidden"));
-        };
+        var header = Kit.Row(8, Kit.Text("Execution summary", "small"), TurnName(session));
+        header.Margin = new Avalonia.Thickness(12, 10, 12, 8);
         var frame = new Border { Child = Kit.Column(0, header, body), BorderThickness = new Avalonia.Thickness(1), CornerRadius = new CornerRadius(8) };
         frame.Res(Border.BorderBrushProperty, "BorderBrush");
         frame.Res(Border.BackgroundProperty, "SurfaceBrush");

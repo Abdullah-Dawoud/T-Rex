@@ -147,15 +147,17 @@ public sealed class ConversationList : UserControl
         var title = Kit.Text(name, "small"); title.FontWeight = FontWeight.SemiBold; title.TextTrimming = TextTrimming.CharacterEllipsis; title.TextWrapping = TextWrapping.NoWrap;
         var isFolder = !key.StartsWith('*');
         var pinnedFolder = isFolder && IsFolderPinned(key);
+        if (!isFolder) title.Res(TextBlock.ForegroundProperty, "Text3Brush");
         // Icon and title flush left; the count, the actions and the expand chevron sit on the right.
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var glyph = Kit.Icon(pinnedFolder ? Icons.Star : icon, 14, pinnedFolder ? "AccentBrush" : "Text3Brush"); row.Children.Add(glyph);
+        var glyph = Kit.Icon(pinnedFolder ? Icons.Star : icon, 14, pinnedFolder ? "AccentBrush" : "Text3Brush"); row.Children.Add(glyph); glyph.IsVisible = isFolder;
         title.HorizontalAlignment = HorizontalAlignment.Left;
-        Grid.SetColumn(title, 1); row.Children.Add(title);
+        Grid.SetColumn(title, isFolder ? 1 : 0); Grid.SetColumnSpan(title, isFolder ? 1 : 2); row.Children.Add(title);
         Grid.SetColumn(count, 2); row.Children.Add(count);
         Grid.SetColumn(chevron, 4); row.Children.Add(chevron);
-        var folder = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 6) };
-        folder.Classes.Add("subtle");
+        foreach (var part in row.Children) part.VerticalAlignment = VerticalAlignment.Center;
+        var folder = new Button { VerticalContentAlignment = VerticalAlignment.Center, Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 4), MinHeight = ChatRow.RowHeight };
+        folder.Classes.Add("chatrow");
         if (isFolder)
         {
             // Pin, rename and remove, from the "..." button (shown on hover or keyboard focus) or the right-click menu.
@@ -181,15 +183,26 @@ public sealed class ConversationList : UserControl
         ToolTip.SetTip(folder, key.StartsWith('*') ? name : Trex.Core.Runtime.Redactor.ForReading(key));
         AutomationProperties.SetName(folder, $"{name} folder, {chats.Count} chat{(chats.Count == 1 ? "" : "s")}, {(open ? "expanded" : "collapsed")}");
         folder.Click += (_, _) => { if (!_collapsed.Remove(key)) _collapsed.Add(key); Refresh(true); };
-        _items.Children.Add(folder);
-        if (!open) return;
+        // Chats of no project need no heading of their own: the sidebar already says Chats, and each stretch of them says when.
+        var loose = key == "*chats";
+        if (!loose) _items.Children.Add(folder);
+        if (!open && !loose) return;
         var inner = Kit.Column(2);
-        inner.Margin = new Thickness(4, 0, 0, 4);
-        // Four recent chats per folder; "Show more..." reveals the rest. A search shows every match.
+        // A project's chats stand under its name, past its icon; chats without a project and pinned ones have no icon to stand past.
+        inner.Margin = new Thickness(isFolder ? 14 : 0, 0, 0, 4);
+        // A few recent chats per folder; "Show more" reveals the rest. A search shows every match.
+        var few = key == "*chats" ? RecentLooseChatsShown : RecentChatsShown;
+        var period = "";
         var showAll = searching || _showAll.Contains(key);
         var byId = all.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        foreach (var head in showAll ? chats : chats.Take(RecentChatsShown))
+        foreach (var head in showAll ? chats : chats.Take(few))
         {
+            // Chats that belong to no project are read by when they were: today, yesterday, last week.
+            if (key == "*chats" && ChatRow.Period(head.UpdatedAt > head.CreatedAt ? head.UpdatedAt : head.CreatedAt, DateTimeOffset.Now) is var heading && heading != period)
+            {
+                inner.Children.Add(ChatRow.PeriodTitle(heading, period.Length == 0));
+                period = heading;
+            }
             var threads = SessionThreads.HeadsOf(SessionThreads.RootId(head.Id, byId), all);
             var headRow = Row(head, all);
             if (threads.Count == 0) { inner.Children.Add(headRow); continue; }
@@ -213,11 +226,11 @@ public sealed class ConversationList : UserControl
                 inner.Children.Add(threadRow);
             }
         }
-        if (!searching && chats.Count > RecentChatsShown)
+        if (!searching && chats.Count > few)
         {
-            var more = new Button { Content = Kit.Text(showAll ? "Show less" : "Show more...", "caption"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
+            var more = new Button { Content = Kit.Text(showAll ? "Show less" : $"Show {chats.Count - few} more", "caption", "Text3Brush"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 4) };
             more.Classes.Add("subtle");
-            AutomationProperties.SetName(more, showAll ? $"Show fewer chats in {name}" : $"Show {chats.Count - RecentChatsShown} more chats in {name}");
+            AutomationProperties.SetName(more, showAll ? $"Show fewer chats in {name}" : $"Show {chats.Count - few} more chats in {name}");
             more.Click += (_, _) => { if (!_showAll.Remove(key)) _showAll.Add(key); Refresh(true); };
             inner.Children.Add(more);
         }
@@ -292,7 +305,7 @@ public sealed class ConversationList : UserControl
         Refresh(true);
     }
 
-    internal const int RecentChatsShown = 4;
+    internal const int RecentChatsShown = 4, RecentLooseChatsShown = 8;
     private readonly HashSet<string> _showAll = new(StringComparer.OrdinalIgnoreCase);
 
     private HashSet<string> Pinned()
@@ -377,71 +390,32 @@ public sealed class ConversationList : UserControl
     {
         var turns = 1;
         var id = head.ContinuedFrom;
-        var root = head;
-        while (id.Length > 0 && turns < 50 && all.FirstOrDefault(item => item.Id == id) is { } earlier) { turns++; root = earlier; id = earlier.ContinuedFrom; }
+        while (id.Length > 0 && turns < 50 && all.FirstOrDefault(item => item.Id == id) is { } earlier) { turns++; id = earlier.ContinuedFrom; }
         // The row describes the whole chain by its newest turn: the head is the newest session in it (nothing continues it), so its words and its
         // time are what the person is looking for. Titling the row with the root's request made a revision look like the chat that started hours earlier.
-        var title = Kit.Text(head.Title, "small");
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        // Each title starts where its language starts. Forced left to right, a long Arabic title lost its beginning and kept its end.
-        title.HorizontalAlignment = HorizontalAlignment.Stretch;
-        title.FlowDirection = RtlText.IsRtl(head.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        title.TextWrapping = TextWrapping.NoWrap;
-        title.Res(TextBlock.ForegroundProperty, "TextBrush");
-        // A summary read back from a file that recorded no updated_at carries the default, which printed a row with no time at all. The created time
-        // is recorded, so the row says that rather than nothing; a file written without an updated_at is still a write-path fault to find.
+        // A summary read back from a file that recorded no updated_at carries the default, so the created time stands in for it.
         var when = head.UpdatedAt > head.CreatedAt ? head.UpdatedAt : head.CreatedAt;
-        var meta = Kit.Text($"{Kit.Ago(when)}{(turns > 1 ? $" · {turns} turns" : "")}", "caption");
-        meta.HorizontalAlignment = HorizontalAlignment.Left;
-        meta.TextAlignment = TextAlignment.Left;
         var current = Workspace.Session is { } session && (session.Id == head.Id || Workspace.Thread.Any(turn => turn.Id == head.Id));
-        // One indicator only: a pulsing blue dot while this conversation is working. No status glyphs.
+        // One indicator only: a pulsing blue dot while this conversation is working, green once it finished in the background and has not been
+        // opened since, amber while it waits for an answer. No status glyphs.
         var running = Workspace.RunningSessionIds.Contains(head.Id);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
-        var text = Kit.Column(1, title, meta);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        grid.Children.Add(text);
-        // Blue while working in the background, green once it finished there and has not been opened since. Opening the chat clears the green dot.
         var unread = !running && Workspace.UnreadSessionIds.Contains(head.Id);
         // A parked run keeps its question, so the row it left says so instead of looking like ordinary work in the background.
         var waiting = Workspace.WaitingSessionIds.Contains(head.Id);
-        if (waiting)
-        {
-            meta.Text = $"{Kit.Ago(when)}{(turns > 1 ? $" · {turns} turns" : "")} · waiting for your answer";
-            meta.Foreground = new SolidColorBrush(Color.Parse("#D6A34A"));
-        }
-        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : waiting ? "#D6A34A" : "#4C9AFF")), IsVisible = running || unread || waiting, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) };
+        var dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(unread ? "#3FB950" : waiting ? "#D6A34A" : "#4C9AFF")), IsVisible = running || unread || waiting, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(dot, waiting ? "Waiting for your answer" : unread ? "Finished, not opened yet" : "Running");
         ToolTip.SetTip(dot, waiting ? "This chat is waiting for your answer. Open it to answer and carry on." : unread ? "Finished. Open the chat to read the answer." : "Running");
         if (running) Pulse(dot);
-        Grid.SetColumn(dot, 1);
-        grid.Children.Add(dot);
-        var more = new Button { Content = new TextBlock { Text = "•••", FontSize = 11, LetterSpacing = 1 }, Padding = new Thickness(6, 2), MinHeight = 24, MinWidth = 28, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
-        more.Classes.Add("subtle");
-        AutomationProperties.SetName(more, "More actions for " + head.Title);
-        ToolTip.SetTip(more, "Pin, rename or delete");
-        Grid.SetColumn(more, 2);
-        grid.Children.Add(more);
-        var button = new Button { Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 9, 6, 9), MinHeight = 46 };
-        button.Classes.Add("subtle");
-        if (current) button.Classes.Add("active");
-        // The actions button shows on hover or keyboard focus (and stays while its menu is open).
-        void Reveal() => more.Opacity = button.IsPointerOver || more.IsKeyboardFocusWithin || more.IsPointerOver ? 1 : 0;
-        button.PointerEntered += (_, _) => Reveal();
-        button.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
-        more.GotFocus += (_, _) => Reveal();
-        more.LostFocus += (_, _) => Reveal();
-        ToolTip.SetTip(button, $"{head.Title}\n{SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)} · {ModeName(head.Mode)}");
-        AutomationProperties.SetName(button, $"{head.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)}");
         var menu = new ContextMenu();
         MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
         var isPinned = Pinned().Contains(head.Id);
         menu.Items.Add(Item(isPinned ? "Unpin" : "Pin to top", () => TogglePin(head.Id)));
         menu.Items.Add(Item("Rename...", () => _ = RenameAsync(head, ChainOf(head, all), head.Title)));
         menu.Items.Add(Item("Delete...", () => _ = DeleteAsync(head, ChainOf(head, all), head.Title)));
-        button.ContextMenu = menu;
-        more.Click += (_, e) => { e.Handled = true; menu.Open(button); };  // Avalonia only opens a ContextMenu on the control it is attached to (button), never on a child.
-        menu.Closed += (_, _) => Reveal();
+        var button = ChatRow.Create(head.Title, waiting ? "answer" : ChatRow.Ago(when), menu, dot, waiting ? "WarningBrush" : null);
+        if (current) button.Classes.Add("active");
+        ToolTip.SetTip(button, $"{head.Title}\n{Kit.Ago(when)}{(turns > 1 ? $" · {turns} turns" : "")} · {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)} · {ModeName(head.Mode)}");
+        AutomationProperties.SetName(button, $"{head.Title}, {Kit.Ago(head.UpdatedAt)}, {SessionStatusText.Label(head.Status, head.ProductionReady, head.ReviewStatus, head.EndedByDenial)}");
         button.Click += (_, _) =>
         {
             // A click that opens nothing has to say so. Both of the early returns below used to be silent, and a row that only highlights

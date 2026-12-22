@@ -26,6 +26,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private readonly StackPanel _sections = new() { Spacing = 2 };
     private readonly ContentControl _body = new();
+    /// <summary>The open section's name and its one-line explanation. It stays put while the section scrolls.</summary>
+    private readonly ContentControl _title = new();
     private string _section = "general";
 
     /// <summary>The section on screen, so a test can check that a link landed where it promised.</summary>
@@ -67,22 +69,22 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     protected override Control Build()
     {
-        _body.MaxWidth = 860;
+        _body.MaxWidth = 760;
         // The section list lives in the window's left sidebar while Settings is open (see SidebarView): the page is only the content.
         var grid = new Grid();
         _body.VerticalAlignment = VerticalAlignment.Top;
         var bodyScroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         grid.Children.Add(bodyScroll);
-        var header = Kit.PageHeader("Settings");
         var page = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        page.Children.Add(header);
+        _title.MaxWidth = 760; _title.Margin = new Thickness(0, 0, 0, Kit.Space4);
+        page.Children.Add(_title);
         Grid.SetRow(grid, 1);
         page.Children.Add(grid);
         var view = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 908, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
+            Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 808, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
         };
         Show();
         return view;
@@ -191,7 +193,16 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             "diagnostics" => Diagnostics(),
             _ => General(),
         };
-        _body.Content = section is StackPanel column ? Kit.Grouped(column.Children) : Kit.Card(section, 20);
+        // The section's own heading is the page's title: "Settings" above "General" said the same thing twice.
+        if (section is not StackPanel column) { _title.Content = Kit.PageHeader(Sections.First(item => item.Id == _section).Title); _body.Content = Kit.Card(section, 20); return; }
+        if (column.Children.FirstOrDefault() is { } heading && heading.Classes.Contains("section-header"))
+        {
+            column.Children.Remove(heading);
+            heading.Margin = new Thickness(2, 0, 0, 0);
+            if (Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(heading).OfType<TextBlock>().FirstOrDefault() is { } name) { name.Classes.Remove("subtitle"); name.Classes.Add("title"); }
+            _title.Content = heading;
+        }
+        _body.Content = Kit.Grouped(column.Children);
     }
 
     private Control ModelsSection()
@@ -199,13 +210,10 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var choose = Kit.Button("Choose models", () => _ = ModelPicker.ShowAsync(Window, Workspace,
             Workspace.Members().Select(member => member.Adapter).DistinctBy(adapter => adapter.Id).ToArray(), Workspace.Project), "primary");
         var header = Kit.SectionHeader("Models & Reasoning", "Choose a model and its supported reasoning effort.");
-        // A card that holds a heading and a button and nothing else reads as broken. Say which state this is: no model
-        // is known yet, and the button is how the list is asked for.
-        return AnyModelsKnown()
-            ? Kit.Column(10, header, choose)
-            : Kit.Column(10, header,
-                Kit.Text("No models yet. Choose an AI service on an agent's card and T-Rex asks it which models it offers; the answer appears here.", "caption"),
-                choose);
+        // Say which state this is: no model is known yet, and the button is how the list is asked for.
+        return Kit.Column(10, header, Kit.SettingRow("Models", AnyModelsKnown()
+            ? "Pick the model each agent uses and how much it thinks before it answers."
+            : "No models yet. Choose an AI service on an agent's card and T-Rex asks it which models it offers; the answer appears here.", choose));
     }
 
     /// <summary>True when any member's provider has already answered with at least one model.</summary>
@@ -217,8 +225,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private Control ProviderReadiness()
     {
-        var panel = Kit.Column(10, Kit.SectionHeader("Agents & Providers", "Check that your AI accounts work for this project."),
-            Kit.Button("Open agents", () => Window.Navigate("agents"), "subtle"));
+        var panel = Kit.Column(10, Kit.SectionHeader("Agents & Providers", "Check that your AI accounts work for this project.",
+            Kit.Button("Open agents", () => Window.Navigate("agents"), "", Icons.Agent)));
         foreach (var member in Workspace.Members().DistinctBy(member => member.Id))
         {
             var state = Workspace.Readiness(member.Id);
@@ -244,22 +252,19 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 && Workspace.Core.Models.Cached(member.Id, "", project) is { Status: ModelDiscoveryStatus.Ok } catalog
                 && !Workspace.Core.Models.IsStale(member.Id, "", project) && catalog.Models.Any(item => item.Id == model))
                 selectedModel += " · in live catalog";
-            var name = Kit.SectionHeader(member.Name);
-            panel.Children.Add(name);
-            panel.Children.Add(Kit.Text(installation + " · " + auth, "small"));
-            panel.Children.Add(Kit.Text(selectedModel, "small"));
-            panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Reading files: not tested yet") + " · "
-                + (evidence.Write ? "Workspace write verified" : "Changing files: not tested yet"), "caption"));
-            panel.Children.Add(routeText);
+            var facts = Kit.Column(2, Kit.Text(installation + " · " + auth, "small"), Kit.Text(selectedModel, "small"),
+                Kit.Text((evidence.Read ? "Read verified" : "Reading files: not tested yet") + " · "
+                    + (evidence.Write ? "Workspace write verified" : "Changing files: not tested yet"), "caption"), routeText);
+            var buttons = Kit.Row(4);
             if (member.Adapter is AntigravityAdapter && AntigravityAdapter.CommandAutoUnsupportedOnWindows)
-                panel.Children.Add(Kit.Text(AntigravityAdapter.WindowsCompatibilityNote, "small", "WarningBrush"));
+                facts.Children.Add(Kit.Text(AntigravityAdapter.WindowsCompatibilityNote, "small", "WarningBrush"));
             if (member.Adapter is AntigravityAdapter && Workspace.Project is { } workspace)
             {
                 var binding = WorkspaceMcpTransport.CheckAntigravityBinding(workspace.Path);
                 var grant = S.Permissions.ReadFiles && S.Permissions.McpTools ? "File reads and connected tools enabled" : "File reads or connected tools disabled";
                 var writes = S.Permissions.WriteProject && workspace.AllowWrites != false ? "Project writes enabled" : "Project writes unavailable";
-                panel.Children.Add(Kit.Text($"T-Rex · {grant} · {writes}", "caption"));
-                panel.Children.Add(Kit.Text(binding switch
+                facts.Children.Add(Kit.Text($"T-Rex · {grant} · {writes}", "caption"));
+                facts.Children.Add(Kit.Text(binding switch
                 {
                     AntigravityWorkspaceBinding.Ready => "Workspace tools · Connection set up. Authorization is checked during use.",
                     AntigravityWorkspaceBinding.StaleRelay => "Workspace tools · Connection points to a previous T-Rex version.",
@@ -267,7 +272,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                     _ => "Workspace tools · Review the conflicting entries in the project's .agents folder.",
                 }, "caption"));
                 if (installation == "Installed" && !Workspace.IsRunning)
-                    panel.Children.Add(Kit.Button(binding switch
+                    buttons.Children.Add(Kit.Button(binding switch
                     {
                         AntigravityWorkspaceBinding.Ready => "Recheck workspace tools",
                         AntigravityWorkspaceBinding.StaleRelay => "Repair workspace tools",
@@ -276,17 +281,18 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                     }, () => _ = ConfigureWorkspaceMcpAsync(workspace, member.Id), "subtle"));
             }
             if (state == AgentReadiness.InstalledAuthRequired && member.Adapter.Setup.CanSignIn)
-                panel.Children.Add(Kit.Button("Sign in", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
+                buttons.Children.Add(Kit.Button("Sign in", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
             if (member.Adapter is OpenCodeAdapter)
             {
-                panel.Children.Add(Kit.Button("Choose OpenCode model", () => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project), "subtle"));
+                buttons.Children.Add(Kit.Button("Choose model", () => _ = ModelPicker.ShowAsync(Window, Workspace, [member.Adapter], Workspace.Project), "subtle"));
                 if (state is AgentReadiness.InstalledReady or AgentReadiness.InstalledUnverified)
-                    panel.Children.Add(Kit.Button("Connect OpenCode provider", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
+                    buttons.Children.Add(Kit.Button("Connect provider", () => _ = Workspace.StartSignInAsync(member.Id), "subtle"));
                 if (Workspace.Project is not null && member.Model is { Length: > 0 } && !Workspace.IsRunning)
-                    panel.Children.Add(Kit.Button("Verify read access", () => _ = Workspace.StartAsync(
+                    buttons.Children.Add(Kit.Button("Verify read access", () => _ = Workspace.StartAsync(
                         "Inspect the selected project using native read tools. List its immediate files. Read one text file if available and report its name. Do not change anything or run shell commands.",
                         agentIds: [member.Id], mode: ChatMode.Ask), "subtle"));
             }
+            panel.Children.Add(Kit.DetailRow(member.Name, facts, buttons));
         }
         return panel;
     }
@@ -305,7 +311,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)
     {
-        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "On", OffContent = "Off" };
+        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
         toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
         return toggle;
     }
@@ -356,14 +362,24 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Text size", "Makes all text larger or smaller.", Kit.Row(8, scale, label)));
     }
 
-    private Control Safety() => Kit.Column(4,
-        Kit.SectionHeader("Permissions", PermissionsNote),
-        PermissionsView.Build(Workspace),
-        Kit.Divider(),
-        AgentAccess(),
-        Kit.Divider(),
+    /// <summary>The permission choices, each group in a card of its own under its heading, like every other section.</summary>
+    private Control Safety()
+    {
+        var page = Kit.Column(4, Kit.SectionHeader("Permissions", PermissionsNote));
+        foreach (var item in Rows(PermissionsView.Build(Workspace)).Concat(Rows(AgentAccess())).ToArray())
+        {
+            (item.Parent as Panel)?.Children.Remove(item);
+            page.Children.Add(item is TextBlock text && text.Classes.Contains("subtitle") ? Kit.SectionHeader(text.Text ?? "") : item);
+        }
+        page.Children.Add(Kit.SectionHeader("Undo"));
+        page.Children.AddRange([
         Kit.SettingRow("Ask before changes that cannot be undone", "In Smart approvals, T-Rex asks once per request when there is no undo point to go back to, unless you trusted the folder.", Toggle(S.Approvals.AskBeforeWrites, value => { S.Approvals.AskBeforeWrites = value; Save(); })),
-        Kit.SettingRow("Keep an undo point before the AI changes files", "Lets you undo a task's changes. Needs Git in this project.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); })));
+        Kit.SettingRow("Keep an undo point before the AI changes files", "Lets you undo a task's changes. Needs Git in this project.", Toggle(S.Approvals.SnapshotBeforeWrites, value => { S.Approvals.SnapshotBeforeWrites = value; Save(); }))]);
+        return page;
+
+        static IEnumerable<Control> Rows(Control block) => block is StackPanel panel
+            ? panel.Children.SelectMany(child => child.Classes.Contains("rows") ? Rows(child) : [child]) : [block];
+    }
 
     private Control Privacy() => Kit.Column(10,
         Kit.SectionHeader("Privacy & Security"),
@@ -415,7 +431,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             return Kit.Column(8, Kit.SectionHeader("Updates"),
                 Kit.Text($"This build uses T-Rex {TrexInfo.VersionLine}. Release updates are disabled. Use a verified T-Rex package to upgrade.", "body"));
 
-        var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.VersionLine}.", "body");
+        var status = Kit.Text(_update?.Message ?? $"You have T-Rex {TrexInfo.VersionLine}.", "small");
         var progress = new ProgressBar { IsVisible = false, Minimum = 0, Maximum = 1, Height = 6 };
         // One step: download, verify (signature over SHA256SUMS.txt, then the package and the release's installer), close, install, start the new version.
         var install = Kit.Button("Restart to update", async () =>
@@ -447,10 +463,9 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         manual.IsVisible = UpdateOffersManualDownload(_update);
         return Kit.Column(10,
             Kit.SectionHeader("Updates", "Updates come from T-Rex's GitHub releases and are checked before anything runs."),
-            status,
+            Kit.DetailRow("Your version", status, Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install, manual)),
             _update?.Available == true && _update.Notes.Length > 0 ? new Expander { Header = "What's new", Content = Kit.Selectable(_update.Notes, "small"), HorizontalAlignment = HorizontalAlignment.Stretch } : null,
             progress,
-            Kit.Row(8, Kit.Button("Check now", async () => { status.Text = "Checking..."; _update = await Workspace.Core.Updates.CheckAsync(CancellationToken.None); Show(); }, "", Icons.Refresh), install, manual),
             Kit.SettingRow("Check for updates automatically", "Once a day, when T-Rex starts.", Toggle(S.CheckForUpdates, value => { S.CheckForUpdates = value; Save(); })),
             Kit.Text(SignatureCaption(_update), "caption"));
     }
@@ -589,6 +604,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         var report = Workspace.Core.DiagnosticsReport(Workspace.Scan);
         var text = Kit.Selectable(report, "mono");
         var repairOutput = Kit.Column(4);
+        repairOutput.IsVisible = false;
         return Kit.Column(10,
             Kit.SectionHeader("Diagnostics", "Share this when asking for help. Tokens, passwords and your user name are removed."),
             Kit.Wrap(
@@ -597,6 +613,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 {
                     var actions = await Task.Run(() => Workspace.Core.Repair());
                     repairOutput.Children.Clear();
+                    repairOutput.IsVisible = true;
                     foreach (var action in actions)
                         repairOutput.Children.Add(Kit.Row(8, Kit.Badge(action.Status, action.Status switch { "OK" => Tone.Success, "FIXED" => Tone.Info, "FAILED" => Tone.Danger, _ => Tone.Neutral }), Kit.Text($"{action.Area}: {action.Detail}", "small")));
                     await Workspace.ScanAsync();

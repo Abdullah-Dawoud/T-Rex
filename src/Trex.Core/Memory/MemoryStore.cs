@@ -17,7 +17,7 @@ public sealed partial class MemoryStore(string databasePath)
         var lease = maintenance ? null : MaintenanceLease(false);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = DatabasePath, Pooling = false, DefaultTimeout = 5,
+            DataSource = DatabasePath, Pooling = false, DefaultTimeout = 20, // Writers queue here: on a slow disk a short wait gave up and lost the record.
         }.ToString());
         try
         {

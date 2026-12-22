@@ -1376,25 +1376,30 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         var headlineText = Kit.Selectable(session.EndedByDenial ? RunOutcomeWords.DeclinedHeadline : outcome.Headline, "title");
         headlineText.TextWrapping = TextWrapping.Wrap;
         var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
-        var body = Kit.Column(12,
-            headlineText,
+        // A run that simply finished is said once, in the run header above: its card starts with the answer, not with "Request completed" twice more.
+        var plain = !failed && session.Status == SessionStatus.Complete && outcome.Headline == "Request completed.";
+        var badges =
             // On a declined run the headline above already says the person declined and what was refused. The badge row does not draw the state word a
             // second time on the same card; the run header keeps it, which is where a run's state belongs.
-            Kit.Wrap(session.EndedByDenial ? null : Kit.Badge(text, tone, icon, selectable: true),
+            Kit.Wrap(session.EndedByDenial || plain ? null : Kit.Badge(text, tone, icon, selectable: true),
                 hasOutputs && !outcome.ProductionReady ? Kit.Badge("Saved files", Tone.Info, selectable: true) : null,
                 outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null,
                 // A review that did not run because of a setting is worth a way to change that setting (finding 234).
                 // A way in, not a nag: the link goes to the row itself and nothing is turned on for them.
-                ReviewSettingLink(outcome.ReviewStatus)),
+                ReviewSettingLink(outcome.ReviewStatus));
+        // What was said comes first, then the files, then what it cost. A run that did not finish leads with what happened and ends with what to do.
+        var words = failed ? Recovery(session, outcome) : outcome.Reason.Length > 0 ? ConversationMarkdown(outcome.Reason, session) : null;
+        var cost = BuildExecutionSummary(session);
+        var body = Kit.Column(12,
+            plain ? null : headlineText,
+            badges.Children.Count > 0 ? badges : null,
             Who(session, outcome),
-            BuildExecutionSummary(session),
+            failed ? cost : words,
             ChangesTable(session),
             DeliverableActions(session),
             PersistenceWarning(session),
             PartialResponse(session),
-            failed ? Recovery(session, outcome) : outcome.Reason.Length > 0 ? Kit.Column(10,
-                outcome.Reason.TrimStart().StartsWith('#') ? null : Kit.Selectable("Summary", "subtitle"), ConversationMarkdown(outcome.Reason, session)) : null,
-            null);
+            failed ? words : cost);
         // Cost telemetry, not a result: tokens and throughput sit behind the disclosure with the verification. A person who asked for a one-line
         // text file should not be reading "195.8/s average", and that number means nothing outside this codebase.
         var usage = HomeLiveProjection.Build(session, Workspace.IsRunning).Usage;
@@ -1525,10 +1530,20 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     {
         var text = Kit.Selectable(message, "body");
         text.TextWrapping = TextWrapping.Wrap;
-        var bubble = new Border { Child = Kit.Column(4, text, extra, Kit.Row(2, Kit.IconButton(Icons.Copy, "Copy your message", () => _ = Window.CopyAsync(message)), turn is null ? null : RewindActions(turn))), Padding = new Thickness(14, 10), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680 };
-        bubble.Res(Border.BackgroundProperty, "AccentSoftBrush");
-        AutomationProperties.SetName(bubble, "Your message");
-        return bubble;
+        var bubble = new Border { Child = Kit.Column(6, text, extra), Padding = new Thickness(16, 11), CornerRadius = new CornerRadius(18, 18, 5, 18), HorizontalAlignment = HorizontalAlignment.Right };
+        bubble.Res(Border.BackgroundProperty, "SurfaceHoverBrush");
+        // The actions stand under the message, faint until the pointer or the keyboard is there, so the message is only its words.
+        var actions = Kit.Row(2, Kit.IconButton(Icons.Copy, "Copy your message", () => _ = Window.CopyAsync(message)), turn is null ? null : RewindActions(turn));
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        var whole = new Border { Child = Kit.Column(2, bubble, actions), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680, Background = Brushes.Transparent };
+        void Reveal() => actions.Opacity = whole.IsPointerOver || actions.IsKeyboardFocusWithin ? 1 : .35;
+        Reveal();
+        whole.PointerEntered += (_, _) => Reveal();
+        whole.PointerExited += (_, _) => Reveal();
+        actions.GotFocus += (_, _) => Reveal();
+        actions.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(Reveal);
+        AutomationProperties.SetName(whole, "Your message");
+        return whole;
     }
 
     private void RefreshUserBubble()

@@ -240,8 +240,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         }
         if (_searchButton is not null) _searchButton.IsVisible = !rail && !SpinoShown;
         if (_chatsRow is not null) _chatsRow.IsVisible = !rail;
-        if (_libraryHeader is not null) _libraryHeader.IsVisible = !rail;
-        ApplyLibrary();
+        _pairs.Columns = rail ? 1 : 2;
         // In the narrow rail the two foot buttons stand one above the other.
         _navFoot.ColumnDefinitions = new ColumnDefinitions(rail ? "*" : "*,Auto");
         _navFoot.RowDefinitions = new RowDefinitions(rail ? "Auto,Auto" : "Auto");
@@ -252,33 +251,11 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         }
     }
 
-    /// <summary>What agents work with, under one heading in the sidebar.</summary>
-    private static readonly HashSet<string> LibraryPages = ["agents", "skills", "memory", "connections", "sessions"];
-    private const string LibraryFoldedKey = "library_folded";
-    private readonly StackPanel _library = new() { Spacing = 2 };
+    /// <summary>The pages that stand two to a row in the sidebar, so the chats get the room.</summary>
+    private static readonly HashSet<string> PairedPages = ["projects", "agents", "skills", "memory", "connections", "sessions"];
+    private readonly Avalonia.Controls.Primitives.UniformGrid _pairs = new() { Columns = 2, ColumnSpacing = 4, RowSpacing = 2 };
     private readonly Grid _navFoot = new() { ColumnSpacing = 4, RowSpacing = 4 };
-    private Button? _libraryHeader;
-    private Control? _libraryChevron, _chatsRow;
-    private bool _libraryOpen = true;
-
-    internal bool LibraryOpen => _libraryOpen;
-
-    internal void SetLibraryOpen(bool open)
-    {
-        _libraryOpen = open;
-        _workspace.Settings.AdditionalData ??= new();
-        _workspace.Settings.AdditionalData[LibraryFoldedKey] = System.Text.Json.JsonSerializer.SerializeToElement(!open);
-        _workspace.SaveSettings();
-        ApplyLibrary();
-    }
-
-    /// <summary>Folded, the library still shows the page the person is on, so the sidebar always says where they are.</summary>
-    private void ApplyLibrary()
-    {
-        foreach (var id in LibraryPages)
-            if (_navButtons.TryGetValue(id, out var button)) button.IsVisible = _sidebarCollapsed || _libraryOpen || button.Classes.Contains("active");
-        if (_libraryChevron is not null) _libraryChevron.RenderTransform = new RotateTransform(_libraryOpen ? 0 : -90);
-    }
+    private Control? _chatsRow;
 
     private readonly Panel _navSlot = new() { Width = SidebarWidth };
     private ConversationList? _sidebarList;
@@ -687,7 +664,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
             var label = new TextBlock { Text = page.Title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
             _navLabels.Add(label);
             var icon = Kit.Icon(page.Icon, 18);
-            var row = Kit.Row(12, icon, label);
+            var row = Kit.Row(PairedPages.Contains(id) ? 8 : 12, icon, label);
             if (id == "downloads")
             {
                 _downloadGlow = new Border { CornerRadius = new CornerRadius(7) };
@@ -722,29 +699,17 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
                 _nav.Children.Add(homeRow);
                 continue;
             }
-            // The things agents work with sit together under one heading that folds; Downloads is an icon beside Settings at the foot.
+            // The other pages stand two to a row; Downloads is an icon beside Settings at the foot.
             if (id is "settings") { _navFoot.Children.Add(button); continue; }
             if (id is "downloads") { Grid.SetColumn(button, 1); _navFoot.Children.Add(button); label.IsVisible = false; _navLabels.Remove(label); continue; }
-            if (LibraryPages.Contains(id)) { _library.Children.Add(button); continue; }
+            if (PairedPages.Contains(id)) { _pairs.Children.Add(button); continue; }
             _nav.Children.Add(button);
         }
         _navBottom.Children.Add(_navFoot);
-        var fold = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
-        _libraryChevron = fold;
-        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        heading.Children.Add(Kit.Text("Library", "caption", "Text3Brush"));
-        Grid.SetColumn(fold, 1); heading.Children.Add(fold);
-        _libraryHeader = new Button { Content = heading, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 4), Margin = new Thickness(0, 6, 0, 0), MinHeight = 24 };
-        _libraryHeader.Classes.Add("subtle");
-        AutomationProperties.SetName(_libraryHeader, "Show or hide the library");
-        ToolTip.SetTip(_libraryHeader, "Agents, skills, tools, memory and saved work");
-        _libraryHeader.Click += (_, _) => SetLibraryOpen(!_libraryOpen);
-        _libraryOpen = !(_workspace.Settings.AdditionalData?.TryGetValue(LibraryFoldedKey, out var folded) == true && folded.ValueKind == System.Text.Json.JsonValueKind.True);
-        _nav.Children.Add(_libraryHeader);
-        _nav.Children.Add(_library);
+        _nav.Children.Add(_pairs);
         // The chats have a heading of their own, with their search on it.
         var chatsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(9, 8, 0, 0) };
-        var chatsTitle = Kit.Text("Recent", "caption", "Text3Brush");
+        var chatsTitle = Kit.Text("Chats", "caption", "Text3Brush");
         chatsTitle.VerticalAlignment = VerticalAlignment.Center;
         chatsRow.Children.Add(chatsTitle);
         _searchButton.Classes.Add("inline");
@@ -768,7 +733,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         _navHost.HorizontalAlignment = HorizontalAlignment.Left;
         _navHost.BorderThickness = new Thickness(0, 0, 1, 0);
         _navHost.Res(Border.BorderBrushProperty, "BorderBrush");
-        _navHost.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _navHost.Res(Border.BackgroundProperty, "PanelBrush");
         _navSlot.Children.Add(_navHost);
         _shell.Children.Add(_navSlot);
         _sidebarCollapsed = ReadSidebarCollapsed();
@@ -785,7 +750,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         RestorePanel();
         _sidePanel.BorderThickness = new Thickness(1, 0, 0, 0);
         _sidePanel.Res(Border.BorderBrushProperty, "BorderBrush");
-        _sidePanel.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _sidePanel.Res(Border.BackgroundProperty, "PanelBrush");
         _shell.ColumnDefinitions[3].Width = new GridLength(Math.Clamp(_workspace.Settings.WorkspacePanelWidth, PanelMinWidth, PanelMaxWidth));
         _shell.ColumnDefinitions[3].MinWidth = 0;
         _shell.ColumnDefinitions[3].MaxWidth = PanelMaxWidth;
@@ -804,7 +769,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         _rail.Child = _railItems;
         _rail.BorderThickness = new Thickness(1, 0, 0, 0);
         _rail.Res(Border.BorderBrushProperty, "BorderBrush");
-        _rail.Res(Border.BackgroundProperty, "SurfaceBrush");
+        _rail.Res(Border.BackgroundProperty, "PanelBrush");
         Grid.SetColumn(_rail, 4);
         _shell.Children.Add(_rail);
         BuildRail();
@@ -1079,7 +1044,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         _panelWindow = new Window
         {
             Title = $"{TrexInfo.DisplayName} workspace", Width = 760, Height = 820, MinWidth = 420, MinHeight = 400, Icon = Icon,
-            Content = new Border { Child = _panel }.Res(Border.BackgroundProperty, "SurfaceBrush"),
+            Content = new Border { Child = _panel }.Res(Border.BackgroundProperty, "PanelBrush"),
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
         _panelWindow.Closed += (_, _) =>
@@ -1124,7 +1089,6 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         ApplyFace();
         var destination = id switch { "teams" => "agents", "room" => "home", _ => id };
         foreach (var (key, button) in _navButtons) button.Classes.Set("active", key == destination);
-        ApplyLibrary();
         page.OnShown();
         _workspace.State.LastPage = id;
         UpdateLayoutForWidth();

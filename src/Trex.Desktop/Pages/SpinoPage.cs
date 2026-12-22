@@ -81,7 +81,12 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
     {
         _chatView = BuildChat();
         // Built once: a control can sit in only one place, so the settings page is wrapped here and reused every time it opens.
-        _settingsView = Kit.Page(Kit.Column(14, _settings), 860);
+        _settingsView = new ScrollViewer
+        {
+            // Starts at the same left edge as the title above it.
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new Border { Padding = new Thickness(0, Kit.Space4, 0, Kit.Space6), Child = Kit.Column(14, _settings) },
+        };
         // One row: who answers on the left and the model on the right. The switch in the sidebar already says this is Spino, so the
         // heading only shows where the page is something other than the chat.
         _agentsRow = BuildAgentsRow();
@@ -436,8 +441,8 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
             text.Res(TextBlock.ForegroundProperty, "TextBrush");
             Flow(text);
             if (text.FlowDirection == FlowDirection.RightToLeft) text.Text = RtlText.Settle(entry.Text);
-            bubble = new Border { Child = text, CornerRadius = new CornerRadius(16, 16, 4, 16), Padding = new Thickness(14, 9), MaxWidth = 620, HorizontalAlignment = HorizontalAlignment.Right };
-            bubble.Res(Border.BackgroundProperty, "AccentSoftBrush");
+            bubble = new Border { Child = text, CornerRadius = new CornerRadius(18, 18, 5, 18), Padding = new Thickness(16, 10), MaxWidth = 620, HorizontalAlignment = HorizontalAlignment.Right };
+            bubble.Res(Border.BackgroundProperty, "SurfaceHoverBrush");
         }
         else
         {

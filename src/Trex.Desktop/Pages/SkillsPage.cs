@@ -710,7 +710,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var id = skill.Id;
         var state = Workspace.Core.Skills.State(skill.Manifest, skill, Workspace.Settings.EnabledAgents);
         var (stateText, stateTone) = StateLook(state, skill);
-        var toggle = new ToggleSwitch { IsChecked = skill.Enabled, OnContent = "On", OffContent = "Off" };
+        var toggle = new ToggleSwitch { IsChecked = skill.Enabled, OnContent = "", OffContent = "" };
         AutomationProperties.SetName(toggle, $"Enable {skill.Manifest.Name}");
         toggle.IsCheckedChanged += (_, _) => { Workspace.Core.Skills.SetEnabled(id, toggle.IsChecked == true); Refresh(); };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -765,7 +765,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
     {
         _updates.Children.Clear();
         var updates = Workspace.Core.Skills.AvailableUpdates();
-        var auto = new ToggleSwitch { IsChecked = Workspace.Settings.AutoUpdateSkills, OnContent = "On", OffContent = "Off" };
+        var auto = new ToggleSwitch { IsChecked = Workspace.Settings.AutoUpdateSkills, OnContent = "", OffContent = "" };
         auto.IsCheckedChanged += (_, _) => { Workspace.Settings.AutoUpdateSkills = auto.IsChecked == true; Workspace.SaveSettings(); };
         _updates.Children.Add(Kit.SettingRow("Update curated skills automatically", "Updates come with new T-Rex catalogs and are verified the same way as installs.", auto));
         if (updates.Count == 0) { _updates.Children.Add(Kit.Text("All installed skills are up to date.", "small")); return; }

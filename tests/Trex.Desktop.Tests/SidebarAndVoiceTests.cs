@@ -84,20 +84,20 @@ public sealed class SidebarAndVoiceTests
     }
 
     [AvaloniaFact]
-    public async Task Folder_and_Chats_headers_keep_the_title_left_and_the_chevron_on_the_right()
+    public async Task A_project_folders_header_keeps_the_title_left_and_the_chevron_on_the_right()
     {
         var (core, workspace, main) = Start("sbchev");
         try
         {
-            core.Sessions.Save(new Session { Projectless = true, Title = "Hello there", Messages = [new() { From = "User", Text = "hi" }] });
+            var folder = Path.Combine(Path.GetTempPath(), "trex-sidebar-folder");
+            core.Sessions.Save(new Session { Project = folder, Title = "Hello there", Messages = [new() { From = "User", Text = "hi" }] });
             main.Show(); main.UpdateLayout();
             var list = main.GetVisualDescendants().OfType<ConversationList>().Single();
             list.Refresh(true);
-            await Pump(() => Buttons(main).Any(button => (AutomationProperties.GetName(button) ?? "").StartsWith("Chats folder")));
-            var header = Assert.Single(Buttons(main), button => (AutomationProperties.GetName(button) ?? "").StartsWith("Chats folder"));
+            await Pump(() => Buttons(main).Any(button => (AutomationProperties.GetName(button) ?? "").Contains(" folder, 1 chat")));
+            var header = Assert.Single(Buttons(main), button => (AutomationProperties.GetName(button) ?? "").Contains(" folder, 1 chat"));
             var row = Assert.IsType<Grid>(header.Content);
-            var title = row.Children.OfType<TextBlock>().Single(text => text.Text == "Chats");
-            Assert.Equal(1, Grid.GetColumn(title));                       // title next to the icon, on the left
+            var title = row.Children.OfType<TextBlock>().Single(text => Grid.GetColumn(text) == 1);
             Assert.Contains(row.Children, child => Grid.GetColumn(child) == 4); // the chevron is the last, right-hand column
             Assert.Equal(HorizontalAlignment.Left, title.HorizontalAlignment);
         }

@@ -189,7 +189,7 @@ public sealed class SpinoWindowTests
         window.Show();
         await window.SubmitAsync("افتح كروم");
         await Pump(() => window.LastReply.Length > 0);
-        Assert.Contains("start-trex.ps1", window.LastReply);
+        Assert.Contains(SpinoLocator.InstallHint, window.LastReply);
         window.Close();
     }
 

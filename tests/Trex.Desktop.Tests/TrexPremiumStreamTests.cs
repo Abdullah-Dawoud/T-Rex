@@ -43,6 +43,11 @@ public sealed class TrexPremiumStreamTests
             workspace.ShowSession(new Session { Projectless = true, ContinuedFrom = earlier.Id, Request = "Second saved request" });
             await Settle(window);
             var page = window.Page<HomePage>("home").View;
+            // What a turn cost and did is one closed line under its answer; it opens to the table and the steps.
+            var line = Assert.Single(page.GetVisualDescendants().OfType<Button>(), button => Avalonia.Automation.AutomationProperties.GetName(button) == "Details of this answer, hidden");
+            line.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Settle(window);
+            Assert.Equal("Details of this answer, shown", Avalonia.Automation.AutomationProperties.GetName(line));
             // One collapsed "Technical details" toggle (no stack of nested chevrons) holds the saved steps of the earlier turn.
             var details = Assert.Single(page.GetVisualDescendants().OfType<Expander>(), item =>
                 Equals(item.Tag, earlier.Id) && Equals(item.Header, "Technical details"));

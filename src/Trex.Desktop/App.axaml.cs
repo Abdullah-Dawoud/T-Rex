@@ -167,9 +167,9 @@ public partial class App : Application
         var blue = style == BackgroundStyle.BlueTinted;
         foreach (var (key, black, tinted) in new[]
         {
-            ("AppBg", "#000000", "#111720"), ("Surface", "#101114", "#18212D"),
-            ("Surface2", "#181A1E", "#202C3B"), ("SurfaceHover", "#24272D", "#29384A"),
-            ("Border", "#2A2D33", "#2D3C4E"), ("BorderStrong", "#494E58", "#485C73"),
+            ("AppBg", "#000000", "#111720"), ("Panel", "#050506", "#131A24"), ("Surface", "#0A0B0D", "#18212D"),
+            ("Surface2", "#131519", "#202C3B"), ("SurfaceHover", "#1C1F24", "#29384A"),
+            ("Border", "#1E2126", "#2D3C4E"), ("BorderStrong", "#3A3F48", "#485C73"),
         })
             palette[key] = Color.Parse(blue ? tinted : black);
     }
@@ -178,7 +178,7 @@ public partial class App : Application
     {
         var colors = new Dictionary<string, string>
         {
-            ["AppBg"] = "#000000", ["Surface"] = "#000000", ["Surface2"] = "#0A0A0A", ["SurfaceHover"] = "#1A1A1A",
+            ["AppBg"] = "#000000", ["Panel"] = "#000000", ["Surface"] = "#000000", ["Surface2"] = "#0A0A0A", ["SurfaceHover"] = "#1A1A1A",
             ["Border"] = "#FFFFFF", ["BorderStrong"] = "#FFFFFF", ["Text"] = "#FFFFFF", ["Text2"] = "#FFFFFF", ["Text3"] = "#E0E0E0",
             ["Accent"] = "#FFFF00", ["AccentHover"] = "#FFFF66", ["AccentText"] = "#000000", ["AccentSoft"] = "#1A1A00",
             ["Success"] = "#3FF23F", ["SuccessSoft"] = "#002200", ["Warning"] = "#FFB000", ["WarningSoft"] = "#221800",

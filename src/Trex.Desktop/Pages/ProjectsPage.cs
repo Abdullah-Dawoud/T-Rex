@@ -225,7 +225,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
 
     private static ToggleSwitch Toggle(bool value, Action<bool> changed)
     {
-        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "On", OffContent = "Off" };
+        var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
         toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
         return toggle;
     }

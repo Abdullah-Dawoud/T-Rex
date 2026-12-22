@@ -23,6 +23,11 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 **Interface**
 
 - One sidebar for both sides, with a switch at the top. Spino has no separate side panel any more.
+- The sidebar's pages stand two to a row, so the chats get the room. Each chat is one line with its time, grouped by day.
+- The sidebar, the side panel and the message box share the page's own colour.
+- A finished answer comes first; its time, tokens and steps are one line under it that opens when you want it.
+- Settings: one title per section, each group in its own card, and one row per agent.
+- The side panel's browser searches or opens an address from the same box.
 - Chats, the header, the composer, Settings, Tools, Skills, AI Team, Teams, Projects, Memory and Activity are laid out again: less repeated text, one place for each action.
 - The graph fills the space it has, its legend is never cut, and the side panel's tabs always fit.
 - The Tools page opens in about a second; a scan in progress used to redraw it for up to a minute.

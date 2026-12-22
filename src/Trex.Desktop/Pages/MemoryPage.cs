@@ -457,7 +457,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             return Kit.Text("Open this project to change agent memory permissions. Inspecting memory here sends nothing to an agent.", "small");
         Control Toggle(string label, bool value, Action<bool> save)
         {
-            var toggle = new ToggleSwitch { IsChecked = value, OnContent = "On", OffContent = "Off" };
+            var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
             AutomationProperties.SetName(toggle, label);
             toggle.IsCheckedChanged += (_, _) => { save(toggle.IsChecked == true); Workspace.SaveProject(profile); };
             return Kit.SettingRow(label, null, toggle);

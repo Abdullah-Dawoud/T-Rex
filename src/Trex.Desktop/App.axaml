@@ -14,6 +14,7 @@
         <ResourceDictionary x:Key="Light">
           <Color x:Key="AppBg">#F6F8FB</Color>
           <Color x:Key="Surface">#FFFFFF</Color>
+          <Color x:Key="Panel">#F9FAFC</Color>
           <Color x:Key="Surface2">#EEF2F7</Color>
           <Color x:Key="SurfaceHover">#E5EBF2</Color>
           <Color x:Key="Border">#E6EBF1</Color>
@@ -46,11 +47,12 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <Color x:Key="AppBg">#000000</Color>
-          <Color x:Key="Surface">#101114</Color>
-          <Color x:Key="Surface2">#181A1E</Color>
-          <Color x:Key="SurfaceHover">#24272D</Color>
-          <Color x:Key="Border">#2A2D33</Color>
-          <Color x:Key="BorderStrong">#494E58</Color>
+          <Color x:Key="Surface">#0A0B0D</Color>
+          <Color x:Key="Panel">#050506</Color>
+          <Color x:Key="Surface2">#131519</Color>
+          <Color x:Key="SurfaceHover">#1C1F24</Color>
+          <Color x:Key="Border">#1E2126</Color>
+          <Color x:Key="BorderStrong">#3A3F48</Color>
           <Color x:Key="Text">#EEF3FA</Color>
           <Color x:Key="Text2">#B3C0D1</Color>
           <Color x:Key="Text3">#95A5BA</Color>
@@ -82,6 +84,8 @@
       <!-- Brushes follow the active theme through DynamicResource. -->
       <SolidColorBrush x:Key="AppBgBrush" Color="{DynamicResource AppBg}" />
       <SolidColorBrush x:Key="SurfaceBrush" Color="{DynamicResource Surface}" />
+      <!-- What stands beside the page (sidebar, side panel, rail) and the message box: the page's own colour, one step away. -->
+      <SolidColorBrush x:Key="PanelBrush" Color="{DynamicResource Panel}" />
       <!-- A dark terminal canvas preserves contrast for shell-supplied ANSI colors in either application theme. -->
       <SolidColorBrush x:Key="TerminalSurfaceBrush" Color="#111720" />
       <SolidColorBrush x:Key="TerminalTextBrush" Color="#EEF3FA" />
@@ -433,7 +437,7 @@
       <Setter Property="CornerRadius" Value="8" />
     </Style>
     <Style Selector="Button.paneltab.active">
-      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
       <Setter Property="Padding" Value="9,3" />
     </Style>
 
@@ -449,10 +453,29 @@
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}" />
     </Style>
     <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Button.nav /template/ ContentPresenter#PART_ContentPresenter, Button.chatrow /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- A chat in the sidebar: one quiet line; the open one is filled. -->
+    <Style Selector="Button.chatrow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text2Brush}" />
+    </Style>
+    <Style Selector="Button.chatrow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+    </Style>
+    <Style Selector="Button.chatrow.active"><Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" /></Style>
+    <Style Selector="Button.chatrow.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Button.chatrow.active TextBlock.small"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
 
     <!-- Keyboard focus: Fluent's focus rectangle, drawn in the T-Rex focus color. -->
     <Style Selector="Button:focus-visible">
@@ -562,7 +585,7 @@
 
     <!-- Home: the composer is one calm surface; its text box has no box of its own. -->
     <Style Selector="Border.composer">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="16" />
