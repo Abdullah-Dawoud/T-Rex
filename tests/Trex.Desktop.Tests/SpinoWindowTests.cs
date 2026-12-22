@@ -678,7 +678,7 @@ public sealed class SpinoFaceTests
             // Each folder and reference has its options in sight; the button opens the same menu as a right click.
             var row = SpinoPageTests.Named<Button>(main, "Folder Applications");
             var options = SpinoPageTests.Named<Button>(main, "Options for folder Applications");
-            Assert.Equal(1, options.Opacity);   // the folder of the open chat is the selected one
+            Assert.Equal(1, options.Opacity);   // always in sight on a folder, without a right click
             Assert.Equal(["New chat in this folder", "Rename…", "Add files…", "Add a folder…", "Delete folder (chats stay)"], row.ContextMenu!.Items.Cast<MenuItem>().Select(item => (string)item.Header!));
             options.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(row.ContextMenu.IsOpen);

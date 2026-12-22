@@ -152,8 +152,7 @@ public sealed class SpinoSidebar : DockPanel
         Item(menu, "Add files…", () => _ = _page.AddReferenceAsync(folder.Name, files: true));
         Item(menu, "Add a folder…", () => _ = _page.AddReferenceAsync(folder.Name, files: false));
         Item(menu, "Delete folder (chats stay)", () => _page.DeleteFolder(folder.Name));
-        // The folder of the open chat is the selected one.
-        var button = OptionsRow(Kit.Icon(Icons.Folder, 15), folder.Name, menu, "Options for folder " + folder.Name, selected: folder.Chats.Contains(_page.CurrentChatId));
+        var button = OptionsRow(Kit.Icon(Icons.Folder, 15), folder.Name, menu, "Options for folder " + folder.Name, alwaysShown: true);
         AutomationProperties.SetName(button, "Folder " + folder.Name);
         ToolTip.SetTip(button, folder.References.Count == 0 ? folder.Name + "\nNo references yet: drop your CV or documents here, or use •••" : folder.Name + "\n" + string.Join("\n", folder.References));
         button.Click += (_, _) =>
@@ -200,9 +199,9 @@ public sealed class SpinoSidebar : DockPanel
 
     /// <summary>
     /// A folder or a reference, laid out like a chat's row: an icon, the name on one line, and the ••• button at the right where a chat
-    /// has its own. The button shows with the pointer or the keyboard on the row, and always when the row is selected or on touch.
+    /// has its own. A folder always shows it; on a reference it shows with the pointer or the keyboard on the row, or on touch.
     /// </summary>
-    private Button OptionsRow(Control icon, string title, ContextMenu menu, string optionsName, bool selected = false)
+    private Button OptionsRow(Control icon, string title, ContextMenu menu, string optionsName, bool alwaysShown = false)
     {
         var name = Kit.Text(title, "small");
         name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -227,7 +226,7 @@ public sealed class SpinoSidebar : DockPanel
             Padding = new Thickness(10, 2, 2, 2), MinHeight = ChatRow.RowHeight, ContextMenu = menu,
         };
         row.Classes.Add("chatrow");
-        void Reveal() => more.Opacity = selected || _touched || row.IsPointerOver || more.IsPointerOver || row.IsKeyboardFocusWithin || menu.IsOpen ? 1 : 0;
+        void Reveal() => more.Opacity = alwaysShown || _touched || row.IsPointerOver || more.IsPointerOver || row.IsKeyboardFocusWithin || menu.IsOpen ? 1 : 0;
         row.PointerEntered += (_, _) => Reveal();
         row.PointerExited += (_, _) => Dispatcher.UIThread.Post(Reveal);
         row.GotFocus += (_, _) => Reveal();

@@ -238,7 +238,7 @@ public sealed partial class SpinoPage
         Fill();
         _ = LoadAsync();
 
-        var note = Kit.Text("Spino sends the model only its own short instructions: no plan mode and no T-Rex prompts or tools. OpenCode and direct providers are the fastest; other agents start their own program for each request. If the model can't answer, Spino tells you why; only the backup you mark with the shield can answer in its place.", "caption");
+        var note = Kit.Text("Spino sends the model only its own short instructions: no plan mode and no T-Rex prompts or tools. Claude Code, Codex, OpenCode and direct providers stay ready between requests and are the fastest. If the model can't answer, Spino tells you why; only the backup you mark with the shield can answer in its place.", "caption");
         note.TextWrapping = TextWrapping.Wrap;
         var refresh = Kit.Button("Refresh models", () => _ = LoadAsync(force: true), "subtle", Icons.Refresh);
         var addKey = Kit.Button("Add a provider key", () => { Window.Dialogs.Close(1); ShowSection("Settings"); }, "subtle", Icons.Plus);

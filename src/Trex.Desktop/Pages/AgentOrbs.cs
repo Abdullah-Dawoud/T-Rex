@@ -207,6 +207,7 @@ internal sealed class AgentOrbStrip : StackPanel
     /// <summary>The picker covers the card, so the card is reopened when the picker closes.</summary>
     private async Task ChooseModelAsync(AgentOrbItem item)
     {
+        OpenCard()?.Card.Hide();   // the list opens in its place, never under it
         var id = await _options.ChooseModel(item);
         _options.Redraw();
         if (IsEffectivelyVisible) OpenCard(id);

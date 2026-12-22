@@ -166,9 +166,14 @@ class Node:
             return False
         try:
             for _ in range(2):  # a three-state box may need two
-                if (toggle.CurrentToggleState == 1) == on:
+                before = toggle.CurrentToggleState
+                if (before == 1) == on:
                     return True
                 toggle.Toggle()
+                # A web page answers a moment later: toggling again before it did would undo the tick.
+                deadline = time.monotonic() + 0.6
+                while toggle.CurrentToggleState == before and time.monotonic() < deadline:
+                    time.sleep(0.02)
             return (toggle.CurrentToggleState == 1) == on
         except Exception:  # noqa: BLE001
             return False

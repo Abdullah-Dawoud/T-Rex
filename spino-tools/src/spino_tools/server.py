@@ -637,7 +637,13 @@ def computer_setting(name: str, value: str | None = None) -> dict:
 def press_keys(shortcut: str, look: bool = False) -> dict:
     """Press keys in Spino's window: "enter", "ctrl+s", or several in order: "down down enter". Text and numbers: type_text. look: also return the controls after it."""
     try:
-        return _observed(control.hands().keys(shortcut), look)
+        before = _front()
+        result = control.hands().keys(shortcut)
+        if not look and "+" in shortcut:  # a shortcut often changes the window (a tab, a page): its new title is part of the answer
+            deadline = time.monotonic() + 0.2
+            while _front() == before and time.monotonic() < deadline:
+                time.sleep(0.03)
+        return _observed(result, look)
     except (ValueError, RuntimeError, OSError) as exc:
         return _error(exc)
 

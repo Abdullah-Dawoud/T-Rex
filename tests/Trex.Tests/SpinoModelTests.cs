@@ -44,11 +44,14 @@ public sealed class SpinoModelTests
         public readonly List<string> Paths = [];
         private int _round;
         public HttpStatusCode Status = HttpStatusCode.OK;
+        /// <summary>What a busy service says to the first requests, before it answers.</summary>
+        public Queue<string> Busy = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
             Requests.Add(JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject());
+            if (Busy.TryDequeue(out var wait)) return new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent(JsonSerializer.Serialize(new { error = new { message = wait } })) };
             if (Status != HttpStatusCode.OK) return new HttpResponseMessage(Status) { Content = new StringContent("""{"error":{"message":"bad key"}}""") };
             var chunks = rounds[Math.Min(_round++, rounds.Length - 1)];
             var sse = string.Concat(chunks.Select(chunk => "data: " + chunk + "\n\n")) + "data: [DONE]\n\n";
@@ -285,6 +288,25 @@ public sealed class SpinoModelTests
         var result = await Model(tools, http).RunAsync("اعمل لي موقع لمطعم", [], null, default);
         Assert.Equal("اعمل موقع لمطعم", result.Handoff);
         Assert.Empty(tools.Calls);
+    }
+
+    [Fact]
+    public async Task A_service_that_is_full_for_a_moment_is_waited_for()
+    {
+        var http = new FakeModel([Text("تمام."), Finish("stop")]) { Busy = new(["Limit 8000, Used 4071. Please try again in 40ms.", "Please try again in 0.05s."]) };
+        var result = await Model(new FakeTools(), http).RunAsync("hi", [], null, default);
+        Assert.Equal("تمام.", result.Reply);
+        Assert.Equal(3, http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_service_that_is_full_for_the_day_is_reported_at_once()
+    {
+        var http = new FakeModel([Text("x")]) { Busy = new(["Limit reached. Please try again in 7m12.5s."]) };
+        var result = await Model(new FakeTools(), http).RunAsync("hi", [], null, default);
+        Assert.True(result.Failed);
+        Assert.Contains("7m12.5s", result.Error);
+        Assert.Single(http.Requests);
     }
 
     [Fact]
