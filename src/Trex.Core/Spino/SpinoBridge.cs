@@ -28,6 +28,9 @@ public sealed class SpinoBridge
     /// <summary>What the person says while the request runs reaches the agent with its next step's result.</summary>
     public SpinoSteering? Steering { get; set; }
 
+    /// <summary>True once the person stopped the request: an agent that hasn't noticed yet does nothing more with their computer.</summary>
+    public bool Halted { get; set; }
+
     /// <summary>The server definition an agent is started with: the app itself, started with the relay flag (a stdio server).</summary>
     public McpServerSpec Spec { get; }
 
@@ -142,6 +145,7 @@ public sealed class SpinoBridge
         // The arguments belong to the request's JSON, which is freed once the call has answered; the run keeps its own copy (it is read
         // again later, for the conversation's history and the app's view).
         arguments = arguments.Clone();
+        if (Halted) return new { ok = false, stopped = true, error = "The person stopped this request. Do nothing more." };
         if (Steering?.Hold(arguments) is { } held) return held;
         var at = Environment.TickCount64;
         ToolStarting?.Invoke(name, arguments);

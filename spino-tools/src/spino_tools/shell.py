@@ -4,7 +4,8 @@ conversion with an installed tool, git, winget).
 
 The person asked for this. It runs with their rights, so it is kept to what they would want:
 
-- No window ever shows (PowerShell started hidden), output comes back to Spino, and a command that runs too long is stopped.
+- No window ever shows (PowerShell started hidden); what it prints shows live in T-Rex's Terminal, and a long command goes on by itself
+  while Spino works on. When the person stops Spino, every command still running ends with it (jobs.py).
 - Commands that wreck the system or a drive, turn off protection, add accounts, run code downloaded from the internet or read stored
   passwords and keys are refused outright, whatever the wording.
 - A command that deletes, overwrites in bulk or sends something runs only with confirmed=true, which the model may set only after
@@ -17,12 +18,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
-from . import store
+from . import jobs, store
 
 # Never run, whatever the context: system-wide damage, disabled protection, new accounts, code fetched and run, stored secrets.
 REFUSED = [
@@ -82,7 +82,20 @@ def _shell(command: str) -> list[str]:
     return ["bash", "-c", command]
 
 
-def run(command: str, folder: str | None = None, timeout: float = 60, confirmed: bool = False) -> dict:
+def run(command: str = "", folder: str | None = None, timeout: float = 20, confirmed: bool = False, job: int | None = None,
+        stop: bool = False) -> dict:
+    """Runs a command and waits up to `timeout` seconds. One that takes longer goes on by itself: its number comes back, to look at it
+    again (job) or stop it (job and stop)."""
+    seconds = max(0.5, min(120.0, float(timeout)))
+    if job is not None:
+        running = jobs.get(int(job))
+        if running is None:
+            raise ValueError(f"There is no command number {job}.")
+        if stop:
+            running.kill()
+            return {"ok": True, "stopped": True, "job": running.id}
+        running.wait(seconds)
+        return _said(running)
     command = (command or "").strip()
     if not command or len(command) > 20000:
         raise ValueError("Give one command (or a few joined with ;).")
@@ -92,16 +105,24 @@ def run(command: str, folder: str | None = None, timeout: float = 60, confirmed:
     where = Path(os.path.expandvars(os.path.expanduser(folder))) if folder else home()
     if not where.is_dir():
         raise ValueError(f"There's no folder at {where}.")
-    started = time.monotonic()
-    try:
-        done = subprocess.run(_shell(command), cwd=str(where), capture_output=True, timeout=max(1.0, min(600.0, float(timeout))),
-                              stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
-    except subprocess.TimeoutExpired as exc:
-        out = (exc.stdout or b"").decode("utf-8", "replace")
-        return {"ok": False, "error": f"Stopped after {int(timeout)} seconds; still running then.", "output": out[-MAX_OUTPUT:]}
-    out = done.stdout.decode("utf-8", "replace")
-    err = done.stderr.decode("utf-8", "replace")
-    result: dict = {"ok": done.returncode == 0, "exit_code": done.returncode, "seconds": round(time.monotonic() - started, 2)}
+    started = jobs.Command(_shell(command), command, str(where))
+    started.wait(seconds)
+    return _said(started)
+
+
+def _said(command: jobs.Command) -> dict:
+    """What a command printed since it was last looked at, and how it ended or that it still runs."""
+    out, err, code = command.out, command.err, command.process.returncode
+    if command.running:
+        result: dict = {"ok": True, "still_running": True, "job": command.id,
+                        "note": "It goes on by itself. Go on with other steps; run_command with this job shows more of it, with stop=true ends it."}
+        fresh = out[command.read:] if len(out) >= command.read else out
+        command.read = len(out)
+        out = fresh
+    else:
+        result = {"ok": code == 0, "exit_code": code, "seconds": round(command.ended - command.started, 2)}
+        if command.stopped:
+            result["stopped"] = True
     if out.strip():
         result["output"] = out[-MAX_OUTPUT:] if len(out) > MAX_OUTPUT else out
         if len(out) > MAX_OUTPUT:

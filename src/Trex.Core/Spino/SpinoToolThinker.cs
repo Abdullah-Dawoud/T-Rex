@@ -65,6 +65,9 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
         // The bridge serves one request at a time: its calls are this request's.
         SentenceSplitter? opening = null;
         _steering.Open();
+        bridge.Halted = false;
+        // Stopped by the person: whatever the agent still decides on isn't run.
+        using var halt = cancellationToken.Register(() => bridge.Halted = true);
         bridge.Steering = _steering;
         bridge.ToolStarting = (tool, arguments) =>
         {

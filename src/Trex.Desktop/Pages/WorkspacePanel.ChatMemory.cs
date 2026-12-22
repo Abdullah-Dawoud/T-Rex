@@ -37,7 +37,7 @@ public sealed partial class WorkspacePanel
             _chatPanels[previous] = new ChatPanel
             {
                 Browser = [.. _browserItems], BrowserSelected = _browserTabs.SelectedItem as TabItem,
-                Terminal = [.. _terminalItems.Skip(1)], TerminalSelected = _terminalTabs.SelectedItem as TabItem,
+                Terminal = [.. _terminalItems.Skip(1).Where(item => item != _spinoTerminal)], TerminalSelected = _terminalTabs.SelectedItem as TabItem,
                 AgentTerminals = new(_agentTerminals), Surface = _selected, PreviewTabs = [.. _recentPreviewFiles],
                 File = _selectedFile, ReadPath = _previewReadPath, Geometry = _previewIsGeometryConversion,
                 Manual = _manualPreview, Pinned = _pinnedVersion,
@@ -49,6 +49,19 @@ public sealed partial class WorkspacePanel
     }
 
     private bool SpinoSide { get; set; }
+
+    private TabItem? _spinoTerminal;
+
+    /// <summary>Spino ran its first command: its Terminal tab is there from now on, in front on Spino's side. The panel doesn't open for it.</summary>
+    private void ShowSpinoTerminal()
+    {
+        if (_spinoTerminal is not null || !SpinoHost.Terminal.Used) return;
+        _spinoTerminal = new TabItem { Header = Kit.Text("Spino", "small"), Content = new SpinoTerminalTab(SpinoHost.Terminal, SpinoHost.StopCommands) };
+        var selected = _terminalTabs.SelectedItem as TabItem;
+        _terminalItems.Insert(1, _spinoTerminal);
+        Reset(_terminalTabs, _terminalItems, SpinoSide ? _spinoTerminal : selected);
+        BuildStrip();
+    }
 
     /// <summary>Puts the panel of the other side on screen (T-Rex's open chat, or Spino).</summary>
     internal void ShowSide(bool spino)
@@ -63,8 +76,9 @@ public sealed partial class WorkspacePanel
         _browserItems.Clear(); _browserItems.AddRange(state.Browser);
         Reset(_browserTabs, _browserItems, state.BrowserSelected);
         if (_terminalItems.Count > 1) _terminalItems.RemoveRange(1, _terminalItems.Count - 1);
+        if (_spinoTerminal is not null) _terminalItems.Add(_spinoTerminal);
         _terminalItems.AddRange(state.Terminal);
-        Reset(_terminalTabs, _terminalItems, state.TerminalSelected ?? _terminalItems[0]);
+        Reset(_terminalTabs, _terminalItems, state.TerminalSelected ?? (SpinoSide ? _spinoTerminal : null) ?? _terminalItems[0]);
         _agentTerminals.Clear();
         foreach (var pair in state.AgentTerminals) _agentTerminals[pair.Key] = pair.Value;
         // The file tabs of Preview are this chat's own too.

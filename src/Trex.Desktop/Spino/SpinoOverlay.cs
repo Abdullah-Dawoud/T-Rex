@@ -221,6 +221,14 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
     /// <summary>The request is done: the pointer fades a moment later.</summary>
     public void WorkEnded() => _pointer.Working(false, DateTime.UtcNow);
 
+    /// <summary>The person ended everything: the pointer is gone at once.</summary>
+    public void Vanish()
+    {
+        _pointer.Working(false, DateTime.UtcNow);
+        _tick.Stop();
+        Hide();
+    }
+
     private void Appear()
     {
         Step();   // in its place before it shows, so it never flashes where it was last time
@@ -344,6 +352,8 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
                 "video_trim" => "بيقص الفيديو",
                 "picture_edit" => "بيعدّل الصورة",
                 "run_command" => "بيشغّل أمر",
+                "do_steps" => "شغال على الخطوات",
+                "blender_python" => "بيبني في Blender",
                 "write_file" => "بيكتب الملف",
                 "read_file" => "بيقرا الملف",
                 _ => "Spino شغال",

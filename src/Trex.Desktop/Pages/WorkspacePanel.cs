@@ -178,6 +178,10 @@ public sealed partial class WorkspacePanel : UserControl
         _workspace.ConnectionsChanged += RefreshSoon;
         _workspace.SettingsChanged += RefreshSoon;
         _workspace.AgentActivityReceived += ObserveAgentActivity;
+        void SpinoRan() { if (_spinoTerminal is null) Avalonia.Threading.Dispatcher.UIThread.Post(ShowSpinoTerminal); }
+        SpinoHost.Terminal.Changed += SpinoRan;
+        _window.Closed += (_, _) => SpinoHost.Terminal.Changed -= SpinoRan;
+        SpinoRan();
         if (_workspace.Settings.AdditionalData?.TryGetValue("workspace_utility", out var saved) == true
             && saved.ValueKind == System.Text.Json.JsonValueKind.String && Enum.TryParse<WorkspaceSurface>(saved.GetString(), out var utility)
             && _surfaces.ContainsKey(utility))

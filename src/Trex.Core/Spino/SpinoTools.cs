@@ -77,35 +77,112 @@ public static class SpinoLocator
 
 /// <summary>
 /// spino-tools over MCP stdio. The process is started on the first call and kept running, so every later command answers at once;
-/// if it stops, the next call starts it again. Calls are one at a time.
+/// if it stops, the next call starts it again. Calls are one at a time. While a call runs the tools say what they do (<see cref="Live"/>),
+/// and they can be stopped at once (<see cref="Stop"/>) or told that the person spoke (<see cref="PersonSpoke"/>).
 /// </summary>
-public sealed class McpSpinoTools(IPlatformService platform, ProcessRunner runner, McpServerSpec spec) : ISpinoTools
+public sealed class McpSpinoTools : ISpinoTools
 {
+    /// <summary>What starts a line of the error stream that is an event for T-Rex (spino_tools/live.py).</summary>
+    internal const string LiveMark = "\u001eSPINO ";
+
+    /// <summary>How long a stopped tool has to end by itself before the tools are restarted.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(1200);
+
+    private readonly IPlatformService _platform;
+    private readonly ProcessRunner _runner;
+    private readonly McpServerSpec _spec;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly EventWaitHandle? _stop, _spoke;
     private McpSession? _session;
+    private volatile Task? _running;
+    private volatile bool _stopped;
+
+    public McpSpinoTools(IPlatformService platform, ProcessRunner runner, McpServerSpec spec)
+    {
+        _platform = platform;
+        _runner = runner;
+        _spec = spec;
+        if (!OperatingSystem.IsWindows()) return;
+        var name = "Local\\TrexSpino-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N")[..8];
+        _stop = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-stop");
+        _spoke = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-spoke");
+        _spec = spec with { SecretEnvironment = new Dictionary<string, string>(spec.SecretEnvironment) { ["SPINO_SIGNALS"] = name } };
+    }
+
+    /// <summary>A step begun or done inside a call, or a command with its output as it comes. Background thread.</summary>
+    public event Action<JsonElement>? Live;
+
+    /// <summary>Stops the call that is running and every command still running, now. A tool that doesn't listen is ended with its process.</summary>
+    public void Stop()
+    {
+        _stopped = true;
+        _stop?.Set();
+        if (_running is not { IsCompleted: false } running) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.WhenAny(running, Task.Delay(Grace)).ConfigureAwait(false);
+            // The call then fails with a closed connection, and the next one starts the tools again.
+            if (!running.IsCompleted && ReferenceEquals(_running, running) && _session is { } stuck) await stuck.DisposeAsync().ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>The person said something: a long call hands over at its next step instead of holding their words back.</summary>
+    public void PersonSpoke() { if (_running is { IsCompleted: false }) _spoke?.Set(); }
 
     public async Task<JsonElement> CallAsync(string tool, object arguments, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _stopped = false;
+        // The answer is always read to its end, so the connection stays in step; whoever stopped waiting for it doesn't wait.
+        var call = RunAsync(tool, JsonSerializer.SerializeToElement(arguments));
+        _running = call;
+        try { return await call.WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _ = call.ContinueWith(ended => ended.Exception, TaskScheduler.Default);
+            Stop();
+            throw;
+        }
+    }
+
+    private async Task<JsonElement> RunAsync(string tool, JsonElement arguments)
+    {
         try
         {
             for (var attempt = 0; ; attempt++)
             {
-                _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false);
-                try
+                await OpenAsync(CancellationToken.None).ConfigureAwait(false);
+                try { return SpinoReply.Payload(await _session!.CallAsync(tool, arguments, CancellationToken.None).ConfigureAwait(false)); }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException || _stopped && ex is InvalidOperationException)
                 {
-                    var reply = await _session.CallAsync(tool, JsonSerializer.SerializeToElement(arguments), cancellationToken).ConfigureAwait(false);
-                    return SpinoReply.Payload(reply);
-                }
-                catch (IOException) when (attempt == 0)
-                {
-                    // The server stopped (or was never really up): start it once more and repeat the call.
-                    await _session.DisposeAsync().ConfigureAwait(false);
+                    // The server stopped: the next call starts it again, and this one is repeated once, unless it was stopped on purpose.
+                    var stopped = _session;
                     _session = null;
+                    if (stopped is not null) await stopped.DisposeAsync().ConfigureAwait(false);
+                    if (attempt > 0 || _stopped || ex is not IOException) throw new IOException(ex.Message, ex);
                 }
             }
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task OpenAsync(CancellationToken cancellationToken)
+    {
+        if (_session is not null) return;
+        _stop?.Reset();
+        _spoke?.Reset();
+        _session = await McpSession.OpenAsync(_platform, _runner, _spec, cancellationToken, Heard, keepPrograms: true).ConfigureAwait(false);
+    }
+
+    private void Heard(string line)
+    {
+        if (!line.StartsWith(LiveMark, StringComparison.Ordinal)) return;
+        try
+        {
+            using var document = JsonDocument.Parse(line[LiveMark.Length..]);
+            Live?.Invoke(document.RootElement.Clone());
+        }
+        catch (JsonException) { }
     }
 
     public async Task<IReadOnlyList<McpToolDescription>> ListToolsAsync(CancellationToken cancellationToken)
@@ -113,8 +190,8 @@ public sealed class McpSpinoTools(IPlatformService platform, ProcessRunner runne
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false);
-            return _session.Tools;
+            await OpenAsync(cancellationToken).ConfigureAwait(false);
+            return _session!.Tools;
         }
         finally { _gate.Release(); }
     }
@@ -123,14 +200,17 @@ public sealed class McpSpinoTools(IPlatformService platform, ProcessRunner runne
     public async Task WarmUpAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false); }
+        try { await OpenAsync(cancellationToken).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _stop?.Set();
         if (_session is { } session) await session.DisposeAsync().ConfigureAwait(false);
         _session = null;
+        _stop?.Dispose();
+        _spoke?.Dispose();
         _gate.Dispose();
     }
 }

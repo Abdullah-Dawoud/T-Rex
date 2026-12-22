@@ -61,7 +61,7 @@ public sealed class SpinoSteering
 
     /// <summary>What the model is told with the person's new words.</summary>
     public const string Meaning = "The person said this just now, while you work. If it stops or changes the job, do that at once. If it adds to "
-        + "the job, go on from where you are with both. If it is another request, do it now, then finish what still matters.";
+        + "the job, go on from where you are with both. If it is another request, do it now, then finish what still matters. Your last words answer this too.";
 
     /// <summary>The answer to a step decided on before the person spoke, or null when the step is to run.</summary>
     public JsonElement? Hold(JsonElement arguments)

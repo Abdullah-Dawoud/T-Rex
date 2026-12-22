@@ -32,6 +32,12 @@ internal static class SpinoHost
 
     public static SpinoWindow? Window => _window;
 
+    /// <summary>The commands Spino runs, for the Terminal of the side panel.</summary>
+    public static SpinoTerminalLog Terminal { get; } = new();
+
+    /// <summary>Stops every command Spino is running.</summary>
+    public static void StopCommands() => _tools?.Stop();
+
     /// <summary>The voice loop the orb and the Spino tab share; null until Spino starts.</summary>
     public static SpinoConversation? Conversation => _conversation;
 
@@ -79,7 +85,7 @@ internal static class SpinoHost
         _conversation.Said += entry => { if (entry.FromPerson) trex?.PersonSpoke(); };
         _conversation.Warm();
         _overlay = new SpinoOverlay();
-        _conversation.Acting += (tool, arguments) =>
+        void Show(string tool, System.Text.Json.JsonElement arguments)
         {
             if (!core.Settings.SpinoShowActions || !SpinoOverlay.ShowsFor(tool)) return;
             var detail = arguments.ValueKind == System.Text.Json.JsonValueKind.Object
@@ -89,13 +95,32 @@ internal static class SpinoHost
                 : "";
             var arabic = !core.Settings.SpinoTalkLanguage.StartsWith("en", StringComparison.OrdinalIgnoreCase);
             var places = SpinoPointer.Places(arguments);
-            Dispatcher.UIThread.Post(() => _overlay?.Begin(tool, SpinoOverlay.Caption(tool, detail, arabic), places));
-        };
-        _conversation.Traced += (points, _) =>
+            // A step of a request that was ended meanwhile no longer shows.
+            Dispatcher.UIThread.Post(() => { if (_conversation?.Activity is SpinoActivity.Thinking or SpinoActivity.Speaking) _overlay?.Begin(tool, SpinoOverlay.Caption(tool, detail, arabic), places); });
+        }
+        void Shown(IReadOnlyList<(int X, int Y)> points)
         {
-            if (!core.Settings.SpinoShowActions) return;
-            Dispatcher.UIThread.Post(() => _overlay?.Finished(points));
-        };
+            if (core.Settings.SpinoShowActions) Dispatcher.UIThread.Post(() => _overlay?.Finished(points));
+        }
+        _conversation.Acting += Show;
+        _conversation.Traced += (points, _) => Shown(points);
+        _conversation.Ended += () => Dispatcher.UIThread.Post(() => _overlay?.Vanish());
+        if (_tools is { } hands)
+        {
+            _conversation.Halt = hands.Stop;
+            _conversation.Nudge = hands.PersonSpoke;
+            // The steps of one call are shown one by one as they happen, and its commands in the Terminal of Spino's side panel.
+            hands.Live += happened =>
+            {
+                string Text(string name) => happened.TryGetProperty(name, out var value) ? value.ToString() : "";
+                switch (Text("kind"))
+                {
+                    case "step" when happened.TryGetProperty("arguments", out var arguments): Show(Text("tool"), arguments); break;
+                    case "stepped" when happened.TryGetProperty("result", out var result): Shown(SpinoTrace.Points(result)); break;
+                    default: Terminal.Apply(happened); break;
+                }
+            };
+        }
 
         _hotkey = new GlobalHotkey();
         var settings = core.Settings;

@@ -119,6 +119,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         // Spino's hidden terminal and whole-file writing, asked for by the person for speed. The tool itself refuses what harms the
         // system and waits for the person's yes before deleting or sending.
         "run_command", "write_file", "read_file",
+        // Several steps in one call, and Python in an open Blender: a job of ten steps is one answer of the model, not ten.
+        "do_steps", "blender_python",
         SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool,
     };
 
@@ -168,15 +170,14 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
           nothing opens on their screen. Open a file in a program only when they ask to see it.
         - Otherwise a tool made for the step, then the app's keyboard shortcuts and named controls, and the mouse at a position only when
           nothing else can, at the "at" position screen_state gives.
-        - Speed matters: put every step you already know in one answer, and don't look again at what a result already told you.
-          look true on a step brings the screen after it with its result: no separate look. set_control changes a value in one
-          step; click_control with then picks from a menu or list in one call; window_size maximizes, minimizes, restores or
-          moves to another screen.
+        - Speed matters most: more than one step is one do_steps call with every step you can foresee (open, wait_for, click, type, save), as an
+          expert in the app would list them. Each result brings the screen after it, or what changed on it: no separate look.
+        - An app with a tool of its own: use that tool, never its menus.
         - app_guide holds each app's shortcuts and surest ways (it also comes with results when an app comes to the front): follow it, and
           keep a better way you find with app_guide_save. Few named controls (a chat app, a game, a canvas): shortcuts and read_screen_text.
         - Web pages open in the person's own browser (open_url), signed in; work there with form_fields, fill_form, click_control and the
           keyboard. T-Rex's side panel (browser "panel", then side_page) only when they ask for it.
-        - Something just opened may still be loading: bring it to the front and give it a moment. Replacing a field's text: select all first.
+        - Replacing a field's text: select all first.
 
         Precision:
         - Look at the screen only when the next step depends on it, and act on what you saw. In an app, first make sure the right tool,

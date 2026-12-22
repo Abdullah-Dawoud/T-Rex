@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlparse
 
+from . import blender
 from .textnorm import normalize
 
 # Spoken names, Arabic and English, to the program Windows knows.
@@ -105,7 +106,9 @@ class WindowsPlatform:
         found = installed.find(base)
         if found:
             return found[1] if "://" in found[1] else "shell:AppsFolder\\" + found[1]
-        return self.find_exe(base + ".exe")
+        from . import programs
+
+        return self.find_exe(base + ".exe") or programs.find(base)
 
     def nearest(self, name: str) -> list[str]:
         from . import installed
@@ -298,6 +301,10 @@ def open_app(name: str) -> dict:
     if key in URI_APPS:
         plat.start(URI_APPS[key])
         return {"ok": True, "opened": name, "via": "uri"}
+    # Started with Spino's helper in it, so Spino can build in it live. The one in the Start menu can't be given anything to start with.
+    if isinstance(plat, WindowsPlatform) and blender.is_blender(name) and (path := blender.program()):
+        blender.start(path)
+        return {"ok": True, "opened": "blender", "via": "program", "next": "Work in it with blender_python."}
     known = KNOWN_APPS.get(key)
     if getattr(plat, "kind", "windows") == "windows":
         target = known or plat.find_program(name)

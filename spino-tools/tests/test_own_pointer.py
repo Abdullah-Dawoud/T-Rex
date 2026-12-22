@@ -96,7 +96,7 @@ def test_the_real_mouse_is_put_back_at_once_where_nothing_else_exists():
     fake.sleep = waits.append
     control.use(fake)
     try:
-        result = server.mouse_click(400, 300)
+        result = server.mouse_click(400, 300, look=False)
     finally:
         control.use(None)
     assert result["used_your_mouse"] is True and fake.position == (700, 700)
@@ -107,11 +107,12 @@ def test_the_real_mouse_is_put_back_at_once_where_nothing_else_exists():
 
 def test_look_brings_the_controls_after_the_action(window):
     window("window")
-    result = server.mouse_click(400, 300, look=True)
+    server._given.update(window="", names=set())
+    result = server.mouse_click(400, 300)
     assert result["screen"] == [{"id": 1, "name": "Save", "type": "Button", "at": [300, 70]},
                                 {"id": 2, "name": "Brushes", "type": "Button", "at": [420, 70]}]
-    assert "screen" not in server.mouse_click(400, 300)
-    assert "screen" in server.press_keys("ctrl+s", look=True)
+    assert not {"screen", "screen_changes"} & set(server.mouse_click(400, 300, look=False))
+    assert server.press_keys("ctrl+s")["screen_changes"] == "none"  # only what is new since the last look
 
 
 def test_shapes_and_points_are_drawn_in_one_call(window):
@@ -150,7 +151,7 @@ def test_a_window_moves_to_another_screen_by_number(window):
 
 def test_the_schemas_say_only_what_a_model_needs():
     tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
-    assert sum(len(t.description) for t in tools.values()) < 7000
+    assert sum(len(t.description) for t in tools.values()) < 7600
     for tool in tools.values():
         assert "title" not in tool.parameters and "null" not in str(tool.parameters), tool.name
         assert all(isinstance(p, dict) for p in tool.parameters["properties"].values())

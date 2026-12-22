@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+**Spino**
+
+- Several steps go in one call, and each result brings what changed on the screen: a job of many steps needs a few answers of the model, not one per step.
+- Closing the voice chat ends everything at once: the request, every command still running with all it started, and Spino's pointer.
+- The commands Spino runs, with their output live, are in the Terminal of the side panel. The panel never opens for them by itself.
+- A long command goes on by itself while Spino works on, and no longer holds Spino up. Opening a program from a command no longer waits for that program to close.
+- What you say while Spino works reaches it at its next step, also in the middle of a long command or a chain of steps.
+- Any program on the disk opens by name, also one that is not in the Start menu.
+- Blender: Spino builds straight in its open window.
+
 ## 3.0.0
 
 T-Rex and Spino in one app, a new interface, and an install that is one file.

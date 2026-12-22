@@ -318,7 +318,20 @@ public sealed class SpinoConversation : IDisposable
         Interlocked.Increment(ref _speechRound);
         _voice?.Hush();
         Stop();
+        // Also what no request waits for any more: a long command left running by itself.
+        Halt?.Invoke();
+        SetActivity(SpinoActivity.Idle);
+        Ended?.Invoke();
     }
+
+    /// <summary>Ends the step Spino's hands are at and every command it is running, at once.</summary>
+    public Action? Halt { get; set; }
+
+    /// <summary>The person added something: a step that takes long hands over so the model hears them now.</summary>
+    public Action? Nudge { get; set; }
+
+    /// <summary>The person ended everything: nothing of Spino's stays on the screen.</summary>
+    public event Action? Ended;
 
     private int _generation;
 
@@ -487,6 +500,7 @@ public sealed class SpinoConversation : IDisposable
             Remember(added);
             Said?.Invoke(added);
             _working += " / " + text;
+            Nudge?.Invoke();
             SetActivity(SpinoActivity.Thinking);
             return;
         }
@@ -534,6 +548,7 @@ public sealed class SpinoConversation : IDisposable
             var live = "";
             void Hear(string sentence)
             {
+                if (_stopped || generation != Volatile.Read(ref _generation)) return;
                 live = (live + " " + sentence.Trim()).Trim();
                 Saying?.Invoke(live);
                 if (spoken) Speak(sentence, arabic || SpinoEngine.IsArabic(sentence), queue: true);
@@ -774,6 +789,7 @@ public sealed class SpinoConversation : IDisposable
         if (_turn is not { } running) return;
         _stopped = true;
         try { running.Cancel(); } catch (ObjectDisposedException) { }
+        Halt?.Invoke();
     }
 
     public void ClearHistory()

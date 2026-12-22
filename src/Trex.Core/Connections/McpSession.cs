@@ -17,6 +17,7 @@ public sealed class McpSession : IAsyncDisposable
     private readonly Process? _process;
     private string? _remoteSession;
     private int _nextId = 3;
+    private bool _keepPrograms;
 
     private McpSession(McpServerSpec spec, Process? process) { _spec = spec; _process = process; }
 
@@ -24,7 +25,10 @@ public sealed class McpSession : IAsyncDisposable
     public IReadOnlyList<McpResourceDescription> Resources { get; private set; } = [];
     public IReadOnlyList<McpResourceTemplateDescription> ResourceTemplates { get; private set; } = [];
 
-    public static async Task<McpSession> OpenAsync(IPlatformService platform, ProcessRunner runner, McpServerSpec spec, CancellationToken cancellationToken)
+    /// <param name="errorLine">Gets each line the server writes to its error stream; without it those lines are dropped.</param>
+    /// <param name="keepPrograms">Closing the session ends only the server itself: programs it opened for the person stay open.</param>
+    public static async Task<McpSession> OpenAsync(IPlatformService platform, ProcessRunner runner, McpServerSpec spec, CancellationToken cancellationToken,
+        Action<string>? errorLine = null, bool keepPrograms = false)
     {
         Process? process = null;
         if (spec.IsRemote)
@@ -49,10 +53,10 @@ public sealed class McpSession : IAsyncDisposable
             info.Environment.Clear();
             foreach (var (name, value) in Platform.ChildEnvironments.ForMcpServer(platform, spec.SecretEnvironment)) info.Environment[name] = value;
             process = Process.Start(info) ?? throw new IOException("The MCP server did not start.");
-            process.ErrorDataReceived += (_, _) => { }; // drain stderr without logging possible secrets
+            process.ErrorDataReceived += (_, e) => { if (e.Data is { } line) errorLine?.Invoke(line); }; // drained, never logged: it may hold secrets
             process.BeginErrorReadLine();
         }
-        var session = new McpSession(spec, process);
+        var session = new McpSession(spec, process) { _keepPrograms = keepPrograms };
         try
         {
             var hello = await session.ExchangeAsync(McpProbe.Initialize, 1, cancellationToken);
@@ -246,7 +250,8 @@ public sealed class McpSession : IAsyncDisposable
     {
         if (_process is { } process)
         {
-            ProcessRunner.KillTree(process);
+            if (!_keepPrograms) ProcessRunner.KillTree(process);
+            else try { process.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             process.Dispose();
         }
         return ValueTask.CompletedTask;
