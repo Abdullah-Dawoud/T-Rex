@@ -37,6 +37,35 @@ public sealed partial class SpinoPage
         ChatsChanged?.Invoke();
     }
 
+    /// <summary>Asks for a folder's new name.</summary>
+    internal async Task RenameFolderAsync(string folder)
+    {
+        var name = new TextBox { Text = folder };
+        AutomationProperties.SetName(name, "Folder name");
+        name.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { name.Focus(); name.SelectAll(); });
+        var body = Kit.Column(8, Kit.Text("Its chats and references stay as they are.", "small"), name);
+        if (await Window.Dialogs.ShowAsync("Rename folder", body, ["Rename", "Cancel"], 0, 1) != 0 || string.IsNullOrWhiteSpace(name.Text)) return;
+        RenameFolder(folder, name.Text!);
+    }
+
+    /// <summary>Raised when a folder has a new name (old name, new name), before the list is read again.</summary>
+    internal event Action<string, string>? FolderRenamed;
+
+    /// <summary>Renames a folder, for the dialog and for tests.</summary>
+    internal void RenameFolder(string folder, string name)
+    {
+        name = name.Trim();
+        if (name == folder) return;
+        try
+        {
+            Projects.Rename(folder, name);
+            FolderRenamed?.Invoke(folder, name);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        { Window.Toast("Couldn't rename the folder", ex is ArgumentException { ParamName.Length: > 0 } ? ex.Message.Split(" (Parameter")[0] : ex.Message, ToastKind.Error); }
+        ChatsChanged?.Invoke();
+    }
+
     internal void MoveChat(string chatId, string? folder)
     {
         try { Projects.Move(chatId, folder); }
@@ -81,6 +110,15 @@ public sealed partial class SpinoPage
         catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException)
         { Window.Toast("Couldn't add the reference", ex.Message, ToastKind.Error); }
         ChatsChanged?.Invoke();
+    }
+
+    /// <summary>Opens a reference with the program Windows opens it with.</summary>
+    internal void OpenReference(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) { Window.Toast("It isn't there anymore", path, ToastKind.Error); return; }
+        try { Workspace.Core.Platform.OpenPath(path); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { Window.Toast("Couldn't open it", ex.Message, ToastKind.Error); }
     }
 
     internal void RemoveReference(string folder, string path)

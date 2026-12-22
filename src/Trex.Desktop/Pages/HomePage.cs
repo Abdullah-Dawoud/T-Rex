@@ -31,10 +31,8 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     // Chat-first layout: the conversation fills the page; the composer sits at the bottom.
     private readonly ContentControl _welcome = new(), _interrupted = new();
     private readonly ContentControl _noAi = new();
-    private readonly WrapPanel _agentRoster = new() { Margin = new Thickness(16, 4, 16, 6) };
     /// <summary>The Agents heading and its refresh control, hidden with the roster when there is no agent to show.</summary>
     private Control? _agentsHeader;
-    private string _rosterSignature = "";
     private readonly ContentControl _userBubble = new();
     private readonly StackPanel _thread = new() { Spacing = 16 };
     private readonly StackPanel _tips = new();

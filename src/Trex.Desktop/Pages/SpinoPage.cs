@@ -96,7 +96,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         var chip = BuildModelChip();
         Grid.SetColumn(chip, 1);
         header.Children.Add(chip);
-        // T-Rex's agents row, the same circles: one per agent Spino can answer with; the one in use has the gold star.
+        // T-Rex's agents row, the same circles and cards: one per agent Spino can answer with; the ones it isn't using are dimmed.
         var top = header;
         // Spino speaks Egyptian Arabic first, so its side reads right to left: punctuation lands where an Arabic reader expects it,
         // and English messages still read left to right inside their own bubbles.
@@ -147,7 +147,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
     /// <summary>Raised when the middle switches between the chat and the settings.</summary>
     public event Action? SectionChanged;
 
-    public override void OnShown() { Refresh(); Attach(); }
+    public override void OnShown() { Refresh(); Attach(); RefreshAgentCircles(); }
 
     public void Refresh()
     {
@@ -387,7 +387,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         conversation.Partial += words => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { _live.Text = words; Flow(_live); VoiceHeard(words); } });
         conversation.Level += level => _voiceLevel = Math.Max(_voiceLevel, level);
         conversation.Ignored += (_, reason) => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) VoiceIgnored(reason); });
-        conversation.Changed += () => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { ShowTalkState(); ShowWorking(); } });
+        conversation.Changed += () => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { ShowTalkState(); ShowWorking(); RefreshAgentCirclesSoon(); } });
         conversation.Acting += (tool, _) => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) _workingStep = StepName(tool); });
         conversation.Problem += problem => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { _live.Text = problem; Flow(_live); } });
         conversation.PendingChanged += pending => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) ShowPending(pending); });
@@ -549,7 +549,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         // ── the model
         Part("Model", () =>
         {
-            _settings.Children.Add(Kit.SectionHeader("Model", "Spino calls the model you pick directly, with its own short prompt and one mode: do it now. No plan mode, no T-Rex prompts, and never another model in its place."));
+            _settings.Children.Add(Kit.SectionHeader("Model", "Spino calls the model you pick directly, with its own short prompt and one mode: do it now. No plan mode, no T-Rex prompts, and never another model in its place, except the backup you mark with the shield."));
             var brain = SpinoBrains.Resolve(core, settings.SpinoBrain);
             var change = Kit.Button((brain.Length > 0 ? SpinoBrains.Describe(brain) : "Choose a model") + "  ˅", () => _ = ShowModelPickerAsync(), "subtle");
             _settings.Children.Add(Kit.SettingRow("Answers with", brain.StartsWith(SpinoBrains.OpenCode, StringComparison.Ordinal)

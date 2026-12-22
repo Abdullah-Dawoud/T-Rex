@@ -34,4 +34,41 @@ public sealed class SpinoProjectsTests
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
+
+    [Fact]
+    public void Renaming_a_folder_keeps_its_chats_references_and_notes()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "spino-projects-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "projects.json"), """{"job hunt":{"name":"Job hunt","folders":[],"notes":"Prefers remote","created":"2026-01-01"}}""");
+            var projects = new SpinoProjects(folder);
+            var cv = Path.Combine(folder, "cv.pdf");
+            File.WriteAllText(cv, "x");
+            projects.AddReference("Job hunt", cv);
+            projects.Move("20260101-000000-abcd", "Job hunt");
+            projects.Create("Applications");
+
+            projects.Rename("job HUNT", "  شغل 2026 ");
+            var renamed = projects.Get("شغل 2026")!;
+            Assert.Equal("شغل 2026", renamed.Name);
+            Assert.Equal([cv], renamed.References);
+            Assert.Equal(["20260101-000000-abcd"], renamed.Chats);
+            Assert.Equal("Prefers remote", renamed.Notes);
+            Assert.Null(projects.Get("Job hunt"));
+            // Spino's tools look a project up by its key first, so an old key never answers for another folder's name.
+            var saved = JsonNode.Parse(File.ReadAllText(projects.FilePath))!.AsObject();
+            Assert.False(saved.ContainsKey("job hunt"));
+            Assert.Equal("2026-01-01", saved["شغل 2026"]!["created"]!.GetValue<string>());
+
+            projects.Rename("Applications", "APPLICATIONS");   // only the letters' case
+            Assert.Equal("APPLICATIONS", projects.Get("applications")!.Name);
+            Assert.Throws<ArgumentException>(() => projects.Rename("APPLICATIONS", "شغل 2026"));
+            Assert.Throws<ArgumentException>(() => projects.Rename("APPLICATIONS", " "));
+            Assert.Throws<ArgumentException>(() => projects.Rename("missing", "New"));
+            Assert.Equal(2, projects.List().Count);
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
 }

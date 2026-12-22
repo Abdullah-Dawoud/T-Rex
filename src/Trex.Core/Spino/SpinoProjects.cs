@@ -37,6 +37,26 @@ public sealed class SpinoProjects(string dataFolder)
         return Get(name)!;
     }
 
+    /// <summary>Gives a folder another name; its chats, references and notes stay. A name another folder has is refused.</summary>
+    public void Rename(string name, string newName)
+    {
+        newName = newName.Trim();
+        if (newName.Length is 0 or > 80) throw new ArgumentException("Give the folder a short name.", nameof(newName));
+        lock (Gate)
+        {
+            var all = Read();
+            var project = Find(all, name) ?? throw new ArgumentException("There is no folder called " + name + ".", nameof(name));
+            if (Find(all, newName) is { } other && !ReferenceEquals(other, project)) throw new ArgumentException("There is already a folder called " + newName + ".", nameof(newName));
+            // Kept under its new name too: the tools look a project up by its key first.
+            all.Remove(all.First(pair => ReferenceEquals(pair.Value, project)).Key);
+            project["name"] = newName;
+            var key = Key(newName);
+            while (all.ContainsKey(key)) key += "-";
+            all[key] = project;
+            Write(all);
+        }
+    }
+
     /// <summary>Adds a reference: a file or a folder on this computer.</summary>
     public void AddReference(string name, string path)
     {

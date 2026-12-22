@@ -1,3 +1,4 @@
+using Avalonia.LogicalTree;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -252,16 +253,90 @@ public sealed class SpinoWindowTests
         Assert.Equal([(100, 200), (140, 220)], seen);
     }
 
+    private static IReadOnlyList<(double X, double Y)> PlacesIn(object arguments) => SpinoPointer.Places(JsonSerializer.SerializeToElement(arguments));
+
     [Fact]
-    public void Spinos_pointer_glides_to_a_click_and_replays_a_drawing_briefly()
+    public void Spinos_pointer_goes_where_a_step_acts_and_stays_there()
     {
-        Assert.Equal(TimeSpan.FromMilliseconds(320), SpinoOverlay.RouteLength(1));
-        Assert.InRange(SpinoOverlay.RouteLength(500).TotalMilliseconds, 400, 1600);
-        (double X, double Y)[] route = [(0, 0), (100, 0), (100, 100)];
-        Assert.Equal((0.0, 0.0), SpinoOverlay.Along(route, 0));
-        Assert.Equal((100.0, 100.0), SpinoOverlay.Along(route, 1));
-        Assert.Equal((100.0, 0.0), SpinoOverlay.Along(route, 0.5));
+        var now = DateTime.UtcNow;
+        var pointer = new SpinoPointer();
+        // No place yet: hidden, whatever the step, and nothing asks where the person's mouse is.
+        pointer.Start("click_control", [], now);
+        Assert.False(pointer.Shown);
+        Assert.Null(pointer.Place);
+        pointer.Finish([(100, 100)], now);
+        Assert.True(pointer.Shown);
+        Assert.Equal((100.0, 100.0), pointer.At(now));   // it appears there; it doesn't come from somewhere
+        Assert.NotNull(pointer.PulseAt(now));
+
+        // A step that says where it acts: the pointer sets off when it starts, and is there in under a fifth of a second.
+        var next = now.AddSeconds(3);
+        pointer.Start("mouse_click", PlacesIn(new { x = 500, y = -300 }), next);
+        Assert.Equal((100.0, 100.0), pointer.At(next));
+        var half = pointer.At(next + SpinoPointer.Glide / 2);
+        Assert.InRange(half.X, 101, 499);
+        Assert.InRange(SpinoPointer.Glide.TotalMilliseconds, 120, 180);
+        Assert.Null(pointer.PulseAt(next));
+        Assert.Equal((500.0, -300.0), pointer.At(next + SpinoPointer.Glide));
+        Assert.NotNull(pointer.PulseAt(next + SpinoPointer.Glide));
+        // Its answer names the same point: nothing is replayed.
+        var done = next.AddMilliseconds(700);
+        pointer.Finish([(500, -300)], done);
+        Assert.Equal((500.0, -300.0), pointer.At(done));
+        Assert.Null(pointer.PulseAt(done));
+        // Typing there keeps it; reading the screen or a command has no place, and the next click finds it again.
+        pointer.Start("type_text", [], done);
+        Assert.True(pointer.Shown);
+        pointer.Start("read_screen_text", [], done);
+        pointer.Finish([], done);
+        Assert.False(pointer.Shown);
+        Assert.Equal((500.0, -300.0), pointer.Place);
+        // The same control pressed again pulses again.
+        pointer.Start("click_control", [], done.AddSeconds(1));
+        pointer.Finish([(500, -300)], done.AddSeconds(1));
+        Assert.NotNull(pointer.PulseAt(done.AddSeconds(1) + SpinoPointer.Glide));
+    }
+
+    [Fact]
+    public void Spinos_pointer_runs_along_a_drawing_and_fades_a_second_after_the_work()
+    {
+        var now = DateTime.UtcNow;
+        var pointer = new SpinoPointer();
+        pointer.Working(true, now);
+        Assert.Equal([(10.0, 20.0), (30.0, 40.0)], PlacesIn(new { from_x = 10, from_y = 20, to_x = 30, to_y = 40 }));
+        Assert.Empty(PlacesIn(new { name = "Save", x = "left" }));
+        pointer.Finish([(0, 0), (100, 0), (100, 100)], now);
+        var end = now + SpinoPointer.PathLength(3);
+        Assert.Equal((100.0, 100.0), pointer.At(end));
+        var (x, y) = pointer.At(now + SpinoPointer.PathLength(3) / 2);
+        Assert.InRange(x, 95, 100);
+        Assert.InRange(y, 0, 5);
+        Assert.Null(pointer.PulseAt(end));   // a drawing isn't a press
+        Assert.InRange(SpinoPointer.PathLength(500).TotalMilliseconds, 400, 1000);
+
+        var over = now.AddSeconds(10);
+        Assert.Equal(1, pointer.Opacity(over));   // it stays while Spino works
+        pointer.Working(false, over);
+        Assert.Equal(1, pointer.Opacity(over.AddMilliseconds(900)));
+        Assert.InRange(pointer.Opacity(over + SpinoPointer.Linger + SpinoPointer.Fade / 2), 0.3, 0.7);
+        Assert.Equal(0, pointer.Opacity(over + SpinoPointer.Linger + SpinoPointer.Fade));
+        // Told again that nothing runs, it doesn't come back.
+        pointer.Working(false, over.AddSeconds(5));
+        Assert.Equal(0, pointer.Opacity(over.AddSeconds(5)));
         Assert.NotEqual(Colors.White, SpinoOverlay.PointerColor);
+    }
+
+    [Theory]
+    [InlineData(600, 500, 1.25)]
+    [InlineData(400, -300, 1.0)]
+    public void The_pointers_window_puts_the_tip_on_the_point_at_every_scaling(int x, int y, double scaling)
+    {
+        var box = SpinoOverlay.Box(new PixelPoint(x, y), scaling);
+        Assert.Equal(360 * scaling, box.Width);
+        Assert.Equal(new PixelPoint(x, y), box.Center);
+        // It never reads where the person's mouse is.
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Desktop", "Spino", "SpinoOverlay.cs"));
+        Assert.DoesNotContain("GetCursorPos", source);
     }
 
     [AvaloniaFact]
@@ -424,7 +499,7 @@ public sealed class SpinoPageTests
         Named<Button>(main, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     [AvaloniaFact]
-    public void The_model_chip_opens_a_card_with_the_route_and_the_tokens_used_like_t_rex()
+    public void The_agents_card_has_the_route_and_the_tokens_used_like_t_rex()
     {
         var (page, main, workspace, core, _, _) = OpenSpinoSide();
         try
@@ -432,7 +507,7 @@ public sealed class SpinoPageTests
             var model = "card-test-" + Guid.NewGuid().ToString("N")[..8];
             core.Settings.SpinoBrain = "api:groq|" + model;
             SpinoUsage.Add(model, 900, 40);
-            var lines = page.ModelCardLines();
+            var lines = page.UsageLines();
             Assert.Contains(lines, line => line.StartsWith("Direct API", StringComparison.Ordinal));
             Assert.Contains(lines, line => line.StartsWith("Today: 1 answers · in 900 · out 40", StringComparison.Ordinal));
         }
@@ -600,6 +675,24 @@ public sealed class SpinoFaceTests
             Assert.Contains("project_search", SpinoProjects.Note(folder));
             Assert.Contains(cv, SpinoProjects.Note(folder));
 
+            // Each folder and reference has its options in sight; the button opens the same menu as a right click.
+            var row = SpinoPageTests.Named<Button>(main, "Folder Applications");
+            var options = SpinoPageTests.Named<Button>(main, "Options for folder Applications");
+            Assert.Equal(1, options.Opacity);   // the folder of the open chat is the selected one
+            Assert.Equal(["New chat in this folder", "Rename…", "Add files…", "Add a folder…", "Delete folder (chats stay)"], row.ContextMenu!.Items.Cast<MenuItem>().Select(item => (string)item.Header!));
+            options.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(row.ContextMenu.IsOpen);
+            row.ContextMenu.Close();
+            Assert.Equal(["Applications"], main.SpinoSidebar.FolderNames);
+            var reference = SpinoPageTests.Named<Button>(main, "Reference cv.docx");
+            Assert.Equal(["Open", "Remove"], reference.ContextMenu!.Items.Cast<MenuItem>().Select(item => (string)item.Header!));
+            Assert.Equal(0, SpinoPageTests.Named<Button>(main, "Options for cv.docx").Opacity);
+
+            page.RenameFolder("Applications", "Job hunt");
+            Assert.Equal(["Job hunt"], main.SpinoSidebar.FolderNames);
+            Assert.Equal([chat], page.Projects.Get("Job hunt")!.Chats);
+            page.RenameFolder("Job hunt", "Applications");
+
             page.MoveChat(chat, null);
             Assert.Empty(page.Projects.ForChat(chat)?.Chats ?? []);
             page.DeleteFolder("Applications");
@@ -721,6 +814,38 @@ public sealed class SpinoTabTests
             Assert.DoesNotContain(chip.GetVisualAncestors().OfType<Border>(), border => border.Classes.Contains("composer"));
             // T-Rex's agents row: a circle for each place Spino can answer from.
             Assert.Contains("Groq (fastest, free key) agent", page.AgentCircleNames);
+            // Another one chosen: Groq's circle stays, dimmed, and its tick brings back the model Spino had from it.
+            SpinoProviders.SaveKey(core.Platform, "openai", "sk_test");
+            page.ChooseModel("api:openai|gpt-test");
+            var circles = page.AgentCircles!;
+            Assert.Equal("api:openai", (string)Assert.Single(circles.Orbs, orb => orb.Opacity == 1).Tag!);
+            CheckBox Tick(string id) => ((Control)((Flyout)circles.Orbs.Single(orb => (string)orb.Tag! == id).Flyout!).Content!).GetLogicalDescendants().OfType<CheckBox>().Single();
+            Assert.False(Tick("api:groq").IsChecked);
+            Tick("api:groq").IsChecked = true;
+            Assert.Equal("api:groq|llama-3.3-70b-versatile", core.Settings.SpinoBrain);
+            Assert.True(Tick("api:groq").IsChecked);
+            Assert.False(Tick("api:openai").IsChecked);
+            // The one in use can't be turned off: something has to answer.
+            Tick("api:groq").IsChecked = false;
+            Assert.True(Tick("api:groq").IsChecked);
+            Assert.Equal("api:groq|llama-3.3-70b-versatile", core.Settings.SpinoBrain);
+
+            // The card has T-Rex's boxes, and no team roles: the role box is the backup.
+            var card = (Control)((Flyout)circles.Orbs.Single(orb => (string)orb.Tag! == "api:openai").Flyout!).Content!;
+            var boxes = card.GetLogicalDescendants().OfType<Button>().ToList();
+            foreach (var name in new[] { "RoleButton", "UsageRing", "TuneButton" }) Assert.Single(boxes, button => button.Name == name);
+            var roles = ((Control)((Flyout)boxes.Single(button => button.Name == "RoleButton").Flyout!).Content!).GetLogicalDescendants().ToList();
+            Assert.DoesNotContain(roles.OfType<TextBlock>(), text => (text.Text ?? "").Contains("Leader", StringComparison.Ordinal) || (text.Text ?? "").Contains("Worker", StringComparison.Ordinal));
+            roles.OfType<RadioButton>().Single(radio => AutomationProperties.GetName(radio) == "Backup").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("api:openai|gpt-test", core.Settings.SpinoBackupBrain);
+            Assert.Equal("api:groq|llama-3.3-70b-versatile", core.Settings.SpinoBrain);
+            Assert.Contains("\"spino_backup_brain\": \"api:openai|gpt-test\"", File.ReadAllText(core.Platform.Paths.Settings));
+            // The model in use is never its own backup.
+            page.SetBackup("api:groq|llama-3.3-70b-versatile");
+            Assert.Equal("api:openai|gpt-test", core.Settings.SpinoBackupBrain);
+            page.ChooseModel("api:openai|gpt-test");
+            Assert.Equal("", core.Settings.SpinoBackupBrain);
             SpinoPageTests.Named<Button>(main, "Refresh models");
         }
         finally { main.Close(); workspace.Shutdown(); }

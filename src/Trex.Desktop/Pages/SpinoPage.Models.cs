@@ -30,90 +30,12 @@ public sealed partial class SpinoPage
         return _modelChip;
     }
 
-    private readonly StackPanel _agentCircles = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _refreshAgents = new();
-
-    /// <summary>The same row T-Rex shows over its composer: "Agents", a refresh button, and a circle for each agent.</summary>
-    private Control BuildAgentsRow()
-    {
-        _refreshAgents.Classes.Add("inline");
-        _refreshAgents.Content = Kit.Icon(Icons.Refresh, 14);
-        ToolTip.SetTip(_refreshAgents, "Refresh models");
-        AutomationProperties.SetName(_refreshAgents, "Refresh models");
-        _refreshAgents.Click += async (_, _) =>
-        {
-            _refreshAgents.IsEnabled = false;
-            try
-            {
-                var ids = ModelSources().Select(s => s.Id == "opencode" ? "opencode" : s.Id.StartsWith("agent:", StringComparison.Ordinal) ? s.Id[6..] : "")
-                    .Where(id => id.Length > 0).ToList();
-                await Task.WhenAll(ids.Select(id => Workspace.Core.Models.RefreshAsync(id, true, CancellationToken.None)));
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException)
-            { Workspace.Core.Log.Error("spino_models_refresh_failed", ex); }
-            finally { _refreshAgents.IsEnabled = true; RefreshAgentCircles(); }
-        };
-        _refreshAgents.VerticalAlignment = VerticalAlignment.Center;
-        var row = Kit.Row(4, _agentCircles, _refreshAgents);
-        RefreshAgentCircles();
-        return row;
-    }
-
-    /// <summary>Draws one circle per source, exactly like T-Rex's agent circles. Clicking one opens its models.</summary>
-    internal void RefreshAgentCircles()
-    {
-        _agentCircles.Children.Clear();
-        var core = Workspace.Core;
-        var inUse = SourceOf(SpinoBrains.Resolve(core, core.Settings.SpinoBrain));
-        // The agents turned on in T-Rex, like T-Rex's own row; a direct provider shows only while Spino is using it.
-        foreach (var (id, name) in ModelSources().Where(source => !source.Id.StartsWith("api:", StringComparison.Ordinal) || source.Id == inUse))
-        {
-            const double size = 34;
-            var used = id == inUse;
-            var face = new Border
-            {
-                Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), BorderThickness = new Thickness(2),
-                Child = new TextBlock
-                {
-                    Text = HomePage.Initials(name.Split(" (")[0]), FontSize = 12, FontWeight = FontWeight.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                },
-            };
-            face.Res(Border.BackgroundProperty, "SurfaceBrush");
-            face.Res(Border.BorderBrushProperty, used ? "AccentBrush" : "SuccessBrush");
-            ((TextBlock)face.Child).Res(TextBlock.ForegroundProperty, "TextBrush");
-            var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 9, Height = 9, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
-            dot.Res(Avalonia.Controls.Shapes.Shape.FillProperty, "SuccessBrush");
-            dot.Res(Avalonia.Controls.Shapes.Shape.StrokeProperty, "AppBgBrush");
-            var stack = new Grid { Width = size, Height = size };
-            stack.Children.Add(face);
-            stack.Children.Add(dot);
-            if (used)
-            {
-                var star = Icons.Icon(Icons.Star, 12, HomePage.LeaderGold, 2.2);
-                star.HorizontalAlignment = HorizontalAlignment.Right; star.VerticalAlignment = VerticalAlignment.Top;
-                star.Margin = new Thickness(0, -4, -4, 0);
-                stack.Children.Add(star);
-            }
-            var orb = new Button { Content = stack, Padding = new Thickness(0), Margin = new Thickness(0, 0, 10, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(size / 2), Tag = id };
-            orb.Classes.Add("agent-orb");
-            var model = used ? SpinoBrains.Describe(SpinoBrains.Resolve(core, core.Settings.SpinoBrain)) : "";
-            ToolTip.SetTip(orb, name + (used ? " · " + model + "\nSpino answers with this one." : "\nClick to pick one of its models for Spino."));
-            AutomationProperties.SetName(orb, name + " agent");
-            var source = id;
-            orb.Click += (_, _) => _ = ShowModelPickerAsync(source);
-            _agentCircles.Children.Add(orb);
-        }
-    }
-
-    /// <summary>The circles' names, for tests.</summary>
-    internal IReadOnlyList<string> AgentCircleNames => _agentCircles.Children.OfType<Button>().Select(b => AutomationProperties.GetName(b) ?? "").ToList();
-
     private void RefreshModelChip()
     {
         var core = Workspace.Core;
         var brain = SpinoBrains.Resolve(core, core.Settings.SpinoBrain);
         var name = brain.Length == 0 ? "Choose a model" : SpinoBrains.Describe(brain);
+        if (core.Registry.Get(name) is { } agent) name = agent.Name;   // an agent with its own default model
         if (name.Length > 30) name = name[..30] + "…";
         _modelChip.Content = Kit.Row(6, Kit.Text(name, "small"), Kit.Icon(Icons.ChevronDown, 12));
         ToolTip.SetTip(_modelChip, brain.Length == 0 ? "No model ready. Click to choose one." : "Spino answers with " + name + ". Click to change it.");
@@ -172,6 +94,7 @@ public sealed partial class SpinoPage
     {
         var core = Workspace.Core;
         core.Settings.SpinoBrain = value;
+        if (core.Settings.SpinoBackupBrain == value) core.Settings.SpinoBackupBrain = "";   // the model in use can't be its own backup
         core.SaveSettings(core.Settings);
         SpinoHost.ApplySettings();
         RefreshModelChip();
@@ -202,16 +125,42 @@ public sealed partial class SpinoPage
         var list = new ListBox { MaxHeight = 300, MinHeight = 120, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(list, "Models");
         list.Classes.Add("model-options");
-        list.ItemTemplate = new FuncDataTemplate<SpinoBrains.Choice>((choice, _) => choice is null ? null
-            : Kit.Column(2, Kit.Text(choice.Label, "body"), ProviderOf(choice) is { Length: > 0 } from ? Kit.Text(from, "caption") : null));
         var status = Kit.Text("", "small");
         status.TextWrapping = TextWrapping.Wrap;
         var picked = Kit.Text("", "body");
         var providerRow = Kit.Column(4);
         var filling = false;
+        var backup = core.Settings.SpinoBackupBrain;
+
+        // One model: its name, then the shield that makes it the backup, as in T-Rex's picker.
+        Control Row(SpinoBrains.Choice choice)
+        {
+            var on = choice.Value == backup;
+            var name = on ? "Backup model (answers when the chosen one can't)" : "Use as the backup model";
+            var shield = new Button { Content = Icons.Icon(Icons.Shield, 16, on ? HomePage.BackupAmber : null, on ? 2.2 : 1.5), Padding = new Thickness(5), MinWidth = 30, MinHeight = 30, VerticalAlignment = VerticalAlignment.Center };
+            shield.Classes.Add("subtle");
+            ToolTip.SetTip(shield, name);
+            AutomationProperties.SetName(shield, name + ": " + choice.Label);
+            shield.Click += (_, e) =>
+            {
+                e.Handled = true;
+                if (choice.Value == chosen) { Window.Toast("Choose a different model", "The model Spino answers with cannot also be its own backup.", ToastKind.Info); return; }
+                backup = on ? "" : choice.Value;
+                Fill();
+            };
+            Grid.SetColumn(shield, 1);
+            return new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 2,
+                Children = { Kit.Column(2, Kit.Text(choice.Label, "body"), ProviderOf(choice) is { Length: > 0 } from ? Kit.Text(from, "caption") : null), shield },
+            };
+        }
+
+        list.ItemTemplate = new FuncDataTemplate<SpinoBrains.Choice>((choice, _) => choice is null ? null : Row(choice));
 
         void ShowPicked() => picked.Text = chosen.Length == 0 ? "No model chosen" : "Chosen: " + SpinoBrains.Describe(chosen)
-            + " (" + (sources.FirstOrDefault(s => s.Id == SourceOf(chosen)).Name ?? SourceOf(chosen)) + ")";
+            + " (" + (sources.FirstOrDefault(s => s.Id == SourceOf(chosen)).Name ?? SourceOf(chosen)) + ")"
+            + (backup.Length > 0 && backup != chosen ? " · Backup: " + SpinoBrains.Describe(backup) : "");
 
         void Fill()
         {
@@ -288,13 +237,15 @@ public sealed partial class SpinoPage
         Fill();
         _ = LoadAsync();
 
-        var note = Kit.Text("Spino sends the model only its own short instructions: no plan mode and no T-Rex prompts or tools. OpenCode and direct providers are the fastest; other agents start their own program for each request. If the model can't answer, Spino tells you why and never switches to another one.", "caption");
+        var note = Kit.Text("Spino sends the model only its own short instructions: no plan mode and no T-Rex prompts or tools. OpenCode and direct providers are the fastest; other agents start their own program for each request. If the model can't answer, Spino tells you why; only the backup you mark with the shield can answer in its place.", "caption");
         note.TextWrapping = TextWrapping.Wrap;
         var refresh = Kit.Button("Refresh models", () => _ = LoadAsync(force: true), "subtle", Icons.Refresh);
         var addKey = Kit.Button("Add a provider key", () => { Window.Dialogs.Close(1); ShowSection("Settings"); }, "subtle", Icons.Plus);
         var body = Kit.Column(10, Kit.SettingRow("Agent", null, sourceBox), providerRow, search, list, status, picked, note, Kit.Row(8, refresh, addKey));
         body.FlowDirection = FlowDirection.LeftToRight;
         var answer = await Window.Dialogs.ShowAsync("Spino model", body, ["Choose", "Cancel"], maxWidth: 680);
-        if (answer == 0 && chosen.Length > 0 && chosen != core.Settings.SpinoBrain) ChooseModel(chosen);
+        if (answer != 0) return;
+        if (chosen.Length > 0 && chosen != core.Settings.SpinoBrain) ChooseModel(chosen);
+        if (backup != core.Settings.SpinoBackupBrain && backup != chosen) SetBackup(backup);
     }
 }

@@ -188,6 +188,8 @@ public sealed class TrexSettings
     public string SpinoChat { get; set; } = "";
     /// <summary>Spino: the model Spino thinks with (SpinoBrains): "opencode:{provider/model}" or "api:{provider}|{model}". Empty picks one.</summary>
     public string SpinoBrain { get; set; } = "";
+    /// <summary>Spino: the model that answers when the chosen one can't, written like <see cref="SpinoBrain"/>. Empty for no backup.</summary>
+    public string SpinoBackupBrain { get; set; } = "";
     public List<string> RecentProjects { get; set; } = [];
     public string LastProject { get; set; } = "";
     /// <summary>

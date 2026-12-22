@@ -12,7 +12,7 @@ namespace Trex.Desktop;
 
 /// <summary>
 /// Starts Spino with T-Rex and stops it with the last T-Rex window: its tools (kept running, so every command answers at once), its
-/// voice loop, the Ctrl+Alt+Space shortcut, the wake word, the floating orb and the ring that shows Spino's hands. Any part that can't
+/// voice loop, the Ctrl+Alt+Space shortcut, the wake word, the floating orb and Spino's own pointer. Any part that can't
 /// start leaves the rest working: without the tools Spino says how to install them; without a voice it still takes typed commands.
 /// </summary>
 internal static class SpinoHost
@@ -88,17 +88,13 @@ internal static class SpinoHost
                     .Select(p => p.Value.GetString()).Take(1))
                 : "";
             var arabic = !core.Settings.SpinoTalkLanguage.StartsWith("en", StringComparison.OrdinalIgnoreCase);
-            Dispatcher.UIThread.Post(() =>
-            {
-                _overlay?.Flash(SpinoOverlay.Caption(tool, detail, arabic), TimeSpan.FromSeconds(2));
-                _overlay?.FollowCursor();
-                _overlay?.Working(true);
-            });
+            var places = SpinoPointer.Places(arguments);
+            Dispatcher.UIThread.Post(() => _overlay?.Begin(tool, SpinoOverlay.Caption(tool, detail, arabic), places));
         };
-        _conversation.Traced += (points, usedTheMouse) =>
+        _conversation.Traced += (points, _) =>
         {
             if (!core.Settings.SpinoShowActions) return;
-            Dispatcher.UIThread.Post(() => _overlay?.Finished(points, usedTheMouse));
+            Dispatcher.UIThread.Post(() => _overlay?.Finished(points));
         };
 
         _hotkey = new GlobalHotkey();
@@ -133,7 +129,7 @@ internal static class SpinoHost
         // The pointer stays up while a request is worked on, and goes once Spino is done (speaking, listening or idle).
         _conversation.Changed += () =>
         {
-            if (_conversation?.Activity is not SpinoActivity.Thinking) Dispatcher.UIThread.Post(() => _overlay?.Working(false));
+            if (_conversation?.Activity is not SpinoActivity.Thinking) Dispatcher.UIThread.Post(() => _overlay?.WorkEnded());
         };
         FollowMainWindow();
         UpdateOrb();
