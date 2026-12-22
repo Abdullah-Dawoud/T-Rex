@@ -90,7 +90,7 @@ try {
     # The bundled Python loads everything, finds the model, and answers over MCP the way T-Rex starts it.
     $bundled = Join-Path $python 'python.exe'
     Invoke-Program 'The bundled Python cannot load spino-tools.' {
-        & $bundled -c "import spino_tools.server, vosk, sounddevice, uiautomation, pypdf, PIL.ImageGrab; from spino_tools import wake; p = wake.model_path(); assert p.is_dir() and 'spino' in str(p), p; print('spino-tools ready, wake word model', p.name)"
+        & $bundled -c "import spino_tools.server, vosk, sounddevice, uiautomation, pypdf, resvg_py, PIL.ImageGrab; from spino_tools import wake; p = wake.model_path(); assert p.is_dir() and 'spino' in str(p), p; print('spino-tools ready, wake word model', p.name)"
     }
     Invoke-Program 'The MCP round trip with the bundled Python failed.' { & $bundled (Join-Path $PSScriptRoot 'spino-smoke.py') $bundled }
     # Compiled files of this check are made again on the person's computer; they only make the download larger.

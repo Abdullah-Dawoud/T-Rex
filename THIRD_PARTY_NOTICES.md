@@ -84,6 +84,8 @@ installed. Component: Spec Kit, MIT, https://github.com/github/spec-kit.
 | Vosk (wake word, optional) and its small English model | 0.3.45 / 0.15 | Apache-2.0 | https://github.com/alphacep/vosk-api |
 | uiautomation (Python, Windows control) | 2.x | Apache-2.0 | https://github.com/yinkaisheng/Python-UIAutomation-for-Windows |
 | Pillow (Python, screen grabs) | 10+ | MIT-CMU | https://github.com/python-pillow/Pillow |
+| pypdf (Python, text of PDF files) | 7.x | BSD-3-Clause | https://github.com/py-pdf/pypdf |
+| resvg-py (Python, paints SVG pictures; contains resvg) | 0.5 | MIT (resvg: Apache-2.0 or MIT) | https://github.com/baseplate-admin/resvg-py |
 | Python embeddable build (T-Rex package) | 3.12 | PSF License | https://www.python.org |
 | Model Context Protocol Python SDK (`mcp`) | 1.x | MIT | https://github.com/modelcontextprotocol/python-sdk |
 

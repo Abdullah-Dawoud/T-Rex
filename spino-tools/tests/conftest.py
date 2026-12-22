@@ -63,3 +63,14 @@ def fake_windows(monkeypatch):
     fake = FakePlatform()
     monkeypatch.setattr(apps, "platform", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def nothing_real_is_started(request, monkeypatch):
+    """No test opens or closes a program of the person running it (tests/test_windows_real.py uses its own window)."""
+    if "test_windows_real" not in request.node.nodeid and apps.platform is not None:
+        def refuse(*args, **kwargs):
+            raise AssertionError(f"a test would really start or close {args[1:]}; use the fake_windows fixture")
+
+        for name in ("start", "start_with", "close", "type_text", "press_enter"):
+            monkeypatch.setattr(type(apps.platform), name, refuse)

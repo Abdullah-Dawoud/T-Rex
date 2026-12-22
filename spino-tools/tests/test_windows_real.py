@@ -17,7 +17,15 @@ def test_finds_a_program_that_ships_with_windows():
     from spino_tools import apps
 
     found = apps.platform.find_program("notepad")
-    assert found and found.lower().endswith((".exe", ".lnk"))
+    assert found and (found.startswith("shell:AppsFolder") or found.lower().endswith(".exe"))
+
+
+def test_a_browser_is_found_as_a_program_file_never_as_a_shortcut():
+    from spino_tools import apps
+
+    for exe in set(apps.BROWSERS.values()):
+        found = apps.platform.find_exe(exe)
+        assert found is None or found.lower().endswith(".exe")
 
 
 def test_lists_running_programs():
@@ -50,7 +58,11 @@ root.configure(bg="#3c3c3c")
 canvas = tk.Canvas(root, bg="white", highlightthickness=0, width=600, height=420)
 canvas.place(x=150, y=160)
 points = []
-canvas.bind("<B1-Motion>", lambda e: points.append([e.x_root, e.y_root]))
+def draw(e):
+    points.append([e.x_root, e.y_root])
+    canvas.create_oval(e.x - 1, e.y - 1, e.x + 1, e.y + 1, fill="black")
+canvas.bind("<Button-1>", draw)
+canvas.bind("<B1-Motion>", draw)
 canvas.bind("<ButtonRelease-1>", lambda e: open(out, "w").write(json.dumps(points)))
 root.attributes("-topmost", True)
 root.after(200, lambda: (root.lift(), root.focus_force()))
@@ -59,8 +71,8 @@ root.mainloop()
 '''
 
 
-def test_draws_a_real_circle_with_the_real_mouse(tmp_path):
-    """End to end on a real desktop: a white canvas window records what the mouse drew."""
+def test_draws_a_real_circle_without_the_persons_mouse(tmp_path):
+    """End to end on a real desktop: a white canvas window records what Spino's own pointer drew."""
     import json
     import subprocess
     import time
@@ -74,12 +86,15 @@ def test_draws_a_real_circle_with_the_real_mouse(tmp_path):
     try:
         deadline = time.monotonic() + 10
         io = control.hands().io
-        while time.monotonic() < deadline and io.foreground_title() != "spino-draw-test":
+        while time.monotonic() < deadline and not io.focus("spino-draw-test"):
             time.sleep(0.2)
         if io.foreground_title() != "spino-draw-test":
             pytest.skip("this desktop doesn't let a test window come to the front")
-        result = server.draw_shape("circle", "medium")
+        mouse = io.cursor()
+        result = server.draw_strokes([{"circle": [500, 500, 300]}])
         assert result["ok"], result
+        if not result["used_your_mouse"]:
+            assert io.cursor() == mouse
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and not out.exists():
             time.sleep(0.1)
@@ -93,6 +108,7 @@ def test_draws_a_real_circle_with_the_real_mouse(tmp_path):
         assert left <= min(xs) and max(xs) <= right and top <= min(ys) and max(ys) <= bottom
     finally:
         app.kill()
+        control.use(None)
 
 
 def test_lists_the_controls_of_a_real_window():

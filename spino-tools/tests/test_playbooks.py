@@ -41,9 +41,10 @@ def test_the_screen_state_brings_the_guide_positions_and_screens():
         control.use(None)
     assert state["controls"][0]["at"] == [300, 70]
     assert len(state["screens"]) == 2 and state["front_box"] == [100, 50, 1100, 850]
-    # No screen is ranked above another (a model read "primary" as "the only one I may use").
+    # Each says where it lies, in words; "primary" was read by a model as "the only one I may use".
     assert all("primary" not in s for s in state["screens"]) and state["front_screen"] == 1
-    assert "All screens work the same" in state["screens_note"]
+    assert [(s["screen"], s["where"]) for s in state["screens"]] == [(1, "main screen"), (2, "to the right of the main screen")]
+    assert state["cursor_screen"] == 1
 
 
 def test_a_window_on_the_second_screen_is_named_as_such():

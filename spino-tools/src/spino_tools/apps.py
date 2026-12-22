@@ -48,6 +48,10 @@ URI_APPS: dict[str, str] = {
 URI_PROCESSES: dict[str, str] = {"whatsapp:": "whatsapp", "spotify:": "spotify", "ms-settings:": "systemsettings",
                                  "microsoft.windows.camera:": "windowscamera"}
 
+# Programs whose windows belong to a process of another name.
+PROCESSES: dict[str, tuple[str, ...]] = {"calc": ("calculator", "calculatorapp", "win32calc"), "whatsapp": ("whatsapp.root",),
+                                         "taskmgr": ("taskmgr",)}
+
 KNOWN_FOLDERS: dict[str, str] = {
     "desktop": "Desktop", "سطح المكتب": "Desktop", "الديسكتوب": "Desktop", "ديسكتوب": "Desktop",
     "downloads": "Downloads", "التنزيلات": "Downloads", "الداونلود": "Downloads",
@@ -94,34 +98,56 @@ class WindowsPlatform:
         return Path(os.environ.get("USERPROFILE") or Path.home())
 
     def find_program(self, exe_or_name: str) -> str | None:
+        """What starts an app: its entry in the Start menu (Store apps too), else its program file."""
+        from . import installed
+
+        base = exe_or_name[:-4] if exe_or_name.lower().endswith(".exe") else exe_or_name
+        found = installed.find(base)
+        if found:
+            return found[1] if "://" in found[1] else "shell:AppsFolder\\" + found[1]
+        return self.find_exe(base + ".exe")
+
+    def nearest(self, name: str) -> list[str]:
+        from . import installed
+
+        return installed.nearest(name)
+
+    def find_exe(self, exe: str) -> str | None:
+        """The program file itself, for starting it with an address. Never a shortcut: Windows can't run a .lnk as a program
+        ("not a valid Win32 application"), which is what every page opened in a named browser failed on."""
         import shutil
         import winreg  # type: ignore[import-not-found]
 
-        base = exe_or_name[:-4] if exe_or_name.lower().endswith(".exe") else exe_or_name
-        exe = base + ".exe"
-        start_menus = [Path(os.environ.get("ProgramData", r"C:\ProgramData")) / r"Microsoft\Windows\Start Menu\Programs",
-                       self.home() / r"AppData\Roaming\Microsoft\Windows\Start Menu\Programs"]
-        wanted = normalize(base)
-        for folder in start_menus:
-            if folder.exists():
-                for shortcut in folder.rglob("*.lnk"):
-                    if wanted and wanted in normalize(shortcut.stem):
-                        return str(shortcut)
-        on_path = shutil.which(exe)
-        if on_path:
-            return on_path
-        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        roots = (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)
+
+        def value(root: int, key: str) -> str:
             try:
-                with winreg.OpenKey(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + exe) as key:
-                    value, _ = winreg.QueryValueEx(key, "")
-                    if value and os.path.exists(value):
-                        return value
+                with winreg.OpenKey(root, key) as opened:
+                    return str(winreg.QueryValueEx(opened, "")[0] or "")
             except OSError:
-                pass
+                return ""
+
+        def program(text: str) -> str | None:
+            text = os.path.expandvars(text.strip())
+            path = text.split('"')[1] if text.startswith('"') and text.count('"') > 1 else text
+            return path if path.lower().endswith(".exe") and os.path.isfile(path) else None
+
+        for root in roots:
+            if path := program(value(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + exe)):
+                return path
+        if (on_path := shutil.which(exe)) and on_path.lower().endswith(".exe"):
+            return on_path
+        for root in roots:  # browsers register themselves here
+            try:
+                with winreg.OpenKey(root, r"SOFTWARE\Clients\StartMenuInternet") as clients:
+                    for i in range(winreg.QueryInfoKey(clients)[0]):
+                        path = program(value(clients, winreg.EnumKey(clients, i) + r"\shell\open\command"))
+                        if path and Path(path).name.lower() in (exe.lower(), "launcher.exe" if exe.lower() == "opera.exe" else ""):
+                            return path
+            except OSError:
+                continue
         alias = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps" / exe
-        if os.environ.get("LOCALAPPDATA") and alias.exists():
-            return str(alias)
-        return None
+        return str(alias) if os.environ.get("LOCALAPPDATA") and alias.exists() else None
 
     def running(self, base_name: str) -> list[str]:
         output = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
@@ -175,57 +201,18 @@ class WindowsPlatform:
             events += [_key(0, code, False, unicode=True), _key(0, code, True, unicode=True)]
         self._send(events)
 
-    @staticmethod
-    def _clipboard(text: str | None = None) -> str | None:
-        """Reads the clipboard's text, or (with text) puts text on it. None when the clipboard is busy."""
-        import ctypes
-        import time as _time
-
-        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32  # type: ignore[attr-defined]
-        kernel32.GlobalAlloc.restype = ctypes.c_void_p
-        kernel32.GlobalLock.restype = ctypes.c_void_p
-        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-        user32.GetClipboardData.restype = ctypes.c_void_p
-        user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
-        for _ in range(10):
-            if user32.OpenClipboard(None):
-                break
-            _time.sleep(0.02)
-        else:
-            return None
-        try:
-            if text is None:
-                handle = user32.GetClipboardData(13)  # CF_UNICODETEXT
-                if not handle:
-                    return ""
-                pointer = kernel32.GlobalLock(handle)
-                try:
-                    return ctypes.wstring_at(pointer) if pointer else ""
-                finally:
-                    kernel32.GlobalUnlock(handle)
-            data = (text + "\0").encode("utf-16-le")
-            memory = kernel32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
-            pointer = kernel32.GlobalLock(memory)
-            ctypes.memmove(pointer, data, len(data))
-            kernel32.GlobalUnlock(memory)
-            user32.EmptyClipboard()
-            user32.SetClipboardData(13, memory)
-            return text
-        finally:
-            user32.CloseClipboard()
-
     def _paste(self, text: str) -> bool:
         import time as _time
 
-        before = self._clipboard()
-        if self._clipboard(text) is None:
+        from . import clipboard
+
+        try:
+            with clipboard.lent(clipboard.text_formats(text)):
+                self._send([_key(0x11, 0, False), _key(0x56, 0, False), _key(0x56, 0, True), _key(0x11, 0, True)])  # Ctrl+V
+                _time.sleep(0.25)
+            return True
+        except RuntimeError:
             return False
-        self._send([_key(0x11, 0, False), _key(0x56, 0, False), _key(0x56, 0, True), _key(0x11, 0, True)])  # Ctrl+V
-        _time.sleep(0.25)
-        if before is not None:
-            self._clipboard(before)
-        return True
 
     def close(self, image: str, force: bool) -> tuple[bool, str]:
         command = ["taskkill", "/IM", image] + (["/F"] if force else [])
@@ -306,6 +293,8 @@ def open_app(name: str) -> dict:
     plat = _need_platform()
     name = _clean_name(name)
     key = app_key(name)
+    if key not in KNOWN_APPS and key not in URI_APPS and ("ال" + key in KNOWN_APPS or "ال" + key in URI_APPS):
+        key = "ال" + key
     if key in URI_APPS:
         plat.start(URI_APPS[key])
         return {"ok": True, "opened": name, "via": "uri"}
@@ -318,8 +307,11 @@ def open_app(name: str) -> dict:
         target = plat.find_program(key) or plat.find_program(name) or (known and plat.find_program(Path(known).stem))
         allowed = {".app", ".desktop"}
     if not target:
-        return {"ok": False, "error": f"Couldn't find an app called '{name}' on this computer."}
-    suffix = Path(target).suffix.lower()
+        near = getattr(plat, "nearest", None)
+        nearest = near(name) if near is not None else []
+        return {"ok": False, "error": f"Couldn't find an app called '{name}' on this computer.",
+                **({"nearest": nearest, "retry": "open one of nearest if it is the one meant"} if nearest else {})}
+    suffix = "" if target.lower().startswith(("shell:appsfolder\\", "steam:")) else Path(target).suffix.lower()
     if suffix in BLOCKED_EXTENSIONS or (suffix and suffix not in allowed):
         return {"ok": False, "error": f"'{name}' points to a {suffix} file, which Spino doesn't start."}
     plat.start(target)
@@ -347,7 +339,7 @@ def open_url(url: str) -> dict:
 
 BROWSERS = {"chrome": "chrome.exe", "كروم": "chrome.exe", "google chrome": "chrome.exe", "جوجل كروم": "chrome.exe",
             "edge": "msedge.exe", "ايدج": "msedge.exe", "microsoft edge": "msedge.exe", "firefox": "firefox.exe", "فايرفوكس": "firefox.exe",
-            "brave": "brave.exe", "opera": "opera.exe"}
+            "brave": "brave.exe", "بريف": "brave.exe", "opera": "opera.exe", "اوبرا": "opera.exe", "vivaldi": "vivaldi.exe"}
 
 
 def open_url_in(url: str, browser: str) -> dict:
@@ -357,7 +349,7 @@ def open_url_in(url: str, browser: str) -> dict:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or any(c in url for c in "\r\n\t "):
         return {"ok": False, "error": "Only http and https web addresses can be opened."}
     exe = BROWSERS.get(normalize(browser or ""))
-    program = plat.find_program(exe) if exe else None
+    program = getattr(plat, "find_exe", plat.find_program)(exe) if exe else None
     if not program:
         result = open_url(url)
         return {**result, "note": f"'{browser}' wasn't found, so it opened in the default browser."} if result.get("ok") else result

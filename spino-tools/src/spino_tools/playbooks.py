@@ -40,13 +40,12 @@ modelling), https://3dviewer.net (view 3D files), https://www.photopea.com (imag
 and Vectary need a sign-in.
 """),
     "paint": (("mspaint", "paint", "بينت", "البينت", "الرسام"), """
-Paint: the canvas is the white area; draw_strokes draws inside it (points 0-1000 are fitted to the canvas, so keep everything
-inside 0-1000). Ctrl+N new, Ctrl+S save, Ctrl+Z undo, Ctrl+Y redo, Ctrl+A select all, Delete clears the selection, Ctrl+E canvas
+Paint: anything coloured or detailed goes on with ONE draw_picture call (a small SVG); draw_strokes is for lines with the tool and
+colour chosen in Paint (points 0-1000 are fitted to the canvas). Ctrl+N new, Ctrl+S save, Ctrl+Z undo, Ctrl+Y redo, Ctrl+A select all, Delete clears the selection, Ctrl+E canvas
 size (resize the canvas there, not by dragging), Ctrl+W resize/skew, Ctrl+Plus/Minus zoom, Ctrl+R rulers, Ctrl+G gridlines.
 Tools are buttons by name: Pencil, Brushes, Fill with color, Text, Eraser, Color picker, Magnifier, and Shapes (Line, Rectangle,
-Oval, ...): click_control the tool first (it shows selected), then draw. Pick a colour by click_control on its name (Black, Red,
-...), size with the Size control. A table or grid: draw its outer rectangle and the lines as strokes in ONE draw_strokes call,
-then the Text tool for each cell; keep every point inside 0-1000. After drawing, check with screen_state; fix at once if needed.
+Oval, ...): click_control the tool first (it shows selected), then draw. A table, chart or labelled
+drawing: one draw_picture with rects, lines and text.
 """),
     "word": (("winword", "word", "microsoft word", "وورد", "الوورد"), """
 Word: Ctrl+N new document, Ctrl+O open, Ctrl+S save, F12 save as, Ctrl+P print. Type text with type_text; Enter new paragraph,
@@ -134,7 +133,7 @@ from several shapes with exact numbers rather than dragging. File > Export (GLB/
     "design": (("logo", "inkscape", "canva", "figma", "illustrator", "لوجو", "شعار", "تصميم"), """
 Logos and designs. Without an account: Photopea (https://www.photopea.com) for a picture or a logo with text and shapes, Inkscape
 when installed (vector, Ctrl+Shift+A align, Ctrl+G group, Ctrl+Shift+C object to path, F8 text, F4 rectangle, F5 circle), or
-draw_strokes in Paint for a simple mark. A good logo: one simple shape or monogram, one or two colors, a clean bold font, lots of
+draw_picture in Paint for a simple mark. A good logo: one simple shape or monogram, one or two colors, a clean bold font, lots of
 space, readable small; center it on a square canvas (1000x1000). Canva and Figma need a sign-in. Save as PNG (and SVG when the app
 can); picture_edit resizes or changes the format of the result.
 """),

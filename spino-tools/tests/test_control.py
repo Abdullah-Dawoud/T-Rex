@@ -144,10 +144,10 @@ def test_without_a_white_page_it_draws_in_the_middle_of_the_window():
         control.use(None)
 
 
-def test_an_app_that_never_opens_is_reported(fake_hands, monkeypatch):
+def test_an_app_that_never_opens_is_reported(fake_hands, fake_windows, monkeypatch):
     monkeypatch.setattr(control.time, "monotonic", iter(range(0, 1000, 5)).__next__)
-    result = server.draw_strokes(CIRCLE, app="calculator")
-    assert result["ok"] is False and "no window" in result["error"]
+    result = server.draw_strokes(CIRCLE, app="calculator")  # started (by its name), but no window comes
+    assert result["ok"] is False and "no window" in result["error"] and len(fake_windows.started) == 1
 
 
 def test_keys_are_pressed_and_released_in_order(fake_hands):
@@ -211,15 +211,16 @@ class PersonMovesMouse(FakeInput):
             self.position = (5, 5)  # the person's hand, somewhere else
 
 
-def test_spino_lets_go_when_the_person_moves_the_mouse_then_waits_and_finishes():
+def test_where_only_the_real_mouse_works_spino_lets_go_when_the_person_moves_it_and_then_finishes():
     fake = PersonMovesMouse(image=paint_like())
     fake.position = (700, 700)
     control.use(fake)
     try:
         result = server.draw_strokes(CIRCLE)
         assert result["ok"] is True and result["used_your_mouse"] is True
-        # It let go the moment the person's hand moved (before pressing anything), then drew the whole circle once they stopped.
-        assert sum(1 for e in fake.events if e[0] == "down") == 1
+        # It let go the moment the person's hand moved, then drew the whole circle in one go.
+        downs, ups = (sum(1 for e in fake.events if e[0] == kind) for kind in ("down", "up"))
+        assert downs == ups <= 2
         assert len(fake.drawn()) > 60
         # And the cursor stays where the person put it, not where Spino found it at first.
         assert fake.position == (5, 5)
@@ -228,14 +229,13 @@ def test_spino_lets_go_when_the_person_moves_the_mouse_then_waits_and_finishes()
 
 
 class NeverLetsGo(FakeInput):
-    """The person keeps the mouse moving the whole time."""
+    """The person holds a mouse button the whole time."""
 
-    def cursor(self):
-        self.position = (self.position[0] + 50, self.position[1])
-        return self.position
+    def held(self):
+        return True
 
 
-def test_spino_stops_only_after_waiting_when_the_person_never_lets_go(monkeypatch):
+def test_a_button_the_person_holds_is_never_fought(monkeypatch):
     clock = iter(range(0, 100000, 3))
     monkeypatch.setattr(control.time, "monotonic", lambda: next(clock))
     fake = NeverLetsGo(image=paint_like())
@@ -392,7 +392,7 @@ def test_spino_waits_for_paint_to_finish_opening_before_drawing(fake_hands, monk
     fake_hands.sleep = sleeps.append
     box = control.hands().drawing_area("paint")
     assert box == (41, 160, 640, 560)
-    assert sleeps.count(0.3) >= 3  # it looked several times before it trusted the page
+    assert len(sleeps) >= 3 and max(sleeps) <= 0.05  # it looked again and again, quickly, before it trusted the page
 
 
 def test_a_paint_that_never_shows_a_page_is_reported_not_drawn_on(fake_hands, monkeypatch):

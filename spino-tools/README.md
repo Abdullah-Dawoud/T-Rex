@@ -15,6 +15,10 @@ This package is the toolbox Spino (and T-Rex's agents) call through MCP over std
 | `open_app`, `open_folder`, `open_url` | Opens an app by name (Arabic or English), a known folder, or an http/https page | No |
 | `close_app` | Closes an app the normal way (it may ask to save) | No |
 | `force_close_app` | Force-closes an app; unsaved work is lost | Yes (destructive) |
+| `screen_state`, `window_controls`, `read_screen_text` | Reads the windows, screens, controls and text on screen | No |
+| `click_control`, `set_control`, `mouse_click`, `mouse_drag`, `press_keys`, `scroll` | Works in Spino's own window with a pointer of its own; your mouse stays yours | No |
+| `draw_picture`, `draw_strokes` | Puts a coloured picture, or lines and shapes, on the page of a drawing app | No |
+| `project_*` | Reads the files of your projects (PDF, Word, PowerPoint, Excel, text) out of sight, and keeps notes | No |
 | `contact_find`, `contact_save` | Finds a contact by name or nickname ("ماما"), adds or edits one | No |
 | `contact_delete` | Deletes a contact | Yes (destructive) |
 | `whatsapp_draft` | Opens the WhatsApp chat with the message typed in. **It never sends.** | Sending is always the person's own step |

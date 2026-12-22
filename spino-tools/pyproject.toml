@@ -14,6 +14,10 @@ dependencies = [
     # Windows only: screen grabs to find the drawing area, and UI Automation for the buttons of the window in front.
     "Pillow>=10",
     "uiautomation>=2.0.20; sys_platform == 'win32'",
+    # The text of the PDFs in the person's projects (pure Python).
+    "pypdf>=5",
+    # Paints the SVG of draw_picture. Without it (no wheel for this Python or system) the picture is drawn as outlines.
+    "resvg-py>=0.5; sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
 
 [project.optional-dependencies]
