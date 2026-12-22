@@ -331,6 +331,9 @@ def open_folder(name: str) -> dict:
 def open_url(url: str) -> dict:
     plat = _need_platform()
     parsed = urlparse((url or "").strip())
+    if re.fullmatch(r"ms-settings:[a-z0-9-]*", (url or "").strip()):  # a page of Windows Settings
+        plat.start(url.strip())
+        return {"ok": True, "opened": url.strip()}
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or any(c in url for c in "\r\n\t "):
         return {"ok": False, "error": "Only http and https web addresses can be opened."}
     plat.start(url.strip())

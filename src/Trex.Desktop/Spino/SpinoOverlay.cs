@@ -22,7 +22,7 @@ internal sealed class SpinoPointer
     public static readonly TimeSpan Linger = TimeSpan.FromSeconds(1), Fade = TimeSpan.FromMilliseconds(220);
     /// <summary>The steps that work at a place on the screen; every other one (reading, commands, opening) shows only its caption.</summary>
     private static readonly HashSet<string> Hands = new(StringComparer.Ordinal)
-        { "mouse_click", "mouse_drag", "click_control", "set_control", "draw_strokes", "scroll", "type_text" };
+        { "mouse_click", "mouse_drag", "click_control", "set_control", "draw_strokes", "draw_picture", "scroll", "type_text" };
 
     private (double X, double Y) _from, _target;
     private IReadOnlyList<(double X, double Y)> _path = [];
@@ -323,7 +323,7 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
         return arabic
             ? tool switch
             {
-                "draw_strokes" => "بيرسم",
+                "draw_strokes" or "draw_picture" => "بيرسم",
                 "mouse_click" or "click_control" => With("بيدوس على"),
                 "set_control" => With("بيظبط"),
                 "mouse_drag" => "بيسحب",
@@ -350,7 +350,7 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
             }
             : tool switch
             {
-                "draw_strokes" => "Drawing",
+                "draw_strokes" or "draw_picture" => "Drawing",
                 "mouse_click" or "click_control" => With("Pressing"),
                 "set_control" => With("Setting"),
                 "mouse_drag" => "Dragging",

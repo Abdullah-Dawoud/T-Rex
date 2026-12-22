@@ -104,7 +104,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     /// <summary>spino-tools tools the model may call. Destructive ones and the raw WhatsApp draft are left out.</summary>
     public static readonly HashSet<string> Offered = new(StringComparer.Ordinal)
     {
-        "open_app", "close_app", "open_folder", "open_url", SpinoPanelTools.PageTool, "type_text", "press_keys", "draw_strokes", "whatsapp_draft", "routine_get",
+        "open_app", "close_app", "open_folder", "open_url", SpinoPanelTools.PageTool, "type_text", "press_keys", "computer_setting", "draw_strokes", "whatsapp_draft", "routine_get",
         "draw_picture", "mouse_click", "mouse_drag", "scroll", "window_controls", "screen_state", "read_screen_text", "click_control", "set_control", "focus_app", "window_size", "contact_find", "planner_list",
         "planner_add", "planner_complete", "routine_list",
         // The person's own things, made or changed on request: a routine Spino writes itself, a task moved or reworded, a contact,
@@ -159,8 +159,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
           that doesn't.
 
         The fastest sure way for each step:
-        - Files, folders, system details and settings (sound, brightness, network, power), conversions, installs, starting a program
-          with an argument: run_command (hidden terminal). A whole file (page, document, code): write_file, after read_file when
+        - Sound, microphone, brightness, dark mode: computer_setting. Files, folders, system details, other settings, conversions,
+          installs, starting a program with an argument: run_command (hidden terminal). A whole file (page, document, code): write_file, after read_file when
           changing it; then open it to show it.
         - To know what a file says (a document, a PDF, a sheet, anything in their folders), read it yourself with read_file or project_read:
           nothing opens on their screen. Open a file in a program only when they ask to see it.

@@ -27,7 +27,7 @@ from pydantic import WithJsonSchema
 import time
 
 # control comes first: it settles true pixels on every screen before any other library can choose otherwise (screens.py).
-from . import control, apps, contacts, forms, identity, media, memory, planner, playbooks, projects, routines, screens, shapes, shell, whatsapp
+from . import control, apps, contacts, forms, identity, media, memory, planner, playbooks, projects, routines, screens, shapes, shell, system, whatsapp
 
 INSTRUCTIONS = (
     f"You are {identity.FULL_NAME}, called {identity.SHORT_NAME}, the fast voice and command mode of "
@@ -276,9 +276,9 @@ def open_folder(name: str) -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True))
 def open_url(url: str, browser: str | None = None) -> dict:
-    """Open a web address, in the named browser or the default one (a new tab when it is open)."""
+    """Open a web address, in the named browser or the default one (a new tab when it is open); or a page of Windows Settings ("ms-settings:bluetooth")."""
     try:
-        listing = getattr(control.hands().io, "browser_windows", None)
+        listing = getattr(control.hands().io, "browser_windows", None) if not str(url).strip().startswith("ms-") else None
     except (RuntimeError, OSError, ImportError):
         listing = None
     try:
@@ -380,7 +380,12 @@ def app_guide_save(name: str, text: str, apps: list[str] | None = None) -> dict:
 def close_app(name: str) -> dict:
     """Close an app normally (it may ask to save)."""
     try:
-        return apps.close_app(name, force=False)
+        closed = apps.close_app(name, force=False)
+        if closed.get("ok") or closed.get("refused_system_processes"):
+            return closed
+        close_window = getattr(control.hands().io, "close_window", None)
+        title = close_window(name) if close_window else ""
+        return {"ok": True, "closed": [title]} if title else closed
     except (ValueError, RuntimeError, OSError) as exc:
         return _error(exc)
 
@@ -619,9 +624,18 @@ def scroll(clicks: int) -> dict:
         return _error(exc)
 
 
+@mcp.tool(annotations=WRITE)
+def computer_setting(name: str, value: str | None = None) -> dict:
+    """Read or change volume, brightness ("40", "+10", "-10"), mute, microphone or dark_mode ("on", "off") at once. No value: what it is now."""
+    try:
+        return {"ok": True, **system.setting(name, value)}
+    except (ValueError, RuntimeError, OSError) as exc:
+        return _error(exc)
+
+
 @mcp.tool(annotations=HANDS)
 def press_keys(shortcut: str, look: bool = False) -> dict:
-    """Press a key or shortcut in Spino's window: "enter", "ctrl+s", "alt+f4", "volumeup". look: also return the controls after it."""
+    """Press keys in Spino's window: "enter", "ctrl+s", or several in order: "down down enter". Text and numbers: type_text. look: also return the controls after it."""
     try:
         return _observed(control.hands().keys(shortcut), look)
     except (ValueError, RuntimeError, OSError) as exc:

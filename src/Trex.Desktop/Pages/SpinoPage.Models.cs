@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Trex.Core.Agents;
 using Trex.Core.Spino;
 using Trex.Desktop.Ui;
 
@@ -196,11 +197,11 @@ public sealed partial class SpinoPage
             {
                 if (source == "opencode")
                 {
-                    if (force || SpinoBrains.OpenCodeModels(core).Count == 0) await core.Models.RefreshAsync("opencode", force, CancellationToken.None);
+                    await core.Models.RefreshAsync("opencode", force || SpinoBrains.OpenCodeModels(core).Count == 0, CancellationToken.None, maxAge: ModelCatalog.OpenAge);
                 }
                 else if (source.StartsWith("agent:", StringComparison.Ordinal))
                 {
-                    if (force || core.Models.Cached(source[6..]) is null) await core.Models.RefreshAsync(source[6..], force, CancellationToken.None);
+                    await core.Models.RefreshAsync(source[6..], force, CancellationToken.None, maxAge: ModelCatalog.OpenAge);
                 }
                 else if ((force || !_listed.ContainsKey(source[4..])) && SpinoProviders.Find(source[4..], core.Settings.Providers) is { } direct)
                     _listed[direct.Id] = await SpinoProviders.ModelsAsync(core.Platform, direct, CancellationToken.None);

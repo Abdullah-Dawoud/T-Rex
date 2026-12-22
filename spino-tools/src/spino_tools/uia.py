@@ -12,6 +12,8 @@ from __future__ import annotations
 import time
 from typing import Any, Iterator
 
+from . import com
+
 # Property ids.
 _KIND, _NAME, _BOX, _OFFSCREEN = 30003, 30005, 30001, 30022
 _AUTOMATION_ID, _HELP, _PASSWORD, _REQUIRED = 30011, 30013, 30019, 30025
@@ -37,6 +39,7 @@ _api: Any = None
 def _start() -> tuple[Any, Any]:
     """The system's UI Automation client and its interface module (made once)."""
     global _client, _api
+    com.ready()
     if _client is None:
         import comtypes.client
 

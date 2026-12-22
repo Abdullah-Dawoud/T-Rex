@@ -541,7 +541,7 @@ public static class SpinoBrains
     internal static string? QuickEffort(TrexCore core, IAgentAdapter adapter, string model)
     {
         if (model.Length == 0 || adapter is not (CodexAdapter or ClaudeCodeAdapter)) return null;
-        var offered = core.Models.Cached(adapter.Id)?.Models.FirstOrDefault(info => info.Id == model)?.Efforts ?? [];
+        var offered = ModelSelection.Find(core.Models.Cached(adapter.Id)?.Models ?? [], model)?.Efforts ?? [];
         return new[] { "low", "minimal" }.FirstOrDefault(effort => offered.Contains(effort, StringComparer.Ordinal)
             && adapter.ModelSettings.ReasoningEfforts.Contains(effort, StringComparer.Ordinal));
     }

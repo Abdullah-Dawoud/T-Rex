@@ -83,6 +83,26 @@ def parse_shortcut(shortcut: str) -> list[int]:
     return codes
 
 
+def key_presses(keys: str) -> list[list[int] | str]:
+    """What to press, in order: "ctrl+s" is one shortcut, "down down enter" three keys. A character no key is known for ("*") is typed."""
+    presses: list[list[int] | str] = []
+    # "ctrl + s" is one shortcut; a plus standing alone ("2 + 2") is the character.
+    joined = re.sub(r"(?i)\b(ctrl|control|alt|shift|win|windows)\s*\+\s*", r"\1+", (keys or "").strip())
+    for part in re.split(r"[\s,]+", joined) if joined != "," else [","]:
+        if not part:
+            continue
+        names = [name for name in part.split("+") if name]
+        if len(part) == 1 and part.lower() not in _VK or part in "+*" or len(names) > 1 and all(len(name) == 1 for name in names):
+            presses.append(part)  # characters to type: "*", "+", "5+5"
+        else:
+            presses.append(parse_shortcut(part))
+    if not presses:
+        raise ValueError("Say which keys, like 'ctrl+s' or 'enter'.")
+    if len(presses) > 60:
+        raise ValueError("That is a lot of keys: use type_text for text.")
+    return presses
+
+
 # A drawing is a list of strokes; a stroke is a list of points in a 0..1 box (x right, y down).
 Stroke = list[tuple[float, float]]
 
@@ -552,12 +572,20 @@ class Hands:
         return {"ok": True, "scrolled": clicks}
 
     def keys(self, shortcut: str) -> dict:
-        codes = parse_shortcut(shortcut)
+        from . import apps
+
+        presses = key_presses(shortcut)
         with self.own_keyboard():
-            for code in codes:
-                self.io.key(code, True)
-            for code in reversed(codes):
-                self.io.key(code, False)
+            for at, codes in enumerate(presses):
+                if at:
+                    self.io.sleep(0.03)
+                if isinstance(codes, str):
+                    apps.type_text(codes)
+                    continue
+                for code in codes:
+                    self.io.key(code, True)
+                for code in reversed(codes):
+                    self.io.key(code, False)
         return {"ok": True, "pressed": shortcut}
 
     # ── drawing ──
@@ -906,7 +934,8 @@ class WindowsInput:
 
     def _app_window(self, hwnd: int) -> bool:
         return (self.alive(hwnd) and self._user32.GetWindowTextLengthW(hwnd) > 0 and self._class(hwnd) not in self._SHELL
-                and self._pid(hwnd) not in self._own() and not self._cloaked(hwnd))
+                and self._pid(hwnd) not in self._own() and not self._cloaked(hwnd)
+                and not self._title_of(hwnd).startswith("Spino voice"))  # T-Rex's own unseen voice window
 
     def _cloaked(self, hwnd: int) -> bool:
         """A window Windows keeps but doesn't show (a suspended Store app, one on another virtual desktop)."""
@@ -1397,6 +1426,20 @@ class WindowsInput:
             if not by_title and (title in names or re.split(r" [-–—|] ", title)[-1] in names):
                 by_title = hwnd
         return by_title
+
+    def close_window(self, app: str) -> str:
+        """Asks an app's window to close (as its X does) and says its title, or "" when it has none. For the apps that run inside
+        Windows' own frame (Calculator, Settings, Photos), whose program isn't named after them."""
+        hwnd = self.find_window(app)
+        if not hwnd:
+            return ""
+        title = self._title_of(hwnd)
+        self._user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        for _ in range(40):
+            if not self.alive(hwnd) or self._cloaked(hwnd):
+                return title
+            time.sleep(0.025)
+        return title
 
     def focus(self, app: str) -> bool:
         """Brings the newest visible window of `app` (process name, like 'mspaint' or 'chrome') to the front."""

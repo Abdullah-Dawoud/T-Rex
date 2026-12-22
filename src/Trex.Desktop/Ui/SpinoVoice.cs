@@ -390,6 +390,7 @@ public sealed class SpinoVoice : IDisposable
           rec.onend = () => { listening = false; if (keep) { if (talking === 0 || duplex) setTimeout(() => { if (keep && !listening && (talking === 0 || duplex)) start(keepLang, true); }, 120); } else { closeMic(); if (!heard) post("n", ""); } };
           try { rec.start(); } catch (x) { listening = false; post("e", String(x)); }
         }
+        let lost = 0;
         async function loop() {
           for (;;) {
             try {
@@ -404,7 +405,13 @@ public sealed class SpinoVoice : IDisposable
                 else if (c.op === "voices") post("v", JSON.stringify(speechSynthesis.getVoices().map(v => ({name: v.name, lang: v.lang}))));
                 else if (c.op === "quit") { keep = false; closeMic(); speechSynthesis.cancel(); window.close(); return; }
               }
-            } catch (x) { await new Promise(r => setTimeout(r, 700)); }
+              lost = 0;
+            } catch (x) {
+              // T-Rex has gone (closed at once, or it stopped): this window goes too, instead of staying behind unseen.
+              lost = lost || Date.now();
+              if (Date.now() - lost > 20000) { keep = false; closeMic(); speechSynthesis.cancel(); window.close(); return; }
+              await new Promise(r => setTimeout(r, 700));
+            }
           }
         }
         post("r", ""); loop();
