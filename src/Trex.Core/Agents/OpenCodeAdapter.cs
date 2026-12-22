@@ -118,6 +118,8 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             major = MajorVersion(version.Stdout + "\n" + version.Stderr);
         }
         var v2 = major >= 2;
+        if (v2 && await ServedCatalogAsync(detection, projectPath, cancellationToken).ConfigureAwait(false) is { Count: > 0 } served)
+            return ModelDiscovery.From(served, "opencode serve /api/model", "");
         // The native listing is authoritative: it includes plugin and configured-endpoint models that the API catalog can omit
         // (live OpenCode 2.0.10: `api model.list` returned no rows while `models` listed 490). The API only enriches it,
         // or stands in when the listing stays empty after the cold-start recheck.
@@ -154,9 +156,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                     {
                         var catalog = ParseCatalog(metadata.Stdout);
                         if (models.Count == 0 && catalog.Count > 0) return ModelDiscovery.From(catalog, apiSource, "");
-                        var byId = catalog.ToDictionary(model => model.Id, StringComparer.Ordinal);
-                        models = models.Select(model => byId.TryGetValue(model.Id, out var details)
-                            ? details with { CostHint = model.CostHint } : model).ToArray();
+                        models = WithDetails(models, catalog);
                     }
                     catch (JsonException) { /* Optional metadata does not replace the native listing. */ }
                 }
@@ -167,6 +167,87 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                 : "OpenCode exposed no model routes for this workspace. Connect or enable a provider in OpenCode, verify that its model appears in the native list, then refresh in T-Rex.");
         }
         catch (JsonException) { return ModelDiscovery.Failed("OpenCode returned an unreadable model list.", source); }
+    }
+
+    private static readonly HttpClient CatalogHttp = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
+    /// <summary>How long the list must stay the same size before it counts as complete.</summary>
+    internal static readonly TimeSpan CatalogSettle = TimeSpan.FromMilliseconds(1200);
+
+    /// <summary>
+    /// OpenCode 2 answers 'models' from a background service that reads its providers after it starts: the first answers are empty, then
+    /// OpenCode's own few models, then all of them (live 2.0.10: 0, 10, 500 within 2.4 seconds). T-Rex ends whatever a finished command left
+    /// running, so each 'opencode models' found a service that had only just started and the list stayed empty. One private server is kept
+    /// for as long as the reading takes instead, on this computer only and behind a password made for it, and is then stopped.
+    /// Null when this OpenCode cannot serve; the caller then uses the command.
+    /// </summary>
+    private async Task<IReadOnlyList<ModelInfo>?> ServedCatalogAsync(AgentDetection detection, string? projectPath, CancellationToken cancellationToken)
+    {
+        var port = FreePort();
+        var password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        var environment = new Dictionary<string, string?>(AgentEnvironment(), StringComparer.OrdinalIgnoreCase) { ["OPENCODE_SERVER_PASSWORD"] = password };
+        var authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("opencode:" + password)));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var server = Runner.RunAsync(new ProcessRequest
+        {
+            FileName = detection.Path!, WorkingDirectory = projectPath ?? Platform.Paths.DataRoot.EnsureDirectory(),
+            Arguments = ["serve", "--hostname", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            Timeout = TimeSpan.FromSeconds(16), Label = "OpenCode model server", Environment = environment,
+        }, stop.Token);
+        IReadOnlyList<ModelInfo>? models = null;
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var changed = clock.Elapsed;
+            while (!server.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(12))
+            {
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{port}/api/model");
+                    request.Headers.Authorization = authorization;
+                    using var response = await CatalogHttp.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                    if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var rows = ParseServedCatalog(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+                        if (rows.Count != (models?.Count ?? 0)) changed = clock.Elapsed;
+                        models = rows;
+                        if (rows.Count > 0 && clock.Elapsed - changed >= CatalogSettle) return rows;
+                    }
+                }
+                catch (HttpRequestException) { /* still starting */ }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { /* busy reading its providers */ }
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+            }
+            return models;
+        }
+        catch (JsonException) { return null; }
+        finally
+        {
+            stop.Cancel();
+            try { await server.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        }
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>The server's catalog in the order, and with the free and local marks, of the command's list.</summary>
+    internal static IReadOnlyList<ModelInfo> ParseServedCatalog(string json)
+    {
+        var details = ParseCatalog(json);
+        return WithDetails(ParseModels(string.Join('\n', details.Select(model => model.Id))), details);
+    }
+
+    private static IReadOnlyList<ModelInfo> WithDetails(IReadOnlyList<ModelInfo> listed, IReadOnlyList<ModelInfo> details)
+    {
+        var byId = details.ToDictionary(model => model.Id, StringComparer.Ordinal);
+        return listed.Select(model => byId.TryGetValue(model.Id, out var detail)
+            ? detail with { CostHint = model.CostHint, Provider = model.Provider } : model).ToArray();
     }
 
     internal static string CatalogCompatibilityDiagnostic(string nativeLog) => nativeLog.Split('\n').Any(line =>

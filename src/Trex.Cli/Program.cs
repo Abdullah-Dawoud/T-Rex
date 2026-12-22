@@ -434,13 +434,15 @@ public static class Program
         {
             // Antigravity's list needs a signed-in account; ask only when it is named or refreshed explicitly.
             if (!adapter.PassiveAuthCheck && wanted is null && !refresh && core.Models.Cached(adapter.Id) is null) { Console.WriteLine($"{adapter.Name}: run 'trex models {adapter.Id}' to load its models."); continue; }
-            var discovery = await core.Models.RefreshAsync(adapter.Id, refresh || wanted is not null && core.Models.IsStale(adapter.Id), CancellationToken.None);
+            var discovery = await core.Models.RefreshAsync(adapter.Id, refresh, CancellationToken.None, maxAge: wanted is null ? null : ModelCatalog.OpenAge);
             var options = core.Settings.AgentOptions.GetValueOrDefault(adapter.Id);
             var selected = options?.Model is { Length: > 0 } model ? model : "Auto";
             Console.WriteLine($"{adapter.Name} ({discovery.Status.ToString().ToUpperInvariant()}{(discovery.Source.Length > 0 ? ", from " + discovery.Source : "")}) - selected: {selected}");
             if (discovery.Message.Length > 0) Console.WriteLine("  " + discovery.Message);
+            if (discovery.Notice.Length > 0) Console.WriteLine("  " + discovery.Notice);
             foreach (var info in discovery.Models)
-                Console.WriteLine($"  {info.Id,-34} {info.DisplayName,-34} {(info.Location == PrivacyKind.Local ? "local" : "cloud"),-6} {(info.ContextWindow is { } context ? context + " tokens" : "")}");
+                Console.WriteLine($"{(info.IsNew ? "*" : " ")} {info.Id,-34} {info.DisplayName,-34} {(info.Location == PrivacyKind.Local ? "local" : "cloud"),-6} {(info.ContextWindow is { } context ? context + " tokens" : "")}");
+            if (discovery.Models.Any(info => info.IsNew)) Console.WriteLine("  * new in the last few days");
         }
         return 0;
     }

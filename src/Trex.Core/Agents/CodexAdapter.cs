@@ -97,7 +97,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         {
             FileName = detection.Path, Arguments = ["app-server"], WorkingDirectory = Platform.Paths.DataRoot.EnsureDirectory(),
             StdinText = initialize.Replace("\r\n", "\n"), KeepStdinOpen = true, Timeout = TimeSpan.FromSeconds(16),
-            Label = "Codex model catalog", OnStarted = started => handle = started,
+            Label = "Codex model catalog", Environment = AgentEnvironment(), OnStarted = started => handle = started,
             OnStdoutLine = line =>
             {
                 if (TryParseJson(line) is not { } message || Num(message, "id") is not { } id || id < 2) return;

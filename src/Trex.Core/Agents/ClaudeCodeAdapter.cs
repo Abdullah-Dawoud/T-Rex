@@ -200,16 +200,81 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     public override async Task<ModelDiscovery> GetModelsAsync(AgentDetection detection, CancellationToken cancellationToken)
     {
         if (detection.Path is null) return ModelDiscovery.Unavailable("Claude Code is not installed.");
-        return await CatalogAsync(detection, compatible: false, null, cancellationToken).ConfigureAwait(false);
+        var config = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(UserHome, ".claude");
+        // Claude Code answers at once from the list it saved last time and fetches the account's current one beside that. Stopping it on
+        // its answer cut that fetch off (live: a list fetched 19 ms before the stop was left as a half-written file), so every refresh
+        // showed the old models again. When its saved list is due, it is left running until the new one is saved, and is then asked again.
+        var saved = SavedCatalog(config);
+        var due = saved is null || CatalogIsDue(saved, DateTimeOffset.UtcNow);
+        bool Renewed() => SavedCatalog(config) is { } now && (saved is null || now.FullName != saved.FullName || now.LastWriteTimeUtc != saved.LastWriteTimeUtc);
+        var discovery = await CatalogAsync(detection, compatible: false, null, cancellationToken, due ? Renewed : null).ConfigureAwait(false);
+        if (due && discovery.Status == ModelDiscoveryStatus.Ok && Renewed()
+            && await CatalogAsync(detection, compatible: false, null, cancellationToken).ConfigureAwait(false) is { Status: ModelDiscoveryStatus.Ok } current)
+            discovery = current;
+        if (discovery is not { Status: ModelDiscoveryStatus.Ok, Notice.Length: 0 }) return discovery;
+        return discovery with { Notice = TooOldNotice(config, detection.Version, discovery.Models, DateTimeOffset.UtcNow) };
     }
 
-    private async Task<ModelDiscovery> CatalogAsync(AgentDetection detection, bool compatible, ProcessResult? rejected, CancellationToken cancellationToken)
+    /// <summary>How long Claude Code may go on after its answer to save the account's current list.</summary>
+    internal static readonly TimeSpan CatalogSaveLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>The list Claude Code saved last for its command line, or null when it has none.</summary>
+    private static FileInfo? SavedCatalog(string configDir)
+    {
+        try
+        {
+            var folder = new DirectoryInfo(Path.Combine(configDir, "cache", "model-catalog"));
+            return folder.Exists ? folder.GetFiles("*-cc.json").MaxBy(file => file.LastWriteTimeUtc) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool CatalogIsDue(FileInfo saved, DateTimeOffset now)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(saved.FullName));
+            return Num(document.RootElement, "staleAt") is not { } staleAt || staleAt <= now.ToUnixTimeMilliseconds();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }
+    }
+
+    /// <summary>
+    /// A Claude Code that is too old leaves out models the account already has, without saying so. Claude Code keeps the account's own model
+    /// list and its changelog in its cache folder: when that list has a main model this copy did not name, and the changelog knows a newer
+    /// Claude Code, the person is told in one line. Only the notice comes from there; the models themselves are always what the program answers.
+    /// </summary>
+    internal static string TooOldNotice(string configDir, string version, IReadOnlyList<ModelInfo> offered, DateTimeOffset now)
+    {
+        try
+        {
+            var cache = Path.Combine(configDir, "cache");
+            var changelog = Path.Combine(cache, "changelog.md");
+            if (version.Length == 0 || SavedCatalog(configDir) is not { } file || !File.Exists(changelog)) return "";
+            var newest = File.ReadLines(changelog).Take(20).Select(line => System.Text.RegularExpressions.Regex.Match(line, @"^## (\d+\.\d+\.\d+)"))
+                .FirstOrDefault(match => match.Success)?.Groups[1].Value ?? "";
+            if (newest.Length == 0 || CompareVersions(newest, version) <= 0) return "";
+            if (now.UtcDateTime - file.LastWriteTimeUtc > TimeSpan.FromDays(7)) return "";
+            using var document = JsonDocument.Parse(File.ReadAllText(file.FullName));
+            if (Obj(document.RootElement, "catalog") is not { } catalog || Obj(catalog, "config") is not { } config
+                || !config.TryGetProperty("models", out var rows) || rows.ValueKind != JsonValueKind.Array) return "";
+            var missing = rows.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Object && Str(row, "section") == "main"
+                    && Str(row, "id") is { Length: > 0 } id && ModelSelection.Find(offered, id) is null)
+                .Select(row => Str(row, "name") ?? Str(row, "id")!).Take(3).ToArray();
+            return missing.Length == 0 ? "" : $"Claude Code {string.Join('.', version.Split('.').Take(3))} is too old for {string.Join(", ", missing)}. Update it with: claude update";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return ""; }
+    }
+
+    private async Task<ModelDiscovery> CatalogAsync(AgentDetection detection, bool compatible, ProcessResult? rejected, CancellationToken cancellationToken,
+        Func<bool>? saved = null)
     {
         const string source = "Claude Code SDK initialization";
         const string request = "{\"type\":\"control_request\",\"request_id\":\"tirex-model-catalog\",\"request\":{\"subtype\":\"initialize\"}}\n";
         ProcessHandle? handle = null;
         IReadOnlyList<ModelInfo>? models = null;
         string? error = null;
+        void End() { handle?.CloseStdin(); handle?.Kill(); }
         var result = await Runner.RunAsync(new ProcessRequest
         {
             FileName = detection.Path, WorkingDirectory = Platform.Paths.DataRoot.EnsureDirectory(),
@@ -218,6 +283,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 : ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                     "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--tools", ""],
             StdinText = request, KeepStdinOpen = true, Timeout = TimeSpan.FromSeconds(12), Label = "Claude Code model catalog",
+            Environment = AgentEnvironment(), // the same account, config folder and proxy as the sign-in check and the runs
             OnStarted = process => handle = process,
             OnStdoutLine = line =>
             {
@@ -231,8 +297,13 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                     }
                     catch (JsonException) { error = "Claude Code sent an unreadable model catalog."; }
                 else error = Str(envelope, "error") ?? "Claude Code could not initialize its model catalog.";
-                handle?.CloseStdin();
-                handle?.Kill();
+                if (saved is null || models is null) End();
+                else _ = Task.Run(async () =>
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (clock.Elapsed < CatalogSaveLimit && !saved() && !cancellationToken.IsCancellationRequested) await Task.Delay(100).ConfigureAwait(false);
+                    End();
+                }, CancellationToken.None);
             },
         }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -240,7 +311,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         // Builds before 2.1 reject --no-session-persistence and --tools but answer the same initialize request without them
         // (live 2.0.14: models [{value "default", displayName "Sonnet", description "Sonnet 4.5 for daily use"}]).
         if (!compatible && error is null && (result.Stderr + " " + result.Stdout).Contains("unknown option", StringComparison.OrdinalIgnoreCase))
-            return await CatalogAsync(detection, compatible: true, result, cancellationToken).ConfigureAwait(false);
+            return await CatalogAsync(detection, compatible: true, result, cancellationToken, saved).ConfigureAwait(false);
         if (models is null && error is null && await AliasFallbackAsync(detection, rejected ?? result, cancellationToken).ConfigureAwait(false) is { } aliases)
             return aliases;
         if (error is not null && LooksLikeAuthProblem(error))
@@ -266,7 +337,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         if (aliases.Length == 0) return null;
         var models = aliases.Select(alias => new ModelInfo { Id = alias, Provider = "Anthropic", DisplayName = char.ToUpperInvariant(alias[0]) + alias[1..] + " (latest)",
             Description = "Alias accepted by this Claude Code version. Update Claude Code to list exact models.", Efforts = [] }).ToArray();
-        return ModelDiscovery.From(models, "Claude Code --help aliases (this version cannot list models)", "Claude Code reported no models.");
+        return ModelDiscovery.From(models, "Claude Code --help aliases (this version cannot list models)", "Claude Code reported no models.")
+            with { Notice = $"Claude Code {detection.Version} is too old to say which models it has. Update it with: claude update".Replace("  ", " ") };
     }
 
     internal static IReadOnlyList<ModelInfo> ParseModelCatalog(JsonElement payload)
@@ -285,7 +357,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 var description = Str(model, "description") ?? "";
                 if (resolved is { Length: > 0 } && resolved != id) description = (description + " · resolves to " + resolved).Trim(' ', '·');
                 return new ModelInfo { Id = id, Provider = "Anthropic", DisplayName = ModelLabels.Complete(id, Str(model, "displayName") ?? "", Str(model, "description") ?? ""),
-                    Description = description, Efforts = efforts,
+                    Description = description, Efforts = efforts, ResolvedId = resolved is { Length: > 0 } && resolved != id ? resolved : null,
                     ProviderDisplayName = resolved is { Length: > 0 } && resolved != id ? ModelLabels.FromId(resolved) : null };
             }).DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
     }

@@ -197,7 +197,7 @@ public class OnboardingTests
         Json.WriteFile(Path.Combine(sandbox.Platform.Paths.CacheRoot, "models", "codex.json"), discovery);
         var member = Assert.Single(core.BuildMembers(agentIds: ["codex"]));
         Assert.Equal("model-gone", member.Model);
-        Assert.Contains("absent", member.ModelConfigurationProblem);
+        Assert.Contains("no longer offers", member.ModelConfigurationProblem);
     }
 
     // ----------------------------------------------- repository name migration

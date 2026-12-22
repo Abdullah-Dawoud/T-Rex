@@ -350,7 +350,7 @@ public sealed class TrexCore : IAgentStatistics
             // A model picked for this chat that the catalog does not list is treated as an exact custom ID, like one typed under Advanced.
             var (model, disappeared) = chosen is null
                 ? ModelSelection.Resolve(options.Model, options.CustomModel, discovery)
-                : ModelSelection.Resolve(chosen, discovery?.Models.Any(item => item.Id == chosen) != true, discovery);
+                : ModelSelection.Resolve(chosen, ModelSelection.Find(discovery?.Models ?? [], chosen) is null, discovery);
             var provider = Providers.Endpoint(selectedProvider);
             if (providerId.Length > 0 && provider is null && adapter.ModelSettings.SupportsCustomEndpoint)
             {
@@ -432,7 +432,7 @@ public sealed class TrexCore : IAgentStatistics
         if (requestedEffort.Length > 0 && configured.Effort is null)
         {
             var catalog = discovery?.Models ?? [];
-            var entry = catalog.FirstOrDefault(item => item.Id == model);
+            var entry = ModelSelection.Find(catalog, model);
             var alias = requestedEffort == "max" && entry is not null && entry.Efforts.Contains("xhigh", StringComparer.Ordinal) ? "xhigh" : null;
             var retried = alias is null ? configured : ModelSelection.Configure(member.Adapter, model, alias, catalog);
             if (retried.Effort is not null) configured = retried;
@@ -443,8 +443,8 @@ public sealed class TrexCore : IAgentStatistics
                 promptEffort = requestedEffort == "xhigh" ? "max" : requestedEffort;
             }
         }
-        var selected = discovery?.Models.FirstOrDefault(item => item.Id == configured.Model);
-        var problem = disappeared ? $"Saved model {model} is absent from {member.Name}'s current catalog. Select an available model or set an exact custom ID."
+        var selected = ModelSelection.Find(discovery?.Models ?? [], configured.Model);
+        var problem = disappeared ? $"{member.Name} no longer offers {model}, the model you chose. Choose another model; T-Rex does not switch models for you."
             : configured.Problem;
         var catalogModels = discovery?.Models ?? [];
         var usesTools = member.Adapter is not OllamaAdapter || (configured.Model is { Length: > 0 }

@@ -89,6 +89,8 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
         var output = result.Stdout + "\n" + result.Stderr;
         if (LooksLikeAuthProblem(output) || output.Contains("sign in to view available models", StringComparison.OrdinalIgnoreCase))
             return ModelDiscovery.AuthenticationRequired("Sign in to Antigravity to see its models.", source);
+        if (output.Contains("Eligibility check failed", StringComparison.OrdinalIgnoreCase))
+            return ModelDiscovery.Failed("Google did not accept this account for Antigravity just now. Open Antigravity and follow its message to verify the account.", source);
         if (!result.Succeeded) return ModelDiscovery.CliFailure(result, Name, source);
         if (result.OutputTruncated) return ModelDiscovery.Failed("Antigravity's model list was truncated.", source);
         return ModelDiscovery.Failed("Antigravity did not return a readable model list.", source);

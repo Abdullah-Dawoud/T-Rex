@@ -543,6 +543,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         _ = ReportUpdateOutcomeAsync();
         // Staged discovery: the window is already usable; results arrive in the background.
         await _workspace.ScanAsync();
+        _workspace.StartModelRefresh();
         await CheckForUpdatesQuietlyAsync();
         StartUpdateTimer();
     }

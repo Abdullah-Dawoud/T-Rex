@@ -89,6 +89,14 @@ public sealed record ModelInfo
     public string DisplayName { get; init; } = "";
     /// <summary>Exact provider label when it differs from the model family's display name.</summary>
     public string? ProviderDisplayName { get; init; }
+    /// <summary>The exact model an alias stands for now ("opus" is claude-opus-5-6 today), when the agent says so. The agent accepts both.</summary>
+    public string? ResolvedId { get; init; }
+    /// <summary>When the model first appeared in a list that was already known. Null for the models of the very first list.</summary>
+    public DateTimeOffset? NewSince { get; init; }
+    /// <summary>True for some days after a model joined the agent's list.</summary>
+    [JsonIgnore]
+    public bool IsNew => NewSince is { } since && DateTimeOffset.UtcNow - since < NewFor;
+    internal static readonly TimeSpan NewFor = TimeSpan.FromDays(7);
     public string Provider { get; init; } = "";
     public string Description { get; init; } = "";
     public IReadOnlyList<string> Capabilities { get; init; } = [];
@@ -154,7 +162,11 @@ public sealed record ModelDiscovery(ModelDiscoveryStatus Status, IReadOnlyList<M
     public DateTimeOffset? LastKnownAt { get; init; }
     /// <summary>Version of the agent that produced the list; a new version makes the list stale.</summary>
     public string AgentVersion { get; init; } = "";
+    /// <summary>The agent's program file (path, size, write time) that produced the list; an update in place makes the list stale.</summary>
+    public string AgentStamp { get; init; } = "";
     public int CatalogRevision { get; init; }
+    /// <summary>One plain line about the list itself, for example that the installed agent is too old for the newest models.</summary>
+    public string Notice { get; init; } = "";
     public static ModelDiscovery From(IReadOnlyList<ModelInfo> models, string source, string emptyMessage) =>
         new(models.Count > 0 ? ModelDiscoveryStatus.Ok : ModelDiscoveryStatus.Empty, models, models.Count > 0 ? "" : emptyMessage, source, DateTimeOffset.UtcNow);
 }
@@ -219,6 +231,10 @@ public static class AgentReadinessText
 /// <summary>Preserves the saved model and flags confirmed removals without silently selecting another destination.</summary>
 public static class ModelSelection
 {
+    /// <summary>The list's entry for a model ID: the exact row, otherwise the alias that stands for this exact model today.</summary>
+    public static ModelInfo? Find(IReadOnlyList<ModelInfo> catalog, string? id) => string.IsNullOrEmpty(id) ? null
+        : catalog.FirstOrDefault(item => item.Id == id) ?? catalog.FirstOrDefault(item => item.ResolvedId == id);
+
     public static (string? Model, string? Effort, string Problem) Configure(IAgentAdapter adapter, string? model, string? effort,
         IReadOnlyList<ModelInfo> catalog)
     {
@@ -237,7 +253,7 @@ public static class ModelSelection
                 if (sibling is not null) return (sibling.Id, effort, "");
             }
         }
-        else if (catalog.Any(item => item.Id == model && item.Efforts.Contains(effort, StringComparer.Ordinal)))
+        else if (Find(catalog, model)?.Efforts.Contains(effort, StringComparer.Ordinal) == true)
             return (model, effort, "");
         return (model, null, $"Refresh {adapter.Name}'s models and choose an effort offered for {model}, or clear the effort to use the model default.");
     }
@@ -268,7 +284,7 @@ public static class ModelSelection
     {
         if (saved.Length == 0) return (null, false);
         if (custom || discovery is not { Status: ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty }) return (saved, false);
-        return (saved, !discovery.Models.Any(model => model.Id.Equals(saved, StringComparison.Ordinal)));
+        return (saved, Find(discovery.Models, saved) is null);
     }
 }
 
@@ -276,11 +292,17 @@ public static class ModelSelection
 /// Remembers model lists per agent (in memory and in the cache folder) so the
 /// interface never asks an agent on every repaint. Lists expire after
 /// <see cref="Lifetime"/>; <see cref="RefreshAsync"/> with force asks again.
+/// Vendors add models without a new version of their program (Claude Code's list comes from the account), so a version or file
+/// change makes a list stale but its absence proves nothing: starting T-Rex and opening a model list ask again after a much shorter age.
 /// </summary>
 public sealed class ModelCatalog(IPlatformService platform, AgentRegistry registry, TrexLog? log = null,
     Func<string, ProviderProfile?>? providerFor = null, ProviderService? providers = null, Func<string, ProviderProfile?>? providerById = null)
 {
-    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(12);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(3);
+    /// <summary>At T-Rex's start (and a scan) a list older than this is asked for again in the background.</summary>
+    public static readonly TimeSpan StartAge = TimeSpan.FromMinutes(10);
+    /// <summary>When a model list is opened, one older than this is shown at once and asked for again.</summary>
+    public static readonly TimeSpan OpenAge = TimeSpan.FromMinutes(1);
     private const int AntigravityCatalogRevision = 2;
     private readonly ConcurrentDictionary<string, ModelDiscovery> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.OrdinalIgnoreCase);
@@ -332,17 +354,33 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
     public ModelDiscovery? Cached(string id, string? providerId = null, string? projectPath = null) =>
         CachedKey(Key(id, ResolveProvider(id, providerId), providerId, NativeProject(id, projectPath)));
 
-    public bool IsStale(string id, string? providerId = null, string? projectPath = null) => Stale(id, Cached(id, providerId, projectPath));
+    /// <param name="maxAge">A shorter age than <see cref="Lifetime"/> for a caller about to show the list.</param>
+    public bool IsStale(string id, string? providerId = null, string? projectPath = null, TimeSpan? maxAge = null) =>
+        Stale(id, Cached(id, providerId, projectPath), maxAge);
 
-    private bool Stale(string id, ModelDiscovery? cached) => cached is null || cached.IsLastKnown
+    /// <summary>The program file an agent's list came from; empty when it cannot be read.</summary>
+    private static string Stamp(string? path)
+    {
+        try
+        {
+            return path is { Length: > 0 } && new FileInfo(path) is { Exists: true } file
+                ? $"{path}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return ""; }
+    }
+
+    private bool Stale(string id, ModelDiscovery? cached, TimeSpan? maxAge) => cached is null || cached.IsLastKnown
         || cached.Status is not (ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty or ModelDiscoveryStatus.Unavailable)
         || id == "antigravity" && cached.Source == "agy models" && cached.CatalogRevision != AntigravityCatalogRevision
-        || DateTimeOffset.UtcNow - cached.RetrievedAt > Lifetime
-        || registry.LastDetection(id) is { Version.Length: > 0 } detection && cached.AgentVersion.Length > 0 && detection.Version != cached.AgentVersion;
+        || DateTimeOffset.UtcNow - cached.RetrievedAt > (maxAge ?? Lifetime)
+        || registry.LastDetection(id) is { } detection
+            && (detection.Version.Length > 0 && cached.AgentVersion.Length > 0 && detection.Version != cached.AgentVersion
+                || cached.AgentStamp.Length > 0 && Stamp(detection.Path) is { Length: > 0 } stamp && stamp != cached.AgentStamp);
 
     public async Task<ModelDiscovery> RefreshAsync(string id, bool force, CancellationToken cancellationToken, string? providerId = null,
-        string? projectPath = null)
+        string? projectPath = null, TimeSpan? maxAge = null)
     {
+        var asked = DateTimeOffset.UtcNow;
         var adapter = registry.Get(id) ?? throw new ArgumentException($"Unknown agent '{id}'.");
         var provider = ResolveProvider(adapter.Id, providerId);
         var project = NativeProject(adapter.Id, projectPath);
@@ -352,8 +390,10 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
         try
         {
             var cached = CachedKey(key);
-            if (!force && !Stale(adapter.Id, cached)) return cached!;
+            // Another caller's refresh ended while this one waited its turn: that answer is as new as the one asked for.
+            if (cached is { IsCached: false, IsLastKnown: false, Status: ModelDiscoveryStatus.Ok } && cached.RetrievedAt >= asked) return cached;
             var detection = registry.DetectionForRun(adapter.Id);
+            if (!force && !Stale(adapter.Id, cached, maxAge)) return cached!;
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             ModelDiscovery discovery;
             try
@@ -368,7 +408,7 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
                     discovery = await openCode.DiscoverModelsAsync(detection, force, cancellationToken, project).ConfigureAwait(false);
                 else
                     discovery = await adapter.GetModelsAsync(detection, cancellationToken).ConfigureAwait(false);
-                discovery = discovery with { AgentVersion = detection.Version };
+                discovery = MarkNew(discovery with { AgentVersion = detection.Version, AgentStamp = Stamp(detection.Path) }, cached, DateTimeOffset.UtcNow);
                 if (adapter is AntigravityAdapter && provider is null && discovery.Status == ModelDiscoveryStatus.Ok)
                     discovery = discovery with { CatalogRevision = AntigravityCatalogRevision };
             }
@@ -393,6 +433,27 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
             return _cache[key] = discovery;
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>
+    /// Dates the models that joined a list T-Rex already knew. A model counts by what it is, not by its row: an alias that moved to a new
+    /// version is new, and a version that only got a row of its own is not.
+    /// </summary>
+    internal static ModelDiscovery MarkNew(ModelDiscovery fresh, ModelDiscovery? previous, DateTimeOffset now)
+    {
+        if (fresh.Status != ModelDiscoveryStatus.Ok || previous is not { Models.Count: > 0 }) return fresh;
+        static string Exact(ModelInfo model) => model.ResolvedId ?? model.Id;
+        var known = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
+        foreach (var model in previous.Models) { known.TryAdd(Exact(model), model.NewSince); known.TryAdd(model.Id, model.NewSince); }
+        // A list saved before T-Rex kept the exact model behind an alias still names the version ("Opus 5.5").
+        var byName = previous.Models.All(model => model.ResolvedId is null)
+            ? previous.Models.Where(model => model.DisplayName.Length > 0).Select(model => model.DisplayName).ToHashSet(StringComparer.Ordinal) : [];
+        DateTimeOffset? Since(ModelInfo model) => model.ResolvedId is { } resolved && resolved != model.Id
+            ? known.TryGetValue(resolved, out var since) ? since : byName.Contains(model.DisplayName) ? null : now
+            : known.TryGetValue(model.Id, out var own) ? own : byName.Contains(model.DisplayName) && fresh.Models.Any(item => item.ResolvedId is not null) ? null : now;
+        var marked = fresh.Models.Select(model => model with { NewSince = Since(model) }).ToArray();
+        // Most of a long list arriving at once is a newly connected service or a list that came back, not news about each model.
+        return marked.Length >= 10 && marked.Count(model => model.NewSince == now) * 2 > marked.Length ? fresh : fresh with { Models = marked };
     }
 
     private static ModelDiscovery PreserveModels(ModelDiscovery failure, ModelDiscovery? previous) => previous is { Models.Count: > 0 }

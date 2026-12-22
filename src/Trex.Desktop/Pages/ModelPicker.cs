@@ -21,6 +21,7 @@ internal sealed class ModelPicker
     private readonly TextBox _search = new() { PlaceholderText = "Search models" };
     private readonly ListBox _models = new() { MaxHeight = 255, MinHeight = 84, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _status = Kit.Text("", "small");
+    private readonly TextBlock _notice = Kit.Text("", "small", "WarningBrush");
     private Button? _tryAgain;
     private readonly TextBlock _selection = Kit.Text("", "body");
     private readonly StackPanel _provider = Kit.Column(4);
@@ -31,6 +32,7 @@ internal sealed class ModelPicker
     private IAgentAdapter _agent;
     private string _filter = "";
     private bool _updating;
+    private (string Agent, string Search, string Filter) _shownFor;
 
     private ModelPicker(MainWindow window, Workspace workspace, IReadOnlyList<IAgentAdapter> agents, ProjectProfile? project)
     {
@@ -56,12 +58,13 @@ internal sealed class ModelPicker
     /// <summary>One model: its name and facts, then a star (the main model) and a shield (the backup model of the same agent).</summary>
     private Control ModelRow(ModelChoice choice)
     {
-        var text = Kit.Column(3, Kit.Text(choice.Label, "body"), string.IsNullOrWhiteSpace(choice.Detail) ? null : Kit.Text(choice.Detail, "caption"));
+        Control name = Kit.Text(choice.Label, "body");
+        if (choice.IsNew) name = Kit.Row(8, name, Kit.Badge("New", Tone.Accent, ""));
+        var text = Kit.Column(3, name, string.IsNullOrWhiteSpace(choice.Detail) ? null : Kit.Text(choice.Detail, "caption"));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 2 };
         grid.Children.Add(text);
         if (choice.Id.Length == 0) return grid; // "Auto" has no star or shield
-        var main = _starred.TryGetValue(_agent.Id, out var starred) ? starred.Model == choice.Id : _originals.GetValueOrDefault(_agent.Id, (Options.Model, false)).Model == choice.Id;
-        var backup = Options.BackupModel == choice.Id;
+        var (main, backup) = (choice.Main, choice.Backup);
         Button Mark(string icon, bool on, Avalonia.Media.IBrush brush, string name, int column, Action click)
         {
             var button = new Button { Content = Icons.Icon(icon, 16, on ? brush : null, on ? 2.2 : 1.5), Padding = new Avalonia.Thickness(5), MinWidth = 30, MinHeight = 30, VerticalAlignment = VerticalAlignment.Center };
@@ -76,6 +79,9 @@ internal sealed class ModelPicker
         grid.Children.Add(Mark(Icons.Shield, backup, HomePage.BackupAmber, backup ? "Backup model (tried first if the main model fails)" : "Use as the backup model", 2, () => ToggleBackup(choice)));
         return grid;
     }
+
+    private bool IsMain(string id) => id.Length > 0
+        && (_starred.TryGetValue(_agent.Id, out var starred) ? starred.Model : _originals.GetValueOrDefault(_agent.Id, (Options.Model, false)).Model) == id;
 
     private void MakeMain(ModelChoice choice)
     {
@@ -158,6 +164,7 @@ internal sealed class ModelPicker
         // The provider's own words are the information here, so the line they sit on wraps instead of being cut off,
         // and the next step sits beside it rather than in a toast that disappears.
         _status.TextWrapping = TextWrapping.Wrap;
+        _notice.TextWrapping = TextWrapping.Wrap;
         _tryAgain = Kit.Button("Try again", () => _ = RefreshAsync(force: true), "subtle");
         AutomationProperties.SetName(_tryAgain, "Try again");
         RefreshView();
@@ -165,6 +172,7 @@ internal sealed class ModelPicker
             _agents.Count > 1 ? Kit.SettingRow("Agent", null, agentPicker) : Kit.Text(_agent.Name, "subtitle"),
             _provider,
             Kit.Wrap(_status, _tryAgain, _refresh),
+            _notice,
             Kit.Text("Model", "subtitle"),
             _search,
             _models,
@@ -176,9 +184,10 @@ internal sealed class ModelPicker
 
     private void LoadIfMissing()
     {
-        if (_agent is OpenCodeAdapter && _project is not null) return;
+        // The first list of a project's own OpenCode configuration is loaded by the button; after that it is kept current like any other.
+        if (_agent is OpenCodeAdapter && _project is not null && Discovery is null) return;
         if ((ProviderId.Length > 0 || _agent.PassiveAuthCheck || _workspace.Auth.GetValueOrDefault(_agent.Id)?.State == AuthState.SignedIn)
-            && (Discovery is null || Discovery.Status == ModelDiscoveryStatus.Ok && _workspace.Core.Models.IsStale(_agent.Id, ProviderId, _project?.Path))
+            && _workspace.Core.Models.IsStale(_agent.Id, ProviderId, _project?.Path, ModelCatalog.OpenAge)
             && !_workspace.IsRefreshingModels(_agent.Id, ProviderId, _project?.Path))
             _ = RefreshAsync(force: false);
     }
@@ -192,7 +201,7 @@ internal sealed class ModelPicker
             if (force) _workspace.CancelModelRefresh(id, provider, _project?.Path);
             return;
         }
-        var pending = _workspace.RefreshModelsAsync(id, provider, force, _project?.Path);
+        var pending = _workspace.RefreshModelsAsync(id, provider, force, _project?.Path, ModelCatalog.OpenAge);
         RefreshView();
         await pending;
         RefreshView();
@@ -238,6 +247,10 @@ internal sealed class ModelPicker
             var loading = _workspace.IsRefreshingModels(_agent.Id, ProviderId, _project?.Path);
             var projectCatalog = _agent is OpenCodeAdapter && _project is not null;
             var count = ModelCount(_agent, all);
+            _notice.Text = _workspace.ModelOptions(_agent.Id, _project) is var saved && discovery is not null && !loading
+                && Workspace.MissingModelText(_agent.Name, saved, discovery with { IsCached = false }) is { Length: > 0 } missing
+                ? missing : discovery?.Notice ?? "";
+            _notice.IsVisible = _notice.Text.Length > 0;
             _status.Text = projectCatalog && discovery is null && !loading
                 ? "Load models from this project's OpenCode configuration. OpenCode may initialize its configured plugins."
                 : StatusText(discovery, loading, _workspace.Auth.GetValueOrDefault(_agent.Id), ProviderId.Length > 0, count);
@@ -254,26 +267,39 @@ internal sealed class ModelPicker
 
             var search = (_search.Text ?? "").Trim();
             var filtered = FilterModels(all, _filter, search);
-            var current = all.FirstOrDefault(model => model.Id == options.Model);
+            var current = ModelSelection.Find(all, options.Model);
             var choices = new List<ModelChoice>();
             if (search.Length == 0 && _filter.Length == 0)
             {
                 choices.Add(new("", "Auto", Detail: "Agent or provider default"));
                 if (options.Model.Length > 0 && current is null)
                     choices.Add(new(options.Model, options.Model, options.CustomModel, options.CustomModel ? "Custom ID" : "Saved selection"));
+                // The exact version behind an alias row, kept on purpose.
+                else if (current is not null && current.Id != options.Model)
+                    choices.Add(new(options.Model, $"{DisplayName(current)} ({options.Model})", options.CustomModel, "This exact version"));
             }
             if (_agent is AntigravityAdapter)
             {
                 var matching = filtered.Select(ModelFamily).ToHashSet();
                 choices.AddRange(all.GroupBy(ModelFamily).Where(family => matching.Contains(family.Key)).Select(family =>
                 {
-                    var saved = family.FirstOrDefault(model => model.Id == options.Model);
-                    var model = saved ?? family.FirstOrDefault(item => item.DefaultEffort is null) ?? family.First();
-                    return new ModelChoice(model.Id, DisplayName(model), saved is not null && options.CustomModel, model.Facts);
+                    var chosen = family.FirstOrDefault(model => model.Id == options.Model);
+                    var model = chosen ?? family.FirstOrDefault(item => item.DefaultEffort is null) ?? family.First();
+                    return new ModelChoice(model.Id, DisplayName(model), chosen is not null && options.CustomModel, model.Facts, family.Any(item => item.IsNew));
                 }));
             }
-            else choices.AddRange(filtered.Select(model => new ModelChoice(model.Id, model.Label, Detail: model.Facts)));
-            _models.ItemsSource = choices;
+            else choices.AddRange(filtered.Select(model => new ModelChoice(model.Id, model.Label, Detail: model.Facts, IsNew: model.IsNew)));
+            choices = choices.Select(item => item with { Main = IsMain(item.Id), Backup = item.Id.Length > 0 && options.BackupModel == item.Id }).ToList();
+            // Status changes redraw this view often. The rows are replaced only when one of them changed, and the list then stays where the
+            // person had scrolled it, so a fresh list arrives in place.
+            if (_models.ItemsSource is not List<ModelChoice> shown || !shown.SequenceEqual(choices))
+            {
+                var scroll = (_models.Scroll as ScrollViewer)?.Offset;
+                _models.ItemsSource = choices;
+                if (scroll is { } offset && _shownFor == (_agent.Id, search, _filter))
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_models.Scroll is ScrollViewer viewer) viewer.Offset = offset; }, Avalonia.Threading.DispatcherPriority.Loaded);
+                _shownFor = (_agent.Id, search, _filter);
+            }
             _models.SelectedItem = choices.FirstOrDefault(item => item.Id == options.Model);
             _searchHint.Text = filtered.Count == 0 && (search.Length > 0 || _filter.Length > 0)
                 ? "No models match this search." : "";
@@ -399,6 +425,9 @@ internal sealed class ModelPicker
         if (model?.CostHint is { Length: > 0 } cost) facts.Add(cost);
         if (facts.Count > 0) _advanced.Children.Add(Kit.Text(string.Join(" · ", facts), "caption"));
         if (model?.Description is { Length: > 0 } description) _advanced.Children.Add(Kit.Text(description, "small"));
+        if (model is { ResolvedId: { Length: > 0 } exact } && Options.Model == model.Id && ModelSelection.Find(Discovery?.Models ?? [], exact)?.Id == model.Id)
+            _advanced.Children.Add(Kit.SettingRow("Exact version", $"\"{model.Id}\" moves to the newest version by itself. Choose this to stay on {exact}.",
+                Kit.Button("Keep " + exact, () => SelectModel(exact, custom: false), "subtle")));
         if (_agent.ModelSettings.SupportsTemperature)
         {
             var temperature = new NumericUpDown { Minimum = 0, Maximum = 2, Increment = 0.1m, FormatString = "0.0",
@@ -438,6 +467,7 @@ internal sealed class ModelPicker
     internal static IReadOnlyList<ModelInfo> FilterModels(IReadOnlyList<ModelInfo> models, string provider, string search) =>
         models.Where(model => provider.Length == 0 || model.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase))
             .Where(model => search.Length == 0 || model.Id.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || model.ResolvedId?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
                 || model.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || model.Provider.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
 
@@ -452,8 +482,8 @@ internal sealed class ModelPicker
     internal static string StatusText(ModelDiscovery? discovery, bool loading, AuthCheck? auth = null, bool customProvider = false,
         int? modelCount = null)
     {
-        if (loading) return "Loading models…";
         var count = modelCount ?? discovery?.Models.Count ?? 0;
+        if (loading) return count > 0 ? $"{count} models · checking for newer ones…" : "Loading models…";
         var historical = discovery is not null && (discovery.IsCached || DateTimeOffset.UtcNow - discovery.RetrievedAt > ModelCatalog.Lifetime);
         var openCodeCatalog = discovery?.Source.StartsWith("opencode ", StringComparison.Ordinal) == true;
         var status = discovery?.Status switch
@@ -484,7 +514,7 @@ internal sealed class ModelPicker
         _ => char.ToUpperInvariant(effort[0]) + effort[1..],
     };
 
-    private sealed record ModelChoice(string Id, string Label, bool Custom = false, string Detail = "")
+    private sealed record ModelChoice(string Id, string Label, bool Custom = false, string Detail = "", bool IsNew = false, bool Main = false, bool Backup = false)
     {
         public override string ToString() => Label;
     }

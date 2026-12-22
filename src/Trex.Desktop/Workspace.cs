@@ -808,8 +808,8 @@ public sealed partial class Workspace : IEngineHost
         var discovery = Core.Models.Cached(member.Id, "", projectPath);
         return discovery?.Status is ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty
             && !Core.Models.IsStale(member.Id, "", projectPath)
-            && !discovery.Models.Any(item => item.Id == model)
-            ? $"{model} is absent from the current OpenCode catalog. Refresh models and select a listed route."
+            && ModelSelection.Find(discovery.Models, model) is null
+            ? $"OpenCode no longer offers {model}, the model you chose. Choose another model; T-Rex does not switch models for you."
             : "";
     }
 
@@ -876,7 +876,7 @@ public sealed partial class Workspace : IEngineHost
             if (adapter is AntigravityAdapter)
             {
                 // The native catalog is also the account check. Reuse that response instead of launching agy twice.
-                var catalog = await RefreshModelsCoreAsync(adapter, userInitiated, providerId: "");
+                var catalog = await RefreshModelsCoreAsync(adapter, userInitiated, providerId: "", maxAge: ModelCatalog.StartAge);
                 if (!catalog.IsCached && (catalog.Status == ModelDiscoveryStatus.Ok
                     || userInitiated && catalog.Status == ModelDiscoveryStatus.AuthenticationRequired))
                     Core.Registry.ResetHealth(adapter.Id);
@@ -890,9 +890,9 @@ public sealed partial class Workspace : IEngineHost
                 Core.Registry.ResetHealth(adapter.Id);
             // A new sign-in (or a different account) can change the model list: refresh it now rather than waiting for the cache to expire.
             var signedInNow = auth.State == AuthState.SignedIn && before is not null && before != AuthState.SignedIn;
-            var stale = !userInitiated && !signedInNow && await Task.Run(() => Core.Models.IsStale(adapter.Id));
+            var stale = !userInitiated && !signedInNow && await Task.Run(() => Core.Models.IsStale(adapter.Id, maxAge: ModelCatalog.StartAge));
             if (auth.State is AuthState.SignedIn or AuthState.NotRequired or AuthState.Unknown && (userInitiated || signedInNow || stale))
-                await RefreshModelsCoreAsync(adapter, userInitiated || signedInNow);
+                await RefreshModelsCoreAsync(adapter, userInitiated || signedInNow, maxAge: ModelCatalog.StartAge);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -960,7 +960,7 @@ public sealed partial class Workspace : IEngineHost
 
     public Task<ModelDiscovery?> RefreshModelsAsync(string id) => RefreshModelsAsync(id, ModelProviderId(id, ModelOptions(id, Project)), true, Project?.Path);
 
-    public Task<ModelDiscovery?> RefreshModelsAsync(string id, string providerId, bool force = true, string? projectPath = null)
+    public Task<ModelDiscovery?> RefreshModelsAsync(string id, string providerId, bool force = true, string? projectPath = null, TimeSpan? maxAge = null)
     {
         if (Core.Registry.Get(id) is not { } adapter) return Task.FromResult<ModelDiscovery?>(null);
         var key = ModelRefreshKey(adapter.Id, providerId, projectPath);
@@ -968,7 +968,7 @@ public sealed partial class Workspace : IEngineHost
         {
             if (_modelRefreshes.TryGetValue(key, out var pending)) return pending.Task;
             var cancellation = new CancellationTokenSource();
-            var task = RefreshModelsSingleFlightAsync(adapter, key, providerId, projectPath, force, cancellation);
+            var task = RefreshModelsSingleFlightAsync(adapter, key, providerId, projectPath, force, maxAge, cancellation);
             _modelRefreshes[key] = new(task, cancellation);
             return task;
         }
@@ -992,12 +992,12 @@ public sealed partial class Workspace : IEngineHost
     }
 
     private async Task<ModelDiscovery?> RefreshModelsSingleFlightAsync(IAgentAdapter adapter, string key, string providerId,
-        string? projectPath, bool force, CancellationTokenSource cancellation)
+        string? projectPath, bool force, TimeSpan? maxAge, CancellationTokenSource cancellation)
     {
         await Task.Yield();
         AgentBusy.Add(adapter.Id);
         RaiseScanProgress();
-        try { return await RefreshModelsCoreAsync(adapter, force, cancellation.Token, providerId, projectPath); }
+        try { return await RefreshModelsCoreAsync(adapter, force, cancellation.Token, providerId, projectPath, maxAge); }
         finally
         {
             AgentBusy.Remove(adapter.Id);
@@ -1012,7 +1012,7 @@ public sealed partial class Workspace : IEngineHost
     }
 
     private async Task<ModelDiscovery> RefreshModelsCoreAsync(IAgentAdapter adapter, bool force, CancellationToken cancellationToken = default,
-        string? providerId = null, string? projectPath = null)
+        string? providerId = null, string? projectPath = null, TimeSpan? maxAge = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -1020,8 +1020,9 @@ public sealed partial class Workspace : IEngineHost
         try
         {
             var refreshToken = timeout.Token;
-            refresh = Task.Run(() => Core.Models.RefreshAsync(adapter.Id, force, refreshToken, providerId, projectPath), refreshToken);
+            refresh = Task.Run(() => Core.Models.RefreshAsync(adapter.Id, force, refreshToken, providerId, projectPath, maxAge), refreshToken);
             var result = await refresh.WaitAsync(timeout.Token);
+            TellMissingModel(adapter, providerId, result);
             if (adapter is AntigravityAdapter && !result.IsCached)
                 Auth[adapter.Id] = result.Status switch
                 {
@@ -2161,6 +2162,7 @@ public sealed partial class Workspace : IEngineHost
         _shutdown = true;
         StopDownloadActivity();
         StopGraphWatch();
+        StopModelRefresh();
         _lifetime.Cancel();
         CancelSignInWatch();
         // Closing is not the user cancelling: the run is told why, so the state it saves reads Interrupted rather than Cancelled.

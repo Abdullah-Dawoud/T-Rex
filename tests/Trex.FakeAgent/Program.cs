@@ -109,7 +109,46 @@ if (argsList.FirstOrDefault() == "models" && antigravityCatalogMode is "effort-c
     return 0;
 }
 
+// Claude Code's model list: it answers at once from the list it saved, and saves the account's current one a moment later.
+if (Environment.GetEnvironmentVariable("FAKE_CLAUDE_MODE") == "catalog-due" && argsList.Contains("--strict-mcp-config") && argsList.Contains("--input-format"))
+{
+    var folder = Path.Combine(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR")!, "cache", "model-catalog");
+    var savedList = Path.Combine(folder, "account-cc.json");
+    if (Console.In.ReadLine() is null) return 1;
+    var current = File.ReadAllText(savedList).Contains("claude-opus-5-6", StringComparison.Ordinal);
+    var version = current ? "6" : "5";
+    stdout.WriteLine("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"tirex-model-catalog\",\"response\":{\"models\":[{\"value\":\"opus\",\"displayName\":\"Opus 5."
+        + version + "\",\"resolvedModel\":\"claude-opus-5-" + version + "\"}]}}}");
+    if (!current)
+    {
+        Thread.Sleep(600);
+        File.WriteAllText(savedList, "{\"staleAt\":" + DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds() + ",\"catalog\":{\"config\":{\"models\":[{\"id\":\"claude-opus-5-6\"}]}}}");
+    }
+    Console.In.ReadToEnd();
+    return 0;
+}
+
 var openCodeCatalogMode = Environment.GetEnvironmentVariable("FAKE_OPENCODE_MODE");
+// OpenCode 2's own server: it answers before it has read its providers, so the list grows (nothing, a few, all). Other modes cannot serve.
+if (argsList.FirstOrDefault() == "serve")
+{
+    if (openCodeCatalogMode != "catalog-served") { Console.Error.WriteLine("Unknown command: serve"); return 1; }
+    using var listener = new System.Net.HttpListener();
+    listener.Prefixes.Add($"http://127.0.0.1:{argsList[argsList.IndexOf("--port") + 1]}/");
+    listener.Start();
+    var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + Environment.GetEnvironmentVariable("OPENCODE_SERVER_PASSWORD")));
+    for (var asked = 0; ; asked++)
+    {
+        var context = listener.GetContext();
+        const string free = """{"id":"fixture-free","providerID":"opencode","name":"Fixture Free","limit":{"context":200000}}""";
+        const string more = """{"id":"big","providerID":"gateway","name":"Big Model","variants":[{"id":"high"}]}""";
+        var body = context.Request.Headers["Authorization"] != expected ? "{}"
+            : "{\"data\":[" + (asked == 0 ? "" : asked < 3 ? free : free + "," + more) + "]}";
+        var bytes = Encoding.UTF8.GetBytes(body);
+        context.Response.OutputStream.Write(bytes);
+        context.Response.Close();
+    }
+}
 if ((openCodeCatalogMode is "catalog" or "catalog-cold" or "catalog-invalid" or "catalog-offline" or "catalog-empty" or "catalog-api-only") && argsList.FirstOrDefault() is "models" or "api")
 {
     if (openCodeCatalogMode == "catalog-empty")
