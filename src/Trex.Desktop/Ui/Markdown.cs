@@ -34,6 +34,9 @@ public static partial class Markdown
     [GeneratedRegex(@"```.*?(?:```|$)|`[^`]*`|\]\([^)]*\)|https?://\S+", RegexOptions.Singleline)]
     private static partial Regex NotProse();
 
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    private static partial Regex LineBreak();
+
     private static readonly FontFamily Mono = FontFamily.Parse("Cascadia Mono,Consolas,Menlo,monospace");
 
     public static Control View(string text, double maxWidth = 760, Action<string>? copy = null, Func<string, Action?>? link = null)
@@ -68,6 +71,8 @@ public static partial class Markdown
                 controls.Children.Add(Table(rows));
                 continue;
             }
+            // Agents write <br> for a line break; alone on its line it is an empty line.
+            if (LineBreak().Replace(line, "").Trim().Length == 0) line = "";
             if (block is null && line.Trim().Length == 0 && controls.Children.Count > 0) continue;
             NewLine();
             var heading = line.TrimStart();
@@ -125,7 +130,7 @@ public static partial class Markdown
                     add(part[1..^1], false, true, null);
                     AddTarget(part[1..^1], part[1..^1]);
                 }
-                else add(Escape().Replace(part, "$1"), false, false, null);
+                else add(Escape().Replace(LineBreak().Replace(part, "\n"), "$1"), false, false, null);
             }
         }
 

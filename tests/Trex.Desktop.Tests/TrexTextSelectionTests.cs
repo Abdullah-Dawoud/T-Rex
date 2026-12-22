@@ -97,6 +97,20 @@ public sealed class TrexTextSelectionTests
     }
 
     [AvaloniaFact]
+    public void A_line_break_tag_breaks_the_line_and_is_shown_as_written_only_in_code()
+    {
+        var answer = Markdown.View("First<br>second\n<br/>\nthird `a<br>b`", 500);
+        var host = new Window { Width = 650, Height = 400, Content = answer };
+        host.Show(); host.UpdateLayout();
+        try
+        {
+            var text = string.Concat(answer.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(run => run.Text));
+            Assert.Equal("First\nsecond\n\nthird a<br>b", text);
+        }
+        finally { host.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task Long_answer_selection_keeps_newlines_and_whitespace_without_editing_or_submitting()
     {
         var source = string.Join("\n\n", Enumerable.Range(0, 180).Select(index => $"Paragraph {index}: العربية / English.\n    Significant whitespace {index}."));
