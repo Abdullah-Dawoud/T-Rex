@@ -8,6 +8,8 @@ A phone, WhatsApp number or email is either a string or {"value": ..., "default"
 
 from __future__ import annotations
 
+import difflib
+import re
 import uuid
 from typing import Any
 
@@ -32,16 +34,27 @@ def _names(contact: dict) -> list[str]:
     return [normalize(n) for n in [contact.get("full_name", ""), *contact.get("aliases", [])] if isinstance(n, str) and n.strip()]
 
 
+def _tight(name: str) -> str:
+    return re.sub(r"[\s\-_.'’]+", "", name)
+
+
 def find(query: str) -> list[dict]:
-    """Exact name or nickname matches first; only when there are none, partial matches."""
+    """The saved people this name is: the whole name or nickname first (spaces and dashes don't count: "عبد الله" is "عبدالله"), then
+    whole words of a longer name ("Ahmed" for "Ahmed Ali"). A name that only looks alike ("عمر" for "عمرو") is someone else."""
     wanted = normalize(query)
     if not wanted:
         return []
     contacts = load()
-    exact = [c for c in contacts if wanted in _names(c)]
+    exact = [c for c in contacts if _tight(wanted) in {_tight(n) for n in _names(c)}]
     if exact:
         return exact
-    return [c for c in contacts if any(wanted in name or (len(name) > 2 and name in wanted) for name in _names(c))]
+    return [c for c in contacts if any(f" {wanted} " in f" {name} " for name in _names(c))]
+
+
+def near(query: str, most: int = 5) -> list[str]:
+    """Saved names that look like it, for a name misheard."""
+    names = {_tight(n): str(c.get("full_name")) for c in load() for n in _names(c)}
+    return list(dict.fromkeys(names[n] for n in difflib.get_close_matches(_tight(normalize(query)), names, n=most, cutoff=0.7)))
 
 
 def default_value(items: Any) -> str | None:

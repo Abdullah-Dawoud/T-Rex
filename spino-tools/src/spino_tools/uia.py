@@ -62,12 +62,12 @@ def _start() -> tuple[Any, Any]:
 class Node:
     """One control, as it was when the window was read."""
 
-    __slots__ = ("element", "kind", "name", "box", "offscreen", "depth", "in_page", "parent", "children", "_full")
+    __slots__ = ("element", "kind", "name", "box", "offscreen", "depth", "in_page", "parent", "children", "_full", "_called")
 
     def __init__(self, element: Any, depth: int, parent: "Node | None", full: bool) -> None:
         self.element, self.depth, self.parent, self._full = element, depth, parent, full
         self.kind = KINDS.get(element.CachedControlType, "Custom")
-        self.name = (element.CachedName or "").strip()
+        self.name = self._called = (element.CachedName or "").strip()
         rect = element.CachedBoundingRectangle
         self.box = (rect.left, rect.top, rect.right, rect.bottom)
         self.offscreen = bool(element.CachedIsOffscreen)
@@ -153,6 +153,18 @@ class Node:
             pass
         return False
 
+    def presses(self) -> bool:
+        """Whether the app itself offers to press it, as a button."""
+        return self._pattern(_INVOKE, "IUIAutomationInvokePattern") is not None
+
+    def focus(self) -> bool:
+        """Gives it the keyboard within its window, without a click."""
+        try:
+            self.element.SetFocus()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
     def ticked(self) -> bool | None:
         toggle = self._pattern(_TOGGLES, "IUIAutomationTogglePattern")
         try:
@@ -237,7 +249,7 @@ class Node:
     def same(self) -> bool:
         """Whether it is still there under the same name."""
         try:
-            return (self.element.CurrentName or "").strip() == self.name
+            return (self.element.CurrentName or "").strip() == self._called
         except Exception:  # noqa: BLE001
             return False
 

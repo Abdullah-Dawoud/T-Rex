@@ -219,7 +219,8 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(seconds));
         _limit = limit;
-        ask = ask with { Note = "(Now: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm, dddd", System.Globalization.CultureInfo.InvariantCulture) + ")" + (ask.Note.Length > 0 ? "\n" + ask.Note : "") };
+        ask = ask with { Note = "(Now: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm, dddd", System.Globalization.CultureInfo.InvariantCulture) + ")"
+            + (SpinoWorkStyle.Note is { Length: > 0 } style ? "\n" + style : "") + (ask.Note.Length > 0 ? "\n" + ask.Note : "") };
         try
         {
             _session = Session is null ? null : await Session(limit.Token).ConfigureAwait(false);

@@ -92,7 +92,7 @@ def key_presses(keys: str) -> list[list[int] | str]:
         if not part:
             continue
         names = [name for name in part.split("+") if name]
-        if len(part) == 1 and part.lower() not in _VK or part in "+*" or len(names) > 1 and all(len(name) == 1 for name in names):
+        if re.fullmatch(r"-?\d+(\.\d+)?", part) and len(part) > 1 or len(part) == 1 and part.lower() not in _VK or part in "+*" or len(names) > 1 and all(len(name) == 1 for name in names):
             presses.append(part)  # characters to type: "*", "+", "5+5"
         else:
             presses.append(parse_shortcut(part))
@@ -346,6 +346,20 @@ class Hands:
                 self.io.sleep(0.05)
                 activate(front, False)
 
+    def over_canvas(self) -> None:
+        """Working by hand in Blender, whose keys go to whatever part of it the cursor is over: the cursor is put over its 3D view."""
+        if not store.by_hand() or getattr(self.io, "program_of", None) is None or self.io.program_of(self.io.work_handle()) != "blender":
+            return
+        window = self.io.foreground_box()
+        if not window:
+            return
+        x, y = self.io.cursor()
+        width, height = window[2] - window[0], window[3] - window[1]
+        view = (window[0] + width // 10, window[1] + height // 6, window[0] + width * 7 // 10, window[1] + height * 3 // 4)
+        if not (view[0] < x < view[2] and view[1] < y < view[3]):
+            self.io.move((view[0] + view[2]) // 2, (view[1] + view[3]) // 2)
+            self.io.sleep(0.05)
+
     def _uncover(self, at: Point) -> None:
         uncover = getattr(self.io, "uncover", None)
         if uncover is not None:
@@ -576,11 +590,14 @@ class Hands:
 
         presses = key_presses(shortcut)
         with self.own_keyboard():
+            self.over_canvas()
             for at, codes in enumerate(presses):
                 if at:
                     self.io.sleep(0.03)
                 if isinstance(codes, str):
-                    apps.type_text(codes)
+                    as_keys = getattr(self.io, "type_as_keys", None)
+                    if as_keys is None or not as_keys(codes):
+                        apps.type_text(codes)
                     continue
                 for code in codes:
                     self.io.key(code, True)
@@ -678,7 +695,9 @@ class Hands:
         result = {"ok": True, "area": list(box), "bounds": list(target), "at": [(target[0] + target[2]) // 2, (target[1] + target[3]) // 2]}
         note = ""
         paste = getattr(self.io, "paste_picture", None)
-        if paste is not None:
+        if store.by_hand():
+            note = "Drawn by hand, as the person chose: only the outlines. Colour them with the app's own colours and fill tool."
+        elif paste is not None:
             try:
                 how = paste(self, svg, box, target)
                 if how:
@@ -863,6 +882,43 @@ class WindowsInput:
     def wheel(self, clicks: int) -> None:
         self._send_mouse(0x0800, data=-120 * clicks)  # positive clicks scroll down
 
+    def taken(self, pause: float = 0.05) -> None:
+        """Waits until Spino's window has worked through what it was sent."""
+        import ctypes
+
+        work, answer = self.work_handle(), ctypes.c_size_t()
+        for again in range(2):
+            if work:
+                self._user32.SendMessageTimeoutW(work, 0, 0, 0, 2, 1000, ctypes.byref(answer))  # WM_NULL, SMTO_ABORTIFHUNG
+            if not again:
+                time.sleep(pause)
+
+    def type_as_keys(self, text: str) -> bool:
+        """Types with the keyboard's own keys, for a program that hears no other kind of text (Blender). False for every other one, and
+        for text its keyboard has no keys for."""
+        import ctypes
+
+        work = self.work_handle()
+        if not work or len(text) > 200 or self.program_of(work) != "blender":
+            return False
+        english = 0x04090409
+        self._user32.VkKeyScanExW.argtypes = [ctypes.c_wchar, ctypes.c_void_p]
+        self._user32.VkKeyScanExW.restype = ctypes.c_short
+        codes = [self._user32.VkKeyScanExW(char, english) for char in text]
+        if any(code == -1 or (code >> 8) & 6 for code in codes):
+            return False
+        self._user32.PostMessageW(work, 0x0050, 0, english)  # WM_INPUTLANGCHANGEREQUEST: the letters come out in English
+        for code in codes:
+            shift = (code >> 8) & 1
+            if shift:
+                self.key(0x10, True)
+            self.key(code & 0xFF, True)
+            self.key(code & 0xFF, False)
+            if shift:
+                self.key(0x10, False)
+            time.sleep(0.004)
+        return True
+
     def key(self, vk: int, down: bool) -> None:
         import ctypes
         from .apps import _INPUT, _key  # type: ignore[attr-defined]
@@ -935,7 +991,9 @@ class WindowsInput:
     def _app_window(self, hwnd: int) -> bool:
         return (self.alive(hwnd) and self._user32.GetWindowTextLengthW(hwnd) > 0 and self._class(hwnd) not in self._SHELL
                 and self._pid(hwnd) not in self._own() and not self._cloaked(hwnd)
-                and not self._title_of(hwnd).startswith("Spino voice"))  # T-Rex's own unseen voice window
+                and not self._title_of(hwnd).startswith("Spino voice")  # T-Rex's own unseen voice window
+                # Blender shows a console of its own for a moment as it starts: its real window comes after.
+                and not (self._class(hwnd) == "ConsoleWindowClass" and self.program_of(hwnd) == "blender"))
 
     def _cloaked(self, hwnd: int) -> bool:
         """A window Windows keeps but doesn't show (a suspended Store app, one on another virtual desktop)."""
@@ -1102,12 +1160,23 @@ class WindowsInput:
                 return True
         return False
 
+    def _touch_keyboard(self, hwnd: int) -> bool:
+        return self._class(hwnd) in ("ApplicationFrameWindow", "Windows.UI.Core.CoreWindow", "IPTip_Main_Window") and \
+            self.program_of(hwnd).startswith(("textinputhost", "tabtip"))
+
     def on_top_at(self, x: int, y: int) -> bool:
         """Whether Spino's window is what shows at that point."""
         from ctypes import wintypes
 
         work = self.work_handle()
         over = self._root(int(self._user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
+        if over and over != work and self._touch_keyboard(over):
+            # Windows brings its touch keyboard up after a pen pressed a text field, over whatever is there: it is put away.
+            self._user32.PostMessageW(over, 0x0112, 0xF060, 0)  # WM_SYSCOMMAND, SC_CLOSE
+            deadline = time.monotonic() + 0.5
+            while over and over != work and self._touch_keyboard(over) and time.monotonic() < deadline:
+                time.sleep(0.01)
+                over = self._root(int(self._user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
         return bool(work and over and (over == work or self.same_app(over, work)))
 
     def uncover(self, x: int, y: int) -> None:
@@ -1476,12 +1545,36 @@ class WindowsInput:
     def _root_owner(self, hwnd: int) -> int:
         return int(self._user32.GetAncestor(hwnd, 3) or hwnd)  # GA_ROOTOWNER
 
+    def _parts(self, top: int) -> list[int]:
+        """The windows to read for a top window: itself, except where Windows' own frame holds a web page (WhatsApp and other Store
+        apps). Asking that frame for everything in it hangs for five seconds and brings nothing; the page itself, a window inside,
+        answers in some milliseconds."""
+        if self._class(top) != "WinUIDesktopWin32WindowClass":
+            return [top]
+        import ctypes
+        from ctypes import wintypes
+
+        pages: list[int] = []
+        frame: list[int] = []
+
+        def each(hwnd: int, _: int) -> bool:
+            if self._user32.IsWindowVisible(hwnd):
+                kind = self._class(hwnd)
+                if kind.startswith("Chrome_WidgetWin"):
+                    pages.append(hwnd)
+                elif kind == "ReunionWindowingCaptionControls":
+                    frame.append(hwnd)
+            return True
+
+        self._user32.EnumChildWindows(wintypes.HWND(top), ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(each), 0)
+        return [*pages, *frame] if pages else [top]
+
     def _read(self, full: bool = False, visible_only: bool = True) -> list[Any]:
         """Every control of what the app shows now."""
         from . import uia
 
         found: list[Any] = []
-        for hwnd in self._tops():
+        for hwnd in (part for top in self._tops() for part in self._parts(top)):
             try:
                 nodes = list(uia.read(hwnd, full, visible_only))
                 if hwnd not in self._woken and self._class(hwnd).startswith(("Chrome_WidgetWin", "MozillaWindow")):
@@ -1496,14 +1589,22 @@ class WindowsInput:
                 continue
         return found
 
+    def nodes(self, full: bool = False) -> list[Any]:
+        """Every control Spino's window shows now, as uia.py gives them."""
+        return self._read(full)
+
     def elements(self, limit: int) -> list[dict]:
         # A browser's own buttons (tabs, back, extensions) come before the page in the tree; the page's controls are what a job
         # needs, so they are listed first: everything inside a document (a web page, an editor's page) ahead of the rest.
         page: list[Any] = []
         other: list[Any] = []
         for node in self._read():
-            if node.kind not in _CLICKABLE or not node.name or node.offscreen:
+            if node.kind not in _CLICKABLE or node.offscreen:
                 continue
+            if not node.name:
+                if node.kind != "Edit":
+                    continue
+                node.name = "text field"  # a field the app gave no name is still one to write in
             if node.box[2] - node.box[0] <= 2 or node.box[3] - node.box[1] <= 2:
                 continue
             (page if node.in_page else other).append(node)
@@ -1521,7 +1622,11 @@ class WindowsInput:
     def press_element(self, element: dict) -> bool:
         """Presses a control from the last look through the app itself, without any pointer. False when it can't."""
         node = self._node(element)
-        return node is not None and node.press()
+        if node is None:
+            return False
+        if node.in_page and node.kind in ("DataItem", "ListItem", "TreeItem", "Document") and not node.presses():
+            return False  # a page's row says it was chosen while nothing happens: only a real press opens it
+        return node.press()
 
     def _node(self, element: dict) -> Any:
         """The control itself; found again when the app rebuilt its window since (a page does that at any moment)."""

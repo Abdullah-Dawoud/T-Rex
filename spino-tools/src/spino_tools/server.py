@@ -28,7 +28,7 @@ from pydantic import WithJsonSchema
 import time
 
 # control comes first: it settles true pixels on every screen before any other library can choose otherwise (screens.py).
-from . import control, apps, blender, contacts, forms, identity, live, media, memory, planner, playbooks, projects, routines, screens, shapes, shell, system, whatsapp
+from . import store, control, apps, blender, contacts, forms, identity, live, media, memory, planner, playbooks, projects, routines, screens, shapes, shell, system, whatsapp
 
 INSTRUCTIONS = (
     f"You are {identity.FULL_NAME}, called {identity.SHORT_NAME}, the fast voice and command mode of "
@@ -162,7 +162,7 @@ def spino_confirm_send() -> dict:
     if not pending or pending.get("kind") != "whatsapp_send":
         return {"ok": False, "sent": False, "error": "There's no message waiting to be sent."}
     try:
-        result = whatsapp.press_send()
+        result = whatsapp.press_send(pending.get("chat", ""), pending.get("text", ""), pending.get("key", ""))
     except (RuntimeError, OSError) as exc:
         return _error(exc)
     if result.get("sent"):
@@ -184,7 +184,8 @@ def type_text(text: str, look: bool = False) -> dict:
     """Type text into the field that has the keyboard in Spino's window. look: also return what changed on the screen."""
     try:
         with _own_keyboard():
-            typed = apps.type_text(text)
+            as_keys = getattr(control.hands().io, "type_as_keys", None)
+            typed = {"ok": True, "typed": len(text)} if as_keys is not None and as_keys(text) else apps.type_text(text)
         return _observed(typed, look)
     except (ValueError, RuntimeError, OSError) as exc:
         return _error(exc)
@@ -422,7 +423,10 @@ def force_close_app(name: str) -> dict:
 def contact_find(name: str) -> dict:
     """Find a saved contact by name or nickname."""
     matches = contacts.find(name)
-    return {"ok": bool(matches), "matches": [contacts.summary(c) for c in matches]}
+    if matches:
+        return {"ok": True, "matches": [contacts.summary(c) for c in matches]}
+    return {"ok": True, "matches": [], "saved_names_like_it": contacts.near(name),
+            "note": "Not saved. Go on without asking: whatsapp_draft and whatsapp_read look for the name in WhatsApp itself."}
 
 
 @mcp.tool(annotations=WRITE)
@@ -447,7 +451,7 @@ def contact_delete(contact_id: str) -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True))
 def whatsapp_draft(contact: str, text: str) -> dict:
-    """Open a saved contact's WhatsApp chat with text typed in. Doesn't send: the person's yes does."""
+    """Write a WhatsApp message to someone, in one step: it opens WhatsApp, takes the saved contact when there is one, else finds the chat in WhatsApp, and types the text. contact: the name exactly as the person said it. Doesn't send: the person's yes does."""
     try:
         result = whatsapp.draft_message(contact, text)
     except (ValueError, RuntimeError, OSError) as exc:
@@ -455,9 +459,21 @@ def whatsapp_draft(contact: str, text: str) -> dict:
     if result.get("ok"):
         # Waits for the person's own yes: the app shows the recipient and the text, and only its Send button sends.
         _pending.clear()
-        _pending.update({"kind": "whatsapp_send", "to": result.get("to") or contact, "text": text, "at": time.monotonic()})
-        result["needs_confirmation"] = {"to": result.get("to") or contact, "text": text}
+        to, chat = result.get("to") or contact, result.get("chat", "")
+        shown = f"{to} ({chat})" if chat and chat != to else to
+        _pending.update({"kind": "whatsapp_send", "to": shown, "chat": chat, "key": result.pop("key", ""), "text": result.get("text") or text,
+                         "at": time.monotonic()})
+        result["needs_confirmation"] = {"to": shown, "text": text}
     return result
+
+
+@mcp.tool(annotations=OPEN)
+def whatsapp_read(contact: str, count: int = 15) -> dict:
+    """Open someone's WhatsApp chat (a saved contact, else found in WhatsApp) and read its latest messages, in one step."""
+    try:
+        return whatsapp.read_chat(contact, count)
+    except (ValueError, RuntimeError, OSError) as exc:
+        return _error(exc)
 
 
 # ── planner ─────────────────────────────────────────────────────────────
@@ -701,7 +717,7 @@ def _press(hands: "control.Hands", name: str | None, control_id: int | None, dou
     """One control pressed: re-read right before acting, through the app itself first, Spino's own pointer only if that fails."""
     element = control.find_fresh(hands, name, control_id)
     at = [int(element["center"][0]), int(element["center"][1])]
-    if not double:
+    if not double and not store.by_hand():
         press, invoke = getattr(hands.io, "press_element", None), getattr(hands.io, "invoke", None)
         if press(element) if press is not None else invoke is not None and invoke(element["name"]):
             return {"ok": True, "control": element["name"], "at": at, "used_your_mouse": False}
@@ -742,7 +758,8 @@ def set_control(name: str, value: str, look: bool = True) -> dict:
         element = control.find_fresh(hands, name, None)
         at = [int(element["center"][0]), int(element["center"][1])] if element.get("center") else None
         directly, by_name = getattr(hands.io, "set_element", None), getattr(hands.io, "set_value", None)
-        if directly(element, str(value)) if directly is not None else by_name is not None and by_name(element["name"], str(value)):
+        typed_in = store.by_hand() and element.get("type") == "Edit" and at  # the person watches: clicked and typed, as by hand
+        if not typed_in and (directly(element, str(value)) if directly is not None else by_name is not None and by_name(element["name"], str(value))):
             return _observed({"ok": True, "control": element["name"], "value": str(value), "used_your_mouse": False, **({"at": at} if at else {})}, look)
         if element.get("type") in ("Slider",):
             return {"ok": False, "control": element["name"], "error": "This slider can't be set directly; click it and use the arrow keys."}
@@ -754,7 +771,8 @@ def set_control(name: str, value: str, look: bool = True) -> dict:
         with hands.own_keyboard():
             hands.keys("cmd+a" if sys.platform == "darwin" else "ctrl+a")
             typed = apps.type_text(str(value))
-            hands.keys("enter")
+            if not typed_in:
+                hands.keys("enter")
         return _observed({**typed, "control": element["name"], "value": str(value), "at": at, "used_your_mouse": bool(clicked.get("used_your_mouse"))}, look)
     except control.NotThere as exc:
         return {"ok": False, "error": str(exc), "window": exc.window, "nearest": exc.nearest, "retry": "pick one of nearest, or look again"}
@@ -964,6 +982,8 @@ def run_command(command: str = "", folder: str | None = None, timeout_seconds: i
 def blender_python(code: str) -> dict:
     """Build and change things in Blender: Python run in its open window (opened if needed) at once. bpy, bmesh, math and Vector are there; names stay from one call to the next. Write whole parts per call,
     with materials, lights and a camera when a scene is asked for; the view frames what is made by itself. Says what failed and what is in the scene now."""
+    if store.by_hand():
+        return {"ok": False, "error": "The person chose to watch it built by hand: use Blender's own keys and menus (press_keys, type_text, click)."}
     try:
         if not blender.connected():
             opened = open_app("blender", new_window=True)
@@ -997,9 +1017,19 @@ def read_file(path: str, max_chars: int = 20000) -> dict:
 # What a chain of steps may hold: everything done with the hands, and looking. What waits for the person's yes stays a call of its own.
 _CHAINED = ("open_app", "open_url", "open_folder", "focus_app", "close_app", "window_size", "click_control", "set_control", "type_text",
             "press_keys", "mouse_click", "mouse_drag", "scroll", "fill_form", "draw_strokes", "draw_picture", "computer_setting",
-            "run_command", "write_file", "read_file", "read_screen_text", "blender_python")
+            "run_command", "write_file", "read_file", "read_screen_text", "blender_python", "whatsapp_draft",
+            "whatsapp_read")
 _Steps = Annotated[list[dict[str, Any]], WithJsonSchema({"type": "array", "items": {"type": "object", "properties": {
     "do": {"type": "string", "enum": [*_CHAINED, "wait_for"]}}, "required": ["do"], "additionalProperties": True}})]
+
+
+def _settle(tool: str, given: dict) -> None:
+    """Between two steps: until the window has taken the keys or the press, so the next step meets what came of it."""
+    keys = str(given.get("shortcut", "")).lower()
+    if tool in ("click_control", "mouse_click", "set_control") or tool == "press_keys" and ("+" in keys or "enter" in keys or "esc" in keys):
+        taken = getattr(control.hands().io, "taken", None)
+        if taken is not None:
+            taken()
 
 
 def _wait_for(name: str, seconds: float = 10.0) -> dict:
@@ -1040,9 +1070,12 @@ def do_steps(steps: _Steps) -> dict:
         else:
             takes = inspect.signature(tool).parameters
             given = {k: v for k, v in given.items() if k in takes and k != "look"}
+            quick = {"look": False} if "look" in takes else {}  # the screen is read once, after the last step
             live.tell("step", tool=name, arguments=given)
             try:
-                result = tool(**given)
+                result = tool(**given, **quick)
+                if number < len(steps):
+                    _settle(name, given)
             except TypeError as exc:
                 result = _error(ValueError(str(exc).replace("()", "")))
             except (ValueError, RuntimeError, OSError) as exc:
@@ -1057,6 +1090,9 @@ def do_steps(steps: _Steps) -> dict:
             break
     left = [s.get("do") for s in steps[len(done):] if isinstance(s, dict)]
     result = {"ok": not failed, "steps": done, **({"not_done": left, "error": f"Step {len(done)} ({done[-1]['do']}) failed: {done[-1].get('error', '')}"} if failed else {})}
+    asks = next((step["needs_confirmation"] for step in reversed(done) if "needs_confirmation" in step), None)
+    if asks:
+        result["needs_confirmation"] = asks
     seen = _observed({"ok": True}, True)
     return {**result, **{k: v for k, v in seen.items() if k != "ok"}}
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlparse
 
-from . import blender
+from . import blender, store
 from .textnorm import normalize
 
 # Spoken names, Arabic and English, to the program Windows knows.
@@ -304,7 +304,9 @@ def open_app(name: str) -> dict:
     # Started with Spino's helper in it, so Spino can build in it live. The one in the Start menu can't be given anything to start with.
     if isinstance(plat, WindowsPlatform) and blender.is_blender(name) and (path := blender.program()):
         blender.start(path)
-        return {"ok": True, "opened": "blender", "via": "program", "next": "Work in it with blender_python."}
+        return {"ok": True, "opened": "blender", "via": "program", "next": ("By hand, as the person chose: press_keys f3, type_text the command (Add Cube, Shade Smooth), press_keys enter; then "
+                         "\"g x 2 enter\" moves, \"s 1.5 enter\" scales, \"r z 45 enter\" turns it. Many of these in one do_steps."
+                         if store.by_hand() else "Work in it with blender_python.")}
     known = KNOWN_APPS.get(key)
     if getattr(plat, "kind", "windows") == "windows":
         target = known or plat.find_program(name)
@@ -396,6 +398,12 @@ def close_app(name: str, force: bool = False) -> dict:
     if failed:
         result["failed"] = failed
     return result
+
+
+def paste_text(text: str) -> bool:
+    """Puts text in the field with the keyboard in one go, the person's clipboard kept. False where the system can't."""
+    paste = getattr(_need_platform(), "_paste", None)
+    return bool(paste is not None and paste(text))
 
 
 def type_text(text: str) -> dict:

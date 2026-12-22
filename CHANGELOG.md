@@ -11,6 +11,10 @@
 - What you say while Spino works reaches it at its next step, also in the middle of a long command or a chain of steps.
 - Any program on the disk opens by name, also one that is not in the Start menu.
 - Blender: Spino builds straight in its open window.
+- WhatsApp: a message or a look at a chat is one step. Spino takes the saved contact first, exactly as it is saved, else finds the person in WhatsApp; it checks that the right chat is open before it writes, and that nothing changed before it sends.
+- Apps that are a web page inside a Windows frame (WhatsApp among them) are read in milliseconds; each look used to hang for five seconds and bring nothing.
+- A chain of steps reads the screen once, at its end, not after every step.
+- New in Settings, Spino, Running: "How Spino works". Fastest works behind the scenes; the other lets you watch it use the mouse and keyboard.
 
 ## 3.0.0
 

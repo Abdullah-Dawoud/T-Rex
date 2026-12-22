@@ -73,36 +73,6 @@ def test_unknown_contact_opens_nothing(fake_windows):
     assert fake_windows.started == []
 
 
-def test_a_contact_saved_by_whatsapp_username_gets_a_draft_found_by_search(fake_windows, monkeypatch):
-    from spino_tools import control
-
-    class Keys:
-        def __init__(self):
-            self.pressed = []
-
-        def bring(self, app, wait=8.0):
-            return True
-
-        def keys(self, shortcut):
-            self.pressed.append(shortcut)
-            return {"ok": True}
-
-        class io:
-            @staticmethod
-            def sleep(seconds):
-                pass
-
-    hands = Keys()
-    monkeypatch.setattr(control, "hands", lambda: hands)
-    contacts.save("Sara Ahmed", aliases=["سارة"], usernames=["@sara.a"])
-    found = contacts.find("سارة")
-    assert len(found) == 1 and found[0]["usernames"] == ["sara.a"]
-    result = whatsapp.draft_message("سارة", "هكلمك بالليل")
-    assert result["ok"] and result["sent"] is False and result["via"] == "username"
-    assert hands.pressed == ["ctrl+f", "down", "enter"]
-    assert fake_windows.typed == ["sara.a", "هكلمك بالليل"]
-    assert fake_windows.enters == 0  # never sent
-
-
-def test_a_bad_username_is_refused():
-    assert whatsapp.draft_by_username("X", "a\nb", "hi")["ok"] is False
+def test_a_bad_username_is_refused(fake_windows):
+    contacts.save("X", usernames=["a\nb"])
+    assert whatsapp.draft_message("x", "hi")["ok"] is False

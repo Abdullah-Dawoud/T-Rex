@@ -106,7 +106,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     /// <summary>spino-tools tools the model may call. Destructive ones and the raw WhatsApp draft are left out.</summary>
     public static readonly HashSet<string> Offered = new(StringComparer.Ordinal)
     {
-        "open_app", "close_app", "open_folder", "open_url", SpinoPanelTools.PageTool, "type_text", "press_keys", "computer_setting", "draw_strokes", "whatsapp_draft", "routine_get",
+        "open_app", "close_app", "open_folder", "open_url", SpinoPanelTools.PageTool, "type_text", "press_keys", "computer_setting", "draw_strokes", "whatsapp_draft", "whatsapp_read", "routine_get",
         "draw_picture", "mouse_click", "mouse_drag", "scroll", "window_controls", "screen_state", "read_screen_text", "click_control", "set_control", "focus_app", "window_size", "contact_find", "planner_list",
         "planner_add", "planner_complete", "routine_list",
         // The person's own things, made or changed on request: a routine Spino writes itself, a task moved or reworded, a contact,
@@ -139,7 +139,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     /// The one prompt every model Spino uses gets: general rules only, no sample requests, so a model follows the tools' own
     /// descriptions rather than copying examples.
     /// </summary>
-    public static string Instructions(DateTime now, string language = "ar-en") => Rules(language) + "\n" + $"Now: {now:yyyy-MM-dd HH:mm, dddd}.";
+    public static string Instructions(DateTime now, string language = "ar-en") => Rules(language) + "\n" + $"Now: {now:yyyy-MM-dd HH:mm, dddd}." + (SpinoWorkStyle.ByHand ? "\n" + SpinoWorkStyle.Note : "");
 
     /// <summary>The same without the time, for an agent that keeps them from one request to the next.</summary>
     public static string Rules(string language = "ar-en") =>
@@ -198,7 +198,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         - Cutting a video or changing a picture: video_trim or picture_edit (a new file), then open it. In an editor, work like an expert.
         - A routine: make it with routine_save (short steps) and say its name; run one with routine_get, then do its steps. Today's tasks
           have their own tools.
-        - Messaging someone: contact_find and the tool for that app; not saved, find them in the app itself and write it there.
+        - A WhatsApp message: whatsapp_draft at once, with the name just as they said it; reading a chat: whatsapp_read. Each does it all
+          (saved contacts first, then WhatsApp's own search). Another app: contact_find, then write it in that app.
         - A big job (code, a site, a long document, research): offer it to T-Rex with trex_handoff, ask in one short question whether to
           start it, and on their yes call it again with start true. trex_status says how T-Rex's work is going.
 

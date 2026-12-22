@@ -175,6 +175,8 @@ public sealed class TrexSettings
     public bool SpinoWarmAgent { get; set; } = true;
     /// <summary>Spino: show a ring at the mouse while Spino moves it or clicks.</summary>
     public bool SpinoShowActions { get; set; } = true;
+    /// <summary>Spino: work by pointer and keyboard so the person can watch, instead of the quickest way behind the scenes.</summary>
+    public bool SpinoByHand { get; set; }
     /// <summary>Spino: where the floating Spino button was dragged to (screen pixels); null puts it at the bottom right.</summary>
     public int? SpinoOrbX { get; set; }
     public int? SpinoOrbY { get; set; }

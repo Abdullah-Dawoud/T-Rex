@@ -67,3 +67,21 @@ def write_json(name: str, value: Any) -> None:
             if os.path.exists(temp):
                 os.unlink(temp)
             raise
+
+
+_by_hand: tuple[float, bool] = (-1.0, False)
+
+
+def by_hand() -> bool:
+    """Whether the person chose to watch Spino work with its pointer and the keyboard, instead of the quickest way behind the scenes.
+    T-Rex writes it (work-style.json) the moment the setting changes."""
+    global _by_hand
+    path = data_dir() / "work-style.json"
+    try:
+        changed = path.stat().st_mtime
+    except OSError:
+        return False
+    if changed != _by_hand[0]:
+        kept = read_json(path.name, {})
+        _by_hand = changed, isinstance(kept, dict) and kept.get("by_hand") is True
+    return _by_hand[1]

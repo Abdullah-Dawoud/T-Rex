@@ -289,6 +289,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         "draw_strokes" or "draw_picture" => "Drawing",
         "focus_app" or "window_size" => "Arranging the window",
         "whatsapp_draft" => "Writing the message",
+        "whatsapp_read" => "Reading the chat",
         "form_fields" => "Reading the form",
         "fill_form" => "Filling the form",
         "project_search" or "project_read" or "project_files" or "project_context" => "Looking in your files",
@@ -682,6 +683,14 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
                 Save();
                 if (enabled) SpinoHost.Start(core); else SpinoHost.Stop();
             })));
+            _settings.Children.Add(Kit.SettingRow("How Spino works", "Fastest: behind the scenes, with the mouse only where it is needed. Watch: it clicks, types and draws in front of you, which is slower.",
+                Choice("How Spino works", [("fast", "Fastest"), ("hand", "Watch it use the mouse and keyboard")], settings.SpinoByHand ? "hand" : "fast", value =>
+                {
+                    settings.SpinoByHand = value == "hand";
+                    Save();
+                    try { SpinoWorkStyle.Set(settings.SpinoByHand); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("spino_work_style_failed", ex); }
+                })));
             _settings.Children.Add(Kit.SettingRow("Show what Spino does", "Spino's orange pointer shows where it clicks or draws.", Kit.Toggle("Show actions", settings.SpinoShowActions, value => { settings.SpinoShowActions = value; Save(); })));
         });
 

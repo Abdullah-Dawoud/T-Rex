@@ -74,3 +74,11 @@ def nothing_real_is_started(request, monkeypatch):
 
         for name in ("start", "start_with", "close", "type_text", "press_enter"):
             monkeypatch.setattr(type(apps.platform), name, refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_whatsapp(monkeypatch):
+    """No test ever works in the WhatsApp that is open on this computer."""
+    from spino_tools import whatsapp
+
+    monkeypatch.setattr(whatsapp, "_window", lambda: None)

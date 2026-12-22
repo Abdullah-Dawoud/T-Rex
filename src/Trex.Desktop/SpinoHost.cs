@@ -51,6 +51,8 @@ internal static class SpinoHost
     {
         if (_window is not null || !core.Settings.SpinoEnabled) return;
         _core = core;
+        try { SpinoWorkStyle.Set(core.Settings.SpinoByHand); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("spino_work_style_failed", ex); }
         SpinoUsage.File = Path.Combine(core.Platform.Paths.DataRoot, "spino-usage.json");
         if (SpinoLocator.FindPython() is { } python)
         {
