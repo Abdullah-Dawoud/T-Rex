@@ -664,7 +664,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
             ?? (!said.Success ? null
                 : (said.Groups[1].Success ? int.Parse(said.Groups[1].Value, CultureInfo.InvariantCulture) * 60 : 0)
                   + double.Parse(said.Groups[2].Value, CultureInfo.InvariantCulture) / (said.Groups[3].Value.Equals("ms", StringComparison.OrdinalIgnoreCase) ? 1000 : 1));
-        return seconds is >= 0 and <= 20 ? seconds : null;
+        return seconds is >= 0 and <= 30 ? seconds : null;
     }
 
     private static string ErrorMessage(string body)
