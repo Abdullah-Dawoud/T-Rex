@@ -9,9 +9,12 @@
 #   trex-<version>-osx-arm64.zip / osx-x64.zip      T-Rex.app bundle
 #   trex-<version>-linux-x64.tar.gz / linux-arm64   app folder
 #   agex-<version>-win-*.zip, linux-*.tar.gz        compatibility packages for AGEX installs (tools/New-CompatPackage.ps1)
+#   T-Rex-Setup.exe                                 Windows: open it and T-Rex is installed (install/setup, built on Windows)
 #   trex-install.ps1, trex-install.sh               one-command installers
 #   skills-catalog.json                             curated skill catalog
 #   SHA256SUMS.txt                                  checksums of everything above
+#
+# The Windows packages carry Spino's tools (tools/add-spino.ps1), which needs a 64-bit Python 3.12 on PATH; -NoSpino leaves them out.
 #
 # Build on each target OS. macOS packaging needs native signing and disk image
 # tools. Signing is required: without the signing credentials the build fails
@@ -24,6 +27,9 @@ param(
     [string]$Output,
     [string[]]$Sources,
     [switch]$SkipTests,
+    [switch]$NoSpino,
+    # A folder that keeps the downloads of Spino's parts between builds on one computer.
+    [string]$SpinoCache,
     [switch]$Unsigned
 )
 $ErrorActionPreference = "Stop"
@@ -103,6 +109,13 @@ $macSignArguments = @(if ($Unsigned) { '--unsigned' })
 if ($Unsigned) { Write-Host "Building UNSIGNED development packages. Do not publish them." }
 
 $artifacts = [System.Collections.Generic.List[string]]::new()
+# The same Spino tools go into every Windows package, so they are put together once.
+$spino = $null
+if ($targetOs -eq 'win' -and -not $NoSpino) {
+    Write-Host "Preparing Spino's tools..."
+    $spino = (New-Item -ItemType Directory -Path (Join-Path $staging 'spino-parts')).FullName
+    & (Join-Path $root 'tools/add-spino.ps1') -App $spino -Cache $SpinoCache
+}
 foreach ($rid in $Runtime) {
     Write-Host "Building $rid..."
     $name = "trex-$version-$rid"
@@ -161,6 +174,7 @@ foreach ($rid in $Runtime) {
             if ($LASTEXITCODE -ne 0) { throw "tar failed for $rid." }
         }
         else {
+            if ($spino) { Copy-Item -Path (Join-Path $spino '*') -Destination $app -Recurse }
             & (Join-Path $root "tools/sign-windows.ps1") -Folder $app -Unsigned:$Unsigned
             if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $rid." }
             $archive = Join-Path $Output "$name.zip"
@@ -175,6 +189,19 @@ foreach ($rid in $Runtime) {
     }
     Move-Item -LiteralPath $archiveCandidate -Destination $archive -Force
     $artifacts.Add($archive)
+}
+
+if ($targetOs -eq 'win') {
+    $setup = Join-Path $staging 'setup'
+    & $dotnet build (Join-Path $root 'install/setup/TrexSetup.csproj') -c Release @restoreArguments -o $setup --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Building T-Rex-Setup.exe failed.' }
+    $setupOnly = (New-Item -ItemType Directory -Path (Join-Path $staging 'setup-signed')).FullName
+    Copy-Item (Join-Path $setup 'T-Rex-Setup.exe') $setupOnly
+    & (Join-Path $root "tools/sign-windows.ps1") -Folder $setupOnly -Unsigned:$Unsigned
+    if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed for T-Rex-Setup.exe.' }
+    $target = Join-Path $Output 'T-Rex-Setup.exe'
+    Move-Item -LiteralPath (Join-Path $setupOnly 'T-Rex-Setup.exe') -Destination $target -Force
+    $artifacts.Add($target)
 }
 
 foreach ($file in "install/trex-install.ps1", "install/trex-install.sh", "src/Trex.Core/Skills/skills-catalog.json") {

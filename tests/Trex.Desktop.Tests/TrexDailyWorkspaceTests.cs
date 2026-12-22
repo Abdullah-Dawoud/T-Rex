@@ -92,7 +92,10 @@ public sealed class TrexDailyWorkspaceTests
                 picker.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
                 var entry = picker.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header?.ToString()?.Split("  ·")[0] == surface.ToString());
                 entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); picker.ContextMenu.Close(); host.UpdateLayout();
-                Assert.Contains(picker.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == surface.ToString());
+                Assert.Equal(surface, panel.SelectedSurface);
+                // Each of them is also one click away in the row of tabs, and the open one shows its name.
+                var tab = Assert.Single(panel.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("paneltab") && button.Classes.Contains("active"));
+                Assert.Contains(tab.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == surface.ToString());
             }
             panel.Select(WorkspaceSurface.Files);
             var restored = new WorkspacePanel(main);

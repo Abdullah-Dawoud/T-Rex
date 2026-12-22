@@ -1,6 +1,43 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+
+T-Rex and Spino in one app, a new interface, and an install that is one file.
+
+**Install**
+
+- Windows: `T-Rex-Setup.exe`. Open it and T-Rex is installed and started. The one-line command is short now: `irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex`.
+- The Windows package carries everything Spino needs (Python, its tools and the offline wake word model); nothing else has to be installed.
+- T-Rex is listed in Windows' Installed apps and can be removed there. The first install adds a desktop shortcut.
+
+**Spino**
+
+- Spino is the second side of T-Rex: full control of the computer by voice or text, in Arabic, English or both. See [SPINO.md](SPINO.md).
+- It works in its own window, on any screen, while you use yours; the real mouse is borrowed only when an app accepts nothing else.
+- Forms are read and filled in one step, files and commands go through a hidden terminal, and results are checked on screen.
+- Anything that sends, deletes or pushes waits for your yes; dangerous commands are always refused; passwords are never typed.
+- Spino uses the browser and apps you already have. The side panel opens only when you ask for it.
+- Its instructions to the model are a third shorter with every rule kept, so each step costs fewer tokens and starts sooner.
+- Spino and T-Rex hand work to each other, and ask you first: Spino can offer a big job to the team, and an agent can offer Spino a step on the screen.
+
+**Interface**
+
+- One sidebar for both sides, with a switch at the top. Spino has no separate side panel any more.
+- Chats, the header, the composer, Settings, Tools, Skills, AI Team, Teams, Projects, Memory and Activity are laid out again: less repeated text, one place for each action.
+- The graph fills the space it has, its legend is never cut, and the side panel's tabs always fit.
+- The Tools page opens in about a second; a scan in progress used to redraw it for up to a minute.
+- Arabic lines end on the correct side, also with a full stop or a Latin word at the end.
+
+**Library**
+
+- Nine small, free tools that work offline install in one step, at exact versions: ast-grep, fd, jq, DuckDB, Typst, Pandoc, uv, Ruff and Gitleaks. RTK and llmfit install in one step too.
+- Five more engineering skills: frontend engineering, performance, code simplification, API design and observability.
+- Search also looks at what a tool is for and what it works with, and shows matches in the name first.
+
+**Teams and reliability**
+
+- A long team job no longer stops with "Reported token budget exhausted" after a few tasks: tokens an agent rereads from its provider's cache are not counted as new.
+- Chat files of Spino are locked while they are written, a failed sign-in check is not repeated in a loop, and an old update package is deleted after the update.
 
 ## 2.10.0
 

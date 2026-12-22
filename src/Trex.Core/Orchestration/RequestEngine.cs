@@ -1264,6 +1264,9 @@ public sealed partial class RequestEngine
         return builder.ToString();
     }
 
+    /// <summary>What T-Rex is, so any agent can explain it, and Spino inside it, when the person asks.</summary>
+    internal const string TrexSelf = "T-Rex works on projects with the person's AI agents; Spino, inside it, talks and operates the computer.";
+
     private string BuildDirectPrompt(RequestKind kind, TeamMember member)
     {
         var builder = new StringBuilder();
@@ -1271,8 +1274,10 @@ public sealed partial class RequestEngine
         lock (Session) if (Session.Answers.Count > 0) builder.AppendLine("Saved user clarification responses (not permission grants):").AppendLine(string.Join("\n", Session.Answers.TakeLast(16)));
         var model = member.Model is { Length: > 0 } chosen ? $" using the model {chosen}" : " using its default model";
         builder.AppendLine($"You are the assistant inside T-Rex, a desktop app where the user works with AI agents. You are {member.Name}{model}.");
+        builder.AppendLine(TrexSelf);
         if (kind != RequestKind.Chat)
         {
+            builder.AppendLine(AgentActions.SpinoProtocol);
             AppendTeamAndStyle(builder);
             builder.AppendLine("When asked about your identity or capabilities, describe the selected Team if present, your actual role, and the capabilities available in this invocation. Team recommendations do not establish availability.");
         }

@@ -26486,6 +26486,304 @@
         ]
       },
       "guidance": "How to get a real 3D file out of a sentence: the script language for solids, booleans, bevels, threads and lofts, then the export and render commands. A good fit when a brief needs a part or a model as .glb, .step, .stl, .3mf or a rendered view. A poor fit when the work is editing someone else's mesh or animating one."
+    },
+    {
+      "id": "frontend-ui-engineering",
+      "name": "Frontend UI Engineering",
+      "kind": "instructions",
+      "description": "Builds interfaces that look and work like a finished product: components, layout, states, responsive behaviour and accessibility, without the generic AI look.",
+      "author": "Addy Osmani",
+      "version": "6d9652e",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41/skills/frontend-ui-engineering",
+      "categories": [
+        "Developer",
+        "Design"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-19",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files only; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 6d9652e of addyosmani/agent-skills (2026-12-19).",
+      "guidance": "How to build or change an interface: component structure, layout and spacing, colour through named tokens, loading, empty and error states, responsive behaviour and WCAG accessibility. A good fit for any page, component or app screen that has to look finished.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "base_path": "skills/frontend-ui-engineering",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "10ba3c1d75c9decbdfa08279ba9fee6e0262750475411b0b8130e84e6f7d4736",
+            "size": 12806
+          },
+          {
+            "path": "references/shared/accessibility-checklist.md",
+            "sha256": "290870b5d6b00d4e359c28c0fb98ea5ac625cd651bde3cbe276d61a39e69d743",
+            "size": 5569
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
+          }
+        ]
+      }
+    },
+    {
+      "id": "performance-optimization",
+      "name": "Performance Optimization",
+      "kind": "instructions",
+      "description": "Finds what is really slow by measuring first, then fixes it: load times, slow queries, rendering, memory and bundle size, with proof before and after.",
+      "author": "Addy Osmani",
+      "version": "6d9652e",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41/skills/performance-optimization",
+      "categories": [
+        "Developer"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [
+        "performance"
+      ],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-19",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files only; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 6d9652e of addyosmani/agent-skills (2026-12-19).",
+      "guidance": "Measure, find the bottleneck, fix it, measure again. Covers Core Web Vitals, database queries such as N+1, rendering, memory and bundle size. A good fit when something is slow or a performance target exists.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "base_path": "skills/performance-optimization",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "4faf8222e2f1adf55458501bb3ab16fee81b229041421a8b733feb545af26853",
+            "size": 16904
+          },
+          {
+            "path": "references/optimization-patterns.md",
+            "sha256": "2960077018e29187de159ba026ce4e7e74fd18d52fdef7046f352fc184f78b80",
+            "size": 9694
+          },
+          {
+            "path": "references/shared/performance-checklist.md",
+            "sha256": "ce946457d4a502846e781a2747cf6af50bcc79b1957a66dc024f50557e8982e1",
+            "size": 13292
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
+          }
+        ]
+      }
+    },
+    {
+      "id": "code-simplification",
+      "name": "Code Simplification",
+      "kind": "instructions",
+      "description": "Makes working code easier to read and change without changing what it does: less nesting, clearer names, no needless layers.",
+      "author": "Addy Osmani",
+      "version": "6d9652e",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41/skills/code-simplification",
+      "categories": [
+        "Developer"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-19",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files only; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 6d9652e of addyosmani/agent-skills (2026-12-19).",
+      "guidance": "Reads the code and its conventions first, then simplifies in small steps that keep the behaviour and the tests. A good fit after a feature works but its code is harder to follow than it should be.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "base_path": "skills/code-simplification",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "e13b433345e6bf425c3625442ac1b3507b371c18d7ea3e3db822da7a7f742a29",
+            "size": 13719
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
+          }
+        ]
+      }
+    },
+    {
+      "id": "api-and-interface-design",
+      "name": "API and Interface Design",
+      "kind": "instructions",
+      "description": "Designs APIs and module boundaries that stay stable: clear contracts, consistent errors, validation at the edge and changes that do not break callers.",
+      "author": "Addy Osmani",
+      "version": "6d9652e",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41/skills/api-and-interface-design",
+      "categories": [
+        "Developer"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-19",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files only; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 6d9652e of addyosmani/agent-skills (2026-12-19).",
+      "guidance": "Contract first design for REST and GraphQL endpoints and for the interfaces between modules: naming, errors, versioning, validation and compatibility. A good fit before a new endpoint, a public interface or a split between frontend and backend.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "base_path": "skills/api-and-interface-design",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "cc5e2166c484b2c297e8253f56e7525e5031f81d66101ca4e760ef378ea6bad0",
+            "size": 14938
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
+          }
+        ]
+      }
+    },
+    {
+      "id": "observability-and-instrumentation",
+      "name": "Observability and Instrumentation",
+      "kind": "instructions",
+      "description": "Adds the logs, metrics and traces that show what software does once people use it, without recording secrets or personal data.",
+      "author": "Addy Osmani",
+      "version": "6d9652e",
+      "license": "MIT",
+      "homepage": "https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41/skills/observability-and-instrumentation",
+      "categories": [
+        "Developer"
+      ],
+      "recommended": false,
+      "trust": "curated",
+      "capabilities": [],
+      "permissions": [
+        "read_files",
+        "write_files"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "min_agex_version": "2.0.0",
+      "cost": "free",
+      "cost_note": "",
+      "last_updated": "2026-12-19",
+      "tags": [],
+      "risk_note": "",
+      "compatibility_note": "Instructions and reference files only; the tools they name are checked separately.",
+      "release_notes": "Pinned to commit 6d9652e of addyosmani/agent-skills (2026-12-19).",
+      "guidance": "What to log, measure and trace, how to name it, which alerts are worth waking someone for, and what must never be logged. A good fit for anything that runs in production or fails in a way nobody can explain.",
+      "source": {
+        "repository": "addyosmani/agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "base_path": "skills/observability-and-instrumentation",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "sha256": "34a1c3889dfd2558692fcbf1ada020e71f41116722e30c1a7dbeb6268953d4cc",
+            "size": 13949
+          },
+          {
+            "path": "references/shared/observability-checklist.md",
+            "sha256": "25fcd0e854596a5ab6f11b002050d245bf78f5ae0fcbd1df699b89451ae0e1e8",
+            "size": 5129
+          }
+        ],
+        "extra_files": [
+          {
+            "from": "LICENSE",
+            "to": "LICENSE",
+            "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+            "size": 1068
+          }
+        ]
+      }
     }
   ],
   "packs": [

@@ -239,7 +239,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
     internal static readonly string[] Efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
     private static readonly JsonSerializerOptions TomlStrings = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    internal static List<string> BuildArguments(AgentInvocation invocation, string lastMessagePath)
+    internal static List<string> BuildArguments(AgentInvocation invocation, string lastMessagePath, CodexOwnTools? own = null)
     {
         // Crash-recovery inspection, a user switch that turned project writes off, or a call that may not write: Codex's own read-only sandbox.
         // Least privilege applies below Full Access; Full Access narrows nothing, because the user granted everything explicitly.
@@ -301,18 +301,104 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
                 continue;
             }
             args.AddRange(["-c", $"{prefix}.command={Toml(server.Command)}"]);
+            // Codex drops a local server that hasn't answered within its default 10 seconds, and the model then has none of its tools. T-Rex's
+            // own servers (pre-approved) start T-Rex itself, which a cold start or an antivirus scan can hold up past that.
+            if (server.ToolsPreApproved) args.AddRange(["-c", $"{prefix}.startup_timeout_sec=60"]);
             args.AddRange(["-c", $"{prefix}.args=[{string.Join(", ", server.Arguments.Select(Toml))}]"]);
             // Secrets are passed by environment variable name, never as a value on the command line.
             if (server.SecretEnvironment.Count > 0)
                 args.AddRange(["-c", $"{prefix}.env_vars=[{string.Join(", ", server.SecretEnvironment.Keys.Select(Toml))}]"]);
         }
+        // A run limited to the tools T-Rex supplied (Spino) leaves the person's own Codex servers, apps and plugins off: each one starts or
+        // signs in with every run, slows it down, and puts tools of its own beside the ones the run is for.
+        if (invocation.OnlySuppliedTools && own is not null)
+        {
+            var supplied = invocation.McpServers.Select(server => server.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var name in own.Servers.Where(name => ModelName.IsSafeKey(name) && !supplied.Contains(name)))
+                args.AddRange(["-c", $"mcp_servers.{name}.enabled=false"]);
+            // Only switches this Codex has: it refuses a feature it doesn't know. Codex's own browser and computer control are off too:
+            // the run already has T-Rex's tools for the screen, and a second, separate browser of Codex's answered "not available".
+            foreach (var feature in new[] { "apps", "plugins", "browser_use", "browser_use_external", "computer_use" }.Where(own.Features.Contains))
+                args.AddRange(["-c", $"features.{feature}=false"]);
+        }
         args.Add("-");
         return args;
+    }
+
+    /// <summary>The person's own Codex setup a run limited to T-Rex's tools turns off: the servers in their config.toml, and which feature switches this Codex has.</summary>
+    internal sealed record CodexOwnTools(IReadOnlyList<string> Servers, IReadOnlySet<string> Features);
+
+    /// <summary>The server names in a Codex config.toml ([mcp_servers.NAME] tables).</summary>
+    internal static IReadOnlyList<string> ConfiguredServers(string? configText)
+    {
+        if (string.IsNullOrEmpty(configText)) return [];
+        var names = new List<string>();
+        foreach (System.Text.RegularExpressions.Match match in ServerTable().Matches(configText))
+        {
+            var name = match.Groups[1].Value.Trim('"', '\'');
+            if (!names.Contains(name)) names.Add(name);
+        }
+        return names;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*\[\s*mcp_servers\s*\.\s*(""[^""\]]+""|'[^'\]]+'|[A-Za-z0-9_-]+)\s*[\].]", System.Text.RegularExpressions.RegexOptions.Multiline)]
+    private static partial System.Text.RegularExpressions.Regex ServerTable();
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<IReadOnlySet<string>>> FeatureLists = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Codex's feature switches ('codex features list'), read once per Codex program. Empty when it can't tell, or not read yet.</summary>
+    private IReadOnlySet<string> KnownFeatures(string executable)
+    {
+        var list = FeatureLists.GetOrAdd(executable, path => Task.Run(async () =>
+        {
+            try
+            {
+                var run = await Runner.RunAsync(new ProcessRequest
+                {
+                    FileName = path, Arguments = ["features", "list"], WorkingDirectory = Path.GetTempPath(), Timeout = TimeSpan.FromSeconds(20), Environment = AgentEnvironment(),
+                    Label = "Codex features",
+                }, CancellationToken.None).ConfigureAwait(false);
+                return (IReadOnlySet<string>)run.Stdout.Split('\n').Select(line => line.Trim().Split(' ', 2)[0]).Where(name => name.Length > 0).ToHashSet(StringComparer.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { return new HashSet<string>(); }
+        }));
+        // The first run waits for the list at most two seconds; past that it leaves the switches as they are.
+        if (!list.IsCompleted) list.Wait(TimeSpan.FromSeconds(2));
+        return list.IsCompletedSuccessfully ? list.Result : new HashSet<string>();
+    }
+
+    private CodexOwnTools? OwnTools(AgentInvocation invocation, string executable, IDictionary<string, string?> environment)
+    {
+        if (!invocation.OnlySuppliedTools) return null;
+        var home = environment.TryGetValue("CODEX_HOME", out var configured) && configured is { Length: > 0 } ? configured
+            : Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } inherited ? inherited
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+        string? text = null;
+        try { var file = Path.Combine(home, "config.toml"); if (File.Exists(file) && new FileInfo(file).Length < 1024 * 1024) text = File.ReadAllText(file); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return new CodexOwnTools(ConfiguredServers(text), KnownFeatures(executable));
     }
 
     private static string Toml(string value) => JsonSerializer.Serialize(value, TomlStrings);
 
     private string? _rejectedAutoExecutable;
+
+    /// <summary>
+    /// What a long-running Codex (its app server) needs to serve requests like <paramref name="invocation"/>: the same configuration
+    /// overrides a 'codex exec' run gets (its servers, its switches, the person's own servers and features off where the run asks), and
+    /// the environment that carries the servers' secrets and Codex's own sign-in.
+    /// </summary>
+    internal (IReadOnlyList<string> Overrides, IDictionary<string, string?> Environment) AppServerSetup(string executable, AgentInvocation invocation)
+    {
+        var args = BuildArguments(invocation, "unused", OwnTools(invocation, executable, AgentEnvironment()));
+        var overrides = new List<string>();
+        for (var i = 0; i + 1 < args.Count; i++)
+            if (args[i] == "-c") overrides.AddRange(["-c", args[++i]]);
+        var environment = AgentEnvironment();
+        McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: true));
+        if (invocation.Provider?.ApiKey is { Length: > 0 } providerKey) environment[ProviderKeyVariable] = providerKey;
+        return (overrides, environment);
+    }
 
     public override async Task<AgentRunResult> RunAsync(AgentDetection detection, AgentInvocation invocation, CancellationToken cancellationToken)
     {
@@ -350,22 +436,30 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
         if (invocation.Provider?.ApiKey is { Length: > 0 } providerKey) environment[ProviderKeyVariable] = providerKey;
 
         var shownOutput = new Dictionary<string, int>(StringComparer.Ordinal);
+        // What Codex said about connected tools (a server that didn't start, a call it refused), kept for the run's diagnostics.
+        var toolNotes = new List<string>();
+        void ToolNote(string note) { lock (toolNotes) if (toolNotes.Count < 20) toolNotes.Add(Redactor.Redact(note.Trim())); }
         // The provider session is proven by its first structured event, not by the process existing: a CLI that never answered also
         // has a process id. Recording it once is what lets a caller tell a run that reached the provider from one that never did.
         var providerSessionStarted = 0;
+        string ToolNotes() { lock (toolNotes) return string.Join("\n", toolNotes); }
         try
         {
             var run = await Runner.RunAsync(new ProcessRequest
             {
                 FileName = detection.Path,
-                Arguments = BuildArguments(invocation, lastMessage),
+                Arguments = BuildArguments(invocation, lastMessage, OwnTools(invocation, detection.Path, environment)),
                 WorkingDirectory = invocation.WorkingDirectory,
                 StdinText = WithSkills(invocation.Prompt, invocation.Skills),
                 Timeout = invocation.Timeout,
                 Environment = environment,
                 Label = $"Codex {invocation.Label}",
                 OnStarted = handle => invocation.OnProcessStarted?.Invoke(handle.Pid),
-                OnStderrLine = ObserveConnection,
+                OnStderrLine = line =>
+                {
+                    ObserveConnection(line);
+                    if (line is { Length: > 0 } && invocation.McpServers.Count > 0 && line.Contains("mcp", StringComparison.OrdinalIgnoreCase)) ToolNote(line);
+                },
                 OnStdoutLine = line =>
                 {
                     if (TryParseJson(line) is not { } evt) return;
@@ -379,6 +473,8 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
                             && Interlocked.Exchange(ref reconnecting, 0) != 0)
                             invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Status, "Codex connection restored")
                             { NativeType = "provider_connection_restored", State = "Completed" });
+                        if (type == "item.completed" && Str(item, "type") == "mcp_tool_call" && Str(item, "status") is { } status && status != "completed")
+                            ToolNote($"{Str(item, "server")}/{Str(item, "tool")} {status}: {(Obj(item, "error") is { } toolError ? Str(toolError, "message") : "")}");
                         HandleItem(type, item, invocation, messages, shownOutput);
                     }
                     else if (type == "turn.completed" && Obj(evt, "usage") is { } u)
@@ -400,8 +496,9 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             if (text.Length == 0 && messages.Count > 0) text = messages[^1].Trim();
             if (run.Outcome == ProcessOutcome.Ok && text.Length > 0)
                 return new AgentRunResult { Outcome = RunOutcome.Ok, Text = text, Usage = usage, CommandLine = run.CommandLine, Pid = run.Pid, ExitCode = run.ExitCode, Duration = run.Duration,
-                    StreamsIncomplete = run.StreamsIncomplete };
+                    StreamsIncomplete = run.StreamsIncomplete, Diagnostics = ToolNotes() };
             var failure = FailureFrom(run, streamError);
+            if (ToolNotes() is { Length: > 0 } notes) failure = failure with { Diagnostics = string.Join("\n", new[] { failure.Diagnostics, notes }.Where(part => !string.IsNullOrEmpty(part))) };
             if (IsRejectedModel(streamErrorCode, streamError))
             {
                 if (accountAuto) Volatile.Write(ref _rejectedAutoExecutable, detection.Path);

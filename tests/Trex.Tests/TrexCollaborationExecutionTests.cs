@@ -93,6 +93,15 @@ public sealed class TrexCollaborationExecutionTests
     }
 
     [Fact]
+    public void Tokens_read_from_the_cache_do_not_use_up_a_runs_budget()
+    {
+        // Codex: the cache is inside the input. Claude Code: beside it.
+        Assert.Equal(1_196_115 - 1_106_560 + 16_641, RequestEngine.NewTokens(new() { InputTokens = 1_196_115, CachedInputTokens = 1_106_560, OutputTokens = 16_641 }));
+        Assert.Equal(700, RequestEngine.NewTokens(new() { InputTokens = 500, CachedInputTokens = 90_000, OutputTokens = 200 }));
+        Assert.Equal(0, RequestEngine.NewTokens(new()));
+    }
+
+    [Fact]
     public void Default_budget_keeps_count_limits_and_has_no_wall_clock_deadlines()
     {
         var budget = new CollaborationBudget();
@@ -106,7 +115,7 @@ public sealed class TrexCollaborationExecutionTests
         Assert.Equal(500_000, budget.MaximumPromptCharacters);
         Assert.Equal(5_000_000, budget.MaximumTotalPromptCharacters);
         Assert.True(budget.MaximumTotalPromptCharacters > budget.MaximumPromptCharacters);
-        Assert.Equal(2_000_000, budget.MaximumObservedTokens);
+        Assert.Equal(5_000_000, budget.MaximumObservedTokens);
         Assert.Equal(2048, budget.MaximumToolEvents);
         Assert.Equal(128, budget.MaximumTasks);
         Assert.Empty(contract.InputTaskIds);

@@ -96,6 +96,11 @@ case "$mode" in
         echo "Release asset not listed in SHA256SUMS.txt: $name" >&2; missing=1
       fi
     done
+    # The file most people on Windows download.
+    if [ ! -f "$dist/T-Rex-Setup.exe" ]; then echo "Missing release asset: T-Rex-Setup.exe" >&2; missing=1
+    elif [ -f "$dist/SHA256SUMS.txt" ] && ! grep -q '[ *]T-Rex-Setup\.exe$' "$dist/SHA256SUMS.txt"; then
+      echo "Release asset not listed in SHA256SUMS.txt: T-Rex-Setup.exe" >&2; missing=1
+    fi
     for rid in $RUNTIMES; do
       ext=$(extension "$rid")
       for prefix in $LEGACY_PREFIXES; do

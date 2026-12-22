@@ -128,6 +128,66 @@ public sealed class TrexSettings
     public bool AutoUpdateSkills { get; set; }
     public bool StartWithSystem { get; set; }
     public bool LaunchMinimized { get; set; }
+    /// <summary>Spino: show Spino, the floating voice and command assistant, while T-Rex runs.</summary>
+    public bool SpinoEnabled { get; set; } = true;
+    /// <summary>Spino: the country code Spino adds to WhatsApp numbers saved in local form (Egypt: 20). Empty adds none.</summary>
+    public string SpinoCountryCode { get; set; } = "20";
+    /// <summary>Spino: open Spino when the word "Spino" is heard (offline listener; off until turned on).</summary>
+    public bool SpinoWakeWord { get; set; }
+    /// <summary>Spino: how easily the wake word wakes Spino, 0 (strict) to 1 (easily).</summary>
+    public double SpinoWakeSensitivity { get; set; } = 0.5;
+    /// <summary>Spino: after the wake word, how many seconds Spino keeps listening for a follow-up before it closes (like Alexa's follow-up mode). 0 closes right after the answer.</summary>
+    public int SpinoFollowUpSeconds { get; set; } = 6;
+    /// <summary>Spino: the language Spino hears and answers in: "auto" (Arabic or English, whichever was spoken), "ar" or "en".</summary>
+    public string SpinoLanguage { get; set; } = "auto";
+    /// <summary>The language the person talks to Spino in (see SpinoLanguages): Whisper is told it, so speech is never written out in
+    /// another language. Arabic with English by default.</summary>
+    public string SpinoTalkLanguage { get; set; } = "ar-en";
+    /// <summary>Spino: how speech becomes text: "auto" (the fast service when a key is set, else Edge), "whisper" (an OpenAI-compatible Whisper service) or "edge" (free, no key).</summary>
+    public string SpinoSpeechEngine { get; set; } = "auto";
+    /// <summary>Spino: the provider (Spino's presets or a T-Rex provider id) for speech to text.</summary>
+    public string SpinoSpeechProvider { get; set; } = "groq";
+    public string SpinoSpeechModel { get; set; } = "whisper-large-v3-turbo";
+    /// <summary>Spino: the provider and model Spino thinks with when the instant rules don't cover a request. It calls the model directly (never a T-Rex agent run).</summary>
+    public string SpinoModelProvider { get; set; } = "groq";
+    public string SpinoModel { get; set; } = "openai/gpt-oss-120b";
+    /// <summary>Spino: the voice Spino speaks with; empty picks an Egyptian Arabic or English voice by the language of the answer.</summary>
+    public string SpinoVoice { get; set; } = "";
+    /// <summary>Spino: the microphone by name; empty uses Windows' default.</summary>
+    public string SpinoMicrophone { get; set; } = "";
+    /// <summary>Spino: how long a pause ends what the person says, in milliseconds.</summary>
+    public int SpinoEndOfSpeechMs { get; set; } = 500;
+    /// <summary>Spino: how Spino hears: "browser" (the same free speech recognition as T-Rex's microphone, the default) or "whisper"
+    /// (a Whisper service with a key, chosen in the settings).</summary>
+    public string SpinoHearing { get; set; } = "browser";
+    /// <summary>Spino: how long Spino waits after the person stops talking before it answers, in milliseconds (0.8 s by default).</summary>
+    public int SpinoSilenceMs { get; set; } = 800;
+    /// <summary>Spino: how much background noise Spino ignores: "off", "low", "medium" (default) or "high".</summary>
+    public string SpinoNoiseFilter { get; set; } = "medium";
+    /// <summary>Spino: whether Spino says its replies aloud. Off: it still listens, and answers in writing only.</summary>
+    public bool SpinoSpeakReplies { get; set; } = true;
+    /// <summary>
+    /// Spino: talking over Spino stops it at once and it listens (barge-in). On by default: Spino keeps listening while it speaks, and
+    /// what it hears of its own voice is recognised as its own words and dropped. (A new name, so the earlier default "off" doesn't carry over.)
+    /// </summary>
+    public bool SpinoBargeIn { get; set; } = true;
+    /// <summary>Spino: keep the agent Spino uses running between requests (Codex's app server), instead of starting it for each one.</summary>
+    public bool SpinoWarmAgent { get; set; } = true;
+    /// <summary>Spino: show a ring at the mouse while Spino moves it or clicks.</summary>
+    public bool SpinoShowActions { get; set; } = true;
+    /// <summary>Spino: where the floating Spino button was dragged to (screen pixels); null puts it at the bottom right.</summary>
+    public int? SpinoOrbX { get; set; }
+    public int? SpinoOrbY { get; set; }
+    /// <summary>Spino: paid voices the person added (ElevenLabs, OpenAI, Azure…), in the order they're tried. Their keys live in the secure store, never here.</summary>
+    public List<Trex.Core.Spino.SpinoSpeaker> SpinoSpeakers { get; set; } = [];
+    /// <summary>Spino: the paid voice Spino speaks with first; empty uses the free voice.</summary>
+    public string SpinoSpeakerActive { get; set; } = "";
+    /// <summary>Spino: when a paid voice runs out of credit or fails, try the next one, then the free voice.</summary>
+    public bool SpinoSpeakerFailover { get; set; } = true;
+    /// <summary>Spino: the Spino chat open on the Spino side.</summary>
+    public string SpinoChat { get; set; } = "";
+    /// <summary>Spino: the model Spino thinks with (SpinoBrains): "opencode:{provider/model}" or "api:{provider}|{model}". Empty picks one.</summary>
+    public string SpinoBrain { get; set; } = "";
     public List<string> RecentProjects { get; set; } = [];
     public string LastProject { get; set; } = "";
     /// <summary>

@@ -30,13 +30,12 @@ public sealed partial class HomePage
         ToolTip.SetTip(_refreshModels, "Refresh models");
         AutomationProperties.SetName(_refreshModels, "Refresh models");
         _refreshModels.Click += (_, _) => _ = RefreshAllModelsAsync();
-        var title = Kit.Text("Agents", "caption", "Text2Brush");
-        title.VerticalAlignment = VerticalAlignment.Center;
-        // One row: the label, the refresh control and the agents' circles beside them.
-        _agentRoster.Margin = new Thickness(10, 0, 0, 0);
+        // The agents' circles and the refresh control, at the end of the status row.
+        _refreshModels.VerticalAlignment = VerticalAlignment.Center;
         _agentRoster.VerticalAlignment = VerticalAlignment.Center;
-        var row = Kit.Row(4, title, _refreshModels, _agentRoster);
-        row.Margin = new Thickness(Kit.Space5, 6, 0, 8);
+        var row = Kit.Row(4, _agentRoster, _refreshModels);
+        row.Margin = new Thickness(Kit.Space5, 4, Kit.Space4, 4);
+        AutomationProperties.SetName(row, "Agents");
         return row;
     }
 

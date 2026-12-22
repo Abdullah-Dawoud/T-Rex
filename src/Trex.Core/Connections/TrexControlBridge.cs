@@ -74,7 +74,7 @@ public sealed record ControlTool(string Name, string Description, object Propert
 /// The built-in "trex_control" MCP server. Agents see an ordinary stdio server (T-Rex starts itself with <see cref="RelayFlag"/>); the relay forwards to a
 /// named pipe that only this Windows user can open, served by the running T-Rex app. Every tool runs inside T-Rex, where the user can watch it.
 /// </summary>
-public sealed class TrexControlBridge : IAsyncDisposable
+public sealed partial class TrexControlBridge : IAsyncDisposable
 {
     public const string RelayFlag = "--trex-control-relay";
     public const string ServerName = "trex_control";
@@ -99,6 +99,9 @@ public sealed class TrexControlBridge : IAsyncDisposable
 
     /// <summary>Raised for every call (tool name, short summary, whether it worked) so the Activity view can show what an agent did.</summary>
     public event Action<string, string, bool>? Audited;
+
+    /// <summary>Raised when an agent's relay has connected with the right token (it is about to list and call the tools).</summary>
+    public event Action? Connected;
 
     /// <param name="permissions">The user's current switches, read at every call. Null denies every tool that needs a switch.</param>
     public TrexControlBridge(IEnumerable<ControlTool> tools, Func<ControlPermissions>? permissions = null)
@@ -221,6 +224,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
                     Audited?.Invoke("connection", "refused: missing or wrong control token", false);
                     return;
                 }
+                Connected?.Invoke();
                 await MemoryMcpServer.RunAsync(input, output, ServerName, _tools.Select(tool => tool.Definition),
                     (name, arguments, token) => CallAsync(name, arguments, context, token), null, _stop.Token).ConfigureAwait(false);
             }
@@ -236,6 +240,12 @@ public sealed class TrexControlBridge : IAsyncDisposable
         string? line;
         try { line = await input.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return (false, null); }
+        return Authorize(line);
+    }
+
+    /// <summary>The window's token serves the window (no context); a request's token serves that request's context. Anything else is refused.</summary>
+    private (bool Ok, ControlContext? Context) Authorize(string? line)
+    {
         if (line is null || line.Length != _token.Length) return (false, null);
         var presented = Encoding.ASCII.GetBytes(line);
         static bool Same(byte[] presented, string token) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(presented, Encoding.ASCII.GetBytes(token));
@@ -282,6 +292,7 @@ public sealed class TrexControlBridge : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await _stop.CancelAsync().ConfigureAwait(false);
+        StopHttp();
         try { await _accept.ConfigureAwait(false); }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
         _stop.Dispose();
@@ -300,27 +311,105 @@ public sealed class TrexControlBridge : IAsyncDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    /// <summary>The process started by an agent: forwards standard input and output to the app's pipe.</summary>
+    /// <summary>
+    /// The process started by an agent: forwards standard input and output to the app's pipe. The pipe and the token come from its
+    /// environment, or, for an agent that doesn't pass a server its environment, from "--pipe NAME --token-file PATH" after the flag (the
+    /// token itself never goes on a command line). Each start is written to a short log (never the token), so a relay that an agent
+    /// starts and that stops at once says why.
+    /// </summary>
     public static async Task<int> RelayAsync(string[] args)
     {
+        RelayLog("started with " + args.Length + " arguments" + ((Environment.GetEnvironmentVariable("TEMP") ?? Environment.GetEnvironmentVariable("TMPDIR")) is null ? ", no TEMP in its environment" : ""));
         var name = Environment.GetEnvironmentVariable(PipeVariable);
-        var token = Environment.GetEnvironmentVariable(TokenVariable) ?? TokenFromFile(Environment.GetEnvironmentVariable(TokenFileVariable));
-        if (args is not [RelayFlag] || name is null || !name.StartsWith(PipePrefix, StringComparison.Ordinal)
-            || !Guid.TryParseExact(name[PipePrefix.Length..], "N", out _) || token is not { Length: 64 }) return 2;
+        var tokenFile = Environment.GetEnvironmentVariable(TokenFileVariable);
+        if (args.Length == 5 && args[0] == RelayFlag && args[1] == "--pipe" && args[3] == "--token-file")
+        {
+            name ??= args[2];
+            tokenFile ??= args[4];
+        }
+        else if (args is not [RelayFlag]) { RelayLog("refused: unexpected arguments (" + args.Length + ")"); return 2; }
+        var token = Environment.GetEnvironmentVariable(TokenVariable) ?? TokenFromFile(tokenFile);
+        if (name is null || !name.StartsWith(PipePrefix, StringComparison.Ordinal) || !Guid.TryParseExact(name[PipePrefix.Length..], "N", out _))
+        { RelayLog("refused: no pipe name" + (name is null ? " (not in its environment or arguments)" : " (malformed)")); return 2; }
+        if (token is not { Length: 64 })
+        { RelayLog("refused: no token (" + (tokenFile is null ? "none in its environment or arguments" : "token file unreadable: " + tokenFile) + ")"); return 2; }
+        // An entry left in some agent's settings by an app that has since closed names a pipe nobody serves: it says so at once instead
+        // of waiting ten seconds for it (the agent then just doesn't have these tools).
+        if (!PipeExists(name)) { RelayLog("refused: " + name + " isn't served by any running app (an old entry)"); return 1; }
         using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         using var stop = new CancellationTokenSource();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await pipe.ConnectAsync(10000, stop.Token).ConfigureAwait(false);
             await pipe.WriteAsync(Encoding.ASCII.GetBytes(token + "\n"), stop.Token).ConfigureAwait(false);
+            RelayLog("connected to " + name + " in " + clock.ElapsedMilliseconds + " ms");
             using var input = Console.OpenStandardInput();
             using var output = Console.OpenStandardOutput();
-            var upload = input.CopyToAsync(pipe, stop.Token);
-            var download = pipe.CopyToAsync(output, stop.Token);
-            await (await Task.WhenAny(upload, download).ConfigureAwait(false)).ConfigureAwait(false);
+            long sent = 0, received = 0;
+            var upload = CopyCountingAsync(input, pipe, bytes => sent += bytes, stop.Token);
+            var download = CopyCountingAsync(pipe, output, bytes => received += bytes, stop.Token);
+            var first = await Task.WhenAny(upload, download).ConfigureAwait(false);
+            RelayLog((first == upload ? "the agent closed its side" : "the app closed its side") + " after " + clock.ElapsedMilliseconds + " ms ("
+                + sent + " bytes from the agent, " + received + " bytes to it)"
+                + (first.Exception is { } failed ? ": " + failed.GetBaseException().Message : ""));
+            await first.ConfigureAwait(false);
             await stop.CancelAsync().ConfigureAwait(false);
             return 0;
         }
-        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException) { return 1; }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            RelayLog("failed after " + clock.ElapsedMilliseconds + " ms: " + ex.GetType().Name + ": " + ex.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>Whether a pipe of that name is being served right now (unknown counts as yes).</summary>
+    private static bool PipeExists(string name)
+    {
+        try
+        {
+            // On Windows pipes are listed under \\.\pipe\. Elsewhere .NET puts them in the temporary folder, which an agent may set
+            // differently for the relay, so there it is simply tried.
+            return !OperatingSystem.IsWindows() || File.Exists(@"\\.\pipe\" + name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
+    }
+
+    private static async Task CopyCountingAsync(Stream from, Stream to, Action<int> counted, CancellationToken token)
+    {
+        var buffer = new byte[16384];
+        int read;
+        while ((read = await from.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+        {
+            await to.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+            await to.FlushAsync(token).ConfigureAwait(false);
+            counted(read);
+        }
+    }
+
+    /// <summary>Where relays write what happened to them (a few lines each, no secrets).</summary>
+    /// The user's local app-data folder comes from the system itself, not the environment, so the log is written even when an agent starts
+    /// the relay with almost no environment (no TEMP).
+    public static string RelayLogPath
+    {
+        get
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.IsPathRooted(local) ? Path.Combine(local, "Trex", "trex-control-relay.log") : Path.Combine(Path.GetTempPath(), "trex-control-relay.log");
+        }
+    }
+
+    private static void RelayLog(string line)
+    {
+        try
+        {
+            var path = RelayLogPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (File.Exists(path) && new FileInfo(path).Length > 256 * 1024) File.Delete(path);
+            File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " pid " + Environment.ProcessId + " parent-env-pipe="
+                + (Environment.GetEnvironmentVariable(PipeVariable) is null ? "no" : "yes") + " " + line + Environment.NewLine);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

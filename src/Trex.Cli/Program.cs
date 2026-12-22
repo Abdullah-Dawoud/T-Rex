@@ -33,6 +33,7 @@ public static class Program
                 "run" => await RunAsync(rest),
                 "--cli" or "cli" or "chat" => await InteractiveAsync(rest),
                 "doctor" => await DoctorAsync(),
+                "spino-check" => await SpinoCheckAsync(rest),
                 "agents" => await AgentsAsync(),
                 "models" => await ModelsAsync(rest),
                 "project" => Project(rest),
@@ -442,6 +443,32 @@ public static class Program
                 Console.WriteLine($"  {info.Id,-34} {info.DisplayName,-34} {(info.Location == PrivacyKind.Local ? "local" : "cloud"),-6} {(info.ContextWindow is { } context ? context + " tokens" : "")}");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Checks everything Spino needs to control the computer, step by step, and saves the report beside T-Rex's other files.
+    /// --relay names the program agents are started with to reach Spino's tools (the T-Rex app itself); without it, this program.
+    /// </summary>
+    private static async Task<int> SpinoCheckAsync(string[] args)
+    {
+        var core = Core();
+        var relay = args.Length >= 2 && args[0] == "--relay" ? args[1] : null;
+        var report = new StringWriter();
+        var both = new TeeWriter(Console.Out, report);
+        var ok = await Trex.Core.Spino.SpinoDoctor.RunAsync(core, both, relay, default);
+        var file = Path.Combine(core.Platform.Paths.DataRoot, "spino-check.txt");
+        try { File.WriteAllText(file, report.ToString()); Console.WriteLine("Saved: " + file); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Couldn't save the report: " + ex.Message); }
+        return ok ? 0 : 1;
+    }
+
+    private sealed class TeeWriter(TextWriter first, TextWriter second) : TextWriter
+    {
+        public override Encoding Encoding => first.Encoding;
+        public override void Write(char value) { first.Write(value); second.Write(value); }
+        public override void Write(string? value) { first.Write(value); second.Write(value); }
+        public override void WriteLine(string? value) { first.WriteLine(value); second.WriteLine(value); }
+        public override void Flush() { first.Flush(); second.Flush(); }
     }
 
     private static async Task<int> DoctorAsync()

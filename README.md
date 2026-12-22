@@ -24,7 +24,7 @@
   <img src="docs/images/demo.gif" alt="T-Rex at work: the agents run, the capability graph lights up as tools and files are used" width="900">
 </p>
 
-T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result.
+T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result. Its other side, **[Spino](SPINO.md)**, controls the whole computer by voice.
 
 ## Why T-Rex
 
@@ -35,6 +35,7 @@ T-Rex fixes that. Your agents stop being separate tools and start working as one
 ## Highlights
 
 - **One team, many agents.** T-Rex scans your computer, finds the agents you already have, such as Claude Code, Codex, OpenCode or Antigravity, and makes them work as one team. A leader plans, the others work in parallel, and no two tasks touch the same file at once. It goes beyond coding: research, design, documents and any other task your agents can do.
+- **Spino, your voice on the computer.** Say what you want in Arabic, English or both, and Spino does it: apps, windows, websites, forms, files. It works in its own window while you use yours, asks before it sends or deletes, and hands a big job to the T-Rex team when you agree. Windows for now. [More about Spino](SPINO.md).
 - **Shared memory.** Each agent keeps its own memory, so notes and instructions get lost when you switch. T-Rex keeps one local project memory that every agent can search, and it can import the history you already have from your agents, such as Codex or OpenCode.
 - **Smart spending.** Give each agent two percentages: how hard a task it takes, and how much it is used. Your strongest model plans and takes the hard tasks, and a cheaper or free one (for example DeepSeek through OpenCode) handles the routine work. If an agent fails or runs out of quota, its work moves to the next one.
 - **A ready library.** Skills and MCP servers from a curated catalog, set up once and used by every agent. The catalog is pinned to exact versions and checksummed, free options are marked, and the library keeps growing with every release.
@@ -66,7 +67,7 @@ flowchart LR
 ## Get started in a minute
 
 1. Install at least one agent you already use and sign in to it.
-2. [Install T-Rex](#download-and-install) with one command.
+2. [Install T-Rex](#download-and-install): one file, or one command.
 3. Open a project, or just start a chat, and describe what you want. Leave the team on Auto if you are not sure.
 
 ## See it in action
@@ -101,37 +102,23 @@ flowchart LR
 
 ## Download and install
 
-The one-command install is the primary route on every platform. It downloads the newest release, checks its signature and checksum, installs T-Rex for your user and starts it.
+**Windows:** download **[T-Rex-Setup.exe](https://github.com/Abdullah-Dawoud/T-Rex/releases/latest/download/T-Rex-Setup.exe)** and open it. That is all: it installs T-Rex with Spino, and starts it.
 
-Windows (PowerShell):
+Or paste one line in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
+irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex
 ```
 
-Windows (Command Prompt):
-
-```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile $env:TEMP\trex-install.ps1; & (Join-Path $env:TEMP trex-install.ps1)"
-```
-
-macOS and Linux (Terminal):
+**macOS and Linux:** paste one line in the terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install/trex-install.sh | sh
 ```
 
-Linux without curl:
+Every way installs the newest release for your user only, with no administrator rights and nothing else to install first (.NET and Python are inside). The installer checks the release's signature and checksum, resumes a dropped download, and puts the previous version back if a step fails. T-Rex then updates itself from inside the app.
 
-```sh
-wget -qO- https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
-```
-
-The installer shows the download progress, retries a dropped connection and resumes where it stopped.
-
-These builds are unsigned: no Windows code-signing certificate and no Apple Developer ID is configured for this release. The release workflow refuses to publish a version tag without the signing secrets, so a build only goes out unsigned while the repository is deliberately set that way. The one-command install fetches the package with curl, which does not set macOS's quarantine flag, so an installed build starts without a Gatekeeper block. A package downloaded by hand in a browser is marked quarantined, and the first launch then needs the step in [docs/INSTALL.md](docs/INSTALL.md); on Windows an unsigned build shows a SmartScreen warning. Packages for Windows on x64 and ARM64, macOS on Apple silicon and Intel, and Linux on x64 and ARM64 are on the [releases page](https://github.com/Abdullah-Dawoud/T-Rex/releases) with a `SHA256SUMS.txt` and its signature, so a manual download can be checked before it is run.
-
-[docs/INSTALL.md](docs/INSTALL.md) covers installing, verifying and updating. To build from source instead, see [Build from source](#build-from-source).
+These builds have no publisher certificate yet, so Windows may show "Windows protected your PC" for the setup file: choose **More info**, then **Run anyway**. The one-line commands usually start without a warning. [docs/INSTALL.md](docs/INSTALL.md) covers verifying, offline installs, updating and removing. To build it yourself, see [Build from source](#build-from-source).
 
 ## Features in detail
 
@@ -229,6 +216,8 @@ dotnet test tests/Trex.Desktop.Tests
 dotnet run --project src/Trex.Desktop
 ```
 
+To run it with Spino's tools on Windows, use `.\start-trex.ps1` instead: it sets them up (Python 3.11 or newer), builds T-Rex and starts it.
+
 `dotnet run --project src/Trex.Cli -- help` lists the terminal commands, which include `trex run`, `trex doctor`, `trex agents`, `trex sessions`, `trex memory`, `trex skills`, `trex settings` and `trex repair`.
 
 The engine tests start `tests/Trex.FakeAgent`, a program that speaks the protocols of Codex, Antigravity and Claude Code, so no account and no real agent are needed. The desktop tests render the Avalonia views headless. `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads the catalog sources from GitHub and checks every file hash.
@@ -288,8 +277,9 @@ The version this checkout builds is in the [`VERSION`](VERSION) file at the repo
 
 - Real-device testing is Windows only. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
 - Four adapters are marked Stable (Codex, Antigravity, Claude Code and OpenCode) and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
+- Spino controls Windows only. On macOS and Linux its tools are not part of the package.
 - Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-- There is no budget limit. Usage is shown only where an agent reports it, and it is never estimated.
+- There is no budget setting. Usage is shown only where an agent reports it, and it is never estimated.
 - These builds are unsigned: no certificate is configured for this release, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) records the same state.
 - T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
 - On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.

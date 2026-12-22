@@ -68,6 +68,8 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
         _list.Children.Clear();
         var profiles = Workspace.Core.SettingsStore.AllProjects().ToList();
         if (Workspace.Project is { } current && profiles.All(profile => profile.Path != current.Path)) profiles.Insert(0, current);
+        // The folders T-Rex makes for the files of a chat without a project are not projects the person made; only the open one is listed.
+        profiles.RemoveAll(profile => profile.Path != Workspace.Project?.Path && (profile.Name == "Conversation workspace" || Kit.ProjectName(profile.Name) != profile.Name));
         // Only a project the person opened or picked is shown. Falling back to the first saved project drew its settings, including
         // its permission switches, under a header that said there was no project.
         _selected ??= Workspace.Project?.Path;
@@ -86,14 +88,14 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10),
                 Content = Kit.Column(2,
-                    Kit.Row(8, Kit.Text(profile.Name, "body"), isCurrent ? Kit.Badge("Current", Tone.Accent) : null, !exists ? Kit.Badge("Folder missing", Tone.Danger) : null, profile.Trusted ? Kit.Badge("Trusted", Tone.Success, Icons.Shield) : null),
+                    Kit.Row(8, Kit.Text(Kit.ProjectName(profile.Name), "body"), isCurrent ? Kit.Badge("Current", Tone.Accent) : null, !exists ? Kit.Badge("Folder missing", Tone.Danger) : null, profile.Trusted ? Kit.Badge("Trusted", Tone.Success, Icons.Shield) : null),
                     Kit.Text(Trex.Core.Runtime.Redactor.ForReading(profile.Path), "caption").Trimmed(300)),
             };
             button.Classes.Add("nav");
             if (profile.Path == _selected) button.Classes.Add("active");
             var path = profile.Path;
             button.Click += (_, _) => { _selected = path; Refresh(); };
-            AutomationProperties.SetName(button, profile.Name);
+            AutomationProperties.SetName(button, Kit.ProjectName(profile.Name));
             _list.Children.Add(button);
         }
         if (_selected is not { } chosen || profiles.FirstOrDefault(profile => profile.Path == chosen) is not { } selected)
@@ -135,7 +137,7 @@ public sealed class ProjectsPage(MainWindow window) : AppPage(window)
     {
         var exists = Directory.Exists(profile.Path);
         void Save() { Workspace.SaveProject(profile); }
-        var header = Kit.Column(4, Kit.Text(profile.Name, "title"), Kit.Text(Trex.Core.Runtime.Redactor.ForReading(profile.Path), "small"));
+        var header = Kit.Column(4, Kit.Text(Kit.ProjectName(profile.Name), "title"), Kit.Text(Trex.Core.Runtime.Redactor.ForReading(profile.Path), "small"));
         var remove = Kit.Button("Remove from list", async () =>
         {
             if (!await Window.ConfirmAsync($"Remove {System.IO.Path.GetFileName(profile.Path)} from T-Rex?", "Only T-Rex's settings for it are removed. The folder and its files are not touched.", "Remove", "Cancel")) return;

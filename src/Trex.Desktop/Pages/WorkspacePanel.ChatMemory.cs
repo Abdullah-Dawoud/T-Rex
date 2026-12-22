@@ -28,7 +28,8 @@ public sealed partial class WorkspacePanel
     /// <summary>Remembers the panel of the chat being left. Returns what to do once the new chat is known, or null when the panel stays as it is.</summary>
     private Action? SwitchChatPanel()
     {
-        var root = _workspace.ConversationRootId;
+        // The Spino side has one panel of its own, so its pages never mix with the T-Rex chat that is open behind it.
+        var root = SpinoSide ? "spino" : _workspace.ConversationRootId;
         if (root == _chatRoot) return null;
         var previous = _chatRoot;
         _chatRoot = root;
@@ -45,6 +46,16 @@ public sealed partial class WorkspacePanel
         if (previous.Length == 0 && root.Length > 0 && !_chatPanels.ContainsKey(root)) return null;
         var state = root.Length > 0 && _chatPanels.TryGetValue(root, out var saved) ? saved : new ChatPanel();
         return () => Restore(state);
+    }
+
+    private bool SpinoSide { get; set; }
+
+    /// <summary>Puts the panel of the other side on screen (T-Rex's open chat, or Spino).</summary>
+    internal void ShowSide(bool spino)
+    {
+        if (SpinoSide == spino) return;
+        SpinoSide = spino;
+        SwitchChatPanel()?.Invoke();
     }
 
     private void Restore(ChatPanel state)

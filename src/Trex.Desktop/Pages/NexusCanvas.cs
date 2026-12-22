@@ -183,7 +183,7 @@ public sealed class NexusCanvas : Control
     {
         var boxes = _positions.Where(p => Visible(p.Key)).Select(p => p.Value).ToArray();
         if (boxes.Length == 0 || Bounds.Width < 1 || Bounds.Height < 1) return;
-        var union = boxes.Aggregate((a, b) => a.Union(b)).Inflate(60);
+        var union = boxes.Aggregate((a, b) => a.Union(b)).Inflate(18);
         Zoom = Math.Clamp(Math.Min(Bounds.Width / union.Width, Bounds.Height / union.Height), .12, 1.15);
         Pan = new Vector(-union.Center.X * Zoom, -union.Center.Y * Zoom);
         AutoFit = true;
@@ -212,19 +212,19 @@ public sealed class NexusCanvas : Control
     {
         using var perfTiming = PerfDiagnostics.Time("nexus.render");
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        var background = Brush(dark ? "#101923" : "#EEF3F7");
+        var background = this.TryFindResource("SurfaceBrush", ActualThemeVariant, out var surface) && surface is IBrush own ? own : Brush(dark ? "#101114" : "#FFFFFF");
         var ink = Brush(dark ? "#E6EEF4" : "#163248");
         var muted = Brush(dark ? "#91A7BA" : "#516E82");
         context.FillRectangle(background, new Rect(Bounds.Size));
-        var gridPen = PenFor(Brush(dark ? "#1C2A37" : "#DFE8EF"), 1);
+        var gridPen = PenFor(Brush(dark ? "#1D1F24" : "#EDF1F6"), 1);
         // Static surveying marks support spatial navigation without implying activity.
         for (var x = (Pan.X % 80 + 80) % 80; x < Bounds.Width; x += 80)
             for (var y = (Pan.Y % 80 + 80) % 80; y < Bounds.Height; y += 80)
             { context.DrawLine(gridPen, new(x - 2, y), new(x + 2, y)); context.DrawLine(gridPen, new(x, y - 2), new(x, y + 2)); }
         if (_snapshot.Entities.Count == 0)
         {
-            Text(context, "Your workspace, connected.", new(28, 70), ink, 22);
-            Text(context, "Recorded work and enabled project knowledge appear here.", new(28, 108), muted, 12);
+            Text(context, "The work will appear here", new(28, 70), ink, 22);
+            Text(context, "Agents, steps, tools and files, linked as they happen.", new(28, 108), muted, 12);
             return;
         }
         using var clip = context.PushClip(new Rect(Bounds.Size));
@@ -274,7 +274,7 @@ public sealed class NexusCanvas : Control
             using var opacity = context.PushOpacity(Selected.Length == 0 || _neighbors.Contains(node.Id) ? 1 : .55);
             var accent = KindBrush(node.Kind, dark);
             var radius = GlyphRadius(node.Kind, Zoom, degree.GetValueOrDefault(node.Id));
-            var fill = Brush(dark ? "#172735" : "#FFFFFF");
+            var fill = Brush(dark ? "#1A1C21" : "#FFFFFF");
             if (chosen) context.DrawEllipse(null, PenFor(accent, 1.3), point, radius + 8, radius + 8);
             if (node.Active) context.DrawEllipse(null, PenFor(accent, 3), point, radius + 3, radius + 3);
             // A group looks like a small stack, so it reads as "several of these".
@@ -283,7 +283,7 @@ public sealed class NexusCanvas : Control
             DrawGlyph(context, node.Kind, point, radius, fill, PenFor(accent, chosen ? 2.5 : 1.5));
             var picture = Picture(node);
             if (picture.Length > 0) DrawPicture(context, picture, point, radius, accent);
-            if (Zoom >= .55 || chosen || node.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
+            if (Zoom >= .42 || chosen || node.Id.StartsWith(NexusGrouping.Prefix, StringComparison.Ordinal))
             {
                 if (node.Kind == NexusKind.Agent) CenterText(context, Initials(node.Label), point - new Vector(0, 9), accent, 15);
                 var label = node.Label.Replace('\n', ' ').Replace('\r', ' ');

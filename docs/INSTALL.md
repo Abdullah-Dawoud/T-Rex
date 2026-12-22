@@ -6,27 +6,37 @@ T-Rex installs for your user only. It needs no administrator rights, no .NET, Py
 
 | System | Supported |
 | --- | --- |
-| Windows | Windows 10 (1809 or newer) or Windows 11, x64 or ARM64 |
+| Windows | Windows 10 (1809 or newer) or Windows 11, x64 or ARM64 (Spino runs in Windows 11's x64 emulation on ARM64) |
 | macOS | macOS 14 Sonoma or newer, Apple Silicon or Intel |
 | Linux | x64 or ARM64 with a desktop (X11 or Wayland); Ubuntu 22.04+, Debian 12+, Fedora 42+ are .NET 10's supported list |
 
 T-Rex coordinates agents you install separately (Codex CLI, Antigravity CLI, Claude Code, Gemini CLI or Ollama). It works without any of them, but it cannot do work until at least one is installed and signed in.
 
-## One-command install
+## Windows: the setup file
 
-> The command downloads the installer script from the `main` branch; the script then picks the newest GitHub release (pre-releases included), the package for your system and processor, and its checksum. To download a package yourself instead, see [Download and install](../README.md#download-and-install) in the README or [Manual install](#manual-install) below.
+Download [T-Rex-Setup.exe](https://github.com/Abdullah-Dawoud/T-Rex/releases/latest/download/T-Rex-Setup.exe) and open it. It is a small window around the same installer script as below, so it makes the same checks. When something fails it says what, and **Show details** opens the log (`%TEMP%\T-Rex-Setup.log`). `T-Rex-Setup.exe /quiet` installs without the window, and `/nolaunch` does not start T-Rex.
+
+## One-command install
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
+irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex
 ```
 
 macOS and Linux (Terminal):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install/trex-install.sh | sh
 ```
+
+Linux without curl:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install/trex-install.sh | sh
+```
+
+> The command downloads the installer script from the `main` branch; the script then picks the newest GitHub release (pre-releases included), the package for your system and processor, and its checksum. To download a package yourself instead, see [Manual install](#manual-install) below.
 
 The installer:
 
@@ -34,7 +44,7 @@ The installer:
 2. Downloads it, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from the GitHub release.
 3. Checks the signature of `SHA256SUMS.txt` with the T-Rex release key built into the installer (the same key the in-app updater uses), then the package's SHA-256. If either check fails, nothing is extracted or installed. On macOS and Linux the signature check needs `openssl`.
 4. Installs T-Rex:
-   - Windows: `%LOCALAPPDATA%\Programs\T-Rex`, adds `trex` to your user PATH and an **T-Rex** Start Menu shortcut.
+   - Windows: `%LOCALAPPDATA%\Programs\T-Rex`, with Spino's tools in its `spino` folder. Adds `trex` to your user PATH, a **T-Rex** Start Menu shortcut, a desktop shortcut on the first install, and T-Rex to **Settings → Apps → Installed apps**.
    - macOS: `~/Applications/T-Rex.app`, links `trex` into `~/.local/bin`.
    - Linux: `~/.local/share/trex/app`, links `trex` into `~/.local/bin` and adds T-Rex to your applications menu.
 5. Starts T-Rex.
@@ -85,7 +95,7 @@ macOS remembers the choice. Only do this for a package whose checksum the instal
 
 ## Windows: SmartScreen
 
-T-Rex's Windows builds are unsigned: no certificate is configured for this release, so the first launch of a build can show "Windows protected your PC". Choose **More info** → **Run anyway**. The one-command install is the route that avoids this most often, because the package is fetched by the install script rather than by a browser.
+T-Rex's Windows builds are unsigned: no certificate is configured for this release, so the first launch of a build can show "Windows protected your PC". Choose **More info** → **Run anyway**. This is about the missing certificate, not something found in the file. The one-command install avoids it most often, because the package is fetched by the install script rather than by a browser.
 
 ## Updating
 
@@ -100,6 +110,8 @@ On Windows and Linux an AGEX install updates itself to T-Rex: each release publi
 
 ## Uninstalling
 
+On Windows: **Settings → Apps → Installed apps → T-Rex → Uninstall**. On every system:
+
 ```sh
 trex uninstall            # keeps your settings, sessions and skills
 trex uninstall --purge    # also removes them
@@ -111,9 +123,10 @@ This removes T-Rex, the `trex` command, the shortcut or menu entry and the start
 
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
-| Settings, projects, sessions, skills | `%LOCALAPPDATA%\T-Rex` | `~/Library/Application Support/T-Rex` | `~/.local/share/trex` |
-| Logs | `%LOCALAPPDATA%\T-Rex\logs` | `~/Library/Logs/T-Rex` | `~/.local/state/trex/logs` |
-| Cache | `%LOCALAPPDATA%\T-Rex\cache` | `~/Library/Caches/T-Rex` | `~/.cache/trex` |
+| Settings, projects, sessions, skills | `%LOCALAPPDATA%\Trex` | `~/Library/Application Support/T-Rex` | `~/.local/share/trex` |
+| Logs | `%LOCALAPPDATA%\Trex\logs` | `~/Library/Logs/T-Rex` | `~/.local/state/trex/logs` |
+| Cache | `%LOCALAPPDATA%\Trex\cache` |
+| Spino: contacts, tasks, routines, memory, chats | `%APPDATA%\Trex\Spino` | | | `~/Library/Caches/T-Rex` | `~/.cache/trex` |
 
 Set `TREX_HOME` to keep everything in one other folder (portable use, testing).
 

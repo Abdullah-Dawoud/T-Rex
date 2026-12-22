@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Globalization;
 using Trex.Core;
 using Trex.Core.Platform;
@@ -46,8 +47,8 @@ public sealed class SidebarAndVoiceTests
             Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search chats");
             var search = Named(main, "Search chats");
             var toggle = Named(main, "Collapse or expand the sidebar");
-            Assert.Same(search.Parent, toggle.Parent);
-            Assert.True(Grid.GetColumn(toggle) > Grid.GetColumn(search)); // the toggle is the far-right button
+            // The toggle belongs to the sidebar and stands at its top; the search belongs to the chats and stands beside their caption.
+            Assert.True(Avalonia.VisualExtensions.TranslatePoint(toggle, default, main)!.Value.Y < Avalonia.VisualExtensions.TranslatePoint(search, default, main)!.Value.Y);
             Click(search); main.UpdateLayout();
             Assert.Single(main.GetVisualDescendants().OfType<TextBox>(), box => box.IsEffectivelyVisible && box.PlaceholderText == "Search chats");
             Click(search); main.UpdateLayout();

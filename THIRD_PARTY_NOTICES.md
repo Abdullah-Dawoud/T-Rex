@@ -74,3 +74,17 @@ The T-Rex brand images originate from user-supplied JPEGs. The active transparen
 `SKILL.md` in that folder is T-Rex's own entry point that says where those files are and in what order the steps run; it is not GitHub's
 text. Every vendored file is pinned by size and SHA-256 in `package.json` beside them, and a copy that does not match is refused before it is
 installed. Component: Spec Kit, MIT, https://github.com/github/spec-kit.
+
+## T-Rex (Spino)
+
+| Component | Version | Licence | Source |
+| --- | --- | --- | --- |
+| Silero VAD model (`silero_vad_16k_op15.onnx`, embedded in Trex.Core) | 6.3 | MIT (`src/Trex.Core/Spino/Models/SILERO-LICENSE.txt`) | https://github.com/snakers4/silero-vad |
+| NAudio.WinMM, NAudio.Core | 2.2.1 | MIT | https://github.com/naudio/NAudio |
+| Vosk (wake word, optional) and its small English model | 0.3.45 / 0.15 | Apache-2.0 | https://github.com/alphacep/vosk-api |
+| uiautomation (Python, Windows control) | 2.x | Apache-2.0 | https://github.com/yinkaisheng/Python-UIAutomation-for-Windows |
+| Pillow (Python, screen grabs) | 10+ | MIT-CMU | https://github.com/python-pillow/Pillow |
+| Python embeddable build (T-Rex package) | 3.12 | PSF License | https://www.python.org |
+| Model Context Protocol Python SDK (`mcp`) | 1.x | MIT | https://github.com/modelcontextprotocol/python-sdk |
+
+spino-tools started from parts of amrokld/Agent-System (MIT); see `spino-tools/NOTICE.md`.

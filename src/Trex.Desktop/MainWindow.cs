@@ -70,12 +70,11 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     private readonly Grid _root = new();
     private readonly Grid _shell = new();
     private readonly ContentControl _content = new();
-    private readonly StackPanel _nav = new() { Spacing = 4 };
+    private readonly StackPanel _nav = new() { Spacing = 2 };
     private readonly Border _navHost = new();
     private readonly StackPanel _navBottom = new() { Spacing = 4 };
     private const double SidebarWidth = 246, SidebarRailWidth = 48;
     private bool _sidebarCollapsed;
-    private Control? _brandRow;
     private Grid? _headerRow;
     private Button? _searchButton, _sidebarToggle, _homeNewChat;
     /// <summary>The top bar's search button: it goes rather than clipping when the page column gets narrow.</summary>
@@ -109,8 +108,103 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     private void ApplySidebarContent()
     {
         if (_navDefault is null) return;
+        if (SpinoShown)
+        {
+            var sidebar = _spinoSidebar ??= new SpinoSidebar(Page<SpinoPage>("spino"));
+            sidebar.SetRail(_sidebarCollapsed);
+            _navBody.Content = sidebar;
+            return;
+        }
         var settings = _current is SettingsPage page && !_sidebarCollapsed ? page : null;
-        _navHost.Child = settings is null ? _navDefault : settings.SidebarView(() => Navigate(_previousPage is "settings" ? "home" : _previousPage));
+        _navBody.Content = settings is null ? _navDefault : settings.SidebarView(() => Navigate(_previousPage is "settings" ? "home" : _previousPage));
+    }
+
+    // ── the two sides: T-Rex and Spino ────────────────────────────────────
+
+    private readonly StackPanel _navTop = new() { Spacing = 0 };
+    private readonly DockPanel _navFrame = new();
+    private readonly ContentControl _navBody = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly List<(Button Button, bool Spino)> _faceButtons = [];
+    private Control? _faceSwitch, _railFaceSwitch;
+    private SpinoSidebar? _spinoSidebar;
+    private string _lastTrexPage = "home";
+    private bool _spinoFaceApplied;
+    private WindowIcon? _trexIcon, _spinoIcon;
+
+    /// <summary>True while the Spino side is on screen (its chat or its settings).</summary>
+    internal bool SpinoShown => _current?.Id == "spino";
+
+    /// <summary>The side lit in the switch at the top of the sidebar: "T-Rex" or "Spino".</summary>
+    internal string BrandName => SpinoShown ? "Spino" : TrexInfo.DisplayName;
+
+    internal IReadOnlyList<Button> FaceButtons => _faceButtons.Select(item => item.Button).Take(2).ToList();
+
+    /// <summary>The Spino sidebar, once the Spino side has been shown.</summary>
+    internal SpinoSidebar? SpinoSidebar => _spinoSidebar;
+
+    /// <summary>Switches to Spino's side or back to T-Rex's, where the person left it.</summary>
+    internal void ShowFace(bool spino)
+    {
+        if (spino == SpinoShown) return;
+        if (spino) Navigate("spino");
+        else Navigate(_pages.ContainsKey(_lastTrexPage) && _lastTrexPage != "spino" ? _lastTrexPage : "home");
+    }
+
+    private Control BuildFaceSwitch(bool vertical)
+    {
+        Button Face(bool spino)
+        {
+            var name = spino ? "Spino" : TrexInfo.DisplayName;
+            // The switch is the brand: each side's own mark and name, so there is no second row that repeats them.
+            var mark = new BrandMark(vertical ? 28 : 30, spino);
+            var button = new Button { Content = vertical ? mark : Kit.Row(6, mark, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }) };
+            button.Classes.Add("face");
+            if (!vertical) button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.Click += (_, _) => ShowFace(spino);
+            AutomationProperties.SetName(button, name);
+            ToolTip.SetTip(button, spino ? "Spino: voice and control of the whole computer" : "T-Rex: agents and code");
+            _faceButtons.Add((button, spino));
+            return button;
+        }
+        Panel buttons = vertical ? new StackPanel { Spacing = 2 } : new Avalonia.Controls.Primitives.UniformGrid { Rows = 1, Columns = 2 };
+        buttons.Children.Add(Face(true));
+        buttons.Children.Add(Face(false));
+        var track = new Border { Child = buttons, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = vertical ? HorizontalAlignment.Center : HorizontalAlignment.Stretch };
+        track.Classes.Add("faceTrack");
+        if (vertical) track.Margin = new Thickness(0, 0, 0, 8);
+        AutomationProperties.SetName(track, "Switch between Spino and T-Rex");
+        return track;
+    }
+
+    /// <summary>Puts the side's sidebar, name, logo, right panel and window icon in place after a page change.</summary>
+    private void ApplyFace()
+    {
+        var spino = SpinoShown;
+        foreach (var (button, forSpino) in _faceButtons) button.Classes.Set("active", forSpino == spino);
+        _projectButton.IsVisible = !spino;
+        if (spino != _spinoFaceApplied)
+        {
+            _spinoFaceApplied = spino;
+            // A voice chat goes on on T-Rex's side too: only its own End button ends it. The orb stands for it meanwhile.
+            if (!spino) SpinoHost.VoiceScreenShown = false;
+            RestorePanel();
+            try
+            {
+                _trexIcon ??= Icon;
+                _spinoIcon ??= new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://T-Rex/Assets/spino-256.png")));
+                Icon = spino ? _spinoIcon : _trexIcon;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UriFormatException) { }
+        }
+        ApplySidebar();
+    }
+
+    /// <summary>The right panel is T-Rex's workspace panel on both sides; a thread column or its own window keeps it instead.</summary>
+    private void RestorePanel()
+    {
+        _panel.ShowSide(SpinoShown);
+        if (_threadSlot is not null) return;
+        if (_panelWindow is null) _sidePanel.Child = _panel;
     }
 
     private void ApplySidebar()
@@ -129,8 +223,6 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         // The Downloads row carries a 22 px activity indicator after its label. Hidden labels leave that indicator (and the row spacing) beside the
         // icon, which pushed the icon left of centre. In the rail the icon is alone in its row, like every other item.
         if (_downloadIndicator is not null) _downloadIndicator.IsVisible = !rail;
-        if (_brandRow is not null) _brandRow.IsVisible = !rail;
-        if (_searchButton is not null) _searchButton.IsVisible = !rail;
         if (_homeNewChat is not null) _homeNewChat.IsVisible = !rail;
         if (_sidebarList is not null) _sidebarList.IsVisible = !rail;
         if (_sidebarToggle is not null)
@@ -140,12 +232,54 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         }
         if (_headerRow is not null && _sidebarToggle is not null)
         {
-            _headerRow.Margin = rail ? new Thickness(0, 0, 0, 6) : new Thickness(5, 0, 0, 6);
-            _headerRow.ColumnDefinitions[0].Width = rail ? new GridLength(0) : GridLength.Star;
+            _headerRow.Margin = rail ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 0, 10);
+            if (_faceSwitch is not null) _faceSwitch.IsVisible = !rail;
+            if (_railFaceSwitch is not null) _railFaceSwitch.IsVisible = rail;
             Grid.SetColumnSpan(_sidebarToggle, rail ? 3 : 1);
             Grid.SetColumn(_sidebarToggle, rail ? 0 : 2);
         }
+        if (_searchButton is not null) _searchButton.IsVisible = !rail && !SpinoShown;
+        if (_chatsRow is not null) _chatsRow.IsVisible = !rail;
+        if (_libraryHeader is not null) _libraryHeader.IsVisible = !rail;
+        ApplyLibrary();
+        // In the narrow rail the two foot buttons stand one above the other.
+        _navFoot.ColumnDefinitions = new ColumnDefinitions(rail ? "*" : "*,Auto");
+        _navFoot.RowDefinitions = new RowDefinitions(rail ? "Auto,Auto" : "Auto");
+        if (_navButtons.TryGetValue("downloads", out var downloads))
+        {
+            Grid.SetColumn(downloads, rail ? 0 : 1);
+            Grid.SetRow(downloads, rail ? 1 : 0);
+        }
     }
+
+    /// <summary>What agents work with, under one heading in the sidebar.</summary>
+    private static readonly HashSet<string> LibraryPages = ["agents", "skills", "memory", "connections", "sessions"];
+    private const string LibraryFoldedKey = "library_folded";
+    private readonly StackPanel _library = new() { Spacing = 2 };
+    private readonly Grid _navFoot = new() { ColumnSpacing = 4, RowSpacing = 4 };
+    private Button? _libraryHeader;
+    private Control? _libraryChevron, _chatsRow;
+    private bool _libraryOpen = true;
+
+    internal bool LibraryOpen => _libraryOpen;
+
+    internal void SetLibraryOpen(bool open)
+    {
+        _libraryOpen = open;
+        _workspace.Settings.AdditionalData ??= new();
+        _workspace.Settings.AdditionalData[LibraryFoldedKey] = System.Text.Json.JsonSerializer.SerializeToElement(!open);
+        _workspace.SaveSettings();
+        ApplyLibrary();
+    }
+
+    /// <summary>Folded, the library still shows the page the person is on, so the sidebar always says where they are.</summary>
+    private void ApplyLibrary()
+    {
+        foreach (var id in LibraryPages)
+            if (_navButtons.TryGetValue(id, out var button)) button.IsVisible = _sidebarCollapsed || _libraryOpen || button.Classes.Contains("active");
+        if (_libraryChevron is not null) _libraryChevron.RenderTransform = new RotateTransform(_libraryOpen ? 0 : -90);
+    }
+
     private readonly Panel _navSlot = new() { Width = SidebarWidth };
     private ConversationList? _sidebarList;
     private readonly Border _sidePanel = new();
@@ -198,10 +332,10 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         _panel.ExpandRequested += () => { _workspace.Settings.WorkspacePanelWide = !_workspace.Settings.WorkspacePanelWide; _workspace.SaveSettings(); _shell.ColumnDefinitions[3].Width = new GridLength(0); UpdateLayoutForWidth(); };
         _panel.IndicatorsChanged += BuildRail;
         _panel.PopOutRequested += PopOutPanel;
-        _panelToggle = Kit.IconButton(Icons.SidePanel, "Show or hide the workspace panel", () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), Kit.ShortcutText("J"));
+        _panelToggle = Kit.IconButton(Icons.SidePanel, "Show or hide the workspace panel", () => SetPanelOpen(!PanelOpen), Kit.ShortcutText("J"));
         _palette = new CommandPalette(this);
 
-        foreach (var page in new AppPage[] { new HomePage(this), new RoomPage(this), new ProjectsPage(this), new MemoryPage(this), new TeamsPage(this), new ConnectionsPage(this), new AgentsPage(this), new SkillsPage(this), new SessionsPage(this), new SettingsPage(this), new DownloadsPage(this) })
+        foreach (var page in new AppPage[] { new HomePage(this), new SpinoPage(this), new RoomPage(this), new ProjectsPage(this), new MemoryPage(this), new TeamsPage(this), new ConnectionsPage(this), new AgentsPage(this), new SkillsPage(this), new SessionsPage(this), new SettingsPage(this), new DownloadsPage(this) })
             _pages[page.Id] = page;
 
         BuildShell();
@@ -457,6 +591,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
                 UpdateHandoff.Acknowledge(paths);
             }
             if (!UpdateHandoff.IsRunPending(paths)) UpdateHandoff.CleanLeftovers(UpdateService.InstallFolder(core.Platform.Os, AppContext.BaseDirectory), core.Log);
+            await Task.Run(() => UpdateHandoff.CleanDownloads(paths, TrexInfo.Version, core.Log));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("update_outcome_failed", ex); }
     }
@@ -532,17 +667,19 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     private void BuildShell()
     {
         _shell.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto");
-        // Header row: brand on the left; search and the collapse toggle on the right. Collapsed, only the toggle stays.
-        _brandRow = Kit.Row(10, new BrandMark(32), Kit.Text(TrexInfo.DisplayName, "subtitle"));
-        _brandRow.VerticalAlignment = VerticalAlignment.Center;
+        // Header row: the two sides of T-Rex, and the collapse toggle. Collapsed, only the toggle and the marks stay.
         _searchButton = Kit.IconButton(Icons.Search, "Search chats", () => _sidebarList?.ToggleSearch());
         _sidebarToggle = Kit.IconButton(Icons.SidebarLeft, "Collapse sidebar", () => SetSidebarCollapsed(!_sidebarCollapsed));
         Avalonia.Automation.AutomationProperties.SetName(_sidebarToggle, "Collapse or expand the sidebar");
-        _headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 2, Margin = new Thickness(5, 0, 0, 6) };
-        _headerRow.Children.Add(_brandRow);
-        Grid.SetColumn(_searchButton, 1); _headerRow.Children.Add(_searchButton);
+        // The two sides of T-Rex, switched at the top of the sidebar the way Claude switches Chat and Code: Spino (voice and the
+        // whole computer) on the left, T-Rex (agents and code) on the right.
+        _faceSwitch = BuildFaceSwitch(vertical: false);
+        _railFaceSwitch = BuildFaceSwitch(vertical: true);
+        _headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4, Margin = new Thickness(0, 0, 0, 10) };
+        _headerRow.Children.Add(_faceSwitch);
         Grid.SetColumn(_sidebarToggle, 2); _headerRow.Children.Add(_sidebarToggle);
-        _nav.Children.Add(_headerRow);
+        _navTop.Children.Add(_headerRow);
+        _navTop.Children.Add(_railFaceSwitch);
         foreach (var page in PrimaryNavigation.Select(id => _pages[id]))
         {
             var id = page.Id;
@@ -557,7 +694,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
                 _downloadIndicatorLabel.HorizontalAlignment = HorizontalAlignment.Center;
                 _downloadIndicatorLabel.VerticalAlignment = VerticalAlignment.Center;
                 _downloadIndicator = new Border { Child = new Grid { Children = { _downloadGlow, _downloadIndicatorLabel } },
-                    Opacity = 0, Width = 22, Height = 20, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
+                    Opacity = 0, Width = 18, Height = 18, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
                 row.Children.Add(_downloadIndicator);
             }
             var button = new Button { Content = row };
@@ -585,16 +722,47 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
                 _nav.Children.Add(homeRow);
                 continue;
             }
-            (id is "settings" ? _navBottom : _nav).Children.Add(button);
+            // The things agents work with sit together under one heading that folds; Downloads is an icon beside Settings at the foot.
+            if (id is "settings") { _navFoot.Children.Add(button); continue; }
+            if (id is "downloads") { Grid.SetColumn(button, 1); _navFoot.Children.Add(button); label.IsVisible = false; _navLabels.Remove(label); continue; }
+            if (LibraryPages.Contains(id)) { _library.Children.Add(button); continue; }
+            _nav.Children.Add(button);
         }
+        _navBottom.Children.Add(_navFoot);
+        var fold = Kit.Icon(Icons.ChevronDown, 12, "Text3Brush");
+        _libraryChevron = fold;
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        heading.Children.Add(Kit.Text("Library", "caption", "Text3Brush"));
+        Grid.SetColumn(fold, 1); heading.Children.Add(fold);
+        _libraryHeader = new Button { Content = heading, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 4), Margin = new Thickness(0, 6, 0, 0), MinHeight = 24 };
+        _libraryHeader.Classes.Add("subtle");
+        AutomationProperties.SetName(_libraryHeader, "Show or hide the library");
+        ToolTip.SetTip(_libraryHeader, "Agents, skills, tools, memory and saved work");
+        _libraryHeader.Click += (_, _) => SetLibraryOpen(!_libraryOpen);
+        _libraryOpen = !(_workspace.Settings.AdditionalData?.TryGetValue(LibraryFoldedKey, out var folded) == true && folded.ValueKind == System.Text.Json.JsonValueKind.True);
+        _nav.Children.Add(_libraryHeader);
+        _nav.Children.Add(_library);
+        // The chats have a heading of their own, with their search on it.
+        var chatsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(9, 8, 0, 0) };
+        var chatsTitle = Kit.Text("Recent", "caption", "Text3Brush");
+        chatsTitle.VerticalAlignment = VerticalAlignment.Center;
+        chatsRow.Children.Add(chatsTitle);
+        _searchButton.Classes.Add("inline");
+        Grid.SetColumn(_searchButton, 1); chatsRow.Children.Add(_searchButton);
+        _chatsRow = chatsRow;
+        _nav.Children.Add(chatsRow);
         // One always-open sidebar: navigation on top, the project and chat tree in the middle (it scrolls), Settings pinned below.
         _sidebarList = new ConversationList(this);
         DockPanel.SetDock(_navBottom, Dock.Bottom);
         DockPanel.SetDock(_nav, Dock.Top);
         _navBottom.Margin = new Thickness(0, 8, 0, 0);
-        _sidebarList.Margin = new Thickness(0, 6, 0, 0);
+        _sidebarList.Margin = new Thickness(0, 2, 0, 0);
         _navDefault = new DockPanel { Children = { _navBottom, _nav, _sidebarList } };
-        _navHost.Child = _navDefault;
+        DockPanel.SetDock(_navTop, Dock.Top);
+        _navFrame.Children.Add(_navTop);
+        _navFrame.Children.Add(_navBody);
+        _navBody.Content = _navDefault;
+        _navHost.Child = _navFrame;
         _navHost.Padding = new Thickness(10, 12);
         _navHost.Width = SidebarWidth;
         _navHost.HorizontalAlignment = HorizontalAlignment.Left;
@@ -614,7 +782,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         Grid.SetColumn(main, 1);
         _shell.Children.Add(main);
 
-        _sidePanel.Child = _panel;
+        RestorePanel();
         _sidePanel.BorderThickness = new Thickness(1, 0, 0, 0);
         _sidePanel.Res(Border.BorderBrushProperty, "BorderBrush");
         _sidePanel.Res(Border.BackgroundProperty, "SurfaceBrush");
@@ -722,7 +890,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     /// <summary>Opens the workspace on one surface.</summary>
     public void ShowSurface(WorkspaceSurface surface)
     {
-        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        ShowPanel();
         _panel.Select(surface);
     }
 
@@ -757,7 +925,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     {
         var project = _workspace.Project;
         // One quiet line: chat works without a project; the folder matters only for work on files.
-        _projectName = Kit.Text(project?.Name ?? "No project", "small").Trimmed(320);
+        _projectName = Kit.Text(project is null ? "No project" : Kit.ProjectName(project.Name), "small").Trimmed(320);
         _projectButton.Content = Kit.Row(6,
             Kit.Icon(Icons.Folder, 16, project is null ? "Text3Brush" : "AccentBrush"),
             _projectName,
@@ -771,7 +939,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     {
         using var perfTiming = PerfDiagnostics.Time("main.title");
         var running = _workspace.IsRunning ? " - working" : "";
-        Title = _workspace.Project is { } project ? $"{project.Name} - {TrexInfo.DisplayName}{running}" : TrexInfo.DisplayName;
+        Title = _workspace.Project is { } project ? $"{Kit.ProjectName(project.Name)} - {TrexInfo.DisplayName}{running}" : TrexInfo.DisplayName;
     }
 
     /// <summary>
@@ -785,7 +953,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         var compact = Bounds.Width is > 0 and < 1000;
         // A search button cut in half ("Search and comman") is worse than no button: with the panel docked there is no room for
         // the text form below a wide window, and Ctrl+K still opens the palette. The icon form keeps it one tap away.
-        var noRoom = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen && !_overlay && Bounds.Width < 1100;
+        var noRoom = _panelWindow is null && PanelOpen && !_overlay && Bounds.Width < 1100;
         if (_topSearch is not null) _topSearch.IsVisible = !compact && !noRoom;
         _commandIcon.IsVisible = compact;
         if (_projectName is null || _topBarActions is null) return;
@@ -798,13 +966,13 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
 
     private void UpdateLayoutForWidth()
     {
-        var open = _panelWindow is null && _workspace.Settings.WorkspacePanelOpen;
+        var open = _panelWindow is null && PanelOpen;
         // The panel docks only while the page keeps a readable width beside it: the sidebar, the panel's own minimum and the
         // reading column. Narrower than that it floats over the page, because an empty panel taking the room from the work is
         // what squeezed the content column to about 150 px at 720 wide.
         var panelMin = _threadSlot is null ? PanelMinWidth : SplitMinWidth;
         _overlay = Bounds.Width > 0 && Bounds.Width < SidebarWidth + panelMin + ReadingMinWidth;
-        _rail.IsVisible = !(open && !_overlay);
+        _rail.IsVisible = !(open && !_overlay) && (PanelBelongsHere || SpinoShown);
         _sidePanel.IsVisible = open;
         _splitter.IsVisible = open && !_overlay;
         var column = _shell.ColumnDefinitions[3];
@@ -860,24 +1028,44 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     public Trex.Core.Connections.TrexControlBridge ControlBridge => _controlBridge;
     public WorkspacePanel WorkspacePanel => _panel;
 
-    public void OpenWeb(Uri uri)
+    public WebPreview? OpenWeb(Uri uri)
     {
-        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
-        _panel.OpenWeb(uri);
+        ShowPanel();
+        return _panel.OpenWeb(uri);
     }
 
     /// <summary>Opens the workspace panel on the Changes tab (from the change summary).</summary>
     public void ShowChanges()
     {
-        if (!_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        ShowPanel();
         _panel.ShowChanges();
+    }
+
+    private bool _spinoPanelOpen, _panelAskedFor;
+
+    /// <summary>The pages the panel works beside: the chat and the team room. Lists and settings use the whole width.</summary>
+    private bool PanelBelongsHere => _current is null or HomePage or RoomPage;
+
+    /// <summary>Whether the panel is open on the page that is showing.</summary>
+    internal bool PanelOpen => SpinoShown ? _spinoPanelOpen : PanelBelongsHere ? _workspace.Settings.WorkspacePanelOpen : _panelAskedFor;
+
+    private void ShowPanel()
+    {
+        if (!PanelOpen) SetPanelOpen(true);
     }
 
     public void SetPanelOpen(bool open)
     {
         if (_panelWindow is not null) { _panelWindow.Activate(); return; }
-        _workspace.Settings.WorkspacePanelOpen = open;
-        _workspace.SaveSettings();
+        // T-Rex's chats remember whether the panel is open. Beside Spino it starts closed, and on the other pages it opens only for what
+        // was just asked for: none of those change what the chats remember.
+        if (SpinoShown) _spinoPanelOpen = open;
+        else if (PanelBelongsHere)
+        {
+            _workspace.Settings.WorkspacePanelOpen = open;
+            _workspace.SaveSettings();
+        }
+        else _panelAskedFor = open;
         _shell.ColumnDefinitions[3].Width = new GridLength(0);
         UpdateLayoutForWidth();
     }
@@ -898,7 +1086,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         {
             if (_panelWindow?.Content is Border border) border.Child = null;
             _panelWindow = null;
-            _sidePanel.Child = _panel;
+            RestorePanel();
             _shell.ColumnDefinitions[3].Width = new GridLength(0);
             UpdateLayoutForWidth();
         };
@@ -926,12 +1114,17 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         if (!_pages.TryGetValue(id, out var page)) return;
         if (_current is not null && _current.Id != "settings") _previousPage = _current.Id;
         _current = page;
+        _panelAskedFor = false;
         ApplySidebarContent();
         _content.Content = page.View;
         // Skills has its own entry and its own page: pointing its highlight at Tools told a person standing on Skills that
         // they were on Tools.
+        if (id != "spino") _lastTrexPage = id;
+        SpinoHost.VoiceScreenShown = id == "spino" && page is SpinoPage spinoPage && spinoPage.CurrentSection == "Voice chat";
+        ApplyFace();
         var destination = id switch { "teams" => "agents", "room" => "home", _ => id };
         foreach (var (key, button) in _navButtons) button.Classes.Set("active", key == destination);
+        ApplyLibrary();
         page.OnShown();
         _workspace.State.LastPage = id;
         UpdateLayoutForWidth();
@@ -1074,7 +1267,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         Bind(Kit.Gesture(Key.F), () => { Navigate("home"); Page<HomePage>("home").FocusComposer(clear: false); }, "Search live work");
         Bind(Kit.Gesture(Key.OemComma), () => Navigate("settings"), "Settings");
         Bind(Kit.Gesture(Key.L, shift: true), ToggleTheme, "Light or dark theme");
-        Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!_workspace.Settings.WorkspacePanelOpen), "Show or hide the workspace panel");
+        Bind(Kit.Gesture(Key.J), () => SetPanelOpen(!PanelOpen), "Show or hide the workspace panel");
         Bind(Kit.Gesture(Key.Oem3), () => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Terminal); }, "Open the terminal");
         foreach (var id in PrimaryNavigation)
         {
@@ -1090,6 +1283,8 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     public IReadOnlyList<PaletteCommand> Commands() =>
     [
         new("New request", Icons.Plus, Kit.ShortcutText("N"), NewRequest),
+        new("Spino: voice and the whole computer", Icons.Talk, "", () => ShowFace(true)),
+        new("T-Rex: agents and code", Icons.Code, "", () => ShowFace(false)),
         new("Open project folder...", Icons.Folder, Kit.ShortcutText("O"), () => _ = PickProjectAsync()),
         new("Read terminal output", Icons.Terminal, "", () => { SetPanelOpen(true); _panel.ReadTerminalOutput(); }),
         new("Preview a file...", Icons.File, "", () => { SetPanelOpen(true); _ = _panel.ChoosePreviewAsync(); }),

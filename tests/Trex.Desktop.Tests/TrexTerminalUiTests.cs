@@ -205,4 +205,74 @@ public sealed class TrexTerminalUiTests
         }
         finally { terminal.Close(); host.Close(); main.Close(); workspace.Shutdown(); }
     }
+
+    /// <summary>
+    /// The prompt reads ready as soon as a command finishes, a moment before the terminal is free to send again. An Enter pressed in that
+    /// moment used to be dropped silently; it has to run the line once the terminal is free.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Enter_pressed_while_the_last_line_is_still_sending_runs_the_new_line()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-terminal-quick-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true;
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace);
+        workspace.OpenProject(project);
+        var terminal = new TerminalTab(main, usePipeFallback: true);
+        var host = new Window { Width = 520, Height = 640, Content = terminal };
+        host.Show(); host.Activate(); host.UpdateLayout();
+        try
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var output = Assert.Single(terminal.GetVisualDescendants().OfType<SelectableTextBlock>(), block => AutomationProperties.GetName(block) == "Terminal output");
+            void Enter() { host.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null); host.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null); }
+            host.KeyTextInput("echo first-line"); Enter();
+            host.KeyTextInput("echo second-line"); Enter(); // no wait: the first send is still in flight
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!(output.Text ?? "").Contains("\nsecond-line"))
+            {
+                if (DateTime.UtcNow > deadline) Assert.Fail("The second line never ran. Output: " + output.Text);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(30);
+            }
+            Assert.Contains("\nfirst-line", output.Text);
+        }
+        finally { terminal.Close(); host.Close(); main.Close(); workspace.Shutdown(); }
+    }
+
+    [AvaloniaFact]
+    public async Task A_line_entered_while_the_terminal_is_busy_waits_and_then_runs()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trex-terminal-held-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(root, "project"); Directory.CreateDirectory(project);
+        var core = new TrexCore(PlatformFactory.Create(Path.Combine(root, "home")));
+        core.Settings.FirstRunComplete = true;
+        var workspace = new Workspace(core, null); var main = new MainWindow(workspace);
+        workspace.OpenProject(project);
+        var terminal = new TerminalTab(main, usePipeFallback: true);
+        var host = new Window { Width = 520, Height = 640, Content = terminal };
+        host.Show(); host.Activate(); host.UpdateLayout();
+        var busy = typeof(TerminalTab).GetField("_busy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var free = typeof(TerminalTab).GetMethod("SendIfWaiting", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        try
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var prompt = Assert.Single(terminal.GetVisualDescendants().OfType<TextBox>());
+            var output = Assert.Single(terminal.GetVisualDescendants().OfType<SelectableTextBlock>(), block => AutomationProperties.GetName(block) == "Terminal output");
+            busy.SetValue(terminal, true); // the moment between a command finishing and the terminal being free
+            host.KeyTextInput("echo held-line");
+            host.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null); host.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            Assert.Equal("echo held-line", prompt.Text);
+            Assert.NotNull(free);
+            busy.SetValue(terminal, false);
+            free!.Invoke(terminal, null);
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!(output.Text ?? "").Contains("\nheld-line"))
+            {
+                if (DateTime.UtcNow > deadline) Assert.Fail("The held line never ran. Output: " + output.Text);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(30);
+            }
+        }
+        finally { terminal.Close(); host.Close(); main.Close(); workspace.Shutdown(); }
+    }
 }

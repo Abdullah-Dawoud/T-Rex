@@ -50,9 +50,9 @@ public sealed partial class MainWindow
     public void OpenSideThread(string? headId = null, bool force = false)
     {
         var root = _workspace.ConversationRootId;
-        if (root.Length == 0 || _panelWindow is not null || !force && !_workspace.Settings.WorkspacePanelOpen) return;
+        if (root.Length == 0 || _panelWindow is not null || !force && !PanelOpen) return;
         if (!force && _threadDismissedFor == root) return;
-        if (force && !_workspace.Settings.WorkspacePanelOpen) SetPanelOpen(true);
+        if (force) ShowPanel();
         if (_threadSlot is { } open && open.ParentRoot == root && headId is null) return;
         _threadDismissedFor = "";
         var slot = headId is null ? SlotFor(root, NewestThreadId(root)) : SlotFor(root, headId);
@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         _threadSlot = null;
         _threadHost.Child = null;
         _dock.Children.Clear();
-        _sidePanel.Child = _panel;
+        RestorePanel();
         _shell.ColumnDefinitions[3].Width = new GridLength(0);
         UpdateLayoutForWidth();
     }
@@ -144,7 +144,15 @@ public sealed partial class MainWindow
         _panelChat = root;
         // The first chat of the run (or a new chat started from nothing) keeps the panel as the person left it.
         if (first || root.Length == 0) return;
-        SetPanelOpen(_panelOpenByChat.TryGetValue(root, out var open) && open);
+        SetChatPanelOpen(_panelOpenByChat.TryGetValue(root, out var open) && open);
+    }
+
+    /// <summary>The chat's own panel, whichever page is showing (the chat can change behind Settings or Spino).</summary>
+    private void SetChatPanelOpen(bool open)
+    {
+        if (PanelBelongsHere) { SetPanelOpen(open); return; }
+        _workspace.Settings.WorkspacePanelOpen = open;
+        _workspace.SaveSettings();
     }
 
     private readonly HashSet<string> _graphShownFor = new(StringComparer.Ordinal);
@@ -153,7 +161,7 @@ public sealed partial class MainWindow
     {
         var root = _workspace.ConversationRootId;
         if (root.Length == 0 || _workspace.Tasks.Count < 2 || !_workspace.IsRunning || !_graphShownFor.Add(root)) return;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { SetPanelOpen(true); _panel.Select(WorkspaceSurface.Graph); });
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { SetChatPanelOpen(true); if (!SpinoShown) _panel.Select(WorkspaceSurface.Graph); });
     }
 
     private Control BuildThreadColumn(ThreadSlot slot)

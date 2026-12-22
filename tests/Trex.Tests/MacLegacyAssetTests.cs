@@ -67,6 +67,7 @@ public sealed class MacLegacyAssetTests
             else if (runtime.StartsWith("linux", StringComparison.Ordinal))
                 TarGz(legacy, ["agex/agex", "agex/AgexDesktop", "agex/trex", "agex/T-Rex", "agex/VERSION", "agex/install/trex-install.sh"]);
         }
+        File.WriteAllText(Path.Combine(dist, "T-Rex-Setup.exe"), "setup");
         return dist;
     }
 

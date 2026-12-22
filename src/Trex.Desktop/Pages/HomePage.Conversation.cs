@@ -221,7 +221,7 @@ public sealed partial class HomePage
                 Kit.Text(Path.GetFileName(primary.Path), "subtitle"), Kit.Text(Trex.Core.Attachments.ArtifactFormats.For(primary.Path).Label
                     + (primary.Sha256.Length == 64 ? " · saved" : " · Saved file"), "caption"),
                 Window.WorkspacePanel.ArtifactActions(primary.Path)), 12),
-            artifacts.Length > 1 ? new Expander { Header = $"Related files ({artifacts.Length - 1})", Content = all } : null);
+            artifacts.Length > 1 ? Ui.Disclosure.Create($"Related files ({artifacts.Length - 1})", all) : null);
     }
 
     private Control ConversationMarkdown(string text, Session session)
@@ -246,6 +246,7 @@ public sealed partial class HomePage
             {
                 Trex.Core.Orchestration.AgentActionKind.OpenUrl => (Icons.External, "subtle"),
                 Trex.Core.Orchestration.AgentActionKind.InstallTool => (Icons.Download, "primary"),
+                Trex.Core.Orchestration.AgentActionKind.AskSpino => (Icons.Mic, "primary"),
                 _ => (Icons.Chevron, "subtle"),
             };
             // A web page button always shows the real host inside the button, so the label cannot hide where it goes.
@@ -262,6 +263,7 @@ public sealed partial class HomePage
     {
         Trex.Core.Orchestration.AgentActionKind.OpenUrl => "Opens " + new Uri(action.Target).Host + " in the side panel",
         Trex.Core.Orchestration.AgentActionKind.InstallTool => "Installs " + action.Target + " after you confirm",
+        Trex.Core.Orchestration.AgentActionKind.AskSpino => "Spino, after you confirm: " + action.Target,
         _ => "Opens " + action.Target + " in T-Rex",
     };
 
@@ -289,6 +291,12 @@ public sealed partial class HomePage
                     else if (Trex.Core.Connections.ProductionTools.FindDefinition(action.Target) is { } tool)
                         await Window.Page<ConnectionsPage>("connections").InstallProductionToolAsync(tool);
                     else Window.Page<ConnectionsPage>("connections").OpenTool(action.Target);
+                    break;
+                case Trex.Core.Orchestration.AgentActionKind.AskSpino:
+                    var spino = await Window.Dialogs.ShowAsync("Let Spino do this on your computer?",
+                        Kit.Column(8, Kit.Selectable(action.Target, "body"), Kit.Text("Spino uses your apps, keyboard and mouse. It still asks before it sends, deletes or pays, and you can stop it at any time.", "small")),
+                        ["Let Spino do it", "Cancel"], defaultIndex: 0, cancelIndex: 1);
+                    if (spino == 0) SpinoHost.Ask(action.Target);
                     break;
                 default:
                     Window.Navigate(action.Target);

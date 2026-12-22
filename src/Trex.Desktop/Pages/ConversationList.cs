@@ -85,6 +85,9 @@ public sealed class ConversationList : UserControl
     /// </summary>
     public void Refresh(bool force = false) => _ = RefreshAsync(force);
 
+    /// <summary>For tests: one refresh, awaited, so a test needn't guess how long reading the index takes.</summary>
+    internal Task RefreshNowAsync() => RefreshAsync(force: true);
+
     private async Task RefreshAsync(bool force)
     {
         var generation = ++_generation;
@@ -126,7 +129,7 @@ public sealed class ConversationList : UserControl
                      .ThenByDescending(group => group.Key.Length > 0 && SessionStore.SamePath(group.Key, currentPath))
                      .ThenByDescending(group => group.Max(item => item.UpdatedAt)))
         {
-            var name = group.Key.Length == 0 ? "Chats" : FolderAlias(group.Key) ?? Path.GetFileName(group.Key);
+            var name = group.Key.Length == 0 ? "Chats" : FolderAlias(group.Key) ?? Kit.ProjectName(Path.GetFileName(group.Key));
             // Newest first, by the same time the row prints: the rows used to arrive in whatever order the index was read, so a row reading
             // "1 h ago" could sit under one reading "2 h ago".
             AddFolder(name, group.Key.Length == 0 ? Icons.Send : Icons.Folder,
@@ -380,10 +383,9 @@ public sealed class ConversationList : UserControl
         // time are what the person is looking for. Titling the row with the root's request made a revision look like the chat that started hours earlier.
         var title = Kit.Text(head.Title, "small");
         title.TextTrimming = TextTrimming.CharacterEllipsis;
-        // Arabic and English titles both start at the left edge; the right edge belongs to the running dot and the actions button.
-        title.HorizontalAlignment = HorizontalAlignment.Left;
-        title.TextAlignment = TextAlignment.Left;
-        title.FlowDirection = FlowDirection.LeftToRight;
+        // Each title starts where its language starts. Forced left to right, a long Arabic title lost its beginning and kept its end.
+        title.HorizontalAlignment = HorizontalAlignment.Stretch;
+        title.FlowDirection = RtlText.IsRtl(head.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         title.TextWrapping = TextWrapping.NoWrap;
         title.Res(TextBlock.ForegroundProperty, "TextBrush");
         // A summary read back from a file that recorded no updated_at carries the default, which printed a row with no time at all. The created time

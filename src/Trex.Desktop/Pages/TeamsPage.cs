@@ -34,7 +34,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
     protected override Control Build()
     {
         Workspace.SettingsChanged += Refresh;
-        Workspace.ScanChanged += Refresh;
+        FollowScan(Refresh);
         Workspace.ConnectionsChanged += Refresh;
         Refresh();
         var view = Kit.Page(_body, 1200);
@@ -221,7 +221,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
             Kit.Text(team.Summary, "small"),
             Kit.Text("Typical: " + string.Join(" · ", team.TypicalTasks.Take(3)), "caption"),
             Kit.Row(8, Kit.Text(CapabilityReadinessService.Label(CapabilityReadinessService.Aggregate(statuses)), "caption"),
-                missing > 0 ? Kit.Badge(ReadinessLine(missing), Tone.Warning) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
+                missing > 0 ? Kit.Badge(ReadinessLine(missing), Tone.Neutral) : notChecked > 0 ? Kit.Badge("Not checked yet", Tone.Neutral) : Kit.Badge("Core available", Tone.Success)),
 
             Kit.Row(8,
                 Kit.Button(missing == 0 && ready == total ? "Details" : "Set up", () => OpenSetup(team.Id), missing == 0 ? "" : "primary", Icons.Tool),
@@ -662,17 +662,27 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         return row;
     }
 
+    /// <summary>The reason on one line; the files it was read from can be many, and the whole list is in the tooltip.</summary>
+    private static TextBlock Tipped(string text)
+    {
+        var line = Kit.Text(text, "small");
+        line.TextWrapping = TextWrapping.NoWrap;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(line, text);
+        return line;
+    }
+
     private Control BuildRecommendations()
     {
         var project = Workspace.Project;
         if (project is null) return Kit.Text(SuggestionsNeedProject, "caption");
         var evidence = ProjectRecommendations.Inspect(project.Path, project.IgnoredFolders);
         var suggestions = ProjectRecommendations.Suggest(evidence, DepartmentCustomization.Resolve(Workspace.Settings, project)?.Efficiency == EfficiencyHint.LocalFirst, project.DismissedDepartmentSuggestions);
-        var content = Kit.Column(6, Kit.Text("Project suggestions · offline evidence", "subtitle"));
+        var content = Kit.Column(6, Kit.Text("Suggested for this project", "subtitle"));
         foreach (var suggestion in suggestions)
         {
             var team = JobTeamCatalog.Get(suggestion.TeamId)!;
-            content.Children.Add(Kit.Column(4, Kit.Text(team.Name + ": " + suggestion.Reason, "small"), Kit.Text(string.Join(" · ", suggestion.Capabilities), "caption"),
+            content.Children.Add(Kit.Column(4, Tipped(team.Name + ": " + suggestion.Reason), Kit.Text(string.Join(" · ", suggestion.Capabilities), "caption"),
                 Kit.Wrap(Kit.Button("Inspect suggestion", () => OpenSetup(team.Id)), Kit.Button("Dismiss", () => { project.DismissedDepartmentSuggestions.Add(team.Id); Workspace.Core.SettingsStore.SaveProject(project); Refresh(); }, "subtle"))));
         }
         if (suggestions.Count == 0) content.Children.Add(Kit.Text("No confident stack suggestion. Choose any team below.", "caption"));

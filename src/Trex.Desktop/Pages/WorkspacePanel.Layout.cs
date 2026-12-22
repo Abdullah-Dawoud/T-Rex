@@ -21,7 +21,6 @@ public sealed partial class WorkspacePanel
     private readonly ContentControl _host2 = new();
     private readonly Grid _body = new() { RowDefinitions = new RowDefinitions("*,0,0"), ClipToBounds = true };
     private readonly GridSplitter _rowSplitter = new() { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent, IsVisible = false };
-    private readonly Button _splitButton;
     private DockPanel? _pane2;
     private Button? _pane2Picker;
     private bool _split;
@@ -77,7 +76,6 @@ public sealed partial class WorkspacePanel
         _split = on;
         if (!on) _host2.Content = null;
         SyncSecondary();
-        _splitButton.Classes.Set("active", on);
         _workspace.Settings.AdditionalData ??= new();
         _workspace.Settings.AdditionalData["workspace_split"] = System.Text.Json.JsonSerializer.SerializeToElement(on ? _selected2.ToString() : "");
         _workspace.SaveSettings();

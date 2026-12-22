@@ -24,7 +24,8 @@ name: Release
 # AGEX_STABLE_RELEASE is 'true' (set it only after macOS and Linux runtime tests).
 on:
   push:
-    branches: [main]
+    # T-Rex: packages are built for version tags and by hand, not on every push to main,
+    # to keep a private repository's Actions minutes for the tests.
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -66,6 +67,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The Windows packages carry Spino's tools, which tools/add-spino.ps1 installs for the bundled Python with this one.
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+          architecture: x64
       - name: Check version matches tag
         if: startsWith(github.ref, 'refs/tags/') || inputs.publish
         shell: pwsh
@@ -155,6 +162,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.dmg
+            dist/T-Rex-Setup.exe
       # The temporary keychain holds the Developer ID private key. A self-hosted runner keeps RUNNER_TEMP and the
       # user's keychain search list between jobs, so the keychain is deleted and the previous search list restored
       # whether or not the build succeeded. It cannot be removed in the import step: the build step signs with it.
@@ -249,6 +257,13 @@ jobs:
             echo "::error title=doctor failed (exit $code)::$(tail -n 30 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1
           fi
           check "$bin" skills catalog
+          # Spino works with nothing else installed: its bundled Python answers over MCP and finds the wake word model.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python=pkg/spino/python/python.exe
+            check test -f "$python"
+            check "$python" tools/spino-smoke.py "$python"
+            check "$python" -c "from spino_tools import wake; assert wake.model_path().is_dir()"
+          fi
           if [ "$RUNNER_OS" = "macOS" ]; then
             check hdiutil verify "${package%.zip}.dmg"
           fi

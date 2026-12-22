@@ -50,7 +50,16 @@ public sealed class TrexLog
     }
 
     public void Error(string evt, Exception ex, object? data = null) =>
-        Write(evt, new { error = ex.GetType().Name, message = ex.Message, detail = data });
+        Write(evt, new { error = ex.GetType().Name, message = ex.Message, detail = data, at = Where(ex) });
+
+    /// <summary>The first few T-Rex methods the error came through (names only), so a line in the log says where to look.</summary>
+    private static string? Where(Exception ex)
+    {
+        var frames = new System.Diagnostics.StackTrace(ex, false).GetFrames().Select(frame => frame.GetMethod())
+            .Where(method => method?.DeclaringType?.FullName is { } name && (name.StartsWith("Trex.", StringComparison.Ordinal) || name.StartsWith("Avalonia.Controls.", StringComparison.Ordinal)))
+            .Take(6).Select(method => method!.DeclaringType!.Name + "." + method.Name).ToArray();
+        return frames.Length == 0 ? null : string.Join(" < ", frames);
+    }
 
     private void Prune()
     {

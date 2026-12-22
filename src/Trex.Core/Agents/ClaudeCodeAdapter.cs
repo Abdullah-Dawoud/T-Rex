@@ -11,6 +11,7 @@ namespace Trex.Core.Agents;
 /// </summary>
 public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService platform) : CliAgentAdapter(runner, platform), IAccountUsageSource
 {
+    public override AdapterStability Stability => AdapterStability.Stable;
     public override string Id => "claude-code";
     public override string Name => "Claude Code";
     public override string Provider => "Anthropic";
@@ -335,11 +336,17 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
             // These rules pre-approve commands; they add permission and never take any away. Extended pre-approves every command, Standard
             // the shared list (CommandPolicy) and the commands the user approved. With project writes switched off only the shared list and
             // the approved commands are pre-approved; with Run commands switched off none is.
+            var rules = new List<string>();
             if (!invocation.CommandsSwitchedOff)
+                rules.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(
+                    !invocation.WritesSwitchedOff && (invocation.AllowAnyCommand || access != NativeAccessLevel.Standard), invocation.ApprovedCommands)));
+            // A server whose every tool T-Rex already checks itself (McpServerSpec.ToolsPreApproved) is pre-approved as a whole; print mode
+            // can't ask, so otherwise Claude Code would refuse each of its calls.
+            rules.AddRange(invocation.McpServers.Where(server => server.ToolsPreApproved && ModelName.IsSafeKey(server.Name)).Select(server => "mcp__" + server.Name));
+            if (rules.Count > 0)
             {
                 args.Add("--allowedTools");
-                args.AddRange(Orchestration.CommandPolicy.ClaudeRules(Orchestration.CommandPolicy.RulesFor(
-                    !invocation.WritesSwitchedOff && (invocation.AllowAnyCommand || access != NativeAccessLevel.Standard), invocation.ApprovedCommands)));
+                args.AddRange(rules);
             }
         }
         // Stream input keeps the call open to messages the person sends while it works.
@@ -382,6 +389,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
 
         // MCP tools switched off reaches Claude Code: only the servers T-Rex supplies (none, unless T-Rex supplied its own) are started, not the
         // ones set up in Claude Code's own user or project configuration. With the switch on, those stay available as before.
+        if (invocation.OnlySuppliedTools) args.AddRange(["--tools", ""]);
         if (invocation.McpSwitchedOff)
         {
             args.Add("--strict-mcp-config");
@@ -429,6 +437,8 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         var environment = AgentEnvironment();
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
         McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: false));
+        // The supplied tools go to the model with the first message; a tool search first would cost a whole extra round.
+        if (invocation.OnlySuppliedTools) environment["ENABLE_TOOL_SEARCH"] = "false";
 
         IDisposable? live = null;
         ProcessHandle? running = null;

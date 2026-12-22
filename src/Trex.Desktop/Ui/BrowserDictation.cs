@@ -23,6 +23,10 @@ internal sealed class BrowserDictation : IDictation
     private readonly string _browser, _language;
     private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private HttpListener? _http;
+    private Process? _process;
+
+    /// <summary>The listening window's own browser profile: separate from the person's browsing, with the microphone allowed for this page.</summary>
+    private static string Profile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Trex", "dictation-browser");
     private volatile string _command = "";
     private volatile bool _cancelled, _disposed, _connected;
 
@@ -48,7 +52,7 @@ internal sealed class BrowserDictation : IDictation
     }
 
     /// <summary>Edge or Chrome: the two whose speech recognition works without a key. Chromium alone has none, so it is not used.</summary>
-    private static string? FindBrowser()
+    internal static string? FindBrowser()
     {
         var candidates = new List<string>();
         if (OperatingSystem.IsWindows())
@@ -104,12 +108,16 @@ internal sealed class BrowserDictation : IDictation
         if (_http is null) throw new InvalidOperationException("T-Rex could not open a local port for the listening page.");
         _ = Task.Run(ServeAsync);
         var url = _http.Prefixes.First();
-        // A small window of its own, not a tab: it asks for the microphone, listens, and goes away when dictation ends.
-        // Once the browser has been allowed the microphone (it remembers that for this address), the window has nothing to ask: it opens off
-        // screen and the person only sees T-Rex's own recording bar. The first time it is shown, so the permission prompt can be answered.
-        var hidden = File.Exists(AllowedMarker);
-        var placement = hidden ? "--window-position=-32000,-32000 --window-size=300,120 --disable-features=CalculateNativeWinOcclusion" : "--window-size=360,170";
-        if (OpenWindow is { } open) open(url); else Process.Start(new ProcessStartInfo(_browser, $"--app={url} {placement}") { UseShellExecute = false });
+        // A window of its own, in a browser profile of its own that allows the microphone for this one local page without asking, so the
+        // person never sees it: it opens off screen, with no taskbar button, and is kept there (the browser may try to restore it).
+        if (OpenWindow is { } open) open(url);
+        else
+        {
+            Directory.CreateDirectory(Profile);
+            var info = new ProcessStartInfo(_browser) { UseShellExecute = false };
+            foreach (var argument in SpinoVoice.BrowserArguments(url, Profile)) info.ArgumentList.Add(argument);
+            BrowserWindowKeeper.Keep(_process = Process.Start(info));
+        }
         // The page never loaded: the browser is missing its speech support or was blocked. Say so instead of waiting forever.
         _ = Task.Delay(25000).ContinueWith(_ =>
         {
@@ -240,5 +248,16 @@ internal sealed class BrowserDictation : IDictation
     private void Close()
     {
         try { _http?.Close(); } catch (Exception ex) when (ex is ObjectDisposedException or HttpListenerException) { }
+        // The page closes its own window when it finishes; a window that didn't is closed with the browser it belongs to, so the
+        // microphone is released.
+        var process = _process;
+        _process = null;
+        if (process is not null)
+            _ = Task.Delay(1500).ContinueWith(_ =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                process.Dispose();
+            }, TaskScheduler.Default);
     }
 }

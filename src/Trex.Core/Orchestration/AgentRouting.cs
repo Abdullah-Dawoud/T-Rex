@@ -119,7 +119,7 @@ public sealed class AgentLedger
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, AgentCounters> _counters = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, double> _quotaUsed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<UsageWindow>> _quotaUsed = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? _path;
 
     public AgentLedger(string? path = null)
@@ -175,12 +175,22 @@ public sealed class AgentLedger
     public void SetQuota(string agentId, AccountUsage? usage)
     {
         if (usage is { Reported: true, Origin: UsageOrigin.ProviderQuota } && usage.Windows.Count > 0)
-            _quotaUsed[agentId] = Math.Clamp(usage.Windows.Max(window => window.UsedPercent), 0, 100);
+            _quotaUsed[agentId] = usage.Windows.ToList();
         else _quotaUsed.TryRemove(agentId, out _);
     }
 
-    /// <summary>The provider-reported share of the quota already used, or null when the provider reports none.</summary>
-    public double? QuotaUsedPercent(string agentId) => _quotaUsed.TryGetValue(agentId, out var used) ? used : null;
+    /// <summary>
+    /// The provider-reported share of the quota already used, or null when the provider reports none. A window whose reset time has
+    /// passed counts as fresh again: an agent held back as used up would otherwise get no run that could read the new figure, and stayed
+    /// "used up" until the app restarted.
+    /// </summary>
+    public double? QuotaUsedPercent(string agentId)
+    {
+        if (!_quotaUsed.TryGetValue(agentId, out var windows)) return null;
+        var now = DateTimeOffset.UtcNow;
+        var current = windows.Where(window => window.ResetsAt is not { } reset || reset > now).ToList();
+        return current.Count == 0 ? 0 : Math.Clamp(current.Max(window => window.UsedPercent), 0, 100);
+    }
 
     /// <summary>One save at a time, so the newest counters are always the ones on disk.</summary>
     private readonly object _saveGate = new();

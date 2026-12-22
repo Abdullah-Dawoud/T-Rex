@@ -43,6 +43,8 @@ public partial class App : Application
             workspace.Shutdown();
             OpenWorkspaces.Remove(workspace);
             foreach (var key in ProjectWindows.Where(pair => pair.Value == window).Select(pair => pair.Key).ToList()) ProjectWindows.Remove(key);
+            // Spino lives as long as T-Rex does: when the last T-Rex window closes, Spino closes too, so the app can exit.
+            if (OpenWorkspaces.Count == 0) SpinoHost.Stop();
         };
         workspace.ProjectChanged += () =>
         {
@@ -108,6 +110,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 activation.Cancel();
+                SpinoHost.Stop();
                 foreach (var open in OpenWorkspaces.ToList()) open.Shutdown();
                 _core.Stop(clean: true);
                 Program.StartupLog("desktop_exit", "Desktop lifetime exited cleanly");
@@ -123,6 +126,14 @@ public partial class App : Application
                 // An interactive launch must explicitly show a usable window, including after a hidden parent launch.
                 window.Show(); window.Activate();
             }
+            // Spino, the floating voice and command assistant, starts once T-Rex's window is up (never in the startup smoke test).
+            if (!Program.StartupSmokeTest && Trex.Core.Spino.SpinoData.MoveEarlierFolder()) _core.Log.Write("spino_data_moved");
+            if (!Program.StartupSmokeTest)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    try { SpinoHost.Start(_core); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { _core.Log.Error("spino_start_failed", ex); }
+                }, DispatcherPriority.Background);
         }
         base.OnFrameworkInitializationCompleted();
     }

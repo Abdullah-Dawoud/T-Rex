@@ -362,10 +362,11 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
-      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+      <Setter Property="RenderTransform" Value="rotate(-90deg) scale(0.75)" />
+      <Setter Property="Stroke" Value="{DynamicResource Text3Brush}" />
     </Style>
     <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
-      <Setter Property="RenderTransform" Value="rotate(0deg)" />
+      <Setter Property="RenderTransform" Value="rotate(0deg) scale(0.75)" />
     </Style>
     <Style Selector="Expander /template/ Border#ExpanderContent">
       <Setter Property="Background" Value="Transparent" />
@@ -389,6 +390,51 @@
     </Style>
     <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <!-- The Spino | T-Rex switch at the top of the sidebar: two square icon buttons in a quiet track; the side you're on is filled. -->
+    <Style Selector="Border.faceTrack">
+      <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="Button.face">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Text3Brush}" />
+    </Style>
+    <Style Selector="Button.face:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Button.face.active">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.face.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BoxShadow" Value="0 1 2 0 #33000000" />
+    </Style>
+
+    <!-- The workspace panel's views: icons, the open one with its name. -->
+    <Style Selector="Button.paneltab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="Padding" Value="7,3" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.paneltab.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Padding" Value="9,3" />
     </Style>
 
     <!-- Navigation items. -->

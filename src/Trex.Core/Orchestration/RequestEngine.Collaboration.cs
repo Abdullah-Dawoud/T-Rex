@@ -221,6 +221,17 @@ public sealed partial class RequestEngine
         lock (Session) return RequestBudgetProblem(Session.ExecutionBudget ??= _options.Budget);
     }
 
+    /// <summary>
+    /// The tokens an agent really worked through. An agent rereads the same conversation on every step, and that part comes from the provider's
+    /// cache; Codex counts it inside its input, Claude Code and Antigravity beside it. Counting it as new stopped a long job after two tasks:
+    /// 1.1 of the 1.2 million tokens Codex reported had been read from the cache.
+    /// </summary>
+    internal static double NewTokens(UsageReport usage)
+    {
+        double input = Math.Max(0, usage.InputTokens ?? 0), cached = Math.Max(0, usage.CachedInputTokens ?? 0);
+        return (cached <= input ? input - cached : input) + Math.Max(0, usage.OutputTokens ?? 0);
+    }
+
     // Caller holds the session lock. The reservation repeats this check after context preparation.
     private string RequestBudgetProblem(CollaborationBudget budget)
     {
@@ -230,7 +241,7 @@ public sealed partial class RequestEngine
         else if (Math.Max(Session.Dispatches.Count, Session.Runs.Count + Session.DroppedRuns) >= budget.MaximumInvocations) problem = "Request agent-invocation budget exhausted.";
         else if (Session.BudgetToolEvents >= budget.MaximumToolEvents) problem = "Observed tool-event budget exhausted.";
         else if (Session.ReservedPromptCharacters >= budget.MaximumTotalPromptCharacters) problem = "Cumulative request prompt budget exhausted. Reduce inputs before retrying.";
-        else if (Session.Usage.Values.Sum(usage => (double)Math.Max(0, usage.InputTokens ?? 0) + Math.Max(0, usage.OutputTokens ?? 0)) >= budget.MaximumObservedTokens)
+        else if (Session.Usage.Values.Sum(NewTokens) >= budget.MaximumObservedTokens)
             problem = "Reported token budget exhausted. Unreported usage cannot be measured.";
         else return "";
         return Session.BudgetExceededReason = problem;

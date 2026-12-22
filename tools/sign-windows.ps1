@@ -27,11 +27,13 @@ $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath
 $pfx = Join-Path $temp ("trex-signing-" + [Guid]::NewGuid().ToString("N") + ".pfx")
 [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
 try {
-    foreach ($exe in "T-Rex.exe", "trex.exe") {
+    $programs = @("T-Rex.exe", "trex.exe", "T-Rex-Setup.exe" | Where-Object { Test-Path -LiteralPath (Join-Path $Folder $_) -PathType Leaf })
+    if ($programs.Count -eq 0) { Write-Host "Authenticode signing failed: $Folder has no T-Rex program."; exit 1 }
+    foreach ($exe in $programs) {
         & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 (Join-Path $Folder $exe)
         if ($LASTEXITCODE -ne 0) { Write-Host "Authenticode signing failed: signtool could not sign $exe."; exit 1 }
     }
 }
 finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
-Write-Host "Signed T-Rex.exe and trex.exe with Authenticode."
+Write-Host "Signed $($programs -join ', ') with Authenticode."
 exit 0

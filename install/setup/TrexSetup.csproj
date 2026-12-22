@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- T-Rex-Setup.exe: the file most people download. It runs on the .NET Framework that is part of Windows 10 and 11, so it is small
+       and needs nothing. tools/build-release.ps1 builds it; it is not part of Trex.slnx. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>T-Rex-Setup</AssemblyName>
+    <RootNamespace>TrexSetup</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <DebugType>none</DebugType>
+    <ApplicationIcon>../../src/Trex.Desktop/Assets/trex.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>T-Rex Setup</AssemblyTitle>
+    <Product>T-Rex</Product>
+    <Company>T-Rex contributors</Company>
+    <Copyright>Copyright (c) T-Rex contributors. MIT License.</Copyright>
+    <Version Condition="'$(Version)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Another script can stand in for the installer to look at the window without installing anything. -->
+    <SetupScript Condition="'$(SetupScript)' == ''">../trex-install.ps1</SetupScript>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <EmbeddedResource Include="$(SetupScript)" LogicalName="trex-install.ps1" />
+    <EmbeddedResource Include="../../src/Trex.Desktop/Assets/trex-128.png" LogicalName="logo.png" />
+  </ItemGroup>
+</Project>

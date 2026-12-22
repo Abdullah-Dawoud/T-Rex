@@ -103,6 +103,21 @@ public static class UpdateHandoff
         TryDelete(PendingPath(paths));
     }
 
+    /// <summary>
+    /// Deletes downloaded packages of versions that are already installed or older (each is about 300 MB). A newer download, waiting to be
+    /// installed, and every folder that isn't named like a version stay.
+    /// </summary>
+    public static void CleanDownloads(AppPaths paths, string currentVersion, TrexLog? log = null)
+    {
+        if (!Directory.Exists(paths.Updates) || IsRunPending(paths)) return;
+        foreach (var folder in Directory.GetDirectories(paths.Updates))
+        {
+            if (!Version.TryParse(Path.GetFileName(folder), out _) || TrexInfo.CompareVersions(Path.GetFileName(folder), currentVersion) > 0) continue;
+            try { Directory.Delete(folder, recursive: true); log?.Write("update_download_removed", new { version = Path.GetFileName(folder) }); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Error("update_download_remove_failed", ex); }
+        }
+    }
+
     /// <summary>Waits while an installer is still running (it writes its result after the new version reports ready), then takes the outcome.</summary>
     public static async Task<UpdateOutcome?> WaitForOutcomeAsync(AppPaths paths, string currentVersion, TimeSpan timeout, TrexLog? log, CancellationToken cancellationToken)
     {

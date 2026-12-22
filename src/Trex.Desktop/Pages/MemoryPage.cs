@@ -214,7 +214,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             _projects = projects;
             _loadingProjects = true;
             _project.ItemsSource = _projects.Select(p => _projects.Count(other => other.Name == p.Name) > 1
-                ? p.Name + " · " + Trex.Core.Runtime.Redactor.ForReading(p.Path) : p.Name).ToList();
+                ? Kit.ProjectName(p.Name) + " · " + Trex.Core.Runtime.Redactor.ForReading(p.Path) : Kit.ProjectName(p.Name)).ToList();
             _project.SelectedIndex = requested is not null ? _projects.ToList().FindIndex(p => p.Id == requested)
                 : active is null ? (_projects.Count > 0 ? 0 : -1) : _projects.ToList().FindIndex(p => Trex.Core.Sessions.SessionStore.SamePath(p.Path, active));
             // An empty dropdown at the top of the page reads as a broken control, so it only appears when there is a choice to make,
@@ -222,7 +222,7 @@ public sealed partial class MemoryPage(MainWindow window) : AppPage(window)
             var shown = _project.SelectedIndex >= 0 && _project.SelectedIndex < _projects.Count ? _projects[_project.SelectedIndex] : null;
             var openPath = Workspace.Project?.Path ?? "";
             var openName = openPath.Length == 0 ? "" : _projects.FirstOrDefault(item => Trex.Core.Sessions.SessionStore.SamePath(item.Path, openPath))?.Name ?? "";
-            _scope.Text = ScopeNote(shown?.Name ?? "", openName);
+            _scope.Text = ScopeNote(Kit.ProjectName(shown?.Name ?? ""), Kit.ProjectName(openName));
             _scope.IsVisible = _scope.Text.Length > 0;
             _scope.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             _project.IsVisible = ShowProjectChooser(_projects.Count, shown is not null && !Trex.Core.Sessions.SessionStore.SamePath(shown.Path, openPath));

@@ -202,12 +202,20 @@ public static class ToolsCatalog
                 && (source is "" or "All sources" || row.Origin.Equals(source, StringComparison.OrdinalIgnoreCase))
                 && (team is "" or "Any team" || row.Teams.Any(item => item.Contains(team, StringComparison.OrdinalIgnoreCase))
                     || row.Capability?.Attached == true && team == "Current team")
-                && words.All(word => (row.Name + " " + row.Summary + " " + row.TypeLabel + " " + row.Origin + " " + row.StatusText + " " + string.Join(' ', row.Teams))
-                    .Contains(word, StringComparison.OrdinalIgnoreCase)))
+                && words.All(word => Text(row).Contains(word, StringComparison.OrdinalIgnoreCase)))
             // The skill scanner and Graphify are the two built-in utilities: they always lead the list, ahead of every other program.
             .OrderBy(row => row.ExtensionId is ScannerId or GraphifyId ? 0 : 1)
-            .ThenBy(row => row.Status == ToolStatus.Installing ? 0 : row.Status == ToolStatus.Attention ? 1 : row.Installed ? 2 : 3).ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            .ThenBy(row => row.Status == ToolStatus.Installing ? 0 : row.Status == ToolStatus.Attention ? 1 : row.Installed ? 2 : 3)
+            // While searching, a match in the name comes before a match in the description. Otherwise what suits the team in use comes first.
+            .ThenBy(row => words.Count(word => !row.Name.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            .ThenBy(row => row.Library?.RecommendedReason is null ? 1 : 0)
+            .ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>Everything a search looks in: what the card shows, and what the project says it is for and works with.</summary>
+    private static string Text(ToolRow row) => string.Join(' ', new[] { row.Name, row.Summary, row.TypeLabel, row.Origin, row.StatusText, string.Join(' ', row.Teams) }
+        .Concat(row.Library?.Entry is { } entry
+            ? [entry.Category, entry.Repository, entry.Interfaces, entry.Executable, string.Join(' ', entry.TeamReasons.Values), string.Join(' ', entry.Dependencies)] : Array.Empty<string>()));
 
     public static (int Installed, int Available, int Attention, int Enabled) Counts(IEnumerable<ToolRow> rows)
     {

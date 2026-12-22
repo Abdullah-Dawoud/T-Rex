@@ -31,12 +31,14 @@ public sealed class WebPreview : UserControl
         _window = window;
         _browseWeb = browseWeb;
         _createView = createView ?? (() => new NativeWebView());
-        if (browseWeb) _address.PlaceholderText = "https://example.com";
+        if (browseWeb) _address.PlaceholderText = SearchHint;
         Avalonia.Automation.AutomationProperties.SetName(_address, "Preview address");
         _address.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) GoToAddress(); };
+        // Clicking the address selects it, as in every browser, so typing replaces it.
+        _address.GotFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(_address.SelectAll);
         var back = Kit.IconButton(Icons.Chevron, "Back", () => _view?.GoBack());
         var forward = Kit.IconButton(Icons.Chevron, "Forward", () => _view?.GoForward());
-        forward.RenderTransform = new RotateTransform(180);
+        back.RenderTransform = new RotateTransform(180); // The chevron points right.
         var reload = Kit.IconButton(Icons.Refresh, "Reload", () => { if (_current is { } uri) Show(uri, _root); });
         var external = Kit.IconButton(Icons.External, "Open in your browser", OpenExternally);
         var bar = new Grid
@@ -49,6 +51,7 @@ public sealed class WebPreview : UserControl
         Grid.SetColumn(forward, 1); bar.Children.Add(forward);
         Grid.SetColumn(reload, 2); bar.Children.Add(reload);
         _address.Margin = new Thickness(4, 0);
+        _address.MinWidth = 0; // In a narrow panel the box shrinks instead of covering the buttons beside it.
         _address.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
         Grid.SetColumn(_address, 3); bar.Children.Add(_address);
         Grid.SetColumn(external, 4); bar.Children.Add(external);
@@ -86,6 +89,12 @@ public sealed class WebPreview : UserControl
     }
 
     public Uri? Current => _current;
+
+    /// <summary>True while a page is loading.</summary>
+    internal bool Loading => _status.Text == "Loading…";
+
+    /// <summary>Why the last address did not open here (it was refused), or null.</summary>
+    internal string? Refusal => _pendingExternal is null ? null : _status.Text;
 
     /// <summary>The visible text of the page (at most 20,000 characters), or null when no page is loaded.</summary>
     public async Task<string?> ReadTextAsync()
@@ -215,6 +224,13 @@ public sealed class WebPreview : UserControl
         if (!Allowed(uri, root)) { Blocked(uri); return; }
         try
         {
+            // WebView2 needs the desktop's own UI thread (STA). Tests without a screen run on another kind, where creating it only fails later.
+            if (_view is null && OperatingSystem.IsWindows() && Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+            {
+                Unavailable();
+                _status.Text = "The embedded browser needs the desktop's UI thread.";
+                return;
+            }
             if (_view is null)
             {
                 _view = _createView();
@@ -264,11 +280,45 @@ public sealed class WebPreview : UserControl
     }
 
     /// <summary>What the address bar shows: a web or local-server address, and nothing for a file on this computer (never its full path).</summary>
-    internal static string AddressText(Uri uri) => uri.IsFile ? "" : uri.AbsoluteUri;
+    internal static string AddressText(Uri uri) => uri.IsFile || uri.AbsoluteUri == "about:blank" ? "" : uri.AbsoluteUri;
 
-    private void NavigationFinished(bool success) => _status.Text = success ? ""
-        : _browseWeb ? "This page did not load here. Retry or choose Open in your browser."
-        : "The page did not load. Is the file or server still there?";
+    /// <summary>The page's own title once it has loaded, for its tab.</summary>
+    internal event Action<string>? TitleChanged;
+
+    private void NavigationFinished(bool success)
+    {
+        _status.Text = success ? ""
+            : _browseWeb ? "This page did not load here. Retry or choose Open in your browser."
+            : "The page did not load. Is the file or server still there?";
+        if (success && TitleChanged is not null) _ = ReportTitleAsync();
+    }
+
+    private async Task ReportTitleAsync()
+    {
+        try { if (await ReadTitleAsync().ConfigureAwait(true) is { Length: > 0 } title) TitleChanged?.Invoke(title); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException or TaskCanceledException)
+        { /* The page was closed or left while it was asked; the tab keeps the name it has. */ }
+    }
+
+    internal const string SearchHint = "Search or type an address";
+
+    /// <summary>
+    /// What was typed in a browser tab: an address when it looks like one (a scheme, a dot, a port or localhost, and no spaces), otherwise
+    /// a web search for it.
+    /// </summary>
+    internal static Uri? AddressOrSearch(string? typed)
+    {
+        var text = (typed ?? "").Trim();
+        if (text.Length == 0) return null;
+        if (!text.Any(char.IsWhiteSpace))
+        {
+            if (text.Contains("://", StringComparison.Ordinal)) return Uri.TryCreate(text, UriKind.Absolute, out var full) ? full : null;
+            var host = text.Split('/', '?', '#')[0];
+            var local = host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || host.StartsWith("127.0.0.1", StringComparison.Ordinal);
+            if ((local || host.Trim('.').Contains('.')) && Uri.TryCreate((local ? "http://" : "https://") + text, UriKind.Absolute, out var site)) return site;
+        }
+        return new Uri("https://www.google.com/search?q=" + Uri.EscapeDataString(text));
+    }
 
     private static string Describe(Uri? uri) => uri is null ? "" : uri.IsFile ? Path.GetFileName(uri.LocalPath) + " (file on this computer)" : uri.AbsoluteUri;
 
@@ -276,7 +326,13 @@ public sealed class WebPreview : UserControl
     {
         var text = (_address.Text ?? "").Trim();
         if (text.Length == 0) return;
-        if (!text.Contains("://", StringComparison.Ordinal)) text = (_browseWeb ? "https://" : "http://") + text;
+        if (_browseWeb)
+        {
+            if (AddressOrSearch(text) is { } page) Show(page, null);
+            else _status.Text = "This address cannot be read. Check it and try again.";
+            return;
+        }
+        if (!text.Contains("://", StringComparison.Ordinal)) text = "http://" + text;
         if (Uri.TryCreate(text, UriKind.Absolute, out var uri)) Show(uri, _root);
         else _status.Text = "Enter an address such as http://localhost:5173.";
     }

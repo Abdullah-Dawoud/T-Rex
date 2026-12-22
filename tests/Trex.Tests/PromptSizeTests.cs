@@ -35,7 +35,8 @@ public class PromptSizeTests(ITestOutputHelper output)
         var hi = await PromptLength("hi", ChatMode.Auto, "direct");
         output.WriteLine($"Leader prompt: {leader} chars; direct answer: {ask} chars; chat: {hi} chars.");
         Assert.True(ask < leader * 0.4, $"{ask} vs {leader}");
-        Assert.True(hi < 800, $"{hi}");
+        // A greeting stays small; it carries one line about T-Rex and Spino so any agent can explain the app when asked.
+        Assert.True(hi < 900, $"{hi}");
     }
 
     [Fact]

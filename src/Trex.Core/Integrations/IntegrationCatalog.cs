@@ -448,6 +448,148 @@ public static class IntegrationCatalog
             CheckedOn = "2026-12-11", LastPush = "2026-12-10", InstallUrl = "https://github.com/wrong-nebula/sculta#readme",
             TeamReasons = Teams(("modeling-animation", "Real geometry files when a brief needs a part, not a picture of one.")),
         },
+        // Small single programs that work offline, free, and install in one step. Versions from winget and facts from GitHub, 2026-12-22.
+        new()
+        {
+            Id = "ast-grep", Name = "ast-grep", Repository = "ast-grep/ast-grep", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "Finds and rewrites code by its structure instead of its text, in most languages. One small Rust program.",
+            License = "MIT", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (ast-grep)",
+            Concerns = "A rewrite can change many files at once; agents should run it as a search first and review the diff.",
+            Install = IntegrationInstall.Command, WingetId = "ast-grep.ast-grep", WingetVersion = "0.51.4", Executable = "ast-grep",
+            Stars = "17.2k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/ast-grep/ast-grep#readme",
+            TeamReasons = Teams(("software-builder", "Agents find and change code patterns exactly, with fewer reads and fewer tokens than text search.")),
+        },
+        new()
+        {
+            Id = "fd", Name = "fd", Repository = "sharkdp/fd", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "Finds files and folders by name very quickly and skips what the project ignores. One small Rust program.",
+            License = "MIT or Apache-2.0 (dual)", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (fd)",
+            Concerns = "It can run a command on every file it finds (-x); a search alone changes nothing.",
+            Install = IntegrationInstall.Command, WingetId = "sharkdp.fd", WingetVersion = "10.5.2", Executable = "fd",
+            Stars = "45.5k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/sharkdp/fd#readme",
+            TeamReasons = Teams(("software-builder", "Finds the right file in a large project at once.")),
+        },
+        new()
+        {
+            Id = "jq", Name = "jq", Repository = "jqlang/jq", Category = "Data", Kind = IntegrationKind.CliTool,
+            Description = "Reads, filters and reshapes JSON from the command line, so an agent takes only the fields it needs.",
+            License = "MIT", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (jq)",
+            Concerns = "It only reads its input and prints the result.",
+            IdentityNote = "GitHub reports the license as NOASSERTION because the COPYING file also covers its documentation and bundled parts.",
+            Install = IntegrationInstall.Command, WingetId = "jqlang.jq", WingetVersion = "1.8.2", Executable = "jq",
+            Stars = "36.6k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/jqlang/jq#readme",
+            TeamReasons = Teams(("software-builder", "Picks the needed fields out of large JSON instead of sending all of it to the model.")),
+        },
+        new()
+        {
+            Id = "duckdb", Name = "DuckDB", Repository = "duckdb/duckdb", Category = "Data", Kind = IntegrationKind.CliTool,
+            Description = "Answers questions about CSV, Parquet, JSON and Excel files with SQL, on this computer and without a server.",
+            License = "MIT", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (duckdb)",
+            Concerns = "It can write files as well as read them; keep the originals of data that matters.",
+            Install = IntegrationInstall.Command, WingetId = "DuckDB.cli", WingetVersion = "2.0.1", Executable = "duckdb",
+            Stars = "44.2k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/duckdb/duckdb#readme",
+            TeamReasons = Teams(("data-analyst", "Answers questions over large data files locally and quickly.")),
+        },
+        new()
+        {
+            Id = "typst", Name = "Typst", Repository = "typst/typst", Category = "Documents", Kind = IntegrationKind.CliTool,
+            Description = "Turns a short text file into a well set PDF: reports, invoices, CVs and papers. One Rust program.",
+            License = "Apache-2.0", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (typst)",
+            Concerns = "Templates and packages it downloads on request come from their own authors.",
+            Install = IntegrationInstall.Command, WingetId = "Typst.Typst", WingetVersion = "0.15.1", Executable = "typst",
+            Stars = "58.0k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/typst/typst#readme",
+            TeamReasons = Teams(("document-office", "Makes finished PDF documents without an office suite.")),
+        },
+        new()
+        {
+            Id = "pandoc", Name = "Pandoc", Repository = "jgm/pandoc", Category = "Documents", Kind = IntegrationKind.CliTool,
+            Description = "Converts documents between Word, Markdown, HTML, EPUB, LaTeX and many more formats.",
+            License = "GPL-2.0", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (pandoc)",
+            Concerns = "Complex layouts can change in a conversion; check the result. Making a PDF needs another program such as Typst.",
+            Install = IntegrationInstall.Command, WingetId = "JohnMacFarlane.Pandoc", WingetVersion = "3.15", Executable = "pandoc",
+            Stars = "47.3k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/jgm/pandoc#readme",
+            TeamReasons = Teams(("document-office", "Converts between Word, web and text formats.")),
+        },
+        new()
+        {
+            Id = "uv", Name = "uv", Repository = "astral-sh/uv", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "Installs Python and Python tools many times faster than pip. Many tool servers start with its uvx command. One Rust program.",
+            License = "MIT or Apache-2.0 (dual)", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (uv)",
+            Concerns = "uvx downloads and runs the package it is given; run only packages you trust.",
+            Install = IntegrationInstall.Command, WingetId = "astral-sh.uv", WingetVersion = "0.14.0", Executable = "uv",
+            Stars = "93.6k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/astral-sh/uv#readme",
+            TeamReasons = Teams(("software-builder", "Ready Python environments in seconds, and the uvx command many tool servers need.")),
+        },
+        new()
+        {
+            Id = "ruff", Name = "Ruff", Repository = "astral-sh/ruff", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "Checks and formats Python code in milliseconds. One Rust program.",
+            License = "MIT", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (ruff)",
+            Concerns = "Its automatic fixes edit files; review the diff.",
+            Install = IntegrationInstall.Command, WingetId = "astral-sh.ruff", WingetVersion = "0.17.8", Executable = "ruff",
+            Stars = "52.1k", LastPush = "2026-12-22", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/astral-sh/ruff#readme",
+            TeamReasons = Teams(("software-builder", "Instant checks on Python changes before a review.")),
+        },
+        new()
+        {
+            Id = "gitleaks", Name = "Gitleaks", Repository = "gitleaks/gitleaks", Category = "Security", Kind = IntegrationKind.CliTool,
+            Description = "Looks for passwords, keys and tokens left in a project or its Git history.",
+            License = "MIT", Dependencies = [], Requirements = "Installs with winget on Windows.", Interfaces = "CLI (gitleaks)",
+            Concerns = "Its report can quote the secret it found; use its --redact option before sharing one.",
+            Install = IntegrationInstall.Command, WingetId = "Gitleaks.Gitleaks", WingetVersion = "8.30.1", Executable = "gitleaks",
+            Stars = "32.0k", LastPush = "2026-12-09", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/gitleaks/gitleaks#readme",
+            TeamReasons = Teams(("security-review", "Finds secrets in the code and its history."), ("devops-release", "Catches a secret before it is pushed.")),
+        },
+        // Rust programs that run on this computer. Those winget carries install in one step; the others open their own install guide. Facts from the projects' READMEs and public listings, 2026-12-21.
+        new()
+        {
+            Id = "rtk", Name = "RTK (Rust Token Killer)", Repository = "rtk-ai/rtk", Category = "Coding quality", Kind = IntegrationKind.CliTool,
+            Description = "A small Rust proxy in front of the shell commands coding agents run (git, tests, builds, listings) that trims their output, so agents spend far fewer tokens per step.",
+            License = "Apache-2.0", Dependencies = [],
+            Requirements = "Single binary; its README shows how to hook it into Claude Code, Codex and other agents.", Interfaces = "CLI (rtk) and agent hooks",
+            Concerns = "It sits between the agent and every command it runs and rewrites what the agent sees; a trimmed output can hide a detail the agent needed. The 60-90% saving is the project's own figure.",
+            Install = IntegrationInstall.Command, WingetId = "rtk-ai.rtk", WingetVersion = "1.4.0", Executable = "rtk", Stars = "90.6k", LastPush = "2026-12-18", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/rtk-ai/rtk#readme",
+            TeamReasons = Teams(("software-builder", "Agents read shorter command output: fewer tokens and faster steps on long jobs.")),
+        },
+        new()
+        {
+            Id = "llmfit", Name = "llmfit", Repository = "AlexsJones/llmfit", Category = "Model gateway", Kind = IntegrationKind.CliTool,
+            Description = "One Rust command that checks this computer's memory, CPU and GPU and says which local models (and sizes) will actually run well on it.",
+            License = "MIT", Dependencies = ["one Rust binary"], Requirements = "Runs on this computer; reads only its hardware.", Interfaces = "CLI and terminal interface (llmfit)",
+            Concerns = "Its scores are estimates; try a model before relying on its speed.",
+            Install = IntegrationInstall.Command, WingetId = "AlexsJones.llmfit", WingetVersion = "1.1.10", Executable = "llmfit", Stars = "41.8k", LastPush = "2026-12-21", CheckedOn = "2026-12-22", InstallUrl = "https://github.com/AlexsJones/llmfit#readme",
+            TeamReasons = Teams(("local-private", "Picks the local model this computer can run before you download gigabytes.")),
+        },
+        new()
+        {
+            Id = "mistral-rs", Name = "mistral.rs", Repository = "EricLBuehler/mistral.rs", Category = "Model gateway", Kind = IntegrationKind.ModelGateway,
+            Description = "A fast local model server written in Rust (text, vision and speech models, quantized to fit) with an OpenAI-compatible API.",
+            License = "MIT", Dependencies = ["prebuilt binary or Rust toolchain", "a downloaded model"],
+            Requirements = "Runs on this computer. Start its server, then add its http://localhost address with /v1 as a model endpoint in T-Rex.",
+            Interfaces = "OpenAI-compatible /v1 API, CLI", Concerns = "Models are large downloads; a model's own license applies to what you make with it.",
+            CheckedOn = "2026-12-21", InstallUrl = "https://github.com/EricLBuehler/mistral.rs#readme",
+            TeamReasons = Teams(("local-private", "Runs models fully offline behind the same API T-Rex already speaks.")),
+        },
+        new()
+        {
+            Id = "goose", Name = "goose", Repository = "aaif-goose/goose", Category = "Code", Kind = IntegrationKind.CliTool,
+            Description = "An open-source agent written in Rust that installs, runs, edits and tests on this computer with any model, extended through MCP.",
+            License = "Apache-2.0", Dependencies = ["desktop app or CLI binary"], Requirements = "Bring your own model key or a local model.",
+            Interfaces = "CLI (goose) and desktop app", Concerns = "It runs commands and edits files itself; give it a project folder, not your whole drive.",
+            IdentityNote = "Started at Block as block/goose and moved to the Linux Foundation's Agentic AI Foundation in April 2026 (aaif-goose/goose).",
+            Executable = "goose", CheckedOn = "2026-12-21", InstallUrl = "https://github.com/aaif-goose/goose#readme",
+            TeamReasons = Teams(("software-builder", "A second free agent for the team, usable with local models.")),
+        },
+        new()
+        {
+            Id = "terminator", Name = "Terminator", Repository = "mediar-ai/terminator", Category = "Workspace", Kind = IntegrationKind.CliTool,
+            Description = "Windows desktop automation for AI agents, written in Rust ('Playwright for the desktop'): finds and drives app controls through the accessibility tree, with an MCP server.",
+            License = "Check its LICENSE (listings disagree between MIT and other)", Dependencies = ["Windows", "Node.js or Python for its bindings"],
+            Requirements = "Optional next to Spino, which already drives windows the same way; useful for agents in T-Rex that should control desktop apps.",
+            Interfaces = "MCP server, Rust crate, JS and Python bindings",
+            Concerns = "An agent with it can click and type in any app you have open. Give it to agents you trust, for a task you watch.",
+            CheckedOn = "2026-12-21", InstallUrl = "https://github.com/mediar-ai/terminator#readme",
+        },
     ];
 
     public static IntegrationEntry? Get(string id) => All.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));

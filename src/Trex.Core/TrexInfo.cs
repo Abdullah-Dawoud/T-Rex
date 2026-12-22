@@ -6,6 +6,7 @@ public static class TrexInfo
 {
     public const string ProductName = "Trex";
     public const string DisplayName = "T-Rex"; // shown in the UI; ProductName stays "Trex" because it names data folders
+
     /// <summary>GitHub repository that publishes T-Rex releases and the skill catalog.</summary>
     public const string Repository = "Abdullah-Dawoud/T-rex";
 

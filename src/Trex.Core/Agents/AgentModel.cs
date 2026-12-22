@@ -257,6 +257,12 @@ public sealed record AgentInvocation
     /// The approval names the exact server identity, tool and canonical arguments. Null means such calls are denied.
     /// </summary>
     public Func<Trex.Core.Connections.McpCallApproval, CancellationToken, Task<bool>>? ApproveSensitiveTool { get; init; }
+
+    /// <summary>
+    /// The agent works only with the MCP servers T-Rex supplies (Spino's computer-control tools): none of its own built-in tools, and the
+    /// supplied tools given to the model at once rather than found by a search first. Agents that can't narrow their tools ignore it.
+    /// </summary>
+    public bool OnlySuppliedTools { get; init; }
     /// <summary>
     /// Trusted read-only classification supplied by T-Rex itself (never by the server): the server definition object T-Rex
     /// created and the tool name. Calls it accepts run without a per-call approval. Null trusts nothing.

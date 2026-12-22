@@ -63,8 +63,14 @@ public sealed class SubagentsAndLibraryTests
     public void Library_lists_the_original_15_the_creative_production_projects_and_the_program_an_mcp_entry_needs_with_verified_sources_and_real_teams()
     {
         // 30 since Sculta joined: one program that is also an MCP server and an agent skill, added by name, not by bumping the number.
-        Assert.Equal(30, IntegrationCatalog.All.Count);
-        Assert.Equal(30, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
+        // 35 since five Rust programs joined, 44 since nine small offline programs that winget carries joined.
+        Assert.Equal(44, IntegrationCatalog.All.Count);
+        Assert.Equal(44, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
+        foreach (var id in new[] { "mistral-rs", "goose", "terminator" })
+            Assert.Equal(IntegrationInstall.Guided, IntegrationCatalog.Get(id)!.Install);
+        // One step, at one exact version.
+        foreach (var id in new[] { "rtk", "llmfit", "ast-grep", "fd", "jq", "duckdb", "typst", "pandoc", "uv", "ruff", "gitleaks" })
+            Assert.NotEmpty(IntegrationCatalog.Get(id)!.WingetVersion);
         foreach (var id in new[] { "freellmapi", "lemo-opuscar", "ponytail", "agent-reach", "openmontage", "open-higgsfield", "voicestudio", "openseo", "appflowy",
             "openwhispr", "openproject", "cal-diy", "chatwoot", "cap", "floorplan" })
             Assert.NotNull(IntegrationCatalog.Get(id));

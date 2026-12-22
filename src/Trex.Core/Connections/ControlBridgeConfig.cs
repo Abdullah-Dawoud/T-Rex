@@ -31,6 +31,12 @@ public static class ControlBridgeConfig
     /// </summary>
     public static string? OpenCodeConfig(string project, McpServerSpec spec, string tokenFolder)
     {
+        if (spec.IsRemote)
+        {
+            // T-Rex serving the tools itself over HTTP: OpenCode starts nothing. The token sits in this file, which only the user can read.
+            var remote = Path.Combine(Path.GetFullPath(tokenFolder), $"opencode-{Key(project, "opencode")}.json");
+            return Document(remote, "mcp", OpenCodeRemoteEntry(spec), spec.Name) ? remote : null;
+        }
         if (Environment(spec, project, "opencode", tokenFolder) is not { } environment) return null;
         // One shape for both versions. OpenCode 1 reads a server's name directly under "mcp" with "enabled"; OpenCode 2 normalises exactly
         // this shape into "mcp"."servers"."<name>" with "disabled": false (checked on 2.4.6, where `opencode debug config` shows the
@@ -44,7 +50,16 @@ public static class ControlBridgeConfig
             ["enabled"] = true,
         };
         var path = Path.Combine(Path.GetFullPath(tokenFolder), $"opencode-{Key(project, "opencode")}.json");
-        return Document(path, "mcp", entry) ? path : null;
+        return Document(path, "mcp", entry, spec.Name) ? path : null;
+    }
+
+    /// <summary>OpenCode's entry for a server T-Rex serves over HTTP: its address and the bearer token in the Authorization header.</summary>
+    public static JsonObject OpenCodeRemoteEntry(McpServerSpec spec)
+    {
+        var headers = new JsonObject();
+        if (spec.BearerEnvironmentVariable is { Length: > 0 } bearer && spec.SecretEnvironment.GetValueOrDefault(bearer) is { Length: > 0 } token)
+            headers["Authorization"] = "Bearer " + token;
+        return new JsonObject { ["type"] = "remote", ["url"] = spec.Url, ["headers"] = headers, ["enabled"] = true };
     }
 
     /// <summary>
@@ -269,7 +284,7 @@ public static class ControlBridgeConfig
     }
 
     /// <summary>Writes a configuration file holding only the one entry, readable by the user alone. False when it cannot be written.</summary>
-    private static bool Document(string path, string section, JsonObject entry)
+    private static bool Document(string path, string section, JsonObject entry, string name = TrexControlBridge.ServerName)
     {
         string? temp = null;
         try
@@ -277,7 +292,7 @@ public static class ControlBridgeConfig
             var folder = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(folder);
             Platform.SecureFile.RestrictDirectory(folder);
-            var root = new JsonObject { [section] = new JsonObject { [TrexControlBridge.ServerName] = entry } };
+            var root = new JsonObject { [section] = new JsonObject { [name] = entry } };
             temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             Platform.SecureFile.RestrictFile(temp);

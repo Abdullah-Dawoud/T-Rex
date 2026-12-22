@@ -61,8 +61,10 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Content = Kit.Column(8, Kit.Text("A pack selects several skills at once. Skills you already have are not installed twice.", "caption"), _packs),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var discover = Kit.Column(12, Kit.Row(12, _search, _count, _showAll), new Expander { Header = "Filters", Content = _filters },
-            Kit.Text("Every skill here is one fixed version, checked when it installs. Popularity comes from the repository's own record, with its date; T-Rex does not count downloads.", "caption"), _cards);
+        var discover = Kit.Column(10, Kit.Row(12, _search, _count, _showAll), new Expander { Header = "Filters", Content = _filters }, _cards,
+            Kit.Text("Every skill here is one fixed version, checked when it installs. Popularity comes from the repository's own record, with its date; T-Rex does not count downloads.", "caption"));
+        _count.VerticalAlignment = VerticalAlignment.Center;
+        discover.Margin = new Thickness(0, 10, 0, 0);
         var addOwn = BuildAddOwn();
         _tabs = new TabControl
         {
@@ -77,13 +79,12 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             },
         };
         var osProtected = Workspace.Core.Platform.SecureStore.IsOsProtected;
-        var intro = Kit.Text(Intro(osProtected), "small");
         // A warning with no consequence and no next step teaches people to ignore warnings. This one says who can read the
         // file and gives the one action that helps: showing where it is kept, so it can be kept off a shared machine.
         var keyNote = osProtected ? null : Kit.Column(6,
             Kit.Text(KeyStoreConsequence(osProtected), "small", "WarningBrush"),
             Kit.Wrap(Kit.Button(KeyStoreAction, () => Workspace.Core.Platform.RevealInFileManager(Workspace.Core.Platform.Paths.Secrets), "subtle", Icons.Folder)));
-        var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : null), intro, keyNote, _tabs);
+        var page = Kit.Column(12, Kit.PageHeader("Skills", Window.Workspace.Core.SafeMode ? "Safe mode is on: installed skills are not used until you restart normally." : Intro(osProtected)), keyNote, _tabs);
         Refresh();
         return Kit.Page(page, 1200);
     }
@@ -313,6 +314,25 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         _ => ("Not installed", Tone.Neutral),
     };
 
+    private static TextBlock OneLine(string text)
+    {
+        var line = Kit.Text(text, "caption");
+        line.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        line.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(line, text);
+        return line;
+    }
+
+    private static TextBlock Clamped(string text, string style, int lines)
+    {
+        var block = Kit.Text(text, style);
+        block.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        block.MaxLines = lines;
+        block.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(block, text);
+        return block;
+    }
+
     private Control Card(SkillManifest skill, InstalledSkill? installed)
     {
         var state = Workspace.Core.Skills.State(skill, installed, Workspace.Settings.EnabledAgents);
@@ -324,13 +344,14 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
         var name = Kit.Text(skill.Name, "subtitle"); Grid.SetColumn(name, 1); heading.Children.Add(name);
         var body = Kit.Column(8,
             heading,
-            Kit.Text(string.Join(" · ", new[] { skill.Author, SkillText.Version(skill.Version), skill.License }.Where(part => part.Length > 0)), "caption"),
-            Kit.Text(skill.Source is { } source ? source.Repository : "From this computer · " + skill.Author, "caption"),
-            CatalogScanText.Line(skill) is { } cardScan ? Kit.Text(cardScan, "caption") : null,
-            Kit.Text(skill.Description, "small"),
+            // What it does comes first. Who made it and what a scan found are one line each; the whole of both is a pointer or "Details" away.
+            Clamped(skill.Description, "small", 3),
+            OneLine(string.Join(" · ", new[] { skill.Source is { } source ? source.Repository : "From this computer", skill.Author, SkillText.Version(skill.Version), skill.License }.Where(part => part.Length > 0))),
+            CatalogScanText.Line(skill) is { } cardScan ? OneLine(cardScan) : null,
             Kit.Wrap(
                 Kit.Badge(SkillText.Trust(skill.Trust), TrustTone(skill.Trust), Icons.Shield),
-                Kit.Badge(stateText, stateTone),
+                // The Install button already says it is not installed.
+                state.Readiness == SkillReadiness.NotInstalled ? null : Kit.Badge(stateText, stateTone),
                 CostBadge(skill),
                 skill.Auth?.Type == SkillAuthType.ApiKey ? Kit.Badge("Needs an API key", Tone.Info, Icons.Lock) : skill.RequiresAccount ? Kit.Badge("Requires account", Tone.Info) : null,
                 skill.RequiredTools.Count > 0 ? Kit.Badge("Needs " + string.Join(", ", skill.RequiredTools.Select(tool => SkillManager.Tool(tool).Label)), Tone.Neutral) : null,

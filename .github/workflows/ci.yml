@@ -40,6 +40,42 @@ jobs:
         if: runner.os != 'Windows'
         run: sh -n install/trex-install.sh && sh -n tools/sign-macos.sh
 
+  # T-Rex: Spino's local tools (Python, MCP over stdio).
+  spino-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: python -m pip install "./spino-tools[test]"
+      - name: Test
+        working-directory: spino-tools
+        run: python -m pytest -q
+      - name: PowerShell scripts parse
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($file in './start-trex.ps1', './spino-tools/install.ps1', './install.ps1', './install/trex-install.ps1', './tools/add-spino.ps1', './tools/build-release.ps1') {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "${file}: $_" }; exit 1 }
+          }
+      - name: Installer (dry run)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./spino-tools/install.ps1 -Register claude,cursor,codex -DryRun
+      - name: Wake word parts install on Windows
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install "./spino-tools[wake]"
+          python -c "import vosk, sounddevice; print('vosk', vosk.__file__)"
+
   # The Autodesk AI Bridge: its tests, then the prebuilt package T-Rex installs
   # (the Revit and AutoCAD plug-ins compile against Autodesk's reference packages).
   bridge:
@@ -57,7 +93,8 @@ jobs:
   # release on each OS and processor, in a throw-away home folder. Checks
   # release discovery, package selection, checksum and that 'trex' starts.
   install:
-    if: github.ref == 'refs/heads/main'
+    # T-Rex: this job installs T-Rex's public release; it only means something in the T-Rex repository.
+    if: github.ref == 'refs/heads/main' && github.repository == 'Abdullah-Dawoud/T-Rex'
     strategy:
       fail-fast: false
       matrix:

@@ -15,4 +15,21 @@ public abstract class AppPage(MainWindow window, Workspace? workspace = null)
     public Control View => _view ??= Build();
     protected abstract Control Build();
     public virtual void OnShown() { }
+
+    /// <summary>
+    /// Follows the background scan without letting it hold the window. A scan reports hundreds of tools one by one, and a page that rebuilt
+    /// itself for each kept the window frozen for most of a minute. While a scan runs the page redraws at most every two seconds, the end of the
+    /// scan always redraws it, and a page that is not on screen waits for <see cref="OnShown"/>.
+    /// </summary>
+    protected void FollowScan(Action refresh)
+    {
+        long last = 0;
+        Workspace.ScanChanged += () =>
+        {
+            if (_view is null || TopLevel.GetTopLevel(_view) is null && Window.CurrentPageId != Id) return;
+            if (Workspace.Scanning && Environment.TickCount64 - last < 2000) return;
+            refresh();
+            last = Environment.TickCount64;
+        };
+    }
 }

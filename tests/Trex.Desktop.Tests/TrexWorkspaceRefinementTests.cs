@@ -43,9 +43,11 @@ public sealed class TrexWorkspaceRefinementTests
                 {
                     panel.Select(surface); host.UpdateLayout();
                     var picker = Assert.Single(panel.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "More workspace utilities");
-                    Assert.Contains(picker.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == surface.ToString());
+                    var tab = Assert.Single(panel.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("paneltab") && button.Classes.Contains("active"));
+                    Assert.Contains(tab.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == surface.ToString());
                     Assert.DoesNotContain(panel.GetVisualDescendants().OfType<Button>(), button => (AutomationProperties.GetName(button) ?? "").EndsWith(" utility"));
-                    Assert.True(picker.Bounds.Width >= 130, "Utility selector is starved by header actions");
+                    // The open view's name is whole and the row of tabs never runs under the panel's own buttons.
+                    Assert.True(tab.TranslatePoint(new Point(tab.Bounds.Width, 0), panel)!.Value.X <= picker.TranslatePoint(default, panel)!.Value.X + 1, "The open tab runs under the header's buttons");
                 }
                 panel.Select(WorkspaceSurface.Activity); host.UpdateLayout();
                 var selector = Assert.Single(panel.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "More workspace utilities");

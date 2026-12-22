@@ -38,7 +38,7 @@ public sealed partial class WorkspacePanel : UserControl
     private readonly Button _surfacePicker;
     private readonly Dictionary<WorkspaceSurface, Control> _surfaces = new();
     private WorkspaceSurface _selected = WorkspaceSurface.Activity;
-    private readonly TabControl _browserTabs = new();
+    private readonly TabControl _browserTabs = new() { Padding = new Thickness(0) };
     private readonly TabControl _terminalTabs = new();
     private readonly List<TabItem> _browserItems = [];
     private readonly List<TabItem> _terminalItems = [];
@@ -61,8 +61,8 @@ public sealed partial class WorkspacePanel : UserControl
     private DockPanel? _webPage;
     private bool _pending;
     private readonly Button _runControl;
-    private WorkspaceSurface? _headerSurface;
-    private bool _headerLive;
+    private string _headerSignature = "";
+    private readonly FittingRow _tabs = new() { VerticalAlignment = VerticalAlignment.Center };
     private string _lastIndicators = "";
 
     /// <summary>The panel's Pause/Resume control, so a test can pin it to the workspace's own run controls.</summary>
@@ -91,7 +91,8 @@ public sealed partial class WorkspacePanel : UserControl
         // The new-tab button sits in the tab strip itself, at its right end, instead of in a bar of its own above the tabs.
         var newTab = Kit.IconButton(Icons.Plus, "New tab", () => OpenWeb(new Uri("about:blank")));
         newTab.HorizontalAlignment = HorizontalAlignment.Right; newTab.VerticalAlignment = VerticalAlignment.Top; newTab.Margin = new Thickness(0, 2, 4, 0);
-        browserPage.Children.Add(browserOffersScroll); browserPage.Children.Add(new Grid { Children = { _browserTabs, newTab } });
+        browserPage.Children.Add(browserOffersScroll); browserPage.Children.Add(new Grid { Children = { _browserTabs, _browserStart, newTab } });
+        BuildBrowserStart();
         _surfaces[WorkspaceSurface.Browser] = browserPage;
         RefreshBrowserOffers();
         _surfaces[WorkspaceSurface.Connections] = new ScrollViewer { Content = _connections };
@@ -113,41 +114,28 @@ public sealed partial class WorkspacePanel : UserControl
         _surfaces[WorkspaceSurface.Terminal] = terminalPage;
         _terminalTabs.SelectionChanged += (_, _) => FocusTerminal();
 
-        _surfacePicker = Kit.Button("Activity", () => { }, "subtle");
-        _surfacePicker.HorizontalAlignment = HorizontalAlignment.Stretch;
+        // Every everyday view is one click: a row of icons, the open one with its name. The rest, and what can be done with the panel, is under ⋯.
+        _surfacePicker = new Button { Content = new TextBlock { Text = "•••", FontSize = 11, LetterSpacing = 1 }, Padding = new Thickness(6, 2), MinHeight = 28, MinWidth = 30, VerticalAlignment = VerticalAlignment.Center };
+        _surfacePicker.Classes.Add("subtle");
         Avalonia.Automation.AutomationProperties.SetName(_surfacePicker, "More workspace utilities");
+        ToolTip.SetTip(_surfacePicker, "More views: agents, memory, usage, problems, tools; split, detach and editor");
         _surfacePicker.Click += (_, _) => ShowMore(_surfacePicker);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(4, 1, 2, 1) };
-        header.Children.Add(_surfacePicker);
-        _idePill = Kit.Button("IDE", () => { }, "subtle", Icons.Keyboard);
-        _idePill.Padding = new Thickness(8, 2); _idePill.MinHeight = 26;
-        Avalonia.Automation.AutomationProperties.SetName(_idePill, "IDE bridge");
-        _idePill.Click += (_, _) => ShowIdeMenu(_idePill);
-        UpdateIdePill();
-        _splitButton = Kit.IconButton(Icons.Diff, "Split view: show two views at once", () => SetSplit(!_split));
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(6, 5, 4, 5) };
+        header.Children.Add(_tabs);
         _runControl = Kit.IconButton(Icons.Pause, "Pause the running request", ToggleRun);
         _runControl.IsVisible = false;
-        var detach = Kit.IconButton(Icons.Computer, "Detach this view into its own window", DetachSelected);
-        SizeChanged += (_, args) =>
-        {
-            if ((args.PreviousSize.Width < 560) != (args.NewSize.Width < 560)) UpdateIdePill();
-            // Narrow panels keep the utility selector wide enough; split and detach return with room.
-            _splitButton.IsVisible = detach.IsVisible = args.NewSize.Width >= 420;
-        };
-        var actions = Kit.Row(0, _runControl, _idePill, _splitButton, detach, Kit.IconButton(Icons.Chevron, "Hide the workspace", () => CollapseRequested?.Invoke(), Kit.ShortcutText("J")));
+        var actions = Kit.Row(0, _runControl, _surfacePicker, Kit.IconButton(Icons.Chevron, "Hide the workspace", () => CollapseRequested?.Invoke(), Kit.ShortcutText("J")));
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
         var divider = new Border { Height = 1 };
         divider.Res(Border.BackgroundProperty, "BorderBrush");
-        // The utilities keep their shortcuts (Ctrl+Shift+1-4) but are not drawn as a second row of tabs: the picker above
-        // is the one visible way in, and a grid that is built and never placed in the window is not a control at all.
+        // Four of them also answer to Ctrl+Shift+1-4.
         for (var index = 0; index < QuickSurfaces.Count; index++)
         {
             var surface = QuickSurfaces[index];
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture((Key)((int)Key.D1 + index), KeyModifiers.Control | KeyModifiers.Shift),
                 Command = new RelayCommand(() => { _window.SetPanelOpen(true); Select(surface); }) });
         }
-        // The selector owns utility navigation. Keyboard shortcuts remain available.
         var top = Kit.Column(0, header, _artifactNotice, divider);
         var layout = new DockPanel();
         DockPanel.SetDock(top, Dock.Top);
@@ -288,6 +276,38 @@ public sealed partial class WorkspacePanel : UserControl
                 WorkspaceSurface.Preview => Icons.Eye, WorkspaceSurface.Files => Icons.File, _ => Icons.Pulse,
             }, item.Count)).ToList();
 
+    /// <summary>The views drawn as tabs in the panel's header, in order.</summary>
+    internal static IReadOnlyList<WorkspaceSurface> EverydaySurfaces { get; } =
+        [WorkspaceSurface.Activity, WorkspaceSurface.Graph, WorkspaceSurface.Browser, WorkspaceSurface.Files, WorkspaceSurface.Changes, WorkspaceSurface.Terminal, WorkspaceSurface.Preview];
+
+    private Button Tab(WorkspaceSurface surface, bool active, bool live, int count)
+    {
+        var icon = Kit.Icon(SurfaceIcon(surface), 15, active ? "AccentBrush" : "Text2Brush");
+        Control content = icon;
+        if (active)
+        {
+            var name = Kit.Text(SurfaceName(surface), "small", "AccentBrush");
+            name.FontWeight = FontWeight.SemiBold;
+            name.VerticalAlignment = VerticalAlignment.Center;
+            // Live: the preview or browser is showing work that is still being made.
+            content = live ? Kit.Row(6, icon, name, Kit.Badge("LIVE", Tone.Success, "")) : Kit.Row(6, icon, name);
+        }
+        else if (count > 0 && surface is WorkspaceSurface.Changes or WorkspaceSurface.Files or WorkspaceSurface.Browser)
+        {
+            var dot = new Border { Width = 5, Height = 5, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -3, -4, 0), IsVisible = count > 0 };
+            dot.Res(Border.BackgroundProperty, "AccentBrush");
+            content = new Grid { Children = { icon, dot } };
+        }
+        var button = new Button { Content = content };
+        button.Classes.Add("paneltab");
+        button.Classes.Set("active", active);
+        button.Click += (_, _) => { if (surface == WorkspaceSurface.Preview) _previewUsed = true; Select(surface); };
+        var label = SurfaceName(surface) + (count > 0 ? $" ({count})" : "");
+        Avalonia.Automation.AutomationProperties.SetName(button, "Show " + label);
+        ToolTip.SetTip(button, label);
+        return button;
+    }
+
     /// <summary>The surfaces with a quick button and a Ctrl+Shift+number key, in key order.</summary>
     internal static IReadOnlyList<WorkspaceSurface> QuickSurfaces { get; } =
         [WorkspaceSurface.Terminal, WorkspaceSurface.Changes, WorkspaceSurface.Files, WorkspaceSurface.Activity];
@@ -304,6 +324,7 @@ public sealed partial class WorkspacePanel : UserControl
     /// <summary>The header has one selected utility. Counts stay discoverable inside the grouped selector.</summary>
     private void BuildStrip()
     {
+        RefreshBrowserStart();
         SyncRunControl();
         // The header says "this panel refreshes itself", not "this file is unfinished": over a preview it speaks for the open file, so it never says
         // LIVE at the moment that file's own badge says Final. It never carries a tick either.
@@ -313,25 +334,21 @@ public sealed partial class WorkspacePanel : UserControl
             WorkspaceSurface.Browser => _workspace.IsRunning,
             _ => false,
         };
-        if (_headerSurface != _selected || _headerLive != live)
+        var counts = Indicators().ToDictionary(item => item.Surface, item => item.Count);
+        var signature = $"{_selected}|{live}|{string.Join(',', counts.Select(pair => pair.Key + ":" + pair.Value))}";
+        if (_headerSignature != signature)
         {
-            _headerSurface = _selected;
-            _headerLive = live;
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
-            content.Children.Add(Kit.Icon(SurfaceIcon(_selected), 16));
-            var name = Kit.Text(SurfaceName(_selected), "body");
-            name.FontWeight = FontWeight.SemiBold;
-            // Live indicator: the preview or browser is showing work that is still being made.
-            Control label = live ? Kit.Row(6, name, Kit.Badge("LIVE", Tone.Success, "")) : name;
-            Grid.SetColumn(label, 1); content.Children.Add(label);
-            var arrow = Kit.Icon(Icons.ChevronDown, 12);
-            Grid.SetColumn(arrow, 2); content.Children.Add(arrow);
-            _surfacePicker.Content = content;
-            ToolTip.SetTip(_surfacePicker, "More panels: agents, memory, usage, graph, problems and tools");
+            _headerSignature = signature;
+            _tabs.Children.Clear();
+            // A view outside the everyday ones takes a place in the row while it is open, so the row always says what is on screen.
+            foreach (var surface in EverydaySurfaces.Contains(_selected) ? EverydaySurfaces : [.. EverydaySurfaces, _selected])
+            {
+                if (surface == WorkspaceSurface.Preview && _selected != surface && !_previewUsed) continue;
+                _tabs.Children.Add(Tab(surface, surface == _selected, live, counts.GetValueOrDefault(surface)));
+            }
         }
         // "Preview live output" is a pointer to the preview. Inside the preview it only repeats the file name, so it gives its row back.
         _artifactNotice.IsVisible = _artifactNotice.Content is not null && _selected != WorkspaceSurface.Preview;
-        UpdateIdePill();
         if (!ReferenceEquals(_host.Content, _surfaces[_selected]))
         {
             // One control has one parent: if the lower view held it, the lower view moves on.
@@ -413,36 +430,20 @@ public sealed partial class WorkspacePanel : UserControl
         if (_selected == WorkspaceSurface.Terminal && _terminalTabs.SelectedItem is TabItem { Content: TerminalTab terminal }) terminal.FocusInput();
     }
 
-    private Button _idePill = null!;
-
-    /// <summary>Compact status of the editor T-Rex uses for "Open in editor": the chosen one, or the first one found. Previews always stay inside T-Rex.</summary>
-    private void UpdateIdePill()
+    /// <summary>The editor T-Rex opens files in: the chosen one, or the first one found. Previews always stay inside T-Rex.</summary>
+    private MenuItem EditorMenu()
     {
-        var editors = _workspace.Editors();
-        var current = _workspace.PreferredEditor;
-        var label = current is null ? (editors.Count == 0 ? "No IDE found" : "IDE") : current.Name;
-        var shortLabel = label.Replace("Visual Studio Code", "VS Code");
-        // In a narrow panel only the icon is shown, so the selector, the LIVE badge and the buttons all stay visible. The tooltip names the IDE.
-        _idePill.Content = Bounds.Width is > 0 and < 560 ? Kit.Icon(Icons.Keyboard, 14) : Kit.Row(5, Kit.Icon(Icons.Keyboard, 12), Kit.Text(shortLabel, "caption").Trimmed(96));
-        ToolTip.SetTip(_idePill, current is null ? "No supported IDE was detected (VS Code, Antigravity, Cursor and others). Previews stay in T-Rex."
-            : $"{current.Name} is connected for Open in editor. Previews stay in T-Rex. Click to choose another IDE.");
-        Avalonia.Automation.AutomationProperties.SetName(_idePill, "IDE bridge: " + label);
-    }
-
-    private void ShowIdeMenu(Button anchor)
-    {
-        var menu = new ContextMenu();
+        var menu = new MenuItem { Header = "Open files in: " + (_workspace.PreferredEditor?.Name ?? "no editor found"), Icon = Kit.Icon(Icons.Keyboard, 16) };
         var editors = _workspace.Editors();
         var preferred = _workspace.Settings.PreferredEditor;
-        menu.Items.Add(new MenuItem { Header = "IDE bridge (opens files from T-Rex)", IsEnabled = false });
         var auto = new MenuItem { Header = "Automatic (first one found)", ToggleType = MenuItemToggleType.Radio, IsChecked = preferred.Length == 0 };
-        auto.Click += (_, _) => { _workspace.Settings.PreferredEditor = ""; _workspace.SaveSettings(); UpdateIdePill(); };
+        auto.Click += (_, _) => { _workspace.Settings.PreferredEditor = ""; _workspace.SaveSettings(); };
         menu.Items.Add(auto);
         foreach (var editor in editors)
         {
             var captured = editor;
             var item = new MenuItem { Header = editor.Name + (editor.Version.Length > 0 ? " · " + editor.Version : ""), ToggleType = MenuItemToggleType.Radio, IsChecked = preferred == editor.Id };
-            item.Click += (_, _) => { _workspace.Settings.PreferredEditor = captured.Id; _workspace.SaveSettings(); UpdateIdePill(); _window.Toast("IDE selected", captured.Name + " opens files from T-Rex. Previews stay here.", ToastKind.Success); };
+            item.Click += (_, _) => { _workspace.Settings.PreferredEditor = captured.Id; _workspace.SaveSettings(); _window.Toast("IDE selected", captured.Name + " opens files from T-Rex. Previews stay here.", ToastKind.Success); };
             menu.Items.Add(item);
         }
         if (editors.Count == 0) menu.Items.Add(new MenuItem { Header = "No IDE detected on this computer", IsEnabled = false });
@@ -450,7 +451,7 @@ public sealed partial class WorkspacePanel : UserControl
         var manage = new MenuItem { Header = "Manage in Agents..." };
         manage.Click += (_, _) => _window.Navigate("agents");
         menu.Items.Add(manage);
-        menu.Open(anchor);
+        return menu;
     }
 
     private void ShowMore(Button anchor)
@@ -488,9 +489,11 @@ public sealed partial class WorkspacePanel : UserControl
         menu.Items.Add(Item("New browser tab", () => OpenWeb(new Uri("about:blank"))));
         if (_workspace.Project is not null) menu.Items.Add(Item("New terminal", OpenTerminal));
         menu.Items.Add(new Separator());
-        // The wider-panel switch keeps working after its header button was removed from beside the window controls.
+        menu.Items.Add(Item(_split ? "One view" : "Split: two views at once", () => SetSplit(!_split)));
         menu.Items.Add(Item(_isWide ? "Narrower panel" : "Wider panel", () => ExpandRequested?.Invoke()));
-        menu.Items.Add(Item("Open in its own window", () => PopOutRequested?.Invoke()));
+        menu.Items.Add(Item("This view in its own window", DetachSelected));
+        menu.Items.Add(Item("Whole panel in its own window", () => PopOutRequested?.Invoke()));
+        menu.Items.Add(EditorMenu());
         anchor.ContextMenu?.Close();
         anchor.ContextMenu = menu;
         menu.Open(anchor);
@@ -538,8 +541,10 @@ public sealed partial class WorkspacePanel : UserControl
         if (tabs.Count >= 8) { _window.Toast("Browser tab limit", "Close a browser tab before opening another preview.", ToastKind.Info); return null; }
         var web = new WebPreview(_window, browseWeb: true, agentObserved: observed);
         var title = uri.Host.Length > 0 ? uri.Host : "New tab";
+        var name = Kit.Text(title, "small").Trimmed(140); name.VerticalAlignment = VerticalAlignment.Center;
+        web.TitleChanged += text => { name.Text = text; ToolTip.SetTip(name, text); };
         var tab = new TabItem { Content = web, MinWidth = 80 };
-        tab.Header = Kit.Row(4, Kit.Text(title, "small"), Kit.IconButton(Icons.Close, "Close " + title, () =>
+        tab.Header = Kit.Row(4, name, Kit.IconButton(Icons.Close, "Close " + title, () =>
         {
             tabs.Remove(tab);
             Reset(_browserTabs, tabs, null);

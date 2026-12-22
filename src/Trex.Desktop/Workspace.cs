@@ -410,6 +410,7 @@ public sealed partial class Workspace : IEngineHost
     public bool? GhSignedIn { get; private set; }
     private bool _checkingConnectionAuth;
     private DateTimeOffset _lastConnectionAuthCheck;
+    private bool _connectionAuthNeedsAttention = true;
     public event Action? ConnectionsChanged;
     public void NotifyConnectionsChanged() => ConnectionsChanged?.Invoke();
 
@@ -619,17 +620,24 @@ public sealed partial class Workspace : IEngineHost
         var now = Environment.TickCount64;
         if (now - _scanRaisedAt >= ScanProgressInterval.TotalMilliseconds && !_scanRaisePending)
         {
-            _scanRaisedAt = now; ScanProgressRaises++;
-            using (PerfDiagnostics.Time("scan.progress.handlers")) ScanChanged?.Invoke();
+            RaiseScanNow();
             return;
         }
         if (_scanRaisePending) return;
         _scanRaisePending = true;
         Avalonia.Threading.DispatcherTimer.RunOnce(() =>
         {
-            _scanRaisePending = false; _scanRaisedAt = Environment.TickCount64; ScanProgressRaises++;
-            using (PerfDiagnostics.Time("scan.progress.handlers")) ScanChanged?.Invoke();
+            _scanRaisePending = false;
+            RaiseScanNow();
         }, ScanProgressInterval);
+    }
+
+    /// <summary>The interval counts from the end of the redraw, so a redraw slower than the interval cannot keep the window busy for the whole scan.</summary>
+    private void RaiseScanNow()
+    {
+        ScanProgressRaises++;
+        using (PerfDiagnostics.Time("scan.progress.handlers")) ScanChanged?.Invoke();
+        _scanRaisedAt = Environment.TickCount64;
     }
 
     /// <summary>Background scan: quick file check first, then health checks item by item.</summary>
@@ -684,7 +692,10 @@ public sealed partial class Workspace : IEngineHost
     /// <summary>Refreshes sign-in after startup and when T-Rex regains focus from a browser or terminal.</summary>
     public async Task RefreshConnectionAuthAsync(bool force = false)
     {
-        if (_checkingConnectionAuth || !force && DateTimeOffset.UtcNow - _lastConnectionAuthCheck < TimeSpan.FromSeconds(15)) return;
+        // Coming back to the window while something still needs a sign-in checks soon (that is where the person just was). When everything
+        // was fine last time, starting 'gh' and calling every service again on each window switch only costs time.
+        var quiet = _connectionAuthNeedsAttention ? TimeSpan.FromSeconds(15) : TimeSpan.FromMinutes(10);
+        if (_checkingConnectionAuth || !force && DateTimeOffset.UtcNow - _lastConnectionAuthCheck < quiet) return;
         _checkingConnectionAuth = true;
         try
         {
@@ -693,7 +704,8 @@ public sealed partial class Workspace : IEngineHost
                 Core.Platform.FindExecutable("gh") is not null,
                 Core.Skills.Installed().Where(skill => skill.Enabled && skill.Manifest.Auth?.Type == SkillAuthType.CliLogin).ToList(),
                 Core.Skills.Installed().Where(skill => skill.Enabled && skill.Manifest.Kind != SkillKind.Mcp && skill.Manifest.Auth is { Type: SkillAuthType.ApiKey, Test: not null } && Core.Skills.HasAccountKey(skill.Id, skill.Manifest)).ToList()));
-            if (hasGh) await CheckGitHubCliAsync();
+            var attention = 0;
+            if (hasGh) { await CheckGitHubCliAsync(); if (GhSignedIn == false) attention = 1; }
             await Task.WhenAll(cliConnections.Select(async skill =>
             {
                 try { await Core.CliConnections.VerifyAsync(skill.Manifest, CancellationToken.None); }
@@ -702,12 +714,14 @@ public sealed partial class Workspace : IEngineHost
             await Task.WhenAll(keyConnections.Select(async skill =>
             {
                 var (ok, message) = await Core.Skills.TestConnectionAsync(skill.Id, skill.Manifest, CancellationToken.None);
+                if (!ok) Interlocked.Exchange(ref attention, 1);
                 Core.ConnectionChecks.Record(new Trex.Core.Connections.ConnectionCheck
                 {
                     SkillId = skill.Id, Agent = "trex", Ok = ok, ToolSeen = ok,
                     Configuration = "api-auth|" + skill.Id + "|" + skill.Manifest.Version, Message = message,
                 });
             }));
+            _connectionAuthNeedsAttention = attention == 1;
             ConnectionsChanged?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)

@@ -1,7 +1,9 @@
 # T-Rex installer for Windows (per user, no administrator rights).
 #
 # One-command install (PowerShell):
-#   irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile "$env:TEMP\trex-install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\trex-install.ps1"
+#   irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex
+#
+# T-Rex-Setup.exe on the releases page runs this same script behind a small window.
 #
 # What it does:
 #   1. Checks Windows 10/11 and the processor (x64 or ARM64).
@@ -11,7 +13,8 @@
 #   4. Installs to %LOCALAPPDATA%\Programs\T-Rex, replacing only T-Rex's own files. The previous version is kept aside until the
 #      new one answers "trex version" and, when it is started, reports that its window is ready. If any step fails, the previous
 #      version is put back (and started again when the in-app updater closed it).
-#   5. Adds the "trex" command to your user PATH, an "agex" command that forwards to it, and a "T-Rex" Start Menu shortcut.
+#   5. Adds the "trex" command to your user PATH, an "agex" command that forwards to it, and a "T-Rex" Start Menu shortcut. The first
+#      install also adds a desktop shortcut, and T-Rex is listed in Windows' Installed apps, where it can be removed.
 #   6. Starts T-Rex.
 #   7. Retires an installation of the earlier product (AGEX) in %LOCALAPPDATA%\Programs\AGEX: its folder, its PATH entry and its
 #      Start Menu shortcut. Only folders whose install.json was written by the AGEX or T-Rex installer are touched.
@@ -246,6 +249,10 @@ function Get-ProcessesIn([string[]]$Folders) {
 function Close-ProcessesIn([string[]]$Folders) {
     foreach ($process in (Get-ProcessesIn $Folders)) {
         Write-Step "Closing $($process.ProcessName) (process $($process.Id))..."
+        # Spino's tools (the bundled Python) have no window to close and keep nothing unsaved.
+        if (@($Folders | Where-Object { $_ -and (Test-InFolder $process.Path (Join-Path $_ 'spino')) }).Count) {
+            try { $process.Kill() } catch { }
+        }
         try { if ($process.MainWindowHandle -ne 0) { [void]$process.CloseMainWindow() } } catch { }
         if (-not $process.WaitForExit(10000)) {
             Stop-Install "$($process.ProcessName) (process $($process.Id)) is still running from $(Split-Path -Parent $process.Path). Close it, then run the update again."
@@ -299,6 +306,28 @@ function Test-InFolder([string]$Path, [string]$Folder) {
     $Path -and $Path.StartsWith($Folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 
+# The folder T-Rex installs to unless it is told another one. Only that install gets a desktop shortcut and an entry in Installed apps:
+# a second copy (-InstallDir) never touches what belongs to the first.
+$defaultInstall = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "Programs\T-Rex")).TrimEnd('\', '/')
+$isDefaultInstall = $InstallDir -ieq $defaultInstall
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\T-Rex"
+$desktopShortcutPath = Join-Path ([Environment]::GetFolderPath("DesktopDirectory")) "T-Rex.lnk"
+
+# Lists T-Rex in Windows' Installed apps, for this user, with an uninstall that keeps settings and history.
+function Set-InstalledApp([string]$InstalledVersion) {
+    $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $remove = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Uninstall' -f $powershell, (Join-Path $InstallDir "install\trex-install.ps1")
+    $size = [int]((Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum / 1KB)
+    New-Item -Path $uninstallKey -Force | Out-Null
+    foreach ($value in @{ DisplayName = "T-Rex"; DisplayVersion = $InstalledVersion; Publisher = "T-Rex contributors"; DisplayIcon = (Join-Path $InstallDir "T-Rex.exe")
+            InstallLocation = $InstallDir; UninstallString = $remove; URLInfoAbout = "https://github.com/$Repository" }.GetEnumerator()) {
+        New-ItemProperty -Path $uninstallKey -Name $value.Key -Value $value.Value -PropertyType String -Force | Out-Null
+    }
+    foreach ($value in @{ EstimatedSize = $size; NoModify = 1; NoRepair = 1 }.GetEnumerator()) {
+        New-ItemProperty -Path $uninstallKey -Name $value.Key -Value $value.Value -PropertyType DWord -Force | Out-Null
+    }
+}
+
 # ------------------------------------------------------------------ uninstall
 if ($Uninstall) {
     try {
@@ -310,7 +339,7 @@ if ($Uninstall) {
         Close-ProcessesIn @($InstallDir)
         if (-not $NoPath) { Set-UserPath -Remove @($InstallDir, (Join-Path $InstallDir "bin")) }
         if (-not $NoShortcut) {
-            foreach ($link in $legacyShortcutPath, $shortcutPath) {
+            foreach ($link in $legacyShortcutPath, $shortcutPath, $desktopShortcutPath) {
                 if ((Test-Path -LiteralPath $link) -and (Test-InFolder (Get-ShortcutTarget $link) $InstallDir)) { Remove-Item -LiteralPath $link -Force; Write-Step "Removed the Start Menu shortcut $(Split-Path -Leaf $link)" }
             }
             $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
@@ -326,6 +355,7 @@ if ($Uninstall) {
         }
         if (-not (Remove-Tree $InstallDir)) { Stop-Install "Could not remove $InstallDir. A file in it is still in use; close T-Rex and try again." }
         Write-Step "Removed $InstallDir"
+        if ($isDefaultInstall -and (Test-Path -LiteralPath $uninstallKey)) { Remove-Item -LiteralPath $uninstallKey -Recurse -Force }
         if ($Purge) {
             if (Test-Path -LiteralPath $dataRoot) { Remove-Item -LiteralPath $dataRoot -Recurse -Force; Write-Step "Removed T-Rex settings and history ($dataRoot)" }
         }
@@ -537,6 +567,13 @@ try {
         $link.TargetPath = $desktop; $link.WorkingDirectory = $InstallDir; $link.Description = "T-Rex AI workspace"; $link.IconLocation = "$desktop,0"
         $link.Save()
         Write-Step "Start Menu shortcut: T-Rex"
+        if ($isDefaultInstall) {
+            # The first install only: an update never brings back a desktop shortcut the person removed. Neither part can fail the install.
+            if (-not $movedAside -and -not $FromFolder -and -not (Test-Path -LiteralPath $desktopShortcutPath)) {
+                try { Copy-Item -LiteralPath $shortcutPath -Destination $desktopShortcutPath; Write-Step "Desktop shortcut: T-Rex" } catch { Write-Step "No desktop shortcut: $($_.Exception.Message)" }
+            }
+            try { Set-InstalledApp $installed } catch { Write-Step "Not listed in Installed apps: $($_.Exception.Message)" }
+        }
     }
 
     if (-not $NoLaunch) {
@@ -576,9 +613,8 @@ try {
 
     # Retire an installation of the earlier product (own files only, identified by its install marker). A custom -InstallDir
     # (tests, side-by-side installs) never touches another installation unless -LegacyDir or -FromFolder names it.
-    $defaultInstall = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "Programs\T-Rex")).TrimEnd('\', '/')
     if ($FromFolder) { $LegacyDir = $FromFolder }
-    $retire = ($InstallDir -ieq $defaultInstall) -or $PSBoundParameters.ContainsKey('LegacyDir') -or $FromFolder
+    $retire = $isDefaultInstall -or $PSBoundParameters.ContainsKey('LegacyDir') -or $FromFolder
     if ($retire -and ($LegacyDir -ine $InstallDir) -and (Test-Path -LiteralPath $LegacyDir -PathType Container)) {
         if (Test-OwnedFolder $LegacyDir) {
             try {

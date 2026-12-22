@@ -49,6 +49,11 @@ public static class Kit
         return block;
     }
 
+    /// <summary>
+    /// A project's name as a person reads it. The folder T-Rex makes for a chat's own files is named with 32 random characters; that is not a name.
+    /// </summary>
+    public static string ProjectName(string name) => name.Length == 32 && name.All(char.IsAsciiHexDigit) ? "Chat files" : name;
+
     public static SelectableTextBlock Selectable(string text, string classes = "", string? foregroundKey = null)
     {
         // Hit testing must include blank lines and the space after a line's last
@@ -200,8 +205,50 @@ public static class Kit
 
     public static Control SectionHeader(string title, string? description = null, Control? action = null)
     {
-        return new AdaptivePair(Column(2, Text(title, "subtitle"), description is null ? null : Text(description, "small")), action)
+        var header = new AdaptivePair(Column(2, Text(title, "subtitle"), description is null ? null : Text(description, "small")), action)
         { Margin = new Thickness(0, 0, 0, Space3) };
+        header.Classes.Add("section-header");
+        return header;
+    }
+
+    /// <summary>
+    /// Lays a flat list of section headers and rows out as settings are read: each header stands above its own card, and thin lines separate
+    /// the rows inside it. The page keeps adding headers and rows in order and never thinks about cards.
+    /// </summary>
+    public static StackPanel Grouped(IEnumerable<Control> items)
+    {
+        var page = Column(Space2);
+        StackPanel? rows = null;
+        foreach (var item in items.ToArray())
+        {
+            (item.Parent as Avalonia.Controls.Panel)?.Children.Remove(item);
+            if (item.Classes.Contains("section-header"))
+            {
+                item.Margin = new Thickness(2, page.Children.Count == 0 ? 0 : Space5, 0, Space1);
+                page.Children.Add(item);
+                rows = null;
+                continue;
+            }
+            if (item is Separator) continue;
+            if (rows is null)
+            {
+                rows = Column(0);
+                var card = Card(rows, 0);
+                card.Padding = new Thickness(Space4, Space1);
+                page.Children.Add(card);
+            }
+            else
+            {
+                // The line belongs to the row under it and comes and goes with it.
+                var line = new Border { Height = 1 };
+                line.Res(Border.BackgroundProperty, "BorderBrush");
+                line.Bind(Visual.IsVisibleProperty, new Avalonia.Data.Binding(nameof(Control.IsVisible)) { Source = item });
+                rows.Children.Add(line);
+            }
+            if (item.Margin == default) item.Margin = new Thickness(0, Space3);
+            rows.Children.Add(item);
+        }
+        return page;
     }
 
     public static Control PageHeader(string title, string? subtitle = null, Control? actions = null)

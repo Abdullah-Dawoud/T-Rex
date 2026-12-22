@@ -84,10 +84,8 @@ public sealed partial class ConnectionsPage
         Grid.SetColumn(_addSlot, 1);
         tabRow.Children.Add(_addSlot);
         var page = Kit.Page(Kit.Column(14,
-            Kit.PageHeader("Tools", "Everything T-Rex can use, in one place: connected tools, GitHub projects, programs and extensions. Find, install, enable and manage them here."),
-            // Skills live on their own page with one count; this is the way across, and it carries no number of its own.
-            Kit.Wrap(Kit.Text("Skills have their own page.", "small"), Kit.Button("Open Skills", () => Window.Navigate("skills"), "subtle", Icons.Skills)),
-            summaryRow, tabRow, _filterRow, _banner, _filesNote,
+            // Skills live on their own page with one count; the button is the way across, and it carries no number of its own.
+            Kit.PageHeader("Tools", "What your agents can use: connected tools, GitHub projects, programs and extensions.", summaryRow), tabRow, _filterRow, _banner, _filesNote,
             Kit.Row(8, _diagnosticStatus, _cancelCheck), _extra, _list, _count), 1240);
         RefreshHub();
         return page;
@@ -95,6 +93,7 @@ public sealed partial class ConnectionsPage
 
     private void RefreshHub()
     {
+        using var lookup = Trex.Core.Skills.SkillManager.LookUpToolsOnce();
         var team = DepartmentCustomization.Resolve(Workspace.Settings, Workspace.Project);
         var files = ProjectFiles();
         _filesNote.Text = _filesProblem;
@@ -355,13 +354,17 @@ public sealed partial class ConnectionsPage
         // one screen makes a person wonder which number to believe.
         // The tabs carry the installed, discoverable and attention counts. A chip repeating one of them, especially a zero,
         // is the same fact twice; the chips say only what no tab says.
+        _summary.VerticalAlignment = VerticalAlignment.Center;
         _summary.Children.Add(Kit.Badge($"{enabled} enabled", Tone.Accent));
+        _summary.IsVisible = enabled > 0;
         _summaryActions.Children.Clear();
         _summaryActions.ItemSpacing = 8; _summaryActions.LineSpacing = 8;
         var updates = Workspace.Core.Skills.AvailableUpdates().Count;
         if (updates > 0) _summaryActions.Children.Add(Kit.Button($"Update {updates} skill{(updates == 1 ? "" : "s")}", () => _ = UpdateSkillsAsync(), "primary", Icons.Download));
-        _summaryActions.Children.Add(Kit.Button("Refresh", () => { if (Workspace.Core.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath(); Workspace.NotifyConnectionsChanged(); RefreshHub(); }, "subtle", Icons.Refresh));
-        _summaryActions.Children.Add(Kit.Button("Permissions", () => _ = PermissionsView.ShowAsync(Window), "subtle", Icons.Lock, "Approvals you have already answered."));
+        _summaryActions.Children.Add(Kit.Button("Open Skills", () => Window.Navigate("skills"), "subtle", Icons.Skills));
+        // The two that are used least are icons with their name in a tooltip, so the row fits beside the title.
+        _summaryActions.Children.Add(Kit.IconButton(Icons.Refresh, "Refresh", () => { if (Workspace.Core.Platform is Trex.Core.Platform.PlatformServiceBase local) local.RefreshSearchPath(); Workspace.NotifyConnectionsChanged(); RefreshHub(); }));
+        _summaryActions.Children.Add(Kit.IconButton(Icons.Lock, "Permissions", () => _ = PermissionsView.ShowAsync(Window)));
     }
 
     private void BuildTabs()
@@ -444,7 +447,10 @@ public sealed partial class ConnectionsPage
         var name = Kit.Text(row.Name, "subtitle");
         name.TextWrapping = TextWrapping.Wrap; name.MaxLines = 2; name.TextTrimming = TextTrimming.CharacterEllipsis;
         var tone = StatusTone(row);
-        var statusText = row.Status == ToolStatus.Disabled ? "Disabled" : installing ? "Installing…" : row.StatusText;
+        var statusText = row.Status == ToolStatus.Disabled ? "Disabled" : installing ? "Installing…"
+            // A program that is here and works says so: it used to read "Needs attention" beside a green tick.
+            // The long form ("no live app control") is in the details, and the description under the name says it in words.
+            : row.Status == ToolStatus.Ready && (row.StatusText == "Needs attention" || row.StatusText.Contains("no live app control")) ? "Ready" : row.StatusText;
         var pill = StatusPill(statusText, tone);
         var status = Kit.Row(6, installing ? new BusySpinner(15) : null, pill);
         status.VerticalAlignment = VerticalAlignment.Top;
@@ -466,7 +472,7 @@ public sealed partial class ConnectionsPage
         summary.TextWrapping = TextWrapping.Wrap; summary.MaxLines = 2; summary.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTip.SetTip(summary, row.Summary);
         var middle = Kit.Column(4, summary);
-        if (row.Meta.Length > 0)
+        if (row.Meta.Length > 0 && row.Meta != "Built-in integration catalog")
         {
             var meta = Kit.Text(row.Meta, "caption", "Text2Brush");
             meta.TextWrapping = TextWrapping.NoWrap; meta.TextTrimming = TextTrimming.CharacterEllipsis;

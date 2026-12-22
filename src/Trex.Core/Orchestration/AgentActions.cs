@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Trex.Core.Orchestration;
 
 /// <summary>What an action button in an agent reply does. Closed set: an agent can never define a new kind.</summary>
-public enum AgentActionKind { OpenUrl, InstallTool, OpenPage }
+public enum AgentActionKind { OpenUrl, InstallTool, OpenPage, AskSpino }
 
 /// <summary>One button an agent placed in its reply. Already validated; the click still asks or runs through the normal install flow.</summary>
 public sealed record AgentAction(AgentActionKind Kind, string Label, string Target, string Detail);
@@ -17,7 +17,7 @@ public sealed record AgentAction(AgentActionKind Kind, string Label, string Targ
 /// ```
 /// </code>
 /// The block may hold one object or an array. T-Rex removes the block from the text and shows native buttons.
-/// Only three kinds exist: open an https page, install a catalog tool or skill by id, or open a T-Rex page.
+/// Only four kinds exist: open an https page, install a catalog tool or skill by id, open a T-Rex page, or offer a job to Spino.
 /// Nothing in a block runs a command; anything invalid is dropped.
 /// </summary>
 public static partial class AgentActions
@@ -27,11 +27,15 @@ public static partial class AgentActions
     /// <summary>The one line agents are told about the format. Kept short on purpose.</summary>
     public const string Protocol = "\nTo give the user a one-click step, add a fenced block ```trex-action {\"kind\":\"open_url|install_tool|open_page\",\"label\":\"Short button text\",\"target\":\"https URL, catalog id or page id\"}``` instead of telling the user to run commands.\n";
 
+    /// <summary>How an agent offers Spino, T-Rex's computer-control side, a step on the computer itself. The person approves it before Spino acts.</summary>
+    public const string SpinoProtocol = "To act on the computer itself, offer Spino (the user approves): ```trex-action {\"kind\":\"ask_spino\",\"label\":\"Let Spino do it\",\"target\":\"what to do\"}```";
+
     /// <summary>T-Rex pages an action may open.</summary>
     public static readonly IReadOnlySet<string> Pages = new HashSet<string>(StringComparer.Ordinal)
         { "home", "projects", "agents", "memory", "connections", "sessions", "settings", "downloads", "skills", "teams" };
 
-    [GeneratedRegex(@"```trex-action[ \t]*\r?\n(?<body>.*?)\r?\n[ \t]*```", RegexOptions.Singleline, matchTimeoutMilliseconds: 200)]
+    // The block may stand on one line, as the protocol shows it, or on lines of its own.
+    [GeneratedRegex(@"```trex-action\s+(?<body>.*?)\s*```", RegexOptions.Singleline, matchTimeoutMilliseconds: 200)]
     private static partial Regex Block();
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{1,79}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
@@ -88,6 +92,7 @@ public static partial class AgentActions
                 => new(AgentActionKind.OpenUrl, label, uri.AbsoluteUri, detail),
             "install_tool" when CatalogId().IsMatch(target) => new(AgentActionKind.InstallTool, label, target, detail),
             "open_page" when Pages.Contains(target) => new(AgentActionKind.OpenPage, label, target, detail),
+            "ask_spino" when target.Length <= 1000 => new(AgentActionKind.AskSpino, label, Flat(target, 1000), detail),
             _ => null,
         };
     }

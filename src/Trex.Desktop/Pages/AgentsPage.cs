@@ -34,16 +34,14 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
 
     protected override Control Build()
     {
-        Workspace.ScanChanged += Refresh;
+        FollowScan(Refresh);
         Workspace.SessionChanged += RefreshSoon;
         _scan = Kit.Button("Scan again", () => _ = Workspace.ScanAsync(), "", Icons.Refresh, "Look for newly installed agents and check them");
         var page = Kit.Column(24,
-            Kit.PageHeader("AI Team", "Connect an AI, then ask T-Rex to work. Installation and account sign-in always need your approval.",
-                Kit.Wrap(_scan, Kit.Button("Open the Teams page", () => Window.Navigate("teams"), "primary", Icons.Team))),
-            Kit.Card(Kit.Column(8, Kit.Text("Teams", "subtitle"),
-                Kit.Text("A team bundles the rules, checks, tools and memory priorities for one kind of work. Software engineering, UI/UX design, research and nine specialist teams each come with their own. The Teams page shows what is ready on this computer.", "small")), 16),
+            Kit.PageHeader("AI Team", "Turn on the agents T-Rex may use. A team adds the rules, checks and tools for one kind of work.",
+                Kit.Wrap(_scan, Kit.Button("Teams", () => Window.Navigate("teams"), "primary", Icons.Team))),
             ProfessionalReviewExamples.Build(Workspace.Core),
-            Kit.Column(0, Kit.SectionHeader("Your agents", "Enable the agents T-Rex may use. Status comes from a version check and the agent's own sign-in status; no model quota is used."), _agents),
+            Kit.Column(0, Kit.SectionHeader("Your agents", "Status comes from a version check and the agent's own sign-in; no model quota is used."), _agents),
             _optionalAgents,
             new Expander { Header = "Advanced · routing and AI services", HorizontalAlignment = HorizontalAlignment.Stretch, Content = Kit.Column(16,
             Kit.Column(0, Kit.SectionHeader("How work is shared", "Pick a preset. Exact numbers are under Advanced."), _routing),

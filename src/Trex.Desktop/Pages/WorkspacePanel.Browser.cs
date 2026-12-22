@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Trex.Core.Runtime;
 using Trex.Desktop.Ui;
 using Avalonia.Controls;
@@ -66,6 +68,30 @@ public sealed partial class WorkspacePanel
             });
         }
     }
+
+    /// <summary>What the browser shows while no page is open: one box to search or go to an address, instead of an empty panel.</summary>
+    private readonly Border _browserStart = new() { Padding = new Thickness(24, 72, 24, 24) };
+
+    private void BuildBrowserStart()
+    {
+        var box = new TextBox { PlaceholderText = WebPreview.SearchHint, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(box, "Browser: " + WebPreview.SearchHint);
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.Enter || WebPreview.AddressOrSearch(box.Text) is not { } uri) return;
+            e.Handled = true;
+            if (OpenWeb(uri) is not null) box.Text = "";
+            else _window.Toast("This page can't open here", "Only HTTPS websites and pages on this computer open in the side panel.", ToastKind.Info);
+        };
+        var icon = Kit.Icon(Icons.Globe, 28, "Text3Brush"); icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var title = Kit.Text("Browse beside your chat", "subtitle"); title.HorizontalAlignment = HorizontalAlignment.Center;
+        var note = Kit.Text("Agents can read and use the pages you open here when you ask them to.", "small").WithAlignment(TextAlignment.Center);
+        note.TextWrapping = TextWrapping.Wrap;
+        _browserStart.Child = Kit.Column(12, icon, title, box, note);
+        _browserStart.VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    private void RefreshBrowserStart() => _browserStart.IsVisible = BrowserTabs().Count == 0;
 
     private void RefreshBrowserOffers()
     {

@@ -147,6 +147,10 @@ public sealed class ConfidenceConsumptionRoutingTests
         Assert.Equal(62, ledger.QuotaUsedPercent("codex"));
         ledger.SetQuota("codex", AccountUsage.NotReported());
         Assert.Null(ledger.QuotaUsedPercent("codex"));
+        // A window that has reset since it was read no longer holds the agent back.
+        ledger.SetQuota("codex", new AccountUsage { Reported = true, Origin = UsageOrigin.ProviderQuota,
+            Windows = [new("5-hour", 100, DateTimeOffset.UtcNow.AddMinutes(-1)), new("Weekly", 40, DateTimeOffset.UtcNow.AddDays(2))] });
+        Assert.Equal(40, ledger.QuotaUsedPercent("codex"));
         ledger.SetQuota("local", new AccountUsage { Reported = true, Origin = UsageOrigin.LocalRuntime, Windows = [new("x", 99, null)] });
         Assert.Null(ledger.QuotaUsedPercent("local"));
     }

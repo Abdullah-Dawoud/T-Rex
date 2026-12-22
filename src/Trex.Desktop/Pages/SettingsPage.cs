@@ -39,15 +39,35 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     // Sections are settings only. A row that just leaves Settings for a page already in the sidebar is not a setting.
     internal static readonly (string Id, string Title)[] Sections =
     [
-        ("general", "General"), ("appearance", "Appearance"), ("providers", "Agents & Providers"), ("models", "Models & Reasoning"),
-        ("safety", "Permissions"), ("recovery", "Time limits"), ("notifications", "Notifications & Sounds"),
-        ("advanced", "Performance"),
-        ("privacy", "Privacy & Security"), ("updates", "Updates"), ("diagnostics", "Diagnostics"),
-        ("sessions", "Activity"), ("backup", "Backup and import"),
+        ("general", "General"), ("appearance", "Appearance"), ("notifications", "Notifications & Sounds"),
+        ("providers", "Agents & Providers"), ("models", "Models & Reasoning"), ("safety", "Permissions"), ("recovery", "Time limits"),
+        ("updates", "Updates"), ("privacy", "Privacy & Security"), ("backup", "Backup and import"), ("sessions", "Activity"),
+        ("advanced", "Performance"), ("diagnostics", "Diagnostics"),
     ];
+
+    /// <summary>The headings in the section list, each with the first section under it.</summary>
+    private static readonly (string First, string Title)[] Groups = [("general", "You"), ("providers", "Your AI"), ("updates", "This app")];
+
+    private static string SectionIcon(string id) => id switch
+    {
+        "appearance" => Icons.Sun, "notifications" => Icons.Alert, "providers" => Icons.Agent, "models" => Icons.Brain, "safety" => Icons.Shield,
+        "recovery" => Icons.History, "updates" => Icons.Download, "privacy" => Icons.Lock, "backup" => Icons.Copy, "sessions" => Icons.Pulse,
+        "advanced" => Icons.Computer, "diagnostics" => Icons.Info, _ => Icons.Gear,
+    };
+
+    /// <summary>What a person may look for that isn't in a section's title, so the search finds "dark" under Appearance.</summary>
+    private static string SectionWords(string id) => id switch
+    {
+        "general" => "start sign in startup minimized open files setup about version", "appearance" => "theme dark light background text size font color",
+        "notifications" => "sound alert finished", "providers" => "sign in account codex claude opencode antigravity", "models" => "model reasoning effort",
+        "safety" => "permission approvals access undo ask full extended", "recovery" => "timeout limit stall switch agent retry", "updates" => "update version download install",
+        "privacy" => "cloud data keys password secure", "backup" => "restore point export import", "sessions" => "history delete chats keep days",
+        "advanced" => "safe mode data folder logs", _ => "report repair scan help",
+    };
 
     protected override Control Build()
     {
+        _body.MaxWidth = 860;
         // The section list lives in the window's left sidebar while Settings is open (see SidebarView): the page is only the content.
         var grid = new Grid();
         _body.VerticalAlignment = VerticalAlignment.Top;
@@ -62,7 +82,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
+            Content = new Border { Padding = new Thickness(Kit.Space6, Kit.Space5, Kit.Space6, Kit.Space6), MaxWidth = 908, HorizontalAlignment = HorizontalAlignment.Stretch, Child = page },
         };
         Show();
         return view;
@@ -78,11 +98,20 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         if (_sidebarView is not null) return _sidebarView;
         BuildNav();
-        var backButton = Kit.Button("Back to T-Rex", back, "subtle");
-        backButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-        backButton.Margin = new Thickness(0, 0, 0, 8);
+        var arrow = Kit.Icon(Icons.Chevron, 14);
+        arrow.RenderTransform = new Avalonia.Media.RotateTransform(180);
+        var backButton = new Button { Content = Kit.Row(10, arrow, new TextBlock { Text = "Back to T-Rex", VerticalAlignment = VerticalAlignment.Center }) };
+        backButton.Classes.Add("nav");
+        backButton.Click += (_, _) => back();
+        AutomationProperties.SetName(backButton, "Back to T-Rex");
         DockPanel.SetDock(backButton, Dock.Top);
-        var title = new TextBlock { Text = "Settings", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(9, 0, 0, 6) };
+        var title = new TextBox { PlaceholderText = "Find a setting", MinHeight = 30, Padding = new Thickness(9, 4), Margin = new Thickness(0, 8, 0, 4) };
+        AutomationProperties.SetName(title, "Find a setting");
+        title.TextChanged += (_, _) => Filter(title.Text ?? "");
+        title.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter && _nav.FirstOrDefault(pair => pair.Value.IsVisible).Key is { } first) { e.Handled = true; _section = first; Show(); }
+        };
         DockPanel.SetDock(title, Dock.Top);
         _sidebarView = new DockPanel
         {
@@ -109,13 +138,32 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
         if (_nav.Count > 0) return;
         foreach (var (id, title) in Sections)
         {
-            var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch };
+            if (Groups.FirstOrDefault(group => group.First == id) is { Title: { } heading })
+            {
+                var caption = Kit.Text(heading, "caption", "Text3Brush");
+                caption.Margin = new Thickness(9, _groupTitles.Count == 0 ? 4 : 12, 0, 2);
+                _groupTitles.Add(caption);
+                _sections.Children.Add(caption);
+            }
+            var button = new Button { Content = Kit.Row(12, Kit.Icon(SectionIcon(id), 16), new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center }), HorizontalAlignment = HorizontalAlignment.Stretch };
             button.Classes.Add("nav");
             button.Click += (_, _) => { _section = id; Show(); };
             AutomationProperties.SetName(button, title);
             _nav[id] = button;
             _sections.Children.Add(button);
         }
+    }
+
+    private readonly List<Control> _groupTitles = [];
+
+    /// <summary>Leaves only the sections that match what the person typed; the headings step aside while they search.</summary>
+    internal void Filter(string text)
+    {
+        BuildNav();
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (id, title) in Sections)
+            _nav[id].IsVisible = words.All(word => title.Contains(word, StringComparison.CurrentCultureIgnoreCase) || SectionWords(id).Contains(word, StringComparison.CurrentCultureIgnoreCase));
+        foreach (var heading in _groupTitles) heading.IsVisible = words.Length == 0;
     }
 
     private void Show()
@@ -126,7 +174,7 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             var active = id == _section;
             if (button.Classes.Contains("active") != active) { if (active) button.Classes.Add("active"); else button.Classes.Remove("active"); }
         }
-        _body.Content = Kit.Card(_section switch
+        Control section = _section switch
         {
             "appearance" => Appearance(),
             "providers" => ProviderReadiness(),
@@ -142,7 +190,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             "advanced" => Advanced(),
             "diagnostics" => Diagnostics(),
             _ => General(),
-        }, 20);
+        };
+        _body.Content = section is StackPanel column ? Kit.Grouped(column.Children) : Kit.Card(section, 20);
     }
 
     private Control ModelsSection()
@@ -195,7 +244,8 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
                 && Workspace.Core.Models.Cached(member.Id, "", project) is { Status: ModelDiscoveryStatus.Ok } catalog
                 && !Workspace.Core.Models.IsStale(member.Id, "", project) && catalog.Models.Any(item => item.Id == model))
                 selectedModel += " · in live catalog";
-            panel.Children.Add(Kit.Text(member.Name, "subtitle"));
+            var name = Kit.SectionHeader(member.Name);
+            panel.Children.Add(name);
             panel.Children.Add(Kit.Text(installation + " · " + auth, "small"));
             panel.Children.Add(Kit.Text(selectedModel, "small"));
             panel.Children.Add(Kit.Text((evidence.Read ? "Read verified" : "Reading files: not tested yet") + " · "
@@ -264,8 +314,6 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
     {
         var executable = Environment.ProcessPath ?? "";
         return Kit.Column(4,
-            Kit.SectionHeader("About T-Rex", $"Version {TrexInfo.VersionLine}"),
-            Kit.Text("Your projects, AI team, tools and knowledge in one workspace. Existing T-Rex data remains compatible.", "small"),
             Kit.SectionHeader("General"),
             Kit.SettingRow("Start T-Rex when you sign in", OperatingSystem.IsMacOS() ? "Adds a login item for your user only." : "Starts for your user only; no administrator rights.", Toggle(S.StartWithSystem, value =>
             {
@@ -285,7 +333,11 @@ public sealed partial class SettingsPage(MainWindow window) : AppPage(window)
             Kit.SettingRow("Start minimized when I open T-Rex", "Sign-in launches always start minimized.", Toggle(S.LaunchMinimized, value => { S.LaunchMinimized = value; Save(); })),
             Kit.SettingRow("Open finished files automatically", "Opens the result in the workspace or offers a switch when a utility is in use.",
                 Toggle(S.AutoPreviewCompletedArtifacts, value => { S.AutoPreviewCompletedArtifacts = value; Save(); })),
-            Kit.SettingRow("Setup", "Scan this computer, then choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())));
+            Kit.SettingRow("Setup", "Scan this computer, then choose agents, skills and a project.", Kit.Button("Open setup", () => Window.ShowOnboarding())),
+            Kit.SectionHeader("About T-Rex"),
+            Kit.SettingRow($"Version {TrexInfo.VersionLine}", "Free and open source.",
+                Kit.Row(8, Kit.Button("Updates", () => ShowSection("updates"), "subtle"),
+                    Kit.Button("GitHub", () => Workspace.Core.Platform.OpenUrl(new Uri("https://github.com/Abdullah-Dawoud/T-Rex")), "subtle", Icons.External))));
     }
 
     private Control Appearance()

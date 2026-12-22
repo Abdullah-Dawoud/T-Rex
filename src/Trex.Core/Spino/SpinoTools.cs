@@ -1,0 +1,163 @@
+using System.Text.Json;
+using Trex.Core.Agents;
+using Trex.Core.Connections;
+using Trex.Core.Platform;
+using Trex.Core.Runtime;
+
+namespace Trex.Core.Spino;
+
+/// <summary>Calls Spino's tools. The real one talks MCP over stdio to spino-tools; tests use a fake.</summary>
+public interface ISpinoTools : IAsyncDisposable
+{
+    /// <summary>Calls a tool and returns the JSON object it answered with.</summary>
+    Task<JsonElement> CallAsync(string tool, object arguments, CancellationToken cancellationToken);
+
+    /// <summary>The tools on offer, for a model to choose from.</summary>
+    Task<IReadOnlyList<McpToolDescription>> ListToolsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<McpToolDescription>>([]);
+}
+
+/// <summary>Where spino-tools is installed and how to start it.</summary>
+public static class SpinoLocator
+{
+    /// <summary>The Python that spino-tools/install.ps1 set up, or SPINO_PYTHON when set. Null when Spino's tools are not installed.</summary>
+    public static string? FindPython(Func<string, string?>? environment = null, Func<string, bool>? exists = null, string? appFolder = null)
+    {
+        environment ??= Environment.GetEnvironmentVariable;
+        exists ??= File.Exists;
+        if (environment("SPINO_PYTHON") is { Length: > 0 } custom && exists(custom)) return custom;
+        // The packaged T-Rex carries its own Python with spino-tools in it, so nothing has to be installed. The folder an earlier build
+        // installed into (Turbino) still counts until install.ps1 has set up the new one.
+        var candidates = new List<string> { BundledPython(appFolder ?? AppContext.BaseDirectory) };
+        if (environment("LOCALAPPDATA") is { Length: > 0 } local)
+            foreach (var name in new[] { "Trex", "Turbino" })
+                candidates.Add(Path.Combine(local, name, "spino-tools", "venv", "Scripts", "python.exe"));
+        if (environment("HOME") is { Length: > 0 } home)
+            foreach (var name in new[] { "trex", "turbino" })
+                candidates.Add(Path.Combine(home, ".local", "share", name, "spino-tools", "venv", "bin", "python"));
+        return candidates.FirstOrDefault(exists);
+    }
+
+    /// <summary>Where the packaged T-Rex keeps its own Python: spino\python\python.exe next to T-Rex.</summary>
+    public static string BundledPython(string appFolder) => Path.Combine(appFolder, "spino", "python", OperatingSystem.IsWindows() ? "python.exe" : "python");
+
+    /// <summary>
+    /// The MCP server spec that starts spino-tools with <paramref name="python"/>. With <paramref name="source"/> (the repository's
+    /// spino-tools\src, when T-Rex runs from a checkout) Python loads the tools from there first, so a git pull reaches Spino at its
+    /// next start even when the installed copy in the Python environment is older.
+    /// </summary>
+    public static McpServerSpec Spec(string python, string defaultCountryCode, string? source = null)
+    {
+        var environment = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(defaultCountryCode)) environment["SPINO_DEFAULT_COUNTRY_CODE"] = defaultCountryCode.Trim().TrimStart('+');
+        if (!string.IsNullOrEmpty(source)) environment["PYTHONPATH"] = source;
+        return new("spino", python, ["-m", "spino_tools"], environment);
+    }
+
+    /// <summary>
+    /// spino-tools\src of the repository T-Rex was built from, found by walking up from T-Rex's own folder (bin\Debug\net10.0 sits
+    /// a few levels below it); null for an installed package.
+    /// </summary>
+    public static string? SourceFolder(string? appFolder = null)
+    {
+        var folder = new DirectoryInfo(appFolder ?? AppContext.BaseDirectory);
+        for (var i = 0; folder is not null && i < 8; i++, folder = folder.Parent)
+        {
+            var source = Path.Combine(folder.FullName, "spino-tools", "src");
+            if (File.Exists(Path.Combine(source, "spino_tools", "__init__.py"))) return source;
+        }
+        return null;
+    }
+
+    /// <summary>What to tell the person when Spino's tools are not there. The Windows release carries them; a build from source sets them up.</summary>
+    public static string InstallHint => OperatingSystem.IsWindows()
+        ? "Spino's tools are missing. Install T-Rex again from its releases page, or when you run it from source: .\\start-trex.ps1"
+        : "Spino controls Windows computers for now. On this computer use T-Rex: the switch is at the top of the sidebar.";
+}
+
+/// <summary>
+/// spino-tools over MCP stdio. The process is started on the first call and kept running, so every later command answers at once;
+/// if it stops, the next call starts it again. Calls are one at a time.
+/// </summary>
+public sealed class McpSpinoTools(IPlatformService platform, ProcessRunner runner, McpServerSpec spec) : ISpinoTools
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private McpSession? _session;
+
+    public async Task<JsonElement> CallAsync(string tool, object arguments, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    var reply = await _session.CallAsync(tool, JsonSerializer.SerializeToElement(arguments), cancellationToken).ConfigureAwait(false);
+                    return SpinoReply.Payload(reply);
+                }
+                catch (IOException) when (attempt == 0)
+                {
+                    // The server stopped (or was never really up): start it once more and repeat the call.
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<IReadOnlyList<McpToolDescription>> ListToolsAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false);
+            return _session.Tools;
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>Starts the tools ahead of the first command, so that command answers without the start-up wait.</summary>
+    public async Task WarmUpAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { _session ??= await McpSession.OpenAsync(platform, runner, spec, cancellationToken).ConfigureAwait(false); }
+        finally { _gate.Release(); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_session is { } session) await session.DisposeAsync().ConfigureAwait(false);
+        _session = null;
+        _gate.Dispose();
+    }
+}
+
+/// <summary>Reads what a spino-tools call answered.</summary>
+public static class SpinoReply
+{
+    /// <summary>The tool's JSON object from a JSON-RPC tools/call reply: structuredContent, or the JSON in the first text block.</summary>
+    public static JsonElement Payload(string jsonRpcReply)
+    {
+        using var document = JsonDocument.Parse(jsonRpcReply);
+        var root = document.RootElement;
+        var result = root.TryGetProperty("result", out var inner) ? inner : root;
+        if (result.TryGetProperty("structuredContent", out var structured) && structured.ValueKind == JsonValueKind.Object)
+            return structured.Clone();
+        if (result.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+            foreach (var block in content.EnumerateArray())
+                if (block.TryGetProperty("type", out var type) && type.GetString() == "text" && block.TryGetProperty("text", out var text))
+                {
+                    try
+                    {
+                        using var parsed = JsonDocument.Parse(text.GetString() ?? "");
+                        if (parsed.RootElement.ValueKind == JsonValueKind.Object) return parsed.RootElement.Clone();
+                    }
+                    catch (JsonException) { }
+                    return JsonSerializer.SerializeToElement(new { ok = true, reply = text.GetString() ?? "" });
+                }
+        return JsonSerializer.SerializeToElement(new { ok = false, reply = "" });
+    }
+}

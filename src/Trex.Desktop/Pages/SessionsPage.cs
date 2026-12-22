@@ -35,7 +35,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
         grid.Children.Add(listScroll);
         // The detail keeps its own scroll box. A long card then ends inside the page instead of growing it: the page has
         // nothing left to scroll, and the card is whole whether it is beside the list or under it.
-        var detailScroll = new ScrollViewer { Content = _detail, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 2000 };
+        // Held to the top: a box shorter than its row is centred otherwise, and the card then sat below the window, so the page looked empty.
+        var detailScroll = new ScrollViewer { VerticalAlignment = VerticalAlignment.Top, Content = _detail, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 2000 };
         Grid.SetColumn(detailScroll, 1);
         grid.Children.Add(detailScroll);
         var retention = Workspace.Settings.Sessions.RetentionDays == 0
@@ -66,6 +67,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             // Narrow, the list and the card are stacked and the page scrolls to reach the card; the card still keeps its own
             // box, so a long one scrolls inside itself instead of growing the page without limit.
             detailScroll.MaxHeight = narrow ? Math.Max(320, left) : left;
+            if (!narrow) listScroll.MaxHeight = left;
         };
         RefreshList();
         return view;
@@ -150,7 +152,7 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             {
                 var latest = attempts[0];
                 var attemptNote = attempts.Length > 1 ? $" · attempt {attempts.Length} of {attempts.Length}" : "";
-                var meta = $"{Kit.Ago(latest.CreatedAt)} · {(latest.Projectless ? "No project" : Path.GetFileName(latest.Project.TrimEnd('/', '\\')))} · {latest.Tasks} plan item{(latest.Tasks == 1 ? "" : "s")}{attemptNote}";
+                var meta = $"{Kit.Ago(latest.CreatedAt)} · {(latest.Projectless ? "No project" : Path.GetFileName(latest.Project.TrimEnd('/', '\\')))}{(latest.Tasks > 0 ? $" · {latest.Tasks} plan item{(latest.Tasks == 1 ? "" : "s")}" : "")}{attemptNote}";
                 var row = ListButton(latest.Id, latest.Title, meta, latest.Status, latest.ProductionReady, latest.ReviewStatus, latest.EndedByDenial);
                 if (attempts.Length > 1 && row.Content is StackPanel content)
                     content.Children.Add(Kit.Text("Earlier: " + string.Join(" · ", attempts.Skip(1).Take(3)
@@ -159,7 +161,8 @@ public sealed class SessionsPage(MainWindow window) : AppPage(window)
             }
             _selected ??= sessions[0].Id;
         }
-        _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected) : null;
+        _detail.Content = _selected is not null && Workspace.Core.Sessions.Load(_selected) is { } selected ? Detail(selected)
+            : _selected is null ? null : Kit.Text("The saved file of this chat could not be opened.", "small");
     }
 
     private void ShowHits(IReadOnlyList<SearchHit> hits)

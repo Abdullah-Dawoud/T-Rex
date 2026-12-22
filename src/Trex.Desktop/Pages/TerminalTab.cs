@@ -41,6 +41,8 @@ public sealed class TerminalTab : UserControl
     private InteractiveTerminalSession? _session;
     private int _queued, _historyIndex;
     private bool _busy, _closed, _started, _rememberInput, _rawInput, _showWelcome = true;
+    // Enter pressed while the previous send was still finishing: the prompt already read ready, so the line runs as soon as it can.
+    private bool _sendWhenFree;
     private string _draft = "";
     private static readonly Regex EscapeSequences = new(@"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))", RegexOptions.Compiled);
 
@@ -230,7 +232,9 @@ public sealed class TerminalTab : UserControl
 
     private async Task SendAsync()
     {
-        if (_busy || _closed) return;
+        if (_closed) return;
+        if (_busy) { _sendWhenFree = true; return; }
+        _sendWhenFree = false;
         var text = _command.Text ?? "";
         if (!ProgramInput && string.IsNullOrWhiteSpace(text)) return;
         _busy = true;
@@ -257,7 +261,14 @@ public sealed class TerminalTab : UserControl
             _historyIndex = _history.Count; _draft = ""; RefreshPrompt();
         }
         catch (Exception ex) { _status.Text = Redactor.Redact(ex.Message); Enqueue("\n" + Redactor.Redact(ex.Message) + "\n"); }
-        finally { _busy = false; FocusInput(); }
+        finally { _busy = false; FocusInput(); SendIfWaiting(); }
+    }
+
+    private void SendIfWaiting()
+    {
+        if (!_sendWhenFree || _closed) return;
+        _sendWhenFree = false;
+        _ = SendAsync();
     }
 
     private void Recall(int direction)
@@ -342,7 +353,7 @@ public sealed class TerminalTab : UserControl
             _rawInput = false; Enqueue("\n[New shell session]\n"); StartSession();
         }
         catch (Exception ex) { _status.Text = Redactor.Redact(ex.Message); }
-        finally { _busy = false; FocusInput(); }
+        finally { _busy = false; FocusInput(); SendIfWaiting(); }
     }
 
     private void Clear()

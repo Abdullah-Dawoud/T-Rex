@@ -26,7 +26,8 @@ public sealed record CollaborationBudget
     public TimeSpan MaximumReview { get; init; } = Timeout.InfiniteTimeSpan;
     public int MaximumPromptCharacters { get; init; } = 500_000;
     public long MaximumTotalPromptCharacters { get; init; } = 5_000_000;
-    public long MaximumObservedTokens { get; init; } = 2_000_000;
+    /// <summary>New tokens (see RequestEngine.NewTokens): a stop for a run that has gone wild, well above what a long team job uses.</summary>
+    public long MaximumObservedTokens { get; init; } = 5_000_000;
     public int MaximumToolEvents { get; init; } = 2048;
     public int MaximumTasks { get; init; } = 128;
 }

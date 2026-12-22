@@ -172,7 +172,13 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         Workspace.SessionChanged += () => _liveHeader?.Sync();
         BuildTrustBanner();
         _agentsHeader = AgentsHeader();
-        view.Children.Add(Kit.Column(0, _notices, _liveHeader, _planBar, _agentsHeader));
+        // One row says where the work stands and who is on it; the plan sits under it. They used to be three rows over the chat.
+        var status = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MaxWidth = 820 };
+        status.Children.Add(_liveHeader);
+        Grid.SetColumn(_agentsHeader, 1);
+        status.Children.Add(_agentsHeader);
+        _planBar.MaxWidth = 820 - Kit.Space5;
+        view.Children.Add(Kit.Column(0, _notices, status, _planBar));
         var body = new Grid();
         body.Children.Add(_conversationFollow);
         // The transcript fades into the page where the composer begins. A hard edge through a line of text is what makes a
@@ -262,10 +268,10 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         ToolTip.SetTip(_fullAccess, "Turn off Full Access for this project window. " + Trex.Core.Orchestration.FullAccessPolicy.Explanation);
         _fullAccess.Click += async (_, _) => await Workspace.SetFullAccessAsync(false);
         _agentAccess.Classes.Add("chip");
-        ToolTip.SetTip(_agentAccess, "An agent's own CLI runs with more access than T-Rex's per-request permissions. Change or turn it off in Settings > Permissions > Agent access.");
-        _agentAccess.Click += (_, _) => Window.Navigate("settings");
+        _agentAccess.Click += (_, _) => { Window.Navigate("settings"); Window.Page<SettingsPage>("settings").ShowSection("safety"); };
         RefreshAgentAccess();
         var left = Kit.Wrap(plus, _modeButton, _jobButton, _modelButton, _skillsButton, _contextPill, _fullAccess, _agentAccess);
+        foreach (var pill in left.Children) pill.Margin = new Thickness(0, 0, 4, 4);
         left.VerticalAlignment = VerticalAlignment.Center;
         // When the box is too narrow for the pills, one "More" control stands in for the row. A pill is never cut mid-word:
         // the row leaves and a menu takes its place, and every control it holds is in that menu.
@@ -770,6 +776,22 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     public override void OnShown() { SyncPickers(); Refresh(); SendHeldMessage(); }
 
     private bool _sending;
+
+    /// <summary>Spino: puts a request Spino handed over into the box, ready for the person to check and send.</summary>
+    internal void Prefill(string text)
+    {
+        _composer.Text = text;
+        _composer.CaretIndex = text.Length;
+        _composer.Focus();
+    }
+
+    /// <summary>Spino: sends what <see cref="Prefill"/> put in the box, after the person agreed. False when the box is empty.</summary>
+    internal bool SendPrefilled()
+    {
+        if (string.IsNullOrWhiteSpace(_composer.Text)) return false;
+        _ = SendAsync();
+        return true;
+    }
 
     private async Task SendAsync()
     {
@@ -1913,7 +1935,10 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     private void RefreshAgentAccess()
     {
         var text = SettingsPage.AccessIndicator(Workspace.Settings);
-        _agentAccess.Content = "● " + text;
+        // One short chip: who has it is in the tooltip. The full sentence took a row of the message box to itself.
+        _agentAccess.Content = Kit.Row(5, Kit.Icon(Icons.Shield, 13, "WarningBrush"), Kit.Text(text.Contains("Full access", StringComparison.Ordinal) ? "Full access" : "Extended access", "small"));
+        AutomationProperties.SetName(_agentAccess, "Agent access: " + text);
+        ToolTip.SetTip(_agentAccess, text + ".\nThese agents run with more access than T-Rex's per-request permissions. Change it in Settings > Permissions.");
         _agentAccess.IsVisible = text.Length > 0 && !_composerCompact;
     }
 }

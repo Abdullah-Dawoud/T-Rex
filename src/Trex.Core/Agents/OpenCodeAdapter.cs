@@ -16,6 +16,9 @@ namespace Trex.Core.Agents;
 /// </summary>
 public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platform) : CliAgentAdapter(runner, platform), IAccountUsageSource
 {
+    private int _usageTimeouts;
+    private long _usagePausedUntil;
+    public override AdapterStability Stability => AdapterStability.Stable;
     public override string Id => "opencode";
     public override string Name => "OpenCode";
     public override string Provider => "OpenCode (many providers)";
@@ -176,7 +179,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     // V2's models command waits for provider loading and has no --refresh flag.
     internal static string[] DiscoveryArguments(bool v2, bool refresh) => v2 ? ["models"] : refresh ? ["models", "--refresh"] : ["models"];
 
-    private static int? MajorVersion(string version) =>
+    internal static int? MajorVersion(string version) =>
         VersionPattern().Match(version) is { Success: true } match && int.TryParse(match.Value.Split('.')[0], out var major)
             ? major : null;
 
@@ -647,10 +650,14 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         // OpenCode 2.x prints no step_finish tokens in its JSON stream. It records them per session, so read them back from there.
         // The reply is already complete, so this read is capped at 5 s. Measured on this computer it timed out at 20.3 s after a finished reply,
         // which made every answer arrive 20 s late for the sake of a token count.
-        if (usage is null && sessionId is { Length: > 0 } && run.Pid > 0)
+        // When it has timed out twice in a row the count is skipped for half an hour: it cost five seconds on every reply and gave nothing.
+        if (usage is null && sessionId is { Length: > 0 } && run.Pid > 0 && Environment.TickCount64 >= Interlocked.Read(ref _usagePausedUntil))
         {
             // The request's own token, so a request the person stopped does not wait up to five more seconds for a token count nobody asked for.
             var export = await RunQuietAsync(detection, ["session", "export", sessionId], "session usage", cancellationToken, 5, invocation.WorkingDirectory).ConfigureAwait(false);
+            if (export.Outcome != ProcessOutcome.TimedOut) Interlocked.Exchange(ref _usageTimeouts, 0);
+            else if (Interlocked.Increment(ref _usageTimeouts) >= 2)
+            { Interlocked.Exchange(ref _usageTimeouts, 0); Interlocked.Exchange(ref _usagePausedUntil, Environment.TickCount64 + 30 * 60_000); }
             usage = UsageFromExport(export);
         }
         var answer = text.ToString().Trim();

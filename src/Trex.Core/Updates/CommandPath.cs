@@ -75,6 +75,6 @@ public static class CommandPath
 
     /// <summary>What to tell the user when the app cannot be found.</summary>
     public static string FixHint(bool windows) => windows
-        ? "The T-Rex desktop app was not found next to this trex command or in the default install folder. Reinstall it with:\n  irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.ps1 -OutFile \"$env:TEMP\\trex-install.ps1\"; powershell -ExecutionPolicy Bypass -File \"$env:TEMP\\trex-install.ps1\"\nUse 'trex --cli' for the terminal."
+        ? "The T-Rex desktop app was not found next to this trex command or in the default install folder. Reinstall it with:\n  irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex\nUse 'trex --cli' for the terminal."
         : "The T-Rex desktop app was not found next to this trex command or in the default install folder. Reinstall it with:\n  curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-rex/main/install/trex-install.sh | sh\nUse 'trex --cli' for the terminal.";
 }

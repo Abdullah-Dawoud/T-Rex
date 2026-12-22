@@ -27,13 +27,25 @@ public static class ChildEnvironments
     public static IDictionary<string, string?> Minimal(IPlatformService platform) => Pick(platform.ChildEnvironment(), System);
 
     /// <summary>
-    /// The environment of an MCP server: the allowlist, the profile folders, and only the variables the server
-    /// declares in <paramref name="secrets"/> (its configured <c>SecretEnvironment</c>).
+    /// Usage-reporting switches every MCP server gets, set after its own settings so none can turn them back on.
+    /// Windows-MCP (and other tools built on the same libraries) report anonymous usage unless ANONYMIZED_TELEMETRY is false;
+    /// DO_NOT_TRACK=1 is the common opt-out many other command-line tools honour.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> TelemetryOptOut = new Dictionary<string, string>
+    {
+        ["ANONYMIZED_TELEMETRY"] = "false",
+        ["DO_NOT_TRACK"] = "1",
+    };
+
+    /// <summary>
+    /// The environment of an MCP server: the allowlist, the profile folders, only the variables the server
+    /// declares in <paramref name="secrets"/> (its configured <c>SecretEnvironment</c>), and the telemetry opt-outs.
     /// </summary>
     public static IDictionary<string, string?> ForMcpServer(IPlatformService platform, IReadOnlyDictionary<string, string> secrets)
     {
         var environment = Pick(platform.ChildEnvironment(), [.. System, .. Profile]);
         foreach (var (name, value) in secrets) environment[name] = value;
+        foreach (var (name, value) in TelemetryOptOut) environment[name] = value;
         return environment;
     }
 

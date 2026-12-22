@@ -241,9 +241,11 @@ public sealed partial class WorkspacePanel
     {
         if (artifacts.Length == 0) return;
         _completedOutputs = artifacts;
+        // The person is with Spino: the result waits in its own chat instead of taking over the panel here.
+        if (SpinoSide) return;
         var primary = PrimaryArtifact(request, artifacts) ?? PrimaryDeliverable(artifacts);
         if (primary is not null && _artifactCaptures.TryGetValue(primary, out var captured) && captured.Current
-            && (!_workspace.Settings.WorkspacePanelOpen
+            && (!_window.PanelOpen
                 || !IsKeyboardFocusWithin && (_selected == WorkspaceSurface.Activity
                     || _selected == WorkspaceSurface.Preview && (!SelectedIsVisual || !_manualPreview && !_pinnedVersion))))
         {

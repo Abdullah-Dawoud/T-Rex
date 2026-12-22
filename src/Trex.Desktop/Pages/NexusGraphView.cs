@@ -28,7 +28,7 @@ public sealed class NexusGraphView : UserControl
     private NexusSnapshot _snapshot = new([], [], "");
     private NexusContext? _context;
     private CancellationTokenSource? _contextCancellation;
-    private readonly TextBox _search = new() { PlaceholderText = "Find anything in this workspace", MinWidth = 100 };
+    private readonly TextBox _search = new() { PlaceholderText = "Find...", MinWidth = 100 };
     private readonly TextBlock _status = Kit.Text("", "caption");
     private readonly TextBlock _scope = Kit.Text("", "caption");
     private readonly StackPanel _inspector = Kit.Column(12);
@@ -99,11 +99,9 @@ public sealed class NexusGraphView : UserControl
         var chrome = Kit.Column(2, searchRow, _results);
         chrome.Margin = new Thickness(6, 4, 6, 2);
         _status.TextWrapping = TextWrapping.NoWrap; _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        var legendScroll = new ScrollViewer { Content = _legend, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         _legend.Orientation = Orientation.Horizontal;
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Margin = new Thickness(8, 1) };
-        footer.Children.Add(legendScroll); Grid.SetColumn(_status, 1); _status.VerticalAlignment = VerticalAlignment.Center; footer.Children.Add(_status);
+        footer.Children.Add(_legend); Grid.SetColumn(_status, 1); _status.VerticalAlignment = VerticalAlignment.Center; footer.Children.Add(_status);
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ClipToBounds = true };
         root.Children.Add(chrome); Grid.SetRow(_body, 1); root.Children.Add(_body); Grid.SetRow(footer, 2); root.Children.Add(footer);
         Content = root;
@@ -184,8 +182,11 @@ public sealed class NexusGraphView : UserControl
         foreach (var group in _snapshot.Entities.GroupBy(n => n.Kind))
         {
             var kind = group.Key;
-            var entry = Kit.Button(kind + " " + group.Count(), () => { _kind.SelectedItem = kind.ToString(); }, "link");
-            entry.Margin = new Thickness(0, 0, 12, 0);
+            var entry = Kit.Button("", () => { _kind.SelectedItem = (_kind.SelectedItem as string) == kind.ToString() ? "All entities" : kind.ToString(); }, "link");
+            entry.Content = Kit.Row(5, new Avalonia.Controls.Shapes.Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center,
+                Fill = NexusCanvas.KindBrush(kind, ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark) }, Kit.Text(kind + " " + group.Count(), "caption"));
+            AutomationProperties.SetName(entry, $"Show only {kind} ({group.Count()})");
+            entry.Margin = new Thickness(0, 0, 10, 0);
             _legend.Children.Add(entry);
         }
         ApplyVisibility(); Inspect(); SearchResults();
@@ -215,14 +216,16 @@ public sealed class NexusGraphView : UserControl
         // A filter or a focused neighborhood asks for exactly those items, so nothing is folded then.
         var shown = visible is null ? NexusGrouping.Collapse(_snapshot, _expandedGroups, _selected) : _snapshot;
         _canvas.Live = _live;
-        _canvas.Set(shown, _layout.Arrange(shown.Entities, _aspect <= 0 ? 1 : _aspect), visible, _snapshot.Entities); _canvas.Highlight(_selected); UpdateStatus();
+        _canvas.Set(shown, _layout.Arrange(shown.Entities, _aspect <= 0 ? 1 : _aspect, shown.Relationships), visible, _snapshot.Entities); _canvas.Highlight(_selected); UpdateStatus();
     }
     /// <summary>A press by the person: selects and opens the inspector.</summary>
     private void Open(string id) { _state.InspectorClosed = false; Select(id); Adapt(); }
     private void UpdateStatus()
     {
         var visible = VisibleIds()?.Count ?? _snapshot.Entities.Count;
-        _status.Text = $"{visible}/{_snapshot.Entities.Count} entities · {_snapshot.Relationships.Count} relationships";
+        var all = _snapshot.Entities.Count;
+        _status.Text = all == 0 ? "" : visible == all ? $"{all} items" : $"{visible} of {all}";
+        ToolTip.SetTip(_status, $"{_snapshot.Relationships.Count} links between them");
     }
     public void Fit() => _canvas.Fit();
     public void FocusNeighborhood() { if (SelectedEntity is null) return; _depth = 1; _kind.SelectedIndex = 0; ApplyVisibility(); Inspect(); }

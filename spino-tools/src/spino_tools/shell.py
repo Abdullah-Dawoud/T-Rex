@@ -1,0 +1,150 @@
+"""Spino's own hidden terminal and direct file writing: the fastest way for everything a command does better than clicks (making,
+moving, renaming or finding files and folders, many files at once, system details, a program started with an argument, a
+conversion with an installed tool, git, winget).
+
+The person asked for this. It runs with their rights, so it is kept to what they would want:
+
+- No window ever shows (PowerShell started hidden), output comes back to Spino, and a command that runs too long is stopped.
+- Commands that wreck the system or a drive, turn off protection, add accounts, run code downloaded from the internet or read stored
+  passwords and keys are refused outright, whatever the wording.
+- A command that deletes, overwrites in bulk or sends something runs only with confirmed=true, which the model may set only after
+  the person said yes to that exact step.
+- write_file keeps a copy of a file it replaces (in Spino's data folder, backups\\), so an edit can be undone.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import store
+
+# Never run, whatever the context: system-wide damage, disabled protection, new accounts, code fetched and run, stored secrets.
+REFUSED = [
+    (r"\bformat(\.com)?\s+[a-z]:", "formatting a drive"),
+    (r"\b(format-volume|clear-disk|initialize-disk|remove-partition|diskpart|bcdedit|bootrec)\b", "changing disks or how Windows starts"),
+    (r"\b(shutdown(\.exe)?|stop-computer|restart-computer|logoff)\b", "shutting down or restarting the computer"),
+    (r"\b(vssadmin|wbadmin)\b.*\bdelete\b|\bshadowcopy\b.*\bdelete\b|\bcipher\s+/w\b", "deleting backups or wiping a drive"),
+    (r"\breg(\.exe)?\s+delete\s+hklm|remove-item\s+.*hklm:", "deleting system settings"),
+    (r"(set-mppreference|add-mppreference)|netsh\s+advfirewall\s+set\b.*\boff\b|\bset-netfirewallprofile\b",
+     "turning off virus or firewall protection"),
+    (r"\bnet\s+(user|localgroup)\b.*\s/add\b|\bnew-localuser\b|\badd-localgroupmember\b", "adding accounts or admin rights"),
+    (r"\b(iex|invoke-expression)\b.*\b(iwr|irm|invoke-webrequest|invoke-restmethod|downloadstring|curl|wget)\b"
+     r"|\b(iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)\b.*\|\s*(iex|invoke-expression|sh|bash|cmd|powershell|pwsh)\b",
+     "running code straight from the internet"),
+    (r"login\s+data|\\cookies\b|\bid_rsa\b|\bid_ed25519\b|\.aws[\\/]credentials|\bcmdkey\b|\bmimikatz\b|\blsass\b|"
+     r"convertfrom-securestring|get-storedcredential|\bvaultcmd\b", "reading stored passwords, cookies or keys"),
+    (r"\b(takeown|icacls)\b.*\\windows\b|set-executionpolicy\s+.*-scope\s+localmachine", "changing system permissions"),
+    (r"(remove-item|\brm\b|\bdel\b|\berase\b|\brd\b|\brmdir\b)[^|;]*\s[\"']?([a-z]:\\?[\"']?(\s|$)|[a-z]:\\(windows|program files|programdata|users\\?[\"']?(\s|$)))",
+     "deleting a drive, Windows, programs or every user's folders"),
+]
+
+# Run only with confirmed=true (after the person's yes): deleting, overwriting in bulk, sending, installing or removing programs.
+NEEDS_YES = [
+    (r"\b(remove-item|rm|del|erase|rd|rmdir|clear-content|clear-recyclebin)\b", "deletes files"),
+    (r"\b(send-mailmessage)\b", "sends something"),
+    (r"\bwinget\s+(uninstall|remove)\b|\buninstall-package\b", "removes a program"),
+    (r"\bgit\s+(push|reset\s+--hard|clean\s+-[a-z]*f)", "changes a repository irreversibly or publishes it"),
+    (r"\bstop-process\b|\btaskkill\b", "closes programs without saving"),
+]
+
+MAX_OUTPUT = 8000
+
+
+def home() -> Path:
+    return Path(os.environ.get("USERPROFILE") or Path.home()).resolve()
+
+
+def check(command: str, confirmed: bool) -> str:
+    """Why a command may not run now ("" when it may)."""
+    text = (command or "").lower()
+    for pattern, what in REFUSED:
+        if re.search(pattern, text):
+            return f"Refused: that command would be {what}. Spino never does that."
+    if not confirmed:
+        for pattern, what in NEEDS_YES:
+            if re.search(pattern, text):
+                return f"This command {what}. Ask the person first; run it again with confirmed=true only after their yes."
+    return ""
+
+
+def _shell(command: str) -> list[str]:
+    if sys.platform == "win32":
+        program = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
+        # UTF-8 output, so Arabic file names come back readable.
+        prefix = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; "
+        return [program, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", prefix + command]
+    return ["bash", "-c", command]
+
+
+def run(command: str, folder: str | None = None, timeout: float = 60, confirmed: bool = False) -> dict:
+    command = (command or "").strip()
+    if not command or len(command) > 20000:
+        raise ValueError("Give one command (or a few joined with ;).")
+    problem = check(command, confirmed)
+    if problem:
+        return {"ok": False, "error": problem}
+    where = Path(os.path.expandvars(os.path.expanduser(folder))) if folder else home()
+    if not where.is_dir():
+        raise ValueError(f"There's no folder at {where}.")
+    started = time.monotonic()
+    try:
+        done = subprocess.run(_shell(command), cwd=str(where), capture_output=True, timeout=max(1.0, min(600.0, float(timeout))),
+                              stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
+    except subprocess.TimeoutExpired as exc:
+        out = (exc.stdout or b"").decode("utf-8", "replace")
+        return {"ok": False, "error": f"Stopped after {int(timeout)} seconds; still running then.", "output": out[-MAX_OUTPUT:]}
+    out = done.stdout.decode("utf-8", "replace")
+    err = done.stderr.decode("utf-8", "replace")
+    result: dict = {"ok": done.returncode == 0, "exit_code": done.returncode, "seconds": round(time.monotonic() - started, 2)}
+    if out.strip():
+        result["output"] = out[-MAX_OUTPUT:] if len(out) > MAX_OUTPUT else out
+        if len(out) > MAX_OUTPUT:
+            result["output_cut"] = f"only the last {MAX_OUTPUT} of {len(out)} characters"
+    if err.strip():
+        result["errors"] = err[-3000:]
+    return result
+
+
+def _own_path(path: str) -> Path:
+    target = Path(os.path.expandvars(os.path.expanduser((path or "").strip().strip('"')))).resolve()
+    root = home()
+    if not (target == root or root in target.parents):
+        raise ValueError("Spino writes and reads files only inside your own folders.")
+    return target
+
+
+def write_file(path: str, text: str, append: bool = False) -> dict:
+    target = _own_path(path)
+    if len(text or "") > 5_000_000:
+        raise ValueError("That's more than 5 MB of text.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    if target.exists() and not append:
+        if not target.is_file():
+            raise ValueError("There's a folder with that name.")
+        folder = store.data_dir() / "backups"
+        folder.mkdir(parents=True, exist_ok=True)
+        backup = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{target.name}"
+        shutil.copy2(target, backup)
+    with target.open("a" if append else "w", encoding="utf-8", newline="") as handle:
+        handle.write(text or "")
+    result = {"ok": True, "path": str(target), "characters": len(text or "")}
+    if backup:
+        result["earlier_copy"] = str(backup)
+    return result
+
+
+def read_file(path: str, max_chars: int = 20000) -> dict:
+    target = _own_path(path)
+    if not target.is_file():
+        raise ValueError(f"There's no file at {target}.")
+    if target.stat().st_size > 20_000_000:
+        raise ValueError("That file is too big to read whole; use run_command to look into it.")
+    text = target.read_text(encoding="utf-8", errors="replace")
+    return {"ok": True, "path": str(target), "text": text[:max_chars], "cut": len(text) > max_chars, "characters": len(text)}

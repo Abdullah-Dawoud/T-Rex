@@ -32,7 +32,8 @@ public sealed class SettingsStickyTitleTests
             var title = main.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Settings" && text.Classes.Contains("title"));
             var general = main.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "General");
             var before = (title.TranslatePoint(default, main)!.Value.Y, general.TranslatePoint(default, main)!.Value.Y);
-            var body = main.GetVisualDescendants().OfType<ScrollViewer>().Where(viewer => viewer.Extent.Height > viewer.Viewport.Height + 1).ToArray();
+            var body = main.GetVisualDescendants().OfType<ScrollViewer>().Where(viewer => viewer.Extent.Height > viewer.Viewport.Height + 1
+                && !viewer.IsVisualAncestorOf(general)).ToArray(); // a short window scrolls the section list too, but only by itself
             Assert.NotEmpty(body); // the section's content is the thing that scrolls
             foreach (var viewer in body) viewer.Offset = new Vector(0, viewer.Extent.Height);
             main.UpdateLayout();

@@ -28,7 +28,7 @@ public sealed partial class ConnectionsPage(MainWindow window) : AppPage(window)
     protected override Control Build()
     {
         Workspace.ConnectionsChanged += Refresh;
-        Workspace.ScanChanged += Refresh;
+        FollowScan(Refresh);
         Workspace.SettingsChanged += Refresh;
         Workspace.ProjectChanged += Refresh;
         return BuildHub();

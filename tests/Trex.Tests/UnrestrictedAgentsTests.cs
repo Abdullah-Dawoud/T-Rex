@@ -246,7 +246,7 @@ public sealed class CommandPathTests : IDisposable
         Assert.Equal(Path.Combine(installed, "T-Rex.exe"), CommandPath.FindDesktop(lone, windows: true, [unmarked, installed]));
         Assert.Null(CommandPath.FindDesktop(lone, windows: true, [unmarked]));
         Assert.Contains("trex --cli", CommandPath.FixHint(windows: true));
-        Assert.Contains("trex-install.ps1", CommandPath.FixHint(windows: true));
+        Assert.Contains("T-Rex/main/install.ps1 | iex", CommandPath.FixHint(windows: true));
         Assert.Contains("trex-install.sh", CommandPath.FixHint(windows: false));
     }
 

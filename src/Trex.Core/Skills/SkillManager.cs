@@ -252,7 +252,31 @@ public sealed partial class SkillManager
         _ => new(id, id, ""),
     };
 
+    [ThreadStatic] private static Dictionary<string, string?>? _toolsSeen;
+
+    /// <summary>
+    /// Looks each program up once until the result is disposed, on this thread only. Listing the whole catalog asks for the same few programs
+    /// hundreds of times, and every question walks the search path on disk.
+    /// </summary>
+    public static IDisposable LookUpToolsOnce()
+    {
+        var outer = _toolsSeen;
+        _toolsSeen ??= new(StringComparer.Ordinal);
+        return new ToolLookup(outer);
+    }
+
+    private sealed class ToolLookup(Dictionary<string, string?>? outer) : IDisposable
+    {
+        public void Dispose() => _toolsSeen = outer;
+    }
+
     private string? FindTool(string id)
+    {
+        if (_toolsSeen is not { } seen) return LocateTool(id);
+        return seen.TryGetValue(id, out var known) ? known : seen[id] = LocateTool(id);
+    }
+
+    private string? LocateTool(string id)
     {
         var command = id switch { "node" => "npx", "uv" => "uvx", "python" => _platform.Os == OsKind.Windows ? "python" : "python3", _ => id };
         if (_platform.FindExecutable(command) is { } found) return found;

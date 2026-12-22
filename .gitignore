@@ -77,3 +77,10 @@ reports/.bench-*/
 
 # Runtime lock left behind by a test run
 .trex-runtime/
+
+# Spino: the person's own data lives in their app-data folder and is never committed.
+contacts.json
+daily_planner.json
+routines.json
+*.egg-info/
+dist-trex/

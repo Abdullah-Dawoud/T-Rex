@@ -79,61 +79,79 @@ public static class NexusAdapter
     public static bool SameProject(string a, string b) => a.Length == 0 || b.Length == 0 ? a == b : SessionStore.SamePath(a, b);
 }
 
-/// <summary>A deterministic hexagonal atlas. Persistent slots prevent append-time drift; no force simulation or drag coordinates.</summary>
+/// <summary>
+/// A compact, deterministic map: rows of cells filled outward from the middle, each new symbol taking the free cell nearest to what it is
+/// linked to. A symbol keeps its cell as work is added, so nothing jumps while a run is watched. The cells fill the shape of the canvas
+/// (<c>aspect</c> is height over width), so a tall side panel and a wide window are both used whole.
+/// </summary>
 public sealed class NexusLayout
 {
-    private readonly Dictionary<string, Rect> _positions = new(StringComparer.Ordinal);
-    private readonly HashSet<(int Q, int R)> _occupied = [];
+    // One cell holds the symbol, two lines of label and its state, with clear space around them.
+    private const double CellWidth = 184, CellHeight = 134;
+    private readonly Dictionary<string, (int Column, int Row)> _cells = new(StringComparer.Ordinal);
+    private readonly HashSet<(int Column, int Row)> _taken = [];
+    private double _shape = 1;
 
-    private readonly Dictionary<string, (int Q, int R)> _slots = new(StringComparer.Ordinal);
-    public IReadOnlyDictionary<string, Rect> Arrange(IReadOnlyList<NexusEntity> nodes, double aspect = 1)
+    public IReadOnlyDictionary<string, Rect> Arrange(IReadOnlyList<NexusEntity> nodes, double aspect = 1, IReadOnlyList<NexusRelationship>? links = null)
     {
-        var live = nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in _positions.Keys.Where(id => !live.Contains(id)).ToArray())
-        { _positions.Remove(id); _occupied.Remove(_slots[id]); _slots.Remove(id); }
-        foreach (var node in nodes)
+        // Small changes of size keep the arrangement; only a really different shape (panel to window) is worth laying out again.
+        var shape = double.IsFinite(aspect) && aspect > 0 ? Math.Clamp(aspect, .4, 2.6) : 1;
+        if (Math.Max(shape, _shape) / Math.Min(shape, _shape) > 1.35) { _shape = shape; _cells.Clear(); _taken.Clear(); }
+        var live = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _cells.Keys.Where(id => !live.Contains(id)).ToArray()) { _taken.Remove(_cells[id]); _cells.Remove(id); }
+        var linked = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var link in links ?? [])
         {
-            if (_positions.ContainsKey(node.Id)) continue;
-            var sector = node.Kind switch { NexusKind.Project => -1, NexusKind.Agent => 3, NexusKind.Task => 5,
-                NexusKind.Tool or NexusKind.Skill => 0, NexusKind.Artifact => 1, NexusKind.Memory => 2, _ => 4 };
-            var slot = Slots().First(s => !_occupied.Contains((s.Q, s.R)) && (sector < 0 || s.Sector == sector));
-            _occupied.Add((slot.Q, slot.R));
-            _slots[node.Id] = (slot.Q, slot.R);
-            // Vertical pitch allows two lines of labels, status and generous glyph clearance.
-            var center = new Point(slot.Q * 206 + slot.R * 103, slot.R * 168);
-            _positions[node.Id] = new Rect(center.X - 88, center.Y - 38, 176, 116);
+            (linked.TryGetValue(link.From, out var from) ? from : linked[link.From] = []).Add(link.To);
+            (linked.TryGetValue(link.To, out var to) ? to : linked[link.To] = []).Add(link.From);
         }
-        // A canvas with room below and above (the side panel) gets the atlas spread down it, so fitting uses the whole
-        // panel instead of leaving a band of nodes with empty canvas above and below. Only the vertical axis moves, so
-        // nodes can never be pushed into each other, and a wide window keeps the atlas exactly as it was.
-        if (nodes.Count < 2 || !double.IsFinite(aspect) || aspect <= 1) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
-        var boxes = nodes.Select(n => _positions[n.Id]).ToArray();
-        var union = boxes.Aggregate((a, b) => a.Union(b));
-        if (union.Width <= 0 || union.Height <= 0) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
-        var stretch = Math.Clamp(aspect * (union.Width / union.Height), 1, 6);
-        if (stretch <= 1.01) return nodes.ToDictionary(n => n.Id, n => _positions[n.Id], StringComparer.Ordinal);
-        var middle = union.Center;
-        var fitted = new Dictionary<string, Rect>(nodes.Count, StringComparer.Ordinal);
-        foreach (var node in nodes)
+        // Who does the work first, then what it touched, so the actors hold the middle and their things gather around them.
+        foreach (var node in nodes.OrderBy(node => _cells.Count == 0 ? Rank(node.Kind) : 0))
         {
-            var rect = _positions[node.Id];
-            var y = middle.Y + (rect.Center.Y - middle.Y) * stretch;
-            fitted[node.Id] = new Rect(rect.X, y - rect.Height / 2, rect.Width, rect.Height);
+            if (_cells.ContainsKey(node.Id)) continue;
+            var cell = Free(linked.TryGetValue(node.Id, out var near) ? near.Where(_cells.ContainsKey).Take(12).Select(id => _cells[id]).ToArray() : []);
+            _cells[node.Id] = cell;
+            _taken.Add(cell);
         }
-        return fitted;
+        return nodes.ToDictionary(node => node.Id, node => Box(_cells[node.Id]), StringComparer.Ordinal);
     }
 
-    private static IEnumerable<(int Q, int R, int Sector)> Slots()
+    private static int Rank(NexusKind kind) => kind switch { NexusKind.Project => 0, NexusKind.Task => 1, NexusKind.Agent => 2, _ => 3 };
+
+    private static Rect Box((int Column, int Row) cell)
     {
-        yield return (0, 0, -1);
-        for (var ring = 1; ring < 100; ring++)
-            for (var r = -ring; r <= ring; r++)
-                for (var q = -ring; q <= ring; q++)
+        // Every other row sits half a cell over, so links pass between symbols instead of through them.
+        var x = cell.Column * CellWidth + (cell.Row % 2 == 0 ? 0 : CellWidth / 2);
+        return new Rect(x - 88, cell.Row * CellHeight - 38, 176, 116);
+    }
+
+    private (int Column, int Row) Free((int Column, int Row)[] near)
+    {
+        double FromMiddle((int Column, int Row) cell)
+        {
+            var box = Box(cell).Center;
+            double across = Math.Abs(box.X) * Math.Sqrt(_shape), down = Math.Abs(box.Y - 20) / Math.Sqrt(_shape);
+            // Mostly the distance to the nearest edge of a box: a round cloud left all four corners of the panel empty and drew everything smaller.
+            return Math.Max(across, down) * .85 + Math.Sqrt(across * across + down * down) * .15;
+        }
+        // The rings grow until they hold a free cell; one more ring is looked at too, because a cell there can be nearer in this shape.
+        var rows = (int)Math.Ceiling(Math.Sqrt((_taken.Count + 1) * _shape * CellWidth / CellHeight) / 2) + 1;
+        var columns = (int)Math.Ceiling(Math.Sqrt((_taken.Count + 1) / _shape * CellHeight / CellWidth) / 2) + 1;
+        var best = (0, 0);
+        var score = double.MaxValue;
+        for (var row = -rows; row <= rows; row++)
+            for (var column = -columns; column <= columns; column++)
+            {
+                var cell = (column, row);
+                if (_taken.Contains(cell)) continue;
+                var value = FromMiddle(cell);
+                if (near.Length > 0)
                 {
-                    if (Math.Max(Math.Max(Math.Abs(q), Math.Abs(r)), Math.Abs(q + r)) != ring) continue;
-                    var angle = Math.Atan2(r * 168, q * 206 + r * 103);
-                    var sector = (int)Math.Floor((angle + Math.PI / 6 + Math.PI * 2) / (Math.PI / 3)) % 6;
-                    yield return (q, r, sector);
+                    var here = Box(cell).Center;
+                    value = value * .55 + near.Average(other => { var there = Box(other).Center; return Math.Sqrt((there.X - here.X) * (there.X - here.X) + (there.Y - here.Y) * (there.Y - here.Y)); }) * .45;
                 }
+                if (value < score) { score = value; best = cell; }
+            }
+        return best;
     }
 }
