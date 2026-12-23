@@ -4,7 +4,7 @@
 
 ## Semantic search (experimental)
 
-Besides plain text search, memory has optional offline ONNX embeddings with semantic and hybrid retrieval, Arabic prose normalization, C# syntax indexing, imported-source candidates and inspectable context categories. Semantic search is experimental and off until you turn it on; text search works without a model, and T-Rex never downloads or enables a model by itself. To use one, choose its `embedding.json` in Memory > Overview, then build the semantic index.
+Besides plain text search, memory has optional offline ONNX embeddings with semantic and hybrid retrieval, text normalization for several scripts, C# syntax indexing, imported-source candidates and inspectable context categories. Semantic search is experimental and off until you turn it on; text search works without a model, and T-Rex never downloads or enables a model by itself. To use one, choose its `embedding.json` in Memory > Overview, then build the semantic index.
 
 Search exposes Lexical/Semantic/Hybrid and a visible effective mode/fallback. Code shows hash-current Roslyn syntax locations; Index C# code is bounded, incremental and cancellable. Candidates contains source-linked local extraction suggestions; accepting one creates unverified imported project memory. Memory Used distinguishes prepared context from submission to an agent adapter and groups evidence by category. Provider receipt is not attested.
 

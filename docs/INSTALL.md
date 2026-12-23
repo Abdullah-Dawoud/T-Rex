@@ -10,7 +10,17 @@ T-Rex installs for your user only. It needs no administrator rights, no .NET, Py
 | macOS | macOS 14 Sonoma or newer, Apple Silicon or Intel |
 | Linux | x64 or ARM64 with a desktop (X11 or Wayland); Ubuntu 22.04+, Debian 12+, Fedora 42+ are .NET 10's supported list |
 
-T-Rex coordinates agents you install separately (Codex CLI, Antigravity CLI, Claude Code, Gemini CLI or Ollama). It works without any of them, but it cannot do work until at least one is installed and signed in.
+T-Rex coordinates agents you install separately (Claude Code, Codex, OpenCode, Antigravity, Ollama and others). It works without any of them, but it cannot do work until at least one is installed and signed in.
+
+## Size
+
+| | Download | On disk |
+| --- | --- | --- |
+| Windows, with Spino | about 175 MB | about 410 MB; half of it is Spino with its own Python |
+| macOS | 80 to 90 MB (the `.dmg` is 90 to 100 MB) | |
+| Linux | 80 to 90 MB | |
+
+`T-Rex-Setup.exe` itself is under 1 MB. It downloads the package when you open it.
 
 ## Windows: the setup file
 
@@ -53,7 +63,7 @@ If `~/.local/bin` is not on your PATH (macOS/Linux), the installer prints the on
 
 ## Manual install
 
-Download from [Releases](https://github.com/Abdullah-Dawoud/T-rex/releases):
+Download from [Releases](https://github.com/Abdullah-Dawoud/T-Rex/releases):
 
 - the package for your system (`trex-<version>-win-x64.zip`, `...-osx-arm64.zip` or `.dmg`, `...-linux-x64.tar.gz`, …),
 - `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` (keep both in the package's folder),
@@ -121,8 +131,8 @@ This removes T-Rex, the `trex` command, the shortcut or menu entry and the start
 | --- | --- | --- | --- |
 | Settings, projects, sessions, skills | `%LOCALAPPDATA%\Trex` | `~/Library/Application Support/T-Rex` | `~/.local/share/trex` |
 | Logs | `%LOCALAPPDATA%\Trex\logs` | `~/Library/Logs/T-Rex` | `~/.local/state/trex/logs` |
-| Cache | `%LOCALAPPDATA%\Trex\cache` |
-| Spino: contacts, tasks, routines, memory, chats | `%APPDATA%\Trex\Spino` | | | `~/Library/Caches/T-Rex` | `~/.cache/trex` |
+| Cache | `%LOCALAPPDATA%\Trex\cache` | `~/Library/Caches/T-Rex` | `~/.cache/trex` |
+| Spino: contacts, tasks, routines, memory, chats | `%APPDATA%\Trex\Spino` | | |
 
 Set `TREX_HOME` to keep everything in one other folder (portable use, testing).
 

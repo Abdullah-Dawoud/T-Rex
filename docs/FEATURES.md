@@ -1,0 +1,95 @@
+# Features in detail
+
+What T-Rex does, how it asks for permission, where it keeps your data, and what it cannot do yet. Spino has its own page: [SPINO.md](../SPINO.md).
+
+## Projects
+
+A project is a folder you open. T-Rex lists it, tracks what changes in it, and keeps settings per project: which agents take part, model and effort per agent, extra instructions sent to every agent, ignored folders, whether the project may be written at all, and whether it is trusted. The same project opened in the desktop app and in `trex` is one project, with one history.
+
+## Agents
+
+T-Rex starts an agent as a separate program with a fixed argument list and the prompt on standard input, working in the project folder. There is no "run any command" agent. Each adapter declares what it can do, which platforms it runs on, where its data goes, and how many runs it allows at once.
+
+| Adapter | Runs | Stability |
+| --- | --- | --- |
+| Codex | `codex` | Stable |
+| Antigravity | `agy` | Stable |
+| Claude Code | `claude` | Stable |
+| OpenCode | `opencode` | Stable |
+| Hermes | `hermes` | Beta |
+| T-Rex Models | any AI model you connect with your own API key | Beta |
+| Ollama | local models through the Ollama server | Beta |
+
+Availability depends on what is installed and signed in. T-Rex detects each agent, shows the state it found, and stops sending work to an agent that just failed. Sign-in runs the agent's own login in a visible terminal, so the credentials stay with the agent.
+
+## Approvals and permission scopes
+
+Permissions are separate switches, not one switch: read project files, read files outside the project, write project files, run commands, use the browser, control the computer, use the network, use MCP tools, send externally, and perform destructive actions.
+
+Above them sits an approval mode: **Ask every time**, **Smart approvals**, or **Trust this session** (which resets when T-Rex restarts). A decision can be remembered at a scope that matches the thing it covers: once, this task, this session, this project, or this project with this provider. A remembered approval is checked again against the project and the capability before it is used, is listed under Settings, and can be revoked. There is no global always-allow.
+
+Shell commands from an agent follow one policy. Without Full Access an agent may run a short list of read-only commands, such as `git status` and version probes, plus the exact commands you approved for this request. A denied command becomes a question that shows the whole command; a command longer than 2000 characters or spread over several lines cannot be shown in full, so it is refused rather than partly approved.
+
+Full Access is granted per request, printed, confirmed once, recorded in `access-grants.jsonl`, and never saved. It widens what the agents and T-Rex's own tools may do for that request; the browser, computer control, sending and destructive switches keep their own answers.
+
+## Plans and the live view
+
+A request is classified before any model call: chat, question, plan, or build. Chat and question run once, read-only, with a small prompt. A build asks the leader agent for a JSON plan whose status is one of `CONTINUE`, `COMPLETE`, `BLOCKED` or `NEEDS_INPUT`, with tasks that carry dependencies, owned files, an executor, a phase and the output they owe. An invalid plan gets one repair attempt. A question goes to you, and your answer joins the context.
+
+Tasks run in parallel where dependencies and file ownership allow, up to the per-agent and global limits, and two tasks never own the same file at once. Every claimed file change is verified against the folder, a task that declared an output it never produced does not count as done, and the leader reviews the result before T-Rex reports it. A review done by the agent that did the work is shown as "Checked by the agent itself", not as an independent review.
+
+The plan is pinned above the conversation as it exists, not as it was promised: the bar shows done, left, the active task with a running timer, and the task list, all counted from the live task states.
+
+## Skills
+
+A skill gives agents extra know-how or an extra tool. Two kinds are supported: instruction skills in the open Agent Skills format (a folder with `SKILL.md`), and MCP tool servers. T-Rex never runs skill content itself; agents use a skill inside their own permissions.
+
+The catalog ships inside the app, pinned to a commit with a SHA-256 for every file. Installing checks the operating system, the minimum T-Rex version and any required programs, shows the permissions the skill declares, and lets you set each one to always allow, ask each time, or do not allow. Skills are enabled per agent and per team, and a skill whose files changed since install is turned off at the next start.
+
+## MCP servers and the catalogue
+
+T-Rex owns the connected-tool layer for every agent: it opens the connection, gives the agent the tool names and schemas, validates each requested call and returns the result. Connected calls are deny-by-default. A call runs without a question only when T-Rex itself classified it as read-only, by object identity rather than by name. Every other call asks with the exact server, tool, redacted arguments and a server fingerprint, and the approval is compared again immediately before dispatch.
+
+The Tools page is one list with a type on every row: skill, MCP server, connector, GitHub project, program or extension. Each row states its source, status and what it needs before anything is installed. Servers that need no account of their own come from the catalog; a server that needs a paid plan stays in the skill catalog instead.
+
+## Memory
+
+Memory is a local SQLite database with full-text search, kept per project. It holds project knowledge, sources, recent work, and anything you import: ChatGPT `conversations.json`, the verified Codex rollout subset, OpenCode session exports, and T-Rex session exports. Other formats are not supported and say so. Imports are previewed and matched to a project before anything is written; an uncertain match stays unassigned.
+
+Search is project-scoped and uses lexical retrieval, with an optional local embedding model for semantic retrieval. When that model is unavailable, search falls back to lexical rather than failing. Current source and tests always outrank memory.
+
+## Preview
+
+When a request needs a page on this computer, T-Rex serves the project folder on the loopback address, at a port it picks. The server listens on the loopback address only, answers `GET` and `HEAD`, serves only files inside the project, never lists a folder, and never serves hidden files such as `.env` or `.git`. It stops with T-Rex. The embedded web preview loads local files from the previewed folder and pages on this computer; anything else is blocked.
+
+## Changes, acceptance and undo
+
+Every request records the files it changed, with the kind of change and the lines added and removed. A change T-Rex put back is marked as reverted rather than removed from the record. For a Git project, T-Rex saves a snapshot before the first write, under a ref of its own, using a temporary index so the working tree, the index and your branches are untouched. **Undo** restores that snapshot. Snapshot refs are deleted with the session they belong to.
+
+When a build finishes, the result panel shows what the run verified and what it changed, and the decision is yours: **Accept result** records the session as accepted, **Request revision** opens the composer for your own words about what to change, and **Run again** repeats the request. T-Rex does not mark a build as accepted on your behalf.
+
+## Where your data lives
+
+Settings are a single `settings.json` with a schema version and step-by-step migrations; a file written by a newer version is read as far as possible and not rewritten until you change something. Each project has its own small profile, keyed by the project path, holding its agents, models, instructions, ignored folders, write permission and trust. Settings can be exported and imported, and every import prints the changes and asks before applying them.
+
+| Data | Windows |
+| --- | --- |
+| Settings, project profiles, sessions, skills, backups | `%LOCALAPPDATA%\Trex` |
+| Logs | `%LOCALAPPDATA%\Trex\logs` |
+| Cache | `%LOCALAPPDATA%\Trex\cache` |
+
+Sessions are one JSON file each, plus an index for listing and search, and are saved after every step of a request. T-Rex keeps no account, no server and no telemetry; the only outbound traffic is an update check, a skill or tool you install, and the agents themselves, which talk to their own providers under their own terms.
+
+Secrets, where a skill or a provider needs one, go to the operating system's secure store (DPAPI on Windows, Keychain on macOS, Secret Service on Linux), not into settings or logs. Logs and diagnostics pass through a redactor that strips keys, tokens, passwords and private keys.
+
+## Known limits
+
+- T-Rex has been used by hand on Windows 10 x64 only. macOS, Linux and Windows on ARM are built and tested by CI, which does not start a desktop session. [Platforms](PLATFORMS.md) has the details.
+- Four adapters are marked Stable (Codex, Antigravity, Claude Code and OpenCode) and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
+- Spino controls Windows only. On macOS and Linux its tools are not part of the package.
+- Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is on the [roadmap](ROADMAP.md).
+- There is no budget setting. Usage is shown only where an agent reports it, and it is never estimated.
+- These builds are unsigned: no certificate is configured for this release, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in the [install guide](INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag.
+- T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
+- On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
+- Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Other history formats cannot be imported.

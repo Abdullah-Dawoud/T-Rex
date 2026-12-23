@@ -1,296 +1,200 @@
 <p align="center">
-  <img src="src/Trex.Desktop/Assets/trex-512.png" alt="T-Rex" width="150">
+  <img src="src/Trex.Desktop/Assets/trex-512.png" alt="T-Rex" width="112">
 </p>
 
 <h1 align="center">T-Rex</h1>
 
 <p align="center">
+  <b>Your AI agents work as one team. Your computer listens to your voice.</b><br>
+  One free, open-source app for Windows, macOS and Linux.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Abdullah-Dawoud/T-Rex/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abdullah-Dawoud/T-Rex?label=release&color=5b7cfa"></a>
   <a href="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Abdullah-Dawoud/T-Rex/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/Abdullah-Dawoud/T-Rex/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abdullah-Dawoud/T-Rex"></a>
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
-</p>
-
-<p align="center"><b>One workspace where all the AI agents on your computer work together as a team, with shared memory and smart token spending.</b></p>
-
-<p align="center">
-  <a href="#download-and-install">Download</a> ·
-  <a href="#highlights">Highlights</a> ·
-  <a href="#features-in-detail">Features in detail</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
+  <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-555">
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="T-Rex at work: the agents run, the capability graph lights up as tools and files are used" width="900">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#what-you-can-say">What you can say</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#questions">Questions</a> ·
+  <a href="docs/README.md">Documentation</a>
 </p>
 
-T-Rex is a desktop app, plus a `trex` terminal command, that runs a team of AI agents on your own computer. You describe the work, T-Rex plans it, hands each part to the right agent, and shows you the result. Its other side, **[Spino](SPINO.md)**, controls the whole computer by voice.
+<p align="center">
+  <img src="docs/images/hero.png" alt="T-Rex with a finished team request, and Spino's small window floating over it" width="100%">
+</p>
 
-## Why T-Rex
-
-AI agents are powerful on their own, but using several of them has a cost. Memory, notes and instructions end up scattered across tools, and some of them disappear when you switch. Skills, plugins and tools are never shared between agents, so you set them up again for each one.
-
-T-Rex fixes that. Your agents stop being separate tools and start working as one team, on one project, with one shared memory.
-
-## Highlights
-
-- **One team, many agents.** T-Rex scans your computer, finds the agents you already have, such as Claude Code, Codex, OpenCode or Antigravity, and makes them work as one team. A leader plans, the others work in parallel, and no two tasks touch the same file at once. It goes beyond coding: research, design, documents and any other task your agents can do.
-- **Spino, your voice on the computer.** Say what you want in Arabic, English or both, and Spino does it: apps, windows, websites, forms, files. It works in its own window while you use yours, asks before it sends or deletes, and hands a big job to the T-Rex team when you agree. Windows for now. [More about Spino](SPINO.md).
-- **Shared memory.** Each agent keeps its own memory, so notes and instructions get lost when you switch. T-Rex keeps one local project memory that every agent can search, and it can import the history you already have from your agents, such as Codex or OpenCode.
-- **Smart spending.** Give each agent two percentages: how hard a task it takes, and how much it is used. Your strongest model plans and takes the hard tasks, and a cheaper or free one (for example DeepSeek through OpenCode) handles the routine work. If an agent fails or runs out of quota, its work moves to the next one.
-- **A ready library.** Skills and MCP servers from a curated catalog, set up once and used by every agent. The catalog is pinned to exact versions and checksummed, free options are marked, and the library keeps growing with every release.
-- **Teams for your field.** Pick a team for software, marketing, design, 3D or video, or leave it on Auto. T-Rex reads your request, and only when it needs extra tools does it find the skills and MCP servers that fit and set them up, so you don't have to be an expert. It can set up free, open-source options from the catalog when you don't have a program, for example installing Blender and its MCP server, then using a matching skill to drive it. Catalog items install after one question, or silently with Full Access. Anything from an outside source always asks first.
-- **A second opinion.** The leader reviews what another agent did, so no agent grades its own work.
-- **Local.** No T-Rex account, no server, no telemetry. Desktop app and terminal, on Windows, macOS and Linux.
-
-T-Rex is an early release and is developed continuously. New skills and MCP servers are added and the library is updated with every release. See [Current state and known limitations](#current-state-and-known-limitations) and the [changelog](CHANGELOG.md).
-
-## How it works
-
-```mermaid
-flowchart LR
-    U([Your request]) --> L{{Leader agent<br/>plans the work}}
-    L --> A[Strong agent<br/>hard tasks]
-    L --> B[Cheaper or free agent<br/>routine tasks]
-    L --> C[Any other agent<br/>on your computer]
-    A & B & C <--> M[(Shared project memory)]
-    A & B & C <--> T[[Skills and MCP tools<br/>set up once]]
-    A & B & C --> R{{Leader reviews<br/>the result}}
-    R --> O([You accept it])
-```
-
-1. You describe the work. T-Rex decides whether it needs a plan at all.
-2. The leader splits it into tasks and gives each one to the agent that fits it best, by confidence and remaining quota.
-3. Agents work in parallel, share one memory, and use the same set of skills and tools.
-4. Another agent reviews the result, and you decide whether to accept it.
-
-## Get started in a minute
-
-1. Install at least one agent you already use and sign in to it.
-2. [Install T-Rex](#download-and-install): one file, or one command.
-3. Open a project, or just start a chat, and describe what you want. Leave the team on Auto if you are not sure.
-
-## See it in action
+## Two sides, one app
 
 <table>
   <tr>
-    <td colspan="2"><img src="docs/images/who-did-what.png" alt="Execution summary: Claude Code and OpenCode worked on the same request, with tokens and time per agent"><br><b>Several agents, one request.</b> Claude Code and OpenCode worked on the same request, and the summary shows the tokens and time each one used.</td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="docs/images/graph-map.png" alt="The capability graph: agents, tools, files and skills, with similar tools folded into one counted symbol" width="380"><br><b>See everything at once.</b> Agents, tools, files and skills in one live graph. Many similar tools fold into a single symbol, like these 34 tools.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/auto-team.png" alt="Pick a team, or leave it on Automatic"><br><b>Auto team mode.</b> Pick a team for your field, or let T-Rex choose for each request.</td>
-    <td width="50%"><img src="docs/images/roles.png" alt="Agent roles: Primary Leader, Backup Leader, Backup Worker, Normal Worker"><br><b>Roles for every agent.</b> One leader plans and reviews. Backups take over when an agent fails.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/confidence-consumption.png" alt="Confidence and consumption sliders for an agent"><br><b>Confidence and consumption.</b> Strong agents get the hard tasks, cheaper ones get the routine work, and nobody goes past the limit you set.</td>
-    <td width="50%"><img src="docs/images/catalog.png" alt="Skills, MCP servers and programs in one list"><br><b>One library for every agent.</b> Skills, MCP servers and programs in one place, installed once.</td>
+    <td width="50%" valign="top">
+      <h3>T-Rex: a team for the big work</h3>
+      Describe what you want. T-Rex plans it, gives each part to the agent that fits it best, runs the parts side by side, and has the result reviewed before you see it.
+      <br><br>
+      Code, research, documents, design, video: anything your agents can do.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Spino: hands for right now</h3>
+      Say it, and Spino does it on your computer: opens programs, fills in forms, moves files, writes messages, draws.
+      <br><br>
+      It works in its own window while you use yours. Spino controls Windows computers.
+    </td>
   </tr>
 </table>
 
-## Contents
+A switch at the top of the sidebar moves between them. Each can offer work to the other, and you decide.
 
-- [Download and install](#download-and-install)
-- [Features in detail](#features-in-detail)
-- [Build from source](#build-from-source)
-- [Where your data lives](#where-your-data-lives)
-- [How it is put together](#how-it-is-put-together)
-- [Current state and known limitations](#current-state-and-known-limitations)
-- [Contributing](#contributing)
-- [License](#license)
+## Install
 
-## Download and install
-
-**Windows:** download **[T-Rex-Setup.exe](https://github.com/Abdullah-Dawoud/T-Rex/releases/latest/download/T-Rex-Setup.exe)** and open it. That is all: it installs T-Rex with Spino, and starts it.
-
-Or paste one line in PowerShell:
+**Windows:** download **[T-Rex-Setup.exe](https://github.com/Abdullah-Dawoud/T-Rex/releases/latest/download/T-Rex-Setup.exe)** and open it. That's all. Or paste this in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install.ps1 | iex
 ```
 
-**macOS and Linux:** paste one line in the terminal:
+**macOS and Linux:** paste this in the terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Abdullah-Dawoud/T-Rex/main/install/trex-install.sh | sh
 ```
 
-Every way installs the newest release for your user only, with no administrator rights and nothing else to install first (.NET and Python are inside). The installer checks the release's signature and checksum, resumes a dropped download, and puts the previous version back if a step fails. T-Rex then updates itself from inside the app.
+Nothing else to install first, and no administrator rights. T-Rex updates itself from inside the app.
 
-These builds have no publisher certificate yet, so Windows may show "Windows protected your PC" for the setup file: choose **More info**, then **Run anyway**. The one-line commands usually start without a warning. [docs/INSTALL.md](docs/INSTALL.md) covers verifying, offline installs, updating and removing. To build it yourself, see [Build from source](#build-from-source).
-
-## Features in detail
-
-### Projects
-
-A project is a folder you open. T-Rex lists it, tracks what changes in it, and keeps settings per project: which agents take part, model and effort per agent, extra instructions sent to every agent, ignored folders, whether the project may be written at all, and whether it is trusted. The same project opened in the desktop app and in `trex` is one project, with one history.
-
-### Agents
-
-T-Rex starts an agent as a separate program with a fixed argument list and the prompt on standard input, working in the project folder. There is no "run any command" agent. Each adapter declares what it can do, which platforms it runs on, where its data goes, and how many runs it allows at once.
-
-| Adapter | Runs | Stability |
+| | Download | On disk |
 | --- | --- | --- |
-| Codex | `codex` | Stable |
-| Antigravity | `agy` | Stable |
-| Claude Code | `claude` | Stable |
-| OpenCode | `opencode` | Stable |
-| Hermes | `hermes` | Beta |
-| T-Rex Models | any AI model you connect with your own API key | Beta |
-| Ollama | local models through the Ollama server | Beta |
+| Windows, with Spino | about 175 MB | about 410 MB (half of it is Spino) |
+| macOS and Linux | 80 to 90 MB | |
 
-Availability depends on what is installed and signed in. T-Rex detects each agent, shows the state it found, and stops sending work to an agent that just failed. Sign-in runs the agent's own login in a visible terminal, so the credentials stay with the agent.
+> [!NOTE]
+> The app has no paid publisher certificate yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Every package is checked against T-Rex's own signature before it is installed. More in the [install guide](docs/INSTALL.md).
 
-### Approvals and permission scopes
+Then:
 
-Permissions are separate switches, not one switch: read project files, read files outside the project, write project files, run commands, use the browser, control the computer, use the network, use MCP tools, send externally, and perform destructive actions.
+1. **Connect an agent.** T-Rex finds the ones you already have: Claude Code, Codex, OpenCode, Antigravity and more. An API key or a local Ollama model works too.
+2. **Ask for something.** Leave the team on Automatic if you are not sure.
+3. **Talk to Spino.** Press `Ctrl+Alt+Space` in any program and say what you want.
 
-Above them sits an approval mode: **Ask every time**, **Smart approvals**, or **Trust this session** (which resets when T-Rex restarts). A decision can be remembered at a scope that matches the thing it covers: once, this task, this session, this project, or this project with this provider. A remembered approval is checked again against the project and the capability before it is used, is listed under Settings, and can be revoked. There is no global always-allow.
+## What you can say
 
-Shell commands from an agent follow one policy. Without Full Access an agent may run a short list of read-only commands, such as `git status` and version probes, plus the exact commands you approved for this request. A denied command becomes a question that shows the whole command; a command longer than 2000 characters or spread over several lines cannot be shown in full, so it is refused rather than partly approved.
-
-Full Access is granted per request, printed, confirmed once, recorded in `access-grants.jsonl`, and never saved. It widens what the agents and T-Rex's own tools may do for that request; the browser, computer control, sending and destructive switches keep their own answers.
-
-### Plans and the live view
-
-A request is classified before any model call: chat, question, plan, or build. Chat and question run once, read-only, with a small prompt. A build asks the leader agent for a JSON plan whose status is one of `CONTINUE`, `COMPLETE`, `BLOCKED` or `NEEDS_INPUT`, with tasks that carry dependencies, owned files, an executor, a phase and the output they owe. An invalid plan gets one repair attempt. A question goes to you, and your answer joins the context.
-
-Tasks run in parallel where dependencies and file ownership allow, up to the per-agent and global limits, and two tasks never own the same file at once. Every claimed file change is verified against the folder, a task that declared an output it never produced does not count as done, and the leader reviews the result before T-Rex reports it. A review done by the agent that did the work is shown as "Checked by the agent itself", not as an independent review.
-
-The plan is pinned above the conversation as it exists, not as it was promised: the bar shows done, left, the active task with a running timer, and the task list, all counted from the live task states.
-
-### Skills
-
-A skill gives agents extra know-how or an extra tool. Two kinds are supported: instruction skills in the open Agent Skills format (a folder with `SKILL.md`), and MCP tool servers. T-Rex never runs skill content itself; agents use a skill inside their own permissions.
-
-The catalog ships inside the app, pinned to a commit with a SHA-256 for every file. Installing checks the operating system, the minimum T-Rex version and any required programs, shows the permissions the skill declares, and lets you set each one to always allow, ask each time, or do not allow. Skills are enabled per agent and per team, and a skill whose files changed since install is turned off at the next start.
-
-### MCP servers and the catalogue
-
-T-Rex owns the connected-tool layer for every agent: it opens the connection, gives the agent the tool names and schemas, validates each requested call and returns the result. Connected calls are deny-by-default. A call runs without a question only when T-Rex itself classified it as read-only, by object identity rather than by name. Every other call asks with the exact server, tool, redacted arguments and a server fingerprint, and the approval is compared again immediately before dispatch.
-
-The Tools page is one list with a type on every row: skill, MCP server, connector, GitHub project, program or extension. Each row states its source, status and what it needs before anything is installed. Servers that need no account of their own come from the catalog; a server that needs a paid plan stays in the skill catalog instead.
-
-### Memory
-
-Memory is a local SQLite database with full-text search, kept per project. It holds project knowledge, sources, recent work, and anything you import: ChatGPT `conversations.json`, the verified Codex rollout subset, OpenCode session exports, and T-Rex session exports. Other formats are not supported and say so. Imports are previewed and matched to a project before anything is written; an uncertain match stays unassigned.
-
-Search is project-scoped and uses lexical retrieval, with an optional local embedding model for semantic retrieval. When that model is unavailable, search falls back to lexical rather than failing. Current source and tests always outrank memory.
-
-### Preview
-
-When a request needs a page on this computer, T-Rex serves the project folder on the loopback address, at a port it picks. The server listens on the loopback address only, answers `GET` and `HEAD`, serves only files inside the project, never lists a folder, and never serves hidden files such as `.env` or `.git`. It stops with T-Rex. The embedded web preview loads local files from the previewed folder and pages on this computer; anything else is blocked.
-
-### Changes, acceptance and undo
-
-Every request records the files it changed, with the kind of change and the lines added and removed. A change T-Rex put back is marked as reverted rather than removed from the record. For a Git project, T-Rex saves a snapshot before the first write, under a ref of its own, using a temporary index so the working tree, the index and your branches are untouched. **Undo** restores that snapshot. Snapshot refs are deleted with the session they belong to.
-
-When a build finishes, the result panel shows what the run verified and what it changed, and the decision is yours: **Accept result** records the session as accepted, **Request revision** opens the composer for your own words about what to change, and **Run again** repeats the request. T-Rex does not mark a build as accepted on your behalf.
-
-## Build from source
-
-### Prerequisites
-
-| Requirement | Why |
+| To Spino | What happens |
 | --- | --- |
-| .NET 10 SDK | `global.json` holds the SDK pin, with roll-forward to a later feature band, and every project targets .NET 10. |
-| Windows 10 (1809 or newer) or Windows 11, x64 or ARM64 | The desktop app is built for both, and the manifest declares Windows 10 and 11. |
-| About 1 GB of free space on the build drive | The Windows build stops before compiling if less is free. |
-| Internet access for the first restore | NuGet packages are restored from nuget.org. |
-| No administrator rights | The app runs as the signed-in user (`asInvoker`), and installs nothing machine-wide. |
+| "Open Paint and draw a house with a red roof" | It opens Paint and draws it |
+| "Tell Sara on WhatsApp I'm ten minutes late" | It finds Sara, writes the message, and waits for you to press **Send** |
+| "Fill in this form from my CV" | It reads every field at once, fills them in, and leaves the submit button to you |
+| "Put this month's receipts in one Excel sheet" | It reads the files, makes the sheet and opens it |
+| "Build a small table with four legs in Blender" | It builds it in Blender's open window |
 
-Git is not required to build. When it is present, the build stamps the commit into the assembly so two builds of the same version can be told apart.
+| To T-Rex | What happens |
+| --- | --- |
+| "Add online ordering to this site" | One agent plans, others build and test, another one reviews |
+| "Compare these three contracts and write a summary" | Agents read in parallel and hand you one document |
+| "Find out why the tests fail and fix it" | You see every step and every changed file, and can undo it all |
 
-### Build, test, run
+<p align="center">
+  <img src="docs/images/spino.png" alt="A chat with Spino, with a message waiting for Send or Cancel" width="100%">
+</p>
 
-From the repository root in PowerShell:
+## How it works
 
-```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:AVALONIA_TELEMETRY_OPTOUT = '1'
+```mermaid
+flowchart LR
+    U([You ask]) --> L{{A leader plans}}
+    L --> A[Strong agent<br/>hard parts]
+    L --> B[Cheaper or free agent<br/>routine parts]
+    A & B <--> M[(Shared memory,<br/>skills and tools)]
+    A & B --> R{{The result is reviewed}}
+    R --> O([You accept it, or undo it])
+```
 
-dotnet build Trex.slnx
-dotnet test tests/Trex.Tests
-dotnet test tests/Trex.Desktop.Tests
+- **No agent starts from zero.** They share one project memory, one set of skills and one set of tools.
+- **Your best model is saved for the hard parts.** If an agent fails or runs out of quota, its work moves to the next one.
+- **You stay in charge.** T-Rex asks before it changes files, shows every change, and can put a Git project back as it was.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/graph.png" alt="The graph of a request: agents, tasks and tools"><br><b>See who did what.</b> Every agent, task and tool of a request in one live picture.</td>
+    <td width="50%"><img src="docs/images/usage.png" alt="Tokens, cost and time of each agent"><br><b>See what it cost.</b> Tokens, money and time for each agent, as the agent reports them.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/tools.png" alt="The library of skills and tools"><br><b>One library for all of them.</b> More than 200 skills, tools and programs. Set one up once and every agent can use it.</td>
+    <td width="50%"><img src="docs/images/spino-settings.png" alt="Spino's settings, with How Spino works"><br><b>Watch it, or let it fly.</b> Spino can work behind the scenes at full speed, or click and type in front of you.</td>
+  </tr>
+</table>
+
+## What Spino will not do
+
+- **Send a message by itself.** Spino's own tools write it and stop. It goes when you press Send, exactly as the card shows it.
+- **Delete or end things quietly.** Its own tools need your yes for that.
+- **Touch what is dangerous.** Formatting a drive, deleting system folders, turning off the antivirus and reading saved passwords or private keys are refused, even if you say yes.
+- **Get in your way.** Say stop, press **End**, or talk over it, and everything it started ends.
+
+More about it in the [Spino guide](SPINO.md).
+
+## Questions
+
+<details>
+<summary><b>Is it free?</b></summary>
+<br>
+T-Rex is free and open source. The agents and models keep their own prices: use a subscription you already have, a free model, or one that runs on your computer.
+</details>
+
+<details>
+<summary><b>Do I need to know programming?</b></summary>
+<br>
+No. Describe what you want in your own words. When a task needs a tool you don't have, T-Rex offers one from its library and sets it up.
+</details>
+
+<details>
+<summary><b>Where does my data go?</b></summary>
+<br>
+There is no T-Rex account, server or tracking. Chats, memory and settings stay on your computer, and keys stay in the system's secure store. The agents and models you choose receive what they need to do the work, under their own terms. See <a href="docs/SECURITY.md">Security and privacy</a>.
+</details>
+
+<details>
+<summary><b>Which agents work?</b></summary>
+<br>
+Claude Code, Codex, OpenCode and Antigravity are stable. Hermes, Ollama and any model with your own API key are in beta. See <a href="docs/AGENTS.md">Agents</a>.
+</details>
+
+<details>
+<summary><b>What does Spino need?</b></summary>
+<br>
+A Windows computer and one model. A free Groq key is the fastest way to start; without a key, Spino uses an agent you already have. The wake word is recognised on your computer and is off until you turn it on.
+</details>
+
+<details>
+<summary><b>What is not finished?</b></summary>
+<br>
+Spino controls Windows only. T-Rex has been used by hand on Windows 10; other systems are built and tested automatically. See <a href="docs/PLATFORMS.md">Platforms</a> and <a href="docs/FEATURES.md#known-limits">Known limits</a>.
+</details>
+
+## Build it yourself
+
+You need the .NET 10 SDK.
+
+```sh
+git clone https://github.com/Abdullah-Dawoud/T-Rex.git
+cd T-Rex
 dotnet run --project src/Trex.Desktop
 ```
 
-To run it with Spino's tools on Windows, use `.\start-trex.ps1` instead: it sets them up (Python 3.11 or newer), builds T-Rex and starts it.
+On Windows, `.\start-trex.ps1` also sets up Spino's tools. There is a terminal command too: `trex help`.
 
-`dotnet run --project src/Trex.Cli -- help` lists the terminal commands, which include `trex run`, `trex doctor`, `trex agents`, `trex sessions`, `trex memory`, `trex skills`, `trex settings` and `trex repair`.
-
-The engine tests start `tests/Trex.FakeAgent`, a program that speaks the protocols of Codex, Antigravity and Claude Code, so no account and no real agent are needed. The desktop tests render the Avalonia views headless. `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads the catalog sources from GitHub and checks every file hash.
-
-To keep everything in one folder, set `TREX_HOME` before running. The tests do this already, so they never touch your own settings or sessions.
-
-### Notes for a first run
-
-Nothing works until at least one agent is installed and signed in. T-Rex detects agents but does not install one or change an agent's global configuration on its own. On Windows the embedded browser depends on the WebView2 runtime.
-
-## Where your data lives
-
-Settings are a single `settings.json` with a schema version and step-by-step migrations; a file written by a newer version is read as far as possible and not rewritten until you change something. Each project has its own small profile, keyed by the project path, holding its agents, models, instructions, ignored folders, write permission and trust. Settings can be exported and imported, and every import prints the changes and asks before applying them.
-
-| Data | Windows |
+| | |
 | --- | --- |
-| Settings, project profiles, sessions, skills, backups | `%LOCALAPPDATA%\Trex` |
-| Logs | `%LOCALAPPDATA%\Trex\logs` |
-| Cache | `%LOCALAPPDATA%\Trex\cache` |
+| [Features in detail](docs/FEATURES.md) | Everything T-Rex does, and its limits |
+| [Architecture](docs/ARCHITECTURE.md) | How the code is put together |
+| [Development](docs/DEVELOPMENT.md) | Building, testing, packaging |
+| [Contributing](CONTRIBUTING.md) | How to help |
+| [Changelog](CHANGELOG.md) | What is new |
 
-Sessions are one JSON file each, plus an index for listing and search, and are saved after every step of a request. T-Rex keeps no account, no server and no telemetry; the only outbound traffic is an update check, a skill or tool you install, and the agents themselves, which talk to their own providers under their own terms.
-
-Secrets, where a skill or a provider needs one, go to the operating system's secure store (DPAPI on Windows, Keychain on macOS, Secret Service on Linux), not into settings or logs. Logs and diagnostics pass through a redactor that strips keys, tokens, passwords and private keys.
-
-## How it is put together
-
-### Three programs, one engine
-
-```text
-src/Trex.Core      platform-independent engine (class library)
-src/Trex.Desktop   desktop app (Avalonia)            -> T-Rex.exe
-src/Trex.Cli       terminal command
-tests/             engine tests, headless UI tests, and the fake agent
-```
-
-`Trex.Core` holds everything that is not a window: platform services, the process runner, agent adapters, orchestration, sessions, skills, memory, settings and updates. `TrexCore` is the composition root both programs build. Code that differs between operating systems goes behind `IPlatformService`, so Core has one place that knows about folders, PATH, secure storage and notifications.
-
-Agents and helper programs are started only through `ProcessRunner`: exact argument lists, no shell, UTF-8 standard input without a byte-order mark, concurrent output capture, timeouts, cancellation and whole-process-tree cleanup.
-
-### The run loop
-
-`RequestEngine` is the part worth reading first. It classifies the request, builds the prompt for the leader, parses the returned JSON plan into tasks, then schedules them: dependencies first, an agent that is healthy and able, the per-agent concurrency limit, and no two tasks owning the same file. Before the first write it asks for approval and takes the snapshot. Each executor returns its result and any messages; T-Rex verifies the claimed changes against the folder, delivers agent-to-agent questions as short read-only turns, then asks the leader to review. Session state is written after every step, which is what makes a crash recoverable.
-
-### The approval path
-
-`ExecutionAccess` is the single place that turns a request's permissions into what one invocation may do, for every adapter, so chat, question, plan, build, review and tester calls get the same rights. `ApprovalCoordinator` and `ScopedApproval` handle a decision: what it covers, how long it lasts, and whether it can be remembered at all. Sensitive gates cannot be remembered, and a saved approval never changes a permission switch. `CommandPolicy` produces the command rules each agent is started with, and `McpCallPolicy` decides what a connected tool call needs before it runs.
-
-### The desktop UI
-
-Views are built in C# rather than XAML, apart from the design system in `App.axaml`. `MainWindow` owns navigation, the command palette and the single-instance guard; `Workspace` is the controller between engine events and the views; the pages under `Pages/` are Home, Live work, Projects, Memory, Teams, Tools, AI Team, Skills, Activity, Downloads and Settings. A workspace panel beside the conversation shows what the current work produced: changes, browser pages, commands, previews and files. Theme tokens have light, dark and high-contrast sets, and text size scales the type ramp.
-
-Model reasoning is never requested, read or displayed. Agent output is shown as text, and every message in the interface comes from what an agent returned or from what T-Rex itself did.
-
-## Current state and known limitations
-
-The version this checkout builds is in the [`VERSION`](VERSION) file at the repository root. T-Rex is usable, and it is early.
-
-- Real-device testing is Windows only. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) (dated 2026-09-24, and written before the current version) records one Windows 10 Pro x64 machine tested end to end; macOS and Linux are supported in source and exercised by CI on hosted runners, which do not start a desktop session.
-- Four adapters are marked Stable (Codex, Antigravity, Claude Code and OpenCode) and the rest are Beta. A beta adapter has not been run against enough real accounts to call it settled.
-- Spino controls Windows only. On macOS and Linux its tools are not part of the package.
-- Parallel work is kept apart by file ownership, not by separate Git worktrees. That is weaker for broad changes, and worktree isolation is listed as future work in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-- There is no budget setting. Usage is shown only where an agent reports it, and it is never estimated.
-- These builds are unsigned: no certificate is configured for this release, so an unsigned Windows build gets a SmartScreen warning and a hand-downloaded macOS build needs the first-launch step in [`docs/INSTALL.md`](docs/INSTALL.md). The one-command install avoids the macOS block because curl does not set the quarantine flag. [`reports/platform-compatibility.md`](reports/platform-compatibility.md) records the same state.
-- T-Rex does not intercept an agent's own shell. A command an agent runs itself, outside T-Rex's tools, does not pass through these approvals, and at a high native access level such a command can run without asking.
-- On Windows the data folder inherits your profile's permissions. On a shared computer, keep it in a profile only you can sign in to.
-- Memory import covers ChatGPT, Codex, OpenCode and T-Rex exports only. Other history formats cannot be imported.
-
-## Contributing
-
-[`CONTRIBUTING.md`](CONTRIBUTING.md) has the rules: keep `Trex.Core` platform-independent, add agents as adapters rather than as command runners, and record runtime dependencies in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
-[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) covers the build, the tests, the skill catalog, adding an adapter and settings migrations. `docs/` is indexed in [`docs/README.md`](docs/README.md), and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the longer version of the section above.
+Ideas and questions are welcome in [Discussions](https://github.com/Abdullah-Dawoud/T-Rex/discussions), and problems in [Issues](https://github.com/Abdullah-Dawoud/T-Rex/issues).
 
 ## License
 
-T-Rex is open source under the MIT License. The full text is in [LICENSE](LICENSE).
+[MIT](LICENSE). Made by [Abdullah Dawoud](https://github.com/Abdullah-Dawoud).

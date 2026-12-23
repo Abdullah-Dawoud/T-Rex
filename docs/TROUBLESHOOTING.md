@@ -19,7 +19,7 @@ Start with **Settings → Diagnostics** (or `trex doctor`). It lists T-Rex's ver
 | T-Rex misbehaves after installing a skill | Start in **safe mode** (`trex --safe-mode`), remove the skill, restart normally. |
 | "Could not reach the skill source" / update check fails | You are offline or GitHub is unreachable. T-Rex keeps working; try later. |
 | Checksum mismatch during install or update | The download was damaged or altered. Nothing was installed. Download again; if it repeats, report it. |
-| macOS: "cannot check T-Rex for malicious software" | See [INSTALL.md](INSTALL.md#macos-first-launch-of-an-unsigned-build). |
+| macOS: "cannot check T-Rex for malicious software" | See [INSTALL.md](INSTALL.md#macos-first-launch). |
 | Windows: SmartScreen warning | See [INSTALL.md](INSTALL.md#windows-smartscreen). |
 | `trex` is not found in a new terminal | Windows: open a new terminal after installing. macOS/Linux: add `~/.local/bin` to your PATH. |
 | A request was **Interrupted** | T-Rex closed while it ran. Nothing was restarted. Check the changed files in Sessions, then **Retry** or **Continue**. |
@@ -28,4 +28,4 @@ Start with **Settings → Diagnostics** (or `trex doctor`). It lists T-Rex's ver
 | Autodesk host works, but no application is connected | Open Revit or AutoCAD and load the T-Rex integration if needed, then press **Test again**. If the application fails before opening a document, repair that application first; T-Rex cannot attach to a process that did not finish starting. |
 | Autodesk application is connected, but no document is available | Open a drawing or model, then press **Test again**. T-Rex checks the live document on each discovery call. |
 
-Logs: `%LOCALAPPDATA%\T-Rex\logs` (Windows), `~/Library/Logs/T-Rex` (macOS), `~/.local/state/trex/logs` (Linux). One JSON line per event, secrets redacted.
+Logs: `%LOCALAPPDATA%\Trex\logs` (Windows), `~/Library/Logs/T-Rex` (macOS), `~/.local/state/trex/logs` (Linux). One JSON line per event, secrets redacted.

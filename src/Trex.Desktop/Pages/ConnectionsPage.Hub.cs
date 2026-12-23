@@ -519,7 +519,8 @@ public sealed partial class ConnectionsPage
                 null, row.Library?.Entry is { Install: IntegrationInstall.Command } command && !row.Installed ? "Runs: " + command.InstallCommandText : null);
             primary.IsEnabled = !_capabilityBusy;
             AutomationProperties.SetName(primary, $"{label}: {row.Name}");
-            footer = Kit.Wrap(primary, toggle);
+            // A card whose first button already opens its details needs no second "Details" beside it.
+            footer = label == "Details" ? Kit.Wrap(open ? toggle : primary) : Kit.Wrap(primary, toggle);
         }
         if (footer is WrapPanel wrap) { wrap.ItemSpacing = 8; wrap.LineSpacing = 6; }
 

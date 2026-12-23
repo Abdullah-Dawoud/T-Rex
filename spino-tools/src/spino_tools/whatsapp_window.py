@@ -567,4 +567,3 @@ class Window:
             if said:
                 out.append({"from": "me" if entry["mine"] else "them", "text": " ".join(said)[:600]})
         return out
-

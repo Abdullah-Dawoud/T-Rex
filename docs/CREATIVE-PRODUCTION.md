@@ -30,7 +30,7 @@ The leader writes the plan. For a request to make an ad, video, storyboard or vo
 
 3D work is planned only if one of these is true:
 
-1. The request asks for it: "3D", "three-dimensional", "Blender", "CGI", `.blend`, `.glb`, `.fbx`, or Arabic equivalents. "No 3D", "without 3D" and "2D only" turn it off again.
+1. The request asks for it: "3D", "three-dimensional", "Blender", "CGI", `.blend`, `.glb`, `.fbx`, or the same words in another language. "No 3D", "without 3D" and "2D only" turn it off again.
 2. The leader writes a task whose objective starts with `3D-REQUIRED:` followed by a specific reason (at least 20 characters) why 2D cannot deliver an essential asset.
 
 If a plan for a production request contains Blender or 3D work without either, the plan is rejected and the leader gets one repair attempt with the reason. Standard ads use 2D design, images, typography, motion graphics and stills with camera moves, assembled with FFmpeg.
@@ -46,7 +46,7 @@ The projects below are in **Tools > Discover** (GitHub library) with source, lic
 | Video | [mifi/editly](https://github.com/mifi/editly) | MIT | 5.6k stars, last push May 2025. Needs OpenGL. |
 | Video skills | [remotion-dev/skills](https://github.com/remotion-dev/skills) | none declared | 7.9k stars |
 | Video MCP | [KyaniteLabs/kinocut](https://github.com/KyaniteLabs/kinocut) | Apache-2.0 | New project, 279 stars |
-| Voice | [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) | GPL-3.0 | 6.4k stars. Arabic voices. `pip install --user piper-tts` |
+| Voice | [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) | GPL-3.0 | 6.4k stars. Voices in many languages. `pip install --user piper-tts` |
 | Voice | [espeak-ng/espeak-ng](https://github.com/espeak-ng/espeak-ng) | GPL-3.0 | 7k stars. Fallback voice. |
 | Voice | [hexgrad/kokoro](https://github.com/hexgrad/kokoro) | Apache-2.0 | 10k stars. English; large PyTorch download. |
 | Images | [Comfy-Org/ComfyUI](https://github.com/Comfy-Org/ComfyUI) | GPL-3.0 | 148k stars. Models are large. |
@@ -64,7 +64,7 @@ Files an agent claims are checked structurally before the task completes (`Artif
 ## Before the first run
 
 * FFmpeg and ffprobe on PATH (already a Production program).
-* Python 3.9+ and `pip install --user piper-tts`, then download a voice, for example `ar_JO-kareem-medium`, from the rhasspy/piper-voices repository. Arabic narration works best with diacritics.
+* Python 3.9+ and `pip install --user piper-tts`, then download a voice, for example `en_US-lessac-medium`, from the rhasspy/piper-voices repository.
 * Optional: MoviePy, ImageMagick, ComfyUI (needs a GPU and several GB of models), Blender (only for 3D requests).
 * At least one enabled agent that can edit files and run commands.
 
@@ -85,5 +85,5 @@ Only heavy desktop apps and GPU engines (ComfyUI, VoiceStudio, Blender itself, K
 
 ## Auto (Smart Multi-Team) and Full Access
 
-* The Team picker starts on **Auto (Smart Multi-Team)**. For each request T-Rex combines the teams it needs: for an ad with 3D, an Arabic voice-over and a video edit it uses Creative Director, 3D, Video, Voice & Sound and Quality Assurance. 3D is added only when the request asks for it. The choice is rule-based and free of cost, and the leader's brief lists the chosen and the skipped teams. Picking a team by hand turns Auto off.
+* The Team picker starts on **Auto (Smart Multi-Team)**. For each request T-Rex combines the teams it needs: for an ad with 3D, a voice-over and a video edit it uses Creative Director, 3D, Video, Voice & Sound and Quality Assurance. 3D is added only when the request asks for it. The choice is rule-based and free of cost, and the leader's brief lists the chosen and the skipped teams. Picking a team by hand turns Auto off.
 * **Full Access** reaches every executor task of the plan, for every provider (`ExecutionAccess`). For Antigravity it selects the sandboxed workspace mode (`--sandbox --mode auto`) even when skills are supplied and even for a verification task that lists no output file but runs ffprobe. Planning calls, reviews and direct answers stay read-only. A request to make an ad, video, voice-over or storyboard is classified as work to do, never as a read-only question.

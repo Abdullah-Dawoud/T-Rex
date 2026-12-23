@@ -20,7 +20,7 @@ public sealed partial class HomePage
 
     /// <summary>Fixed column widths shared by header and rows, so every column lines up.</summary>
     internal const string ExecutionColumns = "28,*,120,104,64,48,24";
-    internal const string ChangeColumns = "*,92,96";
+    internal const string ChangeColumns = "*,112,96";
 
     private static TextBlock Cell(string text, string style = "small", string brush = "TextBrush")
     {

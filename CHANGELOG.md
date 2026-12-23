@@ -1,20 +1,47 @@
 # Changelog
 
-## Unreleased
+## 3.1.0
 
-**Spino**
+Spino is much faster and surer, model lists stay current, and leftovers of the earlier product are gone.
 
-- Several steps go in one call, and each result brings what changed on the screen: a job of many steps needs a few answers of the model, not one per step.
-- Closing the voice chat ends everything at once: the request, every command still running with all it started, and Spino's pointer.
-- The commands Spino runs, with their output live, are in the Terminal of the side panel. The panel never opens for them by itself.
-- A long command goes on by itself while Spino works on, and no longer holds Spino up. Opening a program from a command no longer waits for that program to close.
-- What you say while Spino works reaches it at its next step, also in the middle of a long command or a chain of steps.
-- Any program on the disk opens by name, also one that is not in the Start menu.
-- Blender: Spino builds straight in its open window.
-- WhatsApp: a message or a look at a chat is one step. Spino takes the saved contact first, exactly as it is saved, else finds the person in WhatsApp; it checks that the right chat is open before it writes, and that nothing changed before it sends.
+**Spino: speed**
+
+- Several steps go in one call, and each result brings what changed on the screen: a job of many steps needs a few answers of the model, not one per step. The screen is read once, at the end of the chain.
+- An agent Spino uses (Claude Code, Codex or OpenCode) stays running, so a request starts at once. Answers show and are heard as they are written.
+- WhatsApp: a message or a look at a chat is one step. Spino takes the saved contact first, exactly as it is saved, else finds the person in WhatsApp.
 - Apps that are a web page inside a Windows frame (WhatsApp among them) are read in milliseconds; each look used to hang for five seconds and bring nothing.
-- A chain of steps reads the screen once, at its end, not after every step.
+- A long command goes on by itself while Spino works on. Opening a program from a command no longer waits for that program to close.
+
+**Spino: what it can do**
+
+- Any program on the disk opens by name, also one that is not in the Start menu.
+- Blender: Spino builds straight in its open window. It draws pictures and shapes on the page of a drawing app.
+- Sound, brightness and dark mode change in one step, and windows open on or move to the screen you name.
+- Files of a chat folder (PDF, Word, PowerPoint, Excel, text) are read without opening anything on the screen.
 - New in Settings, Spino, Running: "How Spino works". Fastest works behind the scenes; the other lets you watch it use the mouse and keyboard.
+- Spino has a pointer of its own. It stays where Spino works, on every screen, and your mouse stays yours.
+- The commands Spino runs, with their output live, are in the Terminal of the side panel. The panel never opens for them by itself.
+
+**Spino: safety**
+
+- Closing the voice chat ends everything at once: the request, also one that is still starting, every command still running with all it started, and Spino's pointer.
+- What you say while Spino works reaches it at its next step, also in the middle of a long command or a chain of steps.
+- Before it writes a message, Spino checks that the right chat is open and keeps what you had typed there. Send sends exactly the message on the card.
+- A chain of steps stops at the first one that failed, needs your yes or is not finished yet.
+- Commands that delete ask first, key files are never read out, and code sent to Blender cannot reach files or the network.
+- When a free service reaches its short limit, Spino waits it out or uses its backup model.
+
+**T-Rex**
+
+- New models appear at once: the lists are refreshed at start, when a list is opened, every few hours, and when an agent is updated. New ones carry a "New" mark for a week.
+- One look for the agents' circles on both sides. Folders can be renamed, and take dropped files.
+- The "Modified" mark stays on one line in the list of changes, and a card in Tools no longer has two "Details" buttons.
+
+**Upgrading**
+
+- Settings, chats, keys and projects stay.
+- An install of the product T-Rex grew out of can no longer update itself. Install T-Rex once; it reads the data saved there.
+- macOS asks for its permissions (microphone, files) once more, because the app has a new identifier.
 
 ## 3.0.0
 
@@ -28,7 +55,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 
 **Spino**
 
-- Spino is the second side of T-Rex: full control of the computer by voice or text, in Arabic, English or both. See [SPINO.md](SPINO.md).
+- Spino is the second side of T-Rex: full control of the computer by voice or text. See [SPINO.md](SPINO.md).
 - It works in its own window, on any screen, while you use yours; the real mouse is borrowed only when an app accepts nothing else.
 - Forms are read and filled in one step, files and commands go through a hidden terminal, and results are checked on screen.
 - Anything that sends, deletes or pushes waits for your yes; dangerous commands are always refused; passwords are never typed.
@@ -47,7 +74,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 - Chats, the header, the composer, Settings, Tools, Skills, AI Team, Teams, Projects, Memory and Activity are laid out again: less repeated text, one place for each action.
 - The graph fills the space it has, its legend is never cut, and the side panel's tabs always fit.
 - The Tools page opens in about a second; a scan in progress used to redraw it for up to a minute.
-- Arabic lines end on the correct side, also with a full stop or a Latin word at the end.
+- Right-to-left lines end on the correct side.
 
 **Library**
 
@@ -63,7 +90,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 ## 2.10.0
 
 - The side panel, terminal and Preview tabs belong to each chat; the graph opens once when an agent makes a plan. One graph circle per agent per chat.
-- Dictation uses the speech engine of Edge or Chrome on every system, so Arabic and other languages work without Windows dictation settings. Enter while dictating finishes it and sends.
+- Dictation uses the speech engine of Edge or Chrome on every system, so other languages work without Windows dictation settings. Enter while dictating finishes it and sends.
 - When an agent is running and you send a message, T-Rex asks: send now or after it finishes.
 - The agent drives the browser panel with its own tools (look, click, type, key, scroll) and a visible cursor shows what it is doing.
 - Words of a request no longer choose tools, a browser, a program or computer control: the agent decides. The network switch is yours alone.
@@ -103,7 +130,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 ## 2.9.1
 
 - A backup model missing from its agent's model list is not used, and T-Rex says so at startup.
-- Agents are told the script a non-Latin request is written in, so an Arabic request is not read as another language.
+- Agents are told the script a non-Latin request is written in, so it is not read as another language.
 - T-Rex records which given skills show up in what the agent did, and says when a chosen skill left no trace.
 - The test suites pass on a developer machine with the agents installed, the capability graph reads Windows paths on every system, and the release script reads zip archives on the Windows build machine.
 
@@ -111,7 +138,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 
 - The planner is offered the whole library in every team mode, including skills from T-Rex's catalog that are not installed yet. A chosen catalog skill is installed after one question, from its pinned and checksummed source, and reaches the step that needs it.
 - A dropped provider connection is retried on the same agent, a step waits for its only agent to come back instead of not starting, and when nobody on the team can continue T-Rex offers to enable another agent that is already set up.
-- Arabic work requests are planned instead of answered directly, and the prompts T-Rex adds for agents are shorter.
+- Work requests in more languages are planned instead of answered directly, and the prompts T-Rex adds for agents are shorter.
 - Seven verified MCP servers were added to the catalog, and disconnecting a tool forgets its saved sign-in.
 - Home shows compact agent circles, quieter live activity, and one line per plan step.
 
@@ -135,7 +162,7 @@ T-Rex and Spino in one app, a new interface, and an install that is one file.
 - Connecting a tool asks for every setting it declares in the same dialog, so a server that needs an address, a user and a token is still one action instead of one it cannot finish.
 - Dictation uses the speech recognition the operating system already has where it covers the chosen language: on Windows, the built-in recognizer when one is installed for that language. Otherwise it uses the local Whisper model. The choice is automatic and has no setting.
 - The speech model now ships inside the app instead of being downloaded on first use: the more accurate small model (190 MB on disk instead of 148 MB), so dictation works on a machine that has never been online. A copy of the old downloaded model is removed the first time dictation runs.
-- Dictation starts in Arabic instead of detecting the language, which was misreading short phrases as another language. English is one click away in the dictation bar.
+- Dictation starts in the chosen language instead of detecting it, which misread short phrases. Switching is one click in the dictation bar.
 - Speech is cut into phrases before it is recognised, the recording is levelled before the silence check instead of after it, and recognition runs with beam search and a temperature fallback, so a doubtful phrase stops turning into an invented sentence.
 - A speech model file of the wrong length is refused with a clear message instead of failing during recognition.
 
@@ -281,7 +308,7 @@ Includes everything in 2.6.2, which was tagged but not published.
 ### Sidebar, dictation, sign-in and releases
 
 - Sidebar: search is a button in the header row (no permanent search box), and a toggle collapses the sidebar to a 48 px icon rail on click only. Folder and Chats headers keep the title on the left and the chevron on the right.
-- Dictation: speech is recognized locally with Whisper (English and Arabic, with an Auto, English or Arabic switch in the dictation bar). Audio is recorded as 16 kHz mono, silence around the speech is cut, and the multilingual `ggml-base.bin` model is downloaded once on first use. Pause and Done keep the bar intact and write the text into the message box.
+- Dictation: speech is recognized locally with Whisper (with a language switch in the dictation bar). Audio is recorded as 16 kHz mono, silence around the speech is cut, and the multilingual `ggml-base.bin` model is downloaded once on first use. Pause and Done keep the bar intact and write the text into the message box.
 - Sign-in: every agent's Sign in opens a visible, interactive terminal; the agent's status refreshes when the command ends.
 - Roles: one Primary Leader and one Backup Leader; any number of Backup Workers, tried in priority order.
 - Speed: the agent list no longer rebuilds on the UI thread, and a greeting runs in an empty scratch folder with the fast model of the same family.

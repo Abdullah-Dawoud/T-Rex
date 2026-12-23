@@ -9,6 +9,7 @@ The [README](../README.md) is the front door. These pages go deeper.
 | [INSTALL.md](INSTALL.md) | Installing T-Rex, verifying a download and updating. |
 | [USAGE.md](USAGE.md) | Projects, teams, memory, tools and activity. |
 | [AGENT_INSTALLATION.md](AGENT_INSTALLATION.md) | Installing and signing in to agents. |
+| [PLATFORMS.md](PLATFORMS.md) | What runs where, and how it was checked. |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | What to check when something does not work. |
 | [SECURITY.md](SECURITY.md) | Permissions, approvals and updates. |
 
@@ -16,6 +17,8 @@ The [README](../README.md) is the front door. These pages go deeper.
 
 | Page | Contents |
 | --- | --- |
+| [FEATURES.md](FEATURES.md) | Everything T-Rex does, and its known limits. |
+| [SPINO.md](../SPINO.md) | Voice control of the computer. |
 | [AGENTS.md](AGENTS.md) | The AI team and the adapters T-Rex runs. |
 | [MEMORY.md](MEMORY.md) | Project memory, imported history and retrieval. |
 | [MEMORY-MCP.md](MEMORY-MCP.md) | Project memory over MCP. |
@@ -35,6 +38,7 @@ The [README](../README.md) is the front door. These pages go deeper.
 | Page | Contents |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Projects, sessions and the request engine. |
+| [ARCHITECTURE-IN-DEPTH.md](ARCHITECTURE-IN-DEPTH.md) | The long version. |
 | [TREX-RUNTIME.md](TREX-RUNTIME.md) | Runtime architecture and security decisions. |
 | [TREX-EXECUTION-RECOVERY.md](TREX-EXECUTION-RECOVERY.md) | Recovery checkpoints and continued requests. |
 | [TREX-SCOPED-APPROVALS.md](TREX-SCOPED-APPROVALS.md) | Scoped approvals and inline evidence. |
@@ -50,9 +54,7 @@ The [README](../README.md) is the front door. These pages go deeper.
 
 ## Other folders
 
-- `internal/` - working notes that are not user documentation: the stability review, the orchestration research, and the notes for a local review build.
-- `design/` - design notes and assessments for individual features.
+- `internal/` - research and working notes that are not user documentation.
 - `environment/` - notes on tooling, models, costs and workflow.
-- `superpowers/` - dated planning documents.
 - `release-notes/` - notes for individual releases, copied into the release.
 - `images/` - images used by these pages.

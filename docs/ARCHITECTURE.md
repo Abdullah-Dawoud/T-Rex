@@ -1,5 +1,33 @@
 # Architecture
 
+## Three programs, one engine
+
+```text
+src/Trex.Core      platform-independent engine (class library)
+src/Trex.Desktop   desktop app (Avalonia)            -> T-Rex.exe
+src/Trex.Cli       terminal command
+tests/             engine tests, headless UI tests, and the fake agent
+```
+
+`Trex.Core` holds everything that is not a window: platform services, the process runner, agent adapters, orchestration, sessions, skills, memory, settings and updates. `TrexCore` is the composition root both programs build. Code that differs between operating systems goes behind `IPlatformService`, so Core has one place that knows about folders, PATH, secure storage and notifications.
+
+Agents and helper programs are started only through `ProcessRunner`: exact argument lists, no shell, UTF-8 standard input without a byte-order mark, concurrent output capture, timeouts, cancellation and whole-process-tree cleanup.
+
+## The run loop
+
+`RequestEngine` is the part worth reading first. It classifies the request, builds the prompt for the leader, parses the returned JSON plan into tasks, then schedules them: dependencies first, an agent that is healthy and able, the per-agent concurrency limit, and no two tasks owning the same file. Before the first write it asks for approval and takes the snapshot. Each executor returns its result and any messages; T-Rex verifies the claimed changes against the folder, delivers agent-to-agent questions as short read-only turns, then asks the leader to review. Session state is written after every step, which is what makes a crash recoverable.
+
+## The approval path
+
+`ExecutionAccess` is the single place that turns a request's permissions into what one invocation may do, for every adapter, so chat, question, plan, build, review and tester calls get the same rights. `ApprovalCoordinator` and `ScopedApproval` handle a decision: what it covers, how long it lasts, and whether it can be remembered at all. Sensitive gates cannot be remembered, and a saved approval never changes a permission switch. `CommandPolicy` produces the command rules each agent is started with, and `McpCallPolicy` decides what a connected tool call needs before it runs.
+
+## The desktop UI
+
+Views are built in C# rather than XAML, apart from the design system in `App.axaml`. `MainWindow` owns navigation, the command palette and the single-instance guard; `Workspace` is the controller between engine events and the views; the pages under `Pages/` are Home, Live work, Projects, Memory, Teams, Tools, AI Team, Skills, Activity, Downloads and Settings. A workspace panel beside the conversation shows what the current work produced: changes, browser pages, commands, previews and files. Theme tokens have light, dark and high-contrast sets, and text size scales the type ramp.
+
+Model reasoning is never requested, read or displayed. Agent output is shown as text, and every message in the interface comes from what an agent returned or from what T-Rex itself did.
+
+
 ## Connected tool ownership
 
 T-Rex owns the MCP tool layer for every enabled agent. It opens each connection, gives the agent tool names and schemas, validates requested calls, and returns tool results. Each request keeps its server session open across calls, including browser calls. An unavailable optional connection does not abort unrelated work. T-Rex never writes connection details into an agent's own configuration. Connected tool calls are deny-by-default: a server's tool names, descriptions and annotations are untrusted and never prove a call is harmless. A call runs without a question only when T-Rex itself classified it as read-only: T-Rex's own resource reads, the reviewed tools of servers T-Rex created (Graphify, the default research connection, the trex_control bridge), matched by object identity, never by name. Every other call asks the user with the exact server, tool, redacted arguments and a server fingerprint; the approval covers only that call and is compared again immediately before dispatch, and the Connected tools switch is read again before every call. A name can only make the question stricter (a delete needs Destructive actions on, a payment or send needs External communication on). Connection tests call a reviewed read-only tool automatically; any other test call is shown to the user first. Tests expire after 24 hours.
@@ -99,7 +127,7 @@ Code-built views (no XAML except the design system in `App.axaml`): `MainWindow`
 
 Schema 2 adds rebuildable versioned semantic generations and C# syntax metadata within the same database. Optional offline ONNX inference is behind `ILocalEmbeddingProvider`; unavailable models or inference failure preserve lexical retrieval. Canonical grants filter candidates before vector scoring. Source hashes fence stale code; project epochs prevent deleted memory from being recreated by active index jobs. Context V2 records bounded evidence categories and adapter-submission state. See [MEMORY.md](MEMORY.md).
 
-See [INSTALL.md](INSTALL.md#where-trex-keeps-data). Existing settings and session files use atomic JSON; optional T-Rex Memory uses local SQLite. Settings contain no machine identity and no secrets, so they can be exported and, later, synced.
+See [INSTALL.md](INSTALL.md#where-t-rex-keeps-data). Existing settings and session files use atomic JSON; optional T-Rex Memory uses local SQLite. Settings contain no machine identity and no secrets, so they can be exported and, later, synced.
 
 ## Extension points
 

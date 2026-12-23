@@ -72,4 +72,4 @@ The source MVP and productization architecture are prepared. A public release is
 
 ## For developers and release builders
 
-Developer requirements are intentionally separate from end-user installation. See [Development](docs/DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md), and [installer source](installer/README.md).
+Developer requirements are intentionally separate from end-user installation. See [Development](docs/DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md), and [the packaging script](package.ps1).

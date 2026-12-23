@@ -4,6 +4,6 @@ Please report vulnerabilities privately through GitHub's "Report a vulnerability
 
 Include the T-Rex version (`trex version`), what you did, what happened, and a proof of concept if you have one. Do not include credentials, tokens or private logs.
 
-Supported versions: the latest release (2.x). Version 1.x (Windows PowerShell edition) is no longer supported.
+Supported versions: the latest release. Please update before you report a problem.
 
 How T-Rex handles processes, data and updates: [docs/SECURITY.md](docs/SECURITY.md).

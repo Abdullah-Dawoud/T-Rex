@@ -2,12 +2,21 @@
 
 ## Build and test
 
-Requirements: the .NET 10 SDK. Nothing else.
+| Requirement | Why |
+| --- | --- |
+| .NET 10 SDK | `global.json` holds the SDK pin, with roll-forward to a later feature band, and every project targets .NET 10. |
+| Windows 10 (1809 or newer) or Windows 11, x64 or ARM64 | The desktop app is built for both, and the manifest declares Windows 10 and 11. |
+| About 1 GB of free space on the build drive | The Windows build stops before compiling if less is free. |
+| Internet access for the first restore | NuGet packages are restored from nuget.org. |
+| No administrator rights | The app runs as the signed-in user (`asInvoker`), and installs nothing machine-wide. |
+
+Git is not required to build. When it is present, the build stamps the commit into the assembly so two builds of the same version can be told apart.
 
 ```sh
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 AVALONIA_TELEMETRY_OPTOUT=1   # PowerShell: $env:... = '1'
 dotnet build Trex.slnx
 dotnet test tests/Trex.Tests
+dotnet test tests/Trex.Desktop.Tests
 dotnet run --project src/Trex.Desktop          # the app
 dotnet run --project src/Trex.Cli -- help      # the trex command
 ```
@@ -15,6 +24,10 @@ dotnet run --project src/Trex.Cli -- help      # the trex command
 Use `TREX_HOME=<some folder>` to run with isolated data. The tests always do this and use `tests/Trex.FakeAgent`, a program that speaks the Codex, Antigravity, Claude Code and Gemini CLI protocols (plus a small fake Ollama HTTP server in the tests), so no account or real agent is needed.
 
 `TREX_ONLINE_TESTS=1 dotnet test tests/Trex.Tests --filter Online` downloads every curated instruction skill from GitHub and checks every file hash.
+
+The pictures in the README come from the app itself, with made-up data. [images/README.md](images/README.md) says how to make them again.
+
+To run T-Rex with Spino's tools on Windows, use `.\start-trex.ps1`: it sets the tools up (Python 3.11 or newer), builds T-Rex and starts it.
 
 ## Release packages
 
