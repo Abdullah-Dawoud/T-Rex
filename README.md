@@ -101,15 +101,9 @@ Then:
 
 ## How it works
 
-```mermaid
-flowchart LR
-    U([You ask]) --> L{{A leader plans}}
-    L --> A[Strong agent<br/>hard parts]
-    L --> B[Cheaper or free agent<br/>routine parts]
-    A & B <--> M[(Shared memory,<br/>skills and tools)]
-    A & B --> R{{The result is reviewed}}
-    R --> O([You accept it, or undo it])
-```
+<p align="center">
+  <img src="docs/images/how-it-works.svg" alt="You ask, a leader plans, agents work side by side with one shared memory, the result is reviewed, and you accept it or undo it" width="100%">
+</p>
 
 - **No agent starts from zero.** They share one project memory, one set of skills and one set of tools.
 - **Your best model is saved for the hard parts.** If an agent fails or runs out of quota, its work moves to the next one.

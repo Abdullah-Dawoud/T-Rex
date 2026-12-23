@@ -1,6 +1,6 @@
 # Pictures
 
-These pictures are drawn by the app itself with made-up data, always in the dark theme. Make them again after a change to the interface:
+The `.png` pictures are drawn by the app itself with made-up data, always in the dark theme. Make them again after a change to the interface:
 
 ```powershell
 $env:TREX_README_FRAMES_OUT = "$env:TEMP\trex-frames"
