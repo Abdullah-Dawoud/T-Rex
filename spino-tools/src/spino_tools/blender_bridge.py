@@ -3,6 +3,7 @@ statement at full speed, with the view redrawn many times a second. Not imported
 
 import ast
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -12,6 +13,9 @@ import traceback
 import bpy
 
 BOX = os.environ["SPINO_BLENDER_BOX"]
+_spec = importlib.util.spec_from_file_location("spino_blender_limits", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender_limits.py"))
+limits = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(limits)
 TURN = 0.05  # seconds of work before Blender gets to redraw and to answer the person
 _space = {}
 _job = None
@@ -22,13 +26,12 @@ bpy.context.preferences.view.show_splash = False  # it would lie over the work; 
 
 
 def _fresh_space():
-    import math
-    import random
-
     import bmesh
     import mathutils
 
-    _space.update({"__name__": "__main__", "bpy": bpy, "bmesh": bmesh, "math": math, "random": random, "mathutils": mathutils,
+    own = limits.own_builtins()
+    _space.update({"__name__": "__main__", "__builtins__": own, "bpy": bpy, "bmesh": bmesh, "math": own["__import__"]("math"),
+                   "random": own["__import__"]("random"), "mathutils": mathutils,
                    "Vector": mathutils.Vector, "Euler": mathutils.Euler, "Matrix": mathutils.Matrix, "Color": mathutils.Color})
 
 
@@ -47,7 +50,7 @@ class _Job:
         self.objects = set(bpy.data.objects.keys())
         try:
             tree = ast.parse(code)
-            self.steps = tree.body
+            self.steps, self.error = tree.body, limits.problem(tree)
         except SyntaxError as exc:
             self.steps, self.error = [], f"SyntaxError on line {exc.lineno}: {exc.msg}"
 

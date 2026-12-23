@@ -1,26 +1,58 @@
 """WhatsApp's own window (the desktop app), worked through its controls: finds a person's chat, opens it, writes in it and reads it.
 
 Nothing here waits a fixed time: every step goes on the moment the window shows that the one before it is done. It never depends on the
-language WhatsApp is in: the search field, the rows and the message field are told by where they are and how they are built. A chat is
-taken for open only when its own heading says so, so text never lands in another person's chat.
+language WhatsApp is in: the search field, the rows and the message field are told by where they are and how they are built, and a
+right-to-left WhatsApp is read as in a mirror. A chat is taken for open only when its own heading says so, so text never lands in another
+person's chat, and what the person had typed there themself comes back with the result, never lost.
 """
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import re
+import sys
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import apps, live
+from . import apps, control, live
 from .textnorm import normalize
 
-_GAPS = re.compile(r"[\s\-_.’'\u200e\u200f\u202a-\u202e\u2066-\u2069]+")
+_UNSEEN = re.compile(r"[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f]+")
+_CLOCK = re.compile(r"(\d{1,2}[:.]\d{2}(\s*([ap]\.?\s?m\.?|ص|م))?|\d{1,4}[/.\-]\d{1,2}[/.\-]\d{1,4})\W*$", re.I)
+_YESTERDAY = ("yesterday", "أمس", "ayer", "ontem", "hier", "gestern", "ieri", "вчера", "вчора", "dün", "dünən", "kemarin", "semalam", "hôm qua",
+              "เมื่อวาน", "昨天", "昨日", "어제", "אתמול", "دیروز", "گزشتہ کل", "कल", "बीता हुआ कल", "গতকাল", "gisteren", "wczoraj", "včera", "tegnap",
+              "i går", "igår", "eilen", "χθες", "kahapon", "jana", "gister")
 
 
 def squash(text: str) -> str:
-    """A name without spaces, dashes and direction marks: "عبد الله" and "عبدالله" are one name."""
-    return _GAPS.sub("", normalize(text))
+    """A name by its letters and digits alone: "عبد الله" and "عبدالله" are one name, and so are "Mona" and "Mona ❤". A name of nothing but
+    signs stays as it is."""
+    plain = _UNSEEN.sub("", normalize(text))
+    return "".join(c for c in plain if unicodedata.category(c)[0] in "LNM") or plain
+
+
+@functools.lru_cache(maxsize=1)
+def _days() -> frozenset[str]:
+    """The days as a chat list says them beside a chat ("Yesterday", "الثلاثاء"), in every language Windows knows."""
+    names = set(_YESTERDAY)
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel, text = ctypes.WinDLL("kernel32"), ctypes.create_unicode_buffer(80)
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPARAM)
+        def each(language, _flags, _):  # type: ignore[no-untyped-def]
+            for day in range(0x2A, 0x31):  # LOCALE_SDAYNAME1 to 7
+                if kernel.GetLocaleInfoEx(language, day, text, 80):
+                    names.add(text.value)
+            return True
+
+        kernel.EnumSystemLocalesEx(each, 0, 0, None)
+    return frozenset(normalize(name) for name in names)
 
 
 class NotFound(LookupError):
@@ -33,21 +65,55 @@ class NotFound(LookupError):
 
 @dataclass
 class Row:
-    """A chat in the list: what its first line says (the name, then the time), and where to press it."""
+    """A chat in the list: what its first line says (the name, then the time or the day), and where to press it."""
 
     line: str
     at: tuple[int, int]
 
+    def name(self) -> str:
+        """The line without its time or day. A contact with no chat yet has neither."""
+        if cut := _CLOCK.sub("", self.line).strip():
+            if cut != self.line:
+                return cut
+        words = self.line.split()
+        for many in (3, 2, 1):
+            if len(words) > many and normalize(" ".join(words[-many:])) in _days():
+                return " ".join(words[:-many])
+        return self.line
+
     def names(self) -> list[str]:
-        """The line without its time, which may be one to three words ("Yesterday", "12:33 am")."""
+        """What the name may be when the day is said in words that aren't known: the line without its last one to three words."""
         words = self.line.split()
         return [" ".join(words[:len(words) - cut]) for cut in range(0, 4) if len(words) > cut]
 
-    def name(self) -> str:
-        words = self.line.split()
-        if len(words) > 2 and re.fullmatch(r"\W*(am|pm|ص|م)\W*", words[-1], re.I):
-            return " ".join(words[:-2])
-        return " ".join(words[:-1]) if len(words) > 1 else self.line
+    def is_called(self, name: str) -> bool:
+        return squash(name) == squash(self.name())
+
+    def may_be_called(self, name: str) -> bool:
+        return squash(name) in {squash(n) for n in self.names()}
+
+
+def _fitting(rows: list[Row], name: str) -> list[Row]:
+    """The chats with this very name; one that only begins with it ("Ahmed Ali" for "Ahmed") is somebody else as long as there is one."""
+    plain = normalize(name)
+    return ([r for r in rows if normalize(r.name()) == plain] or [r for r in rows if r.is_called(name)]
+            or [r for r in rows if r.may_be_called(name)])
+
+
+class _Mirrored:
+    """A control of a right-to-left page as a mirror shows it, so the rules about places are the same for both directions."""
+
+    __slots__ = ("node", "box")
+
+    def __init__(self, node: Any, both_edges: int) -> None:
+        left, up, right, down = node.box
+        self.node, self.box = node, (both_edges - right, up, both_edges - left, down)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.node, name)
+
+
+_right_to_left = False  # how WhatsApp's page was last seen to lie; it says so only while its list of chats shows
 
 
 class Window:
@@ -58,7 +124,21 @@ class Window:
     # ── what it shows ──
 
     def _page(self) -> list[Any]:
-        return [n for n in self.io.nodes(full=True) if n.in_page or n.kind == "Document"]
+        """The page's controls, those of a right-to-left page as in a mirror: the chats at the left, the open chat at the right."""
+        global _right_to_left
+        page = [n for n in self.io.nodes(full=True) if n.in_page or n.kind == "Document"]
+        if not page:
+            return page
+        left, _, right, _ = page[0].box
+        if (chats := self._list(page)) is not None:
+            before, after = chats.box[0] - left, right - chats.box[2]
+            if max(before, after) > (right - left) * 0.3:
+                _right_to_left = before > after
+        return [_Mirrored(n, left + right) for n in page] if _right_to_left else page
+
+    @staticmethod
+    def _list(page: list[Any]) -> Any:
+        return next((n for n in page if n.kind in ("DataGrid", "Table", "List")), None)
 
     @staticmethod
     def _fields(page: list[Any]) -> tuple[Any, Any]:
@@ -75,10 +155,9 @@ class Window:
             search = None  # the search inside a chat, not the one for chats
         return search, message
 
-    @staticmethod
-    def _rows(page: list[Any]) -> list[Row]:
+    def _rows(self, page: list[Any]) -> list[Row]:
         """The chats listed now. A row with a picture before its name is a chat; headings and found messages have none."""
-        grid = next((n for n in page if n.kind in ("DataGrid", "Table", "List")), None)
+        grid = self._list(page)
         if grid is None:
             return []
         rows: list[Row] = []
@@ -94,32 +173,44 @@ class Window:
                 continue
             if current is None or not node.name:
                 continue
-            height = current.box[3] - current.box[1]
-            indent = min(node.box[0] - current.box[0], current.box[2] - node.box[2] if node.box[0] - current.box[0] < 8 else 10 ** 6)
-            if indent > height * 0.7:
-                middle = (node.box[1] + node.box[3]) // 2
-                if top < middle < bottom - 6:
-                    rows.append(Row(node.name, ((node.box[0] + node.box[2]) // 2, middle)))
+            if node.box[0] - current.box[0] > (current.box[3] - current.box[1]) * 0.7:
+                left, up, right, down = getattr(node, "node", node).box  # where it really is
+                if top < (up + down) // 2 < bottom - 6:
+                    rows.append(Row(node.name, ((left + right) // 2, (up + down) // 2)))
                 current = None
         return rows
 
     @staticmethod
-    def _title(page: list[Any], message: Any) -> str:
-        """The name in the open chat's heading."""
+    def _heading(page: list[Any], message: Any) -> tuple[Any, str]:
+        """(the open chat's heading, the name in it). The heading is a wide button at the top of the chat's side; the name is the first
+        line on it, in several parts when there are small pictures in it."""
         if message is None:
-            return ""
+            return None, ""
         top, bottom = page[0].box[1], page[0].box[3]
-        # The heading is a wide button at the top of the chat's side, with the name as the first text on it.
         heading: Any = None
+        first: Any = None
+        parts: list[str] = []
         for node in page:
             left, up, right, down = node.box
             if up > top + (bottom - top) * 0.2 or right < message.box[0] - 130:
                 continue
-            if node.kind == "Button" and right - left > (down - up) * 1.6 and left < message.box[0] and right > message.box[0]:
+            if node.kind == "Button" and right - left > (down - up) * 1.2 and left < message.box[0] and right > message.box[0] - 60:
+                if first is not None:
+                    break
                 heading = node
-            elif heading is not None and node.kind == "Text" and node.name and left >= heading.box[0] and right <= heading.box[2] + 2 and down <= heading.box[3]:
-                return node.name
-        return ""
+            elif heading is None or not node.name or left < heading.box[0] or right > heading.box[2] + 2 or down > heading.box[3]:
+                continue
+            elif first is None:
+                if node.kind == "Text":
+                    first = node
+                    parts.append(node.name)
+            elif first.box[1] < (up + down) // 2 < first.box[3] and (node.kind == "Text" or node.kind == "Image" and not any(c.isalnum() for c in node.name)):
+                parts.append(node.name)
+        return heading if parts else None, " ".join(parts)
+
+    def _title(self, page: list[Any], message: Any) -> str:
+        """The name in the open chat's heading."""
+        return self._heading(page, message)[1]
 
     def open_title(self) -> str:
         page = self._page()
@@ -149,10 +240,9 @@ class Window:
         if not self._until(lambda page: self._fields(page)[0] or self._fields(page)[1], 15.0):
             raise RuntimeError("WhatsApp is open but shows no chats; it may be loading or need signing in on its own screen.")
 
-    @staticmethod
-    def _searched(page: list[Any]) -> bool:
+    def _searched(self, page: list[Any]) -> bool:
         """Whether the list shows what a search found: it then begins with a heading, a row without a picture."""
-        grid = next((n for n in page if n.kind in ("DataGrid", "Table", "List")), None)
+        grid = self._list(page)
         if grid is None:
             return False
         below = page[page.index(grid) + 1:][:2]
@@ -206,23 +296,30 @@ class Window:
         if end is not None:
             end.press()
 
-    def _opened(self, line: str, seconds: float) -> str:
-        """The open chat's name once it is the one this row is about, or ""."""
-        wanted = squash(line)
-
+    def _opened(self, row: Row, before: str, seconds: float) -> str:
+        """The open chat's name once it is the one this row is about, or "". The heading there was before the press counts only when it is
+        the row's very name; and a row whose day isn't known ("Ahmed Ali ...") isn't "Ahmed" while another one in the list is."""
         def ready(page: list[Any]) -> str:
             title = self._title(page, self._fields(page)[1])
-            return title if title and squash(title) in wanted else ""
+            if not title:
+                return ""
+            if row.is_called(title):
+                return title
+            if title == before or not row.may_be_called(title) or any(r.may_be_called(title) for r in self._rows(page) if r.line != row.line):
+                return ""
+            return title
         return self._until(ready, seconds) or ""
 
     def _open_first(self, row: Row) -> str:
         """Opens the first thing a search found, by Enter in the search field."""
-        field = self._fields(self._page())[0]
-        if field is not None:
+        page = self._page()
+        search, message = self._fields(page)
+        if search is not None:
+            before = self._title(page, message)
             with self.hands.own_keyboard():
-                field.focus()
+                search.focus()
                 self.hands.keys("enter")
-            if title := self._opened(row.line, 1.5):
+            if title := self._opened(row, before, 1.5):
                 return title
         return self._open_row(row)
 
@@ -230,18 +327,21 @@ class Window:
         """Presses a chat in the list; its heading's name once it is open."""
         for _ in range(2):
             place: Any = None
+            page: list[Any] = []
             for _ in range(20):  # the list may still be moving: it is pressed where it stands still
-                now = next((r for r in self._rows(self._page()) if r.line == row.line), None)
+                page = self._page()
+                now = next((r for r in self._rows(page) if r.line == row.line), None)
                 if now is not None and place is not None and now.at == place.at:
                     break
                 place = now
                 self.io.sleep(0.03)
             if place is None:
                 break
+            before = self._title(page, self._fields(page)[1])
             clicked = self.hands.click(place.at)
             if not clicked.get("ok"):
                 raise RuntimeError(str(clicked.get("error") or "The chat couldn't be pressed."))
-            if title := self._opened(row.line, 1.5):
+            if title := self._opened(row, before, 1.5):
                 return title
         raise RuntimeError(f"The chat '{row.name()}' didn't open.")
 
@@ -251,49 +351,58 @@ class Window:
         wanted = squash(title)
         if wanted and squash(self._title(page, self._fields(page)[1])) == wanted:
             return True
-        rows = [r for r in self._rows(page) if wanted in {squash(n) for n in r.names()}]
+        rows = _fitting(self._rows(page), title) if wanted else []
         if len(rows) != 1:
             return False
         try:
             return squash(self._open_row(rows[0])) == wanted
+        except live.Stopped:
+            raise
         except RuntimeError:
             return False  # searched for instead
 
-    def _has_username(self, username: str) -> bool | None:
-        """Whether the open chat's own details give this username; None when they can't be read."""
+    def has_username(self, username: str) -> bool:
+        """Whether the open chat's own details give this very username."""
         page = self._page()
-        message = self._fields(page)[1]
-        title = self._title(page, message)
-        top, bottom = page[0].box[1], page[0].box[3]
-        heading = next((n for n in page if n.kind == "Button" and title and title in n.name and n.box[1] < top + (bottom - top) * 0.2
-                        and n.box[2] > message.box[0] - 130), None) if message is not None else None
+        heading, _ = self._heading(page, self._fields(page)[1])
         if heading is None or not heading.press():
-            return None
+            return False
         wanted = "@" + username.lower().lstrip("@")
 
         def names(page: list[Any]) -> list[str]:
             return [n.name.strip().lower() for n in page if n.kind == "Text" and re.fullmatch(r"@[\w.]+", n.name.strip())]
         # The details of the chat before may still be showing: another username counts only when it stays.
-        found = bool(self._until(lambda page: wanted in names(page), 1.2))
-        other = not found and bool(names(self._page()))
+        begun = steady = time.monotonic()
+        last: list[str] = []
+        while True:
+            live.check()
+            shown, now = names(self._page()), time.monotonic()
+            if shown != last:
+                last, steady = shown, now
+            if wanted in shown or now - begun > 2.5 or shown and now - steady > 0.6:
+                break
+            self.io.sleep(0.03)
         with self.hands.own_keyboard():
             self.hands.keys("esc")
         self._until(lambda page: not names(page), 0.8)
-        return True if found else False if other else None
+        return wanted in last
 
     def open_username(self, username: str) -> str:
         """The chat of a WhatsApp username, which WhatsApp's own search lists first; its details must give that very username."""
         rows = self._search(username)
-        tried = 0
-        for row in rows[:3]:
-            title = self._open_first(row) if not tried else self._open_row(row)
-            tried += 1
-            if self._has_username(username) is not False:
+        for number, row in enumerate(rows[:3]):
+            try:
+                title = self._open_row(row) if number else self._open_first(row)
+            except live.Stopped:
+                raise
+            except RuntimeError:
+                continue
+            if self.has_username(username):
                 self._clear_search()
                 self._until(lambda page: self._fields(page)[1], 1.5)
                 return title
         self._clear_search()
-        raise NotFound(f"WhatsApp finds nobody with the username '{username}'.")
+        raise NotFound(f"WhatsApp shows no chat that says it is the username '{username}'.", [r.name() for r in rows[:3]])
 
     def open_name(self, name: str) -> str:
         """The chat of someone who isn't a saved contact, by the name WhatsApp knows them by."""
@@ -301,8 +410,7 @@ class Window:
         if self.open_known(name):
             return self.open_title()
         rows = self._search(name)
-        exact = [r for r in rows if wanted in {squash(n) for n in r.names()}]
-        near = exact or [r for r in rows if wanted in squash(r.line)]
+        near = _fitting(rows, name) or [r for r in rows if wanted in squash(r.name())]
         if len(near) == 1:
             title = self._open_first(near[0]) if near[0] is rows[0] else self._open_row(near[0])
             self._clear_search()
@@ -311,64 +419,125 @@ class Window:
         choices = list(dict.fromkeys(r.name() for r in near or rows))[:6]
         if not choices:
             raise NotFound(f"No saved contact and no WhatsApp chat called '{name}'.")
+        if near and len(choices) == 1:
+            raise NotFound(f"{len(near)} WhatsApp chats are called '{choices[0]}'. Only their number tells them apart: save the right one with it "
+                           "(contact_save), then this finds the chat every time.")
         raise NotFound(f"More than one chat fits '{name}'." if near else f"No chat is called '{name}'; these came near.", choices)
+
+    def open_link(self, link: str, text: str = "", known: str = "") -> str:
+        """Opens a number's chat through WhatsApp's own link, which also brings text into its message field: the only sure way to a number,
+        since two chats may have one name. The chat's name, or "" when its heading can't be read. known: the name it had last time."""
+        page = self._page()
+        message = self._fields(page)[1]
+        before = self._title(page, message)
+        if text and message is not None and self._same(message.value, text):
+            self._clear(message)  # Spino's own earlier draft: the text that comes now must be told from it
+        control.let_type(self.io)  # WhatsApp comes to the front by itself for a link
+        apps._need_platform().start(link)
+        begun = steady = time.monotonic()
+        last: Any = None
+        while True:
+            live.check()
+            page = self._page()
+            message = self._fields(page)[1]
+            title, here = self._title(page, message), message is not None and bool(text) and self._same(message.value, text)
+            now, again = time.monotonic(), (title, here) == last
+            if not again:
+                last, steady = (title, here), now
+            if text and here and (title and again or now - steady > 1.0):
+                return title
+            if not text and again and title:
+                # The same heading as before: that chat was open already, or the link hasn't done anything yet.
+                if title != before or now - begun > (0.8 if known and squash(title) == squash(known) else 2.0):
+                    return title
+            if not text and not title and message is not None and now - steady > 3.0:
+                return ""
+            if now - begun > 12.0:
+                if title and title != before:
+                    return title  # it is there, only without the text
+                raise RuntimeError("WhatsApp opened no chat for that number.")
+            self.io.sleep(0.03)
 
     # ── writing, sending, reading ──
 
     @staticmethod
     def _same(held: str, text: str) -> bool:
-        return "".join(held.split()) == "".join(text.split())
+        return _UNSEEN.sub("", held) == _UNSEEN.sub("", text)
 
-    def write(self, text: str) -> None:
-        """Puts the text in the open chat's message field, and sees that it is there."""
-        field = self._until(lambda page: self._fields(page)[1], 3.0)
-        if field is not None and self._same(field.value, text):
-            return
+    def write(self, text: str, title: str) -> str:
+        """Puts the text in the message field of the open chat, which must still be this one, and sees that it is there. What the field held
+        before, when that was something else."""
+        def writable(page: list[Any]) -> Any:
+            field = self._fields(page)[1]
+            return (page, field) if field is not None else None
+        page, field = self._until(writable, 3.0) or ([], None)
         if field is None:
             raise RuntimeError("The chat has no message field; you may not be able to write in it.")
+        if self._title(page, field) != title:
+            raise RuntimeError("Another chat came up meanwhile, so nothing was written.")
+        if self._same(field.value, text):
+            return ""
+
+        def there(page: list[Any]) -> bool:
+            now = self._fields(page)[1]
+            return now is not None and self._same(now.value, text)
         with self.hands.own_keyboard():
             field.focus()
             self.hands.keys("ctrl+a")
-            if not apps.paste_text(text):
+            if not apps.paste_text(text, lambda: self._until(there, 2.0)):
                 apps.type_text(" ".join(text.splitlines()))  # a line break typed as a key would send the message
-        if not self._until(lambda page: (f := self._fields(page)[1]) is not None and self._same(f.value, text), 2.0):
+        if not self._until(there, 2.0):
             raise RuntimeError("The text didn't get into the message field.")
+        return field.value.strip()
 
-    def empty(self) -> None:
-        """Clears the open chat's message field, when a chat is open and something is in it."""
-        field = self._fields(self._page())[1]
-        if field is None or not field.value.strip():
-            return
+    def _clear(self, field: Any) -> None:
         with self.hands.own_keyboard():
             field.focus()
             self.hands.keys("ctrl+a")
             self.hands.keys("delete")
-        self._until(lambda page: (f := self._fields(page)[1]) is None or not f.value.strip(), 1.0)
-
-    def wait_for_text(self, text: str, seconds: float) -> str:
-        """The chat's name once its message field holds this text (what WhatsApp's own link brings)."""
-        def ready(page: list[Any]) -> str:
-            field = self._fields(page)[1]
-            return self._title(page, field) if field is not None and self._same(field.value, text) else ""
-        return self._until(ready, seconds) or ""
+        if not self._until(lambda page: (f := self._fields(page)[1]) is None or not f.value.strip(), 1.0):
+            raise RuntimeError("The message field couldn't be cleared, so nothing was written.")
 
     def send(self, title: str, text: str) -> None:
-        """Sends what is in the message field, only when it is this text in this chat."""
-        if not self.io.focus("whatsapp"):
-            raise RuntimeError("WhatsApp isn't open any more, so nothing was sent.")
+        """Sends what is in the message field, only when it is this text in this chat. The window Spino works in meanwhile, and the one the
+        person has in front, stay what they were."""
+        aside = getattr(self.io, "aside", None)
+        with aside() if aside is not None else contextlib.nullcontext():
+            if not self.io.focus("whatsapp"):
+                raise RuntimeError("WhatsApp isn't open any more, so nothing was sent.")
+            page = self._page()
+            field = self._fields(page)[1]
+            if field is None or self._title(page, field) != title or not self._same(field.value, text):
+                raise RuntimeError("The chat or the text changed since, so nothing was sent. Write the message again.")
+            with self.hands.own_keyboard():
+                field.focus()
+                self.hands.keys("enter")
+            if not self._until(lambda p: (f := self._fields(p)[1]) is not None and not f.value.strip(), 2.0):
+                raise RuntimeError("Enter was pressed but the text is still there; look at the chat.")
+
+    def sends_at(self, at: tuple[int, int]) -> bool:
+        """Whether a press at this place of the screen would send what is typed: beside the message field, past its end."""
         page = self._page()
         field = self._fields(page)[1]
-        if field is None or squash(self._title(page, field)) != squash(title) or not self._same(field.value, text):
-            raise RuntimeError("The chat or the text changed since, so nothing was sent. Write the message again.")
-        with self.hands.own_keyboard():
-            field.focus()
-            self.hands.keys("enter")
-        if not self._until(lambda p: (f := self._fields(p)[1]) is not None and not f.value.strip(), 2.0):
-            raise RuntimeError("Enter was pressed but the text is still there; look at the chat.")
+        if field is None:
+            return False
+        left, up, right, down = field.box
+        x = page[0].box[0] + page[0].box[2] - at[0] if isinstance(field, _Mirrored) else at[0]
+        reach = min(40, down - up)
+        return x >= right and up - reach <= at[1] <= down + reach
 
     def messages(self, count: int) -> list[dict]:
         """The latest messages the open chat shows, oldest first."""
-        page = self._page()
+        last: list[dict] = []
+
+        def ready(page: list[Any]) -> bool:  # they come in a moment after the heading does
+            nonlocal last
+            before, last = last, self._messages(page)
+            return bool(last) and last == before
+        self._until(ready, 1.2)
+        return last[-count:]
+
+    def _messages(self, page: list[Any]) -> list[dict]:
         field = self._fields(page)[1]
         if field is None:
             return []
@@ -397,4 +566,5 @@ class Window:
                     said.append(words)
             if said:
                 out.append({"from": "me" if entry["mine"] else "them", "text": " ".join(said)[:600]})
-        return out[-count:]
+        return out
+

@@ -16,6 +16,7 @@ The Windows calls live in WindowsInput; tests use a fake with the same methods.
 from __future__ import annotations
 
 import difflib
+import itertools
 import math
 import re
 import sys
@@ -24,7 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, Protocol
 
-from . import pixels, screens, shapes, store
+from . import live, pixels, screens, shapes, store
 from .textnorm import normalize
 
 # Before any library that comes with Windows calls of its own can choose scaled positions for the whole program.
@@ -88,7 +89,8 @@ def key_presses(keys: str) -> list[list[int] | str]:
     presses: list[list[int] | str] = []
     # "ctrl + s" is one shortcut; a plus standing alone ("2 + 2") is the character.
     joined = re.sub(r"(?i)\b(ctrl|control|alt|shift|win|windows)\s*\+\s*", r"\1+", (keys or "").strip())
-    for part in re.split(r"[\s,]+", joined) if joined != "," else [","]:
+    joined = re.sub(r"(?<=\w)\+\+(?=[\s,]|$)", "+plus", joined)  # "ctrl++" is ctrl with the plus key
+    for part in re.split(r"(?:\s|(?<!\+),)+", joined) if joined != "," else [","]:  # "ctrl+," is ctrl with the comma key
         if not part:
             continue
         names = [name for name in part.split("+") if name]
@@ -101,6 +103,40 @@ def key_presses(keys: str) -> list[list[int] | str]:
     if len(presses) > 60:
         raise ValueError("That is a lot of keys: use type_text for text.")
     return presses
+
+
+# What the Windows key opens with these is Windows' own: Start and its search, Explorer, Settings, the panels, the programs of the taskbar.
+_WITH_WIN = {ord(letter) for letter in "SQANEIBPK123456789"} | {0x09}
+
+
+def _for_windows(codes: list[int] | str) -> bool:
+    """Whether a shortcut is for Windows itself and not for the window that has the keyboard."""
+    if isinstance(codes, str):
+        return False
+    if len(codes) == 1:
+        return codes[0] == 0x5B or 0xAD <= codes[0] <= 0xB3 or codes[0] == 0x2C  # Windows, the volume and playing keys, print screen
+    return _brings(codes) or codes in ([0x5B, ord("D")], [0x5B, ord("M")])  # the desktop
+
+
+def _brings(codes: list[int] | str) -> bool:
+    """Whether a shortcut opens a panel of Windows or brings another window to the front."""
+    return codes in ([0x5B], [0x12, 0x09]) or len(codes) == 2 and codes[0] == 0x5B and codes[1] in _WITH_WIN
+
+
+def let_type(io: Any, pause: float = 0.4, most: float = 4.0) -> None:
+    """While the person is typing, waits for a pause in it before the keyboard is taken from their window: between two letters no key is
+    down either, and the next one would land in Spino's window. A mouse on the move is no reason to wait."""
+    idle, touched = getattr(io, "idle_seconds", None), getattr(io, "keys_touched", None)
+    if idle is None or touched is None or idle() >= pause or not touched():
+        return
+    now = last = time.monotonic()
+    until = now + most
+    while now - last < pause and now < until:
+        live.check()
+        io.sleep(STEP)
+        now = time.monotonic()
+        if touched():
+            last = now
 
 
 # A drawing is a list of strokes; a stroke is a list of points in a 0..1 box (x right, y down).
@@ -312,6 +348,23 @@ class Hands:
                 self.io.sleep(STEP)
         return True
 
+    def _in_panel(self) -> bool:
+        """Whether the keyboard is in a panel of Windows (the Start menu, its search) that Spino's own keys have opened: the next ones
+        are for it."""
+        panel = getattr(self.io, "panel", None)
+        return panel is not None and panel()
+
+    def still_there(self) -> None:
+        """When Spino's window has closed, nothing is typed or pressed in whatever is in front then: that may be the person's."""
+        gone = getattr(self.io, "gone", None)
+        if gone is not None and (title := gone()):
+            raise RuntimeError(f"The window Spino worked in ('{title}') has closed; in front now is '{self.io.foreground_title()}', which may "
+                               "be the person's. Open the window to go on in, or bring it up with focus_app, then do the rest.")
+
+    def _same_window(self, a: int, b: int) -> bool:
+        same = getattr(self.io, "same_window", None) or getattr(self.io, "same_app", None)
+        return same is not None and same(a, b)
+
     def _person_busy(self) -> bool:
         """Whether the person was using the mouse or keyboard in the last seconds (then their window gets the keyboard back)."""
         idle = getattr(self.io, "idle_seconds", None)
@@ -324,15 +377,19 @@ class Hands:
     def own_keyboard(self) -> Iterator[None]:
         """Keys reach only the window in front. When that is another window, Spino brings its own (or the dialog it opened) forward for
         them, and hands the keyboard back if the person was using theirs."""
+        if self._in_panel():
+            yield
+            return
+        self.still_there()
         work = getattr(self.io, "work_handle", None)
         activate = getattr(self.io, "activate", None)
         front_of = getattr(self.io, "foreground_handle", None)
         target = work() if work is not None else 0
         front = front_of() if front_of is not None else 0
-        same = getattr(self.io, "same_app", None)
-        if not target or activate is None or target == front or (same is not None and same(target, front)):
+        if not target or activate is None or target == front or self._same_window(target, front):
             yield
             return
+        let_type(self.io)
         self.wait_free()
         busy = self._person_busy()
         if not activate(target):
@@ -345,6 +402,9 @@ class Hands:
             if front and busy and (alive is None or alive(front)):
                 self.io.sleep(0.05)
                 activate(front, False)
+            touched = getattr(self.io, "keys_touched", None)
+            if touched is not None:
+                touched()  # Spino's own keys, which the next look for the person's typing must not find
 
     def over_canvas(self) -> None:
         """Working by hand in Blender, whose keys go to whatever part of it the cursor is over: the cursor is put over its 3D view."""
@@ -409,6 +469,8 @@ class Hands:
             used = way
             tried.add(way)
             landed = self._landed(before, box, check, 0.25 if way == known else 0.35, title, window, whole)
+            if way == "pen":
+                self._settle()
             if landed == "here":
                 if key:
                     _keep_way(key, way)
@@ -430,6 +492,12 @@ class Hands:
                 break
         _tried.update({"spot": spot, "at": time.monotonic(), "ways": tried})
         return used, False
+
+    def _settle(self, wait: float = 0.0) -> None:
+        """The person's cursor back where they had it, when the pen carried it off late."""
+        settle = getattr(getattr(self.io, "pen", None), "settle", None)
+        if settle is not None:
+            settle(wait)
 
     def _pen(self, act: Callable[[Any], bool], at: Point) -> Callable[[], bool] | None:
         """An action with Spino's pen, or None where there is no pen."""
@@ -464,8 +532,8 @@ class Hands:
             yield
         finally:
             if front and busy and activate is not None and front_of is not None and front_of() != front:
-                same, work = getattr(self.io, "same_app", None), getattr(self.io, "work_handle", None)
-                if same is not None and work is not None and not same(front, work()) and self.io.alive(front):
+                work = getattr(self.io, "work_handle", None)
+                if work is not None and not self._same_window(front, work()) and self.io.alive(front):
                     activate(front, False)
 
     def _with_mouse(self, act: Callable[[], None]) -> bool:
@@ -490,6 +558,7 @@ class Hands:
         return False
 
     def click(self, at: Point, button: str = "left", double: bool = False) -> dict:
+        self.still_there()
         result = {"ok": True, "clicked": list(at), "button": button, "double": double}
         post = getattr(self.io, "post_click", None)
         ways: dict[str, Callable[[], bool]] = {}
@@ -547,6 +616,7 @@ class Hands:
         return ways
 
     def drag(self, start: Point, end: Point) -> dict:
+        self.still_there()
         result = {"ok": True, "from": list(start), "to": list(end)}
         ways = self._stroke_ways(_densify([start, end], 12.0))
         if ways:
@@ -563,6 +633,7 @@ class Hands:
 
     def scroll(self, clicks: int) -> dict:
         """Scrolls Spino's window: sent to it directly where the app takes that, else with the cursor over it for a moment."""
+        self.still_there()
         clicks = max(-30, min(30, clicks))
         window = self.io.foreground_box()
         post = getattr(self.io, "post_wheel", None)
@@ -586,9 +657,15 @@ class Hands:
         return {"ok": True, "scrolled": clicks}
 
     def keys(self, shortcut: str) -> dict:
+        result = {"ok": True, "pressed": shortcut}
+        apart = getattr(self.io, "panel", None) is not None
+        for for_windows, run in itertools.groupby(key_presses(shortcut), lambda codes: apart and _for_windows(codes)):
+            result.update((self._press_for_windows if for_windows else self._press_in_window)(list(run)))
+        return result
+
+    def _press_in_window(self, presses: list[Any]) -> dict:
         from . import apps
 
-        presses = key_presses(shortcut)
         with self.own_keyboard():
             self.over_canvas()
             for at, codes in enumerate(presses):
@@ -603,7 +680,25 @@ class Hands:
                     self.io.key(code, True)
                 for code in reversed(codes):
                     self.io.key(code, False)
-        return {"ok": True, "pressed": shortcut}
+        chosen = getattr(self.io, "panel_took", None)
+        return chosen(presses) if chosen is not None else {}
+
+    def _press_for_windows(self, presses: list[Any]) -> dict:
+        """Keys that are for Windows itself, whatever window has the keyboard: the volume, the Start menu, the program beside it."""
+        brings = any(_brings(codes) for codes in presses)
+        if brings:
+            let_type(self.io)
+        self.wait_free()
+        if brings:
+            self.io.panel_opens()
+        for at, codes in enumerate(presses):
+            if at:
+                self.io.sleep(0.03)
+            for code in codes:
+                self.io.key(code, True)
+            for code in reversed(codes):
+                self.io.key(code, False)
+        return {}
 
     # ── drawing ──
 
@@ -648,6 +743,7 @@ class Hands:
         return self._draw(place(strokes, box, size, keep_ratio), box)
 
     def _draw(self, placed: list[list[Point]], box: Box) -> dict:
+        self.still_there()
         every = [p for stroke in placed for p in stroke]
         xs, ys = [p[0] for p in every], [p[1] for p in every]
         # Where Spino's own cursor goes on screen, for the app to show it (at most 120 points).
@@ -665,6 +761,8 @@ class Hands:
                     for points in placed[1:]:
                         self._stroke_ways(_densify(points))[way]()
                     self.io.sleep(0.05)
+                    if way == "pen":
+                        self._settle(0.1)
                     return {**result, "used_your_mouse": False, "by": way}
             _tried.clear()
             if way == "pen":
@@ -768,6 +866,9 @@ def _on_place(before: Any, after: Any, stroke: list[Point], box: Box, slack: int
 # ── UI Automation helpers ───────────────────────────────────────────────
 
 _last_elements: list[dict] = []
+_numbers: dict[Any, int] = {}  # the number a model was given for each control of this window
+_numbered: dict[int, dict] = {}  # what each number stands for
+_counted: dict[str, Any] = {"window": None, "last": 0}  # the window they belong to, and the last number given
 
 
 class NotThere(ValueError):
@@ -781,21 +882,18 @@ class NotThere(ValueError):
 
 def find_fresh(hands: "Hands", name: str | None, control_id: int | None, wait: float = 2.5) -> dict:
     """The control to act on, from a fresh read of the window in front, waiting up to `wait` seconds for one that is still appearing.
-    An id from an earlier list is matched by that control's name and type in the fresh read (ids change as windows change)."""
+    A number from an earlier look means that very control: another one of the same name is never taken for it."""
+    earlier: dict | None = None
     if control_id is not None and name is None:
-        earlier = next((e for e in _last_elements if e.get("id") == control_id), None)
+        earlier = _numbered.get(control_id)
         if earlier is None:
             raise ValueError(f"No control with id {control_id}; list the window's controls again.")
         name = earlier.get("name") or ""
-        kind = earlier.get("type")
-    else:
-        kind = None
     deadline = time.monotonic() + max(0.0, wait)
     while True:
         fresh = remember_elements(hands.io.elements(300))
-        pool = [e for e in fresh if kind is None or e.get("type") == kind] or fresh
         try:
-            return find_element(name, None, pool)
+            return find_element(name, None, fresh) if earlier is None else _the_same(earlier, fresh)
         except ValueError:
             if time.monotonic() >= deadline:
                 names = [e.get("name", "") for e in fresh if e.get("name")]
@@ -809,7 +907,38 @@ def find_fresh(hands: "Hands", name: str | None, control_id: int | None, wait: f
             hands.io.sleep(0.05)
 
 
+def _the_same(earlier: dict, fresh: list[dict]) -> dict:
+    """The control of an earlier look in a new one: by its own number, or, when the window made it anew, by name and type as long as
+    only one can be meant."""
+    key = earlier.get("key")
+    same = next((e for e in fresh if key and e.get("key") == key), None)
+    if same is not None:
+        return same
+    alike = [e for e in fresh if e.get("name") == earlier.get("name") and e.get("type") == earlier.get("type")]
+    if alike and not key:  # a system that doesn't tell them apart: the one nearest to where it was
+        x, y = earlier.get("center") or (0, 0)
+        return min(alike, key=lambda e: math.dist((x, y), e.get("center") or (0, 0)))
+    if len(alike) == 1:
+        return alike[0]
+    raise ValueError("It isn't there any more.")
+
+
 def remember_elements(elements: list[dict]) -> list[dict]:
+    """Keeps what the window shows. Each control has a number that stays its own for as long as the window does, and that no control of
+    the next window gets: a model goes by the one it was given, whatever was read or came between since."""
+    window = getattr(_io, "work_handle", None)
+    window = window() if window is not None else 0
+    if window != _counted["window"] or _counted["last"] > 900:
+        _counted.update(window=window, **({"last": 0} if _counted["last"] > 900 else {}))
+        _numbers.clear()
+        _numbered.clear()
+    for element in elements:
+        key = element.get("key") or (element.get("type"), element.get("name"), tuple(element.get("center") or ()))
+        number = _numbers.get(key)
+        if number is None:
+            number = _numbers[key] = _counted["last"] = _counted["last"] + 1
+        element["id"] = number
+        _numbered[number] = element
     _last_elements[:] = elements
     return elements
 
@@ -839,6 +968,14 @@ _CLICKABLE = {"Button", "MenuItem", "TabItem", "ListItem", "Hyperlink", "CheckBo
               "SplitButton", "MenuBar", "Document", "Slider", "DataItem", "Spinner"}
 
 
+def _within(node: Any, box: Any) -> bool:
+    """Whether a control lies inside another one, in the app's own order of things."""
+    above = node.parent
+    while above is not None and above.key != box.key:
+        above = above.parent
+    return above is not None
+
+
 class WindowsInput:
     """Real mouse, keyboard, screen and UI Automation calls (Windows only)."""
 
@@ -853,6 +990,9 @@ class WindowsInput:
         self._nodes: dict[int, Any] = {}
         self._field_nodes: dict[int, Any] = {}
         self._woken: set[int] = set()
+        from . import apps
+
+        apps.sent, apps.taking = self.own_input, self.taking  # what is typed and pasted through there is Spino's too
 
     # ── the person's own mouse and keyboard ──
 
@@ -861,6 +1001,7 @@ class WindowsInput:
         import ctypes
 
         self._own_tick = int(ctypes.windll.kernel32.GetTickCount())  # type: ignore[attr-defined]
+        self._acted_at = time.monotonic()
 
     def _send_mouse(self, flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> None:
         import ctypes
@@ -892,6 +1033,21 @@ class WindowsInput:
                 self._user32.SendMessageTimeoutW(work, 0, 0, 0, 2, 1000, ctypes.byref(answer))  # WM_NULL, SMTO_ABORTIFHUNG
             if not again:
                 time.sleep(pause)
+
+    def taking(self) -> Callable[[], None]:
+        """Asked before something is pasted; what it returns waits until Spino's window has taken it, as its new look shows, two seconds at
+        most. The clipboard may not change before that: a busy app would paste what the person had copied."""
+        box = self.foreground_box()
+        before = self.grab(box) if box else None
+
+        def wait() -> None:
+            begun = time.monotonic()
+            self.taken()
+            while before is not None and time.monotonic() - begun < 2.0 and not pixels.changed(before, self.grab(box), 150):
+                time.sleep(STEP)
+            time.sleep(max(0.0, begun + 0.25 - time.monotonic()))
+
+        return wait
 
     def type_as_keys(self, text: str) -> bool:
         """Types with the keyboard's own keys, for a program that hears no other kind of text (Blender). False for every other one, and
@@ -935,10 +1091,17 @@ class WindowsInput:
         self._user32.GetCursorPos(ctypes.byref(point))
         return point.x, point.y
 
+    _KEYS = (*range(0x08, 0x5E), *range(0x60, 0x88), *range(0xA0, 0xA6), *range(0xBA, 0xDF))
+
     def held(self) -> bool:
         """Whether a mouse button or a key is down now."""
         state = self._user32.GetAsyncKeyState
-        return any(state(vk) & 0x8000 for vk in (*range(0x01, 0x07), *range(0x08, 0x5E), *range(0x60, 0x88), *range(0xA0, 0xA6), *range(0xBA, 0xDF)))
+        return any(state(vk) & 0x8000 for vk in (*range(0x01, 0x07), *self._KEYS))
+
+    def keys_touched(self) -> bool:
+        """Whether a key of the keyboard is down, or was pressed since this was last asked."""
+        state = self._user32.GetAsyncKeyState
+        return any([state(vk) & 0x8001 for vk in self._KEYS])  # every key is asked: asking is what forgets its press
 
     @property
     def pen(self) -> Any:
@@ -950,12 +1113,26 @@ class WindowsInput:
         return self._pen_made
 
     # ── Spino's own window ──
-    # Spino acts in one window: the app it opened or brought up, else the one in front when it began. It keeps it while it works, even
-    # while the person uses another window or another screen; "the window in front" in every tool means this one. After a quiet spell
-    # (no Spino action for WORK_KEEP seconds) it takes whatever the person has in front again. T-Rex's own windows never count.
+    # Spino acts in one window: the app it opened or brought up, else the one in front when it began. It keeps it for as long as it works
+    # on a request, however long a step or the model takes, and even while the person uses another window or another screen; "the window
+    # in front" in every tool means this one. A new request that comes after a quiet spell (no Spino action for WORK_KEEP seconds) is
+    # about whatever the person has in front then. T-Rex's own windows never count.
 
     WORK_KEEP = 20.0
-    _SHELL = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow"}
+    KEEP_UNTOLD = 90.0  # for a program that doesn't say when a request begins
+    _PANEL_WINDOWS = {"MultitaskingViewFrame", "XamlExplorerHostIslandWindow", "ControlCenterWindow"}
+    _SHELL = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow", *_PANEL_WINDOWS}
+    _START = {"startmenuexperiencehost", "searchhost", "searchapp", "searchui"}
+    _PANELS = _START | {"shellexperiencehost", "shellhost"}
+
+    _work, _work_pid, _work_at, _work_title = 0, 0, 0.0, ""
+    _there: frozenset[int] = frozenset()  # the windows that were open when Spino took its own: another of the same program is the person's
+    _trail: tuple[int, ...] = ()  # the windows of its program Spino came from
+    _closed, _closed_at = "", 0.0  # the title of its window once that has closed with nothing in its place, and when
+    _acted_at = 0.0  # when Spino last did something
+    _panel_at, _in_start = 0.0, False  # when Spino's own keys opened a panel of Windows or brought another window; whether it is the Start menu
+    _brought_until, _brought_from = 0.0, 0  # until when what comes to the front was brought by those keys; what was there before
+    _brought_there: frozenset[int] = frozenset()  # the windows open then
 
     def _pid(self, hwnd: int) -> int:
         import ctypes
@@ -977,6 +1154,10 @@ class WindowsInput:
 
     def same_app(self, a: int, b: int) -> bool:
         return bool(a and b) and self._pid(a) == self._pid(b)
+
+    def same_window(self, a: int, b: int) -> bool:
+        """Whether two handles are one window to a person: itself, or a dialog or list of it. Two windows of one program are two."""
+        return bool(a and b) and (a == b or self._root_owner(a) == self._root_owner(b))
 
     def _root(self, hwnd: int) -> int:
         return int(self._user32.GetAncestor(hwnd, 2) or hwnd) if hwnd else 0  # GA_ROOT
@@ -1040,19 +1221,128 @@ class WindowsInput:
 
     def work_handle(self) -> int:
         """The window Spino is working in now (0 when there is no app window at all)."""
-        now = time.monotonic()
-        work = getattr(self, "_work", 0)
-        if work and self.alive(work) and now - getattr(self, "_work_at", 0.0) < self.WORK_KEEP:
-            self._work_at = now
-            return work
-        front = self._root(int(self._user32.GetForegroundWindow() or 0))
-        self._work = front if self._app_window(front) else self._top_app_window()
-        self._work_at = now
+        now, work = time.monotonic(), self._work
+        if work and (live.requests_told() or now - self._work_at < self.KEEP_UNTOLD):
+            if self.alive(work) or (work := self._heir()):
+                self._work_at = now
+                return self._followed(work)
+            self._closed, self._closed_at = self._work_title or "without a title", now
+        front = self._root(self.foreground_handle())
+        self._take(front if self._app_window(front) else self._top_app_window())
         return self._work
 
     def set_work(self, hwnd: int) -> None:
-        self._work = self._root(int(hwnd or 0))
-        self._work_at = time.monotonic()
+        hwnd = self._root(int(hwnd or 0))
+        self._closed, self._work_at = "", time.monotonic()
+        if hwnd != self._work:
+            self._take(hwnd)
+            owner = self._root_owner(hwnd) if hwnd else 0  # of a dialog: what Spino goes on in when it closes
+            self._trail = (owner,) if owner != hwnd and self._app_window(owner) else ()
+
+    @contextmanager
+    def aside(self) -> Iterator[None]:
+        """Something short in another window (a message the person says yes to while Spino works): afterwards Spino's window, and the one
+        in front, are what they were."""
+        names = ("_work", "_work_pid", "_work_title", "_there", "_trail", "_closed", "_closed_at", "_panel_at", "_brought_until")
+        kept, front = {name: getattr(self, name) for name in names}, self.foreground_handle()
+        try:
+            yield
+        finally:
+            for name, value in kept.items():
+                setattr(self, name, value)
+            self._work_at = time.monotonic()
+            if front and self.alive(front) and not self.same_window(front, self.foreground_handle()):
+                self.activate(front, False)
+
+    def _take(self, hwnd: int) -> None:
+        self._work, self._work_at = hwnd, time.monotonic()
+        self._work_pid, self._work_title = (self._pid(hwnd), self._title_of(hwnd)) if hwnd else (0, "")
+        self._there = frozenset(self._each_window())
+
+    def new_request(self) -> None:
+        """The person asked for something new. After a quiet spell, or when Spino's window has closed, they mean what they have in front."""
+        if self._closed or not self.alive(self._work) or time.monotonic() - self._work_at > self.WORK_KEEP:
+            self._work, self._closed, self._trail, self._panel_at, self._brought_until = 0, "", (), 0.0, 0.0
+
+    def gone(self) -> str:
+        """The title of Spino's window when it has closed and nothing of its program took its place; "" once Spino has a window again."""
+        self.work_handle()
+        if self._closed and not live.requests_told() and time.monotonic() - self._closed_at > self.WORK_KEEP:
+            self._closed = ""  # what comes after so long is a new request
+        return self._closed
+
+    def _heir(self) -> int:
+        """What Spino goes on in when its window has closed: the one it came from, or the one its program opened instead (a start picture
+        makes way for the app). Never one that was open before: that is the person's."""
+        next_one = next((w for w in reversed(self._trail) if self.alive(w)), 0) or \
+            next((w for w in self.app_windows() if w not in self._there and self._pid(w) == self._work_pid), 0)
+        if next_one:
+            self._trail = tuple(w for w in self._trail if w != next_one)
+            self._work, self._work_title = next_one, self._title_of(next_one)
+        return next_one
+
+    def _followed(self, work: int) -> int:
+        """Spino's window, or the one that has just come before it because of what Spino did: another of its program (a new document, a
+        second window), or what its keys brought from the Start menu or the taskbar. That one is Spino's from then on. One that the
+        person opened stays theirs."""
+        front, now = self._root(self.foreground_handle()), time.monotonic()
+        brought = now < self._brought_until and front != self._brought_from
+        if front == work or not front or not brought and (front in self._there or self._pid(front) != self._work_pid) \
+                or not self._app_window(front) or self.same_window(front, work):
+            return work
+        since = now - self._acted_at
+        after = self.idle_seconds() < since  # the person did something after Spino's last step: this may well be theirs
+        if brought:
+            if after and front in self._brought_there:
+                return work
+            self._brought_until = 0.0
+            self.set_work(front)
+            return front
+        self._there |= {front}
+        if after and since > 2.0:
+            return work
+        self._trail = (*self._trail[-7:], work)
+        self._work, self._work_title = front, self._title_of(front)
+        return front
+
+    def panel_opens(self) -> None:
+        """Spino is about to press keys that open a panel of Windows or bring another window."""
+        self._panel_at = time.monotonic()
+        self._brought_until, self._brought_from = self._panel_at + 15.0, self._root(self.foreground_handle())
+        self._brought_there = frozenset(self._each_window())
+
+    def panel(self) -> bool:
+        """Whether the keyboard is in a panel of Windows (the Start menu, its search) that Spino's own keys opened. The program chosen
+        there becomes Spino's window as it comes up."""
+        self._in_start = False
+        while self._panel_at:
+            now, front = time.monotonic(), self._root(self.foreground_handle())
+            program = self.program_of(front) if front else ""
+            if program in self._PANELS or front and self._class(front) in self._PANEL_WINDOWS:
+                self._panel_at, self._brought_until, self._in_start = now, now + 15.0, program in self._START
+                return True
+            self.work_handle()  # takes the window those keys brought
+            if not self._brought_until or now - self._panel_at > 1.2:
+                self._panel_at = 0.0
+                break
+            time.sleep(0.02)  # it is still opening
+        return False
+
+    def panel_took(self, presses: list[Any]) -> dict:
+        """After keys that may have gone to that panel. Enter in the Start menu chooses a program: its window is waited for, since what is
+        typed next is for it."""
+        if self._panel_at and [0x1B] in presses:
+            self._panel_at = self._brought_until = 0.0
+        if not self._panel_at or not self._in_start or [0x0D] not in presses:
+            return {}
+        self._panel_at, deadline = 0.0, time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            live.check()
+            self.work_handle()
+            if not self._brought_until:
+                return {}
+            time.sleep(0.03)
+        return {"verified": False, "note": "No window has come up from it yet. Look at the screen, or wait_for it, before going on."}
 
     def adopt_front(self) -> None:
         """The window now in front (an app Spino just opened) becomes Spino's window."""
@@ -1123,14 +1413,19 @@ class WindowsInput:
         if self._user32.IsIconic(target):
             self._user32.ShowWindow(target, 9)  # SW_RESTORE
 
+        was = self._root(self.foreground_handle())
+
         def there(wait: float) -> bool:
-            # The switch happens in the other program's own time: looking at once took a done switch for a refused one.
+            # The switch happens in the other program's own time: looking at once took a done switch for a refused one. A program may
+            # bring another window of its own (a question it asks); one that was in front all along doesn't count.
             deadline = time.monotonic() + wait
-            while not self.same_app(int(self._user32.GetForegroundWindow() or 0), target):
+            while True:
+                front = self._root(self.foreground_handle())
+                if self.same_window(front, target) or front != was and self.same_app(front, target):
+                    return True
                 if time.monotonic() >= deadline:
                     return False
                 time.sleep(0.005)
-            return True
 
         def plain() -> None:
             self._send_mouse(0)  # an empty input of Spino's own: Windows lets the program that had the last input change windows
@@ -1177,7 +1472,7 @@ class WindowsInput:
             while over and over != work and self._touch_keyboard(over) and time.monotonic() < deadline:
                 time.sleep(0.01)
                 over = self._root(int(self._user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
-        return bool(work and over and (over == work or self.same_app(over, work)))
+        return bool(work and over and (over == work or over in self._tops()))
 
     def uncover(self, x: int, y: int) -> None:
         """Raises Spino's window above one the person put over it, without taking the keyboard from them."""
@@ -1219,39 +1514,36 @@ class WindowsInput:
 
     def surface(self, at: Point) -> str:
         """What kind of window is at a point of Spino's window: its program and window class."""
-        work = self._inside_work(*at)
+        work = self._mine_at(*at)
         return f"{self._process_name(work)}/{self._class(self._child_at(work, *at))}" if work else ""
 
     def _client(self, hwnd: int, x: int, y: int) -> int:
-        """Screen pixels as the window's own mouse-message position (scaled for an app that doesn't know about screen scaling)."""
+        """Screen pixels as the window's own mouse-message position (scaled for an app that doesn't follow each screen's scaling)."""
         import ctypes
         from ctypes import wintypes
 
         point = wintypes.POINT(x, y)
         self._user32.ScreenToClient(hwnd, ctypes.byref(point))
-        cx, cy = point.x, point.y
-        try:
-            awareness = self._user32.GetAwarenessFromDpiAwarenessContext(self._user32.GetWindowDpiAwarenessContext(hwnd))
-            if awareness == 0:
-                dpi_x, dpi_y = wintypes.UINT(96), wintypes.UINT(96)
-                monitor = self._user32.MonitorFromWindow(hwnd, 2)
-                ctypes.windll.shcore.GetDpiForMonitor(monitor, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y))  # type: ignore[attr-defined]
-                cx, cy = round(cx * 96 / max(96, dpi_x.value)), round(cy * 96 / max(96, dpi_y.value))
-        except (AttributeError, OSError):
-            pass
-        return ((cy & 0xFFFF) << 16) | (cx & 0xFFFF)
+        own = self._stretch(hwnd)
+        return ((round(point.y * own) & 0xFFFF) << 16) | (round(point.x * own) & 0xFFFF)
 
-    def _inside_work(self, x: int, y: int) -> int:
+    def _mine_at(self, x: int, y: int) -> int:
+        """The window of Spino's app that shows at a point: a menu, list or dialog it has open there, else its window itself (0 when the
+        point lies outside it)."""
+        from ctypes import wintypes
+
         work = self.work_handle()
+        over = self._root(int(self._user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
+        if over and over != work and over in self._tops():
+            return over
         box = self._box_of(work)
-        if not box or not (box[0] <= x < box[2] and box[1] <= y < box[3]):
-            return 0
-        return work
+        return work if box and box[0] <= x < box[2] and box[1] <= y < box[3] else 0
 
     def post_click(self, x: int, y: int, button: str = "left", double: bool = False) -> bool:
-        work = self._inside_work(x, y)
+        work = self._mine_at(x, y)
         if not work:
             return False
+        self._acted_at = time.monotonic()
         down, up, dbl, flag = {"left": (0x0201, 0x0202, 0x0203, 0x1), "right": (0x0204, 0x0205, 0x0206, 0x2),
                                "middle": (0x0207, 0x0208, 0x0209, 0x10)}[button]
         target = self._child_at(work, x, y)
@@ -1268,9 +1560,10 @@ class WindowsInput:
     def post_stroke(self, points: list[Point]) -> bool:
         if not points:
             return False
-        work = self._inside_work(*points[0])
+        work = self._mine_at(*points[0])
         if not work:
             return False
+        self._acted_at = time.monotonic()
         target = self._child_at(work, *points[0])
         post = self._user32.PostMessageW
         post(target, 0x0200, 0, self._client(target, *points[0]))
@@ -1283,7 +1576,7 @@ class WindowsInput:
         return True
 
     def post_wheel(self, x: int, y: int, clicks: int) -> bool:
-        work = self._inside_work(x, y)
+        work = self._mine_at(x, y)
         if not work:
             return False
         target = self._child_at(work, x, y)
@@ -1477,8 +1770,9 @@ class WindowsInput:
             found.append({"title": title, "app": self.program_of(hwnd), "minimized": minimized, "box": None if minimized else self._box_of(hwnd)})
         return found
 
-    def find_window(self, app: str) -> int:
-        """The newest window of an app, by its program (like 'mspaint'), or by the app's name as its title says it."""
+    def find_window(self, app: str, first: int = 0) -> int:
+        """The newest window of an app, by its program (like 'mspaint'), or by the app's name as its title says it; `first` when that is
+        one of the app's."""
         from .apps import KNOWN_APPS, PROCESSES, URI_APPS, URI_PROCESSES, app_key
 
         key = app_key(app)
@@ -1486,7 +1780,7 @@ class WindowsInput:
         wanted = {image, *PROCESSES.get(image, ())}
         names = {normalize(app), key}
         by_title = 0
-        for hwnd in self._each_window():
+        for hwnd in (*([first] if first else []), *self._each_window()):
             if not self._app_window(hwnd):
                 continue
             if self.program_of(hwnd) in wanted:
@@ -1511,11 +1805,14 @@ class WindowsInput:
         return title
 
     def focus(self, app: str) -> bool:
-        """Brings the newest visible window of `app` (process name, like 'mspaint' or 'chrome') to the front."""
-        hwnd = self.find_window(app)
+        """Brings a window of `app` (process name, like 'mspaint' or 'chrome') to the front: the one Spino is working in when it is that
+        app's (the person may be using another), else the newest."""
+        hwnd = self.find_window(app, self._work)
         if not hwnd:
             return False
         self.set_work(hwnd)  # it is Spino's window from now on, on whichever screen it is
+        if not self.same_window(self.foreground_handle(), hwnd):
+            let_type(self)
         return self.activate(hwnd, False)
 
     # ── controls, through the app itself (uia.py) ──
@@ -1612,10 +1909,9 @@ class WindowsInput:
         self._nodes = dict(enumerate(found, 1))
         listed = []
         for number, node in self._nodes.items():
-            entry = {"name": node.name[:80], "type": node.kind, "center": list(node.center)}
+            entry = {"name": node.name[:80], "type": node.kind, "center": list(node.center), "key": node.key, "node": number, "id": number}
             if node.chosen:
                 entry["selected"] = True
-            entry["id"] = number
             listed.append(entry)
         return listed
 
@@ -1624,18 +1920,21 @@ class WindowsInput:
         node = self._node(element)
         if node is None:
             return False
+        self._acted_at = time.monotonic()
         if node.in_page and node.kind in ("DataItem", "ListItem", "TreeItem", "Document") and not node.presses():
             return False  # a page's row says it was chosen while nothing happens: only a real press opens it
         return node.press()
 
     def _node(self, element: dict) -> Any:
-        """The control itself; found again when the app rebuilt its window since (a page does that at any moment)."""
-        node = self._nodes.get(element.get("id", 0))
+        """The control itself; found again when the app rebuilt its window since (a page does that at any moment), as long as only one can
+        be meant."""
+        node = self._nodes.get(element.get("node", 0))
         if node is None or node.name[:80] != element.get("name"):
             return None
         if node.same():
             return node
-        return next((n for n in self._read() if n.kind == node.kind and n.name == node.name), None)
+        alike = [n for n in self._read() if n.kind == node.kind and n.name == node.name]
+        return next((n for n in alike if n.key == node.key), alike[0] if len(alike) == 1 else None)
 
     def set_element(self, element: dict, value: str) -> bool:
         """Sets a control from the last look directly (a slider or a number box to a number, a field to text, a list box to one of its
@@ -1643,6 +1942,7 @@ class WindowsInput:
         node = self._node(element)
         if node is None:
             return False
+        self._acted_at = time.monotonic()
         if node.kind in ("CheckBox", "Button") and str(value).strip().lower() in ("on", "off", "yes", "no", "true", "false"):
             return node.tick(str(value).strip().lower() in ("on", "yes", "true"))
         try:
@@ -1656,14 +1956,18 @@ class WindowsInput:
         return node.set_text(str(value))
 
     def _choose(self, box: Any, value: str) -> bool:
-        """Picks a drop-down's item by its text (an exact match first, then one that starts with it)."""
+        """Picks a drop-down's item by its text (an exact match first, then one that starts with it), from the list that is its own: a
+        page may hold others with the same items."""
         wanted = normalize(str(value))
+        # A drop-down that keeps its list elsewhere in the page is known by what its opening brings.
+        before = set() if box.children else {n.key for n in self._read(visible_only=False) if n.kind == "ListItem"}
         opened = box.open()
         deadline = time.monotonic() + 0.8
         while True:
             items = [n for n in self._read(visible_only=False) if n.kind == "ListItem"]
-            pick = next((n for n in items if normalize(n.name) == wanted), None) or \
-                next((n for n in items if wanted and normalize(n.name).startswith(wanted)), None)
+            own = [n for n in items if _within(n, box)] or [n for n in items if n.key not in before]
+            pick = next((n for n in own if normalize(n.name) == wanted), None) or \
+                next((n for n in own if wanted and normalize(n.name).startswith(wanted)), None)
             if pick is not None or time.monotonic() >= deadline:
                 break
             time.sleep(0.03)
@@ -1715,6 +2019,7 @@ class WindowsInput:
         from . import forms
 
         done: dict[int, str] = {}
+        self._acted_at = time.monotonic()
         for field, value in pairs:
             index, kind = field["id"], field["kind"]
             node = self._field_nodes.get(index)
@@ -1780,9 +2085,19 @@ def hands() -> Hands:
     return Hands(_io)
 
 
+def _request_begins() -> None:
+    begins = getattr(_io, "new_request", None)
+    if begins is not None:
+        begins()
+
+
+live.on_request.append(_request_begins)
+
+
 def use(io: Input | None) -> None:
     """For tests: put a fake in place of the real mouse and keyboard, with nothing learned yet."""
     global _io, _ways
     _io, _ways = io, None
-    for kept in (_misses, _tried, _pages):
+    for kept in (_misses, _tried, _pages, _numbers, _numbered):
         kept.clear()
+    _counted.update(window=None, last=0)

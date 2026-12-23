@@ -9,6 +9,13 @@ using Trex.Core.Runtime;
 
 namespace Trex.Core.Connections;
 
+/// <summary>The tool answered that it failed. Its server and the connection to it work: calling again would only run it a second time.</summary>
+public sealed class McpToolFailedException(string message, string reason) : IOException(message)
+{
+    /// <summary>The tool's own words about what went wrong.</summary>
+    public string Reason { get; } = reason;
+}
+
 /// <summary>One MCP session kept alive for every tool call in a T-Rex agent run.</summary>
 public sealed class McpSession : IAsyncDisposable
 {
@@ -150,10 +157,16 @@ public sealed class McpSession : IAsyncDisposable
         var request = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method = "tools/call", @params = new { name, arguments } });
         var reply = await ExchangeAsync(request, id, cancellationToken);
         if (reply is null) throw new IOException("The tool did not answer.");
-        if (reply.Value.TryGetProperty("error", out var error)) throw new IOException("The tool returned an error: " + Redactor.Redact(error.ToString()));
+        if (reply.Value.TryGetProperty("error", out var error))
+            throw new McpToolFailedException("The tool returned an error: " + Redactor.Redact(error.ToString()), Said(error, "message"));
         if (reply.Value.TryGetProperty("result", out var result) && result.TryGetProperty("isError", out var failed) && failed.ValueKind == JsonValueKind.True)
-            throw new IOException("The tool reported a failed call: " + Redactor.Redact(result.ToString()));
+            throw new McpToolFailedException("The tool reported a failed call: " + Redactor.Redact(result.ToString()),
+                result.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array
+                    ? string.Join(" ", content.EnumerateArray().Select(block => Said(block, "text")).Where(text => text.Length > 0)) : "");
         return reply.Value.ToString();
+
+        static string Said(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String ? Redactor.Redact(value.GetString() ?? "") : "";
     }
 
     public async Task<string> ReadResourceAsync(string uri, CancellationToken cancellationToken)

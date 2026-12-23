@@ -27,7 +27,7 @@ public sealed class SpinoTerminalLog
         Changed?.Invoke();
     }
 
-    /// <summary>Takes one event of Spino's tools (spino_tools/jobs.py): a command begun, its output, its end.</summary>
+    /// <summary>Takes one event of Spino's tools (spino_tools/jobs.py): a command begun, its output, its end, or the end of the tools.</summary>
     public void Apply(JsonElement happened)
     {
         string Get(string name) => happened.TryGetProperty(name, out var value) ? value.ToString() : "";
@@ -50,6 +50,13 @@ public sealed class SpinoTerminalLog
                     NewLine();
                     if (Get("stopped") == "True") _text.Append("[stopped]\n");
                     else if (Get("code") is not "0") _text.Append("[exit code ").Append(Get("code")).Append("]\n");
+                    break;
+                // The tools were closed (see McpSpinoTools): what they were running ended with them, without a word of its own.
+                case "closed":
+                    if (_running.Count == 0) return;
+                    _running.Clear();
+                    NewLine();
+                    _text.Append("[stopped]\n");
                     break;
                 default: return;
             }

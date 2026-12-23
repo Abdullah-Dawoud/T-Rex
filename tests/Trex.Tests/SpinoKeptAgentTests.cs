@@ -16,6 +16,7 @@ public sealed class SpinoKeptAgentTests
 
     private static ISpinoSession Session(string agent) => agent == "claude"
         ? new SpinoClaudeWarm(Sandbox.FakeAgentPath, _ => ["kept-claude"], Environment(), Folder(), null)
+        : agent == "codex" ? new SpinoCodexWarm(Sandbox.FakeAgentPath, [], Environment(), Folder(), null)
         : new SpinoOpenCodeWarm(Sandbox.FakeAgentPath, Folder(), "opencode/some-model", new McpServerSpec("spino", "", [], new Dictionary<string, string>()) { Url = "http://127.0.0.1:1/mcp" });
 
     private static Task<string> Ask(ISpinoSession session, string said, IReadOnlyList<SpinoChatLine>? history = null, Action<string>? words = null, CancellationToken token = default) =>
@@ -24,6 +25,7 @@ public sealed class SpinoKeptAgentTests
     [Theory]
     [InlineData("claude")]
     [InlineData("opencode")]
+    [InlineData("codex")]
     public async Task One_process_answers_request_after_request_and_streams_its_words(string agent)
     {
         await using var session = Session(agent);
@@ -39,6 +41,7 @@ public sealed class SpinoKeptAgentTests
     [Theory]
     [InlineData("claude")]
     [InlineData("opencode")]
+    [InlineData("codex")]
     public async Task Stopping_a_request_leaves_the_agent_ready_for_the_next(string agent)
     {
         await using var session = Session(agent);

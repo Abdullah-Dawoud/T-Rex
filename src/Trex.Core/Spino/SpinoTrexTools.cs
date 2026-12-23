@@ -79,6 +79,8 @@ public sealed class SpinoTrexTools(ISpinoTools inner, ISpinoTrex trex) : ISpinoT
         ];
     }
 
+    public void Stop() => inner.Stop();
+
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 
     private static JsonElement Answer(object value) => JsonSerializer.SerializeToElement(value);

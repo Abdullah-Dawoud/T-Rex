@@ -1,8 +1,9 @@
 """What goes on while a tool runs: T-Rex is told each step and each line a command prints the moment it happens, and it can stop the
 tools at once or say that the person spoke.
 
-Out: one line of JSON per event on the error stream (the tools' answers use the output stream). In: two named Windows events whose
-names T-Rex passes in SPINO_SIGNALS. Without T-Rex around it nothing is sent and nothing listened to.
+Out: one line of JSON per event on the error stream (the tools' answers use the output stream). In: three named Windows events (stop,
+the person spoke, a new request begins) whose names T-Rex passes in SPINO_SIGNALS. Without T-Rex around it nothing is sent and
+nothing listened to.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ MARK = "\x1eSPINO "
 _write = threading.Lock()
 _stop, _spoke = threading.Event(), threading.Event()
 on_stop: list[Callable[[], None]] = []
+on_request: list[Callable[[], None]] = []
+_requested: Callable[[], bool] | None = None  # whether T-Rex began a new request since this was last asked
 
 
 class Stopped(RuntimeError):
@@ -40,6 +43,21 @@ def begin() -> None:
     """A new call: what was said or stopped before it isn't about it."""
     _stop.clear()
     _spoke.clear()
+    if _requested is not None and _requested():
+        _tell_all(on_request)
+
+
+def requests_told() -> bool:
+    """Whether T-Rex says when a new request begins. Any other program using these tools doesn't; then only the time since the last step tells."""
+    return _requested is not None
+
+
+def _tell_all(actions: list[Callable[[], None]]) -> None:
+    for action in actions:
+        try:
+            action()
+        except Exception:  # noqa: BLE001 - one that fails must not keep the others from running
+            pass
 
 
 def check() -> None:
@@ -54,11 +72,7 @@ def spoke() -> bool:
 
 def stop() -> None:
     _stop.set()
-    for action in on_stop:
-        try:
-            action()
-        except Exception:  # noqa: BLE001 - one that fails must not keep the others running
-            pass
+    _tell_all(on_stop)
 
 
 def guarded(tool: Callable[..., Any]) -> Callable[..., Any]:
@@ -73,7 +87,8 @@ def guarded(tool: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def listen() -> None:
-    """Waits for T-Rex's two signals beside everything else."""
+    """Waits for T-Rex's signals beside everything else."""
+    global _requested
     name = os.environ.get("SPINO_SIGNALS")
     if not name or sys.platform != "win32":
         return
@@ -88,6 +103,11 @@ def listen() -> None:
     handles = (wintypes.HANDLE * 2)(*(kernel.OpenEventW(0x00100000, False, name + end) for end in ("-stop", "-spoke")))
     if not all(handles):
         return
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    if begins := kernel.OpenEventW(0x00100000, False, name + "-request"):
+        # Asked for at the start of each call, not waited for beside them: it is sent just before the request's first call.
+        _requested = lambda: kernel.WaitForSingleObject(begins, 0) == 0
 
     def wait() -> None:
         while True:

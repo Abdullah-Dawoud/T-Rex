@@ -89,6 +89,7 @@ public sealed class SpinoCodexWarm(string executable, IReadOnlyList<string> over
     public async Task<string> AskAsync(SpinoAsk ask, CancellationToken cancellationToken)
     {
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var release = true;
         try
         {
             await ServerAsync(cancellationToken).ConfigureAwait(false);
@@ -100,6 +101,7 @@ public sealed class SpinoCodexWarm(string executable, IReadOnlyList<string> over
             var reply = "";
             string? failure = null;
             var stepped = false;
+            string? turnId = null;
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _notification = message =>
             {
@@ -107,6 +109,9 @@ public sealed class SpinoCodexWarm(string executable, IReadOnlyList<string> over
                 if (method.Length == 0) { done.TrySetException(new IOException("Codex's app server stopped.")); return; }
                 var parameters = message.TryGetProperty("params", out var p) ? p : default;
                 if (parameters.ValueKind != JsonValueKind.Object || Str(parameters, "threadId") is { Length: > 0 } owner && owner != threadId) return;
+                // What is left of an earlier request of the same thread isn't about this one.
+                var about = Str(parameters, "turnId") is { Length: > 0 } of ? of : parameters.TryGetProperty("turn", out var its) ? Str(its, "id") : "";
+                if (about.Length > 0 && turnId is { Length: > 0 } && about != turnId) return;
                 var item = parameters.TryGetProperty("item", out var i) ? i : default;
                 switch (method)
                 {
@@ -137,23 +142,28 @@ public sealed class SpinoCodexWarm(string executable, IReadOnlyList<string> over
             if (model is { Length: > 0 }) turnStart["model"] = model;
             if (effort is { Length: > 0 }) turnStart["effort"] = effort;
             _talk.Begin();
-            string? turnId = null;
+            var begun = BeginAsync();
+            async Task BeginAsync()
+            {
+                // Waited for to its end even when the person stops meanwhile: without its number the request couldn't be stopped.
+                var started = await RequestAsync("turn/start", turnStart, CancellationToken.None).ConfigureAwait(false);
+                turnId = started.TryGetProperty("turn", out var tt) ? Str(tt, "id") : null;
+            }
             try
             {
-                JsonElement turnStarted;
-                try { turnStarted = await RequestAsync("turn/start", turnStart, cancellationToken).ConfigureAwait(false); }
+                try { await begun.WaitAsync(cancellationToken).ConfigureAwait(false); }
                 catch (InvalidOperationException) when (!cancellationToken.IsCancellationRequested) { Unusable = true; throw; }
-                turnId = turnStarted.TryGetProperty("turn", out var tt) ? Str(tt, "id") : null;
                 await done.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // Stopped: Codex stops this request too (and the tool it is running), and the server stays for the next one.
-                if (turnId is { Length: > 0 }) _ = StopTurnAsync(threadId, turnId);
-                _talk.Told(ask.History, ask.Said, "");
+                // Stopped: Codex stops this request too (and the tool it is running), and the server stays. The next request waits until
+                // Codex says this one has ended, so its end isn't taken for the next one's.
+                release = false;
+                _ = StopTurnAsync(threadId, begun, () => turnId, done.Task, ask);
                 throw;
             }
-            finally { _notification = null; }
+            finally { if (release) _notification = null; }
             if (reply.Length == 0 && failure is not null)
             {
                 _thread = null;
@@ -162,13 +172,21 @@ public sealed class SpinoCodexWarm(string executable, IReadOnlyList<string> over
             if (!ask.Aside) _talk.Told(ask.History, ask.Said, SpinoToolThinker.Marked(reply).Reply);
             return reply;
         }
-        finally { _turn.Release(); }
+        finally { if (release) _turn.Release(); }
     }
 
-    private async Task StopTurnAsync(string threadId, string turnId)
+    private async Task StopTurnAsync(string threadId, Task begun, Func<string?> turnId, Task done, SpinoAsk ask)
     {
-        try { await RequestAsync("turn/interrupt", new JsonObject { ["threadId"] = threadId, ["turnId"] = turnId }, new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException) { _thread = null; }
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await begun.WaitAsync(limit.Token).ConfigureAwait(false);
+            await RequestAsync("turn/interrupt", new JsonObject { ["threadId"] = threadId, ["turnId"] = turnId() }, limit.Token).ConfigureAwait(false);
+            await done.WaitAsync(limit.Token).ConfigureAwait(false);
+            _talk.Told(ask.History, ask.Said, "");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException) { Stop(); }
+        finally { _notification = null; _turn.Release(); }
     }
 
     private void Count(JsonElement parameters)

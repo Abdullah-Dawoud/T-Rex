@@ -37,6 +37,7 @@ class _Tree:
 
         self.kernel = kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel.OpenProcess.restype = ctypes.c_void_p
         for name in ("SetInformationJobObject", "AssignProcessToJobObject", "TerminateJobObject", "QueryInformationJobObject", "CloseHandle"):
             getattr(kernel, name).argtypes = None
         handle = kernel.CreateJobObjectW(None, None)
@@ -69,8 +70,10 @@ class _Tree:
         return [int(ids.ids[i]) for i in range(min(512, ids.listed))]
 
     def kill(self) -> None:
+        """Ends the command and all it started, but for a program it opened a window of: that one may hold the person's work."""
         if self.handle is not None:
-            self.kernel.TerminateJobObject(self.handle, 1)
+            if not self.kill_hidden(self.process.pid):
+                self.kernel.TerminateJobObject(self.handle, 1)
         else:
             try:
                 self.process.kill()
@@ -82,20 +85,49 @@ class _Tree:
         if self.handle is not None:
             self._set_limit(0)
 
-    def kill_hidden(self) -> None:
-        """Ends what a finished command left running out of sight; a program with a window stays."""
+    def kill_hidden(self, command: int = 0) -> bool:
+        """Ends what runs out of sight, and the command's own process; a program with a window stays, with everything it started (a
+        browser's pages are processes of their own). Whether there was one."""
         import ctypes
 
-        shown = _with_windows()
-        for pid in self.members():
-            if pid not in shown and (handle := self.kernel.OpenProcess(1, False, pid)):
+        members, shown = set(self.members()), _with_windows()
+        kept = (members & shown) - {command}
+        if kept:
+            parents = _parents()
+            while more := {pid for pid in members - kept - {command} if parents.get(pid) in kept}:
+                kept |= more
+            self._set_limit(0)  # and stays when Spino's tools end
+        for pid in members - kept:
+            if handle := self.kernel.OpenProcess(1, False, pid):
                 self.kernel.TerminateProcess(ctypes.c_void_p(handle), 1)
                 self.kernel.CloseHandle(ctypes.c_void_p(handle))
+        return bool(kept)
 
     def close(self) -> None:
         if self.handle is not None:
             self.kernel.CloseHandle(self.handle)
             self.handle = None
+
+
+def _parents() -> dict[int, int]:
+    """Which process started each one."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("a", wintypes.DWORD), ("pid", wintypes.DWORD), ("b", ctypes.c_size_t), ("c", wintypes.DWORD),
+                    ("d", wintypes.DWORD), ("parent", wintypes.DWORD), ("e", wintypes.LONG), ("f", wintypes.DWORD), ("name", wintypes.WCHAR * 260)]
+
+    kernel, entry, found = ctypes.WinDLL("kernel32"), Entry(), {}
+    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    every = ctypes.c_void_p(kernel.CreateToolhelp32Snapshot(2, 0))
+    entry.size = ctypes.sizeof(Entry)
+    more = kernel.Process32FirstW(every, ctypes.byref(entry))
+    while more:
+        found[entry.pid] = entry.parent
+        more = kernel.Process32NextW(every, ctypes.byref(entry))
+    kernel.CloseHandle(every)
+    return found
 
 
 def _with_windows() -> set[int]:

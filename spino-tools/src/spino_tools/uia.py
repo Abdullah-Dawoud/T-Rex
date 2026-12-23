@@ -18,7 +18,8 @@ from . import com
 _KIND, _NAME, _BOX, _OFFSCREEN = 30003, 30005, 30001, 30022
 _AUTOMATION_ID, _HELP, _PASSWORD, _REQUIRED = 30011, 30013, 30019, 30025
 _VALUE, _READ_ONLY, _TOGGLE, _SELECTED, _STATE = 30045, 30046, 30086, 30079, 30096
-_LOOK = (_KIND, _NAME, _BOX, _OFFSCREEN, _TOGGLE, _SELECTED, _STATE)
+_RUNTIME = 30000  # the number the system itself knows a control by, its own for as long as it is there
+_LOOK = (_KIND, _NAME, _BOX, _OFFSCREEN, _TOGGLE, _SELECTED, _STATE, _RUNTIME)
 _FULL = _LOOK + (_AUTOMATION_ID, _HELP, _PASSWORD, _REQUIRED, _VALUE, _READ_ONLY)
 
 # Pattern ids.
@@ -85,6 +86,12 @@ class Node:
             return None
         except Exception:  # noqa: BLE001
             return None
+
+    @property
+    def key(self) -> tuple[int, ...] | None:
+        """What tells it from every other control, also from one of the same name. None when the system doesn't say."""
+        number = self._cached(_RUNTIME)
+        return tuple(number) if number else None
 
     @property
     def chosen(self) -> bool:

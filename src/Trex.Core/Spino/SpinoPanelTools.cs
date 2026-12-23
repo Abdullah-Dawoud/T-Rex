@@ -79,6 +79,8 @@ public sealed class SpinoPanelTools(ISpinoTools inner, ISpinoPanel panel) : ISpi
         return tools;
     }
 
+    public void Stop() => inner.Stop();
+
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 
     internal static bool InPanel(string browser)

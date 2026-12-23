@@ -13,7 +13,7 @@ import os
 import time
 from pathlib import Path
 
-from . import documents, store
+from . import documents, live, store
 from .textnorm import normalize
 
 FILE = "projects.json"
@@ -172,8 +172,13 @@ def _named(said: str, close: bool = True) -> list[Path]:
     return [p for p in everything if normalize(p.stem) in alike]
 
 
-def text_of(path: Path, limit: int = documents.MOST) -> str:
-    return documents.text_of(path, limit)
+def text_of(path: Path, limit: int = documents.MOST, until: float | None = None) -> str:
+    return documents.text_of(path, limit, until)
+
+
+def _only_online(path: Path) -> bool:
+    """A OneDrive file that isn't on this computer: reading it would first download it."""
+    return bool(getattr(path.stat(), "st_file_attributes", 0) & 0x400000)
 
 
 def read(path: str, max_chars: int = 12000) -> dict:
@@ -213,15 +218,19 @@ def context(name: str, max_chars: int = 24000, seconds: float = 12.0) -> dict:
     for modified, path in walked:
         entry = {"name": path.name, "path": str(path)}
         listed.append(entry)
+        live.check()
         if len(texts) >= 60 or time.monotonic() > deadline:
             entry["note"] = "not read here; project_read it"
             continue
         try:
+            if _only_online(path):
+                entry["note"] = "only online, not on this computer; project_read it"
+                continue
             if path.suffix.lower() in documents.PICTURES:
                 facts = documents.picture_facts(path)
                 entry["note"] = f"picture, {facts['format']} {facts['size'][0]}x{facts['size'][1]}"
                 continue
-            text = text_of(path)
+            text = text_of(path, until=deadline)
         except (ValueError, OSError) as exc:
             entry["note"] = str(exc)
             continue
@@ -252,11 +261,12 @@ def search(query: str, name: str | None = None, limit: int = 8, seconds: float =
     deadline = time.monotonic() + seconds
     hits: list[tuple[int, dict]] = []
     for entry in files(name, 400):
+        live.check()
         path = Path(entry["path"])
         score = sum(3 for w in words if w in normalize(path.name))
         snippet = ""
         try:
-            text = "" if path.suffix.lower() in documents.PICTURES or time.monotonic() > deadline else text_of(path)
+            text = "" if path.suffix.lower() in documents.PICTURES or time.monotonic() > deadline else text_of(path, until=deadline)
         except (OSError, ValueError):
             text = ""
         # Line by line, so the place found is the place shown (the folded text can be shorter than the original).

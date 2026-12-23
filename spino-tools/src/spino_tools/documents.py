@@ -7,14 +7,18 @@ memory by the file's path, size and time, so the same file isn't read twice.
 
 from __future__ import annotations
 
+import codecs
 import datetime
 import html
 import re
+import time
 import zipfile
 from collections import OrderedDict
 from pathlib import Path
 from typing import Callable
 from xml.etree import ElementTree as ET
+
+from . import live
 
 DOCUMENTS = {".pdf", ".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".xlsx", ".xlsm", ".odt", ".ods", ".odp", ".rtf"}
 PLAIN = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".html", ".htm", ".xhtml", ".xml", ".yaml", ".yml", ".toml", ".ini",
@@ -28,14 +32,20 @@ _BIGGEST = 80 * 1024 * 1024
 _KEPT = 64
 
 _cache: "OrderedDict[tuple[str, int, int], str]" = OrderedDict()
+_begun: dict[tuple[str, int, int], list[str]] = {}  # the pages read so far of a long PDF, whose reading was put off
 
 
 class NoText(ValueError):
     """There is no text to read in the file; the message says why."""
 
 
-def text_of(path: Path, limit: int = MOST) -> str:
-    """The file's text (kept from the last time when the file hasn't changed). ValueError in plain words when it has none."""
+class Later(NoText):
+    """There was no time to read it to its end now; the next time goes on from there."""
+
+
+def text_of(path: Path, limit: int = MOST, until: float | None = None) -> str:
+    """The file's text (kept from the last time when the file hasn't changed). ValueError in plain words when it has none. until: when
+    (time.monotonic) reading a long PDF is put off."""
     info = path.stat()
     key = (str(path).lower(), info.st_size, info.st_mtime_ns)
     if key in _cache:
@@ -46,11 +56,16 @@ def text_of(path: Path, limit: int = MOST) -> str:
     suffix = path.suffix.lower()
     reader = _READERS.get(suffix, _plain)
     try:
-        text = reader(path)
-    except NoText:
+        text = _pdf(path, until, _begun.setdefault(key, [])) if reader is _pdf else reader(path)
+        _begun.pop(key, None)
+    except (NoText, live.Stopped, OSError) as exc:
+        if not isinstance(exc, (Later, live.Stopped)):
+            _begun.pop(key, None)
         raise
-    except (zipfile.BadZipFile, KeyError, ET.ParseError, EOFError):
+    except Exception:  # noqa: BLE001 - whatever a damaged file makes its reader say
+        _begun.pop(key, None)
         raise NoText(f"{path.name} is damaged, locked with a password, or not really a {suffix} file, so its text can't be read.") from None
+    text = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")  # half letters, which no answer can hold
     text = re.sub(r"[ \t\xa0]+\n", "\n", text.replace("\r\n", "\n").replace("\r", "\n"))
     text = re.sub(r"\n{3,}", "\n\n", text).strip()[:MOST]
     _cache[key] = text
@@ -73,11 +88,12 @@ def picture_facts(path: Path) -> dict:
 
 # ── plain text and web pages ──
 
-def _decode(data: bytes) -> str:
+def _decode(data: bytes, cut: bool = False) -> str:
+    """cut: the file goes on, so its last letter may be only begun."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", "replace")
     try:
-        return data.decode("utf-8-sig")
+        return codecs.getincrementaldecoder("utf-8-sig")().decode(data, not cut)
     except UnicodeDecodeError:
         pass
     # Older Arabic files are in the Arabic Windows code page: letters there, accented Latin noise in the Western one.
@@ -91,7 +107,7 @@ def _plain(path: Path) -> str:
         data = file.read(MOST * 4)
     if b"\0" in data[:4096] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise NoText(f"{path.name} isn't a text file: a {path.suffix or 'program'} file has no text to read.")
-    return _decode(data)
+    return _decode(data, len(data) == MOST * 4)
 
 
 def _web(path: Path) -> str:
@@ -151,7 +167,8 @@ def _rtf(path: Path) -> str:
 
 # ── PDF ──
 
-def _pdf(path: Path) -> str:
+def _pdf(path: Path, until: float | None = None, out: list[str] | None = None) -> str:
+    out = [] if out is None else out
     try:
         from pypdf import PdfReader
         from pypdf.errors import PyPdfError
@@ -164,14 +181,14 @@ def _pdf(path: Path) -> str:
         reader = PdfReader(str(path))
         if reader.is_encrypted and not reader.decrypt(""):
             raise NoText(f"{path.name} is locked with a password, so its text can't be read.")
-        out, size = [], 0
-        for page in reader.pages[:200]:
-            words = page.extract_text() or ""
-            out.append(words)
-            size += len(words)
-            if size > MOST:
-                break
-    except NoText:
+        size, many = sum(map(len, out)), min(200, len(reader.pages))
+        while len(out) < many and size <= MOST:
+            live.check()
+            if until is not None and time.monotonic() > until:
+                raise Later(f"{path.name} is long and not read to its end yet; project_read it.")
+            out.append(reader.pages[len(out)].extract_text() or "")
+            size += len(out[-1])
+    except (NoText, live.Stopped):
         raise
     except (PyPdfError, ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError, NotImplementedError) as exc:
         raise NoText(f"{path.name} can't be read as a PDF ({type(exc).__name__}).") from None
@@ -369,3 +386,4 @@ _READERS: dict[str, Callable[[Path], str]] = {
 def forget() -> None:
     """For tests: nothing is kept."""
     _cache.clear()
+    _begun.clear()

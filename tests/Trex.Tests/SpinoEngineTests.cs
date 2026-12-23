@@ -79,7 +79,7 @@ public sealed class SpinoEngineTests
         var sent = await engine.ConfirmAsync(default);
         Assert.True(sent.Sent);
         Assert.Null(engine.Pending);
-        Assert.Equal("spino_confirm_send", tools.Calls[^1].Tool);
+        Assert.Equal(("spino_confirm_send", "{\"to\":\"ماما\",\"text\":\"أنا جاي\"}"), tools.Calls[^1]);   // exactly the message on the card
         Assert.Equal("words about Send it to ماما", sent.Reply);   // the model's words, not a fixed line
     }
 
@@ -110,6 +110,42 @@ public sealed class SpinoEngineTests
         Assert.Null(engine.Pending);
         Assert.False((await engine.ConfirmAsync(default)).Sent);
         Assert.DoesNotContain(tools.Calls, call => call.Tool == "spino_confirm_send");
+    }
+
+    [Fact]
+    public async Task A_message_drafted_by_a_step_of_several_shows_at_once_and_its_yes_is_for_it_alone()
+    {
+        var tools = new FakeTools { Answer = (tool, _) => tool == "spino_confirm_send" ? new { ok = false, sent = false, error = "another one" } : (object)new { ok = true } };
+        var engine = new SpinoEngine(tools);
+        Assert.False(engine.Drafted(JsonSerializer.SerializeToElement(new { ok = true })));
+        Assert.True(engine.Drafted(JsonSerializer.SerializeToElement(new { ok = true, steps = new object[] { new { @do = "open_app" }, new { needs_confirmation = new { to = "Sara", text = "hi" } } } })));
+        Assert.Equal(new SpinoPendingMessage("Sara", "hi"), engine.Pending);
+        // While a request runs its model isn't asked for words: only what the tools say.
+        var refused = await engine.ConfirmAsync(default, words: false);
+        Assert.False(refused.Sent);
+        Assert.Equal("another one", refused.Reply);
+        Assert.NotNull(engine.Pending);
+    }
+
+    [Fact]
+    public async Task A_tool_that_fails_is_not_run_again_and_a_stop_reaches_one_that_has_not_begun()
+    {
+        using var box = new Sandbox("spino-fails");
+        var log = Path.Combine(box.Root, "calls.txt");
+        var spec = new Trex.Core.Agents.McpServerSpec("spino", Sandbox.FakeAgentPath, ["mcp-server"], new Dictionary<string, string> { ["FAKE_MCP_MODE"] = "tool-error", ["FAKE_MCP_CALL_LOG"] = log });
+        await using var tools = new McpSpinoTools(box.Platform, new Trex.Core.Runtime.ProcessRunner(box.Platform), spec);
+        var failed = await tools.CallAsync("list_items", new { }, default);
+        Assert.False(failed.GetProperty("ok").GetBoolean());
+        Assert.Equal("not signed in", failed.GetProperty("error").GetString());
+        Assert.Single(File.ReadAllLines(log));
+
+        spec = spec with { SecretEnvironment = new Dictionary<string, string>(spec.SecretEnvironment) { ["FAKE_MCP_MODE"] = "slow-initialize" } };
+        await using var starting = new McpSpinoTools(box.Platform, new Trex.Core.Runtime.ProcessRunner(box.Platform), spec);
+        var call = starting.CallAsync("list_items", new { }, default);
+        await Task.Delay(200);
+        starting.Stop();
+        await Assert.ThrowsAsync<IOException>(() => call);
+        Assert.Single(File.ReadAllLines(log));
     }
 
     [Fact]

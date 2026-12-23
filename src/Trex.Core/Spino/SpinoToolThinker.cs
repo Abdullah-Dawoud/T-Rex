@@ -69,6 +69,7 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
         // Stopped by the person: whatever the agent still decides on isn't run.
         using var halt = cancellationToken.Register(() => bridge.Halted = true);
         bridge.Steering = _steering;
+        bridge.Working = KeepAlive;
         bridge.ToolStarting = (tool, arguments) =>
         {
             KeepAlive();
@@ -169,6 +170,7 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
             released = true;
             bridge.ToolStarting = null;
             bridge.ToolFinished = null;
+            bridge.Working = null;
             bridge.Steering = null;
             _steering.Close();
             OneAtATime.Release();
@@ -189,7 +191,7 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     {
         try
         {
-            var text = Marked(Clean(await AskAsync(new SpinoAsk(Rules, history, ISpinoThinker.DoneMessage(said, done), Aside: true), cancellationToken)
+            var text = Marked(Clean(await AskAsync(new SpinoAsk(Rules, history, ISpinoThinker.DoneMessage(said, done), Aside: true), cancellationToken, words: true)
                 .ConfigureAwait(false))).Reply;
             return text.Length > 0 ? text : null;
         }
@@ -203,8 +205,8 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
     private CancellationTokenSource? _limit;
 
     /// <summary>
-    /// The agent is working (it just called one of Spino's tools): its time starts again. A long job is never cut off while it works;
-    /// only an agent that goes quiet for <c>seconds</c> is.
+    /// The agent is working (it just called one of Spino's tools, or the tool it called is at work): its time starts again. A long job is
+    /// never cut off while it works; only an agent that goes quiet for <c>seconds</c> is.
     /// </summary>
     private void KeepAlive()
     {
@@ -214,11 +216,12 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
 
     private ISpinoSession? _session;
 
-    private async Task<string> AskAsync(SpinoAsk ask, CancellationToken cancellationToken)
+    /// <param name="words">Only a sentence is asked for, maybe while a request runs: that one's time and tools are not touched.</param>
+    private async Task<string> AskAsync(SpinoAsk ask, CancellationToken cancellationToken, bool words = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(seconds));
-        _limit = limit;
+        if (!words) _limit = limit;
         ask = ask with { Note = "(Now: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm, dddd", System.Globalization.CultureInfo.InvariantCulture) + ")"
             + (SpinoWorkStyle.Note is { Length: > 0 } style ? "\n" + style : "") + (ask.Note.Length > 0 ? "\n" + ask.Note : "") };
         try
@@ -244,7 +247,12 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
         catch (Exception ex) when (ex is not OperationCanceledException && cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            if (limit.IsCancellationRequested) throw new TimeoutException("The model stopped answering: nothing came for " + seconds + " seconds.");
+            if (limit.IsCancellationRequested)
+            {
+                // Given up: a step still at work ends too, or it would go on for nobody, and get in the way of the model asked instead.
+                if (!words) bridge.GiveUp();
+                throw new TimeoutException("The model stopped answering: nothing came for " + seconds + " seconds.");
+            }
             // Something inside gave up waiting (a connection, a server): say what, not a time limit that wasn't reached.
             throw new IOException("The connection to the model stopped: " + ex.Message, ex);
         }

@@ -28,8 +28,18 @@ public sealed class SpinoBridge
     /// <summary>What the person says while the request runs reaches the agent with its next step's result.</summary>
     public SpinoSteering? Steering { get; set; }
 
+    /// <summary>Called when the tools say they are at work inside a call (a step done, a line a command prints): whoever waits for the answer goes on waiting.</summary>
+    public Action? Working { get; set; }
+
     /// <summary>True once the person stopped the request: an agent that hasn't noticed yet does nothing more with their computer.</summary>
     public bool Halted { get; set; }
+
+    /// <summary>The request was given up: the step that is running ends now, and no other begins for it.</summary>
+    internal void GiveUp()
+    {
+        Halted = true;
+        _tools?.Stop();
+    }
 
     /// <summary>The server definition an agent is started with: the app itself, started with the relay flag (a stdio server).</summary>
     public McpServerSpec Spec { get; }
@@ -148,12 +158,14 @@ public sealed class SpinoBridge
         if (Halted) return new { ok = false, stopped = true, error = "The person stopped this request. Do nothing more." };
         if (Steering?.Hold(arguments) is { } held) return held;
         var at = Environment.TickCount64;
+        // Its end is told to the request it began in, also when that one was stopped meanwhile: never to the next.
+        var finished = ToolFinished;
         ToolStarting?.Invoke(name, arguments);
         JsonElement result;
         try { result = await tools.CallAsync(name, arguments, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
         { result = JsonSerializer.SerializeToElement(new { ok = false, error = "Spino's tools didn't answer: " + ex.Message }); }
-        ToolFinished?.Invoke(new SpinoToolRun(name, arguments, result, at));
+        finished?.Invoke(new SpinoToolRun(name, arguments, result, at));
         return Steering?.With(result) ?? result;
     }
 }

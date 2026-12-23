@@ -4,8 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Agents Spino keeps running, as they behave over their real protocols: Claude Code reading requests line by line ("kept-claude") and
-/// OpenCode 2's server ("serve"). What the request says decides what happens: "wait" goes on until it is interrupted, "busy" is a model
+/// Agents Spino keeps running, as they behave over their real protocols: Claude Code reading requests line by line ("kept-claude"),
+/// Codex's app server ("app-server") and OpenCode 2's server ("serve"). What the request says decides what happens: "wait" goes on until it is interrupted, "busy" is a model
 /// that is retried once and then answers, "refused" fails, anything else is answered with the number of the request in this process.
 /// </summary>
 internal static class KeptAgents
@@ -30,6 +30,47 @@ internal static class KeptAgents
             foreach (var part in new[] { answer[..4], answer[4..] })
                 Line(new { type = "stream_event", @event = new { type = "content_block_delta", delta = new { type = "text_delta", text = part } } });
             Line(Result(answer, false));
+        }
+        return 0;
+    }
+
+    /// <summary>Codex as it can be at its worst: the end of a stopped request comes late, and names the request it is about.</summary>
+    public static int Codex(StreamWriter output)
+    {
+        var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+        var asked = 0;
+        void Line(object message) => output.WriteLine(JsonSerializer.Serialize(message));
+        void Tell(string method, object parameters) => Line(new { jsonrpc = "2.0", method, @params = parameters });
+        while (input.ReadLine() is { } line)
+        {
+            using var message = JsonDocument.Parse(line);
+            var root = message.RootElement;
+            if (!root.TryGetProperty("id", out var id)) continue;
+            void Answer(object result) => Line(new { jsonrpc = "2.0", id = id.GetInt64(), result });
+            switch (root.GetProperty("method").GetString())
+            {
+                case "thread/start":
+                    Tell("mcpServer/startupStatus/updated", new { name = "spino", status = "ready" });
+                    Answer(new { thread = new { id = "t1" } });
+                    break;
+                case "turn/start":
+                    var turn = "turn" + ++asked;
+                    var said = root.GetProperty("params").GetProperty("input")[0].GetProperty("text").GetString() ?? "";
+                    if (said.Contains("wait", StringComparison.Ordinal)) Thread.Sleep(500);
+                    Answer(new { turn = new { id = turn } });
+                    if (said.Contains("wait", StringComparison.Ordinal)) break;
+                    var answer = $"answer {asked} to {said.Length}";
+                    foreach (var part in new[] { answer[..4], answer[4..] }) Tell("item/agentMessage/delta", new { threadId = "t1", turnId = turn, delta = part });
+                    Tell("item/completed", new { threadId = "t1", turnId = turn, item = new { type = "agentMessage", text = answer } });
+                    Tell("turn/completed", new { threadId = "t1", turn = new { id = turn } });
+                    break;
+                case "turn/interrupt":
+                    Answer(new { });
+                    Thread.Sleep(300);
+                    Tell("turn/completed", new { threadId = "t1", turn = new { id = root.GetProperty("params").GetProperty("turnId").GetString() } });
+                    break;
+                default: Answer(new { }); break;
+            }
         }
         return 0;
     }

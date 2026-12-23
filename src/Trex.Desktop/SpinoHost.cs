@@ -111,9 +111,11 @@ internal static class SpinoHost
         {
             _conversation.Halt = hands.Stop;
             _conversation.Nudge = hands.PersonSpoke;
+            _conversation.NewRequest = hands.NewRequest;
             // The steps of one call are shown one by one as they happen, and its commands in the Terminal of Spino's side panel.
             hands.Live += happened =>
             {
+                _conversation?.ToolsWorking();
                 string Text(string name) => happened.TryGetProperty(name, out var value) ? value.ToString() : "";
                 switch (Text("kind"))
                 {

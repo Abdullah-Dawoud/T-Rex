@@ -140,3 +140,53 @@ def test_the_newest_file_comes_first(tmp_path):
     assert [f["name"] for f in projects.files("P")] == ["new.txt", "middle.txt", "old.txt"]
     text = projects.context("P")["text"]
     assert text.index("new.txt") < text.index("middle.txt") < text.index("old.txt")
+
+
+def test_a_long_arabic_file_is_read_as_what_it_is(tmp_path):
+    for extra in range(3):
+        file = tmp_path / f"{extra}.txt"
+        file.write_bytes(b"a" * extra + "سلام ".encode() * 120_000)
+        assert "سلام سلام" in documents.text_of(file)
+    (tmp_path / "old.txt").write_bytes("caf\xe9".encode("cp1252"))
+    assert documents.text_of(tmp_path / "old.txt") == "café"
+
+
+def test_whatever_a_damaged_file_does_is_said_plainly(tmp_path, monkeypatch):
+    import zlib
+
+    def broken(path):
+        raise zlib.error("bad")
+    monkeypatch.setitem(documents._READERS, ".docx", broken)
+    (tmp_path / "a.docx").write_bytes(b"x")
+    with pytest.raises(documents.NoText, match="damaged"):
+        documents.text_of(tmp_path / "a.docx")
+    (tmp_path / "a.rtf").write_bytes(rb"{\rtf1 hi \u-10179?\u-8704? \u-10179?}")
+    text = documents.text_of(tmp_path / "a.rtf")
+    assert "\U0001f600" in text and text.encode("utf-8")
+
+
+def test_a_long_pdf_is_read_on_from_where_it_was_left(tmp_path, monkeypatch):
+    import time
+    import types
+    import sys
+
+    seen = []
+
+    class Page:
+        def __init__(self, number):
+            self.number = number
+
+        def extract_text(self):
+            seen.append(self.number)
+            time.sleep(0.02)
+            return f"page {self.number}"
+    pypdf = types.ModuleType("pypdf")
+    pypdf.PdfReader = lambda path: types.SimpleNamespace(is_encrypted=False, pages=[Page(n) for n in range(6)])
+    errors = types.ModuleType("pypdf.errors")
+    errors.PyPdfError = RuntimeError
+    monkeypatch.setitem(sys.modules, "pypdf", pypdf)
+    monkeypatch.setitem(sys.modules, "pypdf.errors", errors)
+    (tmp_path / "a.pdf").write_bytes(b"x")
+    with pytest.raises(documents.Later):
+        documents.text_of(tmp_path / "a.pdf", until=time.monotonic() + 0.03)
+    assert documents.text_of(tmp_path / "a.pdf").split("\n") == [f"page {n}" for n in range(6)] and seen == list(range(6))

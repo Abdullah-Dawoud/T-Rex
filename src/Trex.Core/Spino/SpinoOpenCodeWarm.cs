@@ -195,13 +195,18 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
             {
                 if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
                 try { using var document = JsonDocument.Parse(line[5..]); Read(document.RootElement); }
-                catch (JsonException) { }
+                // An event of another shape than known: the ones after it still count.
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException) { }
             }
-            _current?.Done.TrySetException(new IOException("OpenCode's server stopped."));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException)
         {
             open.TrySetException(new IOException("OpenCode's server gave no events: " + ex.Message));
+        }
+        finally
+        {
+            // Nobody hears this server any more: the next request starts it again.
+            if (_listening is { } mine && mine.Token == cancellationToken) _rules = "\0";
             _current?.Done.TrySetException(new IOException("OpenCode's server stopped."));
         }
     }

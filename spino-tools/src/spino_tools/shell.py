@@ -40,20 +40,27 @@ REFUSED = [
     (r"login\s+data|\\cookies\b|\bid_rsa\b|\bid_ed25519\b|\.aws[\\/]credentials|\bcmdkey\b|\bmimikatz\b|\blsass\b|"
      r"convertfrom-securestring|get-storedcredential|\bvaultcmd\b", "reading stored passwords, cookies or keys"),
     (r"\b(takeown|icacls)\b.*\\windows\b|set-executionpolicy\s+.*-scope\s+localmachine", "changing system permissions"),
-    (r"(remove-item|\brm\b|\bdel\b|\berase\b|\brd\b|\brmdir\b)[^|;]*\s[\"']?([a-z]:\\?[\"']?(\s|$)|[a-z]:\\(windows|program files|programdata|users\\?[\"']?(\s|$)))",
+    (r"(remove-item|\brm\b|\bri\b|\bdel\b|\berase\b|\brd\b|\brmdir\b)[^|;]*\s[\"']?([a-z]:[\\/]*(\*[.*]*)?[\"']?(\s|$)|[a-z]:[\\/]+(windows|program files|programdata|users[\\/]*(\*[.*]*)?[\"']?(\s|$)))",
      "deleting a drive, Windows, programs or every user's folders"),
 ]
 
 # Run only with confirmed=true (after the person's yes): deleting, overwriting in bulk, sending, installing or removing programs.
 NEEDS_YES = [
-    (r"\b(remove-item|rm|del|erase|rd|rmdir|clear-content|clear-recyclebin)\b", "deletes files"),
+    (r"\b(remove-item|rm|ri|del|erase|rd|rmdir|clear-content|clc|clear-recyclebin)\b|\.delete\(|::delete\w*\(", "deletes files"),
+    (r"\brobocopy\b.*\s/(mir|purge|mov|move)\b", "deletes files that are only on one side"),
     (r"\b(send-mailmessage)\b", "sends something"),
     (r"\bwinget\s+(uninstall|remove)\b|\buninstall-package\b", "removes a program"),
     (r"\bgit\s+(push|reset\s+--hard|clean\s+-[a-z]*f)", "changes a repository irreversibly or publishes it"),
-    (r"\bstop-process\b|\btaskkill\b", "closes programs without saving"),
+    (r"\b(stop-process|spps|kill|taskkill)\b|\.kill\(", "closes programs without saving"),
 ]
 
 MAX_OUTPUT = 8000
+
+
+# Files that hold keys, passwords or a browser's sign-ins: not for the model, by a command or directly.
+_SECRET = re.compile(r"[\\/]\.ssh[\\/]id_[^\\/]*(?<!\.pub)$|[\\/]\.aws[\\/]credentials$|[\\/](login data|cookies|key4\.db|logins\.json)$", re.I)
+
+LONGEST = 45.0  # seconds one call waits: whoever called gives a call up that answers nothing for long
 
 
 def home() -> Path:
@@ -86,7 +93,7 @@ def run(command: str = "", folder: str | None = None, timeout: float = 20, confi
         stop: bool = False) -> dict:
     """Runs a command and waits up to `timeout` seconds. One that takes longer goes on by itself: its number comes back, to look at it
     again (job) or stop it (job and stop)."""
-    seconds = max(0.5, min(120.0, float(timeout)))
+    seconds = max(0.5, min(LONGEST, float(timeout)))
     if job is not None:
         running = jobs.get(int(job))
         if running is None:
@@ -108,6 +115,20 @@ def run(command: str = "", folder: str | None = None, timeout: float = 20, confi
     started = jobs.Command(_shell(command), command, str(where))
     started.wait(seconds)
     return _said(started)
+
+
+def finish(result: dict, seconds: float) -> dict:
+    """The result of a command that was still running, once it has ended or after `seconds`: with everything it printed, and ok only when
+    it ended well. Any other result as it is."""
+    if not result.get("still_running") or (running := jobs.get(int(result.get("job") or 0))) is None:
+        return result
+    running.wait(max(0.0, seconds))
+    later = _said(running)
+    if later.get("still_running"):
+        later["output"] = (result.get("output", "") + later.get("output", ""))[-MAX_OUTPUT:]
+        if not later["output"]:
+            del later["output"]
+    return later
 
 
 def _said(command: jobs.Command) -> dict:
@@ -142,8 +163,11 @@ def _own_path(path: str) -> Path:
 
 def write_file(path: str, text: str, append: bool = False) -> dict:
     target = _own_path(path)
-    if len(text or "") > 5_000_000:
+    if not isinstance(text, str):
+        raise ValueError("Give the file's text as text.")
+    if len(text) > 5_000_000:
         raise ValueError("That's more than 5 MB of text.")
+    data = text.encode("utf-8", "replace")  # before the file is touched
     target.parent.mkdir(parents=True, exist_ok=True)
     backup = None
     if target.exists() and not append:
@@ -153,9 +177,9 @@ def write_file(path: str, text: str, append: bool = False) -> dict:
         folder.mkdir(parents=True, exist_ok=True)
         backup = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{target.name}"
         shutil.copy2(target, backup)
-    with target.open("a" if append else "w", encoding="utf-8", newline="") as handle:
-        handle.write(text or "")
-    result = {"ok": True, "path": str(target), "characters": len(text or "")}
+    with target.open("ab" if append else "wb") as handle:
+        handle.write(data)
+    result = {"ok": True, "path": str(target), "characters": len(text)}
     if backup:
         result["earlier_copy"] = str(backup)
     return result
@@ -163,6 +187,8 @@ def write_file(path: str, text: str, append: bool = False) -> dict:
 
 def read_file(path: str, max_chars: int = 20000) -> dict:
     target = _own_path(path)
+    if _SECRET.search(str(target)):
+        raise ValueError("Refused: that file holds keys or passwords. Spino never reads those.")
     if not target.is_file():
         raise ValueError(f"There's no file at {target}.")
     if target.stat().st_size > 20_000_000:

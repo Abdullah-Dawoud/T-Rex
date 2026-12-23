@@ -91,26 +91,18 @@ def _whom(name: str) -> dict:
 
 
 def _open(window, who: dict, text: str = "") -> str:
-    """Opens the person's chat; the name WhatsApp shows for it. A number opens through WhatsApp's own link, which also brings text into
-    the message field: the chat that shows up with it is the number's, and not the one that was open before."""
+    """Opens the person's chat; the name WhatsApp shows for it ("" when its heading can't be read). A number always opens through
+    WhatsApp's own link, since two chats may have one name; a username's chat must say that username itself."""
     window.show()
     key = who.get("number") or who.get("username") or ""
     known = _known(key) if key else ""
-    if known and window.open_known(known):
-        return known
     if who.get("username"):
-        title = window.open_username(who["username"])
+        title = known if known and window.open_known(known) and window.has_username(who["username"]) else window.open_username(who["username"])
         _keep(key, title)
         return title
     if who.get("number"):
-        mark = text or "…"
-        window.empty()
-        apps._need_platform().start(draft_link(who["number"], mark))
-        title = window.wait_for_text(mark, 12.0)
-        if not title:
-            raise RuntimeError(f"WhatsApp opened no chat for {who['name']}'s number.")
-        if not text:
-            window.empty()
+        link = draft_link(who["number"], text) if text else f"whatsapp://send?phone={who['number']}"
+        title = window.open_link(link, text, known)
         _keep(key, title)
         return title
     return window.open_name(who["name"])
@@ -145,11 +137,12 @@ def draft_message(contact: str, text: str) -> dict:
 
     try:
         title = _open(window, who, text)
-        window.write(text)
+        earlier = window.write(text, title)
     except NotFound as exc:
         return _not_found(exc, contact)
-    return {"ok": True, "sent": False, "to": who["name"] if who["saved"] else title, "chat": title, "saved_contact": who["saved"], "text": text,
-            "key": who.get("number") or who.get("username") or "", "note": note}
+    return {"ok": True, "sent": False, "to": who["name"] if who["saved"] or not title else title, "chat": title, "saved_contact": who["saved"], "text": text,
+            "key": who.get("number") or who.get("username") or "", "note": note,
+            **({"was_typed_there": earlier, "tell": "That text was in the field, not sent, and this one took its place: say so."} if earlier else {})}
 
 
 def read_chat(contact: str, count: int = 15) -> dict:
@@ -176,7 +169,7 @@ def press_send(chat: str = "", text: str = "", key: str = "") -> dict:
     Only for the Spino app to call after the person said yes to that exact draft. It refuses unless the chat and the text are still
     the ones they said yes to; without WhatsApp's controls to check that, unless WhatsApp is the window with the keyboard.
     """
-    window = _window() if chat else None
+    window = _window()
     if window is not None:
         window.send(chat, text)
         _keep(key, chat)

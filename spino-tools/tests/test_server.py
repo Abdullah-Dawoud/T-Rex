@@ -102,4 +102,4 @@ def test_a_whatsapp_draft_waits_for_the_persons_yes(monkeypatch):
     result = server.whatsapp_draft("mom", "on my way")
     assert result["needs_confirmation"] == {"to": "Mom", "text": "on my way"}
     assert server.spino_cancel_send() == {"ok": True, "cancelled": True}
-    assert server.spino_confirm_send()["sent"] is False      # nothing left to send
+    assert server.spino_confirm_send("Mom", "on my way")["sent"] is False      # nothing left to send

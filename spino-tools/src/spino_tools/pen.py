@@ -6,7 +6,7 @@ with a window), so nothing has to be borrowed from the person. Two things were m
 - The pen's positions count from the corner of the whole desktop (all screens together), not from the main screen's corner: with a
   second screen above or left of the main one they are shifted.
 - An app that only knows a mouse gets mouse messages made from the pen, and those carry the cursor along 5 to 25 ms later. The cursor
-  is put back where the person had it as soon as that happens.
+  is put back where the person had it as soon as that happens. On a busy computer they come later still: `settle` looks once more.
 """
 
 from __future__ import annotations
@@ -52,12 +52,17 @@ class _POINTER_TYPE_INFO(ctypes.Structure):
     _fields_ = [("type", ctypes.c_uint32), ("either", _EITHER)]
 
 
+def _near(a: Point, b: Point) -> bool:
+    return abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3
+
+
 class Pen:
     """The pen. `available` is False before Windows 10 1809, or when the system refuses to make one."""
 
     def __init__(self) -> None:
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
         self._device = None
+        self._carried: tuple[Point, Point, float] | None = None  # where the person's cursor was, where the pen ended, and when
         try:
             self._user32.CreateSyntheticPointerDevice.restype = ctypes.c_void_p
             self._user32.CreateSyntheticPointerDevice.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32]
@@ -87,12 +92,31 @@ class Pen:
         self._user32.GetCursorPos(ctypes.byref(point))
         return point.x, point.y
 
+    def _home(self) -> Point:
+        """Where the person has the cursor; where they had it, when the pen's last mouse messages carried it off after that."""
+        now = self._cursor()
+        if self._carried and time.monotonic() - self._carried[2] < 2 and _near(now, self._carried[1]):
+            return self._carried[0]
+        return now
+
+    def settle(self, wait: float = 0.0) -> None:
+        """Puts the cursor back when it was carried off after the last look, within `wait` seconds."""
+        deadline = time.monotonic() + wait
+        while self._carried and time.monotonic() - self._carried[2] < 2:
+            home, last, _ = self._carried
+            if (now := self._cursor()) != home and _near(now, last):
+                self._user32.SetCursorPos(*home)
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(0.002)
+
     def _give_back(self, home: Point, last: Point, wait: float = 0.05) -> None:
         """Puts the cursor back as soon as the pen's mouse messages carried it along. A cursor the person moved meanwhile is theirs."""
+        self._carried = home, last, time.monotonic()
         deadline = time.monotonic() + wait
         while True:
             now = self._cursor()
-            if now != home and abs(now[0] - last[0]) <= 3 and abs(now[1] - last[1]) <= 3:
+            if now != home and _near(now, last):
                 self._user32.SetCursorPos(*home)
                 deadline = min(deadline, time.monotonic() + 0.012)  # one more look, for a late message
             if time.monotonic() >= deadline:
@@ -102,7 +126,7 @@ class Pen:
     def tap(self, at: Point, right: bool = False, double: bool = False) -> bool:
         if not self.available:
             return False
-        home = self._cursor()
+        home = self._home()
         done = True
         for _ in range(2 if double else 1):
             self._send(at, _IN_RANGE | _UPDATE, right)
@@ -116,7 +140,7 @@ class Pen:
     def stroke(self, points: list[Point], pace: float = 0.001) -> bool:
         if not self.available or not points:
             return False
-        home = self._cursor()
+        home = self._home()
         self._send(points[0], _IN_RANGE | _UPDATE)
         if not self._send(points[0], _IN_RANGE | _IN_CONTACT | _DOWN):
             return False

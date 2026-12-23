@@ -100,6 +100,90 @@ public sealed class SpinoWindowTests
         public Task<string?> SayAsync(string said, string done, IReadOnlyList<SpinoChatLine> history, CancellationToken cancellationToken) => Task.FromResult<string?>("");
     }
 
+    /// <summary>Tools whose folder read takes as long as the test wants.</summary>
+    private sealed class SlowTools : ISpinoTools
+    {
+        public readonly List<string> Calls = [];
+        public Task<JsonElement> CallAsync(string tool, object arguments, CancellationToken cancellationToken)
+        {
+            lock (Calls) Calls.Add(tool);
+            return tool == "project_context" ? Wait() : Task.FromResult(JsonSerializer.SerializeToElement(new { ok = true, sent = true }));
+            async Task<JsonElement> Wait() { await Task.Delay(Timeout.Infinite, cancellationToken); return default; }
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_stop_while_a_request_is_getting_ready_ends_it_before_it_begins()
+    {
+        var tools = new SlowTools();
+        var (conversation, _, home) = Loop(tools);
+        using var _ = conversation;
+        var folder = Directory.CreateDirectory(Path.Combine(home, "work")).FullName;
+        conversation.UseChat(new SpinoChats(Path.Combine(home, "spino")).Open(SpinoChats.NewId()));
+        var projects = new SpinoProjects(conversation.History.DataFolder);
+        projects.Create("Work");
+        projects.AddReference("Work", folder);
+        projects.Move(conversation.History.ChatId, "Work");
+        var model = new WorkingThinker();
+        conversation.ModelForTests = model;
+        var requests = 0;
+        conversation.NewRequest = () => requests++;
+        var turn = conversation.SubmitTextAsync("write it");
+        for (var i = 0; i < 200 && tools.Calls.Count == 0; i++) await Task.Delay(20);
+        Assert.Equal(["project_context"], tools.Calls);
+        conversation.Hush();
+        await turn.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, model.Requests);
+        Assert.Equal(1, requests);
+        Assert.Equal(SpinoActivity.Idle, conversation.Activity);
+    }
+
+    [Fact]
+    public async Task A_request_in_another_chat_is_its_own_and_each_answer_stays_in_its_chat()
+    {
+        var (conversation, _, home) = Loop(new FakeTools((_, _) => new { ok = true }));
+        using var _ = conversation;
+        var model = new WorkingThinker();
+        conversation.ModelForTests = model;
+        var chats = new SpinoChats(Path.Combine(home, "spino"));
+        var (first, second) = (chats.Open(SpinoChats.NewId()), chats.Open(SpinoChats.NewId()));
+        conversation.UseChat(first);
+        var turn = conversation.SubmitTextAsync("open the calculator");
+        for (var i = 0; i < 200 && model.Requests == 0; i++) await Task.Delay(20);
+        conversation.UseChat(second);
+        var other = conversation.SubmitTextAsync("what is the time");
+        for (var i = 0; i < 200 && model.Requests == 1; i++) await Task.Delay(20);
+        Assert.Empty(model.Heard);
+        Assert.True(model.Stopped);
+        model.Finish.SetResult();
+        await Task.WhenAll(turn, other).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(["open the calculator"], first.Load().Where(e => e.FromPerson).Select(e => e.Text));
+        Assert.Equal(["what is the time", "On it. Done."], second.Load().Select(e => e.Text));
+    }
+
+    [Fact]
+    public async Task Sending_a_waiting_message_leaves_the_request_that_runs_as_it_is()
+    {
+        var (conversation, _, _) = Loop(new SlowTools());
+        using var _ = conversation;
+        var model = new WorkingThinker();
+        conversation.ModelForTests = model;
+        SpinoPendingMessage? shown = null;
+        conversation.PendingChanged += pending => shown = pending;
+        var turn = conversation.SubmitTextAsync("open Word and write a report");
+        for (var i = 0; i < 200 && model.Requests == 0; i++) await Task.Delay(20);
+        model.ToolFinished!(new SpinoToolRun("whatsapp_draft", default, JsonSerializer.SerializeToElement(new { ok = true, needs_confirmation = new { to = "Sara", text = "hi" } }), 0));
+        Assert.Equal(new SpinoPendingMessage("Sara", "hi"), shown);
+        await conversation.ConfirmAsync();
+        Assert.Null(shown);
+        Assert.Equal(SpinoActivity.Thinking, conversation.Activity);
+        Assert.False(model.Stopped);
+        model.Finish.SetResult();
+        await turn;
+        Assert.Equal(SpinoActivity.Idle, conversation.Activity);
+    }
+
     [Fact]
     public async Task Words_added_while_Spino_works_join_the_running_request_and_its_answer_shows_as_it_is_written()
     {

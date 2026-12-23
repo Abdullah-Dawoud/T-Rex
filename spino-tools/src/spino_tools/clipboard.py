@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import io
+import threading
 import time
 from contextlib import contextmanager
 from ctypes import wintypes
@@ -164,10 +165,37 @@ def text_formats(text: str) -> list[tuple[int, bytes]]:
 def lent(formats: list[tuple[int, bytes]]) -> Iterator[None]:
     """The clipboard holding `formats` inside the block; what the person had comes back after it, unless someone copied something new
     in between (then that is theirs and stays)."""
-    before = keep()
+    global _owed
+    _calls()
+    owed = _owed
+    before = owed[0] if owed and owed[1] == int(_user32.GetClipboardSequenceNumber()) else keep()
     number = put(formats)
+    _owed = before, number
     try:
         yield
     finally:
-        if int(_user32.GetClipboardSequenceNumber()) == number:
-            put(before)
+        if not _given_back():  # another program holds it just now: tried again beside the work until it lets go
+            threading.Thread(target=_give_back, name="clipboard", daemon=True).start()
+
+
+# What the person had on the clipboard, and the number of what Spino put there instead, until it is given back.
+_owed: tuple[list[tuple[int, bytes]], int] | None = None
+
+
+def _given_back() -> bool:
+    global _owed
+    owed = _owed
+    if owed and owed[1] == int(_user32.GetClipboardSequenceNumber()):
+        try:
+            put(owed[0])
+        except RuntimeError:
+            return False
+    if _owed is owed:
+        _owed = None
+    return True
+
+
+def _give_back(seconds: float = 30.0) -> None:
+    deadline = time.monotonic() + seconds
+    while not _given_back() and time.monotonic() < deadline:
+        time.sleep(0.1)

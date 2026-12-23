@@ -5,20 +5,17 @@ no port is opened.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
-import re
 import subprocess
 import time
 import uuid
 from pathlib import Path
 
-from . import live, programs, store
+from . import blender_limits, live, programs, store
 from .textnorm import normalize
 
-# The code is for Blender's own work. Files, programs and the internet go through run_command, which asks the person where it must.
-_ELSEWHERE = re.compile(r"\b(subprocess|shutil|ctypes|socket|urllib|requests|winreg|importlib|__import__|webbrowser)\b"
-                        r"|\bos\s*\.\s*(system|popen|remove|unlink|rmdir|removedirs|rename|replace|startfile|exec\w*|spawn\w*|kill)\b|\.unlink\(|\.rmdir\(")
 NAMES = {"blender", "بلندر", "البلندر", "بليندر", "البليندر"}
 START_SECONDS, RUN_SECONDS = 60.0, 90.0
 
@@ -80,8 +77,12 @@ def run(code: str) -> dict:
     """Runs Python in the connected Blender and says what came of it."""
     if not (code or "").strip():
         raise ValueError("Give the Python to run.")
-    if _ELSEWHERE.search(code):
-        raise ValueError("blender_python is for Blender's own work; files, programs and the internet go through run_command.")
+    try:
+        problem = blender_limits.problem(ast.parse(code))
+    except SyntaxError as exc:
+        problem = f"SyntaxError on line {exc.lineno}: {exc.msg}"
+    if problem:
+        raise ValueError(problem)
     box, until = _box(), time.monotonic() + START_SECONDS
     while not (box / "ready").exists():
         live.check()
@@ -101,7 +102,7 @@ def run(code: str) -> dict:
                 return {"ok": True, "still_running": True, "note": "Blender is still working on it; the next code runs after it."}
             time.sleep(0.02)
     except live.Stopped:
-        (box / "stop").write_text("")
+        _halt()
         raise
     for _ in range(20):
         try:
@@ -111,3 +112,15 @@ def run(code: str) -> dict:
         except (OSError, ValueError):
             time.sleep(0.02)
     return {"ok": False, "error": "Blender's answer couldn't be read."}
+
+
+def _halt() -> None:
+    """The person stopped Spino: what Blender is doing for it ends, and what waits there never begins."""
+    box = store.data_dir() / "blender"
+    if (box / "ready").exists():
+        for waiting in box.glob("*.run"):
+            waiting.unlink(missing_ok=True)
+        (box / "stop").write_text("")
+
+
+live.on_stop.append(_halt)

@@ -287,6 +287,9 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             // Tools are approved by T-Rex's per-server decision (McpServerSpec.ToolsPreApproved), and for every server at Full access
             // (T-Rex's Full Access or the user's Full level for Codex). Otherwise a server keeps Codex's default.
             if (server.ToolsPreApproved || access == NativeAccessLevel.Full) args.AddRange(["-c", $"{prefix}.default_tools_approval_mode=\"approve\""]);
+            // Codex gives a tool call up after 60 seconds by default and may then make it again while the first is still at work. T-Rex's
+            // own servers end their long calls themselves.
+            if (server.ToolsPreApproved) args.AddRange(["-c", $"{prefix}.tool_timeout_sec=180"]);
             if (server.IsRemote)
             {
                 args.AddRange(["-c", $"{prefix}.url={Toml(server.Url!)}"]);

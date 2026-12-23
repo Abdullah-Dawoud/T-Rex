@@ -16,11 +16,12 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Callable, Protocol
 from urllib.parse import urlparse
 
-from . import blender, store
+from . import blender, live, store
 from .textnorm import normalize
 
 # Spoken names, Arabic and English, to the program Windows knows.
@@ -68,6 +69,10 @@ BLOCKED_EXTENSIONS = {".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".
 CRITICAL_PROCESSES = {"explorer.exe", "svchost.exe", "csrss.exe", "winlogon.exe", "smss.exe", "services.exe", "lsass.exe",
                       "system", "system idle process", "registry", "wininit.exe", "lsm.exe", "spoolsv.exe", "dwm.exe",
                       "conhost.exe", "taskhostw.exe", "sihost.exe", "fontdrvhost.exe", "taskmgr.exe", "msmpeng.exe"}
+
+# Set by control.py: told that Spino itself has just typed something; and asked before a paste for what waits until it was taken.
+sent: Callable[[], None] | None = None
+taking: Callable[[], Callable[[], Any]] | None = None
 
 _SAFE_NAME = re.compile(r"^[\w .+\-\u0600-\u06FF]{1,64}$")
 
@@ -189,6 +194,8 @@ class WindowsPlatform:
 
         array = (_INPUT * len(inputs))(*inputs)
         ctypes.windll.user32.SendInput(len(inputs), array, ctypes.sizeof(_INPUT))  # type: ignore[attr-defined]
+        if sent is not None:
+            sent()
 
     def press_enter(self) -> None:
         self._send([_key(0x0D, 0, False), _key(0x0D, 0, True)])
@@ -204,18 +211,26 @@ class WindowsPlatform:
             events += [_key(0, code, False, unicode=True), _key(0, code, True, unicode=True)]
         self._send(events)
 
-    def _paste(self, text: str) -> bool:
-        import time as _time
-
+    def _paste(self, text: str, until: Callable[[], Any] | None = None) -> bool:
+        """Pastes text; the person's clipboard comes back once `until` (or a look at the window) says it was taken. False only when nothing
+        was pasted: after the keys are sent it is never typed as well."""
         from . import clipboard
 
+        pasted = False
         try:
             with clipboard.lent(clipboard.text_formats(text)):
+                until = until or (taking() if taking is not None else lambda: time.sleep(0.25))
                 self._send([_key(0x11, 0, False), _key(0x56, 0, False), _key(0x56, 0, True), _key(0x11, 0, True)])  # Ctrl+V
-                _time.sleep(0.25)
-            return True
-        except RuntimeError:
-            return False
+                pasted = True
+                try:
+                    until()
+                except (RuntimeError, OSError):  # stopped, or it can't be seen: the window still gets a moment to take it
+                    time.sleep(0.25)
+                    live.check()
+        except RuntimeError as exc:
+            if isinstance(exc, live.Stopped):
+                raise
+        return pasted
 
     def close(self, image: str, force: bool) -> tuple[bool, str]:
         command = ["taskkill", "/IM", image] + (["/F"] if force else [])
@@ -400,10 +415,11 @@ def close_app(name: str, force: bool = False) -> dict:
     return result
 
 
-def paste_text(text: str) -> bool:
-    """Puts text in the field with the keyboard in one go, the person's clipboard kept. False where the system can't."""
+def paste_text(text: str, until: Callable[[], Any] | None = None) -> bool:
+    """Puts text in the field with the keyboard in one go, the person's clipboard kept. False where the system can't. until: waits for the
+    field to hold it."""
     paste = getattr(_need_platform(), "_paste", None)
-    return bool(paste is not None and paste(text))
+    return bool(paste is not None and paste(text, until))
 
 
 def type_text(text: str) -> dict:
