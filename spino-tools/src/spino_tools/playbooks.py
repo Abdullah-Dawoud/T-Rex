@@ -69,6 +69,10 @@ moves between placeholders, Enter edits the selected one (type_text then Esc). C
 font bigger, Alt, H, L layout, Alt, G themes (Design). Designer ideas: Alt, G, D, then pick. Keep each slide short.
 """),
     "photoshop": (("photoshop", "فوتوشوب", "الفوتوشوب", "photopea", "gimp"), """
+In Photoshop itself the quickest and exact way is a script, with no mouse: write the JavaScript (ExtendScript) to a .jsx file with
+write_file, then run_command: (New-Object -ComObject Photoshop.Application).DoJavaScriptFile('C:\\path\\job.jsx'). One script opens, makes
+layers, types text, filters, resizes and exports; set app.displayDialogs = DialogModes.NO first so that no window waits for an answer.
+Illustrator takes scripts the same way (Illustrator.Application). A script that is refused: shortcuts.
 Photoshop / Photopea / GIMP (same keys in Photopea): V move, M marquee, L lasso, W magic wand / object selection, C crop, B brush,
 E eraser, G gradient/fill, T text, U shapes, I eyedropper, Z zoom, H hand. D default colours, X swap. [ and ] brush size. Ctrl+N new,
 Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Alt+Shift+S (Alt+Shift+Ctrl+W) export. Ctrl+J duplicate layer, Ctrl+Shift+N new
@@ -84,11 +88,22 @@ Numpad . frame selected, Home frame all, Z shading pie, F12 render image, Ctrl+F
 command by name (fastest way to reach anything). Precise jobs are best done by typing values in the N panel (N toggles it).
 """),
     "revit": (("revit", "ريفيت", "الريفيت"), """
-Revit uses two-letter shortcuts typed in sequence: WA wall, DR door, WN window, CM component, RP reference plane, GR grid,
+Build and change everything with revit_code (C# inside Revit: exact, no mouse, one Undo step per call); the shortcuts below are only
+for when the person wants to watch it done by hand. A villa in a few calls:
+1. No project open: NewProject(path), transaction false. Then read what there is: levels, All<WallType>(), Types(OST_Doors), so real names
+are used. No door or window types: doc.LoadFamily from the content library folder (app.GetLibraryPaths()).
+2. Shell in one call: LevelAt for each storey, outer and inner walls (Wall.Create with P(x,y), joined ends, top set to the next level by
+WALL_HEIGHT_TYPE), Floor.Create from CurveLoops, a roof by footprint (set_DefinesSlope, set_SlopeAngle) or a flat Floor.
+3. doc.Regenerate(), then openings hosted in the walls: symbol.Activate(), doc.Create.NewFamilyInstance(point, symbol, wall, level,
+StructuralType.NonStructural); sill height by INSTANCE_SILL_HEIGHT_PARAM. Rooms, stairs (StairsEditScope, transaction false), furniture.
+4. Materials: Material.Create, set Color or AppearanceAssetId, put it on the type (CompoundStructure.SetMaterialId) or doc.Paint.
+5. Show3D(DisplayStyle.Realistic) shows it realistic at once, no menus. View3D.CreatePerspective and SetOrientation for a camera view;
+doc.ExportImage for a picture. Print counts and read warnings back; look once with window_picture at the end.
+By hand, two-letter shortcuts typed in sequence: WA wall, DR door, WN window, CM component, RP reference plane, GR grid,
 LL level, DI aligned dimension, TL thin lines, MV move, CO copy, RO rotate, MM mirror, AR array, AL align, TR trim/extend, SL split,
 OF offset, PN pin, VG visibility/graphics, VV same, ZA zoom all, ZF zoom fit, WT tile windows, RC repeat last command, Esc Esc
-cancels. Type exact lengths while drawing (type the number and Enter). Ctrl+S save, F8 3D view orbit. Use the Properties palette
-(set_control by field name) for types and parameters rather than the mouse.
+cancels; RL realistic, HL hidden line, SD shaded. Type exact lengths while drawing (the number and Enter). Ctrl+S save, F8 orbit. Use
+the Properties palette (set_control by field name) for types and parameters rather than the mouse.
 """),
     "tinkercad": (("tinkercad", "تينكركاد"), """
 Tinkercad (browser, needs an account): drag a shape from the right panel onto the work plane, then type sizes in the shape's
@@ -130,11 +145,23 @@ Material sets its color. W move, E rotate, R scale with the gizmo; Delete remove
 from several shapes with exact numbers rather than dragging. File > Export (GLB/OBJ/STL) saves it. https://3dviewer.net opens a
 3D file to look at.
 """),
-    "design": (("logo", "inkscape", "canva", "figma", "illustrator", "لوجو", "شعار", "تصميم"), """
+    "canva": (("canva",), """
+Canva: when it is connected in T-Rex (connected_tools shows it), make, change and export designs through it: no page, no mouse. Else in
+the browser: https://www.canva.com/search/templates?q=<what it is> finds a template and Customize opens it. Double-click a text to
+change it (Ctrl+A, then type). T text, R rectangle, C circle, L line, Ctrl+D duplicate, Ctrl+G group, Ctrl+Z undo, / searches every
+action by name. Share > Download exports. It saves by itself. An offer to upgrade: close it and pick something free.
+"""),
+    "higgsfield": (("higgsfield", "higgs field"), """
+Higgsfield (pictures and videos from words): when it is connected in T-Rex (connected_tools shows it), use that: no page, no mouse. Else
+in the browser at https://higgsfield.ai: choose image or video and the model first, write the whole prompt in one go (subject, action,
+place, light, camera, style), set shape and length, then Generate, once: each press costs credits, so say the cost and ask before a
+second one. A video takes minutes: do something else, then look again; don't press twice.
+"""),
+    "design": (("logo", "inkscape", "figma", "illustrator", "لوجو", "شعار", "تصميم"), """
 Logos and designs. Without an account: Photopea (https://www.photopea.com) for a picture or a logo with text and shapes, Inkscape
 when installed (vector, Ctrl+Shift+A align, Ctrl+G group, Ctrl+Shift+C object to path, F8 text, F4 rectangle, F5 circle), or
 draw_picture in Paint for a simple mark. A good logo: one simple shape or monogram, one or two colors, a clean bold font, lots of
-space, readable small; center it on a square canvas (1000x1000). Canva and Figma need a sign-in. Save as PNG (and SVG when the app
+space, readable small; center it on a square canvas (1000x1000). Figma needs a sign-in. Save as PNG (and SVG when the app
 can); picture_edit resizes or changes the format of the result.
 """),
 }

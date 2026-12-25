@@ -100,7 +100,16 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     {
         "window_controls", "screen_state", "read_screen_text", "contact_find", "planner_list", "routine_list", "routine_get", "spino_identity", "app_guide",
         "form_fields", "project_list", "project_files", "project_search", "project_read", "project_context", "recall", "run_command", "read_file",
-        SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool,
+        SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool, PictureTool, SpinoConnectedTools.ListTool, SpinoConnectedTools.CallTool, SpinoRevitTools.CodeTool,
+    };
+
+    /// <summary>The window as a picture: only for an agent, whose tools may answer with one. Models reached with text alone aren't offered it.</summary>
+    public const string PictureTool = "window_picture";
+
+    /// <summary>Tools the app serves itself, beside spino-tools.</summary>
+    public static readonly HashSet<string> AppTools = new(StringComparer.Ordinal)
+    {
+        SpinoPanelTools.PageTool, SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool, SpinoConnectedTools.ListTool, SpinoConnectedTools.CallTool, SpinoRevitTools.CodeTool,
     };
 
     /// <summary>spino-tools tools the model may call. Destructive ones and the raw WhatsApp draft are left out.</summary>
@@ -120,7 +129,9 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         // system and waits for the person's yes before deleting or sending.
         "run_command", "write_file", "read_file",
         // Several steps in one call, and Python in an open Blender: a job of ten steps is one answer of the model, not ten.
-        "do_steps", "blender_python",
+        "do_steps", "blender_python", SpinoRevitTools.CodeTool, PictureTool,
+        // The services the person connected to T-Rex. Sending, deleting and paying wait for the person's yes there.
+        SpinoConnectedTools.ListTool, SpinoConnectedTools.CallTool,
         SpinoTrexTools.HandOffTool, SpinoTrexTools.StatusTool,
     };
 
@@ -168,13 +179,14 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
           changing it; then open it to show it.
         - To know what a file says (a document, a PDF, a sheet, anything in their folders), read it yourself with read_file or project_read:
           nothing opens on their screen. Open a file in a program only when they ask to see it.
-        - Otherwise a tool made for the step, then the app's keyboard shortcuts and named controls, and the mouse at a position only when
-          nothing else can, at the "at" position screen_state gives.
+        - Otherwise a tool made for the step, then the app's shortcuts and named controls (or words it shows). What has no name (an icon, a
+          canvas): window_picture, then mouse_click with in_picture true. Never guess a place.
         - Speed matters most: more than one step is one do_steps call with every step you can foresee (open, wait_for, click, type, save), as an
           expert in the app would list them. Each result brings the screen after it, or what changed on it: no separate look.
-        - An app with a tool of its own: use that tool, never its menus.
+        - An app with a tool of its own: always that tool, never its menus. A service the person connected
+          (connected_tools, connected_call) comes before its website.
         - app_guide holds each app's shortcuts and surest ways (it also comes with results when an app comes to the front): follow it, and
-          keep a better way you find with app_guide_save. Few named controls (a chat app, a game, a canvas): shortcuts and read_screen_text.
+          keep a better way you find with app_guide_save.
         - Web pages open in the person's own browser (open_url), signed in; work there with form_fields, fill_form, click_control and the
           keyboard. T-Rex's side panel (browser "panel", then side_page) only when they ask for it.
         - Replacing a field's text: select all first.
@@ -183,6 +195,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         - Look at the screen only when the next step depends on it, and act on what you saw. In an app, first make sure the right tool,
           mode, option or field is chosen; afterwards check the result and fix it at once if it isn't what was asked.
         - Each result says what happened and which window is in front. A missing control comes back with the nearest names: pick one.
+        - dialog in a result: answer it at once with click_control and go on (later for an update or a tip, OK for a warning). What
+          discards work or deletes waits for the person's yes.
         - If a way fails, switch at once to another (tool, keyboard, the app's own interface, another installed app) until it is done; stop
           only when none is left, and say what stopped you. Say only what really happened, as the screen shows it now.
         - You work in your own window ("front"), on whichever screen it is (screen_state lists screens; a second one may have negative
@@ -231,6 +245,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         - To answer about what is open, read it with read_screen_text first. To know what a file says, read_file or project_read, never
           by opening it on the screen. Say only what really happened.
         - person_just_said in a result is what I said while you worked: follow it at once, from where you are.
+        - An app with a tool of its own: always that tool. The person's connected services: connected_tools, connected_call. dialog in a
+          result: answer it at once (never discard or delete without a yes).
         - If a way fails, switch to another and keep going. Choose details yourself; never ask the person to do a step.
         - You work in your own window on whichever screen it is, while the person may use another: don't stop for that.
         - Forms: form_fields, then fill_form all at once, with the person's details from recall, project_search or what they said.
@@ -534,7 +550,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         else
         {
             ToolStarting?.Invoke(call.Name, arguments);
-            try { result = await tools.CallAsync(call.Name, arguments, cancellationToken).ConfigureAwait(false); }
+            try { result = SpinoPicture.Without(await tools.CallAsync(call.Name, arguments, cancellationToken).ConfigureAwait(false)); }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
             { result = JsonSerializer.SerializeToElement(new { ok = false, error = "Spino's tools didn't answer: " + ex.Message }); }
         }
@@ -548,7 +564,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         if (_toolSchemas is not null) return _toolSchemas;
         var listed = await tools.ListToolsAsync(cancellationToken).ConfigureAwait(false);
         var schemas = new List<JsonObject>();
-        foreach (var tool in listed.Where(tool => Offered.Contains(tool.Name) && !tool.DeclaresDestructive))
+        foreach (var tool in listed.Where(tool => Offered.Contains(tool.Name) && tool.Name != PictureTool && !tool.DeclaresDestructive))
         {
             JsonNode? parameters;
             try { parameters = JsonNode.Parse(string.IsNullOrWhiteSpace(tool.InputSchema) ? "{}" : tool.InputSchema); }

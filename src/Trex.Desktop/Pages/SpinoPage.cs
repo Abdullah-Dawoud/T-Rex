@@ -691,6 +691,18 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
                     try { SpinoWorkStyle.Set(settings.SpinoByHand); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { core.Log.Error("spino_work_style_failed", ex); }
                 })));
+            var revit = new SpinoRevit(core.AutodeskBridge.Detect);
+            if (revit.Installed().Count > 0)
+                _settings.Children.Add(Kit.SettingRow("Build in Revit directly", "A small helper made on this computer lets Spino build inside Revit at once, without the mouse. "
+                    + "It loads the next time Revit starts; Revit asks about it once, choose Always Load.", Kit.Toggle("Revit helper", revit.IsSetUp(), on =>
+                    {
+                        try
+                        {
+                            if (!on) revit.Remove();
+                            else if (revit.SetUp() is { } problem) Window.Toast("Revit's helper wasn't set up", problem, ToastKind.Error);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Window.Toast("That did not work", ex.Message, ToastKind.Error); }
+                    })));
             _settings.Children.Add(Kit.SettingRow("Show what Spino does", "Spino's orange pointer shows where it clicks or draws.", Kit.Toggle("Show actions", settings.SpinoShowActions, value => { settings.SpinoShowActions = value; Save(); })));
         });
 
@@ -711,6 +723,12 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
             _settings.Children.Add(Kit.SettingRow("Wait for another request", "After answering \"Spino\". Zero stops right away.",
                 Choice("Follow-up", [("0", "Stop right away"), ("4", "4 seconds"), ("6", "6 seconds"), ("10", "10 seconds")], settings.SpinoFollowUpSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     value => { settings.SpinoFollowUpSeconds = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); Save(); })));
+        });
+
+        Part("Check", () =>
+        {
+            _settings.Children.Add(Kit.SectionHeader("If something is wrong"));
+            _settings.Children.Add(CheckSpino(core));
         });
 
         // ── other apps
@@ -768,6 +786,45 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         box.SelectedIndex = index >= 0 ? index : 0;
         box.DataContext = index >= 0 ? items[index].Value : items.Count > 0 ? items[0].Value : "";
         box.Classes.Remove("filling");
+    }
+
+    /// <summary>
+    /// One press checks everything Spino needs, step by step: its tools, the way to the agent, the model and a real answer. The report names
+    /// what is wrong and can be copied. It looks at the screen but presses and types nothing.
+    /// </summary>
+    private Control CheckSpino(TrexCore core)
+    {
+        var summary = Kit.Text("", "small");
+        var report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 260, IsVisible = false };
+        AutomationProperties.SetName(report, "Spino check report");
+        Button? check = null, copy = null;
+        copy = Kit.Button("Copy report", () => _ = Window.CopyAsync(report.Text ?? ""), "subtle", Icons.Copy);
+        copy.IsVisible = false;
+        check = Kit.Button("Check Spino", async () =>
+        {
+            if (SpinoHost.Conversation is { Busy: true }) { summary.Text = "Spino is working now. Check it when it has finished."; return; }
+            check!.IsEnabled = false;
+            copy.IsVisible = report.IsVisible = false;
+            var serving = SpinoBridge.Serving;
+            summary.Text = "Checking the tools, the agent and the model. This takes up to a minute or two.";
+            var text = new System.IO.StringWriter();
+            var ok = false;
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                ok = await Task.Run(() => SpinoDoctor.RunAsync(core, text, null, limit.Token));
+            }
+            catch (OperationCanceledException) { text.WriteLine("PROBLEM It took more than five minutes."); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            { text.WriteLine("PROBLEM " + ex.Message); }
+            finally { SpinoBridge.Serving = serving; }
+            report.Text = Trex.Core.Runtime.Redactor.Redact(text.ToString());
+            var first = report.Text.Split('\n').FirstOrDefault(line => line.StartsWith("PROBLEM ", StringComparison.Ordinal));
+            summary.Text = ok ? "Everything Spino needs works." : "Found a problem: " + (first?[8..].Trim() ?? "see the report.");
+            copy.IsVisible = report.IsVisible = true;
+            check.IsEnabled = true;
+        }, "subtle", Icons.Check);
+        return Kit.Column(8, Kit.SettingRow("Check Spino", "Tests its tools, the agent and the model with one short question, and says exactly what is wrong.", Kit.Row(8, copy, check)), summary, report);
     }
 
     /// <summary>

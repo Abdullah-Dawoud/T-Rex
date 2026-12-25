@@ -14,9 +14,12 @@
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <EmbeddedResource Include="Spino\Models\silero_vad_16k_op15.onnx" LogicalName="Trex.Core.Spino.silero_vad.onnx" />
+    <EmbeddedResource Include="Spino\Revit\addin.txt" LogicalName="Trex.Core.Spino.Revit.addin" />
+    <EmbeddedResource Include="Spino\Revit\helpers.txt" LogicalName="Trex.Core.Spino.Revit.helpers" />
     <EmbeddedResource Include="Skills\skills-catalog.json" LogicalName="Trex.Core.Skills.skills-catalog.json" />
     <EmbeddedResource Include="Skills\mcp-catalog.json" LogicalName="Trex.Core.Skills.mcp-catalog.json" />
     <EmbeddedResource Include="Integrations\Pins\*" LogicalName="Trex.Core.Integrations.Pins.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Integrations\tool-sizes.json" LogicalName="Trex.Core.Integrations.tool-sizes.json" />
     <EmbeddedResource Include="Connections\Locks\*" LogicalName="Trex.Core.Connections.Locks.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Skills\Reviewed\caveman-hve\SKILL.md" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.SKILL.md" />
     <EmbeddedResource Include="Skills\Reviewed\caveman-hve\LICENSE" LogicalName="Trex.Core.Skills.Reviewed.caveman-hve.LICENSE" />

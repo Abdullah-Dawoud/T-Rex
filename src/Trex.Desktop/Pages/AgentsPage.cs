@@ -320,6 +320,8 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
         }
         if (installed && setup.CanSignIn && (auth?.State == AuthState.SignedOut || readiness == AgentReadiness.InstalledAuthRequired))
             Add(Kit.Button("Sign in", () => _ = SignInAsync(adapter), readiness == AgentReadiness.InstalledAuthRequired ? "primary" : "", Icons.Shield));
+        if (installed && Workspace.Core.AgentUpdates.Known(Workspace.Core.Registry.DetectionForRun(id)) is { } update)
+            Add(Kit.Button("Update to " + update.Latest, () => _ = UpdateAsync(adapter, update), "", Icons.Download, "The newest models can need the newer version."));
         // Check sign-in and Test connection run the same test, so a card shows one of them, never both.
         var checkSignIn = installed && ShowsCheckSignIn(adapter.PassiveAuthCheck, auth?.State);
         if (checkSignIn)
@@ -343,15 +345,29 @@ public sealed class AgentsPage(MainWindow window) : AppPage(window)
     /// </summary>
     internal static bool ShowsRetryDetection(AgentReadiness readiness) => readiness == AgentReadiness.InstalledBroken;
 
+    private async Task UpdateAsync(IAgentAdapter adapter, AgentUpdate update)
+    {
+        var body = Kit.Column(8,
+            Kit.SettingRow("Version", null, Kit.Text($"{update.Installed} now, {update.Latest} after", "body")),
+            Kit.SettingRow("Size", null, Kit.Text(update.Size?.Describe() is { Length: > 0 } size ? size : adapter.Setup.SizeHint, "small")),
+            Kit.SettingRow("Command", null, Kit.Selectable(AgentUpdates.CommandText(adapter, Workspace.Core.Registry.DetectionForRun(adapter.Id)), "small")),
+            Kit.Text("This is the agent's own update command. Work it is doing now, also in other windows, can be interrupted.", "small"));
+        if (await Window.Dialogs.ShowAsync($"Update {adapter.Name}?", body, ["Update", "Cancel"]) != 0) return;
+        Window.Toast($"Updating {adapter.Name}", "This can take a few minutes.", ToastKind.Info);
+        await Workspace.UpdateAgentAsync(adapter.Id);
+    }
+
     private async Task InstallAsync(IAgentAdapter adapter)
     {
         var plan = Workspace.Core.Installer.Plan(adapter);
         var setup = adapter.Setup;
+        // The size as published now; the one written in T-Rex only when the registry does not answer.
+        var published = setup.NpmPackage is { } package ? await Task.Run(() => Trex.Core.Downloads.NpmRegistry.SizeAsync(package, CancellationToken.None)) : null;
         var body = Kit.Column(8,
             Kit.SettingRow("Agent", null, Kit.Text($"{adapter.Name} ({adapter.Provider})", "body")),
             Kit.SettingRow("Source", null, Kit.Text($"Installed from {adapter.Provider}'s official package", "body")),
             Kit.SettingRow("What will be installed", null, Kit.Text(setup.WhatGetsInstalled, "small")),
-            Kit.SettingRow("Size", null, Kit.Text(setup.SizeHint.Length > 0 ? setup.SizeHint : "not published", "small")),
+            Kit.SettingRow("Size", null, Kit.Text(published?.Describe() is { Length: > 0 } size ? size : setup.SizeHint.Length > 0 ? setup.SizeHint : "not published", "small")),
             Kit.SettingRow("Administrator rights", null, Kit.Text(setup.AdminNote, "small")),
             Kit.SettingRow("Account and data", null, Kit.Text(setup.AccountNote, "small")),
             Kit.Text(plan.Possible ? "T-Rex will install it for you." : plan.Reason, "small"),

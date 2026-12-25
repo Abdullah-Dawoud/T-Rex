@@ -373,7 +373,7 @@ public sealed partial class RequestEngine
         foreach (var (path, expected) in prior.Contract?.OutputFingerprints ?? [])
         {
             if (task.AffectedFiles.Any(output => PathsOverlap(output, path))) continue;
-            if (inputs.TryGetValue(path, out var observed) && observed != expected)
+            if (inputs.TryGetValue(path, out var observed) && observed != expected && !WrittenSince(_options.Project, Tasks(), path, prior))
                 return path + " changed after the dependency was completed.";
             if (!inputs.ContainsKey(path) && selected.Contains(path))
                 return path + " could not be checked against the completed dependency.";
@@ -381,11 +381,37 @@ public sealed partial class RequestEngine
         return null;
     }
 
-    private string? ChangedHandoffInput(IReadOnlyDictionary<string, string> inputs)
+    private string? ChangedHandoffInput(TaskItem task, IReadOnlyDictionary<string, string> inputs)
     {
         foreach (var (path, stamp) in inputs)
-            if (stamp != FileFingerprint(path))
+            if (stamp != FileFingerprint(path) && !WrittenSince(_options.Project, Tasks(), path, task))
                 return path + " changed after the task received it. Review the current file before retrying.";
+        return null;
+    }
+
+    /// <summary>
+    /// Whether this request's own work explains a file that is not as <paramref name="after"/> left it: a task that may write has worked since.
+    /// Later steps are there to build on earlier ones, so that is no conflict; a file somebody else changed meanwhile is.
+    /// </summary>
+    internal static bool WrittenSince(string project, IEnumerable<TaskItem> tasks, string path, TaskItem after) => after.Ended is { } ended && tasks.Any(task =>
+        task.Id != after.Id && task.NeedsWrite && task.Started is { } started && (task.Ended is not { } done || done > ended)
+        && (started >= ended || task.AffectedFiles.Any(output => PathsOverlap(project, output, path))));
+
+    /// <summary>
+    /// What changed under a task while it worked. Its own edits are its work, declared or not; only a file it was given that another task
+    /// wrote at the same time, or that changed under a task that writes nothing, means it may have read something old.
+    /// </summary>
+    private string? ConflictingHandoffInput(TaskItem task, Dictionary<string, string> inputs, bool wrote)
+    {
+        foreach (var path in inputs.Keys.ToList())
+        {
+            var now = FileFingerprint(path);
+            if (inputs[path] == now) continue;
+            var others = Tasks().Where(other => other.Id != task.Id && other.NeedsWrite && other.Started is not null
+                && (other.Ended is not { } ended || ended > task.Started) && other.AffectedFiles.Any(output => PathsOverlap(output, path)));
+            if (!wrote || others.Any()) return path + " changed after the task received it. Review the current file before retrying.";
+            lock (Session) inputs[path] = now;
+        }
         return null;
     }
 

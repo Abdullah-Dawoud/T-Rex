@@ -74,6 +74,8 @@ public sealed record AgentSetupInfo
     public string AccountNote { get; init; } = "";
     /// <summary>Arguments for the agent's own sign-in command, run in a visible terminal. Null when there is none.</summary>
     public IReadOnlyList<string>? LoginArguments { get; init; }
+    /// <summary>Arguments of the agent's own update command. Null when it has none; an npm package is then installed again.</summary>
+    public IReadOnlyList<string>? UpdateArguments { get; init; }
     public string LoginInstructions { get; init; } = "";
     public string LoginDocsUrl { get; init; } = "";
     public bool CanInstall => Method == InstallMethod.Npm && NpmPackage is { Length: > 0 };
@@ -314,9 +316,18 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
         _ => providerById?.Invoke(providerId) ?? (providerFor?.Invoke(id) is { } current && current.Id == providerId ? current : null),
     };
 
-    private static string? NativeProject(string id, string? path) =>
-        id == "opencode" && !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) && Directory.Exists(path)
-            ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : null;
+    /// <summary>Screens ask for a list many times a second; whether a project has OpenCode settings is looked up at most every few seconds.</summary>
+    private static readonly ConcurrentDictionary<string, (long At, bool Own)> _ownConfig = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The project whose own OpenCode settings the list depends on; null for every project that has none, which all share one list.</summary>
+    public static string? NativeProject(string id, string? path)
+    {
+        if (id != "opencode" || string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+        var now = Environment.TickCount64;
+        if (!_ownConfig.TryGetValue(path, out var known) || now - known.At > 5_000)
+            _ownConfig[path] = known = (now, Directory.Exists(path) && OpenCodeAdapter.HasOwnConfig(path));
+        return known.Own ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : null;
+    }
 
     private static string Key(string id, ProviderProfile? provider, string? requested, string? project)
     {
@@ -405,7 +416,8 @@ public sealed class ModelCatalog(IPlatformService platform, AgentRegistry regist
                 else if (detection.Path is null && adapter is not OllamaAdapter)
                     discovery = new(ModelDiscoveryStatus.NotReady, [], $"{adapter.Name} is not installed.", "", DateTimeOffset.UtcNow);
                 else if (adapter is OpenCodeAdapter openCode)
-                    discovery = await openCode.DiscoverModelsAsync(detection, force, cancellationToken, project).ConfigureAwait(false);
+                    // OpenCode 1 answers with the list it saved unless it is told to refresh, so every request for a new list says so.
+                    discovery = await openCode.DiscoverModelsAsync(detection, refresh: true, cancellationToken, project).ConfigureAwait(false);
                 else
                     discovery = await adapter.GetModelsAsync(detection, cancellationToken).ConfigureAwait(false);
                 discovery = MarkNew(discovery with { AgentVersion = detection.Version, AgentStamp = Stamp(detection.Path) }, cached, DateTimeOffset.UtcNow);

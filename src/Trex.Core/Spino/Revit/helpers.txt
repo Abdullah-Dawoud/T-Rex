@@ -1,0 +1,77 @@
+// What the code sent to Revit has at hand. It is compiled together with that code, for each call.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.ApplicationServices;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+
+public sealed partial class SpinoCode
+{
+    private readonly Action<string> _print;
+    private static Action _tick;
+    private readonly List<Action> _after;
+
+    private SpinoCode(UIApplication ui, Action<string> print, Action tick, List<Action> after) { uiapp = ui; _print = print; _tick = tick; _after = after; }
+
+    public static object Run(UIApplication ui, Action<string> print, Action tick, List<Action> after) { return new SpinoCode(ui, print, tick, after)._Body(); }
+
+    private static void _Tick() { System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); _tick(); }
+
+    public UIApplication uiapp { get; private set; }
+    public Application app { get { return uiapp.Application; } }
+    public UIDocument uidoc { get { return uiapp.ActiveUIDocument; } }
+    public Document doc { get { return uidoc == null ? null : uidoc.Document; } }
+    public View view { get { return doc == null ? null : doc.ActiveView; } }
+
+    public void Print(object value) { _print(value == null ? "null" : value.ToString()); }
+
+    /// Metres, and millimetres, as Revit counts (feet).
+    public double M(double metres) { return metres / 0.3048; }
+    public double Mm(double millimetres) { return millimetres / 304.8; }
+    public double ToM(double feet) { return feet * 0.3048; }
+    /// A point given in metres.
+    public XYZ P(double x, double y, double z = 0) { return new XYZ(M(x), M(y), M(z)); }
+
+    /// Every element (or type) of a kind.
+    public IEnumerable<T> All<T>() where T : Element { return new FilteredElementCollector(doc).OfClass(typeof(T)).Cast<T>(); }
+    /// The family types of a category, ready to be placed.
+    public List<FamilySymbol> Types(BuiltInCategory category)
+    {
+        return new FilteredElementCollector(doc).OfCategory(category).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().ToList();
+    }
+
+    /// The level of that height in metres, made when there is none.
+    public Level LevelAt(double metres, string name = null)
+    {
+        var level = All<Level>().FirstOrDefault(l => Math.Abs(l.Elevation - M(metres)) < 0.005);
+        if (level == null) level = Level.Create(doc, M(metres));
+        if (name != null && level.Name != name && All<Level>().All(l => l.Name != name)) level.Name = name;
+        return level;
+    }
+
+    /// Brings a view up once the change is in the model (Revit allows it only then).
+    public void Show(View wanted) { _after.Add(() => { uidoc.ActiveView = wanted; }); }
+
+    /// The whole model in 3D: brought up, in this style, seen whole.
+    public void Show3D(DisplayStyle style = DisplayStyle.ShadingWithEdges)
+    {
+        var whole = All<View3D>().FirstOrDefault(v => !v.IsTemplate && !v.IsPerspective);
+        if (whole == null)
+            whole = View3D.CreateIsometric(doc, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                .First(t => t.ViewFamily == ViewFamily.ThreeDimensional).Id);
+        try { whole.DisplayStyle = style; } catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+        Show(whole);
+        _after.Add(() => { foreach (var open in uidoc.GetOpenUIViews()) if (open.ViewId == whole.Id) open.ZoomToFit(); });
+    }
+
+    /// Starts a new project from the person's own template and opens it. path: where its file goes, ending in .rvt. Call it with transaction false.
+    public void NewProject(string path)
+    {
+        var template = app.DefaultProjectTemplate;
+        var made = string.IsNullOrEmpty(template) ? app.NewProjectDocument(UnitSystem.Metric) : app.NewProjectDocument(template);
+        made.SaveAs(path);
+        made.Close(false);
+        uiapp.OpenAndActivateDocument(path);
+    }
+}

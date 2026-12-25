@@ -62,6 +62,37 @@ public sealed class StoppedProcessOutputTests
         Assert.True(result.Duration < budget, $"The answer waited {result.Duration.TotalSeconds:0.00}s for a pipe a background child still holds (budget {budget.TotalSeconds:0}s, the child lives 20 s).");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_program_opened_for_the_person_stays_open_and_nothing_else_does(bool keep)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var box = new Sandbox("opened-window");
+        // A window of the test's own, off the screen, beside a program without one.
+        var window = Encoded("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.StartPosition = 'Manual'; $f.Left = -9000; $f.ShowInTaskbar = $false; "
+            + "$f.Add_Shown({ Set-Content shown $PID }); $f.ShowDialog()");
+        var script = $"Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-STA','-EncodedCommand','{window}'; "
+            + "$q = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 60'; Set-Content quiet $q.Id; "
+            + "for ($i = 0; $i -lt 150 -and -not (Test-Path shown); $i++) { Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 300";
+        var result = await new ProcessRunner(box.Platform).RunAsync(new ProcessRequest { FileName = PowerShell, WorkingDirectory = box.Project, Timeout = TimeSpan.FromSeconds(40),
+            KeepOpenedWindows = keep, Arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", Encoded(script)] });
+        Assert.Equal(ProcessOutcome.Ok, result.Outcome);
+        System.Diagnostics.Process? Running(string file)
+        {
+            try { var found = System.Diagnostics.Process.GetProcessById(int.Parse(File.ReadAllText(Path.Combine(box.Project, file)).Trim())); return found.HasExited ? null : found; }
+            catch (ArgumentException) { return null; }
+        }
+        await Task.Delay(500);
+        using var shown = Running("shown");
+        try
+        {
+            Assert.Equal(keep, shown is not null);
+            Assert.Null(Running("quiet"));
+        }
+        finally { shown?.Kill(); shown?.WaitForExit(5000); }
+    }
+
     [Fact]
     public async Task A_child_still_writing_after_the_exit_is_read_until_it_stops()
     {

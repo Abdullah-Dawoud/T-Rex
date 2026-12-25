@@ -138,7 +138,7 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     public static readonly string[] KnownTools =
     [
         "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_look", "browser_click", "browser_type", "browser_key", "browser_scroll", "browser_close", "file_open", "terminal_run",
-        "tools_list", "tool_status", "tool_install", "install_request", "skills_list",
+        "ability_find", "skill_load", "computer_info", "tools_list", "tool_status", "tool_install", "install_request", "skills_list",
         "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek",
         "connection_status", "connection_retry",
     ];
@@ -175,7 +175,7 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     /// permission checks. Navigation and terminal commands are not in this list: the tool gateway asks about each exact call.
     /// </summary>
     public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
-        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek", "connection_status", "connection_retry" };
+        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "ability_find", "skill_load", "computer_info", "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek", "connection_status", "connection_retry" };
 
     public IReadOnlyList<string> ToolNames => _tools.Select(tool => tool.Name).ToList();
 

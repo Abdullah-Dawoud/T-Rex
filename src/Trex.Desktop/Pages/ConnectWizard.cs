@@ -111,6 +111,7 @@ public sealed class ConnectWizard(MainWindow window)
             Fact("May do", manifest.Permissions.Count == 0 ? "Nothing beyond reading what agents pass to it." : string.Join(", ", manifest.Permissions.Select(SkillText.Permission))),
             Fact("Network", manifest.Permissions.Contains(SkillPermission.Network) ? "Uses the internet or pages you open." : "Works on this computer only."),
             Fact("Safety", ToolCatalogPresentation.For(manifest).Trust + " Local tools run with your permissions; the private install folder is not a sandbox. Testing a connection with an AI may use that AI's quota."));
+        reach.Children.Insert(0, Fact("Size", Trex.Core.Integrations.ToolFits.For(manifest, Workspace.Core.Computer).Line));
         var facts = Kit.Column(8,
             Fact("Source", $"{manifest.Author}, {SkillText.Trust(manifest.Trust)}, licence {manifest.License}. {manifest.Homepage}"),
             Fact("Version", manifest.Version),

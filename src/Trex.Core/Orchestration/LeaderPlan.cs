@@ -148,7 +148,9 @@ public static partial class LeaderPlanParser
             var executor = Str(raw, "executor") ?? "";
             if (objective.Length == 0) throw new PlanException("A task has no objective.");
             var agent = resolveAgent(executor) ?? throw new PlanException($"Task executor '{executor}' is not an available agent.");
-            var chosenCapabilities = Strings(raw, "capabilities").Select(value => value.Trim()).Where(value => value.Length > 0).ToList();
+            var chosenCapabilities = Strings(raw, "capabilities").Select(value => value.Trim()).Where(value => value.Length > 0)
+                // A planner that means "nothing" often writes the word instead of leaving the list empty.
+                .Where(value => value.ToLowerInvariant() is not ("none" or "null" or "nothing" or "n/a" or "-") || candidates?.Validate([value]).Count == 0).ToList();
             if (candidates is not null && candidates.Validate(chosenCapabilities) is { Count: > 0 } refused)
                 throw new CapabilitySelectionException(CapabilityCandidateSet.ErrorMessage(Str(raw, "title") ?? Str(raw, "id") ?? objective, refused));
             string id;

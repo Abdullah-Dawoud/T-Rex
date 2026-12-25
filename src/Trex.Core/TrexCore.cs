@@ -62,6 +62,7 @@ public sealed class TrexCore : IAgentStatistics
         Models = new ModelCatalog(Platform, Registry, Log, id => ProviderFor(id), Providers,
             id => Settings.Providers.FirstOrDefault(provider => provider.Id == id));
         Installer = new AgentInstaller(Platform, Runner, Log, Downloads);
+        AgentUpdates = new AgentUpdates(Platform, Runner, Installer, Log);
         Attachments = new Trex.Core.Attachments.AttachmentService(Platform, Runner, Log);
         ConnectionChecks = new Trex.Core.Connections.ConnectionCheckStore(Platform);
         Teams = new Trex.Core.Teams.JobTeamService(Platform, Skills, Registry, () => Settings.EnabledAgents, () => Settings, ConnectionChecks, ProductionTools);
@@ -137,6 +138,7 @@ public sealed class TrexCore : IAgentStatistics
     public ModelCatalog Models { get; }
     /// <summary>Installs agents through their official npm packages after the user confirms.</summary>
     public AgentInstaller Installer { get; }
+    public AgentUpdates AgentUpdates { get; }
     public ProviderService Providers { get; }
     public Trex.Core.Attachments.AttachmentService Attachments { get; }
     /// <summary>Job teams: what each needs and what is ready on this computer.</summary>
@@ -833,6 +835,9 @@ public sealed class TrexCore : IAgentStatistics
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
+
+    /// <summary>What this computer can do, with the space free on T-Rex's disk now. Tools are offered and judged by it.</summary>
+    public ComputerProfile Computer => ComputerProfile.Read(Platform.Paths.DataRoot);
 
     /// <summary>
     /// The one install pipeline. The app sets <see cref="InstallPromptHandler"/>; without a handler every install that needs a decision is declined.

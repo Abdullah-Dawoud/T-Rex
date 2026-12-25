@@ -55,6 +55,15 @@ public sealed class DesignFrames
                             if (page != "chat") { main.SetPanelOpen(true); main.WorkspacePanel.Select(Enum.Parse<WorkspaceSurface>(page[6..], ignoreCase: true)); }
                         }
                         else if (page.StartsWith("settings-", StringComparison.Ordinal)) { main.Navigate("settings"); main.Page<SettingsPage>("settings").ShowSection(page[9..]); }
+                        else if (page.StartsWith("tools-", StringComparison.Ordinal))
+                        {
+                            // One tab of Tools by the start of its name, as in "tools-Discover".
+                            main.Navigate("connections"); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
+                            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<Avalonia.Controls.Button>()
+                                .FirstOrDefault(button => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(button).OfType<Avalonia.Controls.TextBlock>()
+                                    .Any(text => text.Text?.StartsWith(page[6..], StringComparison.Ordinal) == true))
+                                ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                        }
                         else main.Navigate(page);
                         for (var pass = 0; pass < 6; pass++)
                         {

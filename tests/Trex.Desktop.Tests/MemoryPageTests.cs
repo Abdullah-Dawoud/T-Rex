@@ -60,7 +60,7 @@ public sealed class MemoryPageTests
         host.Show();
         try
         {
-            await Task.Delay(500);
+            await Eventually.Async(() => host.GetVisualDescendants().OfType<Expander>().Any(e => e.Header as string == "Advanced · search, graph and maintenance"), "the page is drawn");
             host.GetVisualDescendants().OfType<Expander>().Single(e => e.Header as string == "Advanced · search, graph and maintenance").IsExpanded = true;
             host.UpdateLayout();
             var section = host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory section");
@@ -102,18 +102,18 @@ public sealed class MemoryPageTests
         var host = new Window { Content = TechnicalView(main), Width = 1200, Height = 800 }; host.Show();
         try
         {
-            await Task.Delay(600);
+            await Eventually.Async(() => host.GetVisualDescendants().OfType<Expander>().Any(e => e.Header as string == "Advanced · search, graph and maintenance"), "the page is drawn");
             host.GetVisualDescendants().OfType<Expander>().Single(e => e.Header as string == "Advanced · search, graph and maintenance").IsExpanded = true;
             host.UpdateLayout();
             host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory section").SelectedItem = "Overview";
-            await Task.Delay(600);
+            await Eventually.Async(() => { host.UpdateLayout(); return host.GetVisualDescendants().OfType<Button>().Any(button => AutomationProperties.GetName(button) == "Import T-Rex chats"); }, "the import button shows");
             var import = host.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Import T-Rex chats");
             import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(main.Dialogs.IsOpen);
             var selector = host.GetVisualDescendants().OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Memory project");
             selector.SelectedIndex = core.Memory.Projects().ToList().FindIndex(p => p.Id == gb.ProjectId);
             main.Dialogs.Close(0);
-            await Task.Delay(600);
+            await Eventually.Async(() => new MemoryIngestion(core.Memory).Search(ga, "treasury").Any(), "the chat is imported");
             Assert.Single(new MemoryIngestion(core.Memory).Search(ga, "treasury"));
             Assert.Empty(new MemoryIngestion(core.Memory).Search(gb, "treasury"));
         }

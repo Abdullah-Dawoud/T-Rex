@@ -147,6 +147,8 @@ public static partial class McpCatalog
         // The same hosted server as the row above, reached by signing in instead of with a key: still no repository, no commit and no
         // package to check, so it is named here rather than left looking verified.
         "linear-mcp-oauth",
+        // The same kind: each provider's own hosted server, reached by signing in.
+        "canva-mcp", "higgsfield-mcp",
     };
 
     /// <summary>Programs with at least one server the tab can show.</summary>

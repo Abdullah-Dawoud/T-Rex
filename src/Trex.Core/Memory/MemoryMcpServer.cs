@@ -68,7 +68,11 @@ public static class MemoryMcpServer
                     {
                         var args = parameters.TryGetProperty("arguments", out var supplied) ? supplied : JsonSerializer.SerializeToElement(new { });
                         var value = await call(parameters.GetProperty("name").GetString() ?? "", args, token).ConfigureAwait(false);
-                        result = new { content = new[] { new { type = "text", text = JsonSerializer.Serialize(value, Json.Compact) } }, isError = false };
+                        // A picture goes as a picture, beside the rest of the answer: a model can't see one written out as text.
+                        var picture = value is JsonElement whole ? Spino.SpinoPicture.Of(whole) : null;
+                        if (picture is not null) value = Spino.SpinoPicture.Without((JsonElement)value!);
+                        var said = new { type = "text", text = JsonSerializer.Serialize(value, Json.Compact) };
+                        result = new { content = picture is { } seen ? new object[] { said, new { type = "image", data = seen.Data, mimeType = seen.Mime } } : [said], isError = false };
                     }
                     catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException or IOException or JsonException or KeyNotFoundException or Microsoft.Data.Sqlite.SqliteException)
                     {

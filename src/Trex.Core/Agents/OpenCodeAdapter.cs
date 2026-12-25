@@ -33,7 +33,16 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         Capability.Testing, Capability.Planning, Capability.Debugging, Capability.Documents, Capability.Images, Capability.Skills,
     };
     protected override string[] CommandNames => ["opencode"];
-    protected override string? NpmPackage => "opencode-ai";
+    /// <summary>OpenCode 2 and later. The older package stops at OpenCode 1, which knows fewer models and has no server T-Rex can ask.</summary>
+    internal const string CurrentPackage = "@opencode/cli";
+    internal const string FirstPackage = "opencode-ai";
+    protected override string? NpmPackage => CurrentPackage;
+
+    public override AgentDetection Detect(IPlatformService platform)
+    {
+        var detection = base.Detect(platform);
+        return detection is { Path: { } path, Version.Length: 0 } ? detection with { Version = ToolLocator.ReadVersion(path, FirstPackage) } : detection;
+    }
 
     /// <summary>Models are "provider/model"; Ollama models without "cloud" run on this computer.</summary>
     public override PrivacyKind PrivacyFor(string? model) => model switch
@@ -54,16 +63,17 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     public override AgentSetupInfo Setup { get; } = new()
     {
         Method = InstallMethod.Npm,
-        NpmPackage = "opencode-ai",
+        NpmPackage = CurrentPackage,
+        UpdateArguments = ["upgrade"],
         OfficialUrl = "https://opencode.ai/docs/",
         ManualCommands = new Dictionary<OsKind, string>
         {
-            [OsKind.Windows] = "npm install -g opencode-ai   (or: scoop install opencode / choco install opencode)",
-            [OsKind.MacOS] = "curl -fsSL https://opencode.ai/install | bash   (or: brew install anomalyco/tap/opencode)",
-            [OsKind.Linux] = "curl -fsSL https://opencode.ai/install | bash",
+            [OsKind.Windows] = "npm install -g @opencode/cli",
+            [OsKind.MacOS] = "curl -fsSL https://opencode.ai/v2/install | bash   (or: brew install anomalyco/tap/opencode-v2)",
+            [OsKind.Linux] = "curl -fsSL https://opencode.ai/v2/install | bash",
         },
-        WhatGetsInstalled = "OpenCode (npm package opencode-ai) in your npm global folder.",
-        SizeHint = "not published",
+        WhatGetsInstalled = "OpenCode (npm package @opencode/cli) in your npm global folder.",
+        SizeHint = "about 280 MB",
         AdminNote = "Usually no administrator rights. On macOS/Linux, npm needs them only if Node.js was installed system-wide.",
         AccountNote = "Works without an account with OpenCode's free models and your local Ollama models. Other providers need their own sign-in or key. Data goes to the provider of the model you pick.",
         LoginArguments = ["auth", "login"],
@@ -126,6 +136,13 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         var args = DiscoveryArguments(v2, refresh);
         var source = "opencode " + string.Join(' ', args);
         var result = await RunQuietAsync(detection, args, "model list", cancellationToken, 24, projectPath).ConfigureAwait(false);
+        if (!result.Succeeded && !v2 && args.Length > 1)
+        {
+            // An OpenCode 1 that cannot reach the catalog (or is too old for --refresh) still has the list it saved.
+            args = DiscoveryArguments(v2, false);
+            source = "opencode " + string.Join(' ', args);
+            result = await RunQuietAsync(detection, args, "saved model list", cancellationToken, 15, projectPath).ConfigureAwait(false);
+        }
         var compatibilityDiagnostic = "";
         if (v2 && result.Succeeded && !result.OutputTruncated && string.IsNullOrWhiteSpace(result.Stdout))
         {
@@ -170,14 +187,23 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     }
 
     private static readonly HttpClient CatalogHttp = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
-    /// <summary>How long the list must stay the same size before it counts as complete.</summary>
+    /// <summary>How long the list must stay the same before it counts as read.</summary>
     internal static readonly TimeSpan CatalogSettle = TimeSpan.FromMilliseconds(1200);
+    /// <summary>
+    /// How long OpenCode gets, from its first answer, to download the current catalog. OpenCode gives its own download 10 seconds, starts it
+    /// after it already answers, and says nothing when the downloaded catalog is the one it had.
+    /// </summary>
+    internal static readonly TimeSpan CatalogDownload = TimeSpan.FromSeconds(13);
 
     /// <summary>
     /// OpenCode 2 answers 'models' from a background service that reads its providers after it starts: the first answers are empty, then
     /// OpenCode's own few models, then all of them (live 2.0.10: 0, 10, 500 within 2.4 seconds). T-Rex ends whatever a finished command left
     /// running, so each 'opencode models' found a service that had only just started and the list stayed empty. One private server is kept
     /// for as long as the reading takes instead, on this computer only and behind a password made for it, and is then stopped.
+    /// The first complete list is only the one OpenCode saved earlier, or the one built into that version: the current one is downloaded
+    /// behind it. Stopping there gave a computer with an older OpenCode, or a slow one, the same old models on every refresh, and the
+    /// download that would have replaced them never got to be saved. So the server stays until OpenCode says it has the new catalog
+    /// (its models-dev.refreshed event), the list itself changes, or the time a download can take has passed.
     /// Null when this OpenCode cannot serve; the caller then uses the command.
     /// </summary>
     private async Task<IReadOnlyList<ModelInfo>?> ServedCatalogAsync(AgentDetection detection, string? projectPath, CancellationToken cancellationToken)
@@ -192,14 +218,18 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
         {
             FileName = detection.Path!, WorkingDirectory = projectPath ?? Platform.Paths.DataRoot.EnsureDirectory(),
             Arguments = ["serve", "--hostname", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-            Timeout = TimeSpan.FromSeconds(16), Label = "OpenCode model server", Environment = environment,
+            Timeout = TimeSpan.FromSeconds(45), Label = "OpenCode model server", Environment = environment,
         }, stop.Token);
         IReadOnlyList<ModelInfo>? models = null;
+        Task<bool>? downloaded = null;
         try
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var changed = clock.Elapsed;
-            while (!server.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(12))
+            TimeSpan changed = default, firstRows = default;
+            var content = "";
+            var settledOnce = false;
+            var heard = false;
+            while (!server.IsCompleted && clock.Elapsed < (firstRows == default ? TimeSpan.FromSeconds(20) : firstRows + CatalogDownload + CatalogSettle))
             {
                 try
                 {
@@ -209,10 +239,28 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
                     if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
                     if (response.IsSuccessStatusCode)
                     {
+                        downloaded ??= CatalogDownloadedAsync(port, authorization, stop.Token);
                         var rows = ParseServedCatalog(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-                        if (rows.Count != (models?.Count ?? 0)) changed = clock.Elapsed;
+                        var seen = string.Join('\n', rows.Select(row => row.Id + "\t" + row.DisplayName + "\t" + row.ContextWindow));
+                        // The new catalog changes the list a moment after it is announced, so the quiet time starts again there.
+                        var announced = !heard && downloaded is { IsCompletedSuccessfully: true, Result: true };
+                        if (seen != content || announced)
+                        {
+                            // A list that had settled and then changed is the downloaded one, also when the announcement was missed.
+                            heard |= announced || settledOnce;
+                            changed = clock.Elapsed;
+                        }
+                        content = seen;
                         models = rows;
-                        if (rows.Count > 0 && clock.Elapsed - changed >= CatalogSettle) return rows;
+                        if (rows.Count > 0)
+                        {
+                            if (firstRows == default) firstRows = clock.Elapsed;
+                            if (clock.Elapsed - changed >= CatalogSettle)
+                            {
+                                if (heard) return rows;
+                                settledOnce = true;
+                            }
+                        }
                     }
                 }
                 catch (HttpRequestException) { /* still starting */ }
@@ -227,6 +275,23 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             stop.Cancel();
             try { await server.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
+    }
+
+    /// <summary>True once OpenCode's event stream says a new catalog was downloaded and saved; false when the stream ends or is not offered.</summary>
+    private static async Task<bool> CatalogDownloadedAsync(int port, System.Net.Http.Headers.AuthenticationHeaderValue authorization, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{port}/api/event");
+            request.Headers.Authorization = authorization;
+            using var response = await CatalogHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return false;
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
+            while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+                if (line.Contains("\"models-dev.refreshed\"", StringComparison.Ordinal)) return true;
+            return false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { return false; }
     }
 
     private static int FreePort()
@@ -303,6 +368,27 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     }
 
     /// <summary>OpenCode config files that can declare custom provider endpoints: user-global, then project.</summary>
+    /// <summary>
+    /// Whether the project (or a folder above it, up to its repository's root) has OpenCode settings of its own. Only then can its models
+    /// differ from the person's own list. Every other project shares that one list, so it can never be left with an old copy.
+    /// </summary>
+    public static bool HasOwnConfig(string project)
+    {
+        try
+        {
+            for (var folder = new DirectoryInfo(project); folder is not null; folder = folder.Parent)
+            {
+                // The home folder's own .opencode is the person's settings, not a project's.
+                if (string.Equals(folder.FullName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase)) return false;
+                if (File.Exists(Path.Combine(folder.FullName, "opencode.json")) || File.Exists(Path.Combine(folder.FullName, "opencode.jsonc"))
+                    || Directory.Exists(Path.Combine(folder.FullName, ".opencode"))) return true;
+                if (Path.Exists(Path.Combine(folder.FullName, ".git"))) return false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return false;
+    }
+
     public static IEnumerable<string> ConfigFiles(string? project)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -630,6 +716,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
             Environment = environment,
             FileName = detection.Path,
+            KeepOpenedWindows = invocation.AllowWrites,
             Arguments = BuildArguments(invocation, version >= 2),
             WorkingDirectory = startFolder.Length > 0 ? startFolder : invocation.WorkingDirectory,
             StdinText = WithSkills(invocation.Prompt, invocation.Skills),

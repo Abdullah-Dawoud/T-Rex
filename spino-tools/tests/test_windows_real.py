@@ -96,6 +96,9 @@ def test_draws_a_real_circle_without_the_persons_mouse(tmp_path):
         result = server.draw_strokes([{"circle": [500, 500, 300]}])
         assert result["ok"], result
         if not result["used_your_mouse"]:
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and io.cursor() != mouse:
+                time.sleep(0.02)
             assert io.cursor() == mouse
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and not out.exists():

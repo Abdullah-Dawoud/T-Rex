@@ -122,6 +122,7 @@ public sealed class GeminiCliAdapter(ProcessRunner runner, IPlatformService plat
             // Exempt from the allowlist on purpose: the agent CLI needs the user's own sign-in and provider variables (see ClaudeCodeAdapter).
             Environment = Platform.ChildEnvironment(),
             FileName = detection.Path,
+            KeepOpenedWindows = invocation.AllowWrites,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
             StdinText = WithSkills(invocation.Prompt, invocation.Skills),

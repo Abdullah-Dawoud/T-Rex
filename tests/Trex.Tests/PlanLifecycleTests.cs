@@ -115,6 +115,53 @@ public class PlanLifecycleTests
     }
 
     [Fact]
+    public async Task A_step_that_goes_on_from_an_earlier_ones_file_is_not_a_failure()
+    {
+        using var box = new Sandbox("plan-builds-on");
+        box.Mode("agy", "edits-inputs");
+        box.LeaderPlans("""
+            {"goal_status":"CONTINUE","reason":"Three steps on one another.","tasks":[
+              {"id":"scene","title":"Scene","objective":"Create scene.txt","executor":"Codex","dependencies":[],"affected_files":["scene.txt"],"capabilities":["none"]},
+              {"id":"layout","title":"Layout","objective":"Create layout.txt","executor":"Antigravity","dependencies":["scene"],"affected_files":["layout.txt"]},
+              {"id":"final","title":"Final","objective":"Create final.txt","executor":"Codex","dependencies":["scene","layout"],"affected_files":["final.txt"]}]}
+            """);
+        var core = box.Core();
+        core.Settings.Leader = "codex";
+        var profile = core.SettingsStore.LoadProject(box.Project);
+        var session = await core.CreateRequest(box.Project, "Chain", new ScriptedHost(),
+            core.BuildMembers(profile, agentIds: ["codex", "antigravity"]), profile, [], []).RunAsync(default);
+
+        Assert.Contains("more", File.ReadAllText(Path.Combine(box.Project, "scene.txt")));
+        Assert.All(session.Tasks, task => Assert.True(task.State == TaskState.Done, task.Title + ": " + task.State + " " + task.Error));
+        Assert.Equal(SessionStatus.Complete, session.Status);
+    }
+
+    [Fact]
+    public void A_file_somebody_else_changed_is_still_noticed()
+    {
+        var at = DateTimeOffset.UtcNow;
+        TaskItem Step(string id, int from, int to, params string[] files) => new() { Id = id, Started = at.AddMinutes(from), Ended = at.AddMinutes(to), AffectedFiles = [.. files] };
+        var first = Step("a", 0, 1, "scene.py");
+        Assert.True(RequestEngine.WrittenSince(".", [first, Step("b", 2, 3, "other.py")], "scene.py", first)); // a later step that writes
+        Assert.False(RequestEngine.WrittenSince(".", [first, Step("b", 2, 3)], "scene.py", first)); // a later step that only reads
+        Assert.False(RequestEngine.WrittenSince(".", [first, Step("b", -2, -1, "scene.py")], "scene.py", first)); // an earlier step
+        Assert.False(RequestEngine.WrittenSince(".", [first], "scene.py", first)); // nobody in this request
+    }
+
+    [Theory]
+    [InlineData("gui.err", ArtifactCheck.NotChecked)]
+    [InlineData("__init__.py", ArtifactCheck.NotChecked)]
+    [InlineData("main.py", ArtifactCheck.Invalid)]
+    [InlineData("report.txt", ArtifactCheck.Invalid)]
+    public void An_empty_file_counts_against_a_task_only_where_it_should_hold_something(string name, ArtifactCheck expected)
+    {
+        using var box = new Sandbox("empty-files");
+        var path = Path.Combine(box.Project, name);
+        File.WriteAllBytes(path, []);
+        Assert.Equal(expected, ArtifactVerifier.Verify(path).Check);
+    }
+
+    [Fact]
     public async Task Permission_denial_is_blocked_with_a_remedy_dependents_wait_and_unrelated_work_continues()
     {
         using var box = new Sandbox("plan-denied");

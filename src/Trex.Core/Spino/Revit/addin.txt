@@ -1,0 +1,271 @@
+// Spino's helper inside Revit. T-Rex compiles this file on the person's own computer against the Revit that is installed there, so it
+// fits every version, and nothing ready-made is downloaded. It runs what T-Rex sends (checked and compiled by T-Rex first) on Revit's own
+// thread, as one step of its Undo list, and says what came of it. Files in Spino's own data folder carry both ways; no port is opened.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Autodesk.Revit.ApplicationServices;
+using Autodesk.Revit.Attributes;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Events;
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
+
+namespace SpinoRevit
+{
+    [Transaction(TransactionMode.Manual)]
+    public sealed class App : IExternalApplication
+    {
+        private Timer _pulse;
+        private Runner _runner;
+        private ExternalEvent _event;
+        private int _beats;
+
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr low);
+
+        public Result OnStartup(UIControlledApplication application)
+        {
+            try
+            {
+                var box = Environment.GetEnvironmentVariable("SPINO_REVIT_BOX");
+                if (string.IsNullOrEmpty(box)) box = Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location) ?? "", "box");
+                if (File.Exists(box)) box = File.ReadAllText(box).Trim(); // the file "box" beside this one names the folder
+                Directory.CreateDirectory(box);
+                _runner = new Runner(box, application.ControlledApplication.VersionNumber);
+                _event = ExternalEvent.Create(_runner);
+                application.DialogBoxShowing += _runner.OnDialog;
+                application.ControlledApplication.DocumentChanged += _runner.OnChanged;
+                var window = application.MainWindowHandle;
+                _pulse = new Timer(_ =>
+                {
+                    try
+                    {
+                        if (_beats++ % 10 == 0) _runner.Beat();
+                        if (!Directory.EnumerateFiles(box, "*.run").Any()) return;
+                        _event.Raise();
+                        PostMessage(window, 0, IntPtr.Zero, IntPtr.Zero); // Revit looks for work only when something reaches its window
+                    }
+                    catch (Exception) { } // a folder that is busy: the next beat looks again
+                }, null, 0, 60);
+                return Result.Succeeded;
+            }
+            catch (Exception problem)
+            {
+                Trace.WriteLine("Spino's Revit helper: " + problem);
+                return Result.Succeeded; // Revit starts as always, only without Spino inside
+            }
+        }
+
+        public Result OnShutdown(UIControlledApplication application)
+        {
+            if (_pulse != null) _pulse.Dispose();
+            if (_runner != null) _runner.Gone();
+            return Result.Succeeded;
+        }
+    }
+
+    internal sealed class Runner : IExternalEventHandler
+    {
+        private readonly string _box, _version;
+        private readonly Stopwatch _clock = new Stopwatch();
+        private bool _running;
+        private long _looked;
+        private int _made, _changed, _deleted;
+        private readonly List<string> _dialogs = new List<string>();
+        private const long LongestMilliseconds = 170000;
+
+        public Runner(string box, string version) { _box = box; _version = version; }
+
+        public string GetName() { return "Spino"; }
+
+        /// <summary>Says that this Revit is there, and what the code sent to it is compiled against.</summary>
+        public void Beat()
+        {
+            File.WriteAllText(Path.Combine(_box, "ready"), Process.GetCurrentProcess().Id + "\n" + _version + "\n"
+                + Path.GetDirectoryName(typeof(Document).Assembly.Location) + "\n" + Path.GetDirectoryName(typeof(object).Assembly.Location));
+        }
+
+        public void Gone() { try { File.Delete(Path.Combine(_box, "ready")); } catch (Exception) { } }
+
+        public void Execute(UIApplication ui)
+        {
+            foreach (var file in Directory.GetFiles(_box, "*.run").OrderBy(f => File.GetCreationTimeUtc(f)))
+            {
+                byte[] packed;
+                var taken = Path.ChangeExtension(file, ".going");
+                try { File.Move(file, taken); packed = File.ReadAllBytes(taken); File.Delete(taken); } // from here on it is not taken back
+                catch (IOException) { continue; }
+                var answer = Run(ui, packed);
+                var done = Path.ChangeExtension(file, ".done");
+                File.WriteAllText(done + ".tmp", answer, new UTF8Encoding(false));
+                File.Move(done + ".tmp", done);
+            }
+        }
+
+        /// <summary>packed: one byte (1: inside a transaction), the length of the code, the code, and what its lines were.</summary>
+        private string Run(UIApplication ui, byte[] packed)
+        {
+            var said = new StringBuilder();
+            var after = new List<Action>();
+            var warnings = new List<string>();
+            string error = null, result = null;
+            _made = _changed = _deleted = 0;
+            _dialogs.Clear();
+            _looked = 0;
+            _clock.Restart();
+            _running = true;
+            TransactionGroup group = null;
+            Transaction transaction = null;
+            try
+            {
+                var length = BitConverter.ToInt32(packed, 1);
+                var code = new byte[length];
+                Buffer.BlockCopy(packed, 5, code, 0, length);
+                var lines = new byte[packed.Length - 5 - length];
+                Buffer.BlockCopy(packed, 5 + length, lines, 0, lines.Length);
+                var run = Assembly.Load(code, lines).GetType("SpinoCode").GetMethod("Run");
+                var document = ui.ActiveUIDocument == null ? null : ui.ActiveUIDocument.Document;
+                if (document != null && packed[0] == 1 && !document.IsReadOnly)
+                {
+                    group = new TransactionGroup(document, "Spino");
+                    group.Start();
+                    transaction = new Transaction(document, "Spino");
+                    var options = transaction.GetFailureHandlingOptions();
+                    options.SetFailuresPreprocessor(new Quiet(warnings));
+                    options.SetClearAfterRollback(true);
+                    transaction.SetFailureHandlingOptions(options);
+                    transaction.Start();
+                }
+                try
+                {
+                    var value = run.Invoke(null, new object[] { ui, new Action<string>(t => { if (said.Length < 12000) said.AppendLine(t); }), new Action(Tick), after });
+                    result = value == null ? null : value.ToString();
+                }
+                catch (TargetInvocationException thrown) { throw new Failed(thrown.InnerException ?? thrown); }
+                if (transaction != null)
+                {
+                    if (transaction.GetStatus() == TransactionStatus.Started && transaction.Commit() != TransactionStatus.Committed)
+                        error = "Revit refused it, and nothing was changed: " + string.Join("; ", warnings.Distinct().Take(8));
+                    if (error == null) group.Assimilate(); else group.RollBack();
+                    transaction.Dispose(); group.Dispose();
+                    transaction = null; group = null;
+                }
+                if (error == null) foreach (var act in after) act(); // what may not be done while the model is being changed
+            }
+            catch (Exception problem)
+            {
+                error = Say(problem);
+                try { if (transaction != null && transaction.GetStatus() == TransactionStatus.Started) transaction.RollBack(); } catch (Exception) { }
+                try { if (group != null && group.GetStatus() == TransactionStatus.Started) { group.RollBack(); error += " Nothing was changed."; } } catch (Exception) { }
+                if (transaction != null) transaction.Dispose();
+                if (group != null) group.Dispose();
+            }
+            _running = false;
+            var parts = new List<string> { "\"ok\":" + (error == null ? "true" : "false") };
+            if (error != null) parts.Add("\"error\":" + Text(error));
+            if (said.Length > 0) parts.Add("\"printed\":" + Text(said.ToString().TrimEnd()));
+            if (!string.IsNullOrEmpty(result)) parts.Add("\"returned\":" + Text(result.Length > 4000 ? result.Substring(0, 4000) : result));
+            if (error == null) parts.Add("\"made\":" + _made + ",\"changed\":" + _changed + ",\"deleted\":" + _deleted);
+            if (error == null && warnings.Count > 0) parts.Add("\"warnings\":[" + string.Join(",", warnings.Distinct().Take(8).Select(Text)) + "]");
+            if (_dialogs.Count > 0) parts.Add("\"dialogs_closed\":[" + string.Join(",", _dialogs.Take(8).Select(Text)) + "]");
+            parts.Add("\"model\":" + Model(ui));
+            return "{" + string.Join(",", parts) + "}";
+        }
+
+        private sealed class Failed : Exception { public Failed(Exception inner) : base(inner.Message, inner) { } }
+
+        private static string Say(Exception problem)
+        {
+            var real = problem is Failed ? problem.InnerException : problem;
+            var line = "";
+            foreach (var frame in new StackTrace(real, true).GetFrames() ?? new StackFrame[0])
+                if (frame.GetFileLineNumber() > 0 && frame.GetFileName() == "code") { line = "Line " + frame.GetFileLineNumber() + ": "; break; }
+            return line + real.GetType().Name + ": " + real.Message;
+        }
+
+        /// <summary>Asked in every turn of a loop: the person stopped Spino, or it has gone on for too long.</summary>
+        private void Tick()
+        {
+            if (_clock.ElapsedMilliseconds - _looked < 100) return;
+            _looked = _clock.ElapsedMilliseconds;
+            if (File.Exists(Path.Combine(_box, "stop"))) throw new OperationCanceledException("The person stopped this.");
+            if (_looked > LongestMilliseconds) throw new TimeoutException("This went on for too long. Do it in smaller parts.");
+        }
+
+        /// <summary>A question Revit asks while Spino's code runs would stop everything: it is answered with Cancel, and said.</summary>
+        public void OnDialog(object sender, DialogBoxShowingEventArgs e)
+        {
+            if (!_running) return; // the person's own work: theirs to answer
+            var task = e as TaskDialogShowingEventArgs;
+            var message = e as MessageBoxShowingEventArgs;
+            _dialogs.Add(task != null ? task.Message : message != null ? message.Message : e.DialogId);
+            e.OverrideResult(2);
+        }
+
+        public void OnChanged(object sender, DocumentChangedEventArgs e)
+        {
+            if (!_running) return;
+            _made += e.GetAddedElementIds().Count;
+            _changed += e.GetModifiedElementIds().Count;
+            _deleted += e.GetDeletedElementIds().Count;
+        }
+
+        /// <summary>What is in the model now, in a few words.</summary>
+        private string Model(UIApplication ui)
+        {
+            try
+            {
+                if (ui.ActiveUIDocument == null) return "{\"revit\":" + Text(_version) + ",\"open\":false}";
+                var document = ui.ActiveUIDocument.Document;
+                var view = document.ActiveView;
+                var levels = new FilteredElementCollector(document).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation)
+                    .Take(20).Select(l => Text(l.Name + " " + Math.Round(l.Elevation * 0.3048, 3).ToString(System.Globalization.CultureInfo.InvariantCulture) + " m"));
+                var counts = new List<string>();
+                foreach (var kind in new[] { BuiltInCategory.OST_Walls, BuiltInCategory.OST_Doors, BuiltInCategory.OST_Windows, BuiltInCategory.OST_Floors,
+                    BuiltInCategory.OST_Roofs, BuiltInCategory.OST_Stairs, BuiltInCategory.OST_Rooms, BuiltInCategory.OST_Furniture, BuiltInCategory.OST_Columns })
+                {
+                    var many = new FilteredElementCollector(document).OfCategory(kind).WhereElementIsNotElementType().GetElementCount();
+                    if (many > 0) counts.Add(Text(kind.ToString().Substring(4).ToLowerInvariant()) + ":" + many);
+                }
+                return "{\"revit\":" + Text(_version) + ",\"document\":" + Text(document.Title) + ",\"view\":" + Text(view == null ? "" : view.Name + " (" + view.ViewType + ")")
+                    + ",\"levels\":[" + string.Join(",", levels) + "],\"counts\":{" + string.Join(",", counts) + "},\"selected\":" + ui.ActiveUIDocument.Selection.GetElementIds().Count + "}";
+            }
+            catch (Exception) { return "{}"; }
+        }
+
+        private static string Text(string value)
+        {
+            var written = new StringBuilder("\"");
+            foreach (var c in value ?? "")
+                if (c == '"' || c == '\\') written.Append('\\').Append(c);
+                else if (c < ' ' || c > '~') written.Append("\\u").Append(((int)c).ToString("x4"));
+                else written.Append(c);
+            return written.Append('"').ToString();
+        }
+    }
+
+    /// <summary>Warnings are noted and passed over, errors undo the whole step: neither brings up a window that waits for somebody.</summary>
+    internal sealed class Quiet : IFailuresPreprocessor
+    {
+        private readonly List<string> _said;
+        public Quiet(List<string> said) { _said = said; }
+
+        public FailureProcessingResult PreprocessFailures(FailuresAccessor failures)
+        {
+            var broken = false;
+            foreach (var failure in failures.GetFailureMessages())
+            {
+                _said.Add(failure.GetDescriptionText());
+                if (failure.GetSeverity() == FailureSeverity.Warning) failures.DeleteWarning(failure);
+                else broken = true;
+            }
+            return broken ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
+        }
+    }
+}

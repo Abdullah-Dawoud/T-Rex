@@ -32,11 +32,9 @@ public sealed class MemoryPageSessionEventTests
         host.Show();
         try
         {
-            await Task.Delay(600);
-            Dispatcher.UIThread.RunJobs();
             var list = Field<StackPanel>(page, "_list");
             var detail = Field<ContentControl>(page, "_detail");
-            Assert.NotEmpty(list.Children);
+            await Eventually.Async(() => list.Children.Count > 0, "the list shows the saved record");
             var open = new TextBlock { Text = "Open record placeholder" };
             detail.Content = open;
 

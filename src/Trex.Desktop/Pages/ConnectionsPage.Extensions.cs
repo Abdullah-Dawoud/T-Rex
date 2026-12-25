@@ -54,7 +54,7 @@ public sealed partial class ConnectionsPage
                 var install = Kit.Button(needsUv ? "Set up Graphify and uv…" : installed is null ? "Install Graphify…" : "Update Graphify…", async () =>
                 {
                     var prerequisites = needsUv ? Workspace.Core.Dependencies.Describe("uv") + " " : "";
-                    if (!await Window.ConfirmAsync("Set up Graphify?", prerequisites + $"Download Graphify {GraphifyExtension.Version} from PyPI into this T-Rex profile. Track setup in Downloads.", "Continue", "Cancel")) return;
+                    if (!await Window.ConfirmAsync("Set up Graphify?", prerequisites + $"Download Graphify {GraphifyExtension.Version} from PyPI into this T-Rex profile. {Trex.Core.Integrations.ToolFits.ForExtension("graphify", Computer).Line} Track setup in Downloads.", "Continue", "Cancel")) return;
                     await RunAsync(async () =>
                     {
                         if (!AllowedSetup()) throw new InvalidOperationException("Graphify setup requires file reads, network access, and normal mode.");

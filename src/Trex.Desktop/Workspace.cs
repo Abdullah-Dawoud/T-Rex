@@ -685,6 +685,7 @@ public sealed partial class Workspace : IEngineHost
             if (!Core.Registry.Adapters.Any(adapter => Core.Registry.PersistedPath?.Invoke(adapter.Id) is { Length: > 0 } && !installed.Contains(adapter.Id, StringComparer.OrdinalIgnoreCase))) break;
             await Task.Delay(2000);
         }
+        _ = CheckAgentUpdatesAsync(installed.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         await Task.WhenAll(installed.Select(id => CheckAgentAsync(id, false)));
         await RefreshConnectionAuthAsync(force: true);
     }
@@ -958,7 +959,20 @@ public sealed partial class Workspace : IEngineHost
         RaiseScanProgress();
     }
 
-    public Task<ModelDiscovery?> RefreshModelsAsync(string id) => RefreshModelsAsync(id, ModelProviderId(id, ModelOptions(id, Project)), true, Project?.Path);
+    /// <summary>The person's own "Refresh models": always asks the agent again, for the list every project shares and for the open project's own one.</summary>
+    public Task<ModelDiscovery?> RefreshModelsAsync(string id)
+    {
+        var provider = ModelProviderId(id, ModelOptions(id, Project));
+        var shared = RefreshModelsAsync(id, provider, true, null);
+        // A second press joins the refresh that is running.
+        return ModelCatalog.NativeProject(id, Project?.Path) is { } own ? BothAsync(shared, RefreshModelsAsync(id, provider, true, own)) : shared;
+
+        static async Task<ModelDiscovery?> BothAsync(Task<ModelDiscovery?> shared, Task<ModelDiscovery?> project)
+        {
+            await Task.WhenAll(shared, project);
+            return await project;
+        }
+    }
 
     public Task<ModelDiscovery?> RefreshModelsAsync(string id, string providerId, bool force = true, string? projectPath = null, TimeSpan? maxAge = null)
     {
@@ -966,16 +980,17 @@ public sealed partial class Workspace : IEngineHost
         var key = ModelRefreshKey(adapter.Id, providerId, projectPath);
         lock (_modelRefreshLock)
         {
-            if (_modelRefreshes.TryGetValue(key, out var pending)) return pending.Task;
+            // A background look may decide the list is new enough and ask nothing; a person who pressed Refresh is never given that answer.
+            if (_modelRefreshes.TryGetValue(key, out var pending) && (pending.Force || !force)) return pending.Task;
             var cancellation = new CancellationTokenSource();
             var task = RefreshModelsSingleFlightAsync(adapter, key, providerId, projectPath, force, maxAge, cancellation);
-            _modelRefreshes[key] = new(task, cancellation);
+            _modelRefreshes[key] = new(task, cancellation, force);
             return task;
         }
     }
 
     private static string ModelRefreshKey(string id, string providerId, string? projectPath) =>
-        id + "|" + providerId + (id == "opencode" ? "|" + projectPath : "");
+        id + "|" + providerId + (id == "opencode" ? "|" + ModelCatalog.NativeProject(id, projectPath) : "");
 
     public bool IsRefreshingModels(string id, string? providerId = null, string? projectPath = null)
     {
@@ -1015,7 +1030,9 @@ public sealed partial class Workspace : IEngineHost
         string? providerId = null, string? projectPath = null, TimeSpan? maxAge = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        // OpenCode downloads its catalog after it starts, which a slow computer or connection needs time for; the list on screen stays usable.
+        var seconds = adapter is OpenCodeAdapter ? 75 : 30;
+        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
         Task<ModelDiscovery>? refresh = null;
         try
         {
@@ -1037,7 +1054,7 @@ public sealed partial class Workspace : IEngineHost
             if (refresh is not null) _ = ObserveLateModelRefreshAsync(refresh);
             var message = cancellationToken.IsCancellationRequested
                 ? $"Refreshing {adapter.Name}'s model list was cancelled. Select Refresh models to try again."
-                : $"Refreshing {adapter.Name}'s model list timed out after 30 seconds. Check that the agent is running and signed in, then try again.";
+                : $"Refreshing {adapter.Name}'s model list timed out after {seconds} seconds. Check that the agent is running and signed in, then try again.";
             return Core.Models.RecordFailure(adapter.Id, message, providerId, projectPath);
         }
         catch (Exception ex)
@@ -1054,7 +1071,7 @@ public sealed partial class Workspace : IEngineHost
         catch (Exception) { /* The UI already received the bounded timeout/cancellation result. */ }
     }
 
-    private sealed record ModelRefreshOperation(Task<ModelDiscovery?> Task, CancellationTokenSource Cancellation);
+    private sealed record ModelRefreshOperation(Task<ModelDiscovery?> Task, CancellationTokenSource Cancellation, bool Force);
 
     /// <summary>Opens the agent's own sign-in in a visible, interactive terminal (so its messages can be read and a code pasted back), then refreshes the status when the command ends or the sign-in is detected.</summary>
     public async Task<bool> StartSignInAsync(string id)
@@ -1173,6 +1190,45 @@ public sealed partial class Workspace : IEngineHost
             RaiseScanProgress();
             await ScanAsync();
         }
+    }
+
+    /// <summary>Runs the agent's own update command, then looks at the agent and its models again.</summary>
+    public async Task<bool> UpdateAgentAsync(string id)
+    {
+        if (Core.Registry.Get(id) is not { } adapter || !AgentBusy.Add(adapter.Id)) return false;
+        RaiseScanProgress();
+        var success = false;
+        try
+        {
+            // Spino keeps agents running between requests, and Windows does not replace a program that is running.
+            await Trex.Core.Spino.SpinoBrains.ReleaseAsync();
+            (success, var message) = await Core.AgentUpdates.UpdateAsync(adapter, Core.Registry.DetectionForRun(adapter.Id), CancellationToken.None);
+            Ui?.Toast(success ? $"{adapter.Name} updated" : $"{adapter.Name} was not updated", success ? "T-Rex is reading its models again." : message, success ? ToastKind.Success : ToastKind.Error);
+            return success;
+        }
+        finally
+        {
+            AgentBusy.Remove(adapter.Id);
+            RaiseScanProgress();
+            await ScanAsync();
+            if (success) await RefreshModelsAsync(adapter.Id);
+        }
+    }
+
+    /// <summary>Whether the installed agents are old, asked quietly after a scan. Only a package name leaves this computer.</summary>
+    private async Task CheckAgentUpdatesAsync(IReadOnlyList<string> installed)
+    {
+        if (!Settings.CheckForUpdates || !Settings.Permissions.Network) return;
+        try
+        {
+            await Task.WhenAll(installed.Select(id => Task.Run(async () =>
+            {
+                if (Core.Registry.Get(id) is { } adapter)
+                    await Core.AgentUpdates.CheckAsync(adapter, Core.Registry.DetectionForRun(id), CancellationToken.None);
+            })));
+        }
+        catch (Exception ex) { Core.Log.Error("agent_update_check_failed", ex); }
+        RaiseScanProgress();
     }
 
     private readonly Dictionary<string, (long At, IReadOnlyList<TeamMember> Members)> _membersCache = new(StringComparer.Ordinal);

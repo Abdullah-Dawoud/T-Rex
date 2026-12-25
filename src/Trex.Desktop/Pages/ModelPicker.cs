@@ -185,7 +185,7 @@ internal sealed class ModelPicker
     private void LoadIfMissing()
     {
         // The first list of a project's own OpenCode configuration is loaded by the button; after that it is kept current like any other.
-        if (_agent is OpenCodeAdapter && _project is not null && Discovery is null) return;
+        if (ModelCatalog.NativeProject(_agent.Id, _project?.Path) is not null && Discovery is null) return;
         if ((ProviderId.Length > 0 || _agent.PassiveAuthCheck || _workspace.Auth.GetValueOrDefault(_agent.Id)?.State == AuthState.SignedIn)
             && _workspace.Core.Models.IsStale(_agent.Id, ProviderId, _project?.Path, ModelCatalog.OpenAge)
             && !_workspace.IsRefreshingModels(_agent.Id, ProviderId, _project?.Path))
@@ -245,11 +245,12 @@ internal sealed class ModelPicker
             var discovery = Discovery;
             var all = discovery?.Models ?? [];
             var loading = _workspace.IsRefreshingModels(_agent.Id, ProviderId, _project?.Path);
-            var projectCatalog = _agent is OpenCodeAdapter && _project is not null;
+            var projectCatalog = ModelCatalog.NativeProject(_agent.Id, _project?.Path) is not null;
             var count = ModelCount(_agent, all);
             _notice.Text = _workspace.ModelOptions(_agent.Id, _project) is var saved && discovery is not null && !loading
                 && Workspace.MissingModelText(_agent.Name, saved, discovery with { IsCached = false }) is { Length: > 0 } missing
-                ? missing : discovery?.Notice ?? "";
+                ? missing : discovery?.Notice is { Length: > 0 } said ? said
+                : _workspace.Core.Registry.LastDetection(_agent.Id) is { } detected ? _workspace.Core.AgentUpdates.Notice(_agent, detected) : "";
             _notice.IsVisible = _notice.Text.Length > 0;
             _status.Text = projectCatalog && discovery is null && !loading
                 ? "Load models from this project's OpenCode configuration. OpenCode may initialize its configured plugins."

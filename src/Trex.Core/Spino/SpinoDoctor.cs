@@ -30,7 +30,7 @@ public static class SpinoDoctor
         var python = SpinoLocator.FindPython();
         if (python is null) { Bad("Spino's tools aren't installed: no Python with spino-tools was found. " + SpinoLocator.InstallHint); return false; }
         Good("Spino's tools are installed: " + python);
-        await using var tools = new McpSpinoTools(core.Platform, core.Runner, SpinoLocator.Spec(python, core.Settings.SpinoCountryCode, SpinoLocator.SourceFolder()));
+        await using var tools = new Looking(new McpSpinoTools(core.Platform, core.Runner, SpinoLocator.Spec(python, core.Settings.SpinoCountryCode, SpinoLocator.SourceFolder())));
         IReadOnlyList<McpToolDescription> listed;
         var clock = Stopwatch.StartNew();
         try
@@ -45,7 +45,8 @@ public static class SpinoDoctor
             return false;
         }
         Good($"Spino's tools started in {clock.ElapsedMilliseconds} ms with {listed.Count} tools.");
-        var missing = SpinoModel.Offered.Where(name => listed.All(tool => tool.Name != name)).ToList();
+        var missing = SpinoModel.Offered.Where(name => !SpinoModel.AppTools.Contains(name)
+            && listed.All(tool => tool.Name != name)).ToList();
         if (missing.Count > 0) Bad("These tools are missing (an old copy of spino-tools?): " + string.Join(", ", missing));
         if (await CallAsync(tools, "screen_state", Info, Bad, cancellationToken).ConfigureAwait(false) is { } direct)
         {
@@ -120,7 +121,9 @@ public static class SpinoDoctor
                 // started with, and the state of a server that failed once). Spino runs OpenCode 2 on its own (--standalone), so that is
                 // what is tried here: one short request with Spino's tools and the model T-Rex has for OpenCode.
                 Info("OpenCode " + major + " lists servers from its background service, which Spino doesn't use: Spino runs OpenCode on its own with its tools.");
-                if (SpinoBrains.OpenCodeModels(core).FirstOrDefault() is { } choice)
+                var models = SpinoBrains.OpenCodeModels(core);
+                var used = SpinoBrains.Resolve(core, core.Settings.SpinoBrain) is var setting && setting.StartsWith(SpinoBrains.OpenCode, StringComparison.Ordinal) ? setting : SpinoBrains.Resolve(core, "");
+                if ((models.FirstOrDefault(model => model.Value == used) ?? models.FirstOrDefault()) is { } choice)
                 {
                     var model = choice.Value[SpinoBrains.OpenCode.Length..];
                     await using var alone = new SpinoOpenCode(openCode, Path.Combine(core.Platform.Paths.DataRoot, "spino-brain"), core.Log, major: major, runner: core.Runner)
@@ -297,7 +300,8 @@ public static class SpinoDoctor
                     {
                         var used = current.Max(window => window.UsedPercent);
                         var windows = string.Join(", ", current.Select(window => $"{window.Label} {window.UsedPercent:0}%" + (window.ResetsAt is { } at ? " (resets " + at.ToLocalTime().ToString("ddd HH:mm") + ")" : "")));
-                        if (used >= allowed) Bad($"{member.Adapter.Name} has used {used:0}% of its plan, and T-Rex is set to use it only up to {allowed}%, so T-Rex gives it no work: {windows}.");
+                        // The person's own limit at work, not a fault.
+                        if (used >= allowed) Line($"NOTE    {member.Adapter.Name} has used {used:0}% of its plan, and T-Rex is set to use it only up to {allowed}%, so T-Rex gives it no work: {windows}. Change the limit in Agents.");
                         else Info($"{member.Adapter.Name} plan use: {windows}; T-Rex may use it up to {allowed}%.");
                     }
                 }
@@ -401,6 +405,20 @@ public static class SpinoDoctor
             return (await output.ConfigureAwait(false), await errors.ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return ("", Detail(ex)); }
+    }
+
+    /// <summary>
+    /// Spino's tools as a check may use them: they look, and nothing else. The model under test sometimes calls more than it was asked to, and
+    /// a check must never press, type or open anything on the person's screen.
+    /// </summary>
+    private sealed class Looking(ISpinoTools tools) : ISpinoTools
+    {
+        public Task<JsonElement> CallAsync(string tool, object arguments, CancellationToken cancellationToken) => tool is "screen_state" or "window_controls" or "read_screen_text"
+            ? tools.CallAsync(tool, arguments, cancellationToken)
+            : Task.FromResult(JsonSerializer.SerializeToElement(new { ok = false, error = "This is only a check of Spino: nothing was done. Answer the question." }));
+        public Task<IReadOnlyList<McpToolDescription>> ListToolsAsync(CancellationToken cancellationToken) => tools.ListToolsAsync(cancellationToken);
+        public void Stop() => tools.Stop();
+        public ValueTask DisposeAsync() => tools.DisposeAsync();
     }
 
     private static bool Failed(JsonElement result) =>

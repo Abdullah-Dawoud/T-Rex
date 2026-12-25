@@ -32,7 +32,8 @@ For hands-free use, turn on the wake word in Spino's settings and say **"Spino"*
 - **Forms.** It reads every field at once and fills them in one step from what it knows or from your files. It never types a password, and submitting is yours.
 - **Messages.** A WhatsApp message is one step. Spino looks in your saved contacts first, exactly as you saved them, then in WhatsApp. It checks that the right chat is open, writes the message and waits for **Send**. It can also read a chat to you.
 - **Files and commands.** It reads, writes, converts and organises files through a hidden terminal, which is faster than clicking. The commands and their live output are in the **Terminal** of the side panel when you want to look.
-- **Drawing and 3D.** It draws on the page of a drawing app, and builds in Blender's open window.
+- **Drawing, design and 3D.** It draws on the page of a drawing app. Where a program lets Spino build inside it directly, it does that instead of using the menus; Blender and Revit have this today. Revit needs a small helper, which Spino sets up once after your yes.
+- **Your connected services.** Spino uses the MCP servers you connected in T-Rex. It asks before it uses one for the first time, and again before anything is sent, deleted or paid.
 - **The computer itself.** Sound, brightness, dark mode, windows on any screen.
 - **Routines, tasks and contacts.** "Make me a morning routine that opens YouTube and adds the gym to today."
 - **Memory and folders.** "Remember that my brother is Adam." Put a CV in a chat folder, and every chat in it can use it.
@@ -43,6 +44,8 @@ It uses the browser and apps you already have. T-Rex's side panel, or a page ins
 ## Why it is fast
 
 - Several steps go in one call, and each result brings what changed on the screen. A long job needs a few answers from the model, not one per step.
+- Words that a program only draws are read by Windows itself, on your computer, and pressed exactly where they are.
+- A warning or an update window in the way is noticed at once and dealt with. What would throw work away still waits for you.
 - It works behind the scenes, in its own window, while you use yours. When an app accepts only the real mouse, Spino borrows it for a moment and puts it back.
 - You can talk while it works. What you say reaches it at its next step.
 
@@ -66,7 +69,7 @@ Spino's tools talk to T-Rex over standard input and output and open no network p
 
 ## App guides
 
-Spino has short guides for common apps (Paint, Word, Excel, PowerPoint, Photoshop, Blender, Revit, WhatsApp, browsers, VS Code and others): shortcuts and the surest way to do each job. To add or change one, put a `.md` file in `%APPDATA%\Trex\Spino\skills`; its first line can name the programs, like `apps: krita, krita.exe`.
+Spino has short guides for common apps (Paint, Word, Excel, PowerPoint, Photoshop, Blender, Revit, Canva, WhatsApp, browsers, VS Code and others): shortcuts and the surest way to do each job. To add or change one, put a `.md` file in `%APPDATA%\Trex\Spino\skills`; its first line can name the programs, like `apps: krita, krita.exe`.
 
 ## From source
 

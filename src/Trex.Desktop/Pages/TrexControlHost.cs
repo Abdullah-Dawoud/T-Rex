@@ -5,6 +5,7 @@ using Trex.Core.Connections;
 using Trex.Core.Integrations;
 using Trex.Core.Projects;
 using Trex.Core.Sessions;
+using Trex.Core.Skills;
 
 namespace Trex.Desktop.Pages;
 
@@ -42,6 +43,94 @@ public sealed class TrexControlHost
     }
 
     private static object Prop(string type, string description) => new { type, description };
+
+    /// <summary>Installs asked for in this window: empty while one runs, the reason once it did not work.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _asked = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Skills the person let the agent of one chat read ("chat|skill"), so they are asked once.</summary>
+    private readonly HashSet<string> _allowedSkills = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Request only: the agent never performs the install. The pipeline decides (silent for the catalog under Full Access, otherwise the one dialog),
+    /// under the request's own project and grant. What this computer can't run is not even asked for; the agent is told the lighter way.
+    /// </summary>
+    private async Task<object?> InstallAsync(ControlContext? context, string id, bool anyway)
+    {
+        Demand(context, ControlRequirement.Network);
+        var core = Workspace.Core;
+        var computer = await Task.Run(() => core.Computer);
+        InstallRequest request;
+        InstallActions actions;
+        ToolFit fit;
+        if (IntegrationCatalog.Get(id) is { } entry)
+        {
+            if (entry.Install != IntegrationInstall.Command) throw new InvalidOperationException(entry.Name + " cannot be installed by T-Rex. It has its own install steps: " + entry.InstallUrl);
+            var view = core.Integrations.View(entry);
+            if (view.Status is IntegrationStatus.Installed or IntegrationStatus.Installing) return new { id = entry.Id, status = view.Status.ToString() };
+            (request, actions, fit) = (CatalogIntegrationInstall.RequestFor(entry, "an agent"), CatalogIntegrationInstall.Actions(core.Integrations, computer), ToolFits.For(entry, computer));
+        }
+        else if (ProductionTools.FindDefinition(id) is { } program)
+        {
+            if (core.ProductionTools.Inspect(program).Executable is not null) return new { id = program.Id, status = "Installed" };
+            if (program.Portable is null || !core.ProductionTools.IsCompatible(program)) throw new InvalidOperationException(program.Name + " cannot be installed by T-Rex here. The person installs it from " + program.Source);
+            (request, actions, fit) = (ProductionToolInstall.RequestFor(program, "an agent"), ProductionToolInstall.Actions(core.ProductionTools), ToolFits.For(program, computer));
+        }
+        else if (core.Skills.ManifestOf(id) is { } skill)
+        {
+            if (core.Skills.Installed().Any(item => item.Id.Equals(skill.Id, StringComparison.OrdinalIgnoreCase))) return new { id = skill.Id, status = "Installed", next = "skill_load " + skill.Id };
+            if (skill.Kind != Trex.Core.Skills.SkillKind.Instructions) throw new InvalidOperationException(skill.Name + " is a connected tool: the person adds it in Tools, and it works from the next message.");
+            (request, actions, fit) = (CatalogSkillInstall.RequestFor(skill, "an agent"), CatalogSkillInstall.Actions(core.Skills, _window.Page<SkillsPage>("skills").ReviewSkillSecurityAsync), ToolFits.For(skill, computer));
+        }
+        else throw new KeyNotFoundException("Unknown id. Call ability_find.");
+        if (fit.Level == FitLevel.NoSpace || fit.Level == FitLevel.TooHeavy && !anyway)
+            return new { id, status = "NotSuitable", size = fit.SizeText, reason = fit.Reason, lighter = fit.Lighter, next = "Use the lighter way, or tell the person what is missing." };
+        if (!_asked.TryAdd(id, "") && _asked[id].Length == 0) return new { id, status = "Installing" };
+        _asked[id] = "";
+        var project = ProjectFor(context) ?? "";
+        var access = AccessFor(context);
+        var chat = CallerSession(context);
+        _ = Task.Run(async () =>
+        {
+            var problem = "";
+            try
+            {
+                var outcome = await core.Installs.RunAsync(request, actions, access, project, CancellationToken.None);
+                if (outcome.Status != InstallStatus.Installed) problem = outcome.Message;
+                // Whoever allowed the install for this work allowed reading it for this work.
+                else if (request.Kind == InstallKind.Skill) lock (_allowedSkills) _allowedSkills.Add(chat + "|" + request.Id);
+            }
+            catch (Exception ex) { problem = Trex.Core.Runtime.Redactor.Redact(ex.Message); }
+            if (problem.Length > 0) { _asked[id] = problem; core.Log.Write("install_request", new { id, problem }); }
+            else _asked.TryRemove(id, out var _);
+            Workspace.NotifyConnectionsChanged();
+        });
+        return new { id, status = "Requested", size = fit.SizeText, computer = fit.LevelText, next = "Go on with what does not need it, then call tool_status until it says Installed or Failed." };
+    }
+
+    /// <summary>A skill's own text for the agent that asked. The person's switches hold: a skill turned off, or with a permission set to Don't allow, is not given.</summary>
+    private async Task<object?> LoadSkillAsync(ControlContext? context, string id, string file)
+    {
+        var skills = Workspace.Core.Skills;
+        var skill = skills.Installed().FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new KeyNotFoundException(skills.ManifestOf(id) is null ? "Unknown skill id. Call ability_find." : "That skill is not installed. Call tool_install first.");
+        if (Workspace.Core.SafeMode || !skill.Enabled || Workspace.RunSkillsOff.Contains(skill.Id)) throw new UnauthorizedAccessException("The person turned this skill off. Work without it, or ask them to turn it on in Skills.");
+        if (skill.Manifest.Kind != Trex.Core.Skills.SkillKind.Instructions) throw new InvalidOperationException("That is a connected tool, not a skill with instructions.");
+        if (skills.IntegrityProblem(skill) is { } changed) throw new InvalidOperationException("T-Rex does not give out this skill: " + changed);
+        var needed = skill.Manifest.Permissions.Select(permission => (permission, choice: skill.PermissionChoices.GetValueOrDefault(permission, Trex.Core.Skills.PermissionChoice.AskEachTime))).ToList();
+        if (needed.Any(item => item.choice == Trex.Core.Skills.PermissionChoice.Deny)) throw new UnauthorizedAccessException("The person does not allow a permission this skill needs.");
+        var key = CallerSession(context) + "|" + skill.Id;
+        bool allowed;
+        lock (_allowedSkills) allowed = _allowedSkills.Contains(key);
+        if (!allowed && !AccessFor(context).Granted && needed.Any(item => item.choice == Trex.Core.Skills.PermissionChoice.AskEachTime))
+        {
+            if (!await _window.ConfirmAsync($"Let the agent use {skill.Manifest.Name}?", skill.Manifest.Description + "\n\nIts instructions may use: "
+                    + string.Join(", ", needed.Select(item => SkillText.Permission(item.permission))) + ". Each action still follows your permissions.", "Allow in this chat", "Don't allow"))
+                throw new UnauthorizedAccessException("The person did not allow this skill. Work without it.");
+            lock (_allowedSkills) _allowedSkills.Add(key);
+        }
+        Workspace.Core.Log.Write("skill_loaded", new { id = skill.Id, file, chat = CallerSession(context) });
+        var folder = Path.Combine(Workspace.Core.Platform.Paths.Skills, skill.Id);
+        return await Task.Run(() => (object?)SkillReader.Read(folder, file));
+    }
 
     /// <summary>
     /// The user's switches as they are at this moment, for a call through the window's own definition (the project on screen). Browser needs Browser;
@@ -190,39 +279,49 @@ public sealed class TrexControlHost
                 _window.ShowSurface(WorkspaceSurface.Terminal);
                 return new { started = true };
             })) { Requires = ControlRequirement.RunCommands },
-        new("tools_list", "List the tools, programs and agent skills T-Rex can install, with their state (Installed, Available, Installing, Failed). Optional text filter.",
+        new("ability_find", "Find what can do a job you lack a tool or know-how for, at any point: installed skills, connected tools and programs, and those T-Rex can add. Say the need in a few English words (\"transcript of a video\", \"tables from a scanned pdf\"). Returns at most six, best first, each with size, whether this computer can run it, cost and the next step. Not needed for what you can already do well.",
+            new { need = Prop("string", "What you need, in a few English words") }, ["need"],
+            (args, _) =>
+            {
+                var need = Text(args, "need");
+                return Task.Run<object?>(() =>
+                {
+                    var found = AbilityFinder.Find(Workspace.Core, need, Workspace.Core.Computer);
+                    return found.Count == 0 ? new { found, note = "Nothing here fits. Try other words once, or do it with the tools you have." } : new { found, note = "" };
+                });
+            }),
+        new("skill_load", "Read one installed skill's instructions and follow them for the rest of the work. Load it only when the work needs it. A skill's other files are read by naming one in file.",
+            new { id = Prop("string", "Skill id from ability_find or skills_list"), file = Prop("string", "One of the skill's other files, as listed; leave out for its main instructions") }, ["id"],
+            OnUiForAsync((args, context) => LoadSkillAsync(context, Text(args, "id"), Text(args, "file", false)))),
+        new("computer_info", "This computer's processor, memory, graphics card and free disk space. Look before heavy local work (rendering, local models, large downloads); a weak one needs a lighter way.",
+            new { }, [], (_, _) => Task.Run<object?>(() =>
+            {
+                var computer = Workspace.Core.Computer;
+                return new { computer = computer.Describe(), weak = computer.Weak, advice = computer.Weak
+                    ? "Prefer light tools, small models and online services; work in small parts." : "Ordinary local work is fine. Check ability_find before anything very large." };
+            })),
+        new("tools_list", "List the programs in T-Rex's library with their state (Installed, Available, Installing, Failed) and size. Optional text filter. To find something for a need, ability_find is shorter.",
             new { query = Prop("string", "Filter by name or description") }, [],
             (args, _) => Task.FromResult<object?>(Views(Text(args, "query", false)))),
         new("tool_status", "State of one tool by id (as listed by tools_list), including what an install is doing right now.",
             new { id = Prop("string", "Tool id") }, ["id"],
             (args, _) =>
             {
-                var entry = IntegrationCatalog.Get(Text(args, "id")) ?? throw new KeyNotFoundException("Unknown tool id.");
-                var view = Workspace.Core.Integrations.View(entry);
-                return Task.FromResult<object?>(new { id = entry.Id, name = entry.Name, status = view.Status.ToString(), detail = view.Detail });
-            }),
-        new("tool_install", "Ask T-Rex to install a missing tool from its own catalog. You can only request: T-Rex installs it without a question when the person turned on Full Access, and otherwise shows one dialog. Poll tool_status afterwards.",
-            new { id = Prop("string", "Tool id from tools_list") }, ["id"],
-            OnUiForAsync(async (args, context) =>
-            {
-                var entry = IntegrationCatalog.Get(Text(args, "id")) ?? throw new KeyNotFoundException("Unknown tool id.");
-                if (entry.Install != IntegrationInstall.Command) throw new InvalidOperationException(entry.Name + " cannot be installed by T-Rex. It has its own install steps: " + entry.InstallUrl);
-                Demand(context, ControlRequirement.Network);
-                var view = Workspace.Core.Integrations.View(entry);
-                if (view.Status == IntegrationStatus.Installed) return new { id = entry.Id, status = "Installed" };
-                if (view.Status == IntegrationStatus.Installing) return new { id = entry.Id, status = "Installing" };
-                // Request only: the agent never performs the install. The pipeline decides (silent for the catalog under Full Access, otherwise the one dialog),
-                // under the request's own project and grant.
-                var project = ProjectFor(context) ?? "";
-                var access = AccessFor(context);
-                var started = Task.Run(async () =>
+                var id = Text(args, "id");
+                if (_asked.TryGetValue(id, out var asked) && asked.Length > 0) return Task.FromResult<object?>(new { id, status = "Failed", detail = asked });
+                if (IntegrationCatalog.Get(id) is { } entry)
                 {
-                    var outcome = await Workspace.Core.Installs.RunAsync(CatalogIntegrationInstall.RequestFor(entry, "an agent"), CatalogIntegrationInstall.Actions(Workspace.Core.Integrations), access, project, CancellationToken.None);
-                    Workspace.NotifyConnectionsChanged();
-                    if (outcome.Status != Trex.Core.Installs.InstallStatus.Installed) Workspace.Core.Log.Write("install_request", new { id = entry.Id, status = outcome.Status.ToString(), outcome.Message });
-                });
-                return new { id = entry.Id, status = "Requested", next = "Call tool_status until it says Installed or Failed." };
-            })) { Requires = ControlRequirement.Network },
+                    var view = Workspace.Core.Integrations.View(entry);
+                    return Task.FromResult<object?>(new { id = entry.Id, name = entry.Name, status = _asked.ContainsKey(id) && view.Status != IntegrationStatus.Installed ? "Installing" : view.Status.ToString(), detail = view.Detail });
+                }
+                var here = Workspace.Core.Skills.Installed().Any(skill => skill.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+                    || ProductionTools.FindDefinition(id) is { } program && Workspace.Core.ProductionTools.Inspect(program).Executable is not null;
+                if (!here && !_asked.ContainsKey(id) && Workspace.Core.Skills.ManifestOf(id) is null && ProductionTools.FindDefinition(id) is null) throw new KeyNotFoundException("Unknown id. Call ability_find.");
+                return Task.FromResult<object?>(new { id, status = here ? "Installed" : _asked.ContainsKey(id) ? "Installing" : "Available" });
+            }),
+        new("tool_install", "Ask T-Rex to install a missing tool, program or skill from its own catalog, at any point in the work. You can only request: T-Rex installs it without a question when the person turned on Full Access, and otherwise shows one dialog. The answer gives its size. Poll tool_status afterwards.",
+            new { id = Prop("string", "Id from ability_find or tools_list"), anyway = Prop("boolean", "Only when the person said to install it although it is too heavy for this computer") }, ["id"],
+            OnUiForAsync((args, context) => InstallAsync(context, Text(args, "id"), args.TryGetProperty("anyway", out var anyway) && anyway.ValueKind == JsonValueKind.True))) { Requires = ControlRequirement.Network },
         new("install_request", "Ask T-Rex to install a skill from a GitHub folder (https://github.com/owner/repo/tree/ref/folder). You can only request: T-Rex shows the person one dialog with the repository link, the exact commit, the content hash and what it may run, and installs only if they allow it. Poll skills_list afterwards.",
             new { url = Prop("string", "GitHub folder link of the skill") }, ["url"],
             OnUiForAsync((args, context) =>
@@ -317,11 +416,12 @@ public sealed class TrexControlHost
 
     private object Views(string query)
     {
+        var computer = Workspace.Core.Computer;
         var views = Workspace.Core.Integrations.Views();
         if (query.Length > 0)
             views = views.Where(view => view.Entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || view.Entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || view.Entry.Description.Contains(query, StringComparison.OrdinalIgnoreCase) || view.Entry.Category.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         return views.Take(60).Select(view => new { id = view.Entry.Id, name = view.Entry.Name, category = view.Entry.Category, status = view.Status.ToString(),
-            installable = view.Entry.Install == IntegrationInstall.Command }).ToList();
+            installable = view.Entry.Install == IntegrationInstall.Command, size = ToolFits.For(view.Entry, computer).SizeText }).ToList();
     }
 }

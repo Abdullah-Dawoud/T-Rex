@@ -16,7 +16,7 @@ namespace Trex.Core.Spino;
 /// come back as they are written. OpenCode's own short retries of a busy model are left to it, as in T-Rex; a refusal is told as it is.
 /// </summary>
 public sealed class SpinoOpenCodeWarm(string executable, string folder, string model, McpServerSpec? tools, TrexLog? log = null,
-    Trex.Core.Runtime.ProcessRunner? runner = null) : ISpinoSession
+    Trex.Core.Runtime.ProcessRunner? runner = null, string? variant = null) : ISpinoSession
 {
     internal const long MostTokens = 60_000;
 
@@ -31,6 +31,8 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
     private Uri? _base;
     private CancellationTokenSource? _listening;
     private string _password = "", _rules = "";
+    /// <summary>The last lines the server wrote, so a server that ends says why.</summary>
+    private readonly Queue<string> _lastLines = new();
     private string? _session;
     private long _tokens;
     private volatile Turn? _current;
@@ -78,6 +80,7 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
         start.Environment["OPENCODE_CONFIG_CONTENT"] = SpinoOpenCode.Config(tools, rules);
         start.Environment["OPENCODE_PERMISSION"] = SpinoOpenCode.NothingOfItsOwn;
         var said = new StringBuilder();
+        lock (_lastLines) _lastLines.Clear();
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try { _process = Process.Start(start) ?? throw new InvalidOperationException("no process"); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -87,6 +90,7 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
         {
             if (line is null) { ready.TrySetException(new InvalidOperationException("it stopped")); return; }
             lock (said) if (said.Length < 2000) said.AppendLine(line);
+            lock (_lastLines) { if (line.Trim().Length > 0) _lastLines.Enqueue(line.Trim()); while (_lastLines.Count > 3) _lastLines.Dequeue(); }
             if (line.Contains("listening on", StringComparison.OrdinalIgnoreCase)) ready.TrySetResult();
         }
         _process.OutputDataReceived += (_, e) => Keep(e.Data);
@@ -117,9 +121,11 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
     private async Task<string> OpenAsync(CancellationToken cancellationToken)
     {
         var (provider, id) = SpinoOpenCode.SplitModel(model);
+        var chosen = new JsonObject { ["providerID"] = provider, ["id"] = id };
+        if (variant is { Length: > 0 }) chosen["variant"] = variant;
         using var document = await SendAsync(HttpMethod.Post, "api/session", new JsonObject
         {
-            ["agent"] = SpinoOpenCode.AgentName, ["title"] = "Spino", ["model"] = new JsonObject { ["providerID"] = provider, ["id"] = id },
+            ["agent"] = SpinoOpenCode.AgentName, ["title"] = "Spino", ["model"] = chosen,
         }, cancellationToken).ConfigureAwait(false);
         var session = document!.RootElement.GetProperty("data").GetProperty("id").GetString() ?? throw new InvalidOperationException("OpenCode gave no session.");
         _talk.Forget();
@@ -207,8 +213,14 @@ public sealed class SpinoOpenCodeWarm(string executable, string folder, string m
         {
             // Nobody hears this server any more: the next request starts it again.
             if (_listening is { } mine && mine.Token == cancellationToken) _rules = "\0";
-            _current?.Done.TrySetException(new IOException("OpenCode's server stopped."));
+            _current?.Done.TrySetException(new IOException("OpenCode's server stopped" + Why()));
         }
+    }
+
+    private string Why()
+    {
+        lock (_lastLines) return _lastLines.LastOrDefault(line => !line.Contains("listening on", StringComparison.OrdinalIgnoreCase)) is { } line
+            ? ": " + Shorten(Redactor.Redact(line)) : ".";
     }
 
     private void Read(JsonElement message)

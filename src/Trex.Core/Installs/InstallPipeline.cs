@@ -15,12 +15,17 @@ public enum InstallChoice { Deny, Allow, AlwaysAllowForProject }
 public sealed record InstallRequest(InstallKind Kind, string Id, string Name, string SourceUrl, string RequestedBy);
 
 /// <summary>What the pipeline found out before anything is installed: the pinned version, the content hash and what the thing may run.</summary>
-public sealed record PreparedInstall(string Pin, string ContentHash, IReadOnlyList<string> Runs);
+public sealed record PreparedInstall(string Pin, string ContentHash, IReadOnlyList<string> Runs)
+{
+    /// <summary>What it downloads and how that suits this computer, for the person to read before deciding. Empty when nobody published a size.</summary>
+    public string Size { get; init; } = "";
+}
 
 /// <summary>Everything the one approval dialog shows. The repository link is shown as a link the user can open before deciding.</summary>
 public sealed record InstallDialogModel(string Title, string What, string RepositoryUrl, string Pin, string ContentHash, IReadOnlyList<string> Runs, string RequestedBy)
 {
     public static readonly string[] Buttons = ["Allow", "Deny", "Always allow for this project"];
+    public string Size { get; init; } = "";
 }
 
 /// <summary>One record per install: where it came from, the exact pin, the hash that was verified and who allowed it.</summary>
@@ -186,7 +191,7 @@ public sealed partial class InstallPipeline
 
     public static InstallDialogModel Dialog(InstallRequest request, InstallOrigin origin, PreparedInstall prepared) => new(
         origin == InstallOrigin.Catalog ? $"Install {request.Name}?" : $"Install {request.Name} from outside T-Rex's catalog?",
-        $"{request.Kind}: {request.Name}", request.SourceUrl, prepared.Pin, prepared.ContentHash, prepared.Runs, request.RequestedBy);
+        $"{request.Kind}: {request.Name}", request.SourceUrl, prepared.Pin, prepared.ContentHash, prepared.Runs, request.RequestedBy) { Size = prepared.Size };
 
     // ---------------------------------------------------------------- records, rules, audit
 

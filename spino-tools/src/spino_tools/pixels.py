@@ -31,11 +31,18 @@ def _calls() -> None:
         call.restype, call.argtypes = result, arguments
     _user32.GetDC.restype, _user32.GetDC.argtypes = handle, [handle]
     _user32.ReleaseDC.argtypes = [handle, handle]
+    _user32.PrintWindow.restype, _user32.PrintWindow.argtypes = wintypes.BOOL, [handle, handle, wintypes.UINT]
     _gdi32 = gdi32
 
 
-def grab(box: Box) -> Any:
-    """That part of the screens as an RGB picture (positions may be negative: a screen left of or above the main one)."""
+def window(hwnd: int, box: Box) -> Any:
+    """A window's own picture, also of the parts another window lies over. None when it gives none."""
+    return grab(box, hwnd)
+
+
+def grab(box: Box, own: int = 0) -> Any:
+    """That part of the screens as an RGB picture (positions may be negative: a screen left of or above the main one). own: the picture
+    that window draws of itself instead of what the screen shows there."""
     from PIL import Image
 
     _calls()
@@ -54,7 +61,10 @@ def grab(box: Box) -> Any:
         return None
     before = _gdi32.SelectObject(memory, bitmap)
     try:
-        if not _gdi32.BitBlt(memory, 0, 0, width, height, screen, left, top, 0x00CC0020):  # SRCCOPY
+        if own:
+            if not _user32.PrintWindow(own, memory, 2):  # PW_RENDERFULLCONTENT
+                return None
+        elif not _gdi32.BitBlt(memory, 0, 0, width, height, screen, left, top, 0x00CC0020):  # SRCCOPY
             return None
         _gdi32.GdiFlush()
         return Image.frombuffer("RGB", (width, height), ctypes.string_at(bits, width * height * 4), "raw", "BGRX", 0, 1)

@@ -1,6 +1,6 @@
 # The Python packages inside the Windows release (tools/add-spino.ps1), pinned to exact files.
 # Made with: python -m pip install --dry-run --ignore-installed --only-binary=:all: --no-binary=srt --report rep.json \
-#   'mcp>=1.17,<2' 'vosk>=0.3.45' 'sounddevice>=0.4.6' 'Pillow>=10' 'uiautomation>=2.0.20' 'pypdf>=5' 'resvg-py>=0.5'   (Python 3.12, Windows x64)
+#   'mcp>=1.17,<2' 'vosk>=0.3.45' 'sounddevice>=0.4.6' 'Pillow>=10' 'uiautomation>=2.0.20' 'pypdf>=5' 'resvg-py>=0.5' 'winrt-runtime>=4.2' 'winrt-Windows.Media.Ocr' 'winrt-Windows.Graphics.Imaging' 'winrt-Windows.Storage.Streams' 'winrt-Windows.Globalization' 'winrt-Windows.Foundation' 'winrt-Windows.Foundation.Collections'   (Python 3.12, Windows x64)
 annotated-types==0.8.0 --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
 attrs==26.1.0 --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
@@ -45,3 +45,10 @@ urllib3==2.8.1 --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd
 uvicorn==0.58.0 --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e
 vosk==0.3.45 --hash=sha256:6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac
 websockets==17.4 --hash=sha256:dde9cd67f18803949ebf96de8aba12b8ec5ee3115e34c75a2db85a3b0a6c20d5
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231 --hash=sha256:a4bf6ec4f714c7feb00edb2bb3bd04231828eb81ae7a21ae50c19e3ad703f5a7
+winrt-Windows.Foundation==4!10.0.28000.3231 --hash=sha256:6ea26d3eba0a2ca7652f7aabb86d4d6887506a5ea2daad9c5784ee0359d4097d
+winrt-Windows.Globalization==4!10.0.28000.3231 --hash=sha256:7d88ababfc80f19bb12010b4713bbe828f23962601d45f7b7d5fea88894b10bc
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231 --hash=sha256:302b8568c3b0a390754a5bc2c9d98f41173014833330d858da354181cf6ec0dd
+winrt-Windows.Media.Ocr==4!10.0.28000.3231 --hash=sha256:a67c8587f9537f81a6f32e96bf2d16c4fe4905a975f3ebe49f18ac72e60f1766
+winrt-Windows.Storage.Streams==4!10.0.28000.3231 --hash=sha256:b6ac387a83520ee3c4f27ee728612c108751fcbeaa1af7cddc75e786ec8fe7c3
+winrt-runtime==4.2.1 --hash=sha256:c4c82b8aace86435f833059d583679e5dfb55260328609ddb8a8ba26bd79036c

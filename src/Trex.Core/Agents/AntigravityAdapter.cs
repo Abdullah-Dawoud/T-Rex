@@ -305,6 +305,7 @@ public sealed partial class AntigravityAdapter(ProcessRunner runner, IPlatformSe
             var run = await Runner.RunAsync(new ProcessRequest
             {
                 FileName = detection.Path,
+                KeepOpenedWindows = invocation.AllowWrites,
                 Arguments = BuildArguments(invocation, logFile),
                 WorkingDirectory = invocation.WorkingDirectory,
                 StdinText = BuildPayload(WithSkills(prompt, invocation.Skills)) + "\n",

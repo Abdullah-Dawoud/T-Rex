@@ -88,6 +88,7 @@ public static class SkillSelection
     /// <summary>A catalog skill as a candidate: its one-line description only, so a large catalog keeps the planning prompt short.</summary>
     public static RegisteredCapability DescribeCatalog(Trex.Core.Skills.SkillManifest manifest)
     {
-        return new(CapabilityKind.Skill, manifest.Id, manifest.Name, Trex.Core.Skills.SkillBlurb.One(manifest.Guidance, manifest.Description) + " (Not installed yet: T-Rex installs it if chosen.)");
+        return new(CapabilityKind.Skill, manifest.Id, manifest.Name, Trex.Core.Skills.SkillBlurb.One(manifest.Guidance, manifest.Description) + " (Not installed yet: T-Rex installs it if chosen"
+            + (manifest.Source is { } source ? ", " + Trex.Core.Downloads.PackageSize.Text(source.Files.Sum(file => file.Size) + source.ExtraFiles.Sum(file => file.Size)) : "") + ".)");
     }
 }

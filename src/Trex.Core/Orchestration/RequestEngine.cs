@@ -1576,7 +1576,7 @@ public sealed partial class RequestEngine
     {
         var what = _options.CandidateEndpoints.TryGetValue(id, out var endpoint)
             ? $"It is a hosted tool in T-Rex's catalog that needs no account. Installing connects the agents to {endpoint}; what they send to the tool leaves this computer."
-            : "It is in T-Rex's catalog but not installed. Installing downloads its files from the pinned source in the catalog, checks every file's SHA-256, and adds it to your skills.";
+            : "It is in T-Rex's catalog but not installed. " + Trex.Core.Integrations.ToolFits.SkillSizeText(id) + "Installing downloads its files from the pinned source in the catalog, checks every file's SHA-256, and adds it to your skills.";
         var decision = await AwaitInvocationApprovalAsync(new ApprovalRequest($"Install {name} for this request?",
             $"The planner chose the skill {name} for a step {member.Name} is about to run{(reason.Length > 0 ? " (" + reason + ")" : "")}. {what}", [member.Name])
             { Risk = ApprovalRisk.Network, Summary = $"Install the skill {name}", Target = id, ToolId = id, TaskId = taskId }, token, beforeDispatch: true).ConfigureAwait(false);
@@ -2001,13 +2001,15 @@ public sealed partial class RequestEngine
             || !(UsesTaskShares && task is { CountsTowardTaskShare: true, NeedsWrite: false }
                 && !Intent.Has(NeededCapability.RunShell)));
 
-    private bool PathsOverlap(string left, string right)
+    private bool PathsOverlap(string left, string right) => PathsOverlap(_options.Project, left, right);
+
+    private static bool PathsOverlap(string project, string left, string right)
     {
         if (left.IndexOfAny(['*', '?']) >= 0 || right.IndexOfAny(['*', '?']) >= 0) return true;
         try
         {
-            var x = Path.GetFullPath(Path.Combine(_options.Project, left)).TrimEnd('/', '\\');
-            var y = Path.GetFullPath(Path.Combine(_options.Project, right)).TrimEnd('/', '\\');
+            var x = Path.GetFullPath(Path.Combine(project, left)).TrimEnd('/', '\\');
+            var y = Path.GetFullPath(Path.Combine(project, right)).TrimEnd('/', '\\');
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             return x.Equals(y, comparison) || x.StartsWith(y + Path.DirectorySeparatorChar, comparison)
                 || y.StartsWith(x + Path.DirectorySeparatorChar, comparison);
@@ -2535,7 +2537,7 @@ public sealed partial class RequestEngine
         // or an error message from the agent does not fail the task; the provider failure stays in the diagnostics.
         if (!call.Result.Success && call.Result.Outcome != RunOutcome.Cancelled && DeclaredOutputsDelivered(declared)) call = call with { RecoveredOutput = true };
         lock (Session) SettleInbox(inbox, consumed: call.Result.Success || call.RecoveredOutput);
-        if (ChangedHandoffInput(inputs) is { } changed)
+        if (ConflictingHandoffInput(task, inputs, allowWrites) is { } changed)
             lock (Session) task.Contract!.InputIntegrityIssue = changed;
         return (call, allowWrites);
     }
@@ -4133,7 +4135,7 @@ public sealed partial class RequestEngine
             foreach (var task in Tasks().Where(task => task.State == TaskState.Done && task.Contract is not null))
             {
                 var contract = task.Contract!;
-                if (ChangedHandoffInput(contract.InputFingerprints) is not { } changed) continue;
+                if (ChangedHandoffInput(task, contract.InputFingerprints) is not { } changed) continue;
                 contract.InputIntegrityIssue = task.Verification = changed;
                 UpdateTask(task, TaskState.RepairRequired, error: changed);
                 ArtifactDelivery.FinishTask(Session, task);

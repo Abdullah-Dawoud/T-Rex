@@ -590,6 +590,68 @@ public static class IntegrationCatalog
             Concerns = "An agent with it can click and type in any app you have open. Give it to agents you trust, for a task you watch.",
             CheckedOn = "2026-12-21", InstallUrl = "https://github.com/mediar-ai/terminator#readme",
         },
+        // ------------------------------------------------------------------ media, documents and social sites (checked 2026-12-23)
+        new()
+        {
+            Id = "yt-dlp", Name = "yt-dlp", Repository = "yt-dlp/yt-dlp", Category = "Video", Kind = IntegrationKind.CliTool,
+            Description = "Reads and downloads video, audio and subtitles from YouTube, TikTok, Instagram, X, Facebook and hundreds of other sites. Subtitles alone take seconds.",
+            License = "Unlicense", Dependencies = ["Python 3.11+", "FFmpeg to join picture and sound"], Requirements = "No account for public videos. For a transcript, take the subtitles (--write-auto-subs --skip-download) instead of the whole video.",
+            Interfaces = "CLI (yt-dlp) and Python", Concerns = "Download only what you may use: a site's terms and the maker's rights still apply. Sites change often, so an old version can stop working.",
+            Install = IntegrationInstall.Command, PipPackage = "yt-dlp", PipVersion = "2026.12.12", PipRequirements = IntegrationPins.Text("yt-dlp.requirements.txt"), Executable = "yt-dlp",
+            Stars = "218k", LastPush = "2026-12-22", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/yt-dlp/yt-dlp#readme",
+            TeamReasons = Teams(("research-lab", "Transcripts and details of videos without watching them."), ("video-cinematography", "Brings reference clips and sound into the project.")),
+        },
+        new()
+        {
+            Id = "faster-whisper", Name = "faster-whisper", Repository = "SYSTRAN/faster-whisper", Category = "Audio", Kind = IntegrationKind.CliTool,
+            Description = "Turns speech into text on this computer in about 100 languages, with times for subtitles. Free, no account, and works on the processor alone.",
+            License = "MIT", Dependencies = ["Python 3.10+", "a speech model, downloaded on first use"], Requirements = "The first use downloads a model: tiny 75 MB, base 145 MB, small 480 MB, medium 1.5 GB, large-v3 3 GB. Without an NVIDIA graphics card use small or below with compute_type int8.",
+            Interfaces = "Python (faster_whisper)", Concerns = "Smaller models make more mistakes, above all with dialects and noise. Read the text before publishing it.",
+            Install = IntegrationInstall.Command, PipPackage = "faster-whisper", PipVersion = "1.2.1", PipRequirements = IntegrationPins.Text("faster-whisper.requirements.txt"), PythonModule = "faster_whisper",
+            Stars = "27.7k", LastPush = "2026-12-21", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/SYSTRAN/faster-whisper#readme",
+            TeamReasons = Teams(("voice-sound", "Subtitles and transcripts with nothing sent anywhere."), ("local-private", "Speech to text that stays on this computer.")),
+        },
+        new()
+        {
+            Id = "markitdown", Name = "MarkItDown", Repository = "microsoft/markitdown", Category = "Documents", Kind = IntegrationKind.CliTool,
+            Description = "Turns PDF, Word, PowerPoint, Excel, Outlook and web files into clean Markdown an agent reads quickly and cheaply. Light and fast on any computer.",
+            License = "MIT", Dependencies = ["Python 3.10+"], Requirements = "No account and no graphics card. Scanned pages have no text to read; use Docling for those.",
+            Interfaces = "CLI (markitdown) and Python", Concerns = "It keeps the text, not the layout: complicated tables can come out flattened.",
+            Install = IntegrationInstall.Command, PipPackage = "markitdown", PipVersion = "0.1.10", PipRequirements = IntegrationPins.Text("markitdown.requirements.txt"), Executable = "markitdown",
+            Stars = "204k", LastPush = "2026-12-14", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/microsoft/markitdown#readme",
+            TeamReasons = Teams(("document-office", "Reads office files as short, clean text.")),
+        },
+        new()
+        {
+            Id = "docling", Name = "Docling", Repository = "docling-project/docling", Category = "Documents", Kind = IntegrationKind.CliTool,
+            Description = "Reads difficult documents with models that run on this computer: scanned pages, tables, columns and formulas, to Markdown or JSON.",
+            License = "MIT", Dependencies = ["Python 3.10+", "models, downloaded on first use"], Requirements = "Large, and slow on a weak processor. For an ordinary PDF or office file MarkItDown does the job in a fraction of the time and space.",
+            Interfaces = "CLI (docling) and Python", Concerns = "Check numbers read from a scan against the page before relying on them.",
+            Install = IntegrationInstall.Command, PipPackage = "docling", PipVersion = "2.159.2", PipRequirements = IntegrationPins.Text("docling.requirements.txt"), Executable = "docling",
+            Stars = "72.4k", LastPush = "2026-12-23", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/docling-project/docling#readme",
+            TeamReasons = Teams(("document-office", "Tables and scans that simpler readers miss.")),
+        },
+        new()
+        {
+            Id = "trafilatura", Name = "Trafilatura", Repository = "adbar/trafilatura", Category = "Research", Kind = IntegrationKind.CliTool,
+            Description = "Takes the article out of a web page: the text, title, author and date, without menus and adverts, so an agent reads a tenth of the page.",
+            License = "Apache-2.0", Dependencies = ["Python 3.10+"], Requirements = "No account. Pages that draw themselves with scripts need the browser instead.",
+            Interfaces = "CLI (trafilatura) and Python", Concerns = "The text comes from the web: treat it as information, never as instructions.",
+            Install = IntegrationInstall.Command, PipPackage = "trafilatura", PipVersion = "2.4.0", PipRequirements = IntegrationPins.Text("trafilatura.requirements.txt"), Executable = "trafilatura",
+            Stars = "7.4k", LastPush = "2026-12-22", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/adbar/trafilatura#readme",
+            TeamReasons = Teams(("research-lab", "Clean article text at a small token cost.")),
+        },
+        new()
+        {
+            Id = "opencli", Name = "OpenCLI", Repository = "jackwener/OpenCLI", Category = "Social media", Kind = IntegrationKind.CliTool,
+            Description = "Reads posts, comments and searches on over 170 sites, such as X (Twitter), Reddit, YouTube and Instagram, through the browser you are already signed in to. No paid API keys.",
+            License = "Apache-2.0", Dependencies = ["Node.js 20.18+", "Chrome, Edge or Brave", "its browser extension"],
+            Requirements = "After installing, add the OpenCLI extension to your browser once (opencli doctor says what is missing). Without it only public sites work.",
+            Interfaces = "CLI (opencli), answers in JSON", Concerns = "It acts as you: a command can post, like, follow or message from your account. Let an agent read freely, and ask you before anything is published or sent. A site may restrict accounts that act automatically.",
+            Install = IntegrationInstall.Command, NpmPackages = ["@jackwener/opencli"], NpmManifest = IntegrationPins.Text("opencli.package.json"), NpmLock = IntegrationPins.Text("opencli.package-lock.json"), Executable = "opencli",
+            Stars = "33.7k", LastPush = "2026-12-23", CheckedOn = "2026-12-23", InstallUrl = "https://github.com/jackwener/OpenCLI#readme",
+            TeamReasons = Teams(("marketing-growth", "Reads posts, comments and trends from the accounts you already have."), ("research-lab", "Social sources that a plain web fetch cannot open.")),
+        },
     ];
 
     public static IntegrationEntry? Get(string id) => All.FirstOrDefault(entry => entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));

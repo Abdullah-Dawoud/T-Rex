@@ -1362,6 +1362,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         var body = Kit.Column(8,
             Kit.Text(model.What, "body"),
             Kit.Text(model.RequestedBy.Length > 0 ? "Requested by: " + model.RequestedBy : "Requested by you", "small"),
+            Row("Size", model.Size.Length > 0 ? model.Size : "not published by its maker"),
             Kit.Text("Source", "small"), link,
             Row("Pinned to", model.Pin),
             Row("Content hash (SHA-256)", model.ContentHash),

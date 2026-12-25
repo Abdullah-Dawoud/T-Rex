@@ -26,6 +26,11 @@ public sealed partial class ConnectionsPage
         details.Children.Add(Kit.Text("Needs: " + string.Join(", ", entry.Dependencies)
             + (entry.NeedsDocker ? " · Docker" : "") + (entry.NeedsApiKey ? " · an API key or account" : ""), "caption", "Text2Brush"));
         details.Children.Add(Kit.Text(entry.Requirements, "small"));
+        if (view.Status != IntegrationStatus.Installed && ToolFits.For(entry, Computer) is var fit)
+        {
+            details.Children.Add(Kit.Text("Size: " + fit.Line, "small", FitBrush(fit)));
+            details.Children.Add(Kit.Text("This computer: " + Computer.Describe(), "caption", "Text2Brush"));
+        }
         if (entry.IdentityNote.Length > 0) details.Children.Add(Kit.Text("Identity: " + entry.IdentityNote, "caption", "Text2Brush"));
         details.Children.Add(Kit.Text("Before installing: " + entry.Concerns, "small", "WarningBrush"));
         if (entry.Install == IntegrationInstall.Command)

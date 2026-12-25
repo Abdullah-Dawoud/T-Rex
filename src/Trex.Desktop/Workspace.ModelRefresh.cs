@@ -33,20 +33,26 @@ public sealed partial class Workspace
         var project = Project?.Path;
         var lists = Core.Registry.Adapters.Select(adapter => (adapter.Id, Provider: ModelProviderId(adapter.Id, ModelOptions(adapter.Id, Project)), Path: (string?)null)).ToList();
         // OpenCode's list can also belong to a project; it is kept current once the person has loaded it there.
-        if (project is not null) lists.AddRange(lists.Where(item => item.Id == "opencode").Select(item => item with { Path = project }).ToArray());
         // Finding the programs and reading the lists touches the disk: never on the UI thread.
-        var stale = await Task.Run(() => lists.Where(item =>
+        var stale = await Task.Run(() =>
         {
-            if (Core.Registry.DetectionForRun(item.Id).Status is not (AgentStatus.Supported or AgentStatus.Available)) return false;
-            return Core.Models.Cached(item.Id, item.Provider, item.Path) is { Status: not ModelDiscoveryStatus.Unavailable }
-                && Core.Models.IsStale(item.Id, item.Provider, item.Path);
-        }).ToArray());
+            if (project is not null && ModelCatalog.NativeProject("opencode", project) is not null)
+                lists.AddRange(lists.Where(item => item.Id == "opencode").Select(item => item with { Path = project }).ToArray());
+            return lists.Where(item =>
+            {
+                if (Core.Registry.DetectionForRun(item.Id).Status is not (AgentStatus.Supported or AgentStatus.Available)) return false;
+                // An agent the person already used here but whose list is missing (a new computer, a cleared cache) is asked too.
+                var known = Core.Models.Cached(item.Id, item.Provider, item.Path);
+                if (known is null) return item.Id == "opencode" || Core.WasVerified(item.Id);
+                return known.Status != ModelDiscoveryStatus.Unavailable && Core.Models.IsStale(item.Id, item.Provider, item.Path);
+            }).ToArray();
+        });
         var now = DateTimeOffset.UtcNow;
         await Task.WhenAll(stale.Where(item => !_modelRetryAt.TryGetValue(item.ToString(), out var at) || at <= now).Select(async item =>
         {
             var result = await RefreshModelsAsync(item.Id, item.Provider, force: false, item.Path);
             if (result?.Status is ModelDiscoveryStatus.Ok) _modelRetryAt.Remove(item.ToString());
-            else _modelRetryAt[item.ToString()] = now + TimeSpan.FromMinutes(30);
+            else _modelRetryAt[item.ToString()] = now + TimeSpan.FromMinutes(result?.Status is ModelDiscoveryStatus.Offline ? 5 : 15);
         }));
     }
 

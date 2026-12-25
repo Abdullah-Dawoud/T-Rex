@@ -30,7 +30,7 @@ public class OnboardingTests
         Assert.Equal("@openai/codex", core.Registry.Get("codex")!.Setup.NpmPackage);
         Assert.Equal("@anthropic-ai/claude-code", core.Registry.Get("claude-code")!.Setup.NpmPackage);
         Assert.Equal("@google/gemini-cli", core.Registry.Get("gemini-cli")!.Setup.NpmPackage);
-        Assert.Equal("opencode-ai", core.Registry.Get("opencode")!.Setup.NpmPackage);
+        Assert.Equal("@opencode/cli", core.Registry.Get("opencode")!.Setup.NpmPackage);
         Assert.False(core.Registry.Get("antigravity")!.Setup.CanInstall);
         Assert.False(core.Registry.Get("ollama")!.Setup.CanSignIn);
     }

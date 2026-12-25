@@ -105,7 +105,15 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
             string text;
             try
             {
-                text = await AskAsync(new SpinoAsk(Rules, history, said, words => { KeepAlive(); opening.Add(words); }), cancellationToken).ConfigureAwait(false);
+                var ask = new SpinoAsk(Rules, history, said, words => { KeepAlive(); opening.Add(words); });
+                try { text = await AskAsync(ask, cancellationToken).ConfigureAwait(false); }
+                // The connection to the model dropped before anything was done or said (its server ended, the computer slept): it is started again
+                // and asked once more. After a first step or word nothing is repeated.
+                catch (Exception ex) when (Dropped(ex) && Done().Count == 0 && firstAction < 0 && spoken.Count == 0 && !cancellationToken.IsCancellationRequested)
+                {
+                    log?.Error("spino_agent_asked_again", ex, new { label = Label });
+                    text = await AskAsync(ask, cancellationToken).ConfigureAwait(false);
+                }
                 opening.Flush();
                 // Something the person said that no step's result carried to it: it hears that now, before the request counts as done.
                 for (var line = said; _steering.TakeOrClose() is { } more; line = more)
@@ -154,6 +162,8 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
                 Release();
                 return await ViaFallbackAsync(fallback, said, history, speak, cancellationToken).ConfigureAwait(false);
             }
+            if (reply.Length == 0 && spoken.Count == 0 && all.Count == 0)
+                return new SpinoModelResult("", all, firstWord, firstAction, clock.ElapsedMilliseconds, "", true, "The model ended without an answer and did nothing.");
             if (reply.Length == 0 && spoken.Count == 0 && all.Count > 0)
                 reply = await SayAsync(said, string.Join("; ", all.Select(r => r.Name + " -> " + Shorten(r.Result.GetRawText(), 300))), history, cancellationToken)
                     .ConfigureAwait(false) ?? "";
@@ -176,6 +186,10 @@ public sealed class SpinoToolThinker(string label, Func<string, string, Cancella
             OneAtATime.Release();
         }
     }
+
+    /// <summary>The way to the model broke, as opposed to the model refusing, being out of quota or taking too long.</summary>
+    internal static bool Dropped(Exception ex) => ex is IOException or HttpRequestException
+        || ex is InvalidOperationException && ex.Message.EndsWith(": Transport", StringComparison.Ordinal);
 
     private static bool Broke(Exception ex) =>
         ex is IOException or InvalidOperationException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or JsonException;

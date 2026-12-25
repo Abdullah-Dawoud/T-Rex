@@ -63,9 +63,9 @@ public sealed class SubagentsAndLibraryTests
     public void Library_lists_the_original_15_the_creative_production_projects_and_the_program_an_mcp_entry_needs_with_verified_sources_and_real_teams()
     {
         // 30 since Sculta joined: one program that is also an MCP server and an agent skill, added by name, not by bumping the number.
-        // 35 since five Rust programs joined, 44 since nine small offline programs that winget carries joined.
-        Assert.Equal(44, IntegrationCatalog.All.Count);
-        Assert.Equal(44, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
+        // 35 since five Rust programs joined, 44 since nine small offline programs that winget carries joined, 50 since six for media, documents and social sites did.
+        Assert.Equal(50, IntegrationCatalog.All.Count);
+        Assert.Equal(50, IntegrationCatalog.All.Select(entry => entry.Id).Distinct().Count());
         foreach (var id in new[] { "mistral-rs", "goose", "terminator" })
             Assert.Equal(IntegrationInstall.Guided, IntegrationCatalog.Get(id)!.Install);
         // One step, at one exact version.

@@ -1,7 +1,7 @@
 {
   "format": "trex-skill-catalog",
   "format_version": 2,
-  "updated": "2026-12-09",
+  "updated": "2026-12-25",
   "source": "Curated by T-Rex. Every instruction skill is pinned to a commit and verified by SHA-256; every MCP server is pinned to a package version or is an official hosted endpoint.",
   "skills": [
     {
@@ -9156,6 +9156,152 @@
         ]
       },
       "guidance": "Finds, creates and updates Linear issues, projects and comments after you sign in to your Linear account in the browser. A good fit for a Linear workspace you can already open. It does not touch another tracker."
+    },
+    {
+      "id": "canva-mcp",
+      "name": "Canva",
+      "kind": "mcp",
+      "description": "Create, find, edit and export Canva designs after signing in with your Canva account.",
+      "author": "Canva",
+      "version": "remote",
+      "license": "Hosted service (Canva terms)",
+      "homepage": "https://www.canva.dev/docs/mcp/",
+      "categories": [
+        "Design",
+        "Creative"
+      ],
+      "recommended": false,
+      "trust": "verified",
+      "capabilities": [
+        "mcp"
+      ],
+      "permissions": [
+        "network",
+        "mcp"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "required_tools": [],
+      "min_trex_version": "2.0.0",
+      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+      "popularity": null,
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
+      "last_updated": "2026-12-25",
+      "tags": [],
+      "risk_note": "",
+      "cost": "free-tier",
+      "cost_note": "Canva's own hosted server works with a Canva account; some designs and brand tools need a paid Canva plan.",
+      "auth": {
+        "type": "oauth",
+        "secret": "MCP_ACCESS_TOKEN",
+        "label": "Canva account",
+        "setup_url": "",
+        "note": "Signing in is a browser step: there is no key to paste and no password is typed into T-Rex. Canva's own description of the server is https://www.canva.dev/docs/mcp/.",
+        "test": null,
+        "oauth": {
+          "scopes": [
+            "profile:read",
+            "design:meta:read",
+            "design:content:read",
+            "design:content:write",
+            "folder:read",
+            "folder:write",
+            "asset:read",
+            "asset:write",
+            "brandkit:read",
+            "brandtemplate:meta:read",
+            "brandtemplate:content:read",
+            "comment:read",
+            "comment:write"
+          ],
+          "registration_url": "",
+          "authorization_endpoint": "",
+          "token_endpoint": "",
+          "scope_separator": " ",
+          "note": "OAuth 2.1, read from Canva's own metadata at https://mcp.canva.com/.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource on 2026-12-25: T-Rex registers itself at https://mcp.canva.com/register, PKCE S256. The scopes are the ones the server lists for designs, folders, assets, brand kits and comments."
+        }
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.canva.com/mcp",
+        "bearer_secret": "MCP_ACCESS_TOKEN",
+        "secret_env": [
+          "MCP_ACCESS_TOKEN"
+        ]
+      },
+      "guidance": "Creates, searches, edits and exports designs in the person's own Canva account. A good fit for posters, social posts, presentations and logos they want to keep editing in Canva. It does not touch another design app."
+    },
+    {
+      "id": "higgsfield-mcp",
+      "name": "Higgsfield",
+      "kind": "mcp",
+      "description": "Make images and videos with Higgsfield after signing in with your Higgsfield account.",
+      "author": "Higgsfield",
+      "version": "remote",
+      "license": "Hosted service (Higgsfield terms)",
+      "homepage": "https://higgsfield.ai",
+      "categories": [
+        "Creative",
+        "Media"
+      ],
+      "recommended": false,
+      "trust": "verified",
+      "capabilities": [
+        "mcp"
+      ],
+      "permissions": [
+        "network",
+        "mcp"
+      ],
+      "supported_agents": [],
+      "supported_platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "required_tools": [],
+      "min_trex_version": "2.0.0",
+      "compatibility_note": "T-Rex supplies these tools to enabled agents through its capability gateway.",
+      "popularity": null,
+      "release_notes": "Hosted service with no published repository: there is no commit, licence file or package to check, so nothing here can be verified and it is not offered in the Catalog tab.",
+      "last_updated": "2026-12-25",
+      "tags": [],
+      "risk_note": "",
+      "cost": "paid",
+      "cost_note": "Higgsfield charges its own credits for each picture or video it makes.",
+      "auth": {
+        "type": "oauth",
+        "secret": "MCP_ACCESS_TOKEN",
+        "label": "Higgsfield account",
+        "setup_url": "",
+        "note": "Signing in is a browser step: there is no key to paste and no password is typed into T-Rex.",
+        "test": null,
+        "oauth": {
+          "scopes": [
+            "openid",
+            "email",
+            "offline_access"
+          ],
+          "registration_url": "",
+          "authorization_endpoint": "",
+          "token_endpoint": "",
+          "scope_separator": " ",
+          "note": "OAuth 2.1, read from Higgsfield's own metadata at https://mcp.higgsfield.ai/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server on 2026-12-25: PKCE S256, scopes openid, email and offline_access, and T-Rex registers itself."
+        }
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.higgsfield.ai/mcp",
+        "bearer_secret": "MCP_ACCESS_TOKEN",
+        "secret_env": [
+          "MCP_ACCESS_TOKEN"
+        ]
+      },
+      "guidance": "Generates images and videos with the person's own Higgsfield credits. Say what a result costs before making many. It does not edit files on this computer."
     },
     {
       "id": "sentry-mcp",

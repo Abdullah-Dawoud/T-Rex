@@ -14,6 +14,14 @@ dependencies = [
     # Windows only: screen grabs to find the drawing area, and UI Automation for the buttons of the window in front.
     "Pillow>=10",
     "uiautomation>=2.0.20; sys_platform == 'win32'",
+    # Windows' own text recognition, for the words an app only draws (Blender, Revit, games): offline, nothing leaves the computer.
+    "winrt-runtime>=4.2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=4!10; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=4!10; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=4!10; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=4!10; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=4!10; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=4!10; sys_platform == 'win32'",
     # The text of the PDFs in the person's projects (pure Python).
     "pypdf>=5",
     # Paints the SVG of draw_picture. Without it (no wheel for this Python or system) the picture is drawn as outlines.

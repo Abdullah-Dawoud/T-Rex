@@ -23,8 +23,8 @@ jobs:
         os: [windows-2025, macos-15, macos-15-intel, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Restore and audit transitive dependencies
@@ -48,8 +48,8 @@ jobs:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install
@@ -81,8 +81,8 @@ jobs:
   bridge:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Test and package
@@ -103,7 +103,7 @@ jobs:
     # The wait below may last 40 minutes: Release builds, tests and signs every platform first (2.6.9 took about 18 minutes).
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # A push to main that carries a new VERSION is tagged at the same moment, and the Release workflow needs several
       # minutes to attach the packages. Installing "latest" in that window finds a tag without packages (404), so wait
       # for the release of this VERSION to be published first. Without a tag for this VERSION there is nothing to wait for.

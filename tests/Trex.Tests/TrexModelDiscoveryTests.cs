@@ -75,6 +75,7 @@ public sealed class TrexModelDiscoveryTests
     {
         using var sandbox = new Sandbox("opencode-catalog-scopes");
         var core = sandbox.Core();
+        File.WriteAllText(Path.Combine(sandbox.Project, "opencode.json"), "{}"); // only a project with settings of its own has a list of its own
         var global = ModelDiscovery.From([new() { Id = "openrouter/global" }], "Fixture", "");
         Trex.Core.Json.WriteFile(Path.Combine(sandbox.Platform.Paths.CacheRoot, "models", "opencode.json"), global);
         Assert.Null(core.Models.Cached("opencode", "", sandbox.Project));

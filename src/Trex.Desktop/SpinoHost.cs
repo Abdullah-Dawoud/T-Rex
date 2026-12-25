@@ -21,6 +21,8 @@ internal static class SpinoHost
     private static SpinoVoice? _voice;
     private static GlobalHotkey? _hotkey;
     private static McpSpinoTools? _tools;
+    /// <summary>The same with everything T-Rex adds to them; what they hold open ends with them.</summary>
+    private static ISpinoTools? _served;
     private static SpinoWake? _wake;
     private static string _loggedWakeProblem = "";
     private static SpinoConversation? _conversation;
@@ -81,17 +83,20 @@ internal static class SpinoHost
 
         // Spino's tools with T-Rex's side panel: a page opens there only when the person asks for it.
         // T-Rex itself is a tool too: Spino offers it a job, and starts it only after the person has answered.
-        var trex = _tools is null ? null : new SpinoTrexTools(new SpinoPanelTools(_tools, new SpinoSidePanel()), new SpinoTrex(Main));
-        ISpinoTools? withPanel = trex;
+        // Revit's own interface, and the services connected to T-Rex, come in between: each asks for the person's yes itself where one is needed.
+        var revit = _tools is null ? null : new SpinoRevitTools(new SpinoPanelTools(_tools, new SpinoSidePanel()), new SpinoRevit(core.AutodeskBridge.Detect));
+        var connected = revit is null ? null : SpinoConnectedTools.For(revit, core);
+        var trex = connected is null ? null : new SpinoTrexTools(connected, new SpinoTrex(Main));
+        ISpinoTools? withPanel = _served = trex;
         _conversation = new SpinoConversation(core, withPanel, _voice, CurrentChat(core, SpinoData.DefaultFolder()));
-        _conversation.Said += entry => { if (entry.FromPerson) trex?.PersonSpoke(); };
+        _conversation.Said += entry => { if (!entry.FromPerson) return; trex?.PersonSpoke(); revit?.PersonSpoke(); connected?.PersonSpoke(); };
         _conversation.Warm();
         _overlay = new SpinoOverlay();
         void Show(string tool, System.Text.Json.JsonElement arguments)
         {
             if (!core.Settings.SpinoShowActions || !SpinoOverlay.ShowsFor(tool)) return;
             var detail = arguments.ValueKind == System.Text.Json.JsonValueKind.Object
-                ? string.Join(" ", arguments.EnumerateObject().Where(p => p.Name is "shape" or "name" or "shortcut" or "app" or "url" or "contact" or "value"
+                ? string.Join(" ", arguments.EnumerateObject().Where(p => p.Name is "shape" or "name" or "shortcut" or "app" or "url" or "contact" or "value" or "server"
                         && p.Value.ValueKind == System.Text.Json.JsonValueKind.String)
                     .Select(p => p.Value.GetString()).Take(1))
                 : "";
@@ -109,7 +114,7 @@ internal static class SpinoHost
         _conversation.Ended += () => Dispatcher.UIThread.Post(() => _overlay?.Vanish());
         if (_tools is { } hands)
         {
-            _conversation.Halt = hands.Stop;
+            _conversation.Halt = trex!.Stop;
             _conversation.Nudge = hands.PersonSpoke;
             _conversation.NewRequest = hands.NewRequest;
             // The steps of one call are shown one by one as they happen, and its commands in the Terminal of Spino's side panel.
@@ -319,7 +324,7 @@ internal static class SpinoHost
         _voice = null;
         if (_overlay is { } overlay) { _overlay = null; overlay.Close(); }
         if (_window is { } window) { _window = null; window.Close(); }
-        if (_tools is { } tools) { _tools = null; _ = tools.DisposeAsync().AsTask(); }
+        if ((_served ?? _tools) is { } tools) { _served = _tools = null; _ = tools.DisposeAsync().AsTask(); }
         StartedOrStopped?.Invoke();
     }
 }

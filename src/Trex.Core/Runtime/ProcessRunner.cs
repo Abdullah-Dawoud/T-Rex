@@ -25,6 +25,11 @@ public sealed class ProcessRequest
     /// <summary>Environment variable names whose values must never appear in diagnostics.</summary>
     public IReadOnlyCollection<string> SecretEnvironmentNames { get; init; } = [];
     public string Label { get; init; } = "process";
+    /// <summary>
+    /// Programs with a window that this one opened stay open once it has finished well: the person asked an agent to open them. Everything
+    /// without a window still ends with it, and so does everything when it is stopped or fails.
+    /// </summary>
+    public bool KeepOpenedWindows { get; init; }
     /// <summary>Hide user-entered command text from diagnostics.</summary>
     public bool HideCommandArguments { get; init; }
     public Action<string>? OnStdoutLine { get; init; }
@@ -201,7 +206,7 @@ public sealed class ProcessRunner
             ObserveActivity();
             observer?.Invoke(line);
         }
-        ProcessOutcome outcome;
+        var outcome = ProcessOutcome.Error;
         var streamsIncomplete = false;
         // A handler the caller supplied that threw on a line: that line was not processed, so the run is not a clean success.
         var callbackFailures = new System.Runtime.CompilerServices.StrongBox<int>(0);
@@ -272,8 +277,13 @@ public sealed class ProcessRunner
                     // The program exited but something it started still holds its output open (a background child, a wrapper that
                     // returned before its own children). Nothing reads that pipe again, so the remaining tree is closed here and the
                     // run records that the program did not close cleanly, instead of leaving a process behind without a trace.
-                    handle.RecordHostTermination("leftover_kill");
-                    handle.Kill();
+                    if (request.KeepOpenedWindows && outcome == ProcessOutcome.Ok && containment is not null && containment.EndExceptWindows() > 0)
+                        handle.RecordHostTermination("windows_kept");
+                    else
+                    {
+                        handle.RecordHostTermination("leftover_kill");
+                        handle.Kill();
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -310,6 +320,7 @@ public sealed class ProcessRunner
         }
         finally
         {
+            if (request.KeepOpenedWindows && outcome == ProcessOutcome.Ok) containment?.EndExceptWindows();
             containment?.Dispose();
             _owned.TryRemove(pid, out _);
         }

@@ -111,15 +111,22 @@ public sealed class ModelListFreshnessTests
     }
 
     [Fact]
-    public async Task OpenCode_2_waits_until_its_server_has_read_every_provider()
+    public async Task OpenCode_2_waits_for_the_downloaded_catalog_and_never_settles_for_the_saved_one()
     {
         using var box = new Sandbox("opencode-served");
-        box.Mode("opencode", "catalog-served"); // first nothing, then a few, then all
+        box.Mode("opencode", "catalog-served"); // nothing, then the saved list for a while, then the downloaded one of the same length
         var list = await box.Core().Models.RefreshAsync("opencode", true, default, projectPath: box.Project);
         Assert.Equal(ModelDiscoveryStatus.Ok, list.Status);
         Assert.Equal(["opencode/fixture-free", "gateway/big"], list.Models.Select(model => model.Id));
         Assert.Equal(("Fixture Free", "OpenCode Zen", "Free (OpenCode Zen)", 200000), (list.Models[0].DisplayName, list.Models[0].Provider, list.Models[0].CostHint, list.Models[0].ContextWindow));
         Assert.Equal(["high"], list.Models[1].Efforts);
+        // A project without OpenCode settings of its own reads the same list as T-Rex and Spino everywhere else.
+        Assert.Equal(list.Models.Select(model => model.Id), box.Core().Models.Cached("opencode")!.Models.Select(model => model.Id));
+        Assert.Null(ModelCatalog.NativeProject("opencode", box.Project));
+        var own = Path.Combine(box.Project, "own");
+        Directory.CreateDirectory(own);
+        File.WriteAllText(Path.Combine(own, "opencode.json"), "{}");
+        Assert.Equal(own, ModelCatalog.NativeProject("opencode", own));
     }
 
     [Fact]

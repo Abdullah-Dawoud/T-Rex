@@ -39,6 +39,7 @@ internal sealed class SpinoPointer
     public static IReadOnlyList<(double X, double Y)> Places(JsonElement arguments)
     {
         if (arguments.ValueKind != JsonValueKind.Object) return [];
+        if (arguments.TryGetProperty("in_picture", out var pictured) && pictured.ValueKind == JsonValueKind.True) return []; // a place in a picture: the answer says where on the screen
         double? Number(string name) => !arguments.TryGetProperty(name, out var value) ? null
             : value.ValueKind == JsonValueKind.Number ? value.GetDouble()
             : value.ValueKind == JsonValueKind.String && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
@@ -355,6 +356,9 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
                 "run_command" => "بيشغّل أمر",
                 "do_steps" => "شغال على الخطوات",
                 "blender_python" => "بيبني في Blender",
+                "revit_code" => "بيبني في Revit",
+                "window_picture" => "بيبص على الشاشة",
+                "connected_tools" or "connected_call" => With("بيستخدم"),
                 "write_file" => "بيكتب الملف",
                 "read_file" => "بيقرا الملف",
                 _ => "Spino شغال",
@@ -384,6 +388,8 @@ public sealed class SpinoOverlay : SpinoFloatingWindow
                 "run_command" => "Running a command",
                 "write_file" => "Writing the file",
                 "read_file" => "Reading the file",
+                "revit_code" => "Building in Revit",
+                "connected_tools" or "connected_call" => With("Using"),
                 _ => "Spino is working",
             };
     }

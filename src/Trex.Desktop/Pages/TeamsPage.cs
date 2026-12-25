@@ -559,7 +559,7 @@ public sealed partial class TeamsPage(MainWindow window) : AppPage(window)
         {
             var retry = Workspace.Core.Integrations.Jobs.Get(entry.Id) is { State: InstallJobState.Failed };
             buttons.Add(Named(Kit.Button(retry ? "Retry install" : "Install " + entry.Name, () => { tools.StartInstall(entry); Refresh(); }, "primary", Icons.Download,
-                "Runs: " + entry.InstallCommandText + " (your user account only)"), (retry ? "Retry install: " : "Install: ") + entry.Name));
+                Trex.Core.Integrations.ToolFits.For(entry, Workspace.Core.Computer).Line + "\nRuns: " + entry.InstallCommandText + " (your user account only)"), (retry ? "Retry install: " : "Install: ") + entry.Name));
         }
         else
         {

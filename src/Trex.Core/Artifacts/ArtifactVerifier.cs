@@ -23,6 +23,7 @@ public static class ArtifactVerifier
         {
             var info = new FileInfo(path);
             if (!info.Exists) return new(path, ArtifactCheck.Invalid, "file does not exist");
+            if (info.Length == 0 && MayBeEmpty(info.Name)) return new(path, ArtifactCheck.NotChecked, "file is empty, which is normal for this kind of file");
             if (info.Length == 0) return new(path, ArtifactCheck.Invalid, "file is empty");
             return System.IO.Path.GetExtension(path).ToLowerInvariant() switch
             {
@@ -41,6 +42,10 @@ public static class ArtifactVerifier
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { return new(path, ArtifactCheck.Invalid, "file could not be read: " + ex.Message); }
     }
+
+    /// <summary>Files that say what they have to say by being there: a program's error log with no errors in it, a package marker.</summary>
+    private static bool MayBeEmpty(string name) => name is "__init__.py" or ".gitkeep" or ".keep" or ".nojekyll" or "py.typed"
+        || System.IO.Path.GetExtension(name).ToLowerInvariant() is ".log" or ".out" or ".err" or ".lock";
 
     private static byte[] Head(string path, int count)
     {

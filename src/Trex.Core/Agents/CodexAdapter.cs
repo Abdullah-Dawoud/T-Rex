@@ -43,6 +43,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
     {
         Method = InstallMethod.Npm,
         NpmPackage = "@openai/codex",
+        UpdateArguments = ["update"],
         OfficialUrl = "https://github.com/openai/codex#installing-and-running-codex-cli",
         ManualCommands = new Dictionary<OsKind, string>
         {
@@ -451,6 +452,7 @@ public sealed partial class CodexAdapter(ProcessRunner runner, IPlatformService 
             var run = await Runner.RunAsync(new ProcessRequest
             {
                 FileName = detection.Path,
+                KeepOpenedWindows = invocation.AllowWrites,
                 Arguments = BuildArguments(invocation, lastMessage, OwnTools(invocation, detection.Path, environment)),
                 WorkingDirectory = invocation.WorkingDirectory,
                 StdinText = WithSkills(invocation.Prompt, invocation.Skills),

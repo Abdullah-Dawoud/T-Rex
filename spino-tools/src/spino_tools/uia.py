@@ -53,7 +53,7 @@ def _start() -> tuple[Any, Any]:
             client = comtypes.client.CreateObject(api.CUIAutomation8, interface=api.IUIAutomation2)
             client.AutoSetFocus = 0  # pressing or setting a control never takes the keyboard from the person
             client.ConnectionTimeout = 1500
-            client.TransactionTimeout = 4000
+            client.TransactionTimeout = 2000
         except (AttributeError, OSError):
             client = comtypes.client.CreateObject(api.CUIAutomation, interface=api.IUIAutomation)
         _client, _api = client, api
@@ -279,11 +279,31 @@ def _children(element: Any) -> list[Any]:
     return [found.GetElement(i) for i in range(found.Length)] if found else []
 
 
+class Silent(OSError):
+    """The window's program is busy and answers nothing now."""
+
+
+def answers(hwnd: int, milliseconds: int = 300) -> bool:
+    """Whether a window's program is taking messages now. One that is working (or stuck) would hold every question about its controls
+    for seconds, and answer none."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    if user32.IsHungAppWindow(wintypes.HWND(hwnd)):
+        return False
+    answer = ctypes.c_size_t()
+    return bool(user32.SendMessageTimeoutW(wintypes.HWND(hwnd), 0, 0, 0, 2, milliseconds, ctypes.byref(answer)))  # WM_NULL, SMTO_ABORTIFHUNG
+
+
 def read(hwnd: int, full: bool = False, visible_only: bool = True, seconds: float = 2.5, most: int = 12000) -> Iterator[Node]:
     """Every control of a window, a parent before its children, in the order the app lists them. `full` also reads what fields hold,
-    and visible_only leaves out what is scrolled away or hidden."""
+    and visible_only leaves out what is scrolled away or hidden. Silent when the program is busy: asked once more later, it answers."""
     client, _ = _start()
-    deadline = time.monotonic() + seconds
+    if not answers(hwnd):
+        raise Silent("The app is busy and doesn't answer now.")
+    begun = time.monotonic()
+    deadline = begun + seconds
     for again in range(3):
         try:
             top = client.ElementFromHandle(hwnd)
@@ -295,7 +315,7 @@ def read(hwnd: int, full: bool = False, visible_only: bool = True, seconds: floa
                 root, whole = top.BuildUpdatedCache(_request(full, 3, visible_only)), False
             break
         except Exception as exc:  # noqa: BLE001 - a window that is just changing (a browser rebuilding its page) answers a moment later
-            if again == 2:
+            if again == 2 or time.monotonic() - begun > 1.0:  # it isn't changing, it doesn't answer: asking again only waits again
                 raise OSError(f"The window doesn't show its controls now ({type(exc).__name__}).") from None
             time.sleep(0.04)
     step = None if whole else _request(full, 3, visible_only)

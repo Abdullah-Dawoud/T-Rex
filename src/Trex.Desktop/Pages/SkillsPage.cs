@@ -419,7 +419,8 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             .Where(skill => Workspace.Core.Skills.CheckCompatibility(skill, Workspace.Settings.EnabledAgents).Installable).ToList();
         if (todo.Count == 0) { Window.Toast("Nothing to install", "Every skill in this pack is installed or not available for this system.", ToastKind.Info); return; }
         var list = Kit.Column(6, todo.Select(skill => (Control?)Kit.Text($"{skill.Name} · {SkillText.Trust(skill.Trust)} · {string.Join(", ", skill.Permissions.Select(SkillText.Permission))}{(skill.RequiresAccount ? " · requires an account (connect it afterwards)" : "")}", "small")).ToArray());
-        var body = Kit.Column(10, Kit.Text($"{todo.Count} skills will be installed in this T-Rex profile. All requested permissions start as Ask each time. Review each skill under Installed before granting broader access. Team attachment and provider tests remain separate.", "body"), list);
+        var bytes = todo.Sum(skill => skill.Source is { } source ? source.Files.Sum(file => file.Size) + source.ExtraFiles.Sum(file => file.Size) : 0);
+        var body = Kit.Column(10, Kit.Text($"{todo.Count} skills will be installed in this T-Rex profile, {Trex.Core.Downloads.PackageSize.Text(bytes)} together. All requested permissions start as Ask each time. Review each skill under Installed before granting broader access. Team attachment and provider tests remain separate.", "body"), list);
         if (await Window.Dialogs.ShowAsync($"Install {pack.Name}?", body, ["Install", "Cancel"]) != 0) return;
         var failures = new List<string>();
         var succeeded = 0;
@@ -587,6 +588,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             Kit.Text(skill.Description, "body"),
             Kit.Text("Install and globally enable in this T-Rex profile: " + Trex.Core.Runtime.Redactor.ForReading(Workspace.Core.Platform.Paths.Skills) + ". This does not attach it to a team, and does not give it access to a project. Permission choices below apply to this skill across the profile.", "small"),
             skill.Trust == SkillTrust.Community ? Kit.Badge("Community skill: reviewed less deeply than Official or T-Rex Curated skills. Risky permissions start as 'Ask each time'.", Tone.Warning, Icons.Alert) : null,
+            Kit.Text("Size: " + Trex.Core.Integrations.ToolFits.For(skill, Workspace.Core.Computer).Line, "small"),
             Kit.Text($"From {skill.Author} ({SkillText.Trust(skill.Trust)}), licence {skill.License}. " + SourceText(skill), "small"),
             skill.Modes.Count > 0 ? Kit.Text(ModeText(skill), "small") : null,
             ReviewedInstructions(skill),
@@ -828,7 +830,7 @@ public sealed partial class SkillsPage(MainWindow window) : AppPage(window)
             // The first question is the useful one: fetch the scanner. Skipping the review is a separate second step that says what
             // skipping costs, so the obvious button cannot walk a person past an unreviewed install.
             var install = await Window.ConfirmAsync("Review this skill before it installs?",
-                "Skills can contain unsafe instructions or scripts. The optional scanner, Cisco Skill Scanner 2.3.2, is 107 pinned packages from PyPI: choosing it downloads those packages and installs them on this computer, and then this skill is checked. Nothing is downloaded unless you choose it, and you can install this skill without a scan.",
+                "Skills can contain unsafe instructions or scripts. The optional scanner, Cisco Skill Scanner 2.3.2, is 107 pinned packages from PyPI: choosing it downloads those packages (" + Trex.Core.Integrations.ToolFits.ForExtension("cisco-skill-scanner", Workspace.Core.Computer).SizeText + ") and installs them on this computer, and then this skill is checked. Nothing is downloaded unless you choose it, and you can install this skill without a scan.",
                 "Install the scanner and scan", "Skip the scan");
             if (install)
             {

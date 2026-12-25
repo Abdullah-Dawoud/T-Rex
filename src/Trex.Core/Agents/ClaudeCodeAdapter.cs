@@ -36,6 +36,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     {
         Method = InstallMethod.Npm,
         NpmPackage = "@anthropic-ai/claude-code",
+        UpdateArguments = ["update"],
         OfficialUrl = "https://code.claude.com/docs/en/setup",
         ManualCommands = new Dictionary<OsKind, string>
         {
@@ -536,6 +537,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
             FileName = detection.Path,
             Arguments = BuildArguments(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
+            KeepOpenedWindows = invocation.AllowWrites,
             StdinText = invocation.Live is null ? prompt : StreamMessage(prompt) + "\n",
             KeepStdinOpen = invocation.Live is not null,
             Timeout = invocation.Timeout,

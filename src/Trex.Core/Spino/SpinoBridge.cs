@@ -133,6 +133,13 @@ public sealed class SpinoBridge
     /// <summary>Test seam: forget the shared bridge.</summary>
     internal static void ResetForTests() => _shared = null;
 
+    /// <summary>Whose tools the agents reach now. A check works with tools of its own and gives these back afterwards.</summary>
+    public static ISpinoTools? Serving
+    {
+        get => _shared?._tools;
+        set { if (value is not null && _shared is { } bridge) bridge._tools = value; }
+    }
+
     private ControlTool Tool(McpToolDescription tool)
     {
         JsonObject properties = [];
@@ -165,7 +172,7 @@ public sealed class SpinoBridge
         try { result = await tools.CallAsync(name, arguments, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
         { result = JsonSerializer.SerializeToElement(new { ok = false, error = "Spino's tools didn't answer: " + ex.Message }); }
-        finished?.Invoke(new SpinoToolRun(name, arguments, result, at));
+        finished?.Invoke(new SpinoToolRun(name, arguments, SpinoPicture.Without(result), at));
         return Steering?.With(result) ?? result;
     }
 }

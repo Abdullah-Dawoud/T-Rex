@@ -1,5 +1,49 @@
 # Changelog
 
+## 3.2.0
+
+Spino builds inside programs directly, uses your connected services and reads the screen much faster; finished work is no longer called a failure.
+
+**Sizes, and what this computer can do**
+
+- Every tool, program, skill and agent says its size before it is installed: on its card, in the install dialog and to an agent that asks for it.
+- T-Rex knows the processor, memory, graphics card and free space of the computer. It says whether a tool runs well, runs slowly, has no room or is too heavy, why, and which lighter tool does the job.
+- An install that has no room is not started. One that is too heavy or slow asks first, with the lighter tool a press away.
+
+**One place to find a skill or tool**
+
+- An agent can say what it needs, before it plans or in the middle of the work, and gets at most six answers from every skill, connection and program here or in the library: the light, free and installed ones first.
+- It can read one skill's instructions, or install a missing tool, in the middle of the work. Installing still goes through the one install dialog unless Full Access is on.
+- Agents are told to use the smallest thing that does the job, and nothing extra for a small request.
+- New in the library: yt-dlp, faster-whisper, MarkItDown, Docling, Trafilatura and OpenCLI.
+
+**Models and agents**
+
+- Model lists are read fresh in every agent. OpenCode 1 and OpenCode 2 both load the newest list, and T-Rex installs OpenCode 2.
+- Agents shows when a newer version of an agent is out, with its size, and updates it with a press.
+- Spino uses the same fresh list as the rest of T-Rex, and says when the model you chose is no longer offered.
+
+**Work that was finished counts as finished**
+
+- A step that goes on from a file an earlier step made is no longer called a failure. A file somebody else changed meanwhile is still noticed.
+- An empty log or package marker no longer fails a step.
+- A program an agent opened for you stays open when the agent is done. What it left running without a window still ends.
+- A plan that says "none" where a list should be empty is taken as meant, instead of being made again.
+
+**Spino**
+
+- Models from OpenCode think briefly, as Claude and Codex already did, so they act sooner.
+- When nothing is chosen, Spino takes a quick free model online instead of a small one on the computer that can't use its tools.
+- A connection that drops before anything was done is started again and the request goes on by itself. A job that ends without a word is no longer called a failure.
+- Revit: Spino builds inside it directly, as it already did in Blender. Walls, floors, roofs, doors, views and a realistic 3D view come from one step, with no menus, no mouse and no guessing. Each step is one Undo; a mistake changes nothing and says its line. A small helper is set up once, after your yes (Revit 2021 to 2027).
+- Spino uses the services connected to T-Rex (MCP servers). It asks once before it uses a service, and again before anything is sent, deleted or paid.
+- New in the library: Canva's and Higgsfield's own services, reached by signing in.
+- Words an app only draws (Blender, Revit, games, pictures) are read with Windows' own text recognition, offline, and pressed exactly where they are. For what has no words, Spino looks at a picture of the window and presses the place in it.
+- A window that doesn't answer no longer holds Spino up: it is noticed in milliseconds, where a look could wait nine seconds.
+- A warning or an update window in the way is noticed at once, named with its buttons, and answered. What would discard work or delete still waits for you.
+- Guides for Revit, Photoshop, Canva and Higgsfield.
+- New in Settings, Spino: "Check Spino" tests everything it needs, says exactly what is wrong and gives a report to copy. It only looks; it presses and types nothing.
+
 ## 3.1.0
 
 Spino is much faster and surer, model lists stay current, and leftovers of the earlier product are gone.

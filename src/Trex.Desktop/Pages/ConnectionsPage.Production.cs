@@ -227,6 +227,8 @@ public sealed partial class ConnectionsPage
                     return;
                 }
                 var body = $"T-Rex checks the local cache first. Any remaining download comes from {pin.Source.Host} and may be up to {DownloadsPage.Size(ProductionTools.DownloadBytes(pin))}. Track or cancel it in Downloads. License {tool.License}.";
+                var fit = Trex.Core.Integrations.ToolFits.For(tool, Workspace.Core.Computer);
+                body += "\n\n" + (fit.LevelText + ". " + fit.Reason + " " + fit.Lighter).Trim();
                 if (!await Window.ConfirmAsync($"Install {tool.Name} {pin.Version}?", body, "Install", "Cancel")) return;
             }
             await registry.InstallAsync(tool.Id, CancellationToken.None);

@@ -274,8 +274,8 @@ public sealed class DependencyInstaller(IPlatformService platform, ArtifactDownl
     /// <summary>What will be downloaded, from where, and where it goes (shown before anything runs).</summary>
     public string Describe(string toolId) => toolId switch
     {
-        "node" => $"Node.js {PinnedRuntimes.NodeVersion} from nodejs.org, checked against the SHA-256 hash built into this T-Rex version (the SHA256SUMS.txt value of that release), into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "node"))}. For your user only; no administrator rights; your system PATH is not changed.",
-        "uv" => $"uv from its official GitHub release (astral-sh/uv), checked against the .sha256 published with that release; T-Rex has no hash of its own for uv, so if that checksum cannot be downloaded the install stops instead of continuing without one, into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "uv"))}. For your user only; no administrator rights.",
+        "node" => $"Node.js {PinnedRuntimes.NodeVersion} (about 38 MB) from nodejs.org, checked against the SHA-256 hash built into this T-Rex version (the SHA256SUMS.txt value of that release), into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "node"))}. For your user only; no administrator rights; your system PATH is not changed.",
+        "uv" => $"uv (about 16 MB) from its official GitHub release (astral-sh/uv), checked against the .sha256 published with that release; T-Rex has no hash of its own for uv, so if that checksum cannot be downloaded the install stops instead of continuing without one, into {Redactor.RedactPaths(Path.Combine(RuntimesRoot, "uv"))}. For your user only; no administrator rights.",
         _ => "",
     };
 

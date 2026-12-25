@@ -138,13 +138,27 @@ if (argsList.FirstOrDefault() == "serve")
     listener.Prefixes.Add($"http://127.0.0.1:{argsList[argsList.IndexOf("--port") + 1]}/");
     listener.Start();
     var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + Environment.GetEnvironmentVariable("OPENCODE_SERVER_PASSWORD")));
+    System.Net.HttpListenerContext? catalogEvents = null;
+    var firstAsked = DateTimeOffset.UtcNow;
     for (var asked = 0; ; asked++)
     {
         var context = listener.GetContext();
+        const string old = """{"id":"withdrawn-free","providerID":"opencode","name":"Withdrawn"}""";
         const string free = """{"id":"fixture-free","providerID":"opencode","name":"Fixture Free","limit":{"context":200000}}""";
         const string more = """{"id":"big","providerID":"gateway","name":"Big Model","variants":[{"id":"high"}]}""";
+        // The event stream stays open; the current catalog is announced on it once it was downloaded.
+        if (context.Request.Url!.AbsolutePath == "/api/event") { catalogEvents = context; context.Response.SendChunked = true; context.Response.OutputStream.Flush(); continue; }
+        // As the real one: nothing, then the saved list long enough to look complete, then the downloaded one with as many models.
+        if (asked == 0) firstAsked = DateTimeOffset.UtcNow;
+        var current = DateTimeOffset.UtcNow - firstAsked > TimeSpan.FromSeconds(2.5);
+        if (current && catalogEvents is { } stream)
+        {
+            catalogEvents = null;
+            stream.Response.OutputStream.Write(Encoding.UTF8.GetBytes("data: {\"type\":\"models-dev.refreshed\",\"properties\":{}}\n\n"));
+            stream.Response.OutputStream.Flush();
+        }
         var body = context.Request.Headers["Authorization"] != expected ? "{}"
-            : "{\"data\":[" + (asked == 0 ? "" : asked < 3 ? free : free + "," + more) + "]}";
+            : "{\"data\":[" + (asked == 0 ? "" : current ? free + "," + more : old + "," + more) + "]}";
         var bytes = Encoding.UTF8.GetBytes(body);
         context.Response.OutputStream.Write(bytes);
         context.Response.Close();
@@ -422,6 +436,9 @@ else
             File.WriteAllText(path, $"written by {agent}: مرحبا ✓ café\n", utf8);
             created.Add(file);
         }
+        // Goes on from what an earlier step made, without having said that it would.
+        if (mode == "edits-inputs")
+            foreach (var earlier in Directory.GetFiles(Directory.GetCurrentDirectory(), "*.txt").Where(path => !created.Contains(Path.GetFileName(path)))) File.AppendAllText(earlier, "more\n", utf8);
     }
     var result = created.Count > 0 ? "Created " + string.Join(", created ", created) + "." : "Checked the project; no changes needed.";
     if (mode == "prose-claims") result = "Updated README.md with the new section. Removed app.ts's unused import.";

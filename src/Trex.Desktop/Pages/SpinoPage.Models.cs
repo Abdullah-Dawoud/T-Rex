@@ -39,8 +39,16 @@ public sealed partial class SpinoPage
         if (core.Registry.Get(name) is { } agent) name = agent.Name;   // an agent with its own default model
         if (name.Length > 30) name = name[..30] + "…";
         _modelChip.Content = Kit.Row(6, Kit.Text(name, "small"), Kit.Icon(Icons.ChevronDown, 12));
-        ToolTip.SetTip(_modelChip, brain.Length == 0 ? "No model ready. Click to choose one." : "Spino answers with " + name + ". Click to change it.");
+        ToolTip.SetTip(_modelChip, brain.Length == 0 ? "No model ready. Click to choose one."
+            : SpinoBrains.Withdrawn(core, brain) ? name + " is no longer offered. Click to choose another model." : "Spino answers with " + name + ". Click to change it.");
+        if (brain.Length > 0 && SpinoBrains.Withdrawn(core, brain) && _toldWithdrawn != brain)
+        {
+            _toldWithdrawn = brain;
+            Window.Toast("Spino's model is no longer offered", name + " was removed by its provider. Choose another model for Spino.", ToastKind.Info);
+        }
     }
+
+    private string _toldWithdrawn = "";
 
     /// <summary>The model chip's text, for tests.</summary>
     internal string ModelChipText => _modelChip.Content is Panel panel ? panel.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "" : "";
@@ -195,15 +203,19 @@ public sealed partial class SpinoPage
         {
             try
             {
-                if (source == "opencode")
+                if (!source.StartsWith("api:", StringComparison.Ordinal))
                 {
-                    await core.Models.RefreshAsync("opencode", force || SpinoBrains.OpenCodeModels(core).Count == 0, CancellationToken.None, maxAge: ModelCatalog.OpenAge);
+                    // The same refresh as T-Rex's own picker, so both sides always read one list and say the same when it could not be read.
+                    var agent = AgentOf(source);
+                    if (force) Dispatcher.UIThread.Post(() => status.Text = "Asking " + (core.Registry.Get(agent)?.Name ?? agent) + " for its current models…");
+                    var provider = Workspace.ModelProviderId(agent, core.Settings.AgentOptions.GetValueOrDefault(agent) ?? new());
+                    var answer = await Workspace.RefreshModelsAsync(agent, provider, force, null, ModelCatalog.OpenAge);
+                    var said = answer is { Status: not (ModelDiscoveryStatus.Ok or ModelDiscoveryStatus.Empty) } ? answer.Message
+                        : core.Registry.Get(agent) is { } adapter && core.Registry.LastDetection(agent) is { } detected ? core.AgentUpdates.Notice(adapter, detected) : "";
+                    Dispatcher.UIThread.Post(() => { Fill(); if (said.Length > 0) status.Text = said; else if (force) status.Text = "The list is current."; });
+                    return;
                 }
-                else if (source.StartsWith("agent:", StringComparison.Ordinal))
-                {
-                    await core.Models.RefreshAsync(source[6..], force, CancellationToken.None, maxAge: ModelCatalog.OpenAge);
-                }
-                else if ((force || !_listed.ContainsKey(source[4..])) && SpinoProviders.Find(source[4..], core.Settings.Providers) is { } direct)
+                if ((force || !_listed.ContainsKey(source[4..])) && SpinoProviders.Find(source[4..], core.Settings.Providers) is { } direct)
                     _listed[direct.Id] = await SpinoProviders.ModelsAsync(core.Platform, direct, CancellationToken.None);
                 Dispatcher.UIThread.Post(Fill);
             }

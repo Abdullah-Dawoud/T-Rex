@@ -14,7 +14,7 @@ public static class CatalogIntegrationInstall
     public static InstallRequest RequestFor(IntegrationEntry entry, string requestedBy) =>
         new(InstallKind.Integration, entry.Id, entry.Name, entry.InstallUrl ?? "", requestedBy);
 
-    public static InstallActions Actions(IntegrationManager integrations) => new()
+    public static InstallActions Actions(IntegrationManager integrations, Platform.ComputerProfile? computer = null) => new()
     {
         PrepareAsync = async (request, token) =>
         {
@@ -24,7 +24,8 @@ public static class CatalogIntegrationInstall
             var hash = entry.SkillFolders.Count > 0
                 ? IntegrationManager.SkillsContentHash(entry, await integrations.StageSkillsAsync(entry, token).ConfigureAwait(false))
                 : DefinitionHash(entry);
-            return new PreparedInstall(IntegrationPins.Pin(entry), hash, [entry.InstallCommandText]);
+            return new PreparedInstall(IntegrationPins.Pin(entry), hash, [entry.InstallCommandText])
+                { Size = computer is null ? "" : ToolFits.For(entry, computer).Line };
         },
         InstallAsync = async (request, prepared, token) =>
         {

@@ -7,7 +7,7 @@
   the drawing area of the window in front. The drawing area is found as the largest plain white region of the window, so a drawing
   lands on the page and not on a toolbar.
 - Window controls: the buttons, menus, tabs and fields of the window in front, by name, read in one call and pressed through the
-  system's accessibility layer (uia.py).
+  system's accessibility layer (uia.py). What an app draws without naming it is found by the words on it (eyes.py).
 - Bringing an app's window to the front and waiting for it after it was opened, on the screen the person wants.
 
 The Windows calls live in WindowsInput; tests use a fake with the same methods.
@@ -20,12 +20,13 @@ import itertools
 import math
 import re
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, Protocol
 
-from . import live, pixels, screens, shapes, store
+from . import eyes, live, pixels, screens, shapes, store
 from .textnorm import normalize
 
 # Before any library that comes with Windows calls of its own can choose scaled positions for the whole program.
@@ -763,6 +764,8 @@ class Hands:
                     self.io.sleep(0.05)
                     if way == "pen":
                         self._settle(0.1)
+                        # A busy computer hands on the pen's last mouse message later still: someone keeps an eye on the cursor, and the answer goes out now.
+                        threading.Thread(target=self._settle, args=(1.5,), daemon=True, name="spino-cursor-home").start()
                     return {**result, "used_your_mouse": False, "by": way}
             _tried.clear()
             if way == "pen":
@@ -872,12 +875,13 @@ _counted: dict[str, Any] = {"window": None, "last": 0}  # the window they belong
 
 
 class NotThere(ValueError):
-    """The control asked for isn't in the window in front; carries what is there that comes closest."""
+    """The control asked for isn't in the window in front (or could be several of them); carries what is there that comes closest."""
 
-    def __init__(self, message: str, window: str, nearest: list[str]):
+    def __init__(self, message: str, window: str, nearest: list[Any], dialog: dict | None = None):
         super().__init__(message)
         self.window = window
         self.nearest = nearest
+        self.dialog = dialog
 
 
 def find_fresh(hands: "Hands", name: str | None, control_id: int | None, wait: float = 2.5) -> dict:
@@ -890,21 +894,68 @@ def find_fresh(hands: "Hands", name: str | None, control_id: int | None, wait: f
             raise ValueError(f"No control with id {control_id}; list the window's controls again.")
         name = earlier.get("name") or ""
     deadline = time.monotonic() + max(0.0, wait)
+    written = getattr(hands.io, "written_elements", None)
     while True:
-        fresh = remember_elements(hands.io.elements(300))
+        begun = time.monotonic()
+        fresh = hands.io.elements(300)
         try:
-            return find_element(name, None, fresh) if earlier is None else _the_same(earlier, fresh)
+            found = find_element(name, None, fresh) if earlier is None else _the_same(earlier, fresh)
+            if earlier is None and written is not None and not _same_words(name, found.get("name", "")):
+                # Only a part of a longer name has these letters; the very words may stand on the screen, in what the app draws itself.
+                exact = [w for w in written(name or "") if _same_words(name, w["name"])]
+                found = exact[0] if len(exact) == 1 else found
+            remember_elements([*fresh, found] if found not in fresh else fresh)
+            return found
         except ValueError:
+            # The app names nothing like it: it may still be written on the screen, on a button or a menu the app draws itself.
+            places = written(name or "") if written is not None and (earlier is None or earlier.get("type") == WORDS) else []
+            if earlier is not None and places:
+                x, y = earlier.get("center") or (0, 0)
+                places = [w for w in places if math.dist((x, y), w["center"]) < 60][:1]
+            remember_elements([*fresh, *places])
+            if len(places) == 1:
+                return places[0]
+            if places:
+                raise NotThere(f"'{name}' is written in {len(places)} places. Click the right one by its control_id.", _title(hands),
+                               [{"control_id": w["id"], "name": w["name"], "at": w["center"]} for w in places[:12]]) from None
             if time.monotonic() >= deadline:
                 names = [e.get("name", "") for e in fresh if e.get("name")]
                 nearest = difflib.get_close_matches(name or "", names, n=8, cutoff=0.3) or names[:8]
-                window = ""
-                try:
-                    window = hands.io.foreground_title() or ""
-                except Exception:  # noqa: BLE001
-                    pass
+                window, dialog = _title(hands), dialog_of(hands.io)
+                if dialog:
+                    raise NotThere(f"A dialog is open over the window and takes every click: '{dialog['title']}'. Answer it first.",
+                                   window, dialog["buttons"], dialog) from None
+                if getattr(hands.io, "busy", False):
+                    raise NotThere(f"'{window}' is busy working and answers nothing now. wait_for what comes next, then go on.", window, []) from None
                 raise NotThere(f"No control called '{name}' in the window in front ({window or 'unknown'}).", window, nearest) from None
-            hands.io.sleep(0.05)
+            hands.io.sleep(max(0.05, (time.monotonic() - begun) / 2))  # a slow window isn't asked without a pause
+
+
+def _title(hands: "Hands") -> str:
+    try:
+        return hands.io.foreground_title() or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def dialog_of(io: Any) -> dict | None:
+    """The dialog that holds Spino's window up now, or None."""
+    read = getattr(io, "dialog", None)
+    try:
+        return read() if read is not None else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+WORDS = "Words"  # the type of what is only written on the screen, with no control behind it that the app names
+
+
+def _same_words(one: str | None, other: str) -> bool:
+    """The same label, whatever stands around it (an ellipsis, a colon, the shortcut a menu shows beside it)."""
+    def bare(text: str) -> str:
+        return re.sub(r"[\W_]+", " ", normalize(text.split("\t")[0])).strip()
+
+    return bare(one or "") == bare(other)
 
 
 def _the_same(earlier: dict, fresh: list[dict]) -> dict:
@@ -956,9 +1007,12 @@ def find_element(name: str | None = None, element_id: int | None = None, element
     exact = [e for e in pool if normalize(e.get("name", "")) == wanted]
     if exact:
         return exact[0]
-    partial = [e for e in pool if wanted in normalize(e.get("name", ""))]
-    if len(partial) == 1 or partial:
-        return sorted(partial, key=lambda e: len(e.get("name", "")))[0]
+    if alike := [e for e in pool if _same_words(name, e.get("name", ""))]:
+        return alike[0]
+    # Whole words before letters inside another word: "Line" is in "Draw a line" rather than in "Timeline".
+    whole = [e for e in pool if re.search(rf"(?<!\w){re.escape(wanted)}(?!\w)", normalize(e.get("name", "")))]
+    if partial := whole or [e for e in pool if wanted in normalize(e.get("name", ""))]:
+        return min(partial, key=lambda e: len(e.get("name", "")))
     raise ValueError(f"No control called '{name}' in the window in front.")
 
 
@@ -990,6 +1044,9 @@ class WindowsInput:
         self._nodes: dict[int, Any] = {}
         self._field_nodes: dict[int, Any] = {}
         self._woken: set[int] = set()
+        self._bare: dict[int, tuple[float, list[Any]]] = {}  # windows that name almost nothing and take long to say so
+        self._seen: dict[str, Any] = {}  # the picture whose words were read last, and what they were
+        self.busy = False  # whether Spino's window answered nothing when it was last read
         from . import apps
 
         apps.sent, apps.taking = self.own_input, self.taking  # what is typed and pasted through there is Spino's too
@@ -1842,6 +1899,107 @@ class WindowsInput:
     def _root_owner(self, hwnd: int) -> int:
         return int(self._user32.GetAncestor(hwnd, 3) or hwnd)  # GA_ROOTOWNER
 
+    def _blocked(self) -> bool:
+        """Whether a dialog of the app holds its window up (the window takes no click until the dialog is answered)."""
+        work = self.work_handle()
+        return bool(work) and not self._user32.IsWindowEnabled(work)
+
+    def _in_reach(self) -> list[int]:
+        """The windows that take a click now: with a dialog open, not the one it holds up."""
+        tops = self._tops()
+        return tops[:-1] if len(tops) > 1 and self._blocked() else tops
+
+    def dialog(self) -> dict | None:
+        """The dialog, warning or question that holds the app up now: its title, what it says and its buttons."""
+        from . import uia
+
+        if not self._blocked():
+            return None
+        for hwnd in self._tops()[:-1]:
+            if not self._user32.IsWindowEnabled(hwnd):
+                continue
+            try:
+                nodes = list(uia.read(hwnd))
+            except OSError:
+                nodes = []
+            says = list(dict.fromkeys(n.name for n in nodes if n.kind in ("Text", "Edit", "Document", "ListItem") and n.name))
+            buttons = list(dict.fromkeys(n.name for n in nodes if n.kind in ("Button", "SplitButton", "Hyperlink", "CheckBox", "RadioButton") and n.name
+                                         and not (n.parent is not None and n.parent.kind == "TitleBar")))
+            if not says and not buttons:
+                box = self._box_of(hwnd)
+                says = [phrase.text for phrase in eyes.read(pixels.window(hwnd, box) if box else None)]
+            return {"title": self._title_of(hwnd), "says": " ".join(says)[:900], "buttons": buttons[:12]}
+        return None
+
+    # ── what is written in the window (eyes.py) ──
+
+    def picture(self, hwnd: int = 0) -> tuple[Any, Box] | None:
+        """What Spino's window (or this one of its app) shows now and where that is on the screen. Another window lying over it is not in it: it is read or seen by
+        nobody but the person."""
+        work = hwnd or self.work_handle() or self.foreground_handle()
+        box = self._box_of(work)
+        if not box or self._user32.IsIconic(work):
+            return None
+        left, top = self._user32.GetSystemMetrics(76), self._user32.GetSystemMetrics(77)  # all the screens together
+        box = (max(box[0], left), max(box[1], top), min(box[2], left + self._user32.GetSystemMetrics(78)),
+               min(box[3], top + self._user32.GetSystemMetrics(79)))
+        width, height = box[2] - box[0], box[3] - box[1]
+        if width < 8 or height < 8:
+            return None
+
+        def clear() -> bool:
+            return all(self.on_top_at(box[0] + width * (2 * x + 1) // 12, box[1] + height * (2 * y + 1) // 10) for x in range(6) for y in range(5))
+
+        if not clear():
+            own = self._own_picture(work, box)
+            if own is not None:
+                return own, box
+            self.uncover(box[0] + width // 2, box[1] + height // 2)  # it draws only on the screen: brought up, the keyboard left where it is
+            if not clear():
+                return None
+        shown = self.grab(box)
+        return (shown, box) if shown is not None else None
+
+    def _own_picture(self, hwnd: int, box: Box) -> Any:
+        """The window's picture as it draws it itself, cut to `box`. None when it gives an empty one."""
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        if not self._user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+            return None
+        try:
+            whole = pixels.window(hwnd, (rect.left, rect.top, rect.right, rect.bottom))
+        except (ImportError, OSError):
+            return None
+        if whole is None:
+            return None
+        part = whole.crop((box[0] - rect.left, box[1] - rect.top, box[2] - rect.left, box[3] - rect.top))
+        darkest, brightest = part.convert("L").getextrema()
+        return part if brightest - darkest > 12 else None
+
+    def written(self, language: str = "") -> list[eyes.Phrase]:
+        """Every word the window shows, with where it is; with a dialog open, the dialog's. Read again only when it looks different."""
+        if not eyes.available():
+            return []
+        taken = self.picture(self._in_reach()[0] if self._blocked() else 0)
+        if taken is None:
+            return []
+        shown, box = taken
+        last = self._seen
+        if not last or last["box"] != box or last["language"] != language or pixels.difference(last["shown"], shown) is None \
+                or pixels.changed(last["shown"], shown, 0):
+            self._seen = last = {"box": box, "language": language, "shown": shown, "phrases": eyes.read(shown, box[0], box[1], language)}
+        return last["phrases"]
+
+    def written_elements(self, name: str) -> list[dict]:
+        """Where a name is written in the window, as something to click."""
+        return [self._as_element(phrase) for phrase in eyes.find(name, self.written(eyes.language_of(name)))]
+
+    @staticmethod
+    def _as_element(phrase: eyes.Phrase) -> dict:
+        return {"name": phrase.text[:80], "type": WORDS, "center": list(phrase.center), "node": 0, "id": 0}
+
     def _parts(self, top: int) -> list[int]:
         """The windows to read for a top window: itself, except where Windows' own frame holds a web page (WhatsApp and other Store
         apps). Asking that frame for everything in it hangs for five seconds and brings nothing; the page itself, a window inside,
@@ -1866,14 +2024,22 @@ class WindowsInput:
         self._user32.EnumChildWindows(wintypes.HWND(top), ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(each), 0)
         return [*pages, *frame] if pages else [top]
 
-    def _read(self, full: bool = False, visible_only: bool = True) -> list[Any]:
+    def _read(self, full: bool = False, visible_only: bool = True, tops: list[int] | None = None) -> list[Any]:
         """Every control of what the app shows now."""
         from . import uia
 
         found: list[Any] = []
-        for hwnd in (part for top in self._tops() for part in self._parts(top)):
+        self.busy = False
+        for hwnd in (part for top in (self._tops() if tops is None else tops) for part in self._parts(top)):
+            until, named = self._bare.get(hwnd, (0.0, []))
+            if time.monotonic() < until and not full:
+                found += named
+                continue
             try:
+                begun = time.monotonic()
                 nodes = list(uia.read(hwnd, full, visible_only))
+                if len(nodes) < 9 and time.monotonic() - begun > 0.25:  # it draws everything itself: what it shows is read from its picture
+                    self._bare[hwnd] = time.monotonic() + 3.0, nodes
                 if hwnd not in self._woken and self._class(hwnd).startswith(("Chrome_WidgetWin", "MozillaWindow")):
                     # A browser (or an app made like one) names its page's parts only once somebody asks: the first look waits for them.
                     self._woken.add(hwnd)
@@ -1882,6 +2048,8 @@ class WindowsInput:
                         time.sleep(0.04)
                         nodes = list(uia.read(hwnd, full, visible_only))
                 found += nodes
+            except uia.Silent:
+                self.busy = True
             except OSError:  # a window that closed or doesn't answer: what the others show still counts
                 continue
         return found
@@ -1895,7 +2063,8 @@ class WindowsInput:
         # needs, so they are listed first: everything inside a document (a web page, an editor's page) ahead of the rest.
         page: list[Any] = []
         other: list[Any] = []
-        for node in self._read():
+        bar = 0  # the title bar's own buttons, which every window has
+        for node in self._read(tops=self._in_reach()):
             if node.kind not in _CLICKABLE or node.offscreen:
                 continue
             if not node.name:
@@ -1904,7 +2073,9 @@ class WindowsInput:
                 node.name = "text field"  # a field the app gave no name is still one to write in
             if node.box[2] - node.box[0] <= 2 or node.box[3] - node.box[1] <= 2:
                 continue
+            bar += node.parent is not None and node.parent.kind == "TitleBar"
             (page if node.in_page else other).append(node)
+        few = len(page) + len(other) - bar < 5
         found = (page + other)[:limit]
         self._nodes = dict(enumerate(found, 1))
         listed = []
@@ -1913,6 +2084,14 @@ class WindowsInput:
             if node.chosen:
                 entry["selected"] = True
             listed.append(entry)
+        if few and not self.busy:  # the app names almost nothing: what is written in it is what there is to click
+            named = [node for node in found if node.name != "text field"]
+            for phrase in self.written():
+                x, y = phrase.center
+                if len(listed) >= limit:
+                    break
+                if len(phrase.text) > 1 and not any(n.box[0] <= x < n.box[2] and n.box[1] <= y < n.box[3] and _same_words(n.name, phrase.text) for n in named):
+                    listed.append(self._as_element(phrase))
         return listed
 
     def press_element(self, element: dict) -> bool:
@@ -2060,6 +2239,8 @@ class WindowsInput:
             seen.add(words)
             lines.append(words)
             size += len(words) + 1
+        if size < 200:  # hardly anything it says by itself: read as it stands on the screen
+            lines += [phrase.text for phrase in self.written() if phrase.text not in seen]
         return "\n".join(lines)[:limit]
 
     def show(self, state: str) -> bool:

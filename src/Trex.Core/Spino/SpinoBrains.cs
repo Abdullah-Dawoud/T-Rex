@@ -188,7 +188,7 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
         else
         {
             ToolStarting?.Invoke(tool, arguments);
-            try { result = await tools.CallAsync(tool, arguments, cancellationToken).ConfigureAwait(false); }
+            try { result = SpinoPicture.Without(await tools.CallAsync(tool, arguments, cancellationToken).ConfigureAwait(false)); }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
             { result = JsonSerializer.SerializeToElement(new { ok = false, error = "Spino's tools didn't answer: " + ex.Message }); }
         }
@@ -202,7 +202,7 @@ public sealed class SpinoOpenCodeThinker(ISpinoTools tools, string label, string
     {
         var listed = await tools.ListToolsAsync(cancellationToken).ConfigureAwait(false);
         var entries = new List<(string, string, string)>();
-        foreach (var tool in listed.Where(tool => SpinoModel.Offered.Contains(tool.Name) && !tool.DeclaresDestructive))
+        foreach (var tool in listed.Where(tool => SpinoModel.Offered.Contains(tool.Name) && tool.Name != SpinoModel.PictureTool && !tool.DeclaresDestructive))
         {
             var arguments = "";
             try
@@ -422,7 +422,8 @@ public static class SpinoBrains
         var result = tools is null || CarriesToolsItself(adapter)
             ? await adapter.RunAsync(detection, invocation, cancellationToken).ConfigureAwait(false)
             : await new Trex.Core.Connections.AgentCapabilityGateway(core.McpProbe).RunAsync(adapter, detection, invocation, cancellationToken).ConfigureAwait(false);
-        if (result.Outcome == RunOutcome.Ok && result.Text.Trim().Length > 0) return result.Text;
+        // An agent that did its steps and ended without a word did not fail: the thinker words the reply from what was done.
+        if (result.Outcome == RunOutcome.Ok && (tools is not null || result.Text.Trim().Length > 0)) return result.Text;
         var why = result.Outcome switch
         {
             RunOutcome.AuthRequired => adapter.Name + " needs you to sign in again.",
@@ -493,8 +494,8 @@ public static class SpinoBrains
             else if (adapter is OpenCodeAdapter)
             {
                 var served = SpinoBridge.Shared?.HttpOrRelay ?? tools;
-                key = string.Join("\n", [executable, model, served.Url, served.Command, .. served.Arguments]);
-                make = () => new SpinoOpenCodeWarm(executable, folder, model, served, core.Log, core.Runner);
+                key = string.Join("\n", [executable, model, effort ?? "", served.Url, served.Command, .. served.Arguments]);
+                make = () => new SpinoOpenCodeWarm(executable, folder, model, served, core.Log, core.Runner, effort);
             }
             else
             {
@@ -540,10 +541,11 @@ public static class SpinoBrains
     /// </summary>
     internal static string? QuickEffort(TrexCore core, IAgentAdapter adapter, string model)
     {
-        if (model.Length == 0 || adapter is not (CodexAdapter or ClaudeCodeAdapter)) return null;
+        if (model.Length == 0 || adapter is not (CodexAdapter or ClaudeCodeAdapter or OpenCodeAdapter)) return null;
         var offered = ModelSelection.Find(core.Models.Cached(adapter.Id)?.Models ?? [], model)?.Efforts ?? [];
+        // OpenCode names each model's own settings (variants); the others have one fixed set.
         return new[] { "low", "minimal" }.FirstOrDefault(effort => offered.Contains(effort, StringComparer.Ordinal)
-            && adapter.ModelSettings.ReasoningEfforts.Contains(effort, StringComparer.Ordinal));
+            && (adapter is OpenCodeAdapter || adapter.ModelSettings.ReasoningEfforts.Contains(effort, StringComparer.Ordinal)));
     }
 
     /// <summary>Whether the agent is started with MCP servers itself (rather than through T-Rex's tool gateway).</summary>
@@ -573,7 +575,7 @@ public static class SpinoBrains
 
     /// <summary>
     /// What Spino uses when nothing usable is chosen: the first provider with a key, else the model chosen for OpenCode in T-Rex, else
-    /// the first OpenCode model. An older "trex" setting becomes one of these.
+    /// the quickest free OpenCode model, else an agent that is ready, and a model on this computer last. An older "trex" setting becomes one of these.
     /// </summary>
     public static string Resolve(TrexCore core, string setting)
     {
@@ -588,8 +590,33 @@ public static class SpinoBrains
         // Nothing picked: a provider with a key comes first. It is called directly with native tool calls and streaming (the fastest
         // and surest way to get things done by voice); OpenCode's models answer through its server, which is slower.
         if (DirectProviders(core).FirstOrDefault(p => p.ChatModel.Length > 0 && p.NeedsKey) is { } keyed) return Api + keyed.Id + "|" + keyed.ChatModel;
-        if (OpenCodePath(core) is not null && OpenCodeModels(core).FirstOrDefault() is { } first) return first.Value;
-        return "";
+        var openCode = OpenCodePath(core) is not null;
+        if (openCode && core.Settings.AgentOptions.GetValueOrDefault("opencode")?.Model is { Length: > 0 } chosen) return OpenCode + chosen;
+        var models = openCode ? core.Models.Cached("opencode")?.Models.Where(model => model.Id.Length > 0).ToList() ?? [] : [];
+        // A small model on this computer often can't call tools at all, and answers in half a minute where a free one online takes seconds.
+        if (models.Where(model => model.Location != PrivacyKind.Local).OrderByDescending(Quick).FirstOrDefault() is { } online) return OpenCode + online.Id;
+        if (new[] { ("claude-code", "sonnet"), ("codex", "") }.FirstOrDefault(agent => core.Models.Cached(agent.Item1) is { Status: ModelDiscoveryStatus.Ok, Models.Count: > 0 } list
+                && (agent.Item2.Length == 0 || ModelSelection.Find(list.Models, agent.Item2) is not null)) is { Item1: { } ready } agent) return Agent + ready + "|" + agent.Item2;
+        return models.FirstOrDefault() is { } local ? OpenCode + local.Id : "";
+    }
+
+    /// <summary>How well a model suits talking: free with OpenCode itself, made to be quick, able to think briefly.</summary>
+    private static int Quick(ModelInfo model) =>
+        (model.Id.StartsWith("opencode/", StringComparison.Ordinal) && model.Id.EndsWith("-free", StringComparison.Ordinal) ? 4 : 0)
+        + (new[] { "flash", "lightning", "fast", "mini", "haiku", "nano" }.Any(word => model.Id.Contains(word, StringComparison.OrdinalIgnoreCase)) ? 2 : 0)
+        + (model.Efforts.Contains("low", StringComparer.Ordinal) || model.Efforts.Contains("minimal", StringComparer.Ordinal) ? 1 : 0);
+
+    /// <summary>
+    /// True when the picked model is not in its agent's freshly read list any more. Spino keeps the choice (it never switches by itself) and says so,
+    /// instead of failing at every request with a message about a transport. A list that is old or could not be read proves nothing.
+    /// </summary>
+    public static bool Withdrawn(TrexCore core, string setting)
+    {
+        var (id, model) = setting.StartsWith(OpenCode, StringComparison.Ordinal) ? ("opencode", setting[OpenCode.Length..])
+            : setting.StartsWith(Agent, StringComparison.Ordinal) ? Split(setting[Agent.Length..]) : ("", "");
+        return model.Length > 0 && core.Models.Cached(id) is { Status: ModelDiscoveryStatus.Ok, IsLastKnown: false, IsCached: false, Models.Count: > 0 } list
+            && core.Settings.AgentOptions.GetValueOrDefault(id) is not { CustomModel: true }
+            && ModelSelection.Find(list.Models, model) is null;
     }
 
     /// <summary>The short name of the model a setting picks, for the chip at the top ("deepseek-v4.1-flash-free").</summary>

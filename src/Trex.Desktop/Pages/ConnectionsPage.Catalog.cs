@@ -121,6 +121,9 @@ public sealed partial class ConnectionsPage
             ? "Built into T-Rex"
             : manifest is null ? "" : Facts(manifest, entry);
         var meta = Kit.Text(facts, "caption");
+        var fit = manifest is null || installed ? null : Trex.Core.Integrations.ToolFits.For(manifest, Computer);
+        var size = fit is null ? null : Kit.Text(fit.Short, "caption", FitBrush(fit));
+        if (size is not null) { size.TextWrapping = TextWrapping.Wrap; ToolTip.SetTip(size, fit!.Line); }
         var costNote = manifest is { CostNote.Length: > 0 } ? Kit.Text(manifest.CostNote, "caption") : null;
         if (costNote is not null) costNote.TextWrapping = TextWrapping.Wrap;
         meta.TextWrapping = TextWrapping.Wrap;
@@ -140,7 +143,7 @@ public sealed partial class ConnectionsPage
         return Kit.Panel(new Border
         {
             Padding = new Thickness(10, 8),
-            Child = Kit.Column(6, head, text, meta, costNote, setupText, actions),
+            Child = Kit.Column(6, head, text, meta, size, costNote, setupText, actions),
         });
     }
 

@@ -479,6 +479,14 @@ public sealed partial class ConnectionsPage
             ToolTip.SetTip(meta, row.Meta);
             middle.Children.Add(meta);
         }
+        if (!row.Installed && !installing && FitOf(row) is { } fit)
+        {
+            var size = Kit.Text(fit.Short, "caption", FitBrush(fit));
+            size.TextWrapping = TextWrapping.Wrap;
+            ToolTip.SetTip(size, fit.Line + (fit.Checked.Length > 0 ? " Size read " + fit.Checked + "." : "") + "\nThis computer: " + (_computer?.Describe() ?? ""));
+            AutomationProperties.SetName(size, "Size of " + row.Name);
+            middle.Children.Add(size);
+        }
         if (installing)
         {
             var live = Kit.Text(job?.Message ?? "Starting…", "caption", "AccentBrush");
@@ -550,7 +558,48 @@ public sealed partial class ConnectionsPage
     }
 
     /// <summary>Starts an install at the moment of the click: the job exists before this returns, so the card shows Installing, a spinner and Cancel at once.</summary>
+    private Trex.Core.Platform.ComputerProfile? _computer;
+    /// <summary>The computer as the cards judge by it; read again for each install, when the free space matters.</summary>
+    private Trex.Core.Platform.ComputerProfile Computer => _computer ??= Workspace.Core.Computer;
+
+    private ToolFit? FitOf(ToolRow row) => row switch
+    {
+        { Library.Entry: { } library } => ToolFits.For(library, Computer),
+        { Program: { } program } => ToolFits.For(program, Computer),
+        { Capability.Manifest: { } manifest } => ToolFits.For(manifest, Computer),
+        { ExtensionId: { } extension } => ToolFits.ForExtension(extension, Computer),
+        _ => null,
+    };
+
+    internal static string FitBrush(ToolFit fit) => fit.Level switch { FitLevel.Good => "Text2Brush", FitLevel.Slow => "WarningBrush", _ => "DangerBrush" };
+
+    /// <summary>
+    /// Installs at once when the tool suits this computer: its size stands on the card. A tool that is too heavy, has no room or would be slow
+    /// is said to be so first, with the lighter one a press away.
+    /// </summary>
     internal void StartInstall(IntegrationEntry entry)
+    {
+        _computer = null;
+        var fit = ToolFits.For(entry, Computer);
+        if (fit.Level == FitLevel.Good) { InstallNow(entry); return; }
+        _ = AskThenInstallAsync(entry, fit);
+    }
+
+    private async Task AskThenInstallAsync(IntegrationEntry entry, ToolFit fit)
+    {
+        var lighter = IntegrationCatalog.Get(ToolFits.LighterThan(entry.Id));
+        if (lighter is not null && (lighter.Install != IntegrationInstall.Command || Workspace.Core.Integrations.View(lighter).Status == IntegrationStatus.Installed)) lighter = null;
+        var body = Kit.Column(8, Kit.Text(fit.SizeText, "body"), Kit.Text(fit.Reason, "body", FitBrush(fit)), fit.Lighter.Length > 0 ? Kit.Text(fit.Lighter, "body") : null,
+            Kit.Text("This computer: " + Computer.Describe(), "caption"));
+        foreach (var text in body.Children.OfType<TextBlock>()) text.TextWrapping = TextWrapping.Wrap;
+        // Without room the install would fail half way and leave its pieces behind, so it is not offered.
+        string[] buttons = [.. lighter is not null ? new[] { "Install " + lighter.Name } : [], .. fit.Level == FitLevel.NoSpace ? [] : new[] { "Install anyway" }, "Cancel"];
+        var choice = await Window.Dialogs.ShowAsync(entry.Name + ": " + fit.LevelText.ToLowerInvariant(), body, buttons, defaultIndex: 0, cancelIndex: buttons.Length - 1);
+        if (choice < 0 || choice >= buttons.Length || buttons[choice] == "Cancel") return;
+        InstallNow(buttons[choice] == "Install anyway" ? entry : lighter!);
+    }
+
+    private void InstallNow(IntegrationEntry entry)
     {
         var run = Workspace.Core.Integrations.InstallAsync(entry, null, CancellationToken.None);
         if (_rows.Count > 0) RebuildRows();
