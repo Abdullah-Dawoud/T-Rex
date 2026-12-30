@@ -149,7 +149,7 @@ public sealed partial class RunningCommands(string agent, int process, Func<Uri,
             growth.Last = file.Length; growth.At = at;
             growth.Download |= group.Online && file.Length >= SmallestDownload && file.Length - growth.First >= 500_000;
             if (!growth.Download) continue;
-            var name = Path.GetFileName(file.Path);
+            var name = FileName(file.Path);
             growth.Total = growth.Total is { } known && known >= file.Length ? known : SizeSaid(entry.Printed, name, file.Length);
             if (growth.Asked) continue;
             growth.Asked = true;
@@ -195,12 +195,15 @@ public sealed partial class RunningCommands(string agent, int process, Func<Uri,
         return line.Length > 90 ? line[..90] + "…" : line;
     }
 
+    /// <summary>The last part of a path as any system writes it.</summary>
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
     /// <summary>A name to show. Model stores keep a file under a code, inside a folder that says which model it belongs to.</summary>
     internal static string NameOf(string path)
     {
         var store = path.Split('\\', '/').FirstOrDefault(part => part.StartsWith("models--", StringComparison.Ordinal) || part.StartsWith("datasets--", StringComparison.Ordinal));
         if (store is not null) return string.Join("/", store.Split("--").Skip(1));
-        var name = Path.GetFileName(path);
+        var name = FileName(path);
         foreach (var ending in new[] { ".incomplete", ".partial", ".part", ".crdownload", ".tmp", ".aria2" })
             if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase) && name.Length > ending.Length) name = name[..^ending.Length];
         return name;

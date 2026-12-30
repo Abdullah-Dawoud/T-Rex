@@ -51,8 +51,9 @@ public class PromptSizeTests(ITestOutputHelper output)
         var engine = core.CreateRequest(sandbox.Project, "open my mail", new ScriptedHost(), core.BuildMembers(profile, agentIds: ["codex"]), profile, [], [], mode: ChatMode.Build);
         await engine.RunAsync(CancellationToken.None);
         var line = sandbox.FakeLog().First(entry => entry.Contains("|leader|"));
-        var size = int.Parse(line.Split('|')[2]);
-        output.WriteLine($"Planning prompt of an empty project: {size} chars.");
+        // The project's own path is named once, and its length is the computer's, not the prompt's.
+        var size = int.Parse(line.Split('|')[2]) - sandbox.Project.Length;
+        output.WriteLine($"Planning prompt of an empty project: {size} chars, and a path of {sandbox.Project.Length}.");
         Assert.True(size < 4500, $"{size}");
     }
 }
