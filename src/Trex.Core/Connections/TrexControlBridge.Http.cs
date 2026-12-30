@@ -8,7 +8,7 @@ using Trex.Core.Memory;
 namespace Trex.Core.Connections;
 
 /// <summary>
-/// The same tools served by T-Rex itself over MCP's Streamable HTTP, on this computer only (127.0.0.1, a free port, a bearer token).
+/// The same tools served by T-Rex itself over MCP's Streamable HTTP, on this computer only (a loopback address, a free port, a bearer token).
 /// An agent that takes an HTTP server reaches the tools with no program of its own to start: nothing depends on how it starts a
 /// command, which environment it passes, or how a windowed app's standard input and output behave under it.
 /// </summary>
@@ -41,20 +41,32 @@ public sealed partial class TrexControlBridge
         {
             if (_httpUrl is not null) return _httpUrl;
             if (_disposed != 0) return null;
-            for (var attempt = 0; attempt < 5; attempt++)
-            {
-                var port = FreePort();
-                var listener = new HttpListener();
-                listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-                try { listener.Start(); }
-                catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException or PlatformNotSupportedException) { listener.Close(); continue; }
-                _http = listener;
-                _httpUrl = $"http://127.0.0.1:{port}/mcp";
-                Runtime.Background.FireAndLog(() => ListenAsync(listener), "control_bridge_http");
-                return _httpUrl;
-            }
-            return null;
+            if (OpenLocal() is not var (listener, address)) return null;
+            _http = listener;
+            _httpUrl = address + "mcp";
+            Runtime.Background.FireAndLog(() => ListenAsync(listener), "control_bridge_http");
+            return _httpUrl;
         }
+    }
+
+    /// <summary>
+    /// How agents reach a server of T-Rex's on this computer. Given 127.0.0.1, .NET looks up the computer's own name first, and on a Mac whose
+    /// network does not know that name each lookup takes five seconds. "localhost" needs no lookup.
+    /// </summary>
+    internal static readonly string LocalName = OperatingSystem.IsWindows() ? "127.0.0.1" : "localhost";
+
+    /// <summary>A server on a free port that only this computer reaches, and its address ending in "/". Null when no port could be opened.</summary>
+    internal static (HttpListener Listener, string Address)? OpenLocal()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var address = $"http://{LocalName}:{FreePort()}/";
+            var listener = new HttpListener();
+            listener.Prefixes.Add(address);
+            try { listener.Start(); return (listener, address); }
+            catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException or PlatformNotSupportedException) { listener.Close(); }
+        }
+        return null;
     }
 
     internal static int FreePort()

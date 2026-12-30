@@ -30,7 +30,10 @@ public sealed class TrexControlBridgeHttpTests
         var spec = bridge.HttpSpec(bridge.Spec);
         Assert.NotNull(spec);
         Assert.True(spec!.IsRemote);
-        Assert.StartsWith("http://127.0.0.1:", spec.Url);
+        Assert.StartsWith("http://" + TrexControlBridge.LocalName + ":", spec.Url);
+        // An address in numbers makes .NET look up the computer's own name first, five seconds on some Macs, and every agent run waits for it.
+        Assert.Equal(!OperatingSystem.IsWindows(), new Uri(spec.Url!).HostNameType == UriHostNameType.Dns);
+        Assert.True(new Uri(spec.Url!).IsLoopback);
         var token = spec.SecretEnvironment[spec.BearerEnvironmentVariable!];
         using var http = new HttpClient();
         var connected = 0;

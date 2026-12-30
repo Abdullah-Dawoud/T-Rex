@@ -181,3 +181,10 @@ link, under any name, and chats saved earlier are cleaned when they are opened. 
 A stopped request told the next agent only "Provider execution cancelled". Asked "did it download?", that agent searched files and the web and started the installation
 again, and gave no answer for almost five minutes. `WorkRecord` now passes on how the request ended and the commands it ran, with their result, from the events T-Rex
 had saved anyway. A finished answer still speaks for itself, so nothing is added to it.
+
+## 2026-12-30 — T-Rex's local servers are named localhost on macOS and Linux
+
+Every agent run opens a small server for its tools. For the prefix `http://127.0.0.1`, .NET's `HttpListener` first looks up the computer's own name. On an Intel Mac
+whose network did not know that name this took five seconds for each run: the same tests took 82 seconds instead of 15, and a two-second silence limit stopped a healthy
+agent. With `localhost` the lookup is not made. Windows keeps 127.0.0.1, where the lookup is answered at once and the agents were tried. Only this computer can reach
+either, and the token, `Host` and `Origin` checks are the same.

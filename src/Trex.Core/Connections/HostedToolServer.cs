@@ -16,7 +16,7 @@ internal sealed record HostedAnswer(IReadOnlyList<object> Content, bool Failed)
 }
 
 /// <summary>
-/// Connected tools served to one agent run over MCP on this computer only (127.0.0.1, a free port, a bearer token made for this run). The
+/// Connected tools served to one agent run over MCP on this computer only (a loopback address, a free port, a bearer token made for this run). The
 /// agent calls them like any tool of its own and waits for the answer inside the call, a question to the person included, so nothing it has
 /// done so far is lost. A waiting call sends a sign of life, because agents give up on a call that stays silent.
 /// </summary>
@@ -34,7 +34,7 @@ internal sealed partial class HostedToolServer : IAsyncDisposable
     /// <summary>The definitions to hand to the agent, one per connected server so each keeps its own name.</summary>
     public IReadOnlyList<McpServerSpec> Specs { get; }
 
-    private HostedToolServer(HttpListener http, int port, IEnumerable<HostedTool> tools,
+    private HostedToolServer(HttpListener http, string address, IEnumerable<HostedTool> tools,
         Func<HostedTool, JsonElement, CancellationToken, Task<HostedAnswer>> call, TimeSpan beat, CancellationToken token)
     {
         (_http, _call, _beat) = (http, call, beat);
@@ -45,25 +45,14 @@ internal sealed partial class HostedToolServer : IAsyncDisposable
             foreach (var tool in group) named[Unique(Unsafe().Replace(tool.Name, "_"), named.ContainsKey)] = tool;
         }
         Specs = _servers.Keys.Select(name => new McpServerSpec(name, "", [], new Dictionary<string, string> { [TokenVariable] = _token },
-            $"http://127.0.0.1:{port}/{name}", TokenVariable) { ToolsPreApproved = true }).ToList();
+            address + name, TokenVariable) { ToolsPreApproved = true }).ToList();
         Runtime.Background.FireAndLog(ListenAsync, "hosted_tools_http");
     }
 
     /// <summary>Null when no local port could be opened; the caller then offers the tools another way.</summary>
     public static HostedToolServer? Start(IEnumerable<HostedTool> tools, Func<HostedTool, JsonElement, CancellationToken, Task<HostedAnswer>> call,
-        CancellationToken token, TimeSpan? beat = null)
-    {
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            var port = TrexControlBridge.FreePort();
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try { listener.Start(); }
-            catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException or PlatformNotSupportedException) { listener.Close(); continue; }
-            return new(listener, port, tools, call, beat ?? TimeSpan.FromSeconds(15), token);
-        }
-        return null;
-    }
+        CancellationToken token, TimeSpan? beat = null) =>
+        TrexControlBridge.OpenLocal() is var (listener, address) ? new(listener, address, tools, call, beat ?? TimeSpan.FromSeconds(15), token) : null;
 
     /// <summary>A name every agent accepts, and never one the person already uses in the agent's own setup, where the two definitions would mix.</summary>
     internal static string ServerNameFor(string name)
