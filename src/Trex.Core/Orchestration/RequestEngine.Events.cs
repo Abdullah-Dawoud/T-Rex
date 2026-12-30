@@ -40,7 +40,7 @@ public sealed partial class RequestEngine
             Url = RecordedBrowserUrl(activity.Url),
             ExitCode = activity.ExitCode,
             Command = activity.Command.Length > 0 ? activity.Command : activity.Surface == AgentSurface.Terminal && activity.Kind == ActivityKind.ToolStarted ? activity.Text : "",
-            WorkingDirectory = activity.WorkingDirectory,
+            WorkingDirectory = activity.WorkingDirectory, Purpose = activity.Purpose,
             Stdout = activity.Stdout is null ? null : Trex.Core.Runtime.Redactor.StripAnsi(activity.Stdout),
             Stderr = activity.Stderr is null ? null : Trex.Core.Runtime.Redactor.StripAnsi(activity.Stderr), Seconds = activity.Seconds, State = activity.State,
             Usage = activity.Usage,

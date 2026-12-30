@@ -90,7 +90,7 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     private readonly IReadOnlyList<ControlTool> _tools;
     private readonly Func<ControlPermissions>? _permissions;
     /// <summary>Per-request tokens (<see cref="Lease"/>) and the context each one stands for. The oldest expire first.</summary>
-    private readonly Dictionary<string, ControlContext> _leases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (ControlContext Context, bool OpenOnly)> _leases = new(StringComparer.Ordinal);
     private readonly Queue<string> _leaseOrder = new();
     private const int MaxLeases = 256;
     private static readonly AsyncLocal<ControlContext?> Current = new();
@@ -119,12 +119,16 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     /// The server definition for one request: the same pipe, with a token of its own that the bridge maps to that request's context. A relay that
     /// presents it is served with the request's project and switches, whatever is on screen. A request whose token expired has its calls refused.
     /// </summary>
-    public McpServerSpec Lease(ControlContext context)
+    /// <param name="openOnly">
+    /// Only <see cref="ReadOnlyTools"/>, the ones no call of which is ever put to the person: safe to hand to an agent as ordinary tools of its
+    /// own. The bridge neither lists nor runs any other tool for that token.
+    /// </param>
+    public McpServerSpec Lease(ControlContext context, bool openOnly = false)
     {
         var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         lock (_leases)
         {
-            _leases[token] = context;
+            _leases[token] = (context, openOnly);
             _leaseOrder.Enqueue(token);
             while (_leaseOrder.Count > MaxLeases) _leases.Remove(_leaseOrder.Dequeue());
         }
@@ -139,7 +143,7 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     [
         "panel_open", "panel_close", "browser_open", "browser_search", "browser_read", "browser_look", "browser_click", "browser_type", "browser_key", "browser_scroll", "browser_close", "file_open", "terminal_run",
         "ability_find", "skill_load", "computer_info", "tools_list", "tool_status", "tool_install", "install_request", "skills_list",
-        "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek",
+        "chat_read", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek",
         "connection_status", "connection_retry",
     ];
 
@@ -175,7 +179,7 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
     /// permission checks. Navigation and terminal commands are not in this list: the tool gateway asks about each exact call.
     /// </summary>
     public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
-        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "ability_find", "skill_load", "computer_info", "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek", "connection_status", "connection_retry" };
+        { "panel_open", "panel_close", "browser_read", "browser_close", "file_open", "ability_find", "skill_load", "computer_info", "tools_list", "tool_status", "tool_install", "install_request", "skills_list", "chat_read", "thread_start", "thread_list", "thread_result", "thread_send", "thread_peek", "connection_status", "connection_retry" };
 
     public IReadOnlyList<string> ToolNames => _tools.Select(tool => tool.Name).ToList();
 
@@ -218,43 +222,49 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
                 using var output = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
                 // The pipe is limited to the current user, but any of the user's processes could connect. Only a relay started with this
                 // bridge's token is served; anything else is disconnected before a single tool is listed.
-                var (authenticated, context) = await AuthenticateAsync(input).ConfigureAwait(false);
+                var (authenticated, context, openOnly) = await AuthenticateAsync(input).ConfigureAwait(false);
                 if (!authenticated)
                 {
                     Audited?.Invoke("connection", "refused: missing or wrong control token", false);
                     return;
                 }
                 Connected?.Invoke();
-                await MemoryMcpServer.RunAsync(input, output, ServerName, _tools.Select(tool => tool.Definition),
-                    (name, arguments, token) => CallAsync(name, arguments, context, token), null, _stop.Token).ConfigureAwait(false);
+                await MemoryMcpServer.RunAsync(input, output, ServerName, Offered(openOnly).Select(tool => tool.Definition),
+                    (name, arguments, token) => CallOfferedAsync(name, arguments, context, openOnly, token), null, _stop.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException) { }
         }
     }
 
     /// <summary>The window's token serves the window (no context); a request's token serves that request's context. Anything else is refused.</summary>
-    private async Task<(bool Ok, ControlContext? Context)> AuthenticateAsync(StreamReader input)
+    private async Task<(bool Ok, ControlContext? Context, bool OpenOnly)> AuthenticateAsync(StreamReader input)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         string? line;
         try { line = await input.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { return (false, null); }
+        catch (OperationCanceledException) { return (false, null, false); }
         return Authorize(line);
     }
 
     /// <summary>The window's token serves the window (no context); a request's token serves that request's context. Anything else is refused.</summary>
-    private (bool Ok, ControlContext? Context) Authorize(string? line)
+    private (bool Ok, ControlContext? Context, bool OpenOnly) Authorize(string? line)
     {
-        if (line is null || line.Length != _token.Length) return (false, null);
+        if (line is null || line.Length != _token.Length) return (false, null, false);
         var presented = Encoding.ASCII.GetBytes(line);
         static bool Same(byte[] presented, string token) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(presented, Encoding.ASCII.GetBytes(token));
-        if (Same(presented, _token)) return (true, null);
+        if (Same(presented, _token)) return (true, null, false);
         lock (_leases)
-            foreach (var (token, context) in _leases)
-                if (Same(presented, token)) return (true, context);
-        return (false, null);
+            foreach (var (token, lease) in _leases)
+                if (Same(presented, token)) return (true, lease.Context, lease.OpenOnly);
+        return (false, null, false);
     }
+
+    private IEnumerable<ControlTool> Offered(bool openOnly) => openOnly ? _tools.Where(tool => ReadOnlyTools.Contains(tool.Name)) : _tools;
+
+    /// <summary>A call from outside the app: a token limited to the open tools runs nothing else, whatever name it sends.</summary>
+    private Task<object?> CallOfferedAsync(string name, JsonElement arguments, ControlContext? context, bool openOnly, CancellationToken token) =>
+        openOnly && !ReadOnlyTools.Contains(name) ? throw new ArgumentException("Unknown T-Rex control tool: " + name) : CallAsync(name, arguments, context, token);
 
     /// <summary>Runs one tool the way an agent's call would. Public so tests and the app can use the same path.</summary>
     public Task<object?> CallAsync(string name, JsonElement arguments, CancellationToken token) => CallAsync(name, arguments, null, token);
@@ -371,7 +381,8 @@ public sealed partial class TrexControlBridge : IAsyncDisposable
         {
             // On Windows pipes are listed under \\.\pipe\. Elsewhere .NET puts them in the temporary folder, which an agent may set
             // differently for the relay, so there it is simply tried.
-            return !OperatingSystem.IsWindows() || File.Exists(@"\\.\pipe\" + name);
+            // The list is read, the pipe is not touched: File.Exists opens it, which the bridge counts as a caller without a token.
+            return !OperatingSystem.IsWindows() || Directory.EnumerateFiles(@"\\.\pipe\").Any(pipe => pipe.EndsWith("\\" + name, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
     }

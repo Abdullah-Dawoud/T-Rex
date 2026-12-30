@@ -283,7 +283,8 @@ public sealed class LiveActivityHeader : Border
         var busy = session?.Tasks.FirstOrDefault(task => task.State is TaskState.Running or TaskState.Verifying);
         var busyStep = busy?.Title ?? "";
         var busyFor = busy?.Started is { } startedAt && DateTimeOffset.UtcNow > startedAt ? DateTimeOffset.UtcNow - startedAt : TimeSpan.Zero;
-        var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter;
+        var commands = _working ? _workspace.RunningCommands : [];
+        var stalled = _live.MonitorInactivity && _live.QuietAfter != Timeout.InfiniteTimeSpan && quiet > _live.QuietAfter && !commands.Any(command => command.Working);
         // An approval that is waiting on the person is a waiting state, whatever the run's own status says: the engine keeps the session
         // Running while it waits for the answer, so the header read "Working" with a live Stop and a clock beside a card asking for a decision.
         var awaiting = _workspace.OpenChatAwaitsThePerson;
@@ -297,7 +298,7 @@ public sealed class LiveActivityHeader : Border
             WorkingLine(session, id => _workspace.Core.Registry.Get(id)?.Name ?? id), PlanProgress(session),
             reviewClean: session?.Status is SessionStatus.Complete or SessionStatus.CompleteWithFallback,
             lastHeard: NewestActivity(session).Title, lastHeardAt: NewestActivity(session).At, busyStep: busyStep, busyFor: busyFor,
-            awaitingApproval: awaiting,
+            awaitingApproval: awaiting, commands: commands,
             reviewing: snapshot?.State is WorkflowPhase.Reviewing or WorkflowPhase.OutputReadyReviewing, declined: session?.EndedByDenial == true);
     }
 
@@ -305,7 +306,7 @@ public sealed class LiveActivityHeader : Border
     /// Renders one header state. Everything it needs is passed in, so the same code path serves the live workspace and
     /// a check of what the header reads in each state.
     /// </summary>
-    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false, bool reviewing = false, bool declined = false)
+    internal void Apply(bool working, bool stalled, SessionStatus? status, string doneIn, string step, int count, TimeSpan elapsed, TimeSpan quiet, string workingLine = "", string planProgress = "", bool reviewClean = false, string lastHeard = "", DateTimeOffset? lastHeardAt = null, string busyStep = "", TimeSpan busyFor = default, bool awaitingApproval = false, bool reviewing = false, bool declined = false, IReadOnlyList<Trex.Core.Runtime.RunningCommand>? commands = null)
     {
         // A wait on the person ends the working state: no clock, no step, no Stop. Both waiting states are read the same way.
         if (awaitingApproval) { working = false; status = SessionStatus.WaitingForApproval; }
@@ -341,6 +342,12 @@ public sealed class LiveActivityHeader : Border
         _dot.Res(Border.BackgroundProperty, state.DotBrush);
         _step.Text = working ? step : "";
         _step.IsVisible = !_simple && _step.Text.Length > 0;
+        if (working && commands is { Count: > 0 } running)
+        {
+            if (state.Label == "Working") _label.Text = RunningWorkText.State(running);
+            _step.Text = RunningWorkText.Step(running);
+            _step.IsVisible = !_simple && _step.Text.Length > 0;
+        }
         _clock.Text = working ? HomeLiveView.ClockText(elapsed) : "";
         _clock.IsVisible = !_simple && _clock.Text.Length > 0;
         // While a plan exists the header says where the run is in it; with no plan the running count stays away and the
@@ -353,9 +360,10 @@ public sealed class LiveActivityHeader : Border
         _team.IsVisible = !_simple && !stalled && _team.Text.Length > 0;
         // One step, one clock: the row above already names the step and shows its elapsed time, so while a step is in
         // flight this line adds nothing and stays away. It exists for the other case, silence with nothing in flight.
-        _quiet.IsVisible = !_simple && working && quiet >= QuietNoticeAfter && busyStep.Length == 0;
+        var waiting = working && commands is { Count: > 0 };
+        _quiet.IsVisible = !_simple && working && (waiting || quiet >= QuietNoticeAfter && busyStep.Length == 0);
         _quiet.Text = _quiet.IsVisible
-            ? QuietLine(lastHeard, lastHeardAt, stalled ? (workingLine.Length > 0 ? workingLine.Replace(" is working", "") : _workspace.AutoTeamLabel) : "")
+            ? waiting ? RunningWorkText.Next(commands!) : QuietLine(lastHeard, lastHeardAt, stalled ? (workingLine.Length > 0 ? workingLine.Replace(" is working", "") : _workspace.AutoTeamLabel) : "")
             : "";
         _quiet.Res(TextBlock.ForegroundProperty, stalled ? "DangerBrush" : "Text2Brush");
         // The pulse is decoration: with reduced motion the dot holds a steady opacity instead of breathing.

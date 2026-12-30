@@ -685,8 +685,25 @@ public static class SpinoBrains
             var label = name + (model.Length > 0 ? " · " + ShortModel(model) : "");
             if (core.Registry.Get(id) is null || core.Registry.DetectionForRun(id).Status is not (AgentStatus.Supported or AgentStatus.Available))
                 return new SpinoUnavailable(label, name + " isn't ready on this computer (not installed or not signed in). Pick another model.");
+            // A model Ollama runs here is called directly, with real tool calls, like any provider: an agent run around it only made it
+            // slower and left it to write its steps as text. One that can't call tools still goes that way.
+            var info = id == "ollama" && model.Length > 0 && !OllamaAdapter.IsCloudModel(model) && OllamaAdapter.Endpoint().IsLoopback
+                ? ModelSelection.Find(core.Models.Cached(id)?.Models ?? [], model) ?? new ModelInfo { Id = model } : null;
+            if (info is not null && info.Tools != false)
+            {
+                var path = core.Registry.DetectionForRun(id).Path ?? "";
+                var direct = new SpinoModel(tools, new SpinoEndpoint("ollama-local", name, new Uri(OllamaAdapter.Endpoint(), "v1").ToString(), model, null))
+                {
+                    Language = language,
+                    LocalContext = SpinoModel.ContextFor(core.Settings.AgentOptions.GetValueOrDefault(id)?.ContextWindow, info.ContextWindow),
+                    StartLocalServer = ct => OllamaAdapter.StartServerAsync(path, ct),
+                };
+                return info.Tools == true ? direct : new SpinoBackedThinker(direct, ThroughAgent());
+            }
+            return ThroughAgent();
+
             // The agent works with Spino's tools in its own loop: one run per request.
-            return bridge is not null
+            ISpinoThinker ThroughAgent() => bridge is not null
                 ? new SpinoToolThinker(label, AgentAsker(core, id, model, bridge.Spec), bridge, core.Log)
                 {
                     Language = language,

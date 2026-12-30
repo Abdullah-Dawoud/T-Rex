@@ -9,6 +9,9 @@ public static class ProcessLimits
     /// <summary>The longest any one child process may run.</summary>
     public static readonly TimeSpan HardLifetime = TimeSpan.FromMinutes(60);
 
+    /// <summary>The longest it may run while one of its commands is still receiving a download.</summary>
+    public static readonly TimeSpan DownloadLifetime = TimeSpan.FromHours(6);
+
     /// <summary>The longest a child process may stay silent (no output on stdout or stderr) before it is killed.</summary>
     public static readonly TimeSpan MaximumSilence = TimeSpan.FromMinutes(10);
 

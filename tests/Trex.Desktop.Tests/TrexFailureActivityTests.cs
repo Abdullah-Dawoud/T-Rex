@@ -132,7 +132,7 @@ public sealed class TrexFailureActivityTests
             var buttons = main.GetVisualDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToArray();
             Assert.DoesNotContain("Retry", buttons); Assert.DoesNotContain("Retry safely", buttons);
             Assert.Contains("Inspect changes", buttons);
-            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("needs a look before another AI carries on"));
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), block => (block.Text ?? "").Contains("Have a look at them, then continue"));
         });
     }
 
@@ -147,8 +147,9 @@ public sealed class TrexFailureActivityTests
             workspace.ShowSession(session); main.UpdateLayout();
             var labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains("Chat history could not be saved", labels); Assert.Contains("Antigravity could not start", labels);
-            // Per-agent work lives in Home's folded technical details; completed work must be there once the user opens it.
-            Assert.Single(main.GetVisualDescendants().OfType<Expander>(), item => item.Tag as string == session.Id && item.Header is "Technical details" or "Errors and technical details").IsExpanded = true;
+            // Per-agent work lives behind the details line; completed work must be there once the user opens it.
+            main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Details of this answer, hidden")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             main.UpdateLayout();
             labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains(labels, label => label.Contains("Completed maker"));

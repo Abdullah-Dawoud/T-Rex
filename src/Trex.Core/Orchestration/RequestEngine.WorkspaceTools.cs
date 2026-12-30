@@ -48,7 +48,7 @@ public sealed partial class RequestEngine
     /// <summary>Guidance only: it never states a limit the agent does not have.</summary>
     internal const string WorkspaceMcpGuidance = " T-Rex workspace MCP (trex_workspace) is connected in addition to your own tools. " +
         "For a Blender artifact, write a script that builds the scene and explicitly calls bpy.ops.wm.save_as_mainfile(filepath=...) for the declared .blend path, then call execute_blender with both paths: " +
-        "its result is what verifies the artifact. Never claim a tool ran without its result.";
+        "its result is what verifies the artifact.";
 
     private async Task<AgentRunResult> RunWorkspaceMcpAsync(TeamMember member, AgentDetection detection,
         AgentInvocation invocation, string taskId, bool allowWrites, CancellationToken token)

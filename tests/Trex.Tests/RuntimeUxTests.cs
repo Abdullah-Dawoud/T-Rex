@@ -388,11 +388,11 @@ public class RuntimeUxTests
         Assert.Contains("sandbox_workspace_write.network_access=true", task);
         var leaderPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*leader*").First());
         Assert.Contains("LOCAL WEB: T-Rex serves the project folder at http://127.0.0.1:4567/", leaderPrompt);
-        Assert.Contains("Each agent already has its tools", leaderPrompt);
+        Assert.Contains("Agents have their own tools", leaderPrompt);
         Assert.Contains("can open and use pages in a real browser", leaderPrompt);
         var taskPrompt = File.ReadAllText(Directory.GetFiles(promptDir, "*executor*").First());
         Assert.Contains("TOOLS T-Rex GAVE YOU FOR THIS TASK: Browser (Playwright MCP)", taskPrompt);
-        Assert.Contains("never with file://", taskPrompt);
+        Assert.Contains("from file:// browsers block scripts", taskPrompt);
     }
 
     [Fact]

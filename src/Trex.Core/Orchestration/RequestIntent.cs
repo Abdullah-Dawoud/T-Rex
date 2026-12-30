@@ -242,7 +242,8 @@ public static partial class RequestClassifier
 
     /// <summary>Classifies a request for the given composer mode.</summary>
     /// <param name="project">The active project, used to tell project paths from paths outside it.</param>
-    public static RequestIntent Classify(string request, ChatMode mode = ChatMode.Auto, string? project = null, bool hasAttachments = false)
+    /// <param name="earlier">What was said last in the conversation this message continues; empty for a new one. "Yes" means nothing alone and a go-ahead after an offer.</param>
+    public static RequestIntent Classify(string request, ChatMode mode = ChatMode.Auto, string? project = null, bool hasAttachments = false, string earlier = "")
     {
         var text = (request ?? "").Trim();
         // Classification reads the opening of a very long message only: the rules are written for instructions, and a pasted document must never make a pattern time out.
@@ -284,7 +285,9 @@ public static partial class RequestClassifier
                 why = "Build mode.";
                 break;
             default:
-                (kind, why) = Auto(text, smallTalk, needs, hasAttachments);
+                (kind, why) = Auto(text, smallTalk, needs, hasAttachments, earlier);
+                // A go-ahead names no work itself: the offer it accepts did, and that work may change files.
+                if (why == GoAhead) needs |= NeededCapability.EditProject;
                 break;
         }
         if (kind is RequestKind.Question or RequestKind.Plan or RequestKind.Build) needs |= NeededCapability.ReadProject;
@@ -299,9 +302,45 @@ public static partial class RequestClassifier
         };
     }
 
-    private static (RequestKind, string) Auto(string text, bool smallTalk, NeededCapability needs, bool hasAttachments)
+    private const string GoAhead = "Accepts what was offered.";
+
+    /// <summary>The last lines of an answer ask or offer something, so a short reply to it is an answer and not small talk.</summary>
+    private static bool AsksAtTheEnd(string earlier)
+    {
+        // An answer often closes with its sources; the question stands before them.
+        var end = string.Join('\n', earlier.Split('\n').Where(line => !line.Contains("://", StringComparison.Ordinal))).TrimEnd();
+        return end.Length > 0 && end[Math.Max(0, end.Length - 400)..].AsSpan().IndexOfAny('?', '؟') >= 0;
+    }
+
+    [GeneratedRegex(@"^(?:no|nope|nah|not now|never ?mind|thanks?\b.*|thank (?:you|u)\b.*|thx|ty|bye|goodbye|hi|hello|hey|لا|لأ|مش دلوقتي|مش عايز|مش عاوز|خلاص|(?:لا\s+)?(?:شكرا|شكراً|متشكر|تسلم)(?=\s|$).*|السلام عليكم.*|سلام|مع السلامة|باي)[\s!.،,]*$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 100)]
+    private static partial Regex DeclinesOrGreets();
+
+    [GeneratedRegex(@"^(?:شكرا|شكراً|متشكر|تسلم|السلام عليكم|سلام|اهلا|أهلا|أهلاً|ازيك|إزيك|عامل ايه|عامل إيه|صباح الخير|مساء الخير|مع السلامة|باي|تمام|حلو|جميل|ممتاز|عظيم|برافو)(?:\s+(?:جدا|جداً|اوي|أوي|يا\s*\S+|ليك|لك|وسهلا|ورحمة الله.*))*[\s!.،,؟]*$", RegexOptions.None, matchTimeoutMilliseconds: 100)]
+    private static partial Regex ArabicSmallTalk();
+
+    /// <summary>"Don't do anything yet": the person wants words now, whatever work the message also talks about.</summary>
+    [GeneratedRegex(@"\b(?:do not|don'?t)\s+(?:do|start|execute|implement|run|build|make|change|touch|install)\s+(?:anything|any of (?:it|this|that))(?:\s+(?:yet|now|for now|right now|at all|until|till|before|without)\b|\s*(?:[.,;!?\n]|$))|(?:^|[\s،,.؛])(?:و|ف)?(?:ما\s*|م)ت(?:نفذ|نفّذ|عمل|بدأ|بدا|لمس|غير|غيّر|عدل|عدّل)ي?ش\s+(?:(?:أي|اي)\s+)?(?:حاجة|حاجه|شيء|شئ|شي)(?:\s+(?:حاليا|حالياً|دلوقتي|دلوقت|الآن|الان|لسه|خالص|غير لما|إلا لما|الا لما|قبل|لحد)(?=[\s،,.؛!؟?]|$)|\s*(?:[،,.؛!؟?\n]|$))|(?:^|[\s،,.؛])لا\s+ت(?:نفذ|عمل|فعل|بدأ)\s+(?:أي|اي)\s+(?:شيء|شئ|حاجة|حاجه)", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 100)]
+    private static partial Regex HoldsWorkPattern();
+
+    private static bool HoldsWork(string text)
+    {
+        try { return HoldsWorkPattern().IsMatch(text); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
+    /// <summary>Verbs a message only forbids or places in the future: they ask for no work.</summary>
+    [GeneratedRegex(@"(?<=^|[\s،,.؛])(?:و|ف)?(?:(?:ما\s*|م)ت[\p{L}\u064B-\u0652]+ش(?=[\s،,.؛!؟?]|$)|(?:بلاش|لا|قبل\s+ما|من\s+غير\s+ما|بدون\s+ما|بدون\s+أن)\s+[تن][\p{L}\u064B-\u0652]+)", RegexOptions.None, matchTimeoutMilliseconds: 100)]
+    private static partial Regex ArabicForbiddenVerb();
+
+    private static (RequestKind, string) Auto(string text, bool smallTalk, NeededCapability needs, bool hasAttachments, string earlier)
     {
         if (text.Length == 0) return (RequestKind.Chat, "Empty request.");
+        // A short reply is read with what it replies to. After an offer or a question, "yes", "ok" or "the second one" is the go-ahead.
+        var short_ = !hasAttachments && text.Length <= 60 && text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length <= 4;
+        if (short_ && AsksAtTheEnd(earlier) && !text.EndsWith('?') && !text.EndsWith('؟') && !ArabicQuestionStart().IsMatch(text) && !QuestionStart().IsMatch(text))
+            return DeclinesOrGreets().IsMatch(text) ? (RequestKind.Chat, "Answers the last message.") : (RequestKind.Build, GoAhead);
+        smallTalk |= !hasAttachments && text.Length <= 60 && ArabicSmallTalk().IsMatch(text);
+        if (HoldsWork(text)) return (RequestKind.Question, "Asks for an answer first, with nothing done yet.");
         if (smallTalk) return (RequestKind.Chat, "Greeting or small talk.");
         if (PlanRequest().IsMatch(text)) return (RequestKind.Plan, "Asks for a plan.");
         var acts = (needs & (NeededCapability.EditProject | NeededCapability.RunShell | NeededCapability.ComputerControl | NeededCapability.Destructive | NeededCapability.ExternalCommunication)) != 0
@@ -320,7 +359,8 @@ public static partial class RequestClassifier
         }
         if (acts || Imperative().IsMatch(text)) return (RequestKind.Build, "Asks for work to be done.");
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        if (words <= 3 && !hasAttachments) return (RequestKind.Chat, "Short message.");
+        // Inside a conversation a few words refer to it, so they get an answer that knows it and not a chat reply.
+        if (words <= 3 && !hasAttachments && earlier.Trim().Length == 0) return (RequestKind.Chat, "Short message.");
         return (RequestKind.Question, "No change requested: answered directly.");
     }
 
@@ -335,7 +375,8 @@ public static partial class RequestClassifier
         targets = [];
         // "Do not change any files" forbids changes; it does not ask for them.
         var asked = Regex.Replace(text, @"\b(do not|don't|dont|never|without|no need to)\s+(change|changing|modify|modifying|edit|editing|touch|touching|write|writing|delete|deleting)\b[^.,;!?]*", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-        var forbidsChanges = asked.Length < text.Length && Regex.IsMatch(text, @"\b(do not|don't|dont|never|without)\s+(change|modify|edit|touch|write)\w*\s+(any|the)?\s*(files?|code|project|anything)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        asked = ArabicForbiddenVerb().Replace(asked, " ");
+        var forbidsChanges = HoldsWork(text) || asked.Length < text.Length && Regex.IsMatch(text, @"\b(do not|don't|dont|never|without)\s+(change|modify|edit|touch|write)\w*\s+(any|the)?\s*(files?|code|project|anything)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         if (!forbidsChanges && (ChangeVerb().IsMatch(asked) || ArabicAction().IsMatch(asked) && !ArabicWebMedia().IsMatch(asked) || FixRequest().IsMatch(asked) || BugReport().IsMatch(asked)
             || Trex.Core.Connections.ProductionTools.RequestsNewScene(asked))) needs |= NeededCapability.EditProject;
         if (!forbidsChanges && CreativeProduction.IsProduction(asked, null)) needs |= NeededCapability.EditProject | NeededCapability.RunShell;

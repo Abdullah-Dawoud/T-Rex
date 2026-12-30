@@ -435,19 +435,19 @@ public sealed class LiveActivitySurfaceTests
             view.Refresh();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Contains(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
-                item => item.IsVisible && (item.Text ?? "").Contains("The sea keeps its own time"));
+                item => item.IsVisible && (item.Inlines?.Text ?? "").Contains("The sea keeps its own time"));
 
             session.Status = SessionStatus.Complete;
             view.Refresh();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Contains(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
-                item => item.IsVisible && (item.Text ?? "").Contains("and gives none of it back"));
+                item => item.IsVisible && (item.Inlines?.Text ?? "").Contains("and gives none of it back"));
 
             session.PartialResponse = "";
             view.Refresh();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<SelectableTextBlock>(),
-                item => item.IsVisible && (item.Text ?? "").Contains("The sea keeps its own time"));
+                item => item.IsVisible && (item.Inlines?.Text ?? "").Contains("The sea keeps its own time"));
             host.Close();
         }
         finally { main.Close(); }

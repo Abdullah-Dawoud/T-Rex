@@ -177,6 +177,30 @@ public sealed class TrexGatewayTests
         Assert.Empty(Assert.Single(adapter.Invocations).McpServers);
     }
     /// <summary>
+    /// An agent looked for ability_find in its own tool list, where a tool offered only through TREX_TOOL_CALL never is. T-Rex's open tools
+    /// are now there; a connected server beside them still goes through the gateway and its question.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Open_control_tools_reach_the_agent_as_its_own_and_a_connected_server_does_not(bool forced)
+    {
+        using var box = new Sandbox("own-tools"); var core = box.Core();
+        var spec = core.Skills.SpecFor(core.Skills.AddMcpServer("Beside fixture", Sandbox.FakeAgentPath, ["mcp-server"], new Dictionary<string, string>()))!;
+        var own = new McpServerSpec(TrexControlBridge.ServerName, Path.Combine(box.Root, "own.exe"), [], new Dictionary<string, string>()) { ToolsPreApproved = true };
+        var asked = 0;
+        var adapter = new RecordingAdapter(box.Platform, "TREX_TOOL_CALL " + System.Text.Json.JsonSerializer.Serialize(new { server = spec.Name, tool = "list_items", arguments = new { } }), "Done.", "Done.");
+        await Gateway(box).RunAsync(adapter, Detection, new()
+        {
+            Prompt = "Continue", WorkingDirectory = box.Project, McpServers = [spec], OwnTools = own, ForceGateway = forced,
+            ApproveSensitiveTool = (_, _) => { asked++; return Task.FromResult(false); },
+        }, default);
+        Assert.Equal(1, asked);
+        foreach (var call in adapter.Invocations)
+            if (forced) Assert.Empty(call.McpServers); else Assert.Same(own, Assert.Single(call.McpServers));
+    }
+
+    /// <summary>
     /// Work order item 135: connected-server output reached the agent as a plain "T-Rex TOOL RESULT" block, while T-Rex's own memory
     /// results were labelled untrusted data. Both are now labelled as data, never as instructions.
     /// </summary>

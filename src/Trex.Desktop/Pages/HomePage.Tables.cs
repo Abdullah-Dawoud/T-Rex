@@ -20,7 +20,7 @@ public sealed partial class HomePage
 
     /// <summary>Fixed column widths shared by header and rows, so every column lines up.</summary>
     internal const string ExecutionColumns = "28,*,120,104,64,48,24";
-    internal const string ChangeColumns = "*,112,96";
+    internal const string ChangeColumns = "*,Auto,84";
 
     private static TextBlock Cell(string text, string style = "small", string brush = "TextBrush")
     {
@@ -82,7 +82,7 @@ public sealed partial class HomePage
 
     /// <summary>Changes data: one row per changed file with a plain status word.</summary>
     internal static IReadOnlyList<ChangeRow> ChangeRows(Session session) =>
-        session.Changes.Select(change =>
+        session.Changes.OrderBy(change => IsSideFile(change.Path)).Select(change =>
         {
             var (status, tone) = change.Reverted ? ("Reverted", Tone.Info) : change.Kind.ToLowerInvariant() switch
             {
@@ -92,9 +92,28 @@ public sealed partial class HomePage
                 _ => ("Modified", Tone.Warning),
             };
             var path = change.Kind == "renamed" && change.OldPath.Length > 0 ? change.OldPath + " -> " + change.Path : change.Path;
-            var lines = change.Added is null ? "binary" : $"+{change.Added} -{change.Removed ?? 0}";
+            var lines = change.Added is null ? "" : $"+{change.Added} -{change.Removed ?? 0}";
             return new ChangeRow(path, status, tone, lines, change.Path);
         }).ToArray();
+
+    /// <summary>Files programs leave behind (logs, caches, locks): they come after the ones the work is about.</summary>
+    internal static bool IsSideFile(string path) => Path.GetExtension(path).ToLowerInvariant() is ".log" or ".tmp" or ".temp" or ".bak" or ".map" or ".lock" or ".cache" or ".pyc" or ".pid"
+        || Path.GetFileName(path).StartsWith('.') || path.Contains("/.", StringComparison.Ordinal);
+
+    /// <summary>Where libraries went, on one line with a way to open the folder.</summary>
+    private Control? InstalledNote(Session session)
+    {
+        if (session.InstalledFolders.Count == 0 || session.Project.Length == 0) return null;
+        var rows = Kit.Column(2);
+        foreach (var folder in session.InstalledFolders.Take(4))
+        {
+            var full = Path.GetFullPath(Path.Combine(session.Project, folder));
+            var words = Kit.Text("Libraries were installed in " + Path.GetFileName(folder), "small", "Text2Brush");
+            words.VerticalAlignment = VerticalAlignment.Center;
+            rows.Children.Add(Kit.Wrap(words, Directory.Exists(full) ? Kit.Button("Open folder", () => Workspace.Core.Platform.OpenPath(full), "link") : null));
+        }
+        return rows;
+    }
 
     /// <summary>Execution Overview as a table: #, Task, Agent, Status, Time, Files, and a details arrow at the far right.</summary>
     private Control? ExecutionOverview(Session session)
@@ -146,6 +165,7 @@ public sealed partial class HomePage
     {
         if (session.Mode != "build" && session.Changes.Count == 0) return null;
         var rows = ChangeRows(session);
+        if (rows.Count == 0 && InstalledNote(session) is { } installed) return installed;
         var heading = Kit.Row(8, Kit.Text("Changes", "subtitle"));
         if (rows.Count == 0)
         {
@@ -155,13 +175,19 @@ public sealed partial class HomePage
         }
         var added = session.Changes.Sum(change => change.Added ?? 0);
         var removed = session.Changes.Sum(change => change.Removed ?? 0);
-        heading.Children.Add(Kit.Text($"{rows.Count} file{(rows.Count == 1 ? "" : "s")} · +{added:N0} -{removed:N0}", "caption", "Text2Brush"));
+        heading.Children.Add(Kit.Text($"{rows.Count} file{(rows.Count == 1 ? "" : "s")}" + (added + removed > 0 ? $" · +{added:N0} -{removed:N0}" : ""), "caption", "Text2Brush"));
         heading.Children.Add(Kit.Button("Open in Changes", () => Window.ShowChanges(), "link"));
-        var table = Kit.Column(0, TableLine(TableGrid(ChangeColumns, [Cell("File", "caption", "Text2Brush"), Cell("Status", "caption", "Text2Brush"), Cell("Lines", "caption", "Text2Brush")], header: true), header: true));
+        var table = Kit.Column(0);
         table.Name = "ChangesTable";
         Control RowOf(ChangeRow row)
         {
-            var path = Cell(row.Path); ToolTip.SetTip(path, row.Tooltip);
+            // The name is what people look for; the folder it is in stands behind it.
+            var cut = row.Path.LastIndexOf('/');
+            var name = Cell(cut < 0 || row.Path.Contains(" -> ") ? row.Path : row.Path[(cut + 1)..]);
+            var folder = cut < 0 || row.Path.Contains(" -> ") ? null : Cell(row.Path[..cut], "caption", "Text3Brush");
+            var path = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { name } };
+            if (folder is not null) { Grid.SetColumn(folder, 1); path.Children.Add(folder); }
+            ToolTip.SetTip(path, row.Tooltip);
             return TableLine(TableGrid(ChangeColumns, [path, Kit.Badge(row.Status, row.Tone), LinesCell(row.Lines)], header: false));
         }
         // Five files at a time: the rest sit behind one "Show more" button at the bottom of the table.
@@ -169,7 +195,9 @@ public sealed partial class HomePage
         if (rows.Count > ChangesShownByDefault)
         {
             var rest = Kit.Column(0);
-            foreach (var row in rows.Skip(ChangesShownByDefault)) rest.Children.Add(RowOf(row));
+            const int most = 60;
+            foreach (var row in rows.Skip(ChangesShownByDefault).Take(most)) rest.Children.Add(RowOf(row));
+            if (rows.Count > ChangesShownByDefault + most) rest.Children.Add(TableLine(Cell($"{rows.Count - ChangesShownByDefault - most} more are in Changes", "small", "Text2Brush")));
             rest.IsVisible = false;
             var more = new Button { Name = "ChangesShowMore", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, MinHeight = 26, Padding = new Thickness(0, 2) };
             more.Classes.Add("subtle");
@@ -184,7 +212,7 @@ public sealed partial class HomePage
             table.Children.Add(rest);
             table.Children.Add(more);
         }
-        return Kit.Column(6, heading, TableFrame(table));
+        return Kit.Column(6, heading, TableFrame(table), InstalledNote(session));
     }
 
     private const int ChangesShownByDefault = 5;

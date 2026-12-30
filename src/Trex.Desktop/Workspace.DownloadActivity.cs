@@ -42,7 +42,7 @@ public partial class Workspace
                             At = item.UpdatedAt,
                             Kind = RuntimeEventKind.DownloadChanged,
                             NativeId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(item.Id))),
-                            Title = "App download · " + (item.Group is { IsOwner: true } owner ? owner.Title : item.Name),
+                            Title = (AgentDownloads.Owns(item) ? "Download · " : "App download · ") + (item.Group is { IsOwner: true } owner ? owner.Title : item.Name),
                             Detail = item.Purpose,
                             State = item.State.ToString(),
                         });

@@ -238,6 +238,16 @@ public sealed record AgentInvocation
     public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(60);
     public IReadOnlyList<SkillContext> Skills { get; init; } = [];
     public IReadOnlyList<McpServerSpec> McpServers { get; init; } = [];
+    /// <summary>
+    /// T-Rex's own tools that never ask the person anything (TrexControlBridge.Lease, openOnly), handed to an agent that takes tool servers as
+    /// ordinary tools of its own. Its other tools stay with the gateway, which asks about each exact call.
+    /// </summary>
+    public McpServerSpec? OwnTools { get; init; }
+    /// <summary>
+    /// Asks the person the questions an agent sends and gives their answer back inside the same run (tool ask_person). Null: the agent asks in
+    /// its reply, which ends the run.
+    /// </summary>
+    public Func<System.Text.Json.JsonElement, CancellationToken, Task<string>>? AskPerson { get; init; }
     /// <summary>Use T-Rex's gateway even when this adapter has native MCP (for resource-only servers).</summary>
     public bool ForceGateway { get; init; }
     /// <summary>Optional exact server/tool allowlist. Null allows the approved request's tools; empty permits no calls.</summary>
@@ -279,6 +289,8 @@ public enum AgentSurface { Activity, Browser, Terminal }
 public sealed record AgentActivity(ActivityKind Kind, string Text)
 {
     public string Command { get; init; } = "";
+    /// <summary>What the command is for, in the agent's own words, when it says so.</summary>
+    public string Purpose { get; init; } = "";
     public string? Stdout { get; init; }
     public string? Stderr { get; init; }
     public double? Seconds { get; init; }
@@ -389,6 +401,8 @@ public interface IAgentAdapter
     bool FollowsPlanningProtocol => true;
     /// <summary>True only when the agent has native subagents and a documented way to choose their model per run.</summary>
     bool SupportsSubagentModel => false;
+    /// <summary>True when each run can be given tool servers of its own, so T-Rex can answer tool calls inside the run (HostedToolServer).</summary>
+    bool TakesToolServers => false;
     /// <summary>Sub-agent switches T-Rex can pass to this agent (disable, limit, model). None unless the CLI documents them.</summary>
     SubagentSupport Subagents => SubagentSupport.NotControllable;
     /// <summary>Read-only execution is enforced by the adapter's process/API boundary, not a prompt alone.</summary>

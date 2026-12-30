@@ -265,6 +265,7 @@ public sealed class SessionStore
             // A session saved before the escapes were stripped keeps them until something rewrites it. Cleaning on read means the chats that
             // already carry them stop drawing them, without waiting for a new run.
             if (Sanitize(session)) Save(session);
+            Trex.Core.Projects.LibraryFolders.Clean(session);
             return session;
         }
         catch (Exception ex) when (ex is JsonException or IOException or ArgumentException)

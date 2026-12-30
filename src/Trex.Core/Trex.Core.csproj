@@ -18,6 +18,8 @@
     <EmbeddedResource Include="Spino\Revit\helpers.txt" LogicalName="Trex.Core.Spino.Revit.helpers" />
     <EmbeddedResource Include="Skills\skills-catalog.json" LogicalName="Trex.Core.Skills.skills-catalog.json" />
     <EmbeddedResource Include="Skills\mcp-catalog.json" LogicalName="Trex.Core.Skills.mcp-catalog.json" />
+    <EmbeddedResource Include="Skills\tools-library.json" LogicalName="Trex.Core.Skills.tools-library.json" />
+    <EmbeddedResource Include="Skills\workflows.json" LogicalName="Trex.Core.Skills.workflows.json" />
     <EmbeddedResource Include="Integrations\Pins\*" LogicalName="Trex.Core.Integrations.Pins.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Integrations\tool-sizes.json" LogicalName="Trex.Core.Integrations.tool-sizes.json" />
     <EmbeddedResource Include="Connections\Locks\*" LogicalName="Trex.Core.Connections.Locks.%(Filename)%(Extension)" />

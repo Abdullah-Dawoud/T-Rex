@@ -13,8 +13,8 @@ public static class HostIdentity
     /// Agents on Windows often write bash into PowerShell and lose a turn to the error. Windows PowerShell 5.1 has no && or ||
     /// and rewrites some native output, so the habits that fail are named once, up front.
     /// </summary>
-    public const string WindowsShellHint = "Shell on this computer is Windows PowerShell: do not chain with && or || (use ; or if ($?) { }); "
-        + "quote paths that hold spaces; use $env:NAME, not $NAME; do not redirect stderr of native programs with 2>&1; write files with -Encoding utf8.";
+    public const string WindowsShellHint = "Shell on this computer is Windows PowerShell 5.1: it has no && or || (; and if ($?) { } do that), paths with spaces need quotes, "
+        + "$env:NAME reads a variable, 2>&1 garbles the errors of native programs, and -Encoding utf8 keeps text right.";
 
     // Not part of For(): every chat prompt carries that text, and a greeting must stay small. Task prompts add it (see RequestEngine).
     public static string For(IAgentAdapter adapter, string? model) => Instructions

@@ -152,6 +152,8 @@ public sealed class SpinoConversation : IDisposable
             if (muted) { ForgetHeard(); _voice?.StopListening(); }
             else _voice?.Listen(continuous: true, duplex: Settings.SpinoBargeIn);
         }
+        // Muted in the middle of a sentence: it isn't heard to its end, so Spino is no longer hearing one.
+        if (muted && Activity == SpinoActivity.Hearing) SetActivity(SpinoActivity.Listening);
         Changed?.Invoke();
     }
 
@@ -614,7 +616,7 @@ public sealed class SpinoConversation : IDisposable
             TurnTimed?.Invoke(timings);
             if (turn.Handoff.Length > 0) Handoff?.Invoke(turn.Handoff);
             PendingChanged?.Invoke(Engine.Pending);
-            Answer(new SpinoHistoryEntry(DateTimeOffset.Now, false, turn.Reply, timings, turn.Actions), spoken: spoken, chat);
+            Answer(new SpinoHistoryEntry(DateTimeOffset.Now, false, turn.Reply, timings, turn.Actions) { Calls = turn.Calls }, spoken: spoken, chat);
         }
         finally { _turns.Release(); }
     }
@@ -682,10 +684,12 @@ public sealed class SpinoConversation : IDisposable
     /// </summary>
     internal static SpinoChatLine Line(SpinoHistoryEntry entry)
     {
-        if (entry.FromPerson || entry.Actions is not { Count: > 0 } actions) return new SpinoChatLine(entry.FromPerson, entry.Text);
+        if (entry.FromPerson) return new SpinoChatLine(true, entry.Text);
+        var words = SpinoNotes.Without(entry.Text);   // a note the model once wrote itself says nothing about what was done
+        if (entry.Actions is not { Count: > 0 } actions) return new SpinoChatLine(false, words);
         var done = string.Join("; ", actions.TakeLast(14));
         if (done.Length > 700) done = done[..700] + "…";
-        return new SpinoChatLine(false, (entry.Text.Length > 0 ? entry.Text + "\n" : "") + "[done: " + done + "]");
+        return new SpinoChatLine(false, (words.Length > 0 ? words + "\n" : "") + SpinoNotes.Of(done)) { Calls = entry.Calls };
     }
 
     private string _modelKey = "";

@@ -31,6 +31,7 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
     public virtual int PromptOverheadTokens => 128;
     public virtual bool RetriesOnceAfterEarlyStop => false;
     public virtual bool SupportsSubagentModel => false;
+    public virtual bool TakesToolServers => false;
     public virtual SubagentSupport Subagents => SubagentSupport.NotControllable;
     public virtual IReadOnlySet<OsKind> SupportedPlatforms { get; } = new HashSet<OsKind> { OsKind.Windows, OsKind.MacOS, OsKind.Linux };
     public virtual int MaxConcurrentRuns => 2;
@@ -143,27 +144,32 @@ public abstract partial class CliAgentAdapter : IAgentAdapter
         var optional = skills.Where(skill => !skill.Assigned).ToList();
         if (assigned.Count > 0)
         {
-            builder.Append("\n\nSKILLS CHOSEN FOR THIS TASK (chosen for this step by you or T-Rex's planner: read each SKILL.md before you start and apply it to this assignment; "
-                + "if one turns out not to fit, say why in your result. A skill never grants permission):\n");
+            builder.Append("\n\nSKILLS CHOSEN FOR THIS TASK (by you or T-Rex's planner; each SKILL.md holds the instructions. "
+                + "One that turns out not to fit can be left out, with a word why. A skill grants no permission):\n");
             AppendSkills(builder, assigned);
         }
         if (optional.Count > 0)
         {
             builder.Append(assigned.Count > 0 ? "\nOTHER SKILLS" : "\n\nSKILLS")
-                .Append(" (optional guidance; use one only when it fits your assignment, and read its SKILL.md first. A skill never grants permission):\n");
+                .Append(" (optional; the SKILL.md of one that fits your work holds its instructions. A skill grants no permission):\n");
             AppendSkills(builder, optional);
         }
         return builder.AppendLine().AppendLine(HostIdentity.Instructions).ToString();
     }
 
-    private static void AppendSkills(StringBuilder builder, IEnumerable<SkillContext> skills)
+    private static void AppendSkills(StringBuilder builder, IReadOnlyList<SkillContext> skills)
     {
+        // Skills in the same folder share its path, so it is written once: thirty full paths cost more than what the skills say.
+        var home = skills.Select(skill => Path.GetDirectoryName(skill.Folder) ?? "").GroupBy(folder => folder, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count()).First() is { } most && most.Key.Length > 0 && most.Count() > 1 ? most.Key : null;
+        if (home is not null) builder.Append("Instructions: ").Append(Path.Combine(home, "<name in brackets>", "SKILL.md")).Append('\n');
         foreach (var skill in skills)
         {
             // One line per skill, said once: what it is, and where its instructions are. The line is never blank and never repeated.
             var blurb = Trex.Core.Skills.SkillBlurb.One(skill.Guidance, skill.Description);
             builder.Append("- ").Append(skill.Name).Append(blurb.Length > 0 ? ": " + blurb : "")
-                .Append(" (instructions: ").Append(Path.Combine(skill.Folder, "SKILL.md")).Append(")\n");
+                .Append(home is not null && string.Equals(Path.GetDirectoryName(skill.Folder), home, StringComparison.OrdinalIgnoreCase)
+                    ? " [" + Path.GetFileName(skill.Folder) + "]\n" : " (instructions: " + Path.Combine(skill.Folder, "SKILL.md") + ")\n");
             if (skill.Assigned && skill.AssignedReason.Length > 0) builder.Append("  Chosen because: ").Append(skill.AssignedReason).Append('\n');
             if (skill.InlineInstructions is { Length: > 0 } inline)
                 builder.Append("  Instructions:\n").Append(inline).Append('\n');

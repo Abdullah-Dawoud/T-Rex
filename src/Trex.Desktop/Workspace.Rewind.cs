@@ -36,7 +36,7 @@ public sealed partial class Workspace
     /// With <paramref name="keepTarget"/> the chosen turn stays; without it the turn is removed as well.
     /// Returns the turn to continue from (null when nothing remains), or false when the rewind could not run.
     /// </summary>
-    internal async Task<(bool Ok, Session? ContinueFrom)> RewindAsync(string turnId, bool keepTarget, bool restoreFiles)
+    internal async Task<(bool Ok, Session? ContinueFrom)> RewindAsync(string turnId, bool keepTarget, bool restoreFiles, bool quiet = false)
     {
         if (IsRunning)
         {
@@ -65,6 +65,7 @@ public sealed partial class Workspace
         Session? last = Core.Sessions.Load(result.Kept[^1].Id) ?? result.Kept[^1];
         Session = null; // ShowSession would otherwise treat the same id as already shown
         ShowSession(last);
+        if (quiet) return (true, last);
         var toast = RewindToast(keepTarget, result.Removed.Count, restoreRequested, result.FilesRestored);
         Ui?.Toast(toast.Title, toast.Message, toast.Kind);
         return (true, last);

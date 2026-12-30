@@ -193,7 +193,7 @@ public sealed partial class RequestEngine
             Session.ExecutionBudget ??= _options.Budget;
             Session.ExecutionDecision = CollaborationExecution.Decide(Intent, Session.Tasks, _options.MaxParallel, isolatedText);
         }
-        AddTimeline(TimelineKind.Info, Session.ExecutionDecision.Explanation);
+        // Kept in the record for the technical view. It is T-Rex's own reasoning about scheduling, not news for the person who asked.
         Save();
     }
 

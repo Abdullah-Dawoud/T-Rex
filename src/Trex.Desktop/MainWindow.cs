@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     internal bool SidebarCollapsed => _sidebarCollapsed;
 
     private Control? _navDefault;
+    /// <summary>Where "Back to T-Rex" in Settings goes: the last page on T-Rex's side, never Spino, which has its own side.</summary>
     private string _previousPage = "home";
 
     /// <summary>
@@ -116,7 +117,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
             return;
         }
         var settings = _current is SettingsPage page && !_sidebarCollapsed ? page : null;
-        _navBody.Content = settings is null ? _navDefault : settings.SidebarView(() => Navigate(_previousPage is "settings" ? "home" : _previousPage));
+        _navBody.Content = settings is null ? _navDefault : settings.SidebarView(() => Navigate(_previousPage));
     }
 
     // ── the two sides: T-Rex and Spino ────────────────────────────────────
@@ -1073,7 +1074,7 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
     public void Navigate(string id)
     {
         if (!_pages.TryGetValue(id, out var page)) return;
-        if (_current is not null && _current.Id != "settings") _previousPage = _current.Id;
+        if (_current is not null && _current.Id is not ("settings" or "spino")) _previousPage = _current.Id;
         _current = page;
         _panelAskedFor = false;
         ApplySidebarContent();
@@ -1315,6 +1316,17 @@ public sealed partial class MainWindow : Window, IWorkspaceUi
         var shown = ToastText(message);
         if (!string.Equals(shown, message, StringComparison.Ordinal)) _workspace.Core.Log.Write("toast_shortened", new { title, message });
         _toasts?.Show(new Notification(title, shown, kind switch { ToastKind.Success => NotificationType.Success, ToastKind.Error => NotificationType.Error, _ => NotificationType.Information }, TimeSpan.FromSeconds(kind == ToastKind.Error ? 10 : 5)));
+    }
+
+    public void Toast(string title, string message, ToastKind kind, string action, Action run)
+    {
+        var shown = Kit.Column(6, Kit.Text(title, "subtitle"), Kit.Text(message, "small"));
+        foreach (var text in shown.Children.OfType<TextBlock>()) text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var button = Kit.Button(action, run, "link");
+        shown.Children.Add(button);
+        shown.Margin = new Avalonia.Thickness(14, 12);
+        // Long enough to read it and decide.
+        _toasts?.Show(shown, kind switch { ToastKind.Success => NotificationType.Success, ToastKind.Error => NotificationType.Error, _ => NotificationType.Information }, TimeSpan.FromSeconds(20));
     }
 
     /// <summary>A toast message that fits the toast: cut at a word boundary, never mid-word, and only when it has to be.</summary>

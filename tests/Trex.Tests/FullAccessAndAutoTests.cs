@@ -202,12 +202,13 @@ public sealed class FullAccessAndAutoTests
     }
 
     [Fact]
-    public void Video_is_rendered_to_a_temporary_file_and_moved_into_place_only_after_it_is_checked()
+    public void Working_files_do_not_stay_beside_the_result_and_no_program_is_named_for_making_it()
     {
         // Live: a half-written final .mp4 was opened by the previewer and Windows reported 0xc00d36f2.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Trex.Core", "Orchestration", "RequestEngine.cs"));
-        Assert.Contains("Build files under _tmp/ first", source);
-        Assert.Contains("never write a final file directly", source);
+        // The person's rule since: a fact about the folder, no order on how to write a file.
+        Assert.Contains("Only the results belong in the folder at the end", source);
+        Assert.DoesNotContain("never write a final file directly", source);
         // The rule is tool-neutral: it never names the program that renders the file.
         Assert.DoesNotContain("-movflags", source);
     }

@@ -157,7 +157,6 @@ public class CapabilityTreeTests
         Assert.Empty(CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", blender: true));
         Assert.Empty(CreativeProduction.Gaps("Make a video ad", blender: false));
         Assert.All(CreativeProduction.Gaps("Make a 3D video ad", blender: false), gap => Assert.False(gap.Blocking));
-        Assert.DoesNotContain("FFmpeg", CreativeProduction.Bridge + CreativeProduction.Guidance(false));
     }
 
     [Fact]

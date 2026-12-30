@@ -213,7 +213,8 @@ public sealed class ProcessRunner
         string error = "";
         try
         {
-            using var timeout = new CancellationTokenSource(ProcessLimits.Clamp(request.Timeout, ProcessLimits.HardLifetime));
+            var lifetime = ProcessLimits.Clamp(request.Timeout, ProcessLimits.HardLifetime);
+            using var timeout = new CancellationTokenSource(lifetime);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
             // The output readers stop on their own token, never on the deadline itself: after a stop or a kill they still read what the
             // program printed up to its end, so a last line (a command it started) is not lost. They are stopped only after the drain waits.
@@ -229,7 +230,11 @@ public sealed class ProcessRunner
                     {
                         await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(silenceLimit.TotalSeconds / 4, 0.05, 5)), linked.Token).ConfigureAwait(false);
                         var quiet = TimeSpan.FromSeconds((started.ElapsedTicks - Interlocked.Read(ref lastOutput)) / (double)Stopwatch.Frequency);
-                        if (quiet < silenceLimit) continue;
+                        // A large file on a slow line outlasts the ceiling. While it still arrives, the end moves with it, up to the far limit.
+                        if (lifetime == ProcessLimits.HardLifetime && started.Elapsed > lifetime - TimeSpan.FromMinutes(1) && started.Elapsed < ProcessLimits.DownloadLifetime
+                            && ProgramWork.DownloadedWithin(pid, TimeSpan.FromSeconds(60))) timeout.CancelAfter(TimeSpan.FromMinutes(2));
+                        // An agent says nothing while its command downloads or builds: that is waiting, not a hang.
+                        if (quiet < silenceLimit || ProgramWork.WorkedWithin(pid, TimeSpan.FromSeconds(30))) continue;
                         silent = true;
                         timeout.Cancel();
                         return;

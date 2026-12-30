@@ -10,7 +10,7 @@ namespace Trex.Desktop.Tests;
 /// </summary>
 public sealed class RunWordLiteralsTests
 {
-    private static readonly string[] Words = ["Completed", "Failed", "Stopped by you", "Incomplete"];
+    private static readonly string[] Words = ["Completed", "Not finished", "Stopped by you", "Incomplete"];
 
     /// <summary>Files that put a word for a run in front of a person. Each one takes its word from the table.</summary>
     private static readonly string[] Surfaces =
@@ -76,7 +76,7 @@ public sealed class RunWordLiteralsTests
     {
         var table = Code("src/Trex.Core/Sessions/RunOutcomeWords.cs");
         Assert.Contains("public const string Completed = \"Completed\";", table);
-        Assert.Contains("public const string Failed = \"Failed\";", table);
+        Assert.Contains("public const string Failed = \"Not finished\";", table);
         Assert.Contains("public const string StoppedByYou = \"Stopped by you\";", table);
         Assert.Contains("public const string Incomplete = \"Incomplete\";", table);
     }

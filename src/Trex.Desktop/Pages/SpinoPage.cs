@@ -226,7 +226,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         var layout = new DockPanel();
         DockPanel.SetDock(bottom, Dock.Bottom);
         layout.Children.Add(bottom);
-        layout.Children.Add(_chatScroll);
+        layout.Children.Add(ChatFollow);
         return layout;
     }
 
@@ -392,7 +392,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         });
         conversation.Saying += words => Dispatcher.UIThread.Post(() =>
         {
-            if (ReferenceEquals(_listening, conversation) && conversation.History.ChatId == CurrentChatId && conversation.Activity != SpinoActivity.Idle) ShowLiveAnswer(words);
+            if (ReferenceEquals(_listening, conversation) && conversation.History.ChatId == CurrentChatId && conversation.Activity != SpinoActivity.Idle) { ShowLiveAnswer(words); VoiceAnswering(words); }
         });
         conversation.Partial += words => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_listening, conversation)) { _live.Text = words; Flow(_live); VoiceHeard(words); } });
         conversation.Level += level => _voiceLevel = Math.Max(_voiceLevel, level);
@@ -404,6 +404,10 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         LoadHistory();
         ShowTalkState();
     }
+
+    /// <summary>The chat keeps its newest line in view, also while an answer is written or the words being said push it up, until the person scrolls away.</summary>
+    private FollowScrollView ChatFollow => _chatFollow ??= new FollowScrollView(_chatScroll);
+    private FollowScrollView? _chatFollow;
 
     private void ShowTalkState()
     {
@@ -436,8 +440,8 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         ShowChatInVoice(entries);
         if (entries.Count == 0)
             _chat.Children.Add(Kit.Text("Nothing here yet. Type a request, or press the wave button and talk.", "small"));
-        foreach (var entry in entries) AddBubble(entry, scroll: false);
-        Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+        foreach (var entry in entries) AddBubble(entry);
+        ChatFollow.JumpToLatest();
     }
 
     /// <summary>The answer while it is being written; the finished one takes its place.</summary>
@@ -453,7 +457,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
             _chat.Children.Add(_liveAnswer);
         }
         _liveAnswer.Child = Markdown.View(words, 880, text => _ = Window.CopyAsync(text));
-        Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+        ChatFollow.ContentChanged();
     }
 
     private void EndLiveAnswer()
@@ -470,7 +474,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         _chat.Children.Add(live);
     }
 
-    internal void AddBubble(SpinoHistoryEntry entry, bool scroll = true)
+    internal void AddBubble(SpinoHistoryEntry entry)
     {
         if (_chat.Children.Count == 1 && _chat.Children[0] is TextBlock) _chat.Children.Clear();
         // What the person said sits in a bubble; what Spino answers is plain text on the page, like every other chat they know. The steps
@@ -493,7 +497,8 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
         }
         AutomationProperties.SetName(bubble, (entry.FromPerson ? "You: " : "Spino: ") + entry.Text);
         _chat.Children.Add(bubble);
-        if (scroll) Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+        // The person's own new message always comes into view; an answer does unless they are reading further up.
+        if (entry.FromPerson) ChatFollow.JumpToLatest(); else ChatFollow.ContentChanged();
     }
 
     /// <summary>"3 steps · 2.4s", which opens to the steps in order and the exact times. Nothing for an answer that took no step and no time.</summary>
@@ -544,7 +549,7 @@ public sealed partial class SpinoPage(MainWindow window) : AppPage(window)
     }
 
     private static void Flow(TextBlock block) =>
-        block.FlowDirection = SpinoEngine.IsArabic(block.Text ?? "") ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        block.FlowDirection = RtlText.IsRtl(block.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     // ── settings ────────────────────────────────────────────────────────
 

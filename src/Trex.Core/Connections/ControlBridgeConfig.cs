@@ -16,7 +16,7 @@ namespace Trex.Core.Connections;
 public static class ControlBridgeConfig
 {
     /// <summary>What every agent is told when the control tools are available.</summary>
-    public const string Hint = "\n\nMCP server \"trex_control\" is your hands in T-Rex: side panel, browser, file viewer, terminal, tools, threads, connections. Do whatever the user asks yourself, with your tools; never answer with a link or steps when you can act. Anything to show or open goes in T-Rex's own panel through trex_control. To use a page like a person, call browser_look, then browser_click and browser_type; opening a ready-made address is not typing or clicking. Say only what you really did. If a tool fails or is missing, try another you have, trex_control first, before you say you cannot. Use the smallest thing that does the job: what you know, then what you have, and a new tool or skill only when it clearly makes the result better or possible. A small request needs none. When you do lack something, before you plan or in the middle, call ability_find with a few words: it knows every skill and tool here or addable, its size and whether this computer can run it. Take the lightest that fits, load one skill at a time, and if one fails take the next. Publishing, sending, paying and deleting always need the person's yes. A thread is a helper chat you own: start one only for work that is large with many steps of its own or off the topic of this chat, never for a simple action; then read its result and answer for it.";
+    public const string Hint = "\n\nThe trex_control tools act inside T-Rex for you: side panel, browser, file viewer, terminal, tools, helper chats, connections. What the person wants opened or shown appears in T-Rex's own panel. browser_look, browser_click and browser_type use a page as a person does; opening a ready-made address is not typing or clicking. When one way fails, another tool often works. ability_find knows every skill and tool here, thousands of free ones and ready combinations for whole jobs: one question holds all your needs and answers at once, and a tool made for the job usually beats a substitute built by hand. The lightest that fits is usually enough; large installs and unused skills cost time and tokens. Publishing, sending, paying and deleting wait for the person's yes. A helper chat starts from nothing, so it pays off only for large separate work, and its result is yours to answer for.";
 
     /// <summary>The variable that points OpenCode at the configuration file T-Rex writes for it.</summary>
     public const string OpenCodeConfigVariable = "OPENCODE_CONFIG";
@@ -51,6 +51,15 @@ public static class ControlBridgeConfig
         };
         var path = Path.Combine(Path.GetFullPath(tokenFolder), $"opencode-{Key(project, "opencode")}.json");
         return Document(path, "mcp", entry, spec.Name) ? path : null;
+    }
+
+    /// <summary>One file with every server T-Rex answers for a single OpenCode run. The caller deletes it when the run ends. Null when it cannot be written.</summary>
+    internal static string? OpenCodeRunConfig(IEnumerable<McpServerSpec> servers, string folder)
+    {
+        var path = Path.Combine(Path.GetFullPath(folder), "opencode-run-" + Guid.NewGuid().ToString("N") + ".json");
+        var entries = new JsonObject();
+        foreach (var server in servers) entries[server.Name] = OpenCodeRemoteEntry(server);
+        return DocumentAll(path, "mcp", entries) ? path : null;
     }
 
     /// <summary>OpenCode's entry for a server T-Rex serves over HTTP: its address and the bearer token in the Authorization header.</summary>
@@ -284,7 +293,10 @@ public static class ControlBridgeConfig
     }
 
     /// <summary>Writes a configuration file holding only the one entry, readable by the user alone. False when it cannot be written.</summary>
-    private static bool Document(string path, string section, JsonObject entry, string name = TrexControlBridge.ServerName)
+    private static bool Document(string path, string section, JsonObject entry, string name = TrexControlBridge.ServerName) =>
+        DocumentAll(path, section, new JsonObject { [name] = entry });
+
+    private static bool DocumentAll(string path, string section, JsonObject entries)
     {
         string? temp = null;
         try
@@ -292,7 +304,7 @@ public static class ControlBridgeConfig
             var folder = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(folder);
             Platform.SecureFile.RestrictDirectory(folder);
-            var root = new JsonObject { [section] = new JsonObject { [name] = entry } };
+            var root = new JsonObject { [section] = entries };
             temp = path + ".trex-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             Platform.SecureFile.RestrictFile(temp);

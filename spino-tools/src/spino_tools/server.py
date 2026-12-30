@@ -487,16 +487,35 @@ def app_guide_save(name: str, text: str, apps: list[str] | None = None) -> dict:
         return _error(exc)
 
 
+def _closed(name: str, result: dict) -> dict:
+    """An app told to close may ask something first (save the changes?): until that is answered it is still open, and the result says so
+    instead of calling it closed."""
+    io = control.hands().io
+    if not hasattr(io, "closing_dialog"):
+        return result
+    until = time.monotonic() + 2
+    while io.find_window(name):
+        if dialog := io.closing_dialog(name):
+            return {"ok": False, "still_open": True, "dialog": dialog, "error": "It is still open: it asks something before it closes. "
+                    "Answer it the way the person said; ask them only when they didn't say."}
+        if time.monotonic() > until:
+            return {**result, "still_open": True}
+        time.sleep(0.1)
+    return result
+
+
 @mcp.tool(annotations=OPEN)
 def close_app(name: str) -> dict:
     """Close an app normally (it may ask to save)."""
     try:
         closed = apps.close_app(name, force=False)
-        if closed.get("ok") or closed.get("refused_system_processes"):
+        if closed.get("ok"):
+            return _closed(name, closed)
+        if closed.get("refused_system_processes"):
             return closed
         close_window = getattr(control.hands().io, "close_window", None)
         title = close_window(name) if close_window else ""
-        return {"ok": True, "closed": [title]} if title else closed
+        return _closed(name, {"ok": True, "closed": [title]}) if title else closed
     except (ValueError, RuntimeError, OSError) as exc:
         return _error(exc)
 

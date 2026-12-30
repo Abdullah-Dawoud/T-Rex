@@ -27,6 +27,7 @@ public sealed class QuestionOption
 public static class InteractiveQuestions
 {
     public const int MaxQuestions = 8;
+    public const int MaxOptions = 12;
     public const int MaxAnswerLength = 4000;
     public static void Normalize(PendingQuestion pending)
     {
@@ -37,7 +38,7 @@ public static class InteractiveQuestions
         {
             if (string.IsNullOrWhiteSpace(question.Prompt) || question.Prompt.Length > 2000 || !ids.Add(question.Id))
                 throw new ArgumentException("Clarification questions need distinct identifiers and concise prompts.");
-            if (question.Options.Count > 6 || question.Options.Any(option => string.IsNullOrWhiteSpace(option.Id) || string.IsNullOrWhiteSpace(option.Label) || option.Label.Length > 200 || option.Description.Length > 500)
+            if (question.Options.Count > MaxOptions || question.Options.Any(option => string.IsNullOrWhiteSpace(option.Id) || string.IsNullOrWhiteSpace(option.Label) || option.Label.Length > 200 || option.Description.Length > 500)
                 || question.Options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != question.Options.Count)
                 throw new ArgumentException("Clarification choices must have distinct identifiers and concise labels.");
         }
@@ -95,24 +96,39 @@ public static class InteractiveQuestions
             : string.Join("\n", pending.Questions.Select(question => question.Prompt + ": " + Answer(question)));
     }
 
-    /// <summary>A bounded shared JSON protocol also works through text-only CLI adapters.</summary>
+    /// <summary>
+    /// A bounded shared JSON protocol also works through text-only CLI adapters. The shape is an agent's, so it is put in order here instead of
+    /// refused: a question with eight good choices once ended a whole request, because six were allowed.
+    /// </summary>
     public static List<InteractiveQuestion> Parse(JsonElement root)
     {
         if (!root.TryGetProperty("questions", out var items)) return [];
-        if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() is < 1 or > MaxQuestions) throw new ArgumentException("questions must contain one to eight items.");
+        if (items.ValueKind != JsonValueKind.Array) return [];
+        static string Short(string text, int length) => text.Length <= length ? text : text[..(length - 1)].TrimEnd() + "…";
         var result = new List<InteractiveQuestion>();
         foreach (var item in items.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object) throw new ArgumentException("Each clarification question must be an object.");
+            if (result.Count == MaxQuestions) break;
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is { } plain && !string.IsNullOrWhiteSpace(plain))
+                result.Add(new() { Id = $"question-{result.Count + 1}", Prompt = Short(plain.Trim(), 2000) });
+            if (item.ValueKind != JsonValueKind.Object) continue;
             string Text(JsonElement value, string name) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
             bool Flag(string name) => item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-            var question = new InteractiveQuestion { Id = Text(item, "id"), Prompt = Text(item, "prompt"), Optional = Flag("optional"), MultiSelect = Flag("multi_select") };
-            if (question.Id.Length == 0) question.Id = $"question-{result.Count + 1}";
+            var question = new InteractiveQuestion { Id = Text(item, "id"), Prompt = Short((Text(item, "prompt") is { Length: > 0 } prompt ? prompt : Text(item, "question")).Trim(), 2000), Optional = Flag("optional"), MultiSelect = Flag("multi_select") };
+            if (question.Prompt.Length == 0) continue;
+            if (question.Id.Trim().Length == 0 || result.Any(other => other.Id == question.Id)) question.Id = $"question-{result.Count + 1}-{question.Id}".TrimEnd('-');
             if (item.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array)
                 foreach (var option in options.EnumerateArray())
                 {
-                    if (option.ValueKind != JsonValueKind.Object) throw new ArgumentException("Each clarification choice must be an object.");
-                    question.Options.Add(new() { Id = Text(option, "id"), Label = Text(option, "label"), Description = Text(option, "description") });
+                    if (question.Options.Count == MaxOptions) break;
+                    var choice = option.ValueKind == JsonValueKind.String ? new QuestionOption { Label = option.GetString() ?? "" }
+                        : option.ValueKind == JsonValueKind.Object ? new() { Id = Text(option, "id").Trim(), Label = Text(option, "label"), Description = Text(option, "description") } : new();
+                    if (string.IsNullOrWhiteSpace(choice.Label)) choice.Label = choice.Description.Length > 0 ? choice.Description : choice.Id;
+                    if (string.IsNullOrWhiteSpace(choice.Label)) continue;
+                    choice.Label = Short(choice.Label.Trim(), 200);
+                    choice.Description = Short(choice.Description, 500);
+                    if (question.Options.Any(other => other.Id == choice.Id)) choice.Id = "";
+                    question.Options.Add(choice);
                 }
             // Like a question id, a missing choice id is made up here, distinct from the ids the model did give.
             var next = 1;
@@ -123,7 +139,7 @@ public static class InteractiveQuestions
             }
             result.Add(question);
         }
-        Normalize(new() { Questions = result });
+        if (result.Count > 0) Normalize(new() { Questions = result });
         return result;
     }
 }

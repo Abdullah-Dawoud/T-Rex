@@ -74,7 +74,7 @@ public sealed class TrexCollaborationSummaryTests
         var result = TaskContributionProjection.Build(session);
         Assert.Equal(117, result.ElapsedSeconds); Assert.Equal(120, result.Participants.Sum(row => row.ActiveSeconds));
         Assert.Equal(130, result.Tokens); Assert.True(result.Partial); Assert.Equal(2, result.Participants.Length);
-        Assert.Equal("Failed · timed out", result.Participants.Single(row => row.Agent == "Reviewer").State);
+        Assert.Equal("Not finished · timed out", result.Participants.Single(row => row.Agent == "Reviewer").State);
     }
 
     [AvaloniaFact]
@@ -107,9 +107,8 @@ public sealed class TrexCollaborationSummaryTests
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, Source = RuntimeEventSource.Synthetic, RunId = "maker", Agent = "Local maker", At = start });
             RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.TaskCompleted, Source = RuntimeEventSource.Synthetic, State = "CompleteWithFallback", At = start.AddSeconds(117) });
             workspace.ShowSession(session); main.UpdateLayout();
-            var details = Assert.Single(main.GetVisualDescendants().OfType<Expander>(), item => item.Header is "Technical details" or "Errors and technical details");
-            Assert.False(details.IsExpanded);
-            details.IsExpanded = true;
+            main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Details of this answer, hidden")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
             var labels = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains(labels, text => text.Contains("Local maker")); Assert.Contains(labels, text => text.Contains("Local reviewer"));
@@ -133,6 +132,9 @@ public sealed class TrexCollaborationSummaryTests
                 Request = RevisionRequest.Prefix + "create a file named r30.txt with one line: hello r30", Outcome = new() { Reason = "Done", Seconds = 43 } };
             session.Runs.Add(new() { RunId = "maker", Agent = "Local maker", Model = "m", At = start, Seconds = 10, Outcome = "Ok", Usage = new() { InputTokens = 100, OutputTokens = 20 } });
             workspace.ShowSession(session); main.UpdateLayout();
+            main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Details of this answer, hidden")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout();
             var summary = main.GetVisualDescendants().OfType<Control>().Single(control => AutomationProperties.GetName(control) == "Execution summary");
             var labels = summary.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToArray();
             Assert.Contains(labels, text => text.Contains("create a file named r30.txt"));

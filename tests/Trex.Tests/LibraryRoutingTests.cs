@@ -47,7 +47,7 @@ public sealed class LibraryRoutingTests
         var prompt = CliAgentAdapter.WithSkills("Do it", [chosen, optional]);
         Assert.Contains("SKILLS CHOSEN FOR THIS TASK", prompt);
         Assert.Contains("Chosen because: the step renders a clip", prompt);
-        Assert.Contains("OTHER SKILLS (optional guidance", prompt);
+        Assert.Contains("OTHER SKILLS (optional;", prompt);
         Assert.True(prompt.IndexOf("- Video:", StringComparison.Ordinal) < prompt.IndexOf("OTHER SKILLS", StringComparison.Ordinal));
     }
 

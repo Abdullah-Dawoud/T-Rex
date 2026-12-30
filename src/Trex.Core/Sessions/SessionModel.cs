@@ -428,6 +428,8 @@ public sealed class Session
     public List<TimelineEntry> Timeline { get; set; } = [];
     public List<RunRecord> Runs { get; set; } = [];
     public string PartialResponse { get; set; } = "";
+    /// <summary>What the person sent while the request ran, oldest first, each with its place in the work.</summary>
+    public List<LiveMessage> LiveMessages { get; set; } = [];
     /// <summary>
     /// Set by /compact or the Compact Context button on the latest turn of a conversation: a short summary that replaces every
     /// turn up to and including this one when the next request builds its conversation context. Empty = never compacted.
@@ -437,6 +439,8 @@ public sealed class Session
     public int DroppedRuns { get; set; }
     public List<Artifact> Artifacts { get; set; } = [];
     public List<FileChange> Changes { get; set; } = [];
+    /// <summary>Library folders this request installed (a Python environment, node_modules), relative to its folder. Their files are not changes.</summary>
+    public List<string> InstalledFolders { get; set; } = [];
     public Dictionary<string, UsageReport> Usage { get; set; } = new();
     public List<string> Answers { get; set; } = [];
     public PendingQuestion? Question { get; set; }

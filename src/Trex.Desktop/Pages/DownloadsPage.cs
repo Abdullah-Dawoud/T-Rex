@@ -1,24 +1,42 @@
-using Trex.Core.Downloads;
-using Trex.Desktop.Ui;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
+using Trex.Core.Downloads;
+using Trex.Core.Integrations;
+using Trex.Desktop.Ui;
 using static Trex.Core.Downloads.DownloadManager;
 
 namespace Trex.Desktop.Pages;
 
-/// <summary>Profile-owned downloads, grouped only by explicit parent job/package identity.</summary>
+/// <summary>
+/// Everything that is being fetched or installed, whoever started it: T-Rex, a tool's setup, or an agent through its own command. What runs
+/// now stands first with its size, speed and time left; what ended follows by day.
+/// </summary>
 public sealed class DownloadsPage(MainWindow window) : AppPage(window)
 {
-    private readonly StackPanel _items = Kit.Column(12);
-    private readonly StackPanel _installs = Kit.Column(12);
-    private string _installSignature = "";
-    private readonly Dictionary<string, Action> _installLive = new(StringComparer.Ordinal);
+    private enum Filter { All, Running, Finished, Attention }
+
+    /// <summary>One line of the list: a file, a package with its files, or a tool's installation.</summary>
+    private sealed record Entry(string Key, string Name, DateTimeOffset At, bool Active, bool Attention, string Layout, Func<Control> Build);
+
+    private readonly StackPanel _items = Kit.Column(Kit.Space3);
     private readonly TextBlock _status = Kit.Text("", "small");
+    private readonly Control _empty = Kit.EmptyState(Icons.Download, "Nothing downloaded yet",
+        "Files your agents download, tools you install and updates appear here with their size, speed and time left.");
     // The empty page used to name a place to authorize a download and offer no way to get there.
-    private readonly Button _emptyAction = Kit.Button("Open Updates", () => { }, "primary", Icons.Download);
+    private readonly Button _emptyAction = Kit.Button("Open Updates", () => { }, "", Icons.Refresh);
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Action> _liveUpdates = new(StringComparer.Ordinal);
+    private readonly List<Action<Live>> _live = [];
+    private readonly Dictionary<Filter, Button> _tabs = [];
+    private readonly WrapPanel _tabRow = new();
+    private readonly TextBlock _now = Tile(), _nowMore = TileNote(), _left = Tile(), _leftMore = TileNote(), _got = Tile(), _gotMore = TileNote(), _free = Tile(), _freeMore = TileNote();
+    private readonly ProgressBar _disk = new() { Minimum = 0, Maximum = 1, Height = 4, MinWidth = 0, CornerRadius = new CornerRadius(2) };
+    private readonly Button _clear = Kit.Button("Clear finished", () => { }, "subtle", Icons.Trash);
+    private Control? _summary;
+    private Filter _filter;
     private string? _layoutSignature;
     private bool _refreshPending;
     public override string Id => "downloads";
@@ -26,214 +44,367 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
     public override string Icon => Icons.Download;
     public Task CurrentOperation { get; private set; } = Task.CompletedTask;
 
+    /// <summary>One reading of everything the page shows, so each line does not ask for the whole list again.</summary>
+    private sealed class Live(IReadOnlyList<DownloadSnapshot> downloads, IReadOnlyList<InstallJob> jobs)
+    {
+        public IReadOnlyList<DownloadSnapshot> Downloads { get; } = downloads;
+        public IReadOnlyList<InstallJob> Jobs { get; } = jobs;
+        private readonly Dictionary<string, DownloadSnapshot> _byId = downloads.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        public DownloadSnapshot? Get(string id) => _byId.GetValueOrDefault(id);
+    }
+
     protected override Control Build()
     {
         AutomationProperties.SetName(_emptyAction, "Open Updates");
+        _emptyAction.HorizontalAlignment = HorizontalAlignment.Center;
         _emptyAction.Click += (_, _) => { Window.Navigate("settings"); Window.Page<SettingsPage>("settings").ShowSection("updates"); };
-        var content = Kit.Column(16, Kit.Text("Downloads", "title"),
-            _status, _emptyAction, _installs, _items);
+        _clear.Click += (_, _) => _ = ClearFinishedAsync();
+        foreach (var filter in Enum.GetValues<Filter>())
+        {
+            var choice = filter;
+            _tabs[filter] = Kit.Button(filter.ToString(), () => { _filter = choice; Refresh(); }, "tab");
+            _tabRow.Children.Add(_tabs[filter]);
+        }
+        AutomationProperties.SetName(_disk, "Disk space used");
+        var tiles = new ResponsiveTiles(TileCard(Icons.Download, "Now", _now, _nowMore), TileCard(Icons.History, "Time left", _left, _leftMore),
+            TileCard(Icons.Check, "Downloaded", _got, _gotMore), TileCard(Icons.Computer, "Free space", _free, _freeMore, _disk));
+        _summary = tiles;
+        _status.IsVisible = false;
+        var content = Kit.Column(Kit.Space4, Kit.PageHeader("Downloads", "What T-Rex and your agents are fetching and installing.", _clear),
+            tiles, _tabRow, _status, _empty, _emptyAction, _items);
+        ((Control)content.Children[0]).Margin = default;
         AutomationProperties.SetName(content, "Download manager");
         content.AttachedToVisualTree += (_, _) => { Workspace.Core.Downloads.Changed += Changed; Workspace.Core.Integrations.Jobs.Changed += Changed; Refresh(); };
         content.DetachedFromVisualTree += (_, _) => { Workspace.Core.Downloads.Changed -= Changed; Workspace.Core.Integrations.Jobs.Changed -= Changed; };
-        return new ScrollViewer { Content = content, Padding = new Avalonia.Thickness(24) };
+        return Kit.Page(content);
     }
 
-    public override void OnShown() => Refresh();
+    public override void OnShown() { Say(""); Refresh(); }
+
     private void Changed()
     {
         lock (_items) { if (_refreshPending) return; _refreshPending = true; }
         Dispatcher.UIThread.Post(() => { lock (_items) _refreshPending = false; Refresh(); }, DispatcherPriority.Background);
     }
 
+    /// <summary>What an action could not do. It stays until the page is opened again or the next action.</summary>
+    private void Say(string text) { _status.Text = text; _status.IsVisible = text.Length > 0; }
+
     public void Refresh()
     {
-        var downloads = Workspace.Core.Downloads.GetAll();
-        var jobs = Workspace.Core.Integrations.Jobs.All();
-        RefreshInstalls(jobs);
-        var empty = downloads.Count == 0 && jobs.Count == 0;
-        _emptyAction.IsVisible = empty;
-        _status.Text = empty ? "No downloads yet. Downloads you authorize in setup or updates appear here." :
-            $"{downloads.Count(item => IsActive(item.State)) + jobs.Count(job => job.Active)} active · {downloads.Count + jobs.Count} recorded";
-        var signature = string.Join("\n", downloads.OrderBy(item => item.Id, StringComparer.Ordinal).Select(LayoutPart));
-        if (signature == _layoutSignature)
+        var live = new Live(Workspace.Core.Downloads.GetAll(), Workspace.Core.Integrations.Jobs.All());
+        var entries = Entries(live);
+        Summarize(live, entries);
+        var shown = entries.Where(entry => _filter switch
         {
-            foreach (var update in _liveUpdates.Values) update();
-            return;
+            Filter.Running => entry.Active, Filter.Finished => !entry.Active && !entry.Attention, Filter.Attention => entry.Attention, _ => true,
+        }).OrderByDescending(entry => entry.Active).ThenByDescending(entry => entry.At).ToArray();
+        // An active line keeps its place while it moves; only what it is, not when it last moved, rebuilds the list.
+        var signature = _filter + "\n" + DateTime.Today.ToString("d") + "\n" + string.Join("\n", shown.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => entry.Key + "|" + entry.Layout));
+        if (signature != _layoutSignature)
+        {
+            _layoutSignature = signature;
+            _live.Clear();
+            _items.Children.Clear();
+            string? section = null;
+            StackPanel? rows = null;
+            foreach (var entry in shown)
+            {
+                var heading = entry.Active ? "Now" : Day(entry.At);
+                if (heading != section)
+                {
+                    section = heading;
+                    var title = Kit.Text(heading, "small", "Text2Brush");
+                    title.FontWeight = FontWeight.SemiBold;
+                    title.Margin = new Thickness(2, _items.Children.Count == 0 ? 0 : Kit.Space2, 0, 0);
+                    _items.Children.Add(title);
+                    rows = null;
+                }
+                if (entry.Active) { _items.Children.Add(Kit.Card(entry.Build(), Kit.Space4)); continue; }
+                if (rows is null)
+                {
+                    rows = Kit.Column(0);
+                    var card = Kit.Card(rows, 0);
+                    card.Padding = new Thickness(Kit.Space4, Kit.Space1);
+                    _items.Children.Add(card);
+                }
+                else { var line = new Border { Height = 1 }; line.Res(Border.BackgroundProperty, "BorderBrush"); rows.Children.Add(line); }
+                var view = entry.Build();
+                view.Margin = new Thickness(0, Kit.Space3);
+                rows.Children.Add(view);
+            }
+            if (shown.Length == 0 && entries.Count > 0) _items.Children.Add(Kit.Text(_filter switch
+            {
+                Filter.Running => "Nothing is downloading or installing now.", Filter.Attention => "Nothing needs your attention.", _ => "Nothing has finished yet.",
+            }, "small"));
         }
-        _layoutSignature = signature;
-        _liveUpdates.Clear();
-        _items.Children.Clear();
-        foreach (var group in downloads.Where(item => item.Group is not null).GroupBy(item => item.Group!.Id))
-            _items.Children.Add(GroupCard(group.ToArray()));
-        foreach (var item in downloads.Where(item => item.Group is null))
-            _items.Children.Add(ItemCard(item));
+        foreach (var update in _live) update(live);
+    }
+
+    private static string Day(DateTimeOffset at)
+    {
+        var day = at.ToLocalTime().Date;
+        return day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : day.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // ---------------------------------------------------------------- summary
+
+    private static TextBlock Tile() { var text = Kit.Text("", "subtitle", "TextBrush"); text.TextWrapping = TextWrapping.NoWrap; return text; }
+    private static TextBlock TileNote() { var text = Kit.Text("", "caption", "Text2Brush"); text.MaxLines = 2; return text; }
+
+    private static Border TileCard(string icon, string label, TextBlock value, TextBlock note, Control? bar = null)
+    {
+        var name = Kit.Text(label, "caption", "Text2Brush");
+        name.VerticalAlignment = VerticalAlignment.Center;
+        return Kit.Card(Kit.Column(4, Kit.IconLabel(Kit.Icon(icon, 14), name, 6), value, bar, note), 14);
+    }
+
+    private void Summarize(Live live, IReadOnlyList<Entry> entries)
+    {
+        var active = entries.Count(entry => entry.Active);
+        var attention = entries.Count(entry => entry.Attention);
+        _empty.IsVisible = _emptyAction.IsVisible = entries.Count == 0;
+        _summary!.IsVisible = _tabRow.IsVisible = entries.Count > 0;
+        _clear.IsVisible = entries.Any(entry => !entry.Active);
+        if (_filter == Filter.Attention && attention == 0) _filter = Filter.All;
+        foreach (var (filter, tab) in _tabs)
+        {
+            var (name, count) = filter switch
+            {
+                Filter.Running => ("Running", active), Filter.Finished => ("Finished", entries.Count - active - attention),
+                Filter.Attention => ("Needs attention", attention), _ => ("All", entries.Count),
+            };
+            ((TextBlock)tab.Content!).Text = $"{name} {count}";
+            tab.IsVisible = filter != Filter.Attention || count > 0;
+            tab.Classes.Set("active", _filter == filter);
+        }
+        var files = live.Downloads.Where(item => item.State == DownloadState.Downloading).ToArray();
+        var speed = files.Sum(item => item.Speed ?? 0);
+        _now.Text = active == 0 ? "Nothing running" : active + " running";
+        _nowMore.Text = speed > 1024 ? DownloadText.Speed(speed) : active > 0 ? "Installing or preparing" : "New downloads show here";
+        var known = files.Where(item => item.TotalBytes is > 0).ToArray();
+        var remaining = known.Sum(item => Math.Max(0, item.TotalBytes!.Value - item.DownloadedBytes));
+        _left.Text = files.Length == 0 ? "None" : known.Length < files.Length || speed <= 1024 ? "Not known yet" : Capital(DownloadText.Left(TimeSpan.FromSeconds(remaining / speed)).Replace(" left", ""));
+        _leftMore.Text = files.Length == 0 ? "No file is on its way" : remaining > 0 ? DownloadText.Size(remaining) + " still to come" : "The size was not given";
+        var arrived = live.Downloads.Where(item => item.State is DownloadState.Ready or DownloadState.Installed && item.DownloadedBytes > 0).ToArray();
+        _got.Text = DownloadText.Size(arrived.Sum(item => item.DownloadedBytes));
+        _gotMore.Text = arrived.Length == 1 ? "1 file in this list" : arrived.Length + " files in this list";
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Workspace.Core.Platform.Paths.DataRoot))!);
+            var free = drive.AvailableFreeSpace;
+            _free.Text = DownloadText.Size(free);
+            _disk.Value = drive.TotalSize > 0 ? 1 - free / (double)drive.TotalSize : 0;
+            var tight = remaining > free;
+            _freeMore.Text = tight ? $"Not enough: {DownloadText.Size(remaining - free)} more is needed" : $"of {DownloadText.Size(drive.TotalSize)} on {drive.Name.TrimEnd('\\')}";
+            _freeMore.Res(TextBlock.ForegroundProperty, tight ? "DangerBrush" : "Text2Brush");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { _free.Text = "Not known"; _freeMore.Text = ""; }
+    }
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    // ---------------------------------------------------------------- entries
+
+    private List<Entry> Entries(Live live)
+    {
+        var entries = new List<Entry>();
+        foreach (var job in live.Jobs)
+            entries.Add(new("install:" + job.Id, job.Name, job.FinishedAt ?? job.StartedAt, job.Active, job.State == InstallJobState.Failed, job.State.ToString(), () => InstallView(job)));
+        foreach (var group in live.Downloads.Where(item => item.Group is not null).GroupBy(item => item.Group!.Id))
+        {
+            var members = group.ToArray();
+            var owner = members.FirstOrDefault(item => item.Group!.IsOwner) ?? members[0];
+            var state = Aggregate(owner, members.Where(item => !item.Group!.IsOwner).ToArray());
+            entries.Add(new("group:" + group.Key, owner.Group!.Title, members.Max(item => item.UpdatedAt), IsActive(state), state == DownloadState.Failed,
+                string.Join("~", members.OrderBy(item => item.Id, StringComparer.Ordinal).Select(LayoutPart)), () => GroupView(members)));
+        }
+        foreach (var item in live.Downloads.Where(item => item.Group is null))
+            entries.Add(new("item:" + item.Id, item.Name, item.UpdatedAt, IsActive(item.State), item.State == DownloadState.Failed, LayoutPart(item), () => ItemView(item)));
+        return entries;
+    }
+
+    /// <summary>The one shape every line has: what it is, what for, how it stands, how far it is, what can be done, and the rest on request.</summary>
+    private static Control Line(string icon, string name, string about, Control badge, Control? progress, TextBlock? numbers, IEnumerable<Control?> notes, Panel actions, Control? details, Action? remove = null)
+    {
+        var title = Kit.Text(name, "body", "TextBrush");
+        title.FontWeight = FontWeight.SemiBold; title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(title, name);
+        var purpose = Kit.Text(about, "small", "Text2Brush");
+        purpose.MaxLines = 2; purpose.TextTrimming = TextTrimming.CharacterEllipsis;
+        purpose.IsVisible = about.Length > 0;
+        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Top, Child = Kit.Icon(icon, 18) };
+        ((Control)tile.Child!).HorizontalAlignment = HorizontalAlignment.Center; ((Control)tile.Child!).VerticalAlignment = VerticalAlignment.Center;
+        tile.Res(Border.BackgroundProperty, "Surface2Brush");
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+        title.VerticalAlignment = VerticalAlignment.Center;
+        top.Children.Add(title); Grid.SetColumn(badge, 1); top.Children.Add(badge);
+        if (remove is not null)
+        {
+            var button = Kit.IconButton(Icons.Close, "Remove from list", remove);
+            Grid.SetColumn(button, 2); top.Children.Add(button);
+        }
+        var body = Kit.Column(6, top, purpose, progress, numbers);
+        foreach (var note in notes) if (note is not null) body.Children.Add(note);
+        if (actions.Children.Count > 0) { actions.Margin = new Thickness(0, 4, 0, -Kit.Space2); body.Children.Add(actions); }
+        if (details is not null) body.Children.Add(details);
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14 };
+        line.Children.Add(tile); Grid.SetColumn(body, 1); line.Children.Add(body);
+        return line;
     }
 
     /// <summary>Tool installations started from Tools (pip, npm, winget): live output while they run, the reason when they fail.</summary>
-    private void RefreshInstalls(IReadOnlyList<Trex.Core.Integrations.InstallJob> jobs)
+    private Control InstallView(InstallJob job)
     {
-        var signature = string.Join("|", jobs.Select(job => job.Id + ":" + job.State));
-        if (signature == _installSignature)
+        var (label, tone) = job.State switch
         {
-            foreach (var update in _installLive.Values) update();
-            return;
-        }
-        _installSignature = signature;
-        _installLive.Clear();
-        _installs.Children.Clear();
-        if (jobs.Count > 0) _installs.Children.Add(Kit.Text("Tool installations", "subtitle"));
-        foreach (var job in jobs) _installs.Children.Add(InstallCard(job));
-    }
-
-    private Control InstallCard(Trex.Core.Integrations.InstallJob job)
-    {
-        var tone = job.State switch { Trex.Core.Integrations.InstallJobState.Succeeded => Tone.Success, Trex.Core.Integrations.InstallJobState.Failed => Tone.Danger,
-            Trex.Core.Integrations.InstallJobState.Cancelled => Tone.Neutral, _ => Tone.Accent };
-        var label = job.State switch { Trex.Core.Integrations.InstallJobState.Installing => "Installing…", Trex.Core.Integrations.InstallJobState.Succeeded => "Installed",
-            Trex.Core.Integrations.InstallJobState.Failed => "Failed", _ => "Cancelled" };
-        var message = Kit.Text(job.Message, "small", job.State == Trex.Core.Integrations.InstallJobState.Failed ? "DangerBrush" : null);
-        message.TextWrapping = Avalonia.Media.TextWrapping.Wrap; message.MaxLines = 3;
-        var log = Kit.Selectable(string.Join("\n", job.Lines().TakeLast(30)), "caption");
-        log.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var logHost = new Expander { Header = "Output", Content = log, IsExpanded = _expanded.Contains("install:" + job.Id) || job.State == Trex.Core.Integrations.InstallJobState.Failed };
-        TrackExpansion(logHost, "install:" + job.Id);
-        var actions = Kit.Wrap();
-        actions.ItemSpacing = 8;
-        if (job.Active) actions.Children.Add(Kit.Button("Cancel", () => Workspace.Core.Integrations.CancelInstall(job.Id), "subtle", Icons.Stop));
-        else
-        {
-            if (Trex.Core.Integrations.IntegrationCatalog.Get(job.Id) is { } entry && job.State != Trex.Core.Integrations.InstallJobState.Succeeded)
-                actions.Children.Add(Kit.Button("Retry", () => _ = Workspace.Core.Integrations.InstallAsync(entry, null, CancellationToken.None), "primary"));
-            actions.Children.Add(Kit.Button("Remove from list", () => Workspace.Core.Integrations.Jobs.Dismiss(job.Id), "subtle"));
-        }
-        _installLive["install:" + job.Id] = () =>
-        {
-            var latest = Workspace.Core.Integrations.Jobs.Get(job.Id);
-            if (latest is null) return;
-            message.Text = latest.Message;
-            log.Text = string.Join("\n", latest.Lines().TakeLast(30));
+            InstallJobState.Installing => ("Installing…", Tone.Accent), InstallJobState.Succeeded => ("Installed", Tone.Success),
+            InstallJobState.Failed => ("Failed", Tone.Danger), _ => ("Cancelled", Tone.Neutral),
         };
-        var title = Kit.Row(8, job.Active ? new BusySpinner(16) : null, Kit.Text(job.Name, "subtitle"), Kit.Badge(label, tone));
-        title.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        var card = Kit.Card(Kit.Column(8, title, Kit.Text("Runs: " + job.Command, "caption", "Text2Brush"),
-            job.Active ? new ProgressBar { IsIndeterminate = true, Height = 5 } : null, message, logHost, actions), 16);
-        AutomationProperties.SetName(card, "Installation: " + job.Name + ", " + label);
-        return card;
+        var message = Kit.Text(job.Message, "small", job.State == InstallJobState.Failed ? "DangerBrush" : null);
+        message.MaxLines = 3;
+        var log = Kit.Selectable("", "caption");
+        var output = Details("install:" + job.Id, "Output", Kit.Column(8, Kit.Text("Runs: " + job.Command, "caption", "Text2Brush"), log), job.State == InstallJobState.Failed);
+        var actions = Kit.Wrap();
+        if (job.Active) Add(actions, Kit.Button("Cancel", () => Workspace.Core.Integrations.CancelInstall(job.Id), "", Icons.Stop));
+        if (!job.Active && job.State != InstallJobState.Succeeded && IntegrationCatalog.Get(job.Id) is { } entry)
+            Add(actions, Kit.Button("Retry", () => _ = Workspace.Core.Integrations.InstallAsync(entry, null, CancellationToken.None), "primary"));
+        _live.Add(live =>
+        {
+            if (live.Jobs.FirstOrDefault(item => item.Id == job.Id) is not { } latest) return;
+            message.Text = latest.Message;
+            var text = string.Join("\n", latest.Lines().TakeLast(30));
+            if (log.Text != text) log.Text = text;
+        });
+        var view = Line(Icons.Tool, job.Name, "", Kit.Badge(label, tone, job.Active ? "" : null),
+            job.Active ? Bar(job.Name, true) : null, null, [message], actions, output, job.Active ? null : () => Workspace.Core.Integrations.Jobs.Dismiss(job.Id));
+        AutomationProperties.SetName(view, "Installation: " + job.Name + ", " + label);
+        return view;
     }
 
-    private Control GroupCard(DownloadSnapshot[] members)
+    private Control GroupView(DownloadSnapshot[] members)
     {
         var owner = members.FirstOrDefault(item => item.Group?.IsOwner == true) ?? members[0];
         var group = owner.Group!;
         var children = members.Where(item => !item.Group!.IsOwner).ToArray();
         var state = Aggregate(owner, children);
-        var bytes = children.Sum(item => item.DownloadedBytes);
-        var total = GroupTotal(group, children);
-        var progress = Progress(group.Title, bytes, total, IsActive(state), state is DownloadState.Ready or DownloadState.Installed);
+        var active = IsActive(state);
         var actions = Kit.Wrap();
-        if (members.Any(item => item.CanCancel)) actions.Children.Add(Kit.Button("Cancel group", () => Workspace.Core.Downloads.CancelGroup(group.Id), "subtle"));
-        if (children.Any(item => item.CanRetry)) actions.Children.Add(Kit.Button("Retry failed files", () => RetryGroup(group.Id), "primary"));
-        if (owner.IsExternal && !IsActive(state))
+        if (members.Any(item => item.CanCancel)) Add(actions, Kit.Button("Cancel group", () => Workspace.Core.Downloads.CancelGroup(group.Id), "", Icons.Stop));
+        if (children.Any(item => item.CanRetry)) Add(actions, Kit.Button("Retry failed files", () => RetryGroup(group.Id), "primary"));
+        if (owner.IsExternal && !active)
         {
             var destination = group.Purpose is "Skill installation" or "Community skill import" ? "skills"
                 : group.Purpose.Contains("Agent", StringComparison.OrdinalIgnoreCase) ? "agents" : "connections";
-            actions.Children.Add(Kit.Button(state is DownloadState.Failed or DownloadState.Cancelled ? "Open setup to retry" : "Manage installation",
-                () => Window.Navigate(destination), "subtle"));
+            Add(actions, Kit.Button(state is DownloadState.Failed or DownloadState.Cancelled ? "Open setup to retry" : "Manage installation", () => Window.Navigate(destination), "subtle"));
         }
         if (Workspace.Core.Downloads.CanRemoveDownloadedGroup(group.Id))
-            actions.Children.Add(Kit.Button("Delete these files…", () => _ = DeleteGroupFilesAsync(group.Id, group.Title), "danger"));
-        if (members.All(item => !IsActive(item.State)))
-            actions.Children.Add(Kit.Button("Remove from history", () => _ = RemoveGroupHistoryAsync(group.Title, members), "subtle"));
-        var fileRows = Kit.Column(8);
-        if (owner.IsExternal) fileRows.Children.Add(DetailRow(owner));
-        foreach (var item in children) fileRows.Children.Add(DetailRow(item));
-        if (fileRows.Children.Count == 0) fileRows.Children.Add(Kit.Text("No separate files were recorded for this install.", "caption"));
-        var details = new Expander { Header = children.Length == 0 ? "Package details · source and location" : $"{children.Length} file{(children.Length == 1 ? "" : "s")} · source, location and license", Content = fileRows,
-            IsExpanded = _expanded.Contains("group:" + group.Id) };
-        TrackExpansion(details, "group:" + group.Id);
-        var stateBadge = Kit.Badge(Label(state), ToneFor(state));
-        var metricsText = Kit.Text(GroupMetrics(bytes, total, children, owner), "caption");
-        _liveUpdates["group:" + group.Id] = () =>
+            Add(actions, Kit.Button("Delete these files…", () => _ = DeleteGroupFilesAsync(group.Id, group.Title), "danger"));
+        var files = Kit.Column(Kit.Space3);
+        if (owner.IsExternal) files.Children.Add(Facts(owner, null));
+        foreach (var item in children)
         {
-            var latest = Workspace.Core.Downloads.GetAll().Where(item => item.Group?.Id == group.Id).ToArray();
-            var latestChildren = latest.Where(item => !item.Group!.IsOwner).ToArray();
-            if (latest.Length == 0) return;
-            var latestTotal = GroupTotal(group, latestChildren);
-            var latestOwner = latest.FirstOrDefault(item => item.Group!.IsOwner) ?? latest[0];
-            var latestState = Aggregate(latestOwner, latestChildren);
-            UpdateProgress(progress, latestChildren.Sum(item => item.DownloadedBytes), latestTotal,
-                IsActive(latestState), latestState is DownloadState.Ready or DownloadState.Installed);
-            metricsText.Text = GroupMetrics(latestChildren.Sum(item => item.DownloadedBytes), latestTotal, latestChildren, latestOwner);
-        };
-        return Kit.Card(Kit.Column(8, Kit.Text(group.Title, "subtitle"), Kit.Text(group.Purpose, "small"),
-            stateBadge, progress, metricsText,
-            string.IsNullOrWhiteSpace(owner.Detail) ? null : Kit.Text(owner.Detail, "small"),
-            string.IsNullOrWhiteSpace(owner.Error) ? null : Kit.Selectable(owner.Error, "small"), actions, details), 16);
+            var numbers = Kit.Text("", "caption", "Text2Brush");
+            _live.Add(live => { if (live.Get(item.Id) is { } latest) numbers.Text = Label(latest.State) + " · " + Numbers(latest); });
+            files.Children.Add(Facts(item, Kit.Column(2, Kit.Text(item.Name, "small", "TextBrush"), numbers)));
+        }
+        var bar = active || state is DownloadState.Paused ? Bar(group.Title) : null;
+        var total = Kit.Text("", "small", "Text2Brush");
+        _live.Add(live =>
+        {
+            var latest = live.Downloads.Where(item => item.Group?.Id == group.Id).ToArray();
+            var parts = latest.Where(item => !item.Group!.IsOwner).ToArray();
+            var bytes = parts.Sum(item => item.DownloadedBytes);
+            var size = GroupTotal(group, parts);
+            if (bar is not null) Move(bar, bytes, size);
+            total.Text = GroupNumbers(bytes, size, parts, state, latest.Length == 0 ? owner.UpdatedAt : latest.Max(item => item.UpdatedAt));
+        });
+        return Line(Icons.Folder, group.Title, group.Purpose, StateBadge(state), bar, total, Notes(owner), actions,
+            Details("group:" + group.Id, children.Length == 0 ? "Details" : $"{children.Length} file{(children.Length == 1 ? "" : "s")} and details", files), active ? null : () => _ = RemoveGroupHistoryAsync(group.Title, members));
     }
 
-    private Control ItemCard(DownloadSnapshot item)
+    private Control ItemView(DownloadSnapshot item)
     {
-        var progress = Progress(item.Name, item.DownloadedBytes, item.TotalBytes, IsActive(item.State), item.State is DownloadState.Ready or DownloadState.Installed);
-        var metrics = Kit.Text(Metrics(item), "caption");
-        var stateBadge = Kit.Badge(Label(item.Status), ToneFor(item.Status));
-        var actions = ItemActions(item);
-        var details = new Expander { Header = "Source, location and license", Content = DetailRow(item, showActions: false), IsExpanded = _expanded.Contains("item:" + item.Id) };
-        TrackExpansion(details, "item:" + item.Id);
-        _liveUpdates["item:" + item.Id] = () =>
+        var active = IsActive(item.State);
+        var bar = active || item.State == DownloadState.Paused ? Bar(item.Name) : null;
+        var about = AgentDownloads.Owns(item) ? $"{item.Publisher} · {item.Purpose}" : item.Purpose;
+        var numbers = Kit.Text("", "small", "Text2Brush");
+        _live.Add(live =>
         {
-            var latest = Workspace.Core.Downloads.GetAll().FirstOrDefault(current => current.Id == item.Id);
-            if (latest is null) return;
-            UpdateProgress(progress, latest.DownloadedBytes, latest.TotalBytes, IsActive(latest.State), latest.State is DownloadState.Ready or DownloadState.Installed);
-            metrics.Text = Metrics(latest);
-        };
-        return Kit.Card(Kit.Column(8, Kit.Text(item.Name, "subtitle"), Kit.Text(item.Purpose, "small"),
-            stateBadge, progress, metrics,
-            string.IsNullOrWhiteSpace(item.Detail) ? null : Kit.Text(item.Detail, "small"),
-            string.IsNullOrWhiteSpace(item.Error) ? null : Kit.Selectable(item.Error, "small"), actions, details), 16);
+            if (live.Get(item.Id) is not { } latest) return;
+            if (bar is not null) Move(bar, latest.DownloadedBytes, latest.TotalBytes);
+            // What has ended needs one line, not two.
+            numbers.Text = active ? Numbers(latest) : string.Join(" · ", new[] { about, Numbers(latest) }.Where(text => text.Length > 0));
+        });
+        return Line(AgentDownloads.Owns(item) ? Icons.Agent : Icons.File, item.Name, active ? about : "", StateBadge(item.State), bar, numbers, Notes(item), ItemActions(item),
+            Details("item:" + item.Id, "Details", Facts(item, null)), active ? null : () => _ = RemoveHistoryAsync(item));
     }
 
-    private Control DetailRow(DownloadSnapshot item, bool showActions = true)
+    private static IEnumerable<Control?> Notes(DownloadSnapshot item) =>
+    [
+        string.IsNullOrWhiteSpace(item.Detail) ? null : Kit.Text(item.Detail, "small"),
+        string.IsNullOrWhiteSpace(item.Error) ? null : Kit.Selectable(item.Error, "small", item.State == DownloadState.Failed ? "DangerBrush" : null),
+    ];
+
+    /// <summary>Where a file came from and went, in label and value pairs; a fact nobody gave is left out instead of printed as missing.</summary>
+    private static Control Facts(DownloadSnapshot item, Control? heading)
     {
-        var progress = Progress(item.Name, item.DownloadedBytes, item.TotalBytes, IsActive(item.State), item.State is DownloadState.Ready or DownloadState.Installed);
-        var metrics = Kit.Text(Metrics(item), "caption");
-        _liveUpdates["file:" + item.Id] = () =>
+        var facts = Kit.Column(5);
+        if (heading is not null) facts.Children.Add(heading);
+        void Fact(string label, string? value)
         {
-            var latest = Workspace.Core.Downloads.GetAll().FirstOrDefault(current => current.Id == item.Id);
-            if (latest is null) return;
-            UpdateProgress(progress, latest.DownloadedBytes, latest.TotalBytes, IsActive(latest.State), latest.State is DownloadState.Ready or DownloadState.Installed);
-            metrics.Text = Metrics(latest);
-        };
-        var actions = Kit.Wrap();
-        if (showActions && item.State == DownloadState.Ready && File.Exists(item.Destination))
-            actions.Children.Add(Kit.Button("Open location", () => Workspace.Core.Platform.RevealInFileManager(item.Destination), "subtle", Icons.External));
-        if (showActions && item.CanRemoveDownloadedFile(Workspace.Core.Downloads))
-            actions.Children.Add(Kit.Button("Delete the file…", () => _ = DeleteDownloadedAsync(item), "danger"));
-        if (showActions && !IsActive(item.State))
-            actions.Children.Add(Kit.Button("Remove from history…", () => _ = RemoveHistoryAsync(item), "subtle"));
-        return Kit.Card(Kit.Column(6, Kit.Text(item.Name + " · " + Label(item.State), "small"),
-            progress, metrics,
-            string.IsNullOrWhiteSpace(item.Detail) ? null : Kit.Text(item.Detail, "caption"),
-            string.IsNullOrWhiteSpace(item.Error) ? null : Kit.Selectable(item.Error, "small"),
-            Kit.Selectable("Source: " + item.Source, "small"), Kit.Selectable("Saved in: " + item.Destination, "small"),
-            Kit.Text("Publisher: " + item.Publisher, "small"),
-            Kit.Text("License: " + (string.IsNullOrWhiteSpace(item.License) ? "Not supplied; review publisher terms before redistribution." : item.License), "small"),
-            Kit.Text("Integrity: " + item.Integrity, "small"),
-            Kit.Text(item.RequiresOwnerAuthorization ? "Reopen original setup to review approval before continuing." : item.Resumable ? "Verified resume is available." : "Retry may restart this incomplete item.", "caption"), actions), 10);
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("84,*"), ColumnSpacing = 8 };
+            row.Children.Add(Kit.Text(label, "caption", "Text2Brush"));
+            var text = Kit.Selectable(value, "caption", "TextBrush");
+            Grid.SetColumn(text, 1); row.Children.Add(text);
+            facts.Children.Add(row);
+        }
+        Fact("From", AgentDownloads.HasAddress(item) ? item.Source : null);
+        Fact("Saved in", item.Destination);
+        Fact(AgentDownloads.Owns(item) ? "Agent" : "Publisher", item.Publisher);
+        Fact("License", item.License ?? (AgentDownloads.Owns(item) ? null : "Not given. Read the publisher's terms before you share it."));
+        Fact("Checked", item.ExpectedSha256 is { Length: > 0 } ? item.State is DownloadState.Ready or DownloadState.Installed ? "The file is exactly the published one (SHA-256)" : "Checked against the published file when it arrives" : null);
+        if (item.RequiresOwnerAuthorization) Fact("To continue", "Open its setup again to review and approve it.");
+        return facts;
     }
+
+    private Expander Details(string key, string header, Control content, bool open = false)
+    {
+        var details = new Expander { Header = header, Content = content, IsExpanded = open || _expanded.Contains(key), HorizontalAlignment = HorizontalAlignment.Stretch };
+        details.Expanded += (_, _) => _expanded.Add(key);
+        details.Collapsed += (_, _) => _expanded.Remove(key);
+        return details;
+    }
+
+    private static void Add(Panel actions, Control button) { button.Margin = new Thickness(0, 0, Kit.Space2, Kit.Space2); actions.Children.Add(button); }
 
     private Panel ItemActions(DownloadSnapshot item)
     {
         var actions = Kit.Wrap();
-        if (item.CanPause) actions.Children.Add(Kit.Button("Pause", () => Workspace.Core.Downloads.Pause(item.Id), "subtle"));
-        if (item.CanResume) actions.Children.Add(Kit.Button("Resume", () => Run(() => Workspace.Core.Downloads.ResumeAsync(item.Id, canContinue: () => Workspace.Settings.Permissions.Network)), "primary"));
-        if (item.CanCancel) actions.Children.Add(Kit.Button("Cancel", () => Workspace.Core.Downloads.Cancel(item.Id), "subtle"));
-        if (item.CanRetry && !item.CanResume) actions.Children.Add(Kit.Button("Retry", () => Run(() => Workspace.Core.Downloads.RetryAsync(item.Id, canContinue: () => Workspace.Settings.Permissions.Network)), "subtle"));
+        if (item.CanResume) Add(actions, Kit.Button("Resume", () => Run(() => Workspace.Core.Downloads.ResumeAsync(item.Id, canContinue: () => Workspace.Settings.Permissions.Network)), "primary", Icons.Play));
+        else if (item.CanRetry) Add(actions, Kit.Button("Retry", () => Run(() => Workspace.Core.Downloads.RetryAsync(item.Id, canContinue: () => Workspace.Settings.Permissions.Network)), "primary", Icons.Refresh));
+        if (item.CanPause && !item.IsExternal) Add(actions, Kit.Button("Pause", () => Workspace.Core.Downloads.Pause(item.Id), "", Icons.Pause));
+        if (item.CanCancel) Add(actions, Kit.Button("Cancel", () => Workspace.Core.Downloads.Cancel(item.Id), "", Icons.Stop));
         if (item.State == DownloadState.Ready && File.Exists(item.Destination))
-            actions.Children.Add(Kit.Button("Open location", () => Workspace.Core.Platform.RevealInFileManager(item.Destination), "subtle", Icons.External));
+            Add(actions, Kit.Button("Open folder", () => Workspace.Core.Platform.RevealInFileManager(item.Destination), "", Icons.Folder));
         if (item.CanRemoveDownloadedFile(Workspace.Core.Downloads))
-            actions.Children.Add(Kit.Button("Delete the file…", () => _ = DeleteDownloadedAsync(item), "danger"));
-        if (!IsActive(item.State)) actions.Children.Add(Kit.Button("Remove from history…", () => _ = RemoveHistoryAsync(item), "subtle"));
+            Add(actions, Kit.Button("Delete the file…", () => _ = DeleteDownloadedAsync(item), "danger"));
         return actions;
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    private async Task ClearFinishedAsync()
+    {
+        var ended = Workspace.Core.Downloads.GetAll().Where(item => !IsActive(item.State)).ToArray();
+        var busy = Workspace.Core.Downloads.GetAll().Where(item => IsActive(item.State) && item.Group is not null).Select(item => item.Group!.Id).ToHashSet(StringComparer.Ordinal);
+        if (!await Window.ConfirmAsync("Clear finished downloads?", "This clears the list only. The files stay where they are.", "Clear the list", "Cancel")) return;
+        // The files of a package go before the package itself, which holds them together.
+        foreach (var item in ended.Where(item => item.Group is null || !busy.Contains(item.Group.Id)).OrderBy(item => item.Group?.IsOwner == true)) Workspace.Core.Downloads.RemoveHistory(item.Id);
+        foreach (var job in Workspace.Core.Integrations.Jobs.All().Where(job => !job.Active)) Workspace.Core.Integrations.Jobs.Dismiss(job.Id);
+        Say("");
+        Refresh();
     }
 
     private async Task DeleteDownloadedAsync(DownloadSnapshot item)
@@ -241,22 +412,22 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         if (!await Window.ConfirmAsync("Delete the file?", $"This deletes this ready file from its recorded profile-owned location. The action cannot be undone. It does not remove installed or shared files.\n\n{item.Destination}", "Delete", "Cancel")) return;
         var removed = Workspace.Core.Downloads.RemoveDownloadedFile(item.Id);
         Refresh();
-        if (!removed) _status.Text = "File was kept. It is missing, shared, linked, or no longer eligible for deletion.";
+        Say(removed ? "" : "The file was kept: it is missing, shared, linked, or can no longer be deleted from here.");
     }
 
     private async Task RemoveHistoryAsync(DownloadSnapshot item)
     {
-        if (!await Window.ConfirmAsync("Remove from history?", "This removes the record only. Downloaded files stay in place.", "Remove history", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Remove from the list?", "This removes the line only. The downloaded file stays in place.", "Remove", "Cancel")) return;
         Workspace.Core.Downloads.RemoveHistory(item.Id);
         Refresh();
     }
 
     private async Task RemoveGroupHistoryAsync(string title, DownloadSnapshot[] members)
     {
-        if (!await Window.ConfirmAsync("Remove from history?", $"This removes {members.Length} terminal records for {title}. Files stay in place.", "Remove history", "Cancel")) return;
+        if (!await Window.ConfirmAsync("Remove from the list?", $"This removes {title} and its files from the list. The files stay in place.", "Remove", "Cancel")) return;
         var removed = members.OrderBy(item => item.Group?.IsOwner == true).Count(item => Workspace.Core.Downloads.RemoveHistory(item.Id));
         Refresh();
-        if (removed != members.Length) _status.Text = "Some group history stayed because a file is still referenced by another record.";
+        Say(removed == members.Length ? "" : "Some lines stayed because another download still uses their file.");
     }
 
     private async Task DeleteGroupFilesAsync(string groupId, string title)
@@ -265,60 +436,55 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         if (!await Window.ConfirmAsync("Delete these files?", $"Delete {files.Length} ready files owned by {title}? Installed, shared, linked, and unowned files are protected. This action cannot be undone.", "Delete files", "Cancel")) return;
         var removed = Workspace.Core.Downloads.RemoveDownloadedGroup(groupId);
         Refresh();
-        if (!removed) _status.Text = "Group deletion was incomplete. Some files may have been deleted; review each file status before retrying.";
+        Say(removed ? "" : "Not every file could be deleted. Each file's line says how it stands.");
     }
 
     private void RetryGroup(string groupId)
     {
-        if (!Workspace.Settings.Permissions.Network) { _status.Text = "Enable network permission before retrying. Existing files stay here."; return; }
+        if (!Workspace.Settings.Permissions.Network) { Say("Turn on network permission before retrying. The files you have stay here."); return; }
         try
         {
             var operations = Workspace.Core.Downloads.RetryGroup(groupId, () => Workspace.Settings.Permissions.Network);
             CurrentOperation = Observe(operations.Select(operation => operation.Completion));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { _status.Text = ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { Say(ex.Message); }
     }
 
-    private void TrackExpansion(Expander expander, string key)
+    private void Run(Func<DownloadOperation> start)
     {
-        expander.Expanded += (_, _) => _expanded.Add(key);
-        expander.Collapsed += (_, _) => _expanded.Remove(key);
+        if (!Workspace.Settings.Permissions.Network) { Say("Turn on network permission before continuing a download. The files you have stay here."); return; }
+        try { CurrentOperation = Observe([start().Completion]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { Say(ex.Message); }
     }
 
-    private void UpdateProgress(ProgressBar progress, long bytes, long? total, bool indeterminate, bool completed)
+    private async Task Observe(IEnumerable<Task> tasks)
     {
-        progress.Maximum = total is > 0 ? total.Value : 1;
-        progress.Value = completed ? progress.Maximum : total is > 0 ? Math.Min(bytes, total.Value) : 0;
-        progress.IsIndeterminate = !completed && total is null && indeterminate;
+        Say("");
+        try { await Task.WhenAll(tasks); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Net.Http.HttpRequestException or TimeoutException) { Say("Download stopped: " + ex.Message); }
+        finally { Refresh(); }
+    }
+
+    // ---------------------------------------------------------------- numbers and words
+
+    private static ProgressBar Bar(string name, bool moving = false)
+    {
+        var bar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 6, MinWidth = 0, CornerRadius = new CornerRadius(3), IsIndeterminate = moving, Margin = new Thickness(0, 4, 0, 0) };
+        AutomationProperties.SetName(bar, name + " download progress");
+        return bar;
+    }
+
+    private static void Move(ProgressBar bar, long bytes, long? total)
+    {
+        bar.IsIndeterminate = total is not > 0;
+        bar.Value = total is > 0 ? Math.Clamp(bytes / (double)total.Value, 0, 1) : 0;
     }
 
     private static string LayoutPart(DownloadSnapshot item) => string.Join("|", item.Id, item.Group?.Id, item.Group?.Title,
         item.Group?.Purpose, item.Group?.IsOwner, item.Name, item.Purpose, item.State, item.Detail, item.Error, item.Destination,
-        item.Source, item.Publisher, item.License, item.Integrity, item.CanPause, item.CanCancel, item.CanRetry, item.CanResume,
+        item.Source, item.Publisher, item.License, item.CanPause, item.CanCancel, item.CanRetry, item.CanResume,
         item.RequiresOwnerAuthorization, item.IsExternal, item.OwnsDownloadedFile, item.ProtectedByInstall);
-
-    private ProgressBar Progress(string name, long bytes, long? total, bool indeterminate, bool completed = false)
-    {
-        var progress = new ProgressBar { Minimum = 0, Maximum = total is > 0 ? total.Value : 1,
-            Value = completed ? total is > 0 ? total.Value : 1 : total is > 0 ? Math.Min(bytes, total.Value) : 0,
-            IsIndeterminate = !completed && total is null && indeterminate, Height = 5 };
-        AutomationProperties.SetName(progress, name + " download progress");
-        return progress;
-    }
-
-    private void Run(Func<DownloadManager.DownloadOperation> start)
-    {
-        if (!Workspace.Settings.Permissions.Network) { _status.Text = "Enable network permission before resuming a download. Existing files stay here."; return; }
-        try { CurrentOperation = Observe([start().Completion]); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { _status.Text = ex.Message; }
-    }
-    private async Task Observe(IEnumerable<Task> tasks)
-    {
-        try { await Task.WhenAll(tasks); }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Net.Http.HttpRequestException or TimeoutException) { _status.Text = "Download stopped: " + ex.Message; }
-        finally { Refresh(); }
-    }
 
     private static DownloadState Aggregate(DownloadSnapshot owner, DownloadSnapshot[] children)
     {
@@ -328,43 +494,40 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         if (states.Contains(DownloadState.Failed)) return DownloadState.Failed;
         if (states.Contains(DownloadState.Paused)) return DownloadState.Paused;
         if (states.Contains(DownloadState.Cancelled)) return DownloadState.Cancelled;
-        if (states.All(state => state == DownloadState.Installed)) return DownloadState.Installed;
         if (states.Contains(DownloadState.Installed)) return DownloadState.Installed;
         if (states.All(state => state == DownloadState.Removed)) return DownloadState.Removed;
         return DownloadState.Ready;
     }
+
     private static long? GroupTotal(DownloadGroup group, DownloadSnapshot[] children) => group.PlannedBytes ??
         (children.Length > 0 && children.All(item => item.TotalBytes is > 0) ? children.Sum(item => item.TotalBytes!.Value) : null);
 
-    private static string GroupMetrics(long bytes, long? total, DownloadSnapshot[] children, DownloadSnapshot owner)
+    private static string GroupNumbers(long bytes, long? total, DownloadSnapshot[] children, DownloadState state, DateTimeOffset at)
     {
-        if (children.Length == 0 && total is null)
-            return IsActive(owner.State) ? "Setup in progress · byte counts unavailable" : "No separate downloads";
+        if (!IsActive(state)) return Ended(state, bytes, total, at);
+        if (children.Length == 0 && total is null) return "Setting up · size unknown";
         var speed = children.Where(item => item.State == DownloadState.Downloading).Sum(item => item.Speed ?? 0);
-        var remaining = Math.Max(0, total.GetValueOrDefault() - bytes);
-        var text = total is > 0 ? $"{Size(bytes)} / {Size(total.Value)} · {Math.Min(100, 100d * bytes / total.Value):0}% · {Size(remaining)} left"
-            : $"{Size(bytes)} downloaded · total unknown";
-        if (speed > 0)
-        {
-            text += $" · {Size((long)speed)}/s";
-            if (remaining > 0) text += $" · about {Math.Max(1, Math.Ceiling(remaining / speed)):0} sec left";
-        }
-        return text;
+        return DownloadText.Progress(bytes, total, speed, total > bytes && speed > 1024 ? TimeSpan.FromSeconds((total.Value - bytes) / speed) : null);
     }
-    private static string Metrics(DownloadSnapshot item)
+
+    private static string Numbers(DownloadSnapshot item) => IsActive(item.State)
+        ? DownloadText.Progress(item.DownloadedBytes, item.TotalBytes, item.Speed, item.Eta)
+        : Ended(item.State, item.DownloadedBytes, item.TotalBytes, item.UpdatedAt);
+
+    /// <summary>What a line that has ended says: how much arrived and when, never a count of nothing out of unknown.</summary>
+    private static string Ended(DownloadState state, long bytes, long? total, DateTimeOffset at)
     {
-        var metrics = Size(item.DownloadedBytes) + " / " + (item.TotalBytes is { } total ? Size(total) : "size unknown");
-        if (item.Speed is > 0) metrics += " · " + Size((long)item.Speed.Value) + "/s";
-        if (item.Eta is { TotalSeconds: > 0 } eta) metrics += " · about " + (eta.TotalMinutes >= 1 ? Math.Ceiling(eta.TotalMinutes) + " min" : Math.Ceiling(eta.TotalSeconds) + " sec") + " left";
-        return metrics;
+        var part = state is DownloadState.Paused or DownloadState.Cancelled or DownloadState.Failed && bytes > 0 && total > bytes;
+        var size = bytes <= 0 ? "" : part && total is { } all ? $"{DownloadText.Size(bytes)} of {DownloadText.Size(all)} arrived" : DownloadText.Size(bytes);
+        return string.Join(" · ", new[] { size, at.ToLocalTime().ToString("HH:mm") }.Where(text => text.Length > 0));
     }
-    internal static string Size(long bytes) => bytes >= 1024L * 1024 * 1024 ? $"{bytes / (1024d * 1024 * 1024):0.##} GiB" : bytes >= 1024 * 1024 ? $"{bytes / (1024d * 1024):0.##} MiB" : bytes >= 1024 ? $"{bytes / 1024d:0.##} KiB" : $"{bytes} bytes";
+
+    internal static string Size(long bytes) => DownloadText.Size(bytes);
+
+    private static Border StateBadge(DownloadState state) => Kit.Badge(Label(state), ToneFor(state), IsActive(state) ? "" : null);
     private static string Label(DownloadState state) => state switch
     {
-        DownloadState.Ready => "Downloaded · ready for setup", DownloadState.Installing => "Installing · size may be unknown",
-        DownloadState.Cancelled => "Cancelled · owned partial files retained", DownloadState.Paused => "Paused · owned partial files retained",
-        DownloadState.Removed => "Downloaded file deleted",
-        _ => state.ToString()
+        DownloadState.Queued => "Waiting to start", DownloadState.Ready => "Downloaded", DownloadState.Removed => "File deleted", _ => state.ToString(),
     };
     private static Tone ToneFor(DownloadState state) => state switch
     {
@@ -374,6 +537,35 @@ public sealed class DownloadsPage(MainWindow window) : AppPage(window)
         DownloadState.Paused or DownloadState.Cancelled => Tone.Warning,
         _ => Tone.Neutral,
     };
+
+    /// <summary>Four tiles in a row, two by two when the page is narrow, all of one height.</summary>
+    private sealed class ResponsiveTiles : Panel
+    {
+        public ResponsiveTiles(params Control[] tiles) => Children.AddRange(tiles);
+        private static int Columns(double width) => width >= 760 ? 4 : width >= 340 ? 2 : 1;
+        private const double Gap = Kit.Space3;
+        protected override Size MeasureOverride(Size available)
+        {
+            var columns = Columns(available.Width);
+            var width = Math.Max(0, (available.Width - Gap * (columns - 1)) / columns);
+            foreach (var tile in Children) tile.Measure(new Size(width, double.PositiveInfinity));
+            var rows = Children.Chunk(columns).Select(row => row.Max(tile => tile.DesiredSize.Height)).ToArray();
+            return new Size(available.Width, rows.Sum() + Gap * (rows.Length - 1));
+        }
+        protected override Size ArrangeOverride(Size final)
+        {
+            var columns = Columns(final.Width);
+            var width = Math.Max(0, (final.Width - Gap * (columns - 1)) / columns);
+            var top = 0d;
+            foreach (var row in Children.Chunk(columns))
+            {
+                var height = row.Max(tile => tile.DesiredSize.Height);
+                for (var at = 0; at < row.Length; at++) row[at].Arrange(new Rect(at * (width + Gap), top, width, height));
+                top += height + Gap;
+            }
+            return final;
+        }
+    }
 }
 
 internal static class DownloadSnapshotActions

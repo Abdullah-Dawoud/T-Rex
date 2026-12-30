@@ -25,7 +25,7 @@ public static partial class AgentActions
     public const int MaximumPerReply = 4;
 
     /// <summary>The one line agents are told about the format. Kept short on purpose.</summary>
-    public const string Protocol = "\nTo give the user a one-click step, add a fenced block ```trex-action {\"kind\":\"open_url|install_tool|open_page\",\"label\":\"Short button text\",\"target\":\"https URL, catalog id or page id\"}``` instead of telling the user to run commands.\n";
+    public const string Protocol = "\nFor a one-click step, add a fenced block ```trex-action {\"kind\":\"open_url|install_tool|open_page\",\"label\":\"Short button text\",\"target\":\"https URL, catalog id or page id\"}``` instead of commands to run. Your files show there too.\n";
 
     /// <summary>How an agent offers Spino, T-Rex's computer-control side, a step on the computer itself. The person approves it before Spino acts.</summary>
     public const string SpinoProtocol = "To act on the computer itself, offer Spino (the user approves): ```trex-action {\"kind\":\"ask_spino\",\"label\":\"Let Spino do it\",\"target\":\"what to do\"}```";

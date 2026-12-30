@@ -39,6 +39,8 @@ public sealed record RuntimeEvent
     public string FailureStage { get; init; } = "";
     public string Diagnostics { get; init; } = "";
     public string Command { get; init; } = "";
+    /// <summary>What the agent said the command is for, in its own words.</summary>
+    public string Purpose { get; init; } = "";
     public string WorkingDirectory { get; init; } = "";
     public string? Stdout { get; init; }
     public string? Stderr { get; init; }

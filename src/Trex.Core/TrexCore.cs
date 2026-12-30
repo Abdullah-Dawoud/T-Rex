@@ -22,6 +22,7 @@ public sealed record RepairAction(string Area, string Status, string Detail);
 public sealed class TrexCore : IAgentStatistics
 {
     public Trex.Core.Downloads.DownloadManager Downloads { get; }
+    private readonly Trex.Core.Downloads.AgentDownloads _agentDownloads;
     private readonly Dictionary<string, double> _medians = new(StringComparer.OrdinalIgnoreCase);
 
     public TrexCore(IPlatformService? platform = null, bool safeMode = false, bool releaseUpdatesEnabled = true)
@@ -35,6 +36,7 @@ public sealed class TrexCore : IAgentStatistics
         Settings = SettingsStore.Load();
         Downloads = new(Platform.Paths.DataRoot, DownloadClient,
             new[] { Platform.Paths.CacheRoot, Platform.Paths.Updates });
+        _agentDownloads = new(Downloads);
         ProductionTools = new(Platform, Downloads,
             platform is null && Platform.Os == OsKind.Windows ? PlatformFactory.ResolvePaths(null).DataRoot : null);
         Providers = new ProviderService(Platform, Log);
@@ -534,7 +536,8 @@ public sealed class TrexCore : IAgentStatistics
         string savedBlenderScriptHash = "", Func<bool>? nativeWorkspaceAutonomy = null, Func<bool>? workspaceWriteAllowed = null,
         CapabilityCandidateSet? candidates = null, IReadOnlyList<SkillContext>? candidateSkills = null, IReadOnlyList<McpServerSpec>? candidateServers = null,
         IReadOnlySet<string>? candidatesNeedingConsent = null, IReadOnlyList<TeamMember>? spareMembers = null, IReadOnlySet<string>? skillsOffForRun = null,
-        IReadOnlySet<string>? candidatesToInstall = null, Func<string, CancellationToken, Task<CandidateInstall?>>? installCandidateSkill = null, IReadOnlyDictionary<string, string>? candidateEndpoints = null)
+        IReadOnlySet<string>? candidatesToInstall = null, Func<string, CancellationToken, Task<CandidateInstall?>>? installCandidateSkill = null, IReadOnlyDictionary<string, string>? candidateEndpoints = null,
+        bool startInOneSession = false)
     {
         var preset = RoutingFor(profile);
         var router = new Router(Settings, this);
@@ -556,7 +559,7 @@ public sealed class TrexCore : IAgentStatistics
                 ? pool.Where(member => !reserved.Contains(member.Id)).ToList() : pool;
         var leader = router.ChooseLeader(LeaderPool(allowed), preset, Settings.Leader)
             ?? throw new InvalidOperationException("None of the selected agents can plan a request.");
-        var intent = intentOverride ?? RequestClassifier.Classify(request, mode, project, attachments is { Count: > 0 });
+        var intent = intentOverride ?? RequestClassifier.Classify(request, mode, project, attachments is { Count: > 0 }, previousContext);
         if (attachments?.Any(item => item.Kind == Trex.Core.Attachments.AttachmentKind.Image) == true)
             intent = intent with { Needs = intent.Needs | NeededCapability.ImageInput, RequiresVisualInput = true };
         // Auto: the teams combined for this request are the request's department, so their approval level, local-first narrowing,
@@ -808,9 +811,13 @@ public sealed class TrexCore : IAgentStatistics
             // The bridge's definition is this request's own: its calls resolve against this project and this request's Full Access, read live,
             // never against whatever project is on screen when the call arrives.
             ControlBridge = inspectionOnly || SafeMode ? null : ControlBridge?.Lease(controlScope),
+            StartInOneSession = startInOneSession,
+            ControlBridgeOpen = inspectionOnly || SafeMode ? null : ControlBridge?.Lease(controlScope, openOnly: true),
         };
         var created = new RequestEngine(options, Registry, host, Sessions, Git, Log, resumeSession);
         controlScope.SessionId = () => created.Session.Id;
+        created.DownloadSize = (address, token) => Trex.Core.Downloads.AgentDownloads.SizeAsync(DownloadClient, address, token);
+        created.CommandsChanged += () => _agentDownloads.Follow(created.Session.Id, created.Commands, created.StopCommand);
         return created;
     }
 

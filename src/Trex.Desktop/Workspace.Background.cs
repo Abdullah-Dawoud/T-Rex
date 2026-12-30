@@ -19,6 +19,36 @@ public sealed partial class Workspace
 
     public int BackgroundRuns => _parked.Count;
 
+    // Runs that ended since the app started. A chat opened from an earlier day never sends anything by itself.
+    private readonly HashSet<string> _endedRuns = new(StringComparer.Ordinal);
+
+    public bool HasLeftOverMessage
+    {
+        get
+        {
+            if (IsRunning || Session is not { } session || !_endedRuns.Contains(session.Id)) return false;
+            lock (session) return session.LiveMessages.Any(message => !message.Read);
+        }
+    }
+
+    /// <summary>What the person sent during the run that just ended and no agent read. Taking it out makes it the next message.</summary>
+    public string TakeLeftOverMessage()
+    {
+        if (!HasLeftOverMessage || Session is not { } session) return "";
+        List<LiveMessage> left;
+        lock (session)
+        {
+            left = session.LiveMessages.Where(message => !message.Read).ToList();
+            foreach (var message in left) session.LiveMessages.Remove(message);
+        }
+        Core.Sessions.Save(session);
+        return string.Join("\n\n", left.Select(message => message.Text));
+    }
+
+    /// <summary>The commands the open chat's agents have running now.</summary>
+    public IReadOnlyList<Trex.Core.Runtime.RunningCommand> RunningCommands => Engine is { } front && ReferenceEquals(front.Session, Session) ? front.Commands : [];
+    public bool StopRunningCommand(string id) => Engine?.StopCommand(id) == true;
+
     /// <summary>
     /// The chat that is working in the background inside this project folder, or null. One folder runs one agent task at a time, so a second
     /// request in the same folder waits; chats in other folders, and chats without a project (each has its own folder), run in parallel.
@@ -112,6 +142,7 @@ public sealed partial class Workspace
         lock (_runTasks) _runTasks.Remove(engine.Session.Id);
         if (!_parked.Remove(engine.Session.Id, out var run)) return false;
         run.Cancel.Dispose();
+        _endedRuns.Add(engine.Session.Id);
         _unreadFinished.Add(engine.Session.Id);
         SessionChanged?.Invoke();
         var title = string.IsNullOrWhiteSpace(session.Title) ? "A conversation" : session.Title;

@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using Trex.Core.Integrations;
 using Trex.Core.Platform;
 using Trex.Core.Skills;
@@ -13,22 +14,81 @@ public sealed record Ability(string Id, string Name, string Kind, string What, s
 {
     /// <summary>How well it answers the need; only for ordering.</summary>
     internal double Score { get; init; }
+
+    /// <summary>For a tool of the free library: an editor's rating in its group. It is a view, not a test on this computer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Rated { get; init; }
 }
+
+/// <summary>An example of free tools that do a whole job together, with how to get each.</summary>
+public sealed record ReadyWorkflow(string Title, string Example, IReadOnlyDictionary<string, string> Get);
 
 /// <summary>
 /// The one place an agent looks when it lacks something: skills, connected tools, command-line tools and programs, those here and those T-Rex can
-/// add. The agent says what it needs in its own words, before it plans or in the middle of the work, and gets a handful of answers, best first.
+/// add, and the free tools of <see cref="ToolLibrary"/>. The agent says what it needs in its own words, before it plans or in the middle of the work, and gets a handful of answers, best first.
 /// What is here already, light, free and right for this computer comes before what is large, paid or too heavy. Nothing here decides for the agent:
 /// words in the person's message never start a tool.
 /// </summary>
-public static partial class AbilityFinder
+public static class AbilityFinder
 {
     public const int Most = 6;
 
-    private sealed record Candidate(Ability Ability, string Strong, string Middle, string Weak, double Worth);
+    /// <summary>How many different needs one question may hold.</summary>
+    public const int MostNeeds = 8;
+
+    /// <summary>Looking at every program on the disk takes about half a second, so what was seen serves the questions that follow it closely.</summary>
+    private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(20);
+
+    private sealed record Candidate(Ability Ability, string Strong, string Middle, string Weak, double Worth, string Repository = "")
+    {
+        public Dictionary<string, double> Words { get; init; } = NeedMatcher.Read((Strong, 3), (Middle, 2), (Weak, 1.5));
+    }
+
+    private sealed record Seen(IReadOnlyList<Candidate> All, ComputerProfile Computer, long At);
+
+    private static readonly ConditionalWeakTable<TrexCore, Seen> Last = new();
 
     public static IReadOnlyList<Ability> Find(TrexCore core, string need, ComputerProfile computer, int most = Most) =>
-        Rank(Candidates(core, computer), need, Math.Clamp(most, 1, Most));
+        Rank(All(core, computer), need, Math.Clamp(most, 1, Most));
+
+    /// <summary>Several needs in one question, for work with several parts: fewer answers for each, and one call instead of many.</summary>
+    public static IReadOnlyList<(string Need, IReadOnlyList<Ability> Found)> FindEach(TrexCore core, string needs, ComputerProfile computer)
+    {
+        var parts = needs.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).Take(MostNeeds).ToList();
+        return parts.Select(need => (need, Find(core, need, computer, parts.Count == 1 ? Most : 3))).ToList();
+    }
+
+    /// <summary>
+    /// The ready combination of free tools that fits a whole job, or null when none clearly does. Each tool comes with how to get it, so the
+    /// agent needs no second question.
+    /// </summary>
+    public static ReadyWorkflow? Workflow(string need)
+    {
+        var terms = NeedMatcher.Terms(need);
+        if (terms.Count == 0) return null;
+        // At least two of the asked words, and a third of them all: one shared word such as "video" says nothing about the job.
+        var best = Workflows.Value.Select(item => (item.Workflow, Hits: terms.Count(term => term.Any(item.Words.ContainsKey)))).MaxBy(item => item.Hits);
+        if (best.Hits < 2 || best.Hits * 3 < terms.Count) return null;
+        var steps = best.Workflow.Steps;
+        var tools = ToolLibrary.All.Where(tool => tool.Name.Length > 2 && System.Text.RegularExpressions.Regex.IsMatch(steps, @"(?<![\w.-])" + System.Text.RegularExpressions.Regex.Escape(tool.Name) + @"(?![\w-]|\.\w)"))
+            .DistinctBy(tool => tool.Name).ToDictionary(tool => tool.Name, ToolLibrary.Next);
+        return new(best.Workflow.Title, steps, tools);
+    }
+
+    private static readonly Lazy<List<(LibraryWorkflow Workflow, Dictionary<string, double> Words)>> Workflows = new(() =>
+        ToolLibrary.Workflows.Select(item => (item, NeedMatcher.Read((item.Title, 3), (item.Jobs, 3)))).ToList());
+
+    /// <summary>After an install or a change in Tools, the next question looks again.</summary>
+    public static void Forget(TrexCore core) => Last.Remove(core);
+
+    private static IReadOnlyList<Candidate> All(TrexCore core, ComputerProfile computer)
+    {
+        if (Last.TryGetValue(core, out var seen) && seen.Computer == computer && Environment.TickCount64 - seen.At < Fresh.TotalMilliseconds) return seen.All;
+        var own = Candidates(core, computer);
+        Learn(own);
+        var all = own.Concat(Library(own, Commands())).ToList();
+        Last.AddOrUpdate(core, new(all, computer, Environment.TickCount64));
+        return all;
+    }
 
     private static List<Candidate> Candidates(TrexCore core, ComputerProfile computer)
     {
@@ -76,7 +136,7 @@ public static partial class AbilityFinder
                 : ("not here", "only the person can install it: " + entry.InstallUrl, 0.45);
             list.Add(new(new(entry.Id, entry.Name, "program", SkillBlurb.One(null, entry.Description), state, have ? "" : fit.SizeText, have ? "" : Verdict(fit),
                     entry.NeedsApiKey ? "needs an account or key" : "free", next),
-                entry.Name + " " + entry.Id, entry.Category + " " + entry.Interfaces, entry.Description + " " + entry.Requirements, worth * Weight(fit, have)));
+                entry.Name + " " + entry.Id, entry.Category + " " + entry.Interfaces, entry.Description + " " + entry.Requirements, worth * Weight(fit, have), entry.Repository));
         }
         foreach (var tool in ProductionTools.Catalog)
         {
@@ -103,41 +163,67 @@ public static partial class AbilityFinder
         _ => (fit.Size?.Download ?? fit.Size?.Disk ?? 0) + fit.MoreOnFirstUse > 300_000_000 ? 0.85 : 1,
     };
 
-    private static IReadOnlyList<Ability> Rank(List<Candidate> all, string need, int most)
+    /// <summary>What T-Rex keeps itself is also found by the words the free library has for the same tool.</summary>
+    private static void Learn(IReadOnlyList<Candidate> own)
     {
-        var words = Words(need).Where(word => !Common.Contains(word)).Distinct().ToList();
-        if (words.Count == 0) return [];
-        var read = all.Select(candidate => (candidate, strong: Words(candidate.Strong).ToHashSet(), middle: Words(candidate.Middle).ToHashSet(), weak: Words(candidate.Weak).ToHashSet())).ToList();
-        // A word that half the library uses says little; one that three tools use says almost everything.
-        var rare = words.ToDictionary(word => word, word => Math.Log((read.Count + 1d) / (1 + read.Count(item => Has(item.strong, word) || Has(item.middle, word) || Has(item.weak, word)))));
-        return read.Select(item =>
+        var byName = own.SelectMany(item => new[] { item.Ability.Name, item.Ability.Id }.Distinct(StringComparer.OrdinalIgnoreCase).Select(name => (name, item)))
+            .ToLookup(pair => pair.name, pair => pair.item, StringComparer.OrdinalIgnoreCase);
+        var byRepository = own.Where(item => item.Repository.Length > 0).ToLookup(item => item.Repository, StringComparer.OrdinalIgnoreCase);
+        foreach (var tool in ToolLibrary.All)
+            foreach (var item in byName[tool.Name].Concat(byRepository[tool.Id]))
+                foreach (var (word, weight) in LibraryWords.Value[tool.Id])
+                    if (!item.Words.TryGetValue(word, out var known) || known < weight) item.Words[word] = weight;
+    }
+
+    /// <summary>The free tools T-Rex knows of but does not install itself: facts and the next step, for the agent to judge.</summary>
+    private static IEnumerable<Candidate> Library(IReadOnlyList<Candidate> own, HashSet<string> commands)
+    {
+        // What T-Rex keeps itself is not offered a second time as a link.
+        var known = own.SelectMany(item => new[] { item.Repository, item.Ability.Name, item.Ability.Id }).Where(text => text.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var tool in ToolLibrary.All)
+        {
+            if (known.Contains(tool.Id) || known.Contains(tool.Name)) continue;
+            var here = tool.Kind == "c" && tool.Name.Length > 2 && commands.Contains(tool.Name);
+            var worth = (tool.Rating switch { >= 5 => 1, 4 => 0.9, _ => 0.75 }) * (tool.Kind switch { "c" => 1, "g" or "w" => 0.9, _ => 0.85 }) * (tool.Flag == "stopped" ? 0.5 : 1);
+            var ability = new Ability(tool.Id, tool.Name, tool.Kind switch { "c" => "command or code library", "g" => "program", "w" => "website or web app", "a" => "AI model", _ => "for agents" },
+                tool.What + (tool.Flag == "stopped" ? " (its makers stopped developing it)" : ""), here ? "ready" : tool.Kind == "w" ? "online or self-hosted" : "not here",
+                here || tool.Kind == "w" ? "" : "not measured", "", tool.License.Length > 0 ? "free, " + tool.License : "free to use, read its terms before commercial work",
+                here ? "run " + tool.Name + " (guide: " + tool.Url + ")" : ToolLibrary.Next(tool))
+            { Rated = $"{tool.Rating}/5 for {ToolLibrary.Sections.GetValueOrDefault(tool.Sections[0])?.Title ?? tool.Sections[0]}" };
+            yield return new(ability, "", "", "", here ? worth * 1.35 : worth) { Words = LibraryWords.Value[tool.Id] };
+        }
+    }
+
+    private static readonly Lazy<Dictionary<string, Dictionary<string, double>>> LibraryWords = new(() => ToolLibrary.All.ToDictionary(tool => tool.Id, tool =>
+        NeedMatcher.Read((tool.Name, 3), (tool.Jobs, 3), (string.Join(' ', tool.Sections.Select(id => ToolLibrary.Sections.GetValueOrDefault(id)?.Title)), 1.6), (tool.What, 2),
+            (tool.Topics, 1.8), (string.Join(' ', tool.Sections.Select(id => ToolLibrary.Sections.GetValueOrDefault(id)?.Jobs)), 0.7)), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Names of the commands on PATH, without the ones that come with Windows.</summary>
+    private static HashSet<string> Commands()
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (system.Length > 0 && folder.StartsWith(system, StringComparison.OrdinalIgnoreCase)) continue;
+            try
             {
-                var hits = words.Select(word => rare[word] * (Has(item.strong, word) ? 3 : Has(item.middle, word) ? 2 : Has(item.weak, word) ? 1 : 0)).ToList();
-                var part = hits.Count(hit => hit > 0) / (double)words.Count;
-                return item.candidate.Ability with { Score = hits.Sum() * (0.4 + part) * item.candidate.Worth };
-            })
+                foreach (var file in Directory.EnumerateFiles(folder))
+                    if (!OperatingSystem.IsWindows() || Path.GetExtension(file).ToLowerInvariant() is ".exe" or ".cmd" or ".bat") found.Add(OperatingSystem.IsWindows() ? Path.GetFileNameWithoutExtension(file) : Path.GetFileName(file));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { }
+        }
+        return found;
+    }
+
+    private static IReadOnlyList<Ability> Rank(IReadOnlyList<Candidate> all, string need, int most)
+    {
+        var terms = NeedMatcher.Terms(need);
+        if (terms.Count == 0) return [];
+        var score = NeedMatcher.Score(all.Select(candidate => candidate.Words).ToList(), terms);
+        return all.Select((candidate, index) => candidate.Ability with { Score = score[index] * candidate.Worth })
             .Where(ability => ability.Score > 0).OrderByDescending(ability => ability.Score).ThenBy(ability => ability.Id, StringComparer.Ordinal).ToList() is { Count: > 0 } found
             // What barely matches beside a clear answer only costs the agent reading time.
-            ? found.Where(ability => ability.Score >= found[0].Score * 0.3).Take(most).ToList() : [];
+            ? found.Where(ability => ability.Score >= found[0].Score * 0.4).Take(most).ToList() : [];
     }
-
-    /// <summary>"transcript" finds "transcripts" and "transcribe": the same beginning, as long as it is long enough to mean something.</summary>
-    private static bool Has(HashSet<string> text, string word)
-    {
-        if (text.Contains(word)) return true;
-        if (word.Length < 5) return word.Length >= 3 && text.Contains(word + "s");
-        var stem = word[..Math.Max(4, word.Length - (word.Length > 7 ? 3 : 2))];
-        return text.Any(other => other.Length <= word.Length + (word.Length > 7 ? 4 : 2) && other.StartsWith(stem, StringComparison.Ordinal));
-    }
-
-    private static IEnumerable<string> Words(string text) => Word().Matches(text.ToLowerInvariant()).Select(match => match.Value).Where(word => word.Length > 1);
-
-    private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
-    {
-        "the", "and", "for", "from", "with", "that", "this", "into", "out", "how", "what", "use", "using", "need", "want", "make", "get", "tool", "tools", "skill", "skills",
-        "program", "a", "an", "of", "to", "in", "on", "is", "it", "or", "as", "by", "my", "me", "do", "can", "something", "some", "any", "please", "agent", "file", "files", "work",
-    };
-
-    [GeneratedRegex(@"[\p{L}\p{N}]+")]
-    private static partial Regex Word();
 }

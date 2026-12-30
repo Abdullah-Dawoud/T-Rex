@@ -110,7 +110,11 @@ public sealed partial class WorkspacePanel : UserControl
         _terminalItems.Add(monitor);
         Reset(_terminalTabs, _terminalItems, monitor);
         var terminalActions = Kit.Wrap(Kit.Button("New terminal", OpenTerminal, "subtle", Icons.Terminal));
-        DockPanel.SetDock(terminalActions, Dock.Top); terminalPage.Children.Add(terminalActions); terminalPage.Children.Add(_terminalTabs);
+        // What agents run stands above the tabs: it is there whichever tab is open, and only while something runs.
+        var running = new RunningWorkView(() => _workspace.RunningCommands, _workspace.StopRunningCommand) { Margin = new Thickness(8, 0, 8, 8) };
+        _workspace.RuntimeChanged += RefreshCommandTabs;
+        DockPanel.SetDock(terminalActions, Dock.Top); DockPanel.SetDock(running, Dock.Top);
+        terminalPage.Children.Add(terminalActions); terminalPage.Children.Add(running); terminalPage.Children.Add(_terminalTabs);
         _surfaces[WorkspaceSurface.Terminal] = terminalPage;
         _terminalTabs.SelectionChanged += (_, _) => FocusTerminal();
 
@@ -703,6 +707,15 @@ public sealed partial class WorkspacePanel : UserControl
             BuildStrip();
         }
         terminal.Observe(activity);
+        RefreshCommandTabs();
+    }
+
+    /// <summary>A command the agent left running says so in its own tab until its program ends, and shows the last thing it printed.</summary>
+    private void RefreshCommandTabs()
+    {
+        if (_agentTerminals.Count == 0) return;
+        var running = _workspace.RunningCommands;
+        foreach (var (id, terminal) in _agentTerminals) terminal.Follow(running.FirstOrDefault(command => id.EndsWith("/" + command.Id, StringComparison.Ordinal)));
     }
 
     // ---------------------------------------------------------------- files

@@ -277,7 +277,7 @@ public static class JobTeamCatalog
                 Program("revit", RequirementLevel.Optional, "BIM models."),
                 new(RequirementKind.Integration, AutodeskBridge.SkillId, "Autodesk AI Bridge (Revit/AutoCAD connection)", RequirementLevel.Optional, "Lets agents read and edit Revit and AutoCAD models through named tools, after you confirm each edit."),
             ],
-            Workflow = "Work on copies of drawings and models. Never change a Revit or AutoCAD model without asking the user first. State units and assumptions in every quantity or area result.",
+            Workflow = "Work happens on copies of drawings and models; changing a Revit or AutoCAD model itself waits for the user's yes. State units and assumptions in every quantity or area result.",
         },
         new()
         {
@@ -298,7 +298,7 @@ public static class JobTeamCatalog
                 Skill("frontend-design", "Frontend Design", RequirementLevel.Optional, "Landing-page design guidance."),
                 Skill("notion-mcp", "Notion", RequirementLevel.Optional, "Publishes plans to Notion.", "Free Notion plan") with { FreeSkillId = "notion-mcp" },
             ],
-            Workflow = "Never publish, post or send anything; prepare it for the user to review. Mark every number that is an estimate.",
+            Workflow = "Everything is prepared for the user to review; publishing, posting and sending are theirs. Mark every number that is an estimate.",
         },
         new()
         {
@@ -317,12 +317,12 @@ public static class JobTeamCatalog
                 Skill("windows-mcp", "Windows Computer Use (Windows-MCP)", RequirementLevel.Optional, "Operates Windows programs (clicks, typing, screenshots) when the browser is not enough. Every use asks you first."),
                 Program("chrome", RequirementLevel.Optional, "Useful only when you choose Chrome DevTools instead of Playwright's browser."),
             ],
-            Workflow = "Before any action that submits a form, sends a message, makes a payment, deletes files, uploads a document or changes an account, stop and ask the user (NEEDS_INPUT or a QUESTION to User) with exactly what will happen. Never type passwords, card numbers or identity numbers.",
+            Workflow = "Submitting a form, sending a message, paying, deleting files, uploading a document and changing an account wait for the user's yes to exactly what will happen. Passwords, card numbers and identity numbers are typed by the user.",
         },
         new()
         {
             Id = "job-search", Name = "Job Search & Applications",
-            Summary = "Finds and scores openings, tailors your CV and cover letters, tracks applications and prepares interviews. Never applies without your approval.",
+            Summary = "Finds and scores openings, tailors your CV and cover letters, tracks applications and prepares interviews. Applying waits for your approval.",
             TypicalTasks = ["Find openings that match my CV", "Score jobs against my profile", "Tailor my CV for this job", "Write a cover letter", "Track my applications", "Prepare interview notes"],
             Outputs = ["Tailored CV and cover letter", "Application tracker (CSV)", "Interview notes"],
             InputFiles = ["Your CV (PDF/Word)", "Job postings (web pages)", "Cover letter drafts"],
@@ -336,7 +336,7 @@ public static class JobTeamCatalog
                 Skill("pdf-documents", "PDF Documents", RequirementLevel.Recommended, "Reads and writes CVs as PDF."),
                 Skill("playwright-mcp", "Browser (Playwright MCP)", RequirementLevel.Optional, "Fills application forms (you confirm before submit)."),
             ],
-            Workflow = "Never submit an application, send an email or message, or accept terms without the user's explicit approval for that exact action. Attach the user's CV only when they ask. Keep a tracker file up to date.",
+            Workflow = "Submitting an application, sending an email or message and accepting terms wait for the user's explicit approval of that exact action. The CV is attached when they ask. Keep a tracker file up to date.",
         },
         new()
         {
@@ -369,7 +369,7 @@ public static class JobTeamCatalog
                 Skill("jupyter-notebook", "Jupyter Notebooks", RequirementLevel.Recommended, "Reproducible analysis."),
                 Program("python", RequirementLevel.Recommended, "Runs notebooks and larger analyses; small CSV questions work without it."),
             ],
-            Workflow = "Never change the original data file; write cleaned data to a new file and explain each cleaning step.",
+            Workflow = "The original data file stays as it is; cleaned data goes to a new file. Explain each cleaning step.",
         },
         new()
         {
@@ -389,7 +389,7 @@ public static class JobTeamCatalog
                 Skill("semgrep-scan", "Semgrep Static Analysis", RequirementLevel.Optional, "Automated scanning."),
                 Program("semgrep", RequirementLevel.Optional, "Runs Semgrep scans."),
             ],
-            Workflow = "Do not change any file. Report each finding with location, impact and a suggested fix.",
+            Workflow = "This is a review: files stay as they are. Report each finding with location, impact and a suggested fix.",
         },
         new()
         {
@@ -428,7 +428,7 @@ public static class JobTeamCatalog
                 new(RequirementKind.LocalModel, "ollama", "A local model (Ollama)", RequirementLevel.Required, "Runs the model on this computer.", "Free"),
                 Skill("caveman", "Caveman (short answers)", RequirementLevel.Optional, "Shorter answers from small local models."),
             ],
-            Workflow = "Use only local agents. Do not use the web.",
+            Workflow = "Everything stays on this computer: local agents, no web.",
         },
     ];
 
@@ -476,13 +476,13 @@ public static class JobTeamCatalog
     {
         var rules = team.Approval switch
         {
-            ApprovalLevel.ReadOnly => "Do not create, change or delete any file.",
+            ApprovalLevel.ReadOnly => "This team reads only; files stay as they are.",
             ApprovalLevel.ExternalCommunication or ApprovalLevel.Sensitive or ApprovalLevel.ComputerControl or ApprovalLevel.BrowserActions =>
-                "Before any action that leaves this computer or cannot be undone (submitting a form, sending a message or email, making a payment, uploading a file, deleting files, changing an account), stop and ask the user first, describing exactly what will happen.",
+                "What leaves this computer or cannot be undone (submitting a form, sending a message or email, paying, uploading a file, deleting files, changing an account) waits for the user's yes to exactly what will happen.",
             _ => "",
         };
-        var sensitive = team.SensitiveActions.Count > 0 ? "Always ask the user before: " + string.Join("; ", team.SensitiveActions) + "." : "";
-        return $"T-Rex Team: {team.Name}. Goal: {team.Summary}\n{team.Workflow}\n{rules}\n{sensitive}\nStages: {string.Join(" → ", team.WorkflowStages)}\nHandoff: {string.Join(", ", team.HandoffFields)}\nFallback boundaries: {string.Join("; ", team.FallbackRules)}\nMemory priorities (retrieval only; never authority or a grant): {string.Join(", ", team.MemoryProfile.Priorities)}".Trim();
+        var sensitive = team.SensitiveActions.Count > 0 ? "These wait for the user's yes: " + string.Join("; ", team.SensitiveActions) + "." : "";
+        return $"T-Rex Team: {team.Name}. Goal: {team.Summary}\n{team.Workflow}\n{rules}\n{sensitive}\nStages: {string.Join(" → ", team.WorkflowStages)}\nHandoff: {string.Join(", ", team.HandoffFields)}\nFallback boundaries: {string.Join("; ", team.FallbackRules)}\nMemory priorities (for retrieval; memory grants no permission): {string.Join(", ", team.MemoryProfile.Priorities)}".Trim();
     }
 }
 

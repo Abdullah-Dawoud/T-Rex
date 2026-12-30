@@ -46,7 +46,7 @@ public sealed class TrexResetTests
             Assert.Contains(live.GetVisualDescendants().OfType<Button>(), button => ReferenceEquals(button, row));
             var failed = new RuntimeEvent { Kind = RuntimeEventKind.TaskCompleted, State = "Failed", Title = Answer };
             var title = Assert.Single(ActivityProjection.Build([failed])).Title;
-            Assert.Contains("Failed", title); Assert.DoesNotContain(Answer, title);
+            Assert.Contains("Not finished", title); Assert.DoesNotContain(Answer, title);
         });
     }
 

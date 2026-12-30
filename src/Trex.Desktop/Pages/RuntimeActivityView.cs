@@ -40,6 +40,7 @@ public sealed class RuntimeActivityView : UserControl
     private bool _raw;
     private readonly Dictionary<string, Button> _tabButtons = new();
     private readonly Grid _filterBar;
+    private readonly Grid _layout;
     private readonly ComboBox _disclosurePicker;
     private readonly Control _disclosureHeader;
     private readonly Control _navigation;
@@ -108,7 +109,7 @@ public sealed class RuntimeActivityView : UserControl
         _disclosureHeader = disclosureHeader;
         var filterBar = _filterBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*") };
         filterBar.Children.Add(_search);
-        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto"), RowSpacing = 8, Margin = new Thickness(compact ? 0 : 12) };
+        var layout = _layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto") };
         layout.Children.Add(Kit.Column(8, _modelOrbs, disclosureHeader, tabs, _approvals)); Grid.SetRow(_summary, 1); layout.Children.Add(_summary);
         Grid.SetRow(filterBar, 2); layout.Children.Add(filterBar);
         Grid.SetRow(_body, 3); layout.Children.Add(_body);
@@ -161,6 +162,9 @@ public sealed class RuntimeActivityView : UserControl
         foreach (var pair in _tabButtons) pair.Value.Classes.Set("active", pair.Key == _tab);
         _body.VerticalContentAlignment = _tab is "Graph" or "Activity" ? VerticalAlignment.Stretch : VerticalAlignment.Top;
         _summary.IsVisible = _tab == "Activity";
+        // The graph is a canvas: it fills the panel from edge to edge. The rows above it are empty then, and their spacing was a band of nothing.
+        _layout.Margin = new Thickness(_compact || _tab == "Graph" ? 0 : 12);
+        _layout.RowSpacing = _tab == "Graph" ? 0 : 8;
         _navigation.IsVisible = _showNavigation && (!_compact || _disclosure != ActivityDisclosure.Simple || _tab != "Activity");
         _disclosureHeader.IsVisible = _tab == "Activity";
         _filterBar.IsVisible = _tab is not ("Usage" or "Agents" or "Memory" or "Graph") && (_disclosure != ActivityDisclosure.Simple || _tab != "Activity");

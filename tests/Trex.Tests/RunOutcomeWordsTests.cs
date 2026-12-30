@@ -11,7 +11,7 @@ namespace Trex.Tests;
 /// </summary>
 public sealed class RunOutcomeWordsTests
 {
-    private static readonly string[] ClosedSet = ["Completed", "Failed", "Stopped by you", "Incomplete"];
+    private static readonly string[] ClosedSet = ["Completed", "Not finished", "Stopped by you", "Incomplete"];
 
     [Theory]
     [InlineData("Ok", "Completed")]
@@ -22,11 +22,11 @@ public sealed class RunOutcomeWordsTests
     [InlineData("Partial", "Incomplete")]
     [InlineData("Unverified", "Incomplete")]
     [InlineData("Interrupted", "Incomplete")]
-    [InlineData("StartFailed", "Failed · could not start")]
-    [InlineData("TimedOut", "Failed · timed out")]
-    [InlineData("AuthRequired", "Failed · needs sign-in")]
-    [InlineData("Unavailable", "Failed · unavailable")]
-    [InlineData("Failed", "Failed")]
+    [InlineData("StartFailed", "Not finished · could not start")]
+    [InlineData("TimedOut", "Not finished · timed out")]
+    [InlineData("AuthRequired", "Not finished · needs sign-in")]
+    [InlineData("Unavailable", "Not finished · unavailable")]
+    [InlineData("Failed", "Not finished")]
     public void Each_recorded_outcome_has_one_word(string code, string word) => Assert.Equal(word, RunOutcomeWords.For(code));
 
     [Fact]
@@ -66,8 +66,8 @@ public sealed class RunOutcomeWordsTests
     public void A_session_status_reads_in_the_same_words_as_the_run_that_produced_it()
     {
         Assert.Equal("Completed", RunOutcomeWords.ForStatus(SessionStatus.Complete));
-        Assert.Equal("Failed · could not start", RunOutcomeWords.ForStatus(SessionStatus.StartFailed));
-        Assert.Equal("Failed", RunOutcomeWords.ForStatus(SessionStatus.Failed));
+        Assert.Equal("Not finished · could not start", RunOutcomeWords.ForStatus(SessionStatus.StartFailed));
+        Assert.Equal("Not finished", RunOutcomeWords.ForStatus(SessionStatus.Failed));
         Assert.Equal("Incomplete", RunOutcomeWords.ForStatus(SessionStatus.Interrupted));
     }
 }

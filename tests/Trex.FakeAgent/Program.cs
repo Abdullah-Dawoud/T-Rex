@@ -85,7 +85,7 @@ if (argsList.FirstOrDefault() == "mcp-server")
 var agent = argsList.Contains("chat") && argsList.Contains("--query-file") ? "hermes"
     : argsList.Contains("run") && argsList.Contains("--format") ? "opencode"
     : argsList.Contains("exec") ? "codex"
-    : argsList.Contains("--input-format") ? "agy"
+    : argsList.Contains("--input-format") && !argsList.Contains("--permission-mode") ? "agy"
     : argsList.Contains("-p") ? "claude"
     : argsList.Contains("--approval-mode") ? "gemini"
     : argsList.Contains("--version") ? "version" : "unknown";
@@ -289,10 +289,10 @@ if (mode == "auth-json")
     return 1;
 }
 
-// Read the prompt (agy: one JSON line; others: all of stdin).
+// Read the prompt (agy, and Claude Code while it takes messages: one JSON line; others: all of stdin).
 var stdin = new StreamReader(Console.OpenStandardInput(), utf8);
 string prompt;
-if (agent == "agy")
+if (agent == "agy" || agent == "claude" && argsList.Contains("--input-format"))
 {
     var line = stdin.ReadLine() ?? "";
     using var doc = JsonDocument.Parse(line);
@@ -302,7 +302,8 @@ else prompt = stdin.ReadToEnd();
 
 var isLeader = prompt.Contains("You are the leader", StringComparison.Ordinal);
 var isDelivery = prompt.StartsWith("T-Rex message delivery", StringComparison.Ordinal) || prompt.StartsWith("T-Rex message delivery", StringComparison.Ordinal);
-var isDirect = prompt.StartsWith("T-Rex direct reply.", StringComparison.Ordinal) || prompt.StartsWith("T-Rex direct reply.", StringComparison.Ordinal);
+// A continued conversation is sent only what is new, so the first line of the request is not there again.
+var isDirect = prompt.StartsWith("T-Rex direct reply.", StringComparison.Ordinal) || argsList.Contains("--conversation") && Environment.GetEnvironmentVariable("FAKE_AGY_MODE") == "resource-read";
 if (agent == "agy" && mode == "execution-denied-exit-zero" && !isLeader) mode = "planning-denied-exit-zero";
 var role = isLeader ? "leader" : isDelivery ? "delivery" : isDirect ? "direct" : "executor";
 // Format: agent|role|prompt length|working folder|arguments|BOM marker (kept last).
@@ -407,12 +408,12 @@ else if (prompt.StartsWith("T-Rex connection test.", StringComparison.Ordinal) |
 else if (isDirect)
 {
     if (mode == "native-decision") reply = "Decision: keep certificate signing inside the project boundary.";
+    // A continued conversation gets only the tool's answer, without the tool list again.
+    else if (mode == "resource-read" && prompt.Contains("Connected document contents", StringComparison.Ordinal)) reply = "I read Connected document contents.";
     else if (mode == "resource-read" && prompt.Contains("T-Rex TOOLS:", StringComparison.Ordinal))
     {
         var server = Regex.Match(prompt, @"(?m)^([^/\r\n]+)/trex_read_resource:").Groups[1].Value;
-        reply = prompt.Contains("Connected document contents", StringComparison.Ordinal)
-            ? "I read Connected document contents."
-            : "TREX_TOOL_CALL " + JsonSerializer.Serialize(new { server, tool = "trex_read_resource", arguments = new { uri = "fake://current/document" } });
+        reply = "TREX_TOOL_CALL " + JsonSerializer.Serialize(new { server, tool = "trex_read_resource", arguments = new { uri = "fake://current/document" } });
     }
     else if (mode == "false-claim") reply = "Created notes.txt.";
     else reply = mode == "no-result" ? "" : prompt.Contains("REQUEST TO PLAN:", StringComparison.Ordinal) ? "Goal: plan.\nSteps:\n1. Add login.\n2. Add tests." : "Hello! I am a fake agent.";
@@ -424,6 +425,9 @@ else if (isDelivery)
 else
 {
     var owned = Regex.Match(prompt, @"FILES YOU OWN: (?<files>.*)").Groups["files"].Value.Trim();
+    // One session for the whole request owns the whole project: it makes the files the person named.
+    if (owned == "*")
+        owned = string.Join(", ", Regex.Matches(Regex.Match(prompt, @"ORIGINAL USER GOAL:\r?\n(?<goal>.*?)\r?\n", RegexOptions.Singleline).Groups["goal"].Value, @"\b[\w-]+\.[a-z]{2,4}\b").Select(match => match.Value).Distinct());
     var created = new List<string>();
     if (!owned.StartsWith("(none", StringComparison.Ordinal) && owned.Length > 0
         && mode is not ("no-files" or "planning-denied-exit-zero" or "empty-exit-zero" or "false-claim"))

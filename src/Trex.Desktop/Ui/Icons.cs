@@ -73,6 +73,8 @@ public static class Icons
     public const string Repeat = "M4,11 C4,7 7,5 11,5 L18,5 M15,2 L18,5 L15,8 M20,13 C20,17 17,19 13,19 L6,19 M9,16 L6,19 L9,22";
     public const string Wave = "M4,10 L4,14 M8,7 L8,17 M12,4 L12,20 M16,7 L16,17 M20,10 L20,14";
     public const string Mic = "M12,3 L12,3 A3,3 0 0 1 15,6 L15,12 A3,3 0 0 1 9,12 L9,6 A3,3 0 0 1 12,3 Z M6,11 A6,6 0 0 0 18,11 M12,17 L12,21 M9,21 L15,21";
+    /// <summary>The microphone with a line through it: muted.</summary>
+    public const string MicOff = Mic + " M4,3 L20,21";
     public const string Dot = "M12,9 A3,3 0 1 1 11.99,9 Z";
 
     /// <summary>An outline icon. Size in device-independent pixels; color follows the element's foreground unless given.</summary>

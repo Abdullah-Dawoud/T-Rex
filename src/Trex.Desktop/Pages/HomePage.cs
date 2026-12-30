@@ -57,8 +57,6 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     private LiveActivityHeader? _liveHeader;
     /// <summary>The curtain opens by itself once, the first time a plan exists. After that the person controls it.</summary>
     private bool _curtainOpened;
-    private readonly StackPanel _steerStream = new() { Spacing = 10 };
-    private string _steerKey = "";
     private LivePlanBar? _planBar;
     private readonly ContentControl _result = new();
     private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal };
@@ -87,7 +85,6 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
             Workspace.SaveDraft(_composer.Text ?? "");
             // The skills the next request would use follow the draft, so the strip before a run follows it too.
         };
-        Workspace.SteerTurns.CollectionChanged += (_, _) => RefreshSteerStream();
         // Like a chat app: Enter sends, Shift+Enter starts a new line.
         _composer.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
@@ -144,7 +141,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         Workspace.PendingAttachments.CollectionChanged += (_, _) => RefreshTipsSoon();
         Workspace.ModeChanged += () => { SyncPickers(); RefreshPlaceholder(); RefreshChipsSoon(); };
         // The conversation is the page: one reading column, no boxes around the chat.
-        var conversation = Kit.Column(22, _welcome, _interrupted, _thread, _userBubble, _live, _steerStream, _approvalCards, _question, _result);
+        var conversation = Kit.Column(22, _welcome, _interrupted, _thread, _userBubble, _live, _approvalCards, _question, _result);
         var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
@@ -858,6 +855,14 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     /// <summary>A message held back until the run ended goes out as the next message of the same chat.</summary>
     private void SendHeldMessage()
     {
+        if (_replacing) return;
+        // A message sent while it worked that no agent got to read is not lost either: it is the next message.
+        if (_afterRun is null && !Workspace.IsRunning && Workspace.TakeLeftOverMessage() is { Length: > 0 } unread)
+        {
+            if (Workspace.Session is { } ended && (SessionStatusText.IsSuccessful(ended.Status) || ended.Status == SessionStatus.Partial)) _afterRun = unread;
+            // After a stop or a failure the person decides: the words go back to the box.
+            else if (string.IsNullOrWhiteSpace(_composer.Text)) { SetRequest(unread); return; }
+        }
         if (_afterRun is not { Length: > 0 } held || Workspace.IsRunning || _sending) return;
         _afterRun = null;
         _composer.Text = held;
@@ -873,33 +878,6 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         _composer.Text = "";
         Workspace.SaveDraft("");
         RefreshConnectionStatus();
-    }
-
-    /// <summary>The steering exchanges of the open conversation, in the chat stream right after the live work.</summary>
-    private void RefreshSteerStream()
-    {
-        var current = Workspace.Session?.Id ?? "";
-        var key = current + ":" + Workspace.SteerTurns.Count(item => item.SessionId == current);
-        if (key == _steerKey) return;
-        _steerKey = key;
-        _steerStream.Children.Clear();
-        foreach (var turn in Workspace.SteerTurns.Where(item => item.SessionId == current))
-        {
-            var label = Kit.Text(turn.Kind == Trex.Core.Orchestration.SteerKind.Status ? "Status question" : "Sent while it was running", "caption");
-            var text = Kit.Selectable(turn.Text, "body");
-            text.TextWrapping = TextWrapping.Wrap;
-            var bubble = new Border { Child = Kit.Column(2, label, text), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680 };
-            bubble.Res(Border.BackgroundProperty, "AccentSoftBrush");
-            AutomationProperties.SetName(bubble, "Your steering message");
-            var reply = Kit.Selectable(turn.Reply, "body");
-            reply.TextWrapping = TextWrapping.Wrap;
-            var answer = Kit.Row(8, Kit.Avatar("T-Rex", 20), Kit.Column(2, Kit.Text("T-Rex · " + turn.At.ToLocalTime().ToString("T"), "caption"), reply));
-            answer.HorizontalAlignment = HorizontalAlignment.Left;
-            AutomationProperties.SetName(answer, "T-Rex reply to steering");
-            _steerStream.Children.Add(bubble);
-            _steerStream.Children.Add(answer);
-        }
-        _steerStream.IsVisible = _steerStream.Children.Count > 0;
     }
 
     // ---------------------------------------------------------------- refresh
@@ -919,7 +897,6 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         RefreshWelcome();
         RefreshThread();
         RefreshUserBubble();
-        RefreshSteerStream();
         RefreshSkillChips();
         RefreshTipsSoon();
         RefreshActions();
@@ -928,7 +905,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         RefreshQuestion();
         RefreshLive();
         RefreshResult();
-        if (Workspace.IsRunning) _clock.Start(); else { _clock.Stop(); if (_steerAsk.IsVisible) { _steerAsk.Content = null; _steerAsk.IsVisible = false; } if (_afterRun is not null) Avalonia.Threading.Dispatcher.UIThread.Post(SendHeldMessage); }
+        if (Workspace.IsRunning) _clock.Start(); else { _clock.Stop(); if (_steerAsk.IsVisible) { _steerAsk.Content = null; _steerAsk.IsVisible = false; } if (_afterRun is not null || Workspace.HasLeftOverMessage) Avalonia.Threading.Dispatcher.UIThread.Post(SendHeldMessage); }
         // Empty sections take no space.
         RefreshInterrupted();
         foreach (var slot in new[] { _welcome, _interrupted, _userBubble, _question, _live, _result }) slot.IsVisible = slot.Content is not null;
@@ -1286,7 +1263,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         TaskState.RepairRequired => ("Needs repair", Tone.Warning),
         TaskState.Skipped => ("Skipped", Tone.Neutral),
         TaskState.Cancelled => ("Cancelled", Tone.Neutral),
-        _ => ("Failed", Tone.Danger),
+        _ => (RunOutcomeWords.Failed, Tone.Danger),
     };
 
 
@@ -1371,15 +1348,19 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
             return;
         }
         var (text, tone, icon) = StatusLook(session.Status, outcome.ProductionReady, outcome.ReviewStatus, session.EndedByDenial);
+        // A request that did not get there says why and what to do, once. The run header above already carries its state.
+        var stopped = session.Status is SessionStatus.Failed or SessionStatus.StartFailed && !session.EndedByDenial && outcome.Reason.Length > 0;
         var headlineText = Kit.Selectable(session.EndedByDenial ? RunOutcomeWords.DeclinedHeadline : outcome.Headline, "title");
         headlineText.TextWrapping = TextWrapping.Wrap;
         var hasOutputs = session.Artifacts.Any(item => item.Kind == ArtifactKind.File && File.Exists(item.Path));
         // A run that simply finished is said once, in the run header above: its card starts with the answer, not with "Request completed" twice more.
         var plain = !failed && session.Status == SessionStatus.Complete && outcome.Headline == "Request completed.";
+        // Stopping is the person's own act. The run header says it; saying it twice more helps nobody.
+        var byPerson = session.Status == SessionStatus.Cancelled && !session.EndedByDenial;
         var badges =
             // On a declined run the headline above already says the person declined and what was refused. The badge row does not draw the state word a
             // second time on the same card; the run header keeps it, which is where a run's state belongs.
-            Kit.Wrap(session.EndedByDenial || plain ? null : Kit.Badge(text, tone, icon, selectable: true),
+            Kit.Wrap(session.EndedByDenial || plain || stopped || byPerson ? null : Kit.Badge(text, tone, icon, selectable: true),
                 hasOutputs && !outcome.ProductionReady ? Kit.Badge("Saved files", Tone.Info, selectable: true) : null,
                 outcome.ReviewStatus.Length > 0 && session.Status != SessionStatus.OutputReadyReviewIncomplete ? Kit.Badge(outcome.ReviewStatus, Tone.Info, selectable: true) : null,
                 // A review that did not run because of a setting is worth a way to change that setting (finding 234).
@@ -1389,15 +1370,16 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         var words = failed ? Recovery(session, outcome) : outcome.Reason.Length > 0 ? ConversationMarkdown(outcome.Reason, session) : null;
         var cost = BuildExecutionSummary(session);
         var body = Kit.Column(12,
-            plain ? null : headlineText,
+            plain || stopped || byPerson && outcome.Headline == "Request cancelled." ? null : headlineText,
             badges.Children.Count > 0 ? badges : null,
             Who(session, outcome),
-            failed ? cost : words,
-            ChangesTable(session),
+            SessionStatusText.IsSuccessful(session.Status) ? SentDuring(session) : null,
+            stopped ? words : failed ? cost : words,
+            stopped && session.Changes.Count == 0 ? null : ChangesTable(session),
             DeliverableActions(session),
             PersistenceWarning(session),
             PartialResponse(session),
-            failed ? words : cost);
+            failed && !stopped ? words : cost);
         // Cost telemetry, not a result: tokens and throughput sit behind the disclosure with the verification. A person who asked for a one-line
         // text file should not be reading "195.8/s average", and that number means nothing outside this codebase.
         var usage = HomeLiveProjection.Build(session, Workspace.IsRunning).Usage;
@@ -1409,7 +1391,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
                 : null);
         foreach (var line in outcome.WhatHappened) details.Children.Add(Wrapped("• " + line, "small"));
         foreach (var line in outcome.Results.Take(12)) details.Children.Add(Kit.Selectable(line, "small"));
-        body.Children.Add(Disclosure("Verification and changes", details));
+        if (!stopped || details.Children.Count > 0) body.Children.Add(Disclosure("Verification and changes", details));
         body.Children.Add(Kit.Row(2,
             Kit.IconButton(Icons.Copy, "Copy result", () => _ = Window.CopyAsync(outcome.Headline + "\n\n" + outcome.Reason + "\n\n" + string.Join("\n", outcome.Results))),
             session.ResultAcceptedAt.HasValue ? Kit.Selectable("Accepted", "small") :
@@ -1495,7 +1477,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     private Control BuildHistoricalTurn(Session session)
     {
         var outcome = session.Outcome;
-        var answer = outcome is null ? SessionStatusText.Label(session.Status) : string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
+        var answer = PlainProblem.For(session) is { Length: > 0 } said ? said : outcome is null ? SessionStatusText.Label(session.Status) : string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
         if (session.EndedByDenial) answer = RunOutcomeWords.DeclinedHeadline + "\n\n" + answer;
         var respondent = HomeLiveProjection.Respondent(session);
         Control text = ConversationMarkdown(answer, session);
@@ -1504,7 +1486,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         var header = Kit.Row(8, Kit.Avatar(respondent, 20), Kit.Selectable(respondent, "small"), Kit.Badge(label, tone, icon),
             Kit.IconButton(Icons.Copy, "Copy answer", () => _ = Window.CopyAsync(answer)));
         return Kit.Column(16, Bubble(session.Request, ConversationAttachments(session.InputAttachments), session),
-            Kit.Column(10, header, text, PartialResponse(session), DeliverableActions(session), PersistenceWarning(session), BuildExecutionSummary(session)));
+            Kit.Column(10, header, SentDuring(session), text, PartialResponse(session), DeliverableActions(session), PersistenceWarning(session), BuildExecutionSummary(session)));
     }
 
     /// <summary>Whether the review outcome is one the person's own setting caused, so the setting is worth reaching.</summary>
@@ -1531,9 +1513,10 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         var bubble = new Border { Child = Kit.Column(6, text, extra), Padding = new Thickness(16, 11), CornerRadius = new CornerRadius(18, 18, 5, 18), HorizontalAlignment = HorizontalAlignment.Right };
         bubble.Res(Border.BackgroundProperty, "SurfaceHoverBrush");
         // The actions stand under the message, faint until the pointer or the keyboard is there, so the message is only its words.
-        var actions = Kit.Row(2, Kit.IconButton(Icons.Copy, "Copy your message", () => _ = Window.CopyAsync(message)), turn is null ? null : RewindActions(turn));
+        Border whole = null!;
+        var actions = Kit.Row(2, Kit.IconButton(Icons.Copy, "Copy your message", () => _ = Window.CopyAsync(message)), turn is null ? null : RewindActions(turn, () => whole));
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        var whole = new Border { Child = Kit.Column(2, bubble, actions), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680, Background = Brushes.Transparent };
+        whole = new Border { Child = Kit.Column(2, bubble, actions), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 680, Background = Brushes.Transparent };
         void Reveal() => actions.Opacity = whole.IsPointerOver || actions.IsKeyboardFocusWithin ? 1 : .35;
         Reveal();
         whole.PointerEntered += (_, _) => Reveal();
@@ -1548,9 +1531,10 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
     {
         if (Workspace.Session is not { } session) { _userBubble.Content = null; _userBubbleKey = null; return; }
         var key = (session.Id, session.Request, string.Join("|", Workspace.LastAttachments.Select(item => item.Path)), Workspace.IsRunning);
-        if (_userBubbleKey == key) return;
+        // The box somebody is typing in stays, whatever the run behind it does.
+        if (_userBubbleKey == key || _editing == session.Id && _userBubbleKey?.Item1 == session.Id) return;
         _userBubbleKey = key;
-        _userBubble.Content = Bubble(session.Request, ConversationAttachments(Workspace.LastAttachments), Workspace.IsRunning ? null : session);
+        _userBubble.Content = Bubble(session.Request, ConversationAttachments(Workspace.LastAttachments), session);
     }
 
     private Control? ConversationAttachments(IReadOnlyList<Attachment> items)
@@ -1736,7 +1720,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         var answer = string.IsNullOrWhiteSpace(outcome.Reason) ? outcome.Headline : outcome.Reason;
         // A refusal names itself first: the card used to give the plan's own sentence and no reason at all.
         if (session.EndedByDenial) answer = RunOutcomeWords.DeclinedHeadline + "\n\n" + answer;
-        return Kit.Column(14, Who(session, outcome), PersistenceWarning(session), ConversationMarkdown(answer, session),
+        return Kit.Column(14, Who(session, outcome), PersistenceWarning(session), SentDuring(session), ConversationMarkdown(answer, session),
             DeliverableActions(session), note, BuildExecutionSummary(session), actions);
     }
 
@@ -1787,7 +1771,7 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
             if (inspectionRequired && option.Kind is nameof(Trex.Core.Orchestration.RecoveryKind.Retry) or nameof(Trex.Core.Orchestration.RecoveryKind.TryAnotherAgent)) continue;
             if (providerBlocked && option.Kind is not (nameof(RecoveryKind.Retry) or nameof(RecoveryKind.TryAnotherAgent))) continue;
             var captured = option;
-            var label = planningFailed && option.Kind == nameof(RecoveryKind.Retry) ? "Retry planning" : option.Label;
+            var label = planningFailed && option.Kind == nameof(RecoveryKind.Retry) ? "Try again" : option.Label;
             var button = Kit.Button(label, () => _ = RecoverAsync(session, captured), buttons.Children.Count == 0 ? "primary" : "");
             ToolTip.SetTip(button, option.Detail);
             button.Margin = new Thickness(0, 0, 6, 6);
@@ -1838,16 +1822,18 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
                 _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build);
             }, "primary", Icons.Check));
         if (providerBlocked && !inspectionRequired && !buttons.Children.OfType<Button>().Any())
-            buttons.Children.Add(Kit.Button("Retry planning", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "primary"));
+            buttons.Children.Add(Kit.Button("Try again", () => _ = Workspace.StartAsync(session.Request, continueFrom: session), "primary"));
         var reasonText = ActivityProjection.IsProtocol(outcome.Reason) || outcome.Reason.Contains("\"jsonrpc\"", StringComparison.Ordinal)
-                ? "The provider stopped. Technical details contain the recorded diagnostics." : Trex.Core.Runtime.Redactor.Redact(outcome.Reason);
-        var reason = reasonText.Length > 0 ? Markdown.View(reasonText) : null;
-        var whyText = why.Length > 0 && why != outcome.Reason ? Kit.Selectable(why, "small") : null;
+                ? "The agent stopped before it finished." : Trex.Core.Runtime.Redactor.Redact(outcome.Reason);
+        // One sentence a person can act on. What the provider wrote is one click away, under the technical details.
+        var said = PlainProblem.For(session);
+        var reason = said.Length > 0 ? Markdown.View(said) : reasonText.Length > 0 ? Markdown.View(reasonText) : null;
+        if (said.Length > 0 && why.Length == 0) why = reasonText;
+        var whyText = why.Length > 0 && (why != outcome.Reason || said.Length > 0) ? Kit.Selectable(why, "small") : null;
         if (whyText is not null) whyText.TextWrapping = TextWrapping.Wrap;
         var diagnostics = Kit.Column(6, whyText);
-        foreach (var run in session.Runs.Where(item => item.Diagnostics.Length > 0).TakeLast(3))
-            diagnostics.Children.Add(Kit.Selectable(Trex.Core.Runtime.Redactor.Redact(run.Diagnostics), "mono"));
-        diagnostics.Children.Add(Kit.Button("Copy diagnostics", () =>
+        // The programs' own output is for whoever helps with the problem: one button copies it whole instead of a page of it here.
+        diagnostics.Children.Add(Kit.Button("Copy the full report", () =>
         {
             var report = string.Join("\n\n", session.Runs.TakeLast(6).Select(run =>
                 $"{run.Agent} · {run.Purpose} · {run.Outcome}\nProcess: {run.ProcessOutcome ?? "unrecorded"} · Exit: {run.ExitCode?.ToString() ?? "unrecorded"}\n"
@@ -1857,8 +1843,8 @@ public sealed partial class HomePage(MainWindow window, Workspace? workspace = n
         }, "link"));
         diagnostics.Children.Add(Kit.Button("Open problems", () => Window.ShowSurface(WorkspaceSurface.Problems), "link"));
         return Kit.Column(8, reason,
-            inspectionRequired ? Kit.Text("Some files may have changed, so this needs a look before another AI carries on. T-Rex will not re-run anything by itself, and looking does not allow a retry.", "small", "WarningBrush") : null,
-            buttons, Disclosure("Technical details", diagnostics), checkpointEvidence);
+            inspectionRequired ? Kit.Text("Some files may have changed. Have a look at them, then continue.", "small", "WarningBrush") : null,
+            buttons, Disclosure("What the agent reported", diagnostics), checkpointEvidence);
     }
 
     private async Task RecoverAsync(Session session, RecoveryOption option)

@@ -6,6 +6,9 @@ namespace Trex.Core.Orchestration;
 
 public enum GoalStatus { Continue, Complete, Blocked, NeedsInput }
 
+/// <summary>The plan is readable but asks for more tasks than the person allowed: their limit stands, so this is never repaired away.</summary>
+public sealed class PlanBudgetException(string message) : PlanException(message);
+
 public sealed class PlannedTask
 {
     public string Id { get; set; } = "";
@@ -32,6 +35,10 @@ public sealed class PlannedTask
 public sealed class LeaderPlan
 {
     public GoalStatus Status { get; set; }
+    /// <summary>The planner says it is done and names no check. The result is shown, and never called checked.</summary>
+    public bool Unchecked { get; set; }
+    /// <summary>Skills or tools the plan named that do not exist here, with the reason: left out, never replaced.</summary>
+    public List<string> LeftOut { get; } = [];
     public string Reason { get; set; } = "";
     public string Verification { get; set; } = "";
     public string Question { get; set; } = "";
@@ -90,7 +97,11 @@ public static partial class LeaderPlanParser
     /// <param name="resolveAgent">Maps an executor name from the plan to an allowed agent id, or null.</param>
     /// <param name="candidates">When given, the capabilities each task chose are validated against it. A refused choice throws
     /// <see cref="CapabilitySelectionException"/> with the structured errors so the model can choose again; nothing is substituted.</param>
-    public static LeaderPlan Parse(string text, IReadOnlyList<TaskItem> existing, Func<string, string?> resolveAgent, CapabilityCandidateSet? candidates = null)
+    /// <param name="lenient">
+    /// Used after the planner had its chance to correct itself: what is still out of order is put in order or left out, so a mistake of form never
+    /// ends a request. An unclear order between tasks becomes the order they are listed in. Only a reply with nothing usable in it still throws.
+    /// </param>
+    public static LeaderPlan Parse(string text, IReadOnlyList<TaskItem> existing, Func<string, string?> resolveAgent, CapabilityCandidateSet? candidates = null, bool lenient = false)
     {
         JsonElement root;
         try
@@ -103,12 +114,16 @@ public static partial class LeaderPlanParser
 
         var plan = new LeaderPlan
         {
-            Status = (Str(root, "goal_status") ?? "").ToUpperInvariant() switch
+            Status = (Str(root, "goal_status") ?? "").Trim().Replace(' ', '_').Replace('-', '_').ToUpperInvariant() switch
             {
                 "CONTINUE" => GoalStatus.Continue,
                 "COMPLETE" => GoalStatus.Complete,
                 "BLOCKED" => GoalStatus.Blocked,
                 "NEEDS_INPUT" => GoalStatus.NeedsInput,
+                // The content says what the missing word would have: questions wait for an answer, tasks are work to do.
+                _ when Filled(root, "questions") || Str(root, "question") is { Length: > 0 } => GoalStatus.NeedsInput,
+                _ when Filled(root, "tasks") => GoalStatus.Continue,
+                _ when lenient && Str(root, "reason") is { Length: > 0 } => GoalStatus.Complete,
                 var other => throw new PlanException($"Invalid goal_status '{other}'."),
             },
             Reason = Str(root, "reason") ?? "",
@@ -142,15 +157,24 @@ public static partial class LeaderPlanParser
         }
 
         var rawTasks = root.TryGetProperty("tasks", out var tasksElement) && tasksElement.ValueKind == JsonValueKind.Array ? tasksElement.EnumerateArray().ToList() : [];
+        if (lenient) rawTasks = rawTasks.Where(raw => (Str(raw, "objective") ?? Str(raw, "title") ?? "").Trim().Length > 0).ToList();
         foreach (var raw in rawTasks)
         {
-            var objective = Str(raw, "objective") ?? "";
+            var objective = Str(raw, "objective") is { Length: > 0 } stated ? stated : Str(raw, "title") ?? "";
             var executor = Str(raw, "executor") ?? "";
             if (objective.Length == 0) throw new PlanException("A task has no objective.");
-            var agent = resolveAgent(executor) ?? throw new PlanException($"Task executor '{executor}' is not an available agent.");
+            var agent = resolveAgent(executor) ?? (lenient ? resolveAgent("auto") : null) ?? throw new PlanException($"Task executor '{executor}' is not an available agent.");
             var chosenCapabilities = Strings(raw, "capabilities").Select(value => value.Trim()).Where(value => value.Length > 0)
                 // A planner that means "nothing" often writes the word instead of leaving the list empty.
                 .Where(value => value.ToLowerInvariant() is not ("none" or "null" or "nothing" or "n/a" or "-") || candidates?.Validate([value]).Count == 0).ToList();
+            // Left out, never replaced: a task may name no capability at all.
+            if (lenient && candidates is not null)
+                foreach (var value in chosenCapabilities.ToList())
+                    if (candidates.Validate([value]) is { Count: > 0 } why)
+                    {
+                        chosenCapabilities.Remove(value);
+                        plan.LeftOut.Add($"{value} ({why[0].Code})");
+                    }
             if (candidates is not null && candidates.Validate(chosenCapabilities) is { Count: > 0 } refused)
                 throw new CapabilitySelectionException(CapabilityCandidateSet.ErrorMessage(Str(raw, "title") ?? Str(raw, "id") ?? objective, refused));
             string id;
@@ -182,23 +206,47 @@ public static partial class LeaderPlanParser
             }
             foreach (var reference in Strings(rawTasks[index], "dependencies"))
             {
-                var dependency = Resolve(reference, "dependency");
+                string dependency;
+                try { dependency = Resolve(reference, "dependency"); }
+                catch (PlanException) when (lenient)
+                {
+                    // Nobody can say which task was meant, so this one waits for all listed before it rather than starting too early.
+                    foreach (var earlier in plan.Tasks.Take(index)) if (!task.Dependencies.Contains(earlier.Id)) task.Dependencies.Add(earlier.Id);
+                    continue;
+                }
+                if (lenient && (dependency == task.Id || task.Dependencies.Contains(dependency))) continue;
                 if (dependency == task.Id) throw new PlanException($"Task {task.Id} depends on itself.");
                 if (task.Dependencies.Contains(dependency)) throw new PlanException($"Duplicate dependency '{reference}' on {task.Id}.");
                 task.Dependencies.Add(dependency);
             }
             foreach (var reference in Strings(rawTasks[index], "repair_for"))
             {
-                var target = Resolve(reference, "repair target");
+                string target;
+                try { target = Resolve(reference, "repair target"); }
+                catch (PlanException) when (lenient) { continue; }
                 if (!task.RepairFor.Contains(target)) task.RepairFor.Add(target);
             }
         }
 
-        var graph = existing.Select(task => (task.Id, (IReadOnlyList<string>)task.Dependencies))
+        List<(string Id, IReadOnlyList<string> Dependencies)> Graph() => existing.Select(task => (task.Id, (IReadOnlyList<string>)task.Dependencies))
             .Concat(plan.Tasks.Select(task => (task.Id, (IReadOnlyList<string>)task.Dependencies))).ToList();
-        if (FindCycle(graph) is { } cycle) throw new PlanException("Dependency cycle: " + cycle);
+        if (lenient && FindCycle(Graph()) is not null)
+            for (var index = 0; index < plan.Tasks.Count; index++)
+            {
+                plan.Tasks[index].Dependencies.Clear();
+                if (index > 0) plan.Tasks[index].Dependencies.Add(plan.Tasks[index - 1].Id);
+            }
+        if (FindCycle(Graph()) is { } cycle) throw new PlanException("Dependency cycle: " + cycle);
 
-        if (plan.Status == GoalStatus.Continue)
+        if (lenient)
+        {
+            if (plan.Status == GoalStatus.Complete && plan.Tasks.Count > 0) plan.Status = GoalStatus.Continue;
+            if (plan.Status == GoalStatus.Continue && plan.Tasks.Count == 0 && plan.Reason.Length > 0) plan.Status = GoalStatus.Complete;
+            if (plan.Status == GoalStatus.NeedsInput && plan.Question.Length == 0 && plan.Questions.Count == 0) plan.Question = plan.Reason;
+            // Said as it is: nothing here claims a check that the reply does not mention.
+            if (plan.Status == GoalStatus.Complete && plan.Verification.Length == 0) (plan.Unchecked, plan.Verification) = (true, "The planner did not say how this was checked.");
+        }
+        if (plan.Status == GoalStatus.Continue && !(lenient && plan.Tasks.Count > 0))
         {
             foreach (var failed in existing.Where(task => task.State is TaskState.Failed or TaskState.RepairRequired))
                 if (!plan.Tasks.Any(task => task.RepairFor.Contains(failed.Id)))
@@ -238,6 +286,9 @@ public static partial class LeaderPlanParser
             if (marks.GetValueOrDefault(id) != 2 && Visit(id) is { } cycle) return cycle;
         return null;
     }
+
+    private static bool Filled(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0;
 
     private static string? Str(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

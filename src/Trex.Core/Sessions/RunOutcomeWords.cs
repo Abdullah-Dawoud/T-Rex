@@ -1,7 +1,7 @@
 namespace Trex.Core.Sessions;
 
 /// <summary>
-/// The one word for how a run ended, from a closed set: Completed, Failed, Stopped by you, Incomplete. Four screens had
+/// The one word for how a run ended, from a closed set: Completed, Not finished, Stopped by you, Incomplete. Four screens had
 /// their own table for the same states and disagreed: a stopped run was "Cancelled" in one table and "Stopped" in another,
 /// an agent that needs a sign-in was "Needs sign-in" in one and "Authentication required" in the next, and one mapping
 /// printed the recorded code itself. A screen that wants a word for a state asks here.
@@ -11,7 +11,8 @@ public static class RunOutcomeWords
     /// <summary>The four words a run may be given, and the only place they are written down. A screen reads one of these
     /// instead of printing the word itself, so a second table cannot appear beside this one.</summary>
     public const string Completed = "Completed";
-    public const string Failed = "Failed";
+    /// <summary>What happened to the request, not a verdict on the person or their words. The recorded code stays "Failed".</summary>
+    public const string Failed = "Not finished";
     public const string StoppedByYou = "Stopped by you";
     public const string Incomplete = "Incomplete";
     /// <summary>The person refused an approval. That is their decision about one permission, not a request to stop the run.</summary>
@@ -26,7 +27,7 @@ public static class RunOutcomeWords
     /// </summary>
     public static string For(string code) => code switch
     {
-        // Four words for a run: Completed, Failed, Stopped by you, Incomplete. The detail, where there is one, follows a
+        // Four words for a run: Completed, Not finished, Stopped by you, Incomplete. The detail, where there is one, follows a
         // separator. "Stopped by you" is only ever the person's own act; nothing else may claim it.
         "Ok" or "Complete" or "CompleteWithFallback" or "OutputReadyReviewIncomplete" or "Finished" => Completed,
         "Partial" or "Unverified" or "NoResult" or "Interrupted" => Incomplete,

@@ -52,10 +52,13 @@ public sealed class TrexHomeOverhaulVisualTests
                 if (output is { Length: > 0 }) flyoutFrame.Save(Path.Combine(output, "tune-flyout.png"), PngBitmapEncoderOptions.Default);
                 host.Close();
             }
+            foreach (var line in main.GetVisualDescendants().OfType<Button>().Where(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Details of this answer, hidden").ToList())
+                line.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
             var texts = main.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text ?? "").ToList();
             Assert.Contains("Execution summary", texts);
             Assert.Contains("Changes", texts);
-            Assert.Contains(texts, text => text.StartsWith("Files changed (2)")); // task titles live in the folded Technical details
+            Assert.Contains(texts, text => text.StartsWith("Files changed (2)")); // what was done stands behind the details line
             var names = string.Join("|", main.GetVisualDescendants().OfType<Button>().Select(button => Avalonia.Automation.AutomationProperties.GetName(button) + ":" + button.IsEffectivelyVisible));
             Assert.True(main.GetVisualDescendants().OfType<Button>().Any(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Show activity"), $"running={workspace.IsRunning} approvals={workspace.PendingApprovals.Count} q={workspace.Question is not null} status={workspace.Session?.Status} outcome={workspace.Session?.Outcome is not null}");
         }

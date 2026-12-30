@@ -155,6 +155,18 @@ public sealed class TrexProviderEventsTests
     }
 
     [Fact]
+    public void A_powershell_command_is_a_terminal_command_with_its_purpose()
+    {
+        var events = new List<AgentActivity>();
+        var tasks = new Dictionary<string, string>();
+        Claude("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"ps-1","name":"PowerShell","input":{"command":"pip install x","description":"Install x"}}]}}""", events, tasks);
+        Claude("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"ps-1","content":"done"}]}}""", events, tasks);
+        Assert.All(events, item => Assert.Equal(AgentSurface.Terminal, item.Surface));
+        Assert.Equal("Install x", events[0].Purpose);
+        Assert.Contains(events, item => item.Kind == ActivityKind.Output && item.Text == "done");
+    }
+
+    [Fact]
     public void Claude_failed_child_is_error_and_bash_result_keeps_unknown_exit_code()
     {
         var events = new List<AgentActivity>();

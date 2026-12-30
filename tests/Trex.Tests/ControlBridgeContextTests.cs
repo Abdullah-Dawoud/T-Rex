@@ -54,6 +54,21 @@ public sealed class ControlBridgeContextTests
     }
 
     [Fact]
+    public async Task A_definition_limited_to_the_open_tools_never_runs_one_that_needs_a_question()
+    {
+        var seen = new List<ControlContext?>();
+        await using var bridge = Bridge(seen, () => All);
+        // Every switch is on and Full Access is granted: the limit is the definition's own, not the switches'.
+        var open = bridge.Lease(new ControlContext(Path.Combine(Path.GetTempPath(), "project-a"), () => All, () => true), openOnly: true);
+        var refused = await CallThroughPipeAsync(open, "terminal_run");
+        Assert.True(refused.GetProperty("isError").GetBoolean());
+        Assert.Empty(seen);
+        Assert.False((await CallThroughPipeAsync(open, "file_open")).GetProperty("isError").GetBoolean());
+        Assert.Single(seen);
+        foreach (var asks in new[] { "terminal_run", "browser_open", "browser_click", "browser_type", "browser_key" }) Assert.DoesNotContain(asks, TrexControlBridge.ReadOnlyTools);
+    }
+
+    [Fact]
     public async Task A_request_switches_decide_its_calls_whatever_the_window_allows()
     {
         var seen = new List<ControlContext?>();

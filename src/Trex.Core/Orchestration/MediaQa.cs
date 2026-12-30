@@ -12,7 +12,7 @@ namespace Trex.Core.Orchestration;
 public sealed record MediaProbe(bool Readable, double Seconds, bool HasVideo, bool HasAudio, string Problem = "")
 {
     public string Describe() => Readable
-        ? $"{Seconds:0.#} s, {(HasVideo ? "video" : "no video")}{(HasAudio ? "+audio" : ", no audio")}"
+        ? $"{Seconds:0.#} s, " + (HasVideo, HasAudio) switch { (true, true) => "video with sound", (true, false) => "video without sound", (false, true) => "sound", _ => "no picture and no sound" }
         : Problem;
 }
 

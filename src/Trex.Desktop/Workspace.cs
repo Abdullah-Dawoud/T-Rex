@@ -177,18 +177,9 @@ public sealed partial class Workspace : IEngineHost
         return SessionStore.SamePath(left.Project, right.Project);
     }
 
-    /// <summary>What the next turn should know about this conversation: the last few requests and answers.</summary>
+    /// <summary>What the next turn should know about this conversation.</summary>
     public static string ConversationContext(IEnumerable<Session> turns)
-    {
-        var all = turns.ToList();
-        // A compacted conversation sends its summary instead of the turns it covers.
-        var compacted = all.FindLastIndex(turn => turn.CompactedSummary.Length > 0);
-        var summary = compacted >= 0 ? "CONVERSATION SUMMARY (earlier turns, compacted):\n" + all[compacted].CompactedSummary + "\n\n" : "";
-        var recent = compacted >= 0 ? all.Skip(compacted + 1) : all;
-        var lines = recent.TakeLast(4).Select(turn => $"User: {turn.Request}\nTrex ({turn.Mode}, {SessionStatusText.Label(turn.Status)}): {Shorten(turn.Outcome?.Reason ?? turn.Outcome?.Headline ?? "", 700)}"
-            + (turn.PartialResponse.Length > 0 ? "\nIncomplete provider response: " + Shorten(turn.PartialResponse, 1400) : ""));
-        return summary + string.Join("\n\n", lines);
-    }
+        => ConversationHistory.Build(turns);
 
     /// <summary>
     /// Compacts this conversation's context: the saved turns are replaced by a short summary on the latest turn.
@@ -1287,7 +1278,7 @@ public sealed partial class Workspace : IEngineHost
     // ------------------------------------------------------------- requests
 
     /// <summary>Starts a request. Returns false (with a message) when it cannot start.</summary>
-    public async Task<bool> StartAsync(string request, string? teamId = null, IReadOnlyCollection<string>? agentIds = null, Session? continueFrom = null, Session? cloneOf = null, ChatMode? mode = null, bool resumeInterrupted = false)
+    public async Task<bool> StartAsync(string request, string? teamId = null, IReadOnlyCollection<string>? agentIds = null, Session? continueFrom = null, Session? cloneOf = null, ChatMode? mode = null, bool resumeInterrupted = false, Session? sameChatAs = null)
     {
         if (IsRunning) { Ui?.Toast("A request is already running", "Wait for it to finish or cancel it first.", ToastKind.Info); return false; }
         if (string.IsNullOrWhiteSpace(request)) return false;
@@ -1329,7 +1320,7 @@ public sealed partial class Workspace : IEngineHost
             return false;
         }
         var classificationStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-        var intent = RequestClassifier.Classify(request, chosenMode, Project?.Path, PendingAttachments.Count > 0);
+        var intent = RequestClassifier.Classify(request, chosenMode, Project?.Path, PendingAttachments.Count > 0, ConversationHistory.LastAnswer(continueFrom));
         if (PendingAttachments.Any(path => Trex.Core.Attachments.AttachmentService.Classify(path) == Trex.Core.Attachments.AttachmentKind.Image))
             intent = intent with { Needs = intent.Needs | NeededCapability.ImageInput, RequiresVisualInput = true };
         var classificationMs = System.Diagnostics.Stopwatch.GetElapsedTime(classificationStarted).TotalMilliseconds;
@@ -1355,7 +1346,7 @@ public sealed partial class Workspace : IEngineHost
             return false;
         }
         if (projectless) intent = RequestClassifier.WithoutProject(intent)!;
-        var workspacePath = projectless ? Trex.Core.Sessions.ConversationWorkspace.GetOrCreate(Core.Platform.Paths.DataRoot, continueFrom) : "";
+        var workspacePath = projectless ? Trex.Core.Sessions.ConversationWorkspace.GetOrCreate(Core.Platform.Paths.DataRoot, continueFrom ?? sameChatAs) : "";
         var profile = Project ?? ConversationToolProfile(workspacePath);
         var memberSelectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         agentIds ??= ChatAgents is { Count: > 0 } ? ChatAgents.ToArray() : null;
@@ -1680,7 +1671,7 @@ public sealed partial class Workspace : IEngineHost
                 workspaceWriteAllowed: projectless ? null : () => (Project is { } active && SessionStore.SamePath(active.Path, profile.Path) ? active : profile) is { AllowWrites: not false }
                     && (!grantsFullAccess || fullAccess?.Invoke() == true),
                 candidates: candidateSet, candidateSkills: candidateContexts, candidateServers: candidateServers, candidatesNeedingConsent: candidatesNeedingConsent, spareMembers: SpareMembersFor(profile, members),
-                candidatesToInstall: candidatesToInstall, installCandidateSkill: InstallCatalogSkillAsync,
+                candidatesToInstall: candidatesToInstall, installCandidateSkill: InstallCatalogSkillAsync, startInOneSession: true,
                 candidateEndpoints: catalogCandidates.Where(manifest => manifest.Mcp is not null).ToDictionary(manifest => manifest.Id, manifest => manifest.Mcp!.Url, StringComparer.OrdinalIgnoreCase),
                 skillsOffForRun: RunSkillsOff);
             // Read-only discussion does not resolve uncertainty or authorize a later write replay.
@@ -1701,7 +1692,7 @@ public sealed partial class Workspace : IEngineHost
         // The new turn continues the conversation on screen, or starts a new one.
         if (_side is not null) engine.Session.ParentSessionId = _side.ParentRootId;
         // A thread opened in the main chat keeps being a thread: its next turn is listed under the chat it came from, not as a chat of its own.
-        else if ((continueFrom ?? Session)?.ParentSessionId is { Length: > 0 } threadOf) engine.Session.ParentSessionId = threadOf;
+        else if ((continueFrom ?? sameChatAs ?? Session)?.ParentSessionId is { Length: > 0 } threadOf) engine.Session.ParentSessionId = threadOf;
         if (!engine.PersistBeforeDispatch())
         {
             QueueComposerMessage(request, "draft");
@@ -1748,6 +1739,7 @@ public sealed partial class Workspace : IEngineHost
             });
         }
         engine.RuntimeEventAdded += _ => QueueRuntimeRefresh();
+        engine.CommandsChanged += QueueRuntimeRefresh;
         ObserveDownloadActivity(engine.Session, QueueRuntimeRefresh);
         engine.MessageAdded += message => App.Post(() => { if (ReferenceEquals(Session, engine.Session)) Messages.Add(message); });
         engine.ActivityAdded += (agent, activity) => App.Post(() =>
@@ -1794,6 +1786,7 @@ public sealed partial class Workspace : IEngineHost
         LastBaseline = engine.Baseline ?? LastBaseline;
         StopDownloadActivity();
         Engine = null;
+        _endedRuns.Add(session.Id);
         RunSkillsOff.Clear();
         _cancel?.Dispose();
         _cancel = null;
@@ -1845,64 +1838,18 @@ public sealed partial class Workspace : IEngineHost
     /// anything else becomes a course correction for the steps that start next. The running work is never aborted or reset.
     /// Returns null when nothing is running.
     /// </summary>
-    /// <summary>Messages the user steered into a running request, with the reply T-Rex gave at once. The chat shows them in order.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<SteerTurn> SteerTurns { get; } = new();
-
     public Trex.Core.Orchestration.SteerReply? Steer(string text)
     {
         if (Engine is not { } engine || string.IsNullOrWhiteSpace(text)) return null;
         var reply = engine.Steer(text);
         var now = DateTimeOffset.UtcNow;
-        SteerTurns.Add(new SteerTurn(Session?.Id ?? "", now, text.Trim(), reply.Text, reply.Kind));
-        while (SteerTurns.Count > 60) SteerTurns.RemoveAt(0);
         LiveEvents.Add(new LiveWorkEvent(now, "You", new AgentActivity(ActivityKind.Status, text.Trim()) { NativeType = "user_steer" }));
         LiveEvents.Add(new LiveWorkEvent(now, "T-Rex", new AgentActivity(ActivityKind.Status, reply.Text) { NativeType = reply.Kind == Trex.Core.Orchestration.SteerKind.Status ? "status_reply" : "steer_ack" }));
         while (LiveEvents.Count > 120) LiveEvents.RemoveAt(0);
         RuntimeChanged?.Invoke();
-        // The instant line above only confirms receipt. The leader model then answers for real, in the chat, under the message.
-        if (reply.Kind == Trex.Core.Orchestration.SteerKind.Correction)
-        {
-            var turn = SteerTurns[^1];
-            // The run's token source is disposed when the run ends; a disposed source means there is no run left to answer for.
-            CancellationToken token;
-            try { token = _cancel?.Token ?? CancellationToken.None; }
-            catch (ObjectDisposedException) { token = new CancellationToken(canceled: true); }
-            _ = Task.Run(async () =>
-            {
-                var outcome = await SteerAnswer(() => engine.AnswerSteerAsync(text, token)).ConfigureAwait(false);
-                if (outcome.Failure is { } failure)
-                {
-                    // Only the exception type is logged: the message could quote the user's correction.
-                    Core.Log.Write("steer_answer_failed", new { error = failure.GetType().Name });
-                    App.Post(() =>
-                    {
-                        LiveEvents.Add(new LiveWorkEvent(DateTimeOffset.UtcNow, "T-Rex", new AgentActivity(ActivityKind.Status, SteerAnswerFailedText) { NativeType = "steer_answer_failed" }));
-                        RuntimeChanged?.Invoke();
-                    });
-                    return;
-                }
-                if (string.IsNullOrWhiteSpace(outcome.Answer)) return;
-                var answer = outcome.Answer;
-                App.Post(() =>
-                {
-                    var index = SteerTurns.IndexOf(turn);
-                    if (index >= 0) SteerTurns[index] = turn with { Reply = answer };
-                    LiveEvents.Add(new LiveWorkEvent(DateTimeOffset.UtcNow, engine.Leader.Name, new AgentActivity(ActivityKind.Status, answer) { NativeType = "steer_answer" }));
-                    RuntimeChanged?.Invoke();
-                });
-            });
-        }
+        // The agent that works answers in its own text when it reads this. Nobody else is called for a reply: a second call would cost tokens
+        // and could take the message away from the one it is meant for.
         return reply;
-    }
-
-    internal const string SteerAnswerFailedText = "The leader could not answer your message. Your update was still recorded, and the steps that start from now on follow it.";
-
-    /// <summary>Runs the leader's answer to a steering message and returns a failure instead of letting it vanish in a background task.</summary>
-    internal static async Task<(string? Answer, Exception? Failure)> SteerAnswer(Func<Task<string?>> answer)
-    {
-        try { return (await answer().ConfigureAwait(false), null); }
-        catch (OperationCanceledException) { return (null, null); }
-        catch (Exception ex) { return (null, ex); }
     }
 
     public void Cancel()
@@ -2250,6 +2197,8 @@ public enum ToastKind { Info, Success, Error }
 public interface IWorkspaceUi
 {
     void Toast(string title, string message, ToastKind kind);
+    /// <summary>A toast with one button that takes back or continues what it reports.</summary>
+    void Toast(string title, string message, ToastKind kind, string action, Action run) => Toast(title, message, kind);
     /// <summary>In-app toast plus an OS notification when the window is not active.</summary>
     void Notify(string title, string message, ToastKind kind, bool onlyWhenInactive = false);
     Task<bool> ConfirmAsync(string title, string message, string confirm, string cancel);
@@ -2275,6 +2224,3 @@ public enum MissingBatchChoice { Allow, Continue, Cancel, Unavailable }
 
 public sealed record ChecklistItem(string Id, string Label, string Detail, bool Checked = true);
 public sealed record ChecklistAnswer(bool Handled, bool Cancelled, IReadOnlyList<string> Selected);
-
-/// <summary>One steering exchange in the chat: what the user sent mid-run and the immediate answer.</summary>
-public sealed record SteerTurn(string SessionId, DateTimeOffset At, string Text, string Reply, Trex.Core.Orchestration.SteerKind Kind);

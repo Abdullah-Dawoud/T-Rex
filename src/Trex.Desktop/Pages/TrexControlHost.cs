@@ -80,6 +80,7 @@ public sealed class TrexControlHost
             if (skill.Kind != Trex.Core.Skills.SkillKind.Instructions) throw new InvalidOperationException(skill.Name + " is a connected tool: the person adds it in Tools, and it works from the next message.");
             (request, actions, fit) = (CatalogSkillInstall.RequestFor(skill, "an agent"), CatalogSkillInstall.Actions(core.Skills, _window.Page<SkillsPage>("skills").ReviewSkillSecurityAsync), ToolFits.For(skill, computer));
         }
+        else if (Trex.Core.Skills.ToolLibrary.Get(id) is { } free) throw new InvalidOperationException($"T-Rex does not install {free.Name} itself. Next step: {Trex.Core.Skills.ToolLibrary.Next(free)}");
         else throw new KeyNotFoundException("Unknown id. Call ability_find.");
         if (fit.Level == FitLevel.NoSpace || fit.Level == FitLevel.TooHeavy && !anyway)
             return new { id, status = "NotSuitable", size = fit.SizeText, reason = fit.Reason, lighter = fit.Lighter, next = "Use the lighter way, or tell the person what is missing." };
@@ -94,6 +95,7 @@ public sealed class TrexControlHost
             try
             {
                 var outcome = await core.Installs.RunAsync(request, actions, access, project, CancellationToken.None);
+                AbilityFinder.Forget(core);
                 if (outcome.Status != InstallStatus.Installed) problem = outcome.Message;
                 // Whoever allowed the install for this work allowed reading it for this work.
                 else if (request.Kind == InstallKind.Skill) lock (_allowedSkills) _allowedSkills.Add(chat + "|" + request.Id);
@@ -279,15 +281,18 @@ public sealed class TrexControlHost
                 _window.ShowSurface(WorkspaceSurface.Terminal);
                 return new { started = true };
             })) { Requires = ControlRequirement.RunCommands },
-        new("ability_find", "Find what can do a job you lack a tool or know-how for, at any point: installed skills, connected tools and programs, and those T-Rex can add. Say the need in a few English words (\"transcript of a video\", \"tables from a scanned pdf\"). Returns at most six, best first, each with size, whether this computer can run it, cost and the next step. Not needed for what you can already do well.",
-            new { need = Prop("string", "What you need, in a few English words") }, ["need"],
+        new("ability_find", "Find what can do a job you lack a tool or know-how for, at any point: installed skills, connected tools and programs, those T-Rex can add, and about 2,500 free tools, services and models. Say the need in a few English words (\"transcript of a video\"); for work with several parts ask once, with ; between the needs. Returns a few for each, best first, with cost and the next step. When a ready combination of free tools for the whole job is known, it comes as workflow. They are facts to judge: combine them, swap parts, use something else or do it yourself.",
+            new { need = Prop("string", "What you need, in a few English words; several needs with ; between them") }, ["need"],
             (args, _) =>
             {
                 var need = Text(args, "need");
                 return Task.Run<object?>(() =>
                 {
-                    var found = AbilityFinder.Find(Workspace.Core, need, Workspace.Core.Computer);
-                    return found.Count == 0 ? new { found, note = "Nothing here fits. Try other words once, or do it with the tools you have." } : new { found, note = "" };
+                    var each = AbilityFinder.FindEach(Workspace.Core, need, Workspace.Core.Computer);
+                    var workflow = AbilityFinder.Workflow(need);
+                    if (each.Count > 1) return new { needs = each.Select(part => new { need = part.Need, found = part.Found }), workflow };
+                    var found = each.Count == 1 ? each[0].Found : [];
+                    return (object)(found.Count == 0 ? new { found, note = "Nothing here fits these words. Other words may, and so may the tools you have.", workflow } : new { found, note = "", workflow });
                 });
             }),
         new("skill_load", "Read one installed skill's instructions and follow them for the rest of the work. Load it only when the work needs it. A skill's other files are read by naming one in file.",
@@ -314,6 +319,8 @@ public sealed class TrexControlHost
                     var view = Workspace.Core.Integrations.View(entry);
                     return Task.FromResult<object?>(new { id = entry.Id, name = entry.Name, status = _asked.ContainsKey(id) && view.Status != IntegrationStatus.Installed ? "Installing" : view.Status.ToString(), detail = view.Detail });
                 }
+                if (Workspace.Core.Skills.ManifestOf(id) is null && ProductionTools.FindDefinition(id) is null && Trex.Core.Skills.ToolLibrary.Get(id) is { } free)
+                    return Task.FromResult<object?>(new { id, name = free.Name, status = "Not kept by T-Rex", detail = Trex.Core.Skills.ToolLibrary.Next(free) });
                 var here = Workspace.Core.Skills.Installed().Any(skill => skill.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
                     || ProductionTools.FindDefinition(id) is { } program && Workspace.Core.ProductionTools.Inspect(program).Executable is not null;
                 if (!here && !_asked.ContainsKey(id) && Workspace.Core.Skills.ManifestOf(id) is null && ProductionTools.FindDefinition(id) is null) throw new KeyNotFoundException("Unknown id. Call ability_find.");
@@ -345,6 +352,20 @@ public sealed class TrexControlHost
         new("thread_start", "Open a thread: a helper chat that works on one task on its own while you go on. You own it: you check its result and answer for it. Use it ONLY when the work is large and needs many steps of its own, or is off the topic of this chat. Never for a simple action (opening a page, a file or a tool, a quick lookup or answer): do those yourself. Give it the whole task in one message; T-Rex adds a short brief of this chat (what was asked, the last answer), but nothing more, so name files, decisions and limits in the task.",
             new { task = Prop("string", "Everything the thread needs to do the work"), title = Prop("string", "A few words naming the thread") }, ["task"],
             OnUiForAsync((args, context) => _window.StartOwnedThreadAsync(CallerSession(context), Text(args, "task"), Text(args, "title", false))!)),
+        new("chat_read", "Read an earlier turn of this same chat in full: what the person asked, what they were told and the files made. Your prompt already has the latest turns; this is for what is shortened or older there. 1 is the turn right before this request.",
+            new { back = Prop("number", "How many turns back, 1 by default") }, [],
+            (args, _) =>
+            {
+                var caller = CallerSession(TrexControlBridge.CallContext);
+                var back = args.TryGetProperty("back", out var asked) && asked.ValueKind == JsonValueKind.Number && asked.TryGetInt32(out var number) ? number : 1;
+                return Task.Run<object?>(() =>
+                {
+                    var turns = Trex.Core.Sessions.ConversationHistory.Earlier(caller, Workspace.Core.Sessions.List());
+                    var turn = back >= 1 && back <= turns.Count ? Workspace.Core.Sessions.Load(turns[back - 1]) : null;
+                    return new { turns = turns.Count, back, text = turns.Count == 0 ? "This is the first message of the chat."
+                        : turn is null ? $"This chat has {turns.Count} earlier turns." : Trex.Core.Sessions.ConversationHistory.Read(turn) };
+                });
+            }),
         new("thread_list", "List the threads you own in this chat, with their state (running, done, stopped).", new { }, [],
             OnUiFor((_, context) => _window.OwnedThreads(CallerSession(context)))),
         new("thread_result", "Read what a thread produced: its state, headline, results and last answer, never its steps. Waits up to wait_seconds (at most 120) for it to finish. If it is still running, do other work and ask again.",

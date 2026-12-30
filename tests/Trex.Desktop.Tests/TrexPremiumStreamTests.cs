@@ -48,16 +48,13 @@ public sealed class TrexPremiumStreamTests
             line.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await Settle(window);
             Assert.Equal("Details of this answer, shown", Avalonia.Automation.AutomationProperties.GetName(line));
-            // One collapsed "Technical details" toggle (no stack of nested chevrons) holds the saved steps of the earlier turn.
-            var details = Assert.Single(page.GetVisualDescendants().OfType<Expander>(), item =>
-                Equals(item.Tag, earlier.Id) && Equals(item.Header, "Technical details"));
-            Assert.False(details.IsExpanded, "technical details start collapsed when nothing failed");
-            details.IsExpanded = true;
+            // The saved steps stand there at once: the first few, the rest one click away, and no second level of folding.
+            Assert.DoesNotContain(page.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("Saved operation 29") == true);
+            page.GetVisualDescendants().OfType<Button>().Single(button => Avalonia.Automation.AutomationProperties.GetName(button)?.StartsWith("Show 23 more", StringComparison.Ordinal) == true)
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await Settle(window);
-            Assert.Contains(details.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Steps");
             Assert.Contains(page.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("Verified fixture tool") == true);
             Assert.Contains(page.GetVisualDescendants().OfType<TextBlock>(), item => item.Text?.Contains("Saved operation 29") == true);
-            Assert.Empty(details.GetVisualDescendants().OfType<Expander>()); // no expander inside it
             Assert.Contains(page.GetVisualDescendants().OfType<SelectableTextBlock>(), item =>
                 string.Concat(item.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(run => run.Text)) == "First saved answer");
         }

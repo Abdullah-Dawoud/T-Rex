@@ -392,9 +392,24 @@ public sealed class ObservedTerminalTab : UserControl
         Content = _follow = new FollowScrollView(scroll);
     }
 
+    private string? _ended;
+
+    /// <summary>The command's program is still there, or is gone. The agent's own report can come long before the program ends.</summary>
+    public void Follow(Trex.Core.Runtime.RunningCommand? running)
+    {
+        if (running is not null)
+        {
+            _ended ??= _status.Text == "Running" ? null : _status.Text;
+            _status.Text = (running.Background ? "Running in the background" : "Running") + (running.LastLine.Length > 0 ? " · " + running.LastLine : "");
+        }
+        else if (_status.Text?.StartsWith("Running in", StringComparison.Ordinal) == true) _status.Text = _ended ?? "Finished";
+        else if (_status.Text?.StartsWith("Running ·", StringComparison.Ordinal) == true) _status.Text = "Running";
+    }
+
     /// <summary>The request ended: a command that never reported its end is shown as finished.</summary>
     public void MarkEnded()
     {
+        Follow(null);
         if (_status.Text == "Running") _status.Text = "Finished (the agent reported no exit code)";
     }
 

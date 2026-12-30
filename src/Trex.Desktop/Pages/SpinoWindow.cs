@@ -142,12 +142,14 @@ public sealed class SpinoWindow : SpinoFloatingWindow
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e);
         };
 
+        // A long answer scrolls inside the panel and its newest words stay in view, so the panel never grows past the screen.
+        var words = new FollowScrollView(new ScrollViewer { Content = new StackPanel { Spacing = 10, Children = { _heard, _reply } }, MaxHeight = 360 });
         _panel = new Border
         {
             Width = 380, Padding = new Thickness(16, 14), CornerRadius = new CornerRadius(22), Background = Glass,
             BorderBrush = EdgeBrush, BorderThickness = new Thickness(1), BoxShadow = BoxShadows.Parse("0 18 48 0 #66000000"),
             IsVisible = false,
-            Child = new StackPanel { Spacing = 10, Children = { header, _heard, _reply, _timing, _confirmCard, _input } },
+            Child = new StackPanel { Spacing = 10, Children = { header, words, _timing, _confirmCard, _input } },
         };
         _panel.PointerEntered += (_, _) => _collapseTimer.Stop();
         _panel.PointerExited += (_, _) => RestartCollapseTimer();
@@ -206,7 +208,8 @@ public sealed class SpinoWindow : SpinoFloatingWindow
         if (_conversation is { } c)
         {
             c.Level += level => _level = Math.Max(_level, level);
-            c.Partial += words => Dispatcher.UIThread.Post(() => { _heard.Text = words; Flow(_heard); });
+            c.Partial += said => Dispatcher.UIThread.Post(() => ShowHearing(said));
+            c.Saying += said => Dispatcher.UIThread.Post(() => { if (c.Activity != SpinoActivity.Idle) ShowAnswering(said); });
             c.Changed += () => Dispatcher.UIThread.Post(Follow);
             c.Said += entry => Dispatcher.UIThread.Post(() => OnSaid(entry));
             c.PendingChanged += pending => Dispatcher.UIThread.Post(() => ShowPending(pending));
@@ -399,6 +402,32 @@ public sealed class SpinoWindow : SpinoFloatingWindow
         if (!keep) _captionTimer.Start();
     }
 
+    /// <summary>The person's words as they say them, beside the orb and in the panel.</summary>
+    internal void ShowHearing(string words)
+    {
+        _heard.Text = words;
+        Flow(_heard);
+        Caption(Newest(words));
+    }
+
+    /// <summary>Spino's answer as it is written.</summary>
+    internal void ShowAnswering(string words)
+    {
+        _reply.Text = words;
+        _reply.Foreground = Bright;
+        Flow(_reply);
+        Caption(words, keep: true);
+    }
+
+    /// <summary>The end of what is being said: in a long sentence the word just spoken is the one to see.</summary>
+    internal static string Newest(string words)
+    {
+        const int Room = 150;
+        if (words.Length <= Room) return words;
+        var cut = words.IndexOf(' ', words.Length - Room);
+        return "…" + words[(cut < 0 ? words.Length - Room : cut + 1)..];
+    }
+
     private void HideCaption()
     {
         _captionTimer.Stop();
@@ -474,7 +503,7 @@ public sealed class SpinoWindow : SpinoFloatingWindow
         {
             _heard.Text = entry.Text;
             Flow(_heard);
-            Caption("« " + entry.Text + " »", keep: true);
+            Caption("« " + Newest(entry.Text) + " »", keep: true);
             return;
         }
         Caption(entry.Text);
@@ -512,7 +541,8 @@ public sealed class SpinoWindow : SpinoFloatingWindow
             _ => _problem ? SpinoState.Problem : State is SpinoState.Listening or SpinoState.Thinking or SpinoState.Speaking ? SpinoState.Answered : State,
         };
         if (c.Engine?.Pending is not null && state is SpinoState.Answered) state = SpinoState.Confirming;
-        if (state != State || state == SpinoState.Listening) SetState(state, c.Activity == SpinoActivity.Hearing ? "Listening..." : null);
+        if (state != State || state == SpinoState.Listening) SetState(state);
+        ShowMuted();   // muted or not shows at once, also while Spino is thinking or speaking
         if (c.Mode == SpinoMode.Off && c.Activity == SpinoActivity.Idle) RestartCollapseTimer();
     }
 
@@ -536,9 +566,7 @@ public sealed class SpinoWindow : SpinoFloatingWindow
         var active = _conversation is { } now && (now.Mode != SpinoMode.Off || now.Activity is SpinoActivity.Thinking or SpinoActivity.Speaking);
         var talking = _conversation is { Mode: SpinoMode.Conversation };
         _mute.IsVisible = _hush.IsVisible = talking;
-        if (_mute.Content is Path muteGlyph) muteGlyph.Opacity = _conversation?.Muted == true ? 0.45 : 1;
-        _mute.Background = new SolidColorBrush(Color.Parse(_conversation?.Muted == true ? "#3A4256" : "#1F2636"));
-        AutomationProperties.SetName(_mute, _conversation?.Muted == true ? "Unmute microphone" : "Mute microphone");
+        ShowMuted();
         _mic.Classes.Set("live", active);
         if (_mic.Content is Path glyph) glyph.Data = Geometry.Parse(active ? Icons.Stop : Icons.Mic);
         _mic.Background = new SolidColorBrush(Color.Parse(active ? "#E5484D" : "#1F2636"));
@@ -546,9 +574,24 @@ public sealed class SpinoWindow : SpinoFloatingWindow
         ToolTip.SetTip(_mic, active ? (talking ? "End" : "Stop") : "Listen");
     }
 
+    /// <summary>The mute button as the microphone is now: crossed out and red while muted (the icon itself, which hovering doesn't hide).</summary>
+    private void ShowMuted()
+    {
+        var muted = _conversation?.Muted == true;
+        if (_mute.Content is Path glyph)
+        {
+            glyph.Data = Geometry.Parse(muted ? Icons.MicOff : Icons.Mic);
+            glyph.Stroke = muted ? Danger : Bright;
+        }
+        _mute.Background = new SolidColorBrush(Color.Parse(muted ? "#3A4256" : "#1F2636"));
+        var name = muted ? "Unmute microphone" : "Mute microphone";
+        AutomationProperties.SetName(_mute, name);
+        ToolTip.SetTip(_mute, name);
+    }
+
     private string StatusFor(SpinoState state) => state switch
     {
-        SpinoState.Listening => "Listening...",
+        SpinoState.Listening => _conversation?.Muted == true ? "Microphone muted" : "Listening...",
         SpinoState.Thinking => "One moment...",
         SpinoState.Speaking => "Speaking...",
         SpinoState.Confirming => "Waiting for you",
@@ -704,8 +747,7 @@ public sealed class SpinoWindow : SpinoFloatingWindow
     /// <summary>Arabic reads right to left, English left to right, line by line.</summary>
     internal static void Flow(TextBlock block)
     {
-        var arabic = SpinoEngine.IsArabic(block.Text ?? "");
-        block.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        block.FlowDirection = RtlText.IsRtl(block.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         block.TextAlignment = TextAlignment.Left;
     }
 }

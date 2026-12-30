@@ -28,36 +28,39 @@ public sealed class TrexTextSelectionTests
         host.Show(); host.UpdateLayout();
         try
         {
-            var document = Assert.Single(answer.GetVisualDescendants().OfType<SelectableTextBlock>());
-            Assert.True(document.TextLayout.TextLines.Count > expected.Split('\n').Length);
-            var first = document.TextLayout.HitTestTextPosition(0);
-            var last = document.TextLayout.HitTestTextPosition(expected.Length - 1);
-            var start = document.TranslatePoint(new Point(first.X, first.Y + first.Height / 2), host)!.Value;
-            var end = document.TranslatePoint(new Point(document.Bounds.Width - 1, last.Y + last.Height / 2), host)!.Value;
+            // Prose and code stand in blocks of their own; the drag runs from the first word of one to the last of the other.
+            var blocks = AnswerSelection.Blocks(answer);
+            Assert.Equal(3, blocks.Count);
+            var (prose, code) = (blocks[0], blocks[2]);
+            var first = prose.TextLayout.HitTestTextPosition(0);
+            var last = code.TextLayout.TextLines.Count > 0 ? code.TextLayout.HitTestTextPosition(code.Inlines!.Text!.Length - 1) : default;
+            var start = prose.TranslatePoint(new Point(first.X, first.Y + first.Height / 2), host)!.Value;
+            var end = code.TranslatePoint(new Point(code.Bounds.Width - 1, last.Y + last.Height / 2), host)!.Value;
             host.MouseDown(start, MouseButton.Left);
             for (var step = 1; step <= 12; step++) host.MouseMove(start + (end - start) * (step / 12.0), RawInputModifiers.LeftMouseButton);
             host.MouseUp(end, MouseButton.Left);
-            Assert.True(expected == document.SelectedText, $"Selection {document.SelectionStart}..{document.SelectionEnd}; bounds {document.Bounds}; start {start}; end {end}; hit {host.InputHitTest(start)}; selected [{document.SelectedText}]");
-            Assert.True(document.IsFocused);
+            Assert.True(prose.IsFocused);
             await CopyKey(host);
             Assert.Equal(expected, await host.Clipboard!.TryGetTextAsync());
             Capture(host, "selection-mixed-paragraph-code");
 
             // Keyboard scope is one answer, not the prompt or another answer.
-            document.ClearSelection();
+            foreach (var block in blocks) block.ClearSelection();
             SendKey(host, Key.A, RawInputModifiers.Control);
-            Assert.Equal(expected, document.SelectedText);
+            Assert.Equal(expected, AnswerSelection.Selected((Panel)answer));
             host.MouseDown(start + new Vector(2, 0), MouseButton.Right); host.MouseUp(start + new Vector(2, 0), MouseButton.Right);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(document.ContextMenu!.IsOpen);
-            var copy = document.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header as string == "Copy");
+            Assert.True(prose.ContextMenu!.IsOpen);
+            var copy = prose.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header as string == "Copy");
             Assert.True(copy.IsEnabled);
             copy.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(expected, await host.Clipboard!.TryGetTextAsync());
-            document.ContextMenu.Close();
-            var evidence = new { Environment = "Avalonia headless: real pointer/key routing and headless clipboard, not a native OS clipboard claim", SelectedText = document.SelectedText, ClipboardText = await host.Clipboard!.TryGetTextAsync(), PointerDrag = true, CtrlC = true, CtrlA = true, ContextCopy = true };
-            File.WriteAllText(Path.Combine(OutputDirectory(), "text-selection-evidence.json"), System.Text.Json.JsonSerializer.Serialize(evidence, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            prose.ContextMenu.Close();
+
+            // A plain click starts anew: nothing stays selected in the other block.
+            host.MouseDown(start, MouseButton.Left); host.MouseUp(start, MouseButton.Left);
+            Assert.True(string.IsNullOrEmpty(code.SelectedText));
         }
         finally { host.Close(); }
     }
@@ -92,6 +95,22 @@ public sealed class TrexTextSelectionTests
             host.MouseUp(Position(17), MouseButton.Left);
             Assert.Equal("Second line: punctuation !?", document.SelectedText);
             await CopyKey(host); Assert.Equal(document.SelectedText, await host.Clipboard!.TryGetTextAsync());
+        }
+        finally { host.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task A_copied_list_keeps_its_numbers_and_a_copied_table_its_columns()
+    {
+        var answer = Markdown.View("Steps:\n1. Open it\n2. Listen\n   - loud\n\n| Name | Size |\n|---|---|\n| a | 1 MB |", 500);
+        var host = new Window { Width = 650, Height = 400, Content = answer };
+        host.Show(); host.UpdateLayout();
+        try
+        {
+            AnswerSelection.Blocks(answer)[0].Focus();
+            SendKey(host, Key.A, RawInputModifiers.Control);
+            await CopyKey(host);
+            Assert.Equal("Steps:\n\n1. Open it\n2. Listen\n  - loud\n\nName\tSize\na\t1 MB", await host.Clipboard!.TryGetTextAsync());
         }
         finally { host.Close(); }
     }

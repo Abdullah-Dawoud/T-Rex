@@ -24,8 +24,8 @@ public sealed class TrexHomeLiveProjectionTests
         var session = NewSession();
         RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.AgentStarted, RunId = "run-1", Agent = "Antigravity" });
         RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.Status, NativeType = "provider_inactivity",
-            RunId = "run-1", Agent = "Antigravity", Title = "Provider has been quiet", Detail = "Still waiting for Antigravity." });
-        Assert.Equal("Provider has been quiet", HomeLiveProjection.Build(session, true).Steps.Last().Title);
+            RunId = "run-1", Agent = "Antigravity", Title = "Waiting for Antigravity to answer", Detail = "Still open." });
+        Assert.Equal("Waiting for Antigravity to answer", HomeLiveProjection.Build(session, true).Steps.Last().Title);
 
         RuntimeEvents.Append(session, new() { Kind = RuntimeEventKind.Error, NativeType = "provider_failure",
             RunId = "run-1", ParentId = "run-1", NativeId = "run-1", Agent = "Antigravity" });
@@ -150,7 +150,7 @@ public sealed class TrexHomeLiveProjectionTests
     [InlineData(SessionStatus.Running, true, true, "Waiting")]
     [InlineData(SessionStatus.WaitingForApproval, true, false, "Waiting")]
     [InlineData(SessionStatus.WaitingForApproval, false, false, "Saved work")]
-    [InlineData(SessionStatus.Failed, false, false, "Failed")]
+    [InlineData(SessionStatus.Failed, false, false, "Not finished")]
     [InlineData(SessionStatus.CompleteWithFallback, false, false, "Finished")]
     public void Lifecycle_does_not_treat_saved_work_as_a_live_process(SessionStatus status, bool live, bool awaiting, string expected)
     {

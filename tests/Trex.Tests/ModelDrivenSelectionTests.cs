@@ -91,14 +91,13 @@ public sealed class ModelDrivenSelectionTests
     }
 
     [Fact]
-    public async Task After_the_bounded_retries_the_failure_is_surfaced_and_no_capability_is_substituted()
+    public async Task After_the_bounded_retries_the_work_goes_on_without_the_unknown_capability_and_none_is_substituted()
     {
         using var box = new Sandbox("selection-fail");
         var rig = await RunAsync(box, _ => PlanWith("""["ghost-skill"]"""));
-        Assert.Empty(rig.Session.Tasks);
-        Assert.Equal(0, rig.Worker.Calls);
-        // One plan and two retries, then the failure is shown.
-        Assert.Equal(1 + CapabilityCandidateSet.MaximumRetries, rig.Leader.Invocations.Count);
+        // One plan and two retries, then the task runs without the skill nobody has.
+        Assert.Equal(1 + CapabilityCandidateSet.MaximumRetries, rig.Leader.Invocations.Count(invocation => invocation.Label is "planning" or "plan repair"));
+        Assert.Empty(Assert.Single(rig.Worker.Invocations, invocation => invocation.Prompt.Contains("YOUR ASSIGNMENT:")).Skills.Where(skill => skill.Assigned));
         Assert.Contains(rig.Session.Timeline, entry => entry.Text.Contains("No capability was substituted"));
         Assert.Contains(rig.Session.Timeline, entry => entry.Text.Contains("unknown_capability"));
     }

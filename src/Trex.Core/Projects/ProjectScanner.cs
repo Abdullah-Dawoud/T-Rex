@@ -14,7 +14,9 @@ public static class ProjectScanner
         ".pytest_cache", ".mypy_cache", ".next", ".nuxt", ".gradle", ".idea", ".vs", ".cache", "coverage", "Pods", "DerivedData", ".terraform",
     };
 
-    public static List<ProjectFile> List(string root, IEnumerable<string>? extraIgnored = null, int maxFiles = 5000, int maxDepth = 12)
+    public const int MostFiles = 5000;
+
+    public static List<ProjectFile> List(string root, IEnumerable<string>? extraIgnored = null, int maxFiles = MostFiles, int maxDepth = 12)
     {
         var ignored = new HashSet<string>(DefaultIgnored, StringComparer.OrdinalIgnoreCase);
         if (extraIgnored is not null) foreach (var item in extraIgnored) if (!string.IsNullOrWhiteSpace(item)) ignored.Add(item.Trim().TrimEnd('/', '\\'));
@@ -35,7 +37,7 @@ public static class ProjectScanner
                 var isLink = entry.LinkTarget is not null;
                 if (entry is DirectoryInfo dir)
                 {
-                    if (isLink || ignored.Contains(dir.Name) || depth >= maxDepth) continue;
+                    if (isLink || ignored.Contains(dir.Name) || depth >= maxDepth || LibraryFolders.Is(dir.FullName)) continue;
                     var relativeDir = Path.GetRelativePath(fullRoot, dir.FullName);
                     if (ignored.Contains(relativeDir) || ignored.Contains(relativeDir.Replace('\\', '/'))) continue;
                     stack.Push((dir.FullName, depth + 1));

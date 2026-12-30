@@ -57,6 +57,22 @@ public sealed class TrexActivityRetentionTests
     }
 
     [AvaloniaFact]
+    public void The_graph_fills_its_panel_from_edge_to_edge()
+    {
+        using var fixture = new Fixture();
+        RuntimeEvents.Append(fixture.Session, Event(RuntimeEventKind.CommandStarted, "Task one"));
+        fixture.Workspace.ShowSession(fixture.Session);
+        // As the side panel makes it (WorkspacePanel): the panel has its own tabs, so the view shows none.
+        var view = new RuntimeActivityView(fixture.Main, showNavigation: false);
+        fixture.Host.Content = view; view.SetTab("Graph"); fixture.Host.Show(); Pump(fixture.Host);
+        var graph = view.GetVisualDescendants().OfType<NexusGraphView>().Single();
+        Assert.Equal(default, graph.TranslatePoint(default, view)!.Value);
+        Assert.Equal(view.Bounds.Width, graph.Bounds.Width);
+        view.SetTab("Activity"); Pump(fixture.Host);
+        Assert.DoesNotContain(view.GetVisualDescendants(), item => item is NexusGraphView);
+    }
+
+    [AvaloniaFact]
     public void Graph_zoom_and_node_identity_survive_utility_switch_but_not_session_switch()
     {
         using var fixture = new Fixture();

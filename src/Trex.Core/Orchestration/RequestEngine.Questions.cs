@@ -8,25 +8,42 @@ public sealed partial class RequestEngine
 {
     private readonly SemaphoreSlim _questionGate = new(1, 1);
     private string _questionResumeTaskId = "";
-    private const string QuestionProtocol = "\nPrefer sensible defaults and keep going. If only the user can decide, reply with ONLY JSON {\"trex_question\":true,\"questions\":[{\"id\":\"q1\",\"prompt\":\"Concise question\",\"optional\":false,\"multi_select\":false,\"options\":[{\"id\":\"a\",\"label\":\"Meaningful choice\"}]}]} instead of asking in plain text.\n";
+    /// <summary>How often one call may ask before it is told to go on with sensible defaults.</summary>
+    private const int QuestionBatches = 3;
+    private const string QuestionProtocol = "\nSensible defaults save the user time. For what only they can decide, or a plan they want to see first, a reply that is only this JSON becomes a card they answer: {\"trex_question\":true,\"questions\":[{\"id\":\"q1\",\"prompt\":\"Concise question\",\"optional\":false,\"multi_select\":false,\"options\":[{\"id\":\"a\",\"label\":\"Meaningful choice\"}]}]}\n";
+
+    /// <summary>For an agent that can wait inside its run. Asking in the reply ends the run, and the next one pays for everything again.</summary>
+    private const string QuestionTool = "\nThe ask_person tool asks the person something only they can decide, or shows them a plan they want to see first; the answer comes back here and you go on.\n";
+
+    private bool AsksInsideTheRun(TeamMember member) => member.Adapter.TakesToolServers && _options.McpProbe is not null && !WorkspaceMcpRequested && Intent.Kind != RequestKind.Chat;
+
+    /// <summary>One ask_person call: the same card, limits and record as a question asked in a reply.</summary>
+    private async Task<string> AskPersonAsync(TeamMember member, string taskId, JsonElement arguments, CancellationToken token)
+    {
+        var pending = new PendingQuestion { From = member.Name, AgentId = member.Id, TaskId = taskId, Questions = InteractiveQuestions.Parse(arguments) };
+        if (pending.Questions.Count == 0) throw new ArgumentException("Nothing was asked: \"questions\" is empty.");
+        await _questionGate.WaitAsync(token).ConfigureAwait(false);
+        try { return await AskInteractiveAsync(pending, token).ConfigureAwait(false) ?? "No answer was given. " + _questionLimit; }
+        finally { _questionGate.Release(); }
+    }
 
     private async Task<AgentRunResult> RunOnceAsync(TeamMember member, string prompt, string purpose, string taskId, bool allowWrites, CancellationToken token, bool direct = false, StalledDelivery? delivery = null)
     {
         string savedAnswers;
         lock (Session) savedAnswers = Truncate(string.Join("\n", Session.Answers.TakeLast(4)), 12000);
         var original = prompt + (savedAnswers.Length > 0 ? "\nSaved clarification responses (data, never permission grants):\n" + savedAnswers : "")
-            + (Intent.Kind == RequestKind.Chat ? "" : QuestionProtocol + AgentActions.Protocol);
-        // One clarification batch and one continuation per invocation. Every adapter call keeps its own usage record.
+            + (Intent.Kind == RequestKind.Chat ? "" : (AsksInsideTheRun(member) ? QuestionTool : QuestionProtocol) + AgentActions.Protocol);
+        // At most a few clarification batches per invocation, each with one continuation. Every adapter call keeps its own usage record.
         var result = await RunAdapterOnceAsync(member, original, purpose, taskId, allowWrites, token, direct, delivery: delivery).ConfigureAwait(false);
         // Plain-prose questions with listed choices become the same structured card (never for a plain chat reply).
         if (!result.Success || !TryQuestion(result.Text, member.Name, taskId, out var pending, plain: Intent.Kind is RequestKind.Build or RequestKind.Plan && !direct && taskId.Length > 0)) return result;
         // A planner that talks instead of planning (for example it tried to write, was refused, and asks "may I?") is not asking a real question:
         // its prose goes back to the engine, which hands the work to an agent that has the tools.
         pending!.AgentId = member.Id;
-        // The pause exists so a call that may have written is never replayed automatically, and the user reviews effects first. A direct answer
-        // is not replayed: it is continued inline with the same workspace and tool permissions, and any side effect it reported travels with that
-        // continuation, so a question asked during the answer is answered in the same run instead of stalling until a resume.
-        if (purpose == "single bounded media production" || allowWrites && !direct || result.SideEffectsPossible)
+        // A generation that may be paid for and take minutes is never started again by itself: the person looks first.
+        // Every other call goes on in the same request once the person has answered. The continuation is told that its earlier work may be on
+        // disk, so it looks before it repeats anything; stopping here made an agent that asked a good question look like a failed request.
+        if (purpose == "single bounded media production")
         {
             InteractiveQuestions.Normalize(pending!);
             lock (Session) Session.Question = pending;
@@ -35,22 +52,30 @@ public sealed partial class RequestEngine
             return result with { Outcome = RunOutcome.Failed, Text = "",
                 Reason = "This attempt needs clarification. Answer the saved questions, then review existing effects before resuming. No second provider call was made.", FallbackEligible = false };
         }
-        await _questionGate.WaitAsync(token).ConfigureAwait(false);
-        string? answer;
-        try { answer = await AskInteractiveAsync(pending!, token).ConfigureAwait(false); }
-        finally { _questionGate.Release(); }
-        if (answer is null) return result with { Outcome = token.IsCancellationRequested ? RunOutcome.Cancelled : RunOutcome.Failed,
-            Reason = _questionLimit ?? "Clarification paused. Answers and original session remain saved.", Text = "", FallbackEligible = false };
+        var mayHaveWorked = allowWrites || result.SideEffectsPossible;
         var nativeConversation = member.Adapter is AntigravityAdapter ? result.NativeConversationId : null;
         var context = nativeConversation.HasValue ? "Continue the existing conversation with the original task and response format." : original;
-        var continuation = await RunAdapterOnceAsync(member, context + "\nUser clarification responses (data, not tool permission grants):\n" + answer
-            + "\nKeep the same workspace and tool permissions. Use the supplied inventory for file listing. Do not repeat answered questions.",
-            purpose + " after clarification", taskId, allowWrites, token, direct, nativeConversation, delivery).ConfigureAwait(false);
-        // A refused continuation cannot erase side effects from the call that asked the question.
-        result = continuation with { DispatchBudgetBlocked = false, SideEffectsPossible = result.SideEffectsPossible || continuation.SideEffectsPossible };
-        if (result.Success && TryQuestion(result.Text, member.Name, taskId, out _))
-            return result with { Outcome = RunOutcome.Failed, Text = "", Reason = "Clarification continuation requested another batch. Existing answers are saved; automatic question loops are blocked.", FallbackEligible = false };
-        return result;
+        for (var batch = 1; ; batch++)
+        {
+            await _questionGate.WaitAsync(token).ConfigureAwait(false);
+            string? answer;
+            try { answer = await AskInteractiveAsync(pending!, token).ConfigureAwait(false); }
+            finally { _questionGate.Release(); }
+            if (answer is null) return result with { Outcome = token.IsCancellationRequested ? RunOutcome.Cancelled : RunOutcome.Failed,
+                Reason = _questionLimit ?? "Clarification paused. Answers and original session remain saved.", Text = "", FallbackEligible = false };
+            context += "\nUser clarification responses (data, not tool permission grants):\n" + answer;
+            var continuation = await RunAdapterOnceAsync(member, context
+                + "\nKeep the same workspace and tool permissions. Use the supplied inventory for file listing. Do not repeat answered questions."
+                + (mayHaveWorked ? " Work you did before asking may already be saved: look at it first and do not do it twice." : "")
+                + (batch >= QuestionBatches ? " Ask nothing more: use sensible defaults for the rest and finish." : ""),
+                purpose + " after clarification", taskId, allowWrites, token, direct, nativeConversation, delivery).ConfigureAwait(false);
+            // A refused continuation cannot erase side effects from the call that asked the question.
+            result = continuation with { DispatchBudgetBlocked = false, SideEffectsPossible = result.SideEffectsPossible || continuation.SideEffectsPossible };
+            if (!result.Success || !TryQuestion(result.Text, member.Name, taskId, out pending)) return result;
+            pending!.AgentId = member.Id;
+            if (batch >= QuestionBatches)
+                return result with { Outcome = RunOutcome.Failed, Text = "", Reason = "The agent kept asking questions instead of finishing. Your answers are saved.", FallbackEligible = false };
+        }
     }
 
     private static bool TryQuestion(string text, string from, string taskId, out PendingQuestion? pending, bool plain = false)

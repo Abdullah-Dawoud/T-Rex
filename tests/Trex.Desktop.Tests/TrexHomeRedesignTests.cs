@@ -161,9 +161,10 @@ public sealed class TrexHomeRedesignTests
         session.Changes.Add(new FileChange { Path = "b.png", Kind = "modified" });
         session.Changes.Add(new FileChange { Path = "new.cs", OldPath = "old.cs", Kind = "renamed", Added = 1, Removed = 1 });
         var changes = HomePage.ChangeRows(session);
+        Assert.Equal(["a.cs", "b.png", "old.cs -> new.cs"], changes.Select(row => row.Path));
         Assert.Equal(["Added", "Modified", "Renamed"], changes.Select(row => row.Status));
         Assert.Equal("+10 -0", changes[0].Lines);
-        Assert.Equal("binary", changes[1].Lines);
+        Assert.Equal("", changes[1].Lines);
         Assert.Equal("old.cs -> new.cs", changes[2].Path);
     }
 
@@ -177,12 +178,19 @@ public sealed class TrexHomeRedesignTests
                 Outcome = new Outcome { Headline = "Build check failed", Reason = "Tests failed." } };
             session.Tasks.Add(new TaskItem { Id = "task-1", Title = "Run tests", Agent = "codex", State = TaskState.Failed, Error = "2 failures" });
             workspace.ShowSession(session); main.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            // The table is there when the person opens the details; a problem does not open a wall of small text by itself.
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<StackPanel>(), panel => panel.Name == "ExecutionTable");
+            main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Details of this answer, hidden").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Single(main.GetVisualDescendants().OfType<StackPanel>(), panel => panel.Name == "ExecutionTable");
-            var empty = main.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name == "ChangesEmpty");
-            Assert.Equal("No file changes in this chat.", empty.Text);
+            // A request that stopped before any change says what happened, not that no file changed.
+            Assert.DoesNotContain(main.GetVisualDescendants().OfType<TextBlock>(), block => block.Name == "ChangesEmpty");
             var arrow = main.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Show details for Run tests");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("open", arrow.Tag);
+            var done = new Session { Title = "Done", Request = "Check the build", Status = SessionStatus.Complete, Mode = "build", Outcome = new Outcome { Headline = "Done", Reason = "It builds." } };
+            workspace.ShowSession(done); main.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal("No file changes in this chat.", main.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name == "ChangesEmpty").Text);
         }
         finally { main.Close(); workspace.Shutdown(); }
     }

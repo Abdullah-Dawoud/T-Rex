@@ -335,7 +335,7 @@ public static class HomeLiveProjection
         {
             // The reason the step stopped, said under the step's own name. Without it the row named a problem and gave no cause.
             RuntimeEventKind.Error when item.Detail.Length > 0 => item.Detail,
-            RuntimeEventKind.Error when item.State.Length > 0 => item.State,
+            RuntimeEventKind.Error when item.State.Length > 0 => item.State == "Failed" ? "" : item.State,
             RuntimeEventKind.Error => "",
             RuntimeEventKind.CommandCompleted or RuntimeEventKind.CommandStarted when item.State == "Blocked" => "Provider denied permission before execution",
             RuntimeEventKind.Status when RuntimeEvents.IsRecoveryStep(item) => item.Detail,
@@ -414,7 +414,7 @@ public sealed class LiveActivityClock
 }
 
 /// <summary>Conversation progress with one evidence destination and a bounded semantic timeline.</summary>
-public sealed class HomeLiveView : UserControl
+public sealed partial class HomeLiveView : UserControl
 {
     /// <summary>The live timeline realises at most this many rows; older steps stay available behind "show all".</summary>
     public const int RealisedRowLimit = 40;
@@ -422,14 +422,19 @@ public sealed class HomeLiveView : UserControl
     private readonly Action _changed;
     // The answer the person asked for. It is the reason the run exists, so it sits at the top of the column, under the
     // headline, and nothing else is allowed to occupy that space while it arrives.
-    private readonly SelectableTextBlock _answer = Kit.Selectable("");
+    private readonly LiveMarkdown _answer = new();
     private readonly SelectableTextBlock _headline = Kit.Selectable("", "small"), _byline = Kit.Selectable("", "caption"), _demo = Kit.Selectable("Demo evidence · no live execution implied", "caption");
     private readonly SelectableTextBlock _voiceNotice = Kit.Selectable("", "small");
     private readonly StackPanel _timeline = Kit.Column(2);
+    // The work before each message the person sent meanwhile, with that message. The steps and text after the last one stand in _timeline and _answer.
+    private readonly StackPanel _earlier = Kit.Column(10);
+    private readonly Dictionary<string, LiveMessageView> _messages = new(StringComparer.Ordinal);
+    private LiveMessage[] _placed = [];
     private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _statusState = Kit.Text("", "small", "TextBrush"), _statusStep = Kit.Text("", "caption", "Text2Brush"),
         _statusClock = Kit.Text("", "mono", "Text3Brush"), _statusMeta = Kit.Text("", "caption", "Text3Brush");
     private readonly StackPanel _status = Kit.Column(2), _runs = Kit.Column(2);
+    private readonly RunningWorkView _commands;
     private readonly Button _more;
     private readonly TextBlock _moreText;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -477,12 +482,13 @@ public sealed class HomeLiveView : UserControl
         _status.Children.Add(_statusMeta);
         _status.IsVisible = false;
         _runs.IsVisible = false;
-        _answer.TextWrapping = TextWrapping.Wrap;
         _answer.IsVisible = false;
         _inlineHost.Child = _inlineEvidence;
         _inlineHost.Res(Border.BorderBrushProperty, "BorderBrush");
         AutomationProperties.SetName(_dino, "Working");
-        Content = Kit.Column(6, _headline, _byline, _answer, _demo, _voiceNotice, _status, _runs, _attention, _toggle, _more, _timeline, _dino);
+        _commands = new RunningWorkView(() => _working ? window.Workspace.RunningCommands : [], window.Workspace.StopRunningCommand) { MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6) };
+        _commands.Bind(WidthProperty, new Avalonia.Data.Binding("Bounds.Width") { Source = this });
+        Content = Kit.Column(6, _headline, _byline, _earlier, _answer, _demo, _voiceNotice, _status, _commands, _runs, _attention, _toggle, _more, _timeline, _dino);
         _headline.Res(TextBlock.ForegroundProperty, _headlineBrush);
         _dot.Res(Border.BackgroundProperty, "Text3Brush");
         _tick.Tick += (_, _) => Tick();
@@ -505,6 +511,7 @@ public sealed class HomeLiveView : UserControl
             _window.Workspace.SaveSettings();
         }
         _toggle.Content = DetailedLabel(DetailsOpen);
+        foreach (var view in _messages.Values) view.Steps.IsVisible = DetailsOpen;
         UpdateRows(); RefreshInlineEvidence(); RefreshHighlight(); _changed();
     }
 
@@ -522,6 +529,9 @@ public sealed class HomeLiveView : UserControl
             _inlineEvidence.Content = null;
             _rows.Clear();
             _timeline.Children.Clear();
+            _messages.Clear();
+            _earlier.Children.Clear();
+            _placed = [];
             // A chat opens on the view this person last chose. It used to force the detailed tree on for everyone, which
             // is the wall of internal text the trial rejected; the toggle is still there for anyone who wants it.
             _timeline.IsVisible = workspace.Settings.ShowDetailedActivity;
@@ -559,6 +569,7 @@ public sealed class HomeLiveView : UserControl
         _dino.IsVisible = _working;
         _dino.Running = _working;
         RefreshByline(snapshot);
+        projectionChanged |= RefreshMessages(session);
         RefreshAnswer(session);
         RefreshStatus(snapshot, projectionChanged);
         _demo.IsVisible = snapshot.Demo;
@@ -583,13 +594,64 @@ public sealed class HomeLiveView : UserControl
     /// </summary>
     private void RefreshAnswer(Session session)
     {
+        string written;
+        lock (session) written = LiveMessage.Since(session.LiveMessages, session.PartialResponse);
         // Provider text arrives with its terminal colour and cursor sequences. They are instructions to a terminal, not
         // words, and this is the one place the answer reaches the screen, so no surface can inherit them.
-        var answer = Trex.Core.Runtime.Redactor.StripAnsi(session.PartialResponse).Trim();
+        var answer = Trex.Core.Runtime.Redactor.StripAnsi(written).Trim();
+        // What agents hand to T-Rex at the end of a call is for T-Rex; the person gets it as the result.
+        if (HandOver().Match(answer) is { Success: true } form) answer = answer[..form.Index].TrimEnd();
+        // The finished answer stands below, with its files. Saying it here as well would print it twice.
+        if (!_working && _placed.Length > 0 && session.Outcome?.Reason.Trim() is { Length: > 0 } final && answer.EndsWith(final, StringComparison.Ordinal))
+            answer = answer[..^final.Length].TrimEnd();
         if (answer.Length == 0 && !_working && session.Outcome is not null && SessionStatusText.IsSuccessful(session.Status))
             answer = NoAnswerLine(_snapshot?.Runs.FirstOrDefault()?.Usage ?? "", _snapshot?.Steps.Length ?? 0);
-        if (_answer.Text != answer) _answer.Text = answer;
+        _answer.Text = answer;
         _answer.IsVisible = answer.Length > 0;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""(?m)^\s*(?:```(?:json)?\s*)?\{\s*"(?:goal_status|result|messages|verdict|tasks|summary)"\s*:[\s\S]*\z""", System.Text.RegularExpressions.RegexOptions.None, 200)]
+    private static partial System.Text.RegularExpressions.Regex HandOver();
+
+    /// <summary>Puts each message sent during the work in its place. Returns whether one came or went.</summary>
+    private bool RefreshMessages(Session session)
+    {
+        LiveMessage[] now;
+        // Once it is done the answer below carries them, in the same order; the steps stand together again.
+        var told = !_working && session.Outcome is not null && SessionStatusText.IsSuccessful(session.Status);
+        lock (session) now = told ? [] : [.. session.LiveMessages];
+        var changed = !now.Select(message => message.Id).SequenceEqual(_placed.Select(message => message.Id));
+        if (changed)
+        {
+            foreach (var gone in _messages.Keys.Where(id => now.All(message => message.Id != id)).ToArray())
+            {
+                // Its steps go back to the live list; UpdateRows finds each one its place.
+                _messages[gone].Steps.Children.Clear();
+                _earlier.Children.Remove(_messages[gone]);
+                _messages.Remove(gone);
+            }
+            foreach (var message in now)
+                if (!_messages.ContainsKey(message.Id))
+                {
+                    var view = new LiveMessageView(message);
+                    view.Steps.IsVisible = DetailsOpen;
+                    _messages[message.Id] = view;
+                    _earlier.Children.Add(view);
+                }
+            _placed = now;
+        }
+        var agent = _snapshot?.ActiveAgentNames.FirstOrDefault() ?? _snapshot?.Agent ?? "";
+        foreach (var message in now) _messages[message.Id].Refresh(_working, agent);
+        _earlier.IsVisible = now.Length > 0;
+        return changed;
+    }
+
+    /// <summary>The list a step stands in: before the first message sent after it began, or the live one.</summary>
+    private StackPanel PlaceOf(HomeWorkStep step)
+    {
+        var began = step.Group.Events[0].Sequence;
+        foreach (var message in _placed) if (began <= message.After) return _messages[message.Id].Steps;
+        return _timeline;
     }
 
     /// <summary>
@@ -683,15 +745,22 @@ public sealed class HomeLiveView : UserControl
     /// </summary>
     private bool RefreshStatus(HomeWorkSnapshot snapshot, bool projectionChanged)
     {
-        _status.IsVisible = IsVisible;
+        // A request that did not get there says so in the run header and why in its answer; repeating the state here said it three more times.
+        var said = _window.Workspace.Session?.Status is SessionStatus.Failed or SessionStatus.StartFailed;
+        _headline.IsVisible = !said;
+        _status.IsVisible = IsVisible && !said;
         var elapsed = _working ? ClockText(LiveElapsed()) : "";
         if (_stepElapsed != elapsed) { _stepElapsed = elapsed; projectionChanged = true; }
-        var quiet = _working && _liveClock.Stalled;
+        // A command that is running is what the agent waits for: the line names it and how far it is, and silence is no stall.
+        var commands = _working ? _window.Workspace.RunningCommands : [];
+        if ((commands.Count > 0) != _commands.IsVisible) _commands.Refresh();
+        var quiet = _working && _liveClock.Stalled && !commands.Any(command => command.Working);
         if (_statusQuiet != quiet) { _statusQuiet = quiet; projectionChanged = true; }
-        var state = _working ? (quiet ? "Stalled" : "Working") : snapshot.State;
+        var state = _working ? (quiet ? "Stalled" : commands.Count > 0 ? RunningWorkText.State(commands) : "Working") : snapshot.State;
         var dot = !_working ? "Text3Brush" : quiet ? "WarningBrush" : "AccentBrush";
         var step = snapshot.Steps.LastOrDefault(item => item.Active)?.Title
             ?? (_working ? "Starting…" : snapshot.Steps.Length > 0 ? snapshot.Steps[^1].Title : "");
+        if (commands.Count > 0) step = RunningWorkText.Step(commands);
         var count = snapshot.Steps.Length;
         var clock = _working && _stepElapsed.Length > 0
             ? _stepElapsed + " · " + count + (count == 1 ? " step" : " steps") : count > 0 ? count + (count == 1 ? " step" : " steps") : "";
@@ -793,11 +862,14 @@ public sealed class HomeLiveView : UserControl
         if (_moreLabel != more) { _moreLabel = more; _moreText.Text = more; AutomationProperties.SetName(_more, more); }
         var retained = steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var key in _rows.Keys.Where(key => !retained.Contains(key)).ToArray())
-        { _timeline.Children.Remove(_rows[key].Button); _rows.Remove(key); }
+        { (_rows[key].Button.Parent as Panel)?.Children.Remove(_rows[key].Button); _rows.Remove(key); }
         var controlIndex = 0;
+        StackPanel? list = null;
         foreach (var step in steps)
         {
-            if (controlIndex < _timeline.Children.Count && ReferenceEquals(_timeline.Children[controlIndex], _inlineHost))
+            var place = PlaceOf(step);
+            if (!ReferenceEquals(place, list)) { list = place; controlIndex = 0; }
+            if (controlIndex < place.Children.Count && ReferenceEquals(place.Children[controlIndex], _inlineHost))
                 controlIndex++;
             if (!_rows.TryGetValue(step.Id, out var row))
             {
@@ -831,7 +903,11 @@ public sealed class HomeLiveView : UserControl
                 row = new TimelineRow(button, label, status, step.Milestone, step.Problem)
                 { Bullet = bullet, Output = output };
                 _rows.Add(id, row);
-                _timeline.Children.Insert(controlIndex, button);
+            }
+            if (!ReferenceEquals(row.Button.Parent, place))
+            {
+                (row.Button.Parent as Panel)?.Children.Remove(row.Button);
+                place.Children.Insert(Math.Min(controlIndex, place.Children.Count), row.Button);
             }
             controlIndex++;
             var item = step.Group.Representative;
@@ -1011,7 +1087,7 @@ public sealed class HomeLiveView : UserControl
             RuntimeEventKind.AgentStarted or RuntimeEventKind.AgentCompleted => ("Working", "Worked"),
             RuntimeEventKind.ReviewStarted or RuntimeEventKind.ReviewFinding => ("Reviewing", "Reviewed"),
             // A step inside a run the person stopped did not fail: it was stopped with the run, and the line says so.
-            RuntimeEventKind.Error => stopped ? ("Stopping", "Cancelled") : ("Failed", "Failed"),
+            RuntimeEventKind.Error => stopped ? ("Stopping", "Cancelled") : ("Could not finish", "Could not finish"),
             _ => ("Working", "Done"),
         };
         return (step.Active ? running : done) + " " + labelText;
@@ -1063,13 +1139,14 @@ public sealed class HomeLiveView : UserControl
         var group = _snapshot?.Steps.FirstOrDefault(step => step.Id == target)?.Group;
         if (!DetailsOpen || group is null || !_rows.TryGetValue(group.Id, out var row))
         {
-            _timeline.Children.Remove(_inlineHost);
+            (_inlineHost.Parent as Panel)?.Children.Remove(_inlineHost);
             return;
         }
-        if (_timeline.Children.IndexOf(_inlineHost) != _timeline.Children.IndexOf(row.Button) + 1)
+        var list = (Panel)row.Button.Parent!;
+        if (!ReferenceEquals(_inlineHost.Parent, list) || list.Children.IndexOf(_inlineHost) != list.Children.IndexOf(row.Button) + 1)
         {
-            _timeline.Children.Remove(_inlineHost);
-            _timeline.Children.Insert(_timeline.Children.IndexOf(row.Button) + 1, _inlineHost);
+            (_inlineHost.Parent as Panel)?.Children.Remove(_inlineHost);
+            list.Children.Insert(list.Children.IndexOf(row.Button) + 1, _inlineHost);
         }
         var item = group.Events.FirstOrDefault(value => value.Id == _inspectedEvent) ?? group.Representative;
         var changes = _window.Workspace.Session?.Changes;

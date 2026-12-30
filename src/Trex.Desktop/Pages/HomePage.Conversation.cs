@@ -15,28 +15,29 @@ public sealed partial class HomePage
     private readonly Dictionary<string, bool> _summaryOpen = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Under a finished reply: one bordered table (agents that ran, tokens, time, total, files changed) with a single collapse toggle,
-    /// and at most one more toggle for errors and technical details. No stack of nested chevrons.
+    /// Under a finished reply: one quiet line that opens to what was done, in plain steps, and what it cost.
     /// </summary>
     private Control? BuildExecutionSummary(Session session)
     {
         if (SessionStatusText.IsActive(session.Status)) return null;
         var summary = ExecutionSummary.Build(session);
-        var table = summary.Rows.Count > 0 || summary.Files.Count > 0 ? SummaryTable(session, summary) : null;
+        var hasTable = summary.Rows.Count > 0 || summary.Files.Count > 0;
         var hasSteps = session.Mode != "chat" && session.Events.Count > 0;
-        var details = summary.HasErrors || session.Tasks.Count > 0 || hasSteps ? BuildTaskDetails(session, summary.HasErrors) : null;
-        return table is null && details is null ? null : DetailsLine(session, summary, Kit.Column(8, table, details));
+        var hasDetails = summary.HasErrors || session.Tasks.Count > 0 || hasSteps;
+        return !hasTable && !hasDetails ? null
+            : DetailsLine(session, summary, () => Kit.Column(14, hasDetails ? BuildTaskDetails(session) : null, hasTable ? SummaryTable(session, summary) : null));
     }
 
     /// <summary>
     /// What a finished turn cost, on one quiet line under its answer: the time, the tokens, who answered and how many files changed. The table, the
-    /// plan and the steps open under it, so a chat reads as a chat. A turn with an error or unfinished work opens by itself.
+    /// plan and the steps open under it, so a chat reads as a chat. They open when the person
+    /// opens them: opened by themselves after a problem, they were a wall of small text over the one sentence that mattered.
     /// </summary>
-    private Control DetailsLine(Session session, ExecutionSummary summary, Control body)
+    private Control DetailsLine(Session session, ExecutionSummary summary, Func<Control> build)
     {
-        var needsLook = summary.HasErrors || session.Tasks.Any(task => task.State is not (TaskState.Done or TaskState.Skipped or TaskState.Cancelled));
-        var open = _summaryOpen.TryGetValue(session.Id, out var chosen) ? chosen : needsLook;
-        body.IsVisible = open;
+        var open = _summaryOpen.GetValueOrDefault(session.Id);
+        // Built when it is first opened: most answers are read without it.
+        var body = new Border { IsVisible = open, Padding = new Avalonia.Thickness(4, 6, 4, 4), Child = open ? build() : null };
         var agents = summary.Rows.Select(row => row.Agent).Distinct(StringComparer.Ordinal).ToArray();
         var parts = new[]
         {
@@ -55,6 +56,7 @@ public sealed partial class HomePage
         // Shows or hides in place: nothing is rebuilt, so the scroll position does not jump.
         line.Click += (_, _) =>
         {
+            body.Child ??= build();
             body.IsVisible = !body.IsVisible;
             _summaryOpen[session.Id] = body.IsVisible;
             chevron.RenderTransform = new RotateTransform(body.IsVisible ? 0 : -90);
@@ -121,57 +123,35 @@ public sealed partial class HomePage
         return frame;
     }
 
-    /// <summary>The one optional second toggle: the plan, the steps and the saved log, for errors and technical questions.</summary>
-    private Control BuildTaskDetails(Session session, bool hasErrors)
+    /// <summary>What was done, in plain steps. A request that was split into tasks also shows them, and a way to go on when one exists.</summary>
+    private Control BuildTaskDetails(Session session)
     {
-        var details = new Expander { Header = hasErrors ? "Errors and technical details" : "Technical details", Tag = session.Id,
-            IsExpanded = _expandedTaskDetails.Contains(session.Id) || session.Tasks.Any(task => task.State is not (TaskState.Done or TaskState.Skipped or TaskState.Cancelled)),
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-        void Populate()
-        {
-            if (details.Content is not null) return;
-            var events = RuntimeEvents.Snapshot(session);
-            var started = events.FirstOrDefault(item => item.Kind == RuntimeEventKind.RequestStarted)?.At;
-            var body = Kit.Column(12,
-                Kit.Selectable(SessionStatusText.Label(session.Status, reviewStatus: session.Outcome?.ReviewStatus ?? ""), "small"),
-                Kit.Selectable("Submitted " + session.CreatedAt.ToLocalTime().ToString("g"), "caption"),
-                started is { } at ? Kit.Selectable("Started " + at.ToLocalTime().ToString("g"), "caption") : null);
-            if (ExecutionOverview(session) is { } taskTable) body.Children.Add(taskTable);
-            if (session.Tasks.Count > 0)
-            {
-                var safe = !RequestEngine.RequiresWriteInspection(session) && !Workspace.IsRunning;
-                Action? resume = safe && RequestEngine.CanResumePlan(session)
-                    ? () => _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true) : null;
-                Action? retry = safe && RequestEngine.CanRetryPermissionBlocked(session)
-                    ? () => { RequestEngine.ReleasePermissionBlocked(session, Workspace.Core.Sessions); _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true); } : null;
-                body.Children.Add(TaskPlanView.Build(PlanSnapshot.Build(session), id => Workspace.Core.Registry.Get(id)?.Name ?? id, resume, retry));
-            }
-            var steps = FlatActivity(HomeLiveProjection.TimelineGroups(events));
-            if (steps is not null) body.Children.Add(steps);
-            details.Content = body;
-        }
-        details.PropertyChanged += (_, args) =>
-        {
-            if (args.Property != Expander.IsExpandedProperty) return;
-            if (details.IsExpanded) { _expandedTaskDetails.Add(session.Id); Populate(); }
-            else _expandedTaskDetails.Remove(session.Id);
-        };
-        if (details.IsExpanded) Populate();
-        return details;
+        var body = Kit.Column(14, WorkStory.View(session), ExecutionOverview(session));
+        if (session.Tasks.Count == 0) return body;
+        var safe = !RequestEngine.RequiresWriteInspection(session) && !Workspace.IsRunning;
+        Action? resume = safe && RequestEngine.CanResumePlan(session)
+            ? () => _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true) : null;
+        Action? retry = safe && RequestEngine.CanRetryPermissionBlocked(session)
+            ? () => { RequestEngine.ReleasePermissionBlocked(session, Workspace.Core.Sessions); _ = Workspace.StartAsync(session.Request, continueFrom: session, mode: ChatMode.Build, resumeInterrupted: true); } : null;
+        if (resume is not null || retry is not null) body.Children.Add(TaskPlanView.Build(PlanSnapshot.Build(session), id => Workspace.Core.Registry.Get(id)?.Name ?? id, resume, retry));
+        return body;
     }
 
-    /// <summary>The steps the agents took, as plain lines (no chevrons): title, agent and state.</summary>
-    private static Control? FlatActivity(IReadOnlyList<ActivityGroup> groups)
+    /// <summary>What was said while the answer was being worked on, in the order it was said, before the answer itself.</summary>
+    private static Control? SentDuring(Session session)
     {
-        if (groups.Count == 0) return null;
-        var rows = Kit.Column(3, Kit.Text("Steps", "caption", "Text2Brush"));
-        foreach (var group in groups.Take(60))
+        LiveMessage[] messages;
+        lock (session) messages = [.. session.LiveMessages];
+        if (messages.Length == 0) return null;
+        var column = Kit.Column(10);
+        foreach (var message in messages)
         {
-            var item = group.Representative;
-            rows.Children.Add(Kit.Selectable(string.Join(" · ", new[] { ActivityProjection.DisplayTitle(group), item.Agent, group.State }.Where(value => value.Length > 0)), "small"));
+            var view = new LiveMessageView(message);
+            view.Steps.IsVisible = false;
+            view.Refresh(false, "");
+            column.Children.Add(view);
         }
-        if (groups.Count > 60) rows.Children.Add(Kit.Selectable($"{groups.Count - 60} more steps are in the saved log.", "caption"));
-        return rows;
+        return column;
     }
 
     private async Task SelectConversationAsync()
@@ -192,6 +172,7 @@ public sealed partial class HomePage
         {
             var entries = new List<(DateTimeOffset At, long Sequence, string Text)>();
             entries.Add((session.CreatedAt, 0, "You · " + session.Request));
+            foreach (var message in session.LiveMessages) entries.Add((message.At, message.After, "You · " + message.Text));
             foreach (var message in session.Messages)
             {
                 if (message.Type == MessageType.Assignment && message.From == "User" && message.Text == session.Request) continue;
@@ -343,6 +324,39 @@ public sealed partial class HomePage
             if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && PreviewPolicy.IsAllowedWebTab(uri))
                 return () => Window.WorkspacePanel.OpenWeb(uri);
             return null;
+        }, picture: path => Picture(path, session));
+    }
+
+    /// <summary>A picture on this computer that the answer names, in place. One from the web stays a link: showing it would tell its server who reads the answer.</summary>
+    private Control? Picture(string path, Session session)
+    {
+        if (path.Contains("://", StringComparison.Ordinal) && !path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return null;
+        string full;
+        try
+        {
+            if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile) { if (uri.IsUnc) return null; path = uri.LocalPath; }
+            else path = Uri.UnescapeDataString(path);
+            if (!Path.IsPathFullyQualified(path) && session.Project.Length == 0) return null;
+            full = Path.GetFullPath(Path.Combine(session.Project, path));
+            if (full.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+            if (Path.GetExtension(full).ToLowerInvariant() is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp") || new FileInfo(full) is not { Exists: true, Length: < 40_000_000 }) return null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or UriFormatException) { return null; }
+        var image = new Image { MaxHeight = 420, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var stream = File.OpenRead(full);
+                var bitmap = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 1400);
+                App.Post(() => image.Source = bitmap);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException) { }
         });
+        var button = new Button { Content = image, Padding = new Avalonia.Thickness(0), CornerRadius = new CornerRadius(10), ClipToBounds = true, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        button.Classes.Add("subtle");
+        Avalonia.Automation.AutomationProperties.SetName(button, "Open " + Path.GetFileName(full));
+        button.Click += (_, _) => Window.WorkspacePanel.Open(full);
+        return button;
     }
 }

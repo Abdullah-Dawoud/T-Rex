@@ -16,7 +16,7 @@ public sealed class LiveHeaderEndsTests
     public void A_finished_run_that_delivered_nothing_says_so_and_is_not_green()
     {
         var state = LiveHeaderState.From(SessionStatus.Failed, stalled: false, doneIn: "3m 12s");
-        Assert.Equal("Failed after 3m 12s", state.Label);
+        Assert.Equal("Not finished after 3m 12s", state.Label);
         Assert.Equal("WarningBrush", state.DotBrush);
     }
 

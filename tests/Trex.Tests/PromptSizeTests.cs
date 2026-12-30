@@ -34,7 +34,8 @@ public class PromptSizeTests(ITestOutputHelper output)
         var ask = await PromptLength("what is this project?", ChatMode.Auto, "direct");
         var hi = await PromptLength("hi", ChatMode.Auto, "direct");
         output.WriteLine($"Leader prompt: {leader} chars; direct answer: {ask} chars; chat: {hi} chars.");
-        Assert.True(ask < leader * 0.4, $"{ask} vs {leader}");
+        // The direct answer carries one line on what the chat can draw and one on when its words arrive; the leader, who answers in JSON, does not.
+        Assert.True(ask < leader * 0.45, $"{ask} vs {leader}");
         // A greeting stays small; it carries one line about T-Rex and Spino so any agent can explain the app when asked.
         Assert.True(hi < 900, $"{hi}");
     }

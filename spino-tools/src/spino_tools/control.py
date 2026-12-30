@@ -1861,6 +1861,15 @@ class WindowsInput:
             time.sleep(0.025)
         return title
 
+    def closing_dialog(self, app: str) -> dict | None:
+        """What an app told to close asks before it does (save the changes?), or None. Its window is then Spino's, to answer there."""
+        found = self.find_window(app)
+        hwnd = int(self._user32.GetAncestor(found, 3) or 0) if found else 0  # GA_ROOTOWNER: the question may be the window found
+        if not hwnd or self._user32.IsWindowEnabled(hwnd):
+            return None
+        self.set_work(hwnd)
+        return self.dialog()
+
     def focus(self, app: str) -> bool:
         """Brings a window of `app` (process name, like 'mspaint' or 'chrome') to the front: the one Spino is working in when it is that
         app's (the person may be using another), else the newest."""

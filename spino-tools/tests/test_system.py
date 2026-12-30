@@ -74,6 +74,29 @@ def test_a_page_of_windows_settings_opens_and_other_addresses_do_not(monkeypatch
     assert started == ["ms-settings:bluetooth"]
 
 
+@pytest.mark.parametrize("asks", [True, False])
+def test_an_app_that_asks_before_closing_is_not_called_closed(monkeypatch, asks):
+    dialog = {"title": "Editor", "says": "Save the changes?", "buttons": ["Save", "Don't save", "Cancel"]}
+
+    class Io:
+        windows = [7, 7] if asks else [7, 0]
+
+        def find_window(self, app):
+            return self.windows.pop(0) if self.windows else 0
+
+        def closing_dialog(self, app):
+            return dialog if asks and len(self.windows) < 1 else None
+
+    class Hands:
+        io = Io()
+
+    monkeypatch.setattr(control, "hands", lambda: Hands())
+    monkeypatch.setattr(apps, "close_app", lambda name, force: {"ok": True, "closed": ["editor.exe"], "forced": False})
+    result = server.close_app("editor")
+    assert result["ok"] is not asks
+    assert result.get("dialog") == (dialog if asks else None) and bool(result.get("still_open")) is asks
+
+
 def test_an_app_inside_windows_own_frame_is_closed_by_its_window(monkeypatch):
     class Io:
         def close_window(self, app):

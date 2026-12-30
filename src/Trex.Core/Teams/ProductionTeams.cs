@@ -16,7 +16,7 @@ internal static class ProductionTeams
         Team("modeling-animation", "3D Modeling & Animation", "Build editable scenes, materials, cameras and motion.",
             ["blender", "ffmpeg"],
             ["BLEND scene and script", "GLB or rendered frames", "MP4 preview when requested"],
-            "Use this team only when the user asked for 3D or the creative director wrote down why 2D cannot deliver an essential asset. For multiple visual references, inspect each image separately and keep its filename linked to observations. Distinguish zones and viewpoints; never assume references show one building. State scale assumptions. Plan an integrated site with named zones, buildings, access, landscape and amenities. Build modular Blender components in one owned script. Save and reopen a valid site checkpoint before detail work, then save a checkpoint after each major zone. On failure, inspect the last checkpoint and continue only unfinished zones. Finish with named collections, materials, camera and lighting. Reopen the final BLEND and verify expected zones and object groups before reporting success. If the selected model cannot receive images, route to a verified vision-capable model or disclose that the references were not analyzed."),
+            "Several reference pictures may show different places or viewpoints; scale assumptions are worth stating. Building from one script with saved checkpoints lets work continue after a problem. An editable scene has named collections, materials, camera and lighting; opening the final file shows whether everything is in it."),
         Team("engineering-cad", "Engineering & CAD", "Build accurate, editable components and exchange geometry.",
             ["openscad", "freecad", "blender"],
             ["Editable SCAD or FCStd", "STEP or STL", "Dimensions and geometry checks"],
@@ -36,19 +36,19 @@ internal static class ProductionTeams
         Team("creative-director", "Advertising Creative Director", "Turn a brief into a concept, production strategy and approved direction.",
             [],
             ["Creative brief and concept", "Visual identity and production plan", "Review notes on the cut"],
-            "Extract client, product, audience, objective, platform, duration, style, brand identity and call to action. Separate verified facts from creative assumptions and never invent offers, prices, addresses or guarantees. Assign each shot to a technique and to the team that owns it, then review each delivery against the brief."),
+            "Extract client, product, audience, objective, platform, duration, style, brand identity and call to action. Offers, prices, addresses and guarantees come from the client; creative assumptions are marked as such. Each shot has a technique and an owner."),
         Team("video-cinematography", "Video Production & Cinematography", "Plan shots, render or generate footage, edit and export the finished video.",
             ["ffmpeg", "blender"],
-            ["Shot clips from 2D design, stills and motion graphics (rendered 3D only when requested)", "Assembled timeline with transitions, titles and grade", "Final MP4 with measured properties"],
-            "Choose the technique per shot: 2D design and stills with camera moves, motion graphics or supplied footage; use rendered 3D only when the user asked for it. Render or build each shot to its own clip so it can be replaced. Assemble with FFmpeg using explicit stream mapping, crossfades, grade and titles, then verify duration, dimensions and audio with ffprobe."),
+            ["Shot clips from 2D design, stills, motion graphics, footage or rendered 3D", "Assembled timeline with transitions, titles and grade", "Final MP4 with measured properties"],
+            "The technique can differ per shot. A clip per shot can be replaced on its own. Duration, dimensions and audio of the final file are quick to measure."),
         Team("voice-sound", "Voice & Sound Production", "Write narration, produce voice-over, build music and effects, and mix.",
             ["ffmpeg"],
             ["Narration script with timings", "Voice-over files", "Mixed audio with loudness measured"],
-            "Use a local text-to-speech voice and add diacritics to Arabic text for correct pronunciation. Time each line to its shot. Use only original or licensed music and effects. Duck music under speech and normalise loudness; confirm the final file has an audible audio stream."),
+            "A natural voice in the user's language, lines timed to their shots, music lowered under speech and even loudness. Music and effects need a license that allows the use."),
         Team("production-qa", "Production Quality Assurance & Editing", "Inspect the finished production, fix defects and re-render.",
             ["ffmpeg"],
             ["Probe report", "Frames inspected per shot", "Defect list with fixes and re-render evidence"],
-            "Probe the final file, extract frames from every shot and inspect them, check text shaping and direction, narration against the script, music level, loudness and continuity. Fix and re-render defects; report verified, partly verified and unverified items separately."),
+            "A few frames, the measured properties and the sound show most defects in one look: text shaping and direction, narration, levels, continuity. What could not be checked is named."),
     ];
 
     private static JobTeam Team(string id, string name, string summary, string[] tools, string[] outputs, string workflow) => new()
@@ -143,13 +143,13 @@ internal static class ProductionTeams
     internal static string[] Handoff(string id) => id switch
     {
         "creative-director" => ["Brief: client, product, audience, objective, platform, duration, style, call to action",
-            "Verified facts with a source, kept apart from creative assumptions", "Technique per shot: 2D design, stills, motion graphics, supplied footage, or 3D only with a written reason",
+            "Verified facts with a source, kept apart from creative assumptions", "Technique per shot: 2D design, stills, motion graphics, supplied footage or 3D",
             "Teams needed and teams skipped, each with the reason", .. Provenance],
         "advertising-marketing" => ["Script with a start time and duration for every line", "Narration text, with diacritics when the language needs them",
             "Headlines, call to action and variants", "Source for every factual claim", .. Provenance],
         "graphic-design-photo" => ["Storyboard frames and image assets (paths, pixel size, aspect ratio)", "Style and palette notes for the next team",
             "Source and license of every external image or model", .. Provenance],
-        "modeling-animation" => ["Why 3D is needed for this brief (the creative director's written reason)", "Editable scene file, script and GLB or rendered clips (paths)",
+        "modeling-animation" => ["Editable scene file, script and GLB or rendered clips (paths)",
             "Units, frame range and frame rate", .. Provenance],
         "video-cinematography" => ["Shot list with the technique and source file of every shot", "Timeline: order, durations, transitions, titles",
             "Export settings and the final video path", .. Provenance],
@@ -168,7 +168,7 @@ internal static class ProductionTeams
         (string Id, string Why)[] projects = id switch
         {
             "graphic-design-photo" => [("comfyui", "Local image generation and editing"), ("imagemagick", "Batch image operations")],
-            "modeling-animation" => [("blender-mcp", "Live Blender control, only when 3D is requested")],
+            "modeling-animation" => [("blender-mcp", "Live Blender control")],
             "video-cinematography" => [("moviepy", "Scriptable edits"), ("remotion", "Motion graphics and titles")],
             "voice-sound" => [("piper-tts", "Local Arabic and English voices"), ("espeak-ng", "Fallback voice and timing")],
             _ => [],

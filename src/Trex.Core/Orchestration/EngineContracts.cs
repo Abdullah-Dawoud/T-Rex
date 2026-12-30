@@ -105,6 +105,10 @@ public sealed class RequestOptions
     public IReadOnlyList<string> AlwaysAllowedCommands { get; init; } = [];
     /// <summary>The built-in T-Rex control server, offered to agents only while the user's Full Access grant is on.</summary>
     public McpServerSpec? ControlBridge { get; init; }
+    /// <summary>The same server with only the tools that never ask the person anything (<see cref="AgentInvocation.OwnTools"/>).</summary>
+    public McpServerSpec? ControlBridgeOpen { get; init; }
+    /// <summary>The lead agent starts on the whole request in one session, instead of a planning, a work and a review session that each load everything again. It can hand parts back.</summary>
+    public bool StartInOneSession { get; init; }
     public RunRecord? PreviousNativeConversation { get; init; }
     public string StorageRoot { get; init; } = "";
     internal Func<string, long?> StorageAvailableBytes { get; init; } = Trex.Core.Runtime.StorageCapacity.AvailableBytes;

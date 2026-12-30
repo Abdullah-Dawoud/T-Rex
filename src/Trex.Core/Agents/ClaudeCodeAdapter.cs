@@ -102,6 +102,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
 
     /// <summary>Claude Code reads CLAUDE_CODE_SUBAGENT_MODEL for the subagents it creates.</summary>
     public override bool SupportsSubagentModel => true;
+    public override bool TakesToolServers => true;
 
     // CanDisable is false: Claude Code has no documented setting that turns its sub-agents off, and T-Rex never denies an agent's tool
     // (--disallowedTools) to get the same effect, so the Sub-agents switch is not offered for Claude Code.
@@ -525,6 +526,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
         // Exempt from the allowlist on purpose: Claude Code signs in and reaches its provider (ANTHROPIC_*, CLAUDE_CODE_*, AWS/Google/Azure cloud credentials, proxy settings) through the user environment. The agent is the program the user chose to run with those credentials.
         var environment = AgentEnvironment();
         if (ModelName.IsValid(invocation.SubagentModel)) environment["CLAUDE_CODE_SUBAGENT_MODEL"] = invocation.SubagentModel!;
+        AllowLongCommands(environment);
         McpServerEnvironment.Apply(environment, McpServerEnvironment.For(invocation.McpServers, localByOwnName: false));
         // The supplied tools go to the model with the first message; a tool search first would cost a whole extra round.
         if (invocation.OnlySuppliedTools) environment["ENABLE_TOOL_SEARCH"] = "false";
@@ -548,8 +550,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 invocation.OnProcessStarted?.Invoke(handle.Pid);
                 if (invocation.Live is null) return;
                 running = handle;
-                live = invocation.Live.Attach(message => handle.WriteStdinLine(StreamMessage(
-                    "The person sent this while you were working. Apply it, then give your final answer in the format asked for above:\n" + message)));
+                live = invocation.Live.Attach(message => handle.WriteStdinLine(StreamMessage(LiveInput.Told(message))));
             },
             OnStdoutLine = line =>
             {
@@ -602,8 +603,22 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
     {
         if (!resultEvent.TryGetProperty("permission_denials", out var denials) || denials.ValueKind != JsonValueKind.Array) yield break;
         foreach (var denial in denials.EnumerateArray())
-            if (Str(denial, "tool_name") == "Bash" && Obj(denial, "tool_input") is { } input && Str(input, "command") is { Length: > 0 } command)
+            if (IsShell(Str(denial, "tool_name")) && Obj(denial, "tool_input") is { } input && Str(input, "command") is { Length: > 0 } command)
                 yield return command;
+    }
+
+    /// <summary>The tools that run a command. On Windows Claude Code has PowerShell beside Bash.</summary>
+    private static bool IsShell(string? tool) => tool is "Bash" or "PowerShell";
+
+    /// <summary>
+    /// Claude Code ends a command after ten minutes, and again ten minutes after moving it to the background, whether it moves or not: a large
+    /// download never finishes. T-Rex watches whether the command works and stops one that hangs, so its own time is only a far limit here.
+    /// </summary>
+    private static readonly string[] CommandLimits = ["BASH_MAX_TIMEOUT_MS", "BASH_DEFAULT_BACKGROUND_TIMEOUT_MS", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"];
+    internal static void AllowLongCommands(IDictionary<string, string?> environment)
+    {
+        foreach (var name in CommandLimits)
+            if (!environment.TryGetValue(name, out var chosen) || string.IsNullOrWhiteSpace(chosen)) environment[name] = "14400000";
     }
 
     internal static int HandleOperationalEvent(JsonElement evt, AgentInvocation invocation, Dictionary<string, string> agentTasks)
@@ -672,11 +687,12 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
                 invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.ToolStarted, $"{toolName}{(target.Length > 0 ? ": " + Shorten(Redactor.Redact(target), 120) : "")}")
                 {
                     Surface = toolName.Contains("browser", StringComparison.OrdinalIgnoreCase) || toolName.Contains("navigate", StringComparison.OrdinalIgnoreCase) ? AgentSurface.Browser
-                        : toolName == "Bash" ? AgentSurface.Terminal : AgentSurface.Activity,
+                        : IsShell(toolName) ? AgentSurface.Terminal : AgentSurface.Activity,
                     EventKind = toolName == "Read" ? RuntimeEventKind.FileRead
                         : toolName.StartsWith("mcp__", StringComparison.Ordinal) ? RuntimeEventKind.McpCall : null,
                     Id = id, ParentId = parent, ChildAgent = child, NativeType = "assistant/tool_use",
                     Path = input is { } file ? Redactor.Redact(Str(file, "file_path") ?? "") : "",
+                    Purpose = IsShell(toolName) && input is { } shell ? Redactor.Redact(Shorten(Str(shell, "description") ?? "", 200)) : "",
                     Detail = Redactor.Redact(Shorten(target, 8000)), Url = url, WorkingDirectory = invocation.WorkingDirectory,
                 });
             }
@@ -684,7 +700,7 @@ public sealed class ClaudeCodeAdapter(ProcessRunner runner, IPlatformService pla
             {
                 var id = Str(part, "tool_use_id") ?? "";
                 if (!agentTasks.TryGetValue("tool:" + id, out var tool)) continue;
-                var terminal = tool == "Bash";
+                var terminal = IsShell(tool);
                 if (terminal && Str(part, "content") is { Length: > 0 } output)
                     invocation.OnActivity?.Invoke(new AgentActivity(ActivityKind.Output, Redactor.Redact(Shorten(output, 8000)))
                     { Surface = AgentSurface.Terminal, Id = id, ParentId = parent, ChildAgent = child, NativeType = "user/tool_result" });

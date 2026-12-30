@@ -119,7 +119,7 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
     }
 
     /// <summary>Starts the local server without a window when it is not answering, and waits briefly until it does.</summary>
-    private static async Task StartServerAsync(string path, CancellationToken cancellationToken)
+    internal static async Task StartServerAsync(string path, CancellationToken cancellationToken)
     {
         if (!MayStartServer(Endpoint(), path)) return;
         await Starting.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -389,9 +389,9 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
         try
         {
             var system = HostIdentity.For(this, model) + (files is null ? "" : "\nYou can work on the project files with the tools provided. "
-                + (canWrite ? "When the request asks for a change, make it with write_file or replace_text; do not only describe it. "
-                    : "This run is read-only: do not try to change files. ")
-                + "You cannot run commands. Never claim a change that a tool did not confirm.");
+                + (canWrite ? "write_file and replace_text make the changes a request asks for; describing one changes nothing. "
+                    : "This run is read-only. ")
+                + "There are no commands here. A change is real when a tool confirmed it.");
             var messages = new List<object>
             {
                 new { role = "system", content = system },
@@ -407,7 +407,8 @@ public sealed partial class OllamaAdapter : IAgentAdapter, IAccountUsageSource
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint(), "api/chat")) { Content = JsonContent.Create(body) };
                 using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
-                    return Stopped(RunOutcome.Failed, $"Ollama returned HTTP {(int)response.StatusCode}.", fallback: true)
+                    // Refused on the first turn: no tool ran and no file was touched, so there is nothing to inspect.
+                    return Stopped(turn == 0 ? RunOutcome.StartFailed : RunOutcome.Failed, $"Ollama returned HTTP {(int)response.StatusCode}.", fallback: true)
                         with { Failure = await ProviderHttpFailure.ReadAsync(response, timeout.Token) };
                 text.Clear();
                 var calls = new List<JsonElement>();

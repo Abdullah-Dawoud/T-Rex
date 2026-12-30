@@ -29,8 +29,8 @@ public sealed record DepartmentRun(ExecutionShape Shape, IReadOnlyList<Departmen
         + $"Required capabilities: {RequiredCapabilities}; recommended: {RecommendedCapabilities}. "
         + $"Expected outputs: {string.Join("; ", ExpectedOutputs)}. "
         + $"Required gates: {string.Join("; ", Gates.Where(gate => gate.Required).Select(gate => gate.Name + " (" + gate.Evidence + ")"))}. "
-        + (RequiresFreshReview ? "Sensitive work requires a fresh reviewer context. Do not certify completion without it. " : "Label same-context review as self-review. ")
-        + "Report each gate as Passed, Failed, Not run, or Not applicable with evidence. Never infer test success from an agent claim. Serialize overlapping or unknown writes.";
+        + (RequiresFreshReview ? "Sensitive work is complete after a review in a fresh context. " : "Label same-context review as self-review. ")
+        + "Report each gate as Passed, Failed, Not run, or Not applicable with evidence. An agent's claim is not a test result. Overlapping or unknown writes go one after another.";
 }
 
 public static class DepartmentExecution
@@ -322,12 +322,12 @@ internal static class DepartmentDefinitions
         };
         var fallback = team.Id switch
         {
-            "architecture-bim" => "When native model editing is unavailable, provide bounded document/model analysis with units; never imply CAD/BIM edits occurred",
-            "ui-ux-design" => "When image input or rendering is unavailable, disclose missing visual evidence; do not invent an image review from a filename",
-            "research-lab" => "When network sources are unavailable, use authorized local sources and preserve contradictions; never fabricate citations",
-            "job-search" => "Prepare drafts when submission tools or approval are unavailable; never submit or send automatically",
-            "devops-release" => "Keep diagnosis and rollback preparation local when release authorization is absent; never substitute a production destination",
-            "local-private" => "Fail closed when no verified local destination remains; never switch to a cloud provider",
+            "architecture-bim" => "When native model editing is unavailable, provide bounded document/model analysis with units, and say the model itself was not edited",
+            "ui-ux-design" => "When image input or rendering is unavailable, say that the images were not seen",
+            "research-lab" => "When network sources are unavailable, use authorized local sources and preserve contradictions; every citation is a source that was read",
+            "job-search" => "Prepare drafts when submission tools or approval are unavailable; submitting and sending wait for the user",
+            "devops-release" => "Keep diagnosis and rollback preparation local when release authorization is absent; the destination stays the one the user named",
+            "local-private" => "Fail closed when no verified local destination remains; no cloud provider takes over",
             _ => "Preserve completed artifacts and observed evidence; inspect uncertain writes before a compatible authorized provider continues",
         };
         if (!required.Any(item => item.Kind is RequirementKind.EditingAgent or RequirementKind.LocalModel && item.Level == RequirementLevel.Required))
@@ -353,7 +353,7 @@ internal static class DepartmentDefinitions
             QualityGates = [new("scope", "Scope and source check", "Inspected source, explicit goal and allowed paths"), new("department-review", review, string.Join(", ", memory.Take(3))), new("validation", "Outcome validation", validation), new("sensitive-review", "Fresh risk review", "Fresh reviewer context, scoped approval and recovery evidence", true, true)],
             MemoryProfile = new(team.Id, memory), WorkflowStages = stages, Requirements = required,
             HandoffFields = ["goal", "owner and dependencies", "source evidence and freshness", "changed files / artifacts", "actual command/test status", "gate status and evidence", "remaining tasks", "blocked resources", "risks and approvals", "next action"],
-            FallbackRules = [fallback, "Use supported read-only analysis when writes or tools are blocked", "Disclose unavailable independent review", "Never substitute an unavailable pinned agent/model silently"],
+            FallbackRules = [fallback, "Use supported read-only analysis when writes or tools are blocked", "Disclose unavailable independent review", "Say so when a pinned agent or model was unavailable"],
         };
     }
 }

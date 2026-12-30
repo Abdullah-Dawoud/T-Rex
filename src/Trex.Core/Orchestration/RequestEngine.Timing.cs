@@ -59,7 +59,7 @@ public sealed partial class RequestEngine
         _approvals.RequestAsync(request, token, beforeDispatch ? ApprovalStage.Dispatch : ApprovalStage.Invocation);
 
     private async Task ObserveInactivityAsync(PeriodicTimer timer, string agent, string taskId, string runId,
-        Func<long> lastActivity, CancellationToken token)
+        Func<long> lastActivity, Func<bool> running, CancellationToken token)
     {
         long reported = 0;
         try
@@ -70,10 +70,11 @@ public sealed partial class RequestEngine
                     if (Session.Status != SessionStatus.Running || _approvals.PendingInvocation > 0) continue;
                 var stamp = lastActivity();
                 var quiet = System.Diagnostics.Stopwatch.GetElapsedTime(stamp);
-                if (stamp == reported || quiet < TimeSpan.FromMinutes(2)) continue;
+                // A running command is shown with its own line and progress; the agent only waits for it.
+                if (stamp == reported || quiet < TimeSpan.FromMinutes(2) || running()) continue;
                 reported = stamp;
                 Emit(new() { Kind = RuntimeEventKind.Status, Agent = agent, TaskId = taskId, RunId = runId,
-                    Title = "Provider has been quiet", Detail = "No provider activity has been reported recently. The invocation is still pending.",
+                    Title = "Waiting for " + agent + " to answer", Detail = $"{agent} has sent nothing for {QuietSpan(quiet)}. The request is still open and goes on when it answers.",
                     NativeType = "provider_inactivity", Seconds = quiet.TotalSeconds });
             }
         }

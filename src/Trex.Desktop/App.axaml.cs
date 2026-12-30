@@ -57,6 +57,7 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         Ui.WheelScroll.Register();
+        Ui.RtlText.FollowTyping();
         AddHighContrastTheme();
     }
 

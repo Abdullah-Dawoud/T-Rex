@@ -49,7 +49,7 @@ public sealed class StateColourTests
         Assert.Equal("Completed", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Complete" }));
         Assert.Equal("Incomplete · needs a review", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Partial" }));
         Assert.Equal("Incomplete", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "" }));
-        Assert.Equal("Failed · could not start", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "StartFailed" }));
+        Assert.Equal("Not finished · could not start", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "StartFailed" }));
         // Only the person's own stop says "Stopped by you"; a run that ended without them is Incomplete.
         Assert.Equal("Stopped by you", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Cancelled" }));
         Assert.Equal("Incomplete", ActivityProjection.OutcomeLabel(new RuntimeEvent { State = "Interrupted" }));

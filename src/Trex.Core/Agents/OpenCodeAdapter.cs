@@ -20,6 +20,7 @@ public sealed class OpenCodeAdapter(ProcessRunner runner, IPlatformService platf
     private long _usagePausedUntil;
     public override AdapterStability Stability => AdapterStability.Stable;
     public override string Id => "opencode";
+    public override bool TakesToolServers => true;
     public override string Name => "OpenCode";
     public override string Provider => "OpenCode (many providers)";
 

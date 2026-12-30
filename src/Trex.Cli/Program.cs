@@ -332,7 +332,7 @@ public static class Program
             ? Trex.Core.Runtime.LocalWebServer.Start(projectPath) : null;
         var localUrl = web is null ? "" : web.UrlFor(Trex.Core.Runtime.LocalWebServer.EntryPage(projectPath)!).AbsoluteUri;
         var engine = core.CreateRequest(projectPath, request, new ConsoleHost(yes, grant.Granted), members, profile, active.Instructions, active.McpServers, attachments: attachments, mode: mode, localUrl: localUrl, intentOverride: attachPaths is { Count: > 0 } ? intent : null,
-            nativeWorkspaceAutonomy: grant.Autonomy, resumeSession: resumeSession);
+            nativeWorkspaceAutonomy: grant.Autonomy, resumeSession: resumeSession, startInOneSession: true);
         Console.WriteLine($"Mode: {Trex.Core.Orchestration.RequestIntent.KindLabel(engine.Intent.Kind)} ({engine.Intent.Why})");
         foreach (var missing in engine.Intent.Kind == Trex.Core.Orchestration.RequestKind.Build ? CapabilityNotes(core, members, engine.Intent) : []) Console.WriteLine("Note: " + missing);
         using var cancel = new CancellationTokenSource();

@@ -756,6 +756,14 @@ public sealed class DownloadManager
         public void ReportProgress(string detail) => _manager.Update(_entry, DownloadState.Installing, 0, null, false, detail: detail, progressOnly: true);
         public void ReportVerification(string detail) => _manager.Update(_entry, DownloadState.Verifying, 0, null, false, detail: detail, progressOnly: true);
         public void ReportActivation(string detail) => _manager.Update(_entry, DownloadState.Activating, 0, null, false, detail: detail, progressOnly: true);
+        /// <summary>Real byte progress, for an operation whose files can be seen growing.</summary>
+        public void ReportBytes(long bytes, long? total, double? rate, TimeSpan? eta)
+        {
+            _entry.Snapshot = _entry.Snapshot with { ObservedTotalBytes = total ?? _entry.Snapshot.ObservedTotalBytes };
+            _manager.Update(_entry, DownloadState.Downloading, bytes, null, false, rate, eta, progressOnly: true);
+        }
+        /// <summary>Ends a followed download and keeps how much of it arrived.</summary>
+        public void Finish(DownloadState state, long bytes, string? error = null) { _manager.Update(_entry, state, bytes, error, false); _cancellation.Dispose(); }
         public void Complete(bool installed) { _manager.CompleteExternal(_entry, installed); _cancellation.Dispose(); }
         public void Fail(string error) { _manager.Update(_entry, DownloadState.Failed, 0, error, false); _cancellation.Dispose(); }
         public void Cancelled() { _manager.Update(_entry, DownloadState.Cancelled, 0, null, false); _cancellation.Dispose(); }

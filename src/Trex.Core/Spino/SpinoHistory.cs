@@ -31,7 +31,12 @@ public sealed record SpinoHistoryEntry(
     [property: JsonPropertyName("from_person")] bool FromPerson,
     [property: JsonPropertyName("text")] string Text,
     [property: JsonPropertyName("timings")] SpinoTimings? Timings = null,
-    [property: JsonPropertyName("actions")] IReadOnlyList<string>? Actions = null);
+    [property: JsonPropertyName("actions")] IReadOnlyList<string>? Actions = null)
+{
+    /// <summary>The same actions as the calls they were, so the model sees later what it really did.</summary>
+    [JsonPropertyName("calls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SpinoPastCall>? Calls { get; init; }
+}
 
 /// <summary>
 /// One Spino chat, kept on this computer next to Spino's contacts, one JSON line per message: chats/{id}.jsonl in the Spino folder

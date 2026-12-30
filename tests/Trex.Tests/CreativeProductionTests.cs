@@ -37,40 +37,13 @@ public class CreativeProductionTests
         Assert.False(CreativeProduction.IsProduction("Prepare the launch material", JobTeamCatalog.Get("software-builder")));
     }
 
-    private static LeaderPlan Plan(params (string Title, string Objective)[] tasks) => new()
-    {
-        Status = GoalStatus.Continue,
-        Tasks = tasks.Select((task, index) => new PlannedTask { Id = $"task-{index + 1:d4}", Title = task.Title, Objective = task.Objective }).ToList(),
-    };
-
+    /// <summary>The person's rule: T-Rex never writes how one kind of work is done, orders or bans into its prompts.</summary>
     [Fact]
-    public void A_plan_with_unrequested_3D_work_is_sent_back_unless_it_gives_a_specific_reason()
+    public void No_prompt_says_how_media_is_made_and_no_team_text_orders_or_bans()
     {
-        const string request = "Create a 30-second ad for a real estate company";
-        var twoD = Plan(("Script", "Write the script and narration"), ("Frames", "Design storyboard frames as PNG images"), ("Edit", "Assemble clips with FFmpeg"));
-        Assert.Null(CreativeProduction.Unrequested3D(twoD, request));
-
-        var threeD = Plan(("Script", "Write the script"), ("Building", "Model the building in Blender and render the shots"));
-        Assert.Contains("did not ask for 3D", CreativeProduction.Unrequested3D(threeD, request));
-
-        var thin = Plan(("Building", "3D-REQUIRED: too short"));
-        Assert.NotNull(CreativeProduction.Unrequested3D(thin, request));
-        var justified = Plan(("Building", "3D-REQUIRED: the brief needs a rotating product turntable that 2D images cannot give. Model it in Blender."));
-        Assert.Null(CreativeProduction.Unrequested3D(justified, request));
-
-        // The user asked for 3D: nothing is blocked.
-        Assert.Null(CreativeProduction.Unrequested3D(threeD, "Create a 3D walkthrough ad"));
-    }
-
-    [Fact]
-    public void The_leader_guidance_says_whether_3D_is_allowed()
-    {
-        var without = CreativeProduction.Guidance(false);
-        Assert.Contains("Do not plan Blender", without);
-        Assert.Contains(CreativeProduction.ThreeDMarker, without);
-        var with = CreativeProduction.Guidance(true);
-        Assert.Contains("include the 3D team", with);
-        Assert.DoesNotContain("Do not plan Blender", with);
+        Assert.DoesNotContain(typeof(CreativeProduction).GetMembers(), member => member.Name is "Bridge" or "Guidance" or "Unrequested3D" or "ThreeDMarker");
+        foreach (var team in JobTeamCatalog.All)
+            Assert.DoesNotMatch(@"\b(?:[Nn]ever|[Dd]o not|[Dd]on't|[Mm]ust|NEVER|ONLY)\b", JobTeamCatalog.Brief(team));
     }
 
     [Fact]
@@ -86,10 +59,9 @@ public class CreativeProductionTests
         }
         Assert.Contains(catalog.Single(team => team.Id == "voice-sound").Requirements, item => item.Id == "piper-tts");
         Assert.Contains(catalog.Single(team => team.Id == "video-cinematography").Requirements, item => item.Id == "tirex-ad-video-workflow");
-        // 3D stays optional for a video team and is described as conditional.
+        // 3D stays optional for a video team.
         var video = catalog.Single(team => team.Id == "video-cinematography");
         Assert.DoesNotContain(video.Requirements, item => item.Id == "blender" && item.Level == RequirementLevel.Required);
-        Assert.Contains("only when", catalog.Single(team => team.Id == "modeling-animation").Workflow, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(["creative-director", "advertising-marketing", "graphic-design-photo", "modeling-animation", "video-cinematography", "voice-sound", "production-qa"],
             CreativeProduction.CreativeTeamIds);
     }

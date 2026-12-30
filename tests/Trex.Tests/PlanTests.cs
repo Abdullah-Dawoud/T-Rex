@@ -49,6 +49,44 @@ public class PlanTests
         Assert.Equal(["task-0001"], plan.Tasks[0].RepairFor);
     }
 
+    /// <summary>The planner asked good questions in its own shape: no goal_status, eight choices, a repeated id. That is a question, not an error.</summary>
+    [Fact]
+    public void Questions_in_the_agents_own_shape_are_understood_the_first_time()
+    {
+        var choices = string.Join(",", Enumerable.Range(1, 8).Select(index => $$"""{"id":"c{{index}}","label":"Choice {{index}}"}"""));
+        var plan = Parse($$"""{"trex_question":true,"questions":[{"id":"q","prompt":"Which services?","multi_select":true,"options":[{{choices}}]},{"id":"q","question":"Which style?","options":["Clean",{"id":"b","label":"Bold"},7]},"Anything else?"]}""");
+        Assert.Equal(GoalStatus.NeedsInput, plan.Status);
+        Assert.Equal(3, plan.Questions.Count);
+        Assert.Equal(8, plan.Questions[0].Options.Count);
+        Assert.Equal(["Clean", "Bold"], plan.Questions[1].Options.Select(option => option.Label));
+        Assert.Equal(3, plan.Questions.Select(question => question.Id).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("""{"tasks":[{"id":"a","title":"Write it","executor":"Codex"}]}""")]
+    [InlineData("""{"goal_status":"in progress","tasks":[{"id":"a","objective":"Write it","executor":"Codex"}]}""")]
+    public void Tasks_without_the_status_word_are_work_to_do(string json)
+    {
+        var plan = Parse(json);
+        Assert.Equal(GoalStatus.Continue, plan.Status);
+        Assert.Equal("Write it", Assert.Single(plan.Tasks).Objective);
+    }
+
+    [Fact]
+    public void After_the_correction_round_a_plan_is_used_as_far_as_it_can_be_read()
+    {
+        LeaderPlan Lenient(string json) => LeaderPlanParser.Parse(json, [], name => name == "auto" ? "" : Resolve(name), lenient: true);
+        var unknown = Lenient("""{"goal_status":"CONTINUE","tasks":[{"id":"a","objective":"o","executor":"Robot","dependencies":["a"]},{"id":"b","objective":"p","executor":"Codex","dependencies":["nope"]}]}""");
+        Assert.Equal("", unknown.Tasks[0].Agent);
+        Assert.Empty(unknown.Tasks[0].Dependencies);
+        Assert.Equal(["task-0001"], unknown.Tasks[1].Dependencies); // an unclear order waits, it never starts early
+        var cycle = Lenient("""{"goal_status":"CONTINUE","tasks":[{"id":"a","objective":"o","executor":"Codex","dependencies":["b"]},{"id":"b","objective":"p","executor":"Codex","dependencies":["a"]}]}""");
+        Assert.Empty(cycle.Tasks[0].Dependencies);
+        Assert.Equal(["task-0001"], cycle.Tasks[1].Dependencies);
+        Assert.Contains("did not say", Lenient("""{"goal_status":"COMPLETE","reason":"r"}""").Verification);
+        Assert.Throws<PlanException>(() => Lenient("""{"weather":"sunny"}"""));
+    }
+
     [Fact]
     public void Executor_reply_contract_is_parsed()
     {

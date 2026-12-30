@@ -3,6 +3,7 @@ using Trex.Desktop.Ui;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 
 namespace Trex.Desktop.Pages;
@@ -10,7 +11,7 @@ namespace Trex.Desktop.Pages;
 public sealed partial class HomePage
 {
     /// <summary>Edit and Undo from here (icon buttons) for one of the user's messages.</summary>
-    private Control RewindActions(Session turn)
+    private Control RewindActions(Session turn, Func<Border> message)
     {
         Button Action(string icon, string text, string tip, Func<Task> run)
         {
@@ -18,11 +19,11 @@ public sealed partial class HomePage
             button.Classes.Add("subtle");
             ToolTip.SetTip(button, tip);
             AutomationProperties.SetName(button, text + ": " + Shorten(turn.Request));
-            button.Click += async (_, _) => { if (!Workspace.IsRunning) await run(); else Window.Toast("A request is running", "Stop it before changing earlier messages.", ToastKind.Info); };
+            button.Click += async (_, _) => await run();
             return button;
         }
         var row = Kit.Row(0,
-            Action(Icons.Pencil, "Edit", "Edit: change this message and run it again from here", () => EditMessageAsync(turn)),
+            Action(Icons.Pencil, "Edit", "Edit: change this message and go on from here", () => { EditInPlace(message(), turn); return Task.CompletedTask; }),
             Action(Icons.UndoCircle, "Undo from here", "Undo from here: remove this message and everything after it; the text returns to the box", () => UndoFromAsync(turn)));
         row.HorizontalAlignment = HorizontalAlignment.Right;
         return row;
@@ -56,6 +57,7 @@ public sealed partial class HomePage
 
     private async Task UndoFromAsync(Session turn)
     {
+        if (Workspace.IsRunning) { Window.Toast("A request is running", "Stop it before removing earlier messages.", ToastKind.Info); return; }
         var files = WillRestoreFiles(turn, keepTarget: false);
         var removed = LaterTurns(turn, true);
         // Undo used to restore the project files without offering a choice, which could delete work the reader did in them.
@@ -71,47 +73,72 @@ public sealed partial class HomePage
         if ((await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: restoreFiles)).Ok) SetRequest(text);
     }
 
-    /// <summary>
-    /// What "Delete the rest and run" will do, with the real number of turns. The number comes from the loaded thread, not from the rendered list, so
-    /// a collapsed or filtered view cannot change it.
-    /// </summary>
-    internal static string EditReplaceNote(int removed, bool files) =>
-        $"{removed} turn{(removed == 1 ? "" : "s")} will be deleted from this computer, and the next answer is built only from what remains. "
-        + (files ? "Project files go back to how they were before those turns unless you keep your changes. " : "")
-        + "This cannot be undone.";
+    private string? _editing;
+    private Action? _closeEdit;
+    private bool _replacing;
 
     /// <summary>
-    /// Editing an earlier message. Two honest paths, the safe one first: a new chat that deletes nothing, or deleting the rest and running from here.
-    /// The old dialog offered only the second, called it "Save and run", and put the project files back without asking - which deleted work the person
-    /// had done themselves since, and could not be undone.
+    /// The message turns into a box where it stands. Sending it takes the chat back to this point and goes on from the new words; the chat
+    /// stays the same one.
     /// </summary>
-    private async Task EditMessageAsync(Session turn)
+    private void EditInPlace(Border whole, Session turn)
     {
-        var box = new TextBox { Text = turn.Request, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinWidth = 420, MinHeight = 120 };
-        AutomationProperties.SetName(box, "Edited message");
-        var files = WillRestoreFiles(turn, keepTarget: false);
-        var removed = LaterTurns(turn, true);
-        var newChat = Kit.Text("A new chat does not carry this thread's context: it starts from the edited message alone.", "caption");
-        newChat.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var replace = Kit.Text(EditReplaceNote(removed, files), "caption");
-        replace.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var keep = new CheckBox { Content = "Keep my project changes", IsChecked = true };
-        AutomationProperties.SetName(keep, "Keep my project changes");
-        var body = Kit.Column(10, box, newChat, replace, files ? keep : null);
-        // The default click deletes nothing; the path that deletes work has to be chosen on purpose.
-        var choice = await Window.Dialogs.ShowAsync("Edit message", body, ["Run in a new chat", "Delete the rest and run", "Cancel"], 0, 2);
-        var edited = (box.Text ?? "").Trim();
-        if (edited.Length == 0 || choice == 2) return;
-        if (choice == 0)
+        if (_replacing) return;
+        _closeEdit?.Invoke();
+        if (whole.Child is not { } shown) return;
+        _editing = turn.Id;
+        var box = new TextBox { Text = turn.Request, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 60, MaxHeight = 360 };
+        AutomationProperties.SetName(box, "Edit your message");
+        var send = Kit.Button("Send", () => { }, "primary");
+        var cancel = Kit.Button("Cancel", () => { }, "subtle");
+        void Close()
         {
-            Workspace.ClearSession();
-            _ = Workspace.StartAsync(edited);
-            return;
+            _editing = null;
+            _closeEdit = null;
+            whole.Child = shown;
+            whole.MinWidth = 0;
         }
-        // Honour the tick rather than hardcoding the restore: with it, the files stay exactly as they are, including work done since.
-        var restoreFiles = files && keep.IsChecked != true;
-        var (ok, continueFrom) = await Workspace.RewindAsync(turn.Id, keepTarget: false, restoreFiles: restoreFiles);
-        if (ok) _ = Workspace.StartAsync(edited, continueFrom: continueFrom);
+        _closeEdit = Close;
+        async Task SendEditAsync()
+        {
+            var text = (box.Text ?? "").Trim();
+            if (text.Length == 0 || _replacing) return;
+            _replacing = true;
+            send.IsEnabled = false;
+            // What was waiting to go out after this answer belongs to the part that goes away.
+            _afterRun = null;
+            RefreshConnectionStatus();
+            try
+            {
+                if (await Workspace.EditMessageAsync(turn, text)) { _editing = null; _closeEdit = null; return; }
+                // The chat is still as it was: the box stays open with the new words. Once the old part is gone, they wait in the composer.
+                if (Workspace.ConversationTurns().Any(item => item.Id == turn.Id)) { send.IsEnabled = true; return; }
+                _editing = null;
+                _closeEdit = null;
+                if (string.IsNullOrWhiteSpace(_composer.Text)) SetRequest(text);
+            }
+            finally { _replacing = false; }
+        }
+        send.Click += (_, _) => _ = SendEditAsync();
+        cancel.Click += (_, _) => Close();
+        box.AddHandler(InputElement.KeyDownEvent, (_, args) =>
+        {
+            if (args.Key == Key.Escape) { Close(); args.Handled = true; }
+            else if (args.Key == Key.Enter && !args.KeyModifiers.HasFlag(KeyModifiers.Shift)) { _ = SendEditAsync(); args.Handled = true; }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        var later = LaterTurns(turn, false);
+        var note = Kit.Text(EditNote(later, Workspace.IsRunning), "caption", "Text2Brush");
+        note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var buttons = Kit.Row(8, cancel, send);
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        whole.MinWidth = Math.Min(560, Math.Max(280, _thread.Bounds.Width - 40));
+        whole.Child = Kit.Column(8, box, note, buttons);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { box.Focus(); box.CaretIndex = box.Text?.Length ?? 0; });
     }
 
+    /// <summary>One line on what sending the edited message does.</summary>
+    internal static string EditNote(int later, bool running) =>
+        "The chat goes back to here and continues from the new text."
+        + (running ? " The work in progress stops first." : "")
+        + (later > 0 ? $" The {later} message{(later == 1 ? "" : "s")} after it go{(later == 1 ? "es" : "")} away." : "");
 }

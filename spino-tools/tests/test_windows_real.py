@@ -122,3 +122,39 @@ def test_lists_the_controls_of_a_real_window():
     result = server.window_controls(20)
     assert result["ok"], result
     assert isinstance(result["controls"], list)
+
+
+CLOSING_APP = r"""
+import tkinter as tk
+from tkinter import messagebox
+root = tk.Tk()
+root.title("spino-close-test")
+root.geometry("400x200+120+80")
+def closing():
+    if messagebox.askyesno("spino-close-test", "Leave without saving?"):
+        root.destroy()
+root.protocol("WM_DELETE_WINDOW", closing)
+root.after(20000, root.destroy)
+root.mainloop()
+"""
+
+
+def test_an_app_that_asks_before_closing_is_reported_open_with_its_question(tmp_path):
+    import subprocess
+    import time
+
+    from spino_tools import control, server
+
+    script = tmp_path / "closing.py"
+    script.write_text(CLOSING_APP)
+    app = subprocess.Popen([sys.executable, str(script)])
+    try:
+        io = control.hands().io
+        deadline = time.monotonic() + 10
+        while not io.find_window("spino-close-test") and time.monotonic() < deadline:
+            time.sleep(0.1)
+        result = server.close_app("spino-close-test")
+        assert not result["ok"] and result["still_open"], result
+        assert "Leave without saving?" in result["dialog"]["says"] and len(result["dialog"]["buttons"]) >= 2, result
+    finally:
+        app.kill()

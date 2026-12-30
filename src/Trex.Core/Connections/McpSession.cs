@@ -28,6 +28,31 @@ public sealed class McpSession : IAsyncDisposable
 
     private McpSession(McpServerSpec spec, Process? process) { _spec = spec; _process = process; }
 
+    private Func<CancellationToken, Task<McpSession>>? _open;
+    private McpSession? _opened;
+
+    /// <summary>
+    /// A server whose tools are known from the last time it answered. It is started by the first call to one of them, so an agent that
+    /// needs none of its tools waits for nothing. A tool the server no longer has fails like any other unlisted tool.
+    /// </summary>
+    internal static McpSession Known(McpServerSpec spec, IReadOnlyList<McpToolDescription> tools, bool offersResources, Func<CancellationToken, Task<McpSession>> open) =>
+        new(spec, null) { Tools = tools, _offersResources = offersResources, _open = open };
+
+    private bool _offersResources;
+
+    /// <summary>The server has files to read, now or when it last answered.</summary>
+    internal bool OffersResources => _offersResources || Resources.Count > 0 || ResourceTemplates.Count > 0;
+
+    /// <summary>The files as the server lists them itself, never from an earlier time.</summary>
+    internal async Task<(IReadOnlyList<McpResourceDescription> Resources, IReadOnlyList<McpResourceTemplateDescription> Templates)> ListResourcesAsync(CancellationToken cancellationToken)
+    {
+        var session = await OpenedAsync(cancellationToken).ConfigureAwait(false) ?? this;
+        return (session.Resources, session.ResourceTemplates);
+    }
+
+    private async Task<McpSession?> OpenedAsync(CancellationToken cancellationToken) =>
+        _open is null ? null : _opened ??= await _open(cancellationToken).ConfigureAwait(false);
+
     public IReadOnlyList<McpToolDescription> Tools { get; private set; } = [];
     public IReadOnlyList<McpResourceDescription> Resources { get; private set; } = [];
     public IReadOnlyList<McpResourceTemplateDescription> ResourceTemplates { get; private set; } = [];
@@ -153,6 +178,7 @@ public sealed class McpSession : IAsyncDisposable
     public async Task<string> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
     {
         if (!Tools.Any(tool => tool.Name == name)) throw new InvalidOperationException("The server does not list this tool.");
+        if (await OpenedAsync(cancellationToken).ConfigureAwait(false) is { } opened) return await opened.CallAsync(name, arguments, cancellationToken).ConfigureAwait(false);
         var id = _nextId++;
         var request = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method = "tools/call", @params = new { name, arguments } });
         var reply = await ExchangeAsync(request, id, cancellationToken);
@@ -171,6 +197,7 @@ public sealed class McpSession : IAsyncDisposable
 
     public async Task<string> ReadResourceAsync(string uri, CancellationToken cancellationToken)
     {
+        if (await OpenedAsync(cancellationToken).ConfigureAwait(false) is { } opened) return await opened.ReadResourceAsync(uri, cancellationToken).ConfigureAwait(false);
         if (!Resources.Any(resource => resource.Uri == uri) && !ResourceTemplates.Any(template => TemplateMatches(template.UriTemplate, uri)))
             throw new InvalidOperationException("The server does not list this resource or a matching template.");
         var reply = await RequestAsync("resources/read", new { uri }, cancellationToken);
@@ -261,6 +288,7 @@ public sealed class McpSession : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        if (_opened is { } opened) return opened.DisposeAsync();
         if (_process is { } process)
         {
             if (!_keepPrograms) ProcessRunner.KillTree(process);

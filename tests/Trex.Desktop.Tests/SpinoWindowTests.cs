@@ -737,6 +737,31 @@ public sealed class SpinoFaceTests
         finally { main.Close(); workspace.Shutdown(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("home")]
+    [InlineData("skills")]
+    public void Back_to_T_Rex_in_Settings_never_goes_to_Spino(string page)
+    {
+        var (_, main, workspace, _, _, _) = SpinoPageTests.OpenSpinoSide();
+        void Click(Button button) { button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
+        try
+        {
+            main.Navigate(page);
+            main.Navigate("settings");
+            Click(main.FaceButtons[0]);
+            Assert.True(main.SpinoShown);
+            Click(main.FaceButtons[1]);
+            Assert.Equal("settings", workspace.State.LastPage);   // T-Rex's side as it was left
+            Click(SpinoPageTests.Named<Button>(main, "Back to T-Rex"));
+            Assert.Equal(page, workspace.State.LastPage);
+            // From then on the switch goes there too, not to Settings again.
+            Click(main.FaceButtons[0]);
+            Click(main.FaceButtons[1]);
+            Assert.Equal(page, workspace.State.LastPage);
+        }
+        finally { main.Close(); workspace.Shutdown(); }
+    }
+
     [AvaloniaFact]
     public void Chats_go_into_folders_with_references_and_spino_reads_the_folder_first()
     {
@@ -1213,6 +1238,58 @@ public sealed class SpinoHearingTests
         Assert.Equal(SpinoMode.Conversation, conversation.Mode);     // muting is the mute button's, never an end
         window.PressMic();
         Assert.Equal(SpinoMode.Off, conversation.Mode);              // the red button ends it, as the voice chat's End does
+    }
+
+    [AvaloniaFact]
+    public void The_floating_mute_button_mutes_and_shows_it_whatever_Spino_is_doing()
+    {
+        var tools = new SpinoWindowTests.FakeTools((_, _) => new { ok = true, reply = "ok", steps = Array.Empty<object>() });
+        var home = Path.Combine(Path.GetTempPath(), "spino-mute-" + Guid.NewGuid().ToString("N"));
+        var core = new Trex.Core.TrexCore(Trex.Core.Platform.PlatformFactory.Create(home));
+        core.Settings.SpinoHearing = "browser";
+        SpinoVoice.OpenWindow = _ => { };
+        using var voice = new SpinoVoice(Path.Combine(home, "voice"), "ar-EG");
+        voice.Start();
+        SpinoVoice.OpenWindow = null;
+        using var conversation = new SpinoConversation(core, tools, voice, new SpinoHistory(Path.Combine(home, "spino")))
+        { ModelForTests = new SpinoWindowTests.ScriptedThinker(tools) };
+        var window = new SpinoWindow(conversation, "Ctrl+Alt+Space");
+        window.Show();
+        conversation.Start(SpinoMode.Conversation);
+        Assert.Equal(SpinoMode.Conversation, conversation.Mode);
+        window.Expand();
+        Dispatcher.UIThread.RunJobs();
+        var set = typeof(SpinoConversation).GetMethod("SetActivity", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        foreach (var activity in new[] { SpinoActivity.Listening, SpinoActivity.Hearing, SpinoActivity.Thinking, SpinoActivity.Speaking })
+        {
+            set.Invoke(conversation, [activity]);
+            Dispatcher.UIThread.RunJobs();
+            var button = window.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Mute microphone");
+            var glyph = Assert.IsType<Avalonia.Controls.Shapes.Path>(button.Content);
+            var (open, colour) = (glyph.Data!.Bounds, glyph.Stroke);
+            Assert.True(button.IsEffectivelyVisible);
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(conversation.Muted);
+            Assert.Equal("Unmute microphone", Avalonia.Automation.AutomationProperties.GetName(button));
+            Assert.NotSame(colour, glyph.Stroke);                       // red and crossed out
+            Assert.NotEqual(open, glyph.Data!.Bounds);
+            if (activity is SpinoActivity.Listening or SpinoActivity.Hearing)
+                Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), line => line.Text == "Microphone muted");
+            Assert.NotEqual(SpinoActivity.Hearing, conversation.Activity);
+            conversation.OnBrowserPhrase(new SpinoPhrase("open the painter", 0.9, 0.6));
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(conversation.Muted);
+            Assert.Equal("Mute microphone", Avalonia.Automation.AutomationProperties.GetName(button));
+            Assert.Same(colour, glyph.Stroke);
+            Assert.Equal(open, glyph.Data!.Bounds);
+        }
+        Assert.Empty(tools.Calls);
+        conversation.Stop();
+        window.Close();
     }
 
     [AvaloniaFact]

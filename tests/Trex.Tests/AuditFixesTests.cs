@@ -41,24 +41,6 @@ public sealed class AuditFixesTests
         Assert.DoesNotContain("command(*)", AntigravityAdapter.SettingsFor(new() { Prompt = "", WorkingDirectory = "fixture", AllowWrites = false, AllowCommands = true }));
     }
 
-    [Theory]
-    [InlineData("Build 2D frames and export a 4s video with FFmpeg", false)]
-    [InlineData("Draw the frames in 2D (no Blender, no 3D) and assemble them with FFmpeg", false)]
-    [InlineData("Motion graphics only: 2D frames, not 3D rendering. Export MP4.", false)]
-    [InlineData("Use instead of 3D a 2D parallax made of layered PNG images", false)]
-    [InlineData("Create a 3D scene in Blender and render it", true)]
-    [InlineData("Model the product in 3D, then export the GLB", true)]
-    public void The_3D_check_flags_real_3D_work_and_never_a_2D_task_that_mentions_3D_only_to_rule_it_out(string task, bool expected) =>
-        Assert.Equal(expected, CreativeProduction.PlansThreeDWork(task));
-
-    [Fact]
-    public void The_exact_plan_from_the_failed_run_is_accepted()
-    {
-        var plan = new LeaderPlan { Status = GoalStatus.Continue, Tasks = [new PlannedTask { Id = "task-0001", Title = "Build 2D frames and export 4s video",
-            Objective = "Generate the 2D frames with code, no 3D and no Blender, then export a 4 second MP4 with FFmpeg." }] };
-        Assert.Null(CreativeProduction.Unrequested3D(plan, "Make a 4 second video ad for a bakery"));
-    }
-
     [Fact]
     public void A_folder_without_SKILL_md_never_counts_as_a_missing_skill()
     {
@@ -96,12 +78,8 @@ public sealed class AuditFixesTests
     }
 
     [Fact]
-    public void Any_model_is_told_it_can_make_media_with_local_tools_and_missing_runtimes_become_install_fixes()
+    public void Only_an_explicit_3D_request_names_a_missing_program()
     {
-        Assert.Contains("never answer that you cannot", CreativeProduction.Bridge);
-        Assert.Contains("use them: that is the best route", CreativeProduction.Bridge);
-        Assert.DoesNotContain("FFmpeg", CreativeProduction.Guidance(false));
-
         // A video, voice or image request never makes a particular program a requirement. Only an explicit 3D request names Blender.
         Assert.Empty(CreativeProduction.Gaps("Make a video ad with an Arabic voice-over", blender: true));
         Assert.Empty(CreativeProduction.Gaps("Make a video ad", blender: false));

@@ -189,9 +189,9 @@ public class WorkspaceTests
         foreach (var id in new[] { "computer-operator", "job-search" })
         {
             var team = JobTeamCatalog.Get(id)!;
-            Assert.Contains("ask the user first", JobTeamCatalog.Brief(team));
+            Assert.Contains("waits for the user's yes", JobTeamCatalog.Brief(team));
         }
-        Assert.Contains("Do not create, change or delete any file.", JobTeamCatalog.Brief(JobTeamCatalog.Get("security-review")!));
+        Assert.Contains("This team reads only; files stay as they are.", JobTeamCatalog.Brief(JobTeamCatalog.Get("security-review")!));
     }
 
     [Fact]

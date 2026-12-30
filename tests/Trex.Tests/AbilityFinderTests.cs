@@ -64,6 +64,52 @@ public sealed class AbilityFinderTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void The_free_library_is_whole_and_says_the_next_step()
+    {
+        Assert.True(ToolLibrary.All.Count > 2000);
+        Assert.Equal(ToolLibrary.All.Count, ToolLibrary.All.Select(tool => tool.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(ToolLibrary.All, tool =>
+        {
+            Assert.True(Uri.TryCreate(tool.Url, UriKind.Absolute, out var link) && link.Scheme is "https" or "http", tool.Id);
+            Assert.NotEmpty(tool.What);
+            Assert.InRange(tool.Rating, 1, 5);
+            Assert.All(tool.Sections, id => Assert.True(ToolLibrary.Sections.ContainsKey(id), id));
+            Assert.Contains(tool.Url, ToolLibrary.Next(tool));
+            // An agent may run this line: one package command, nothing chained to it.
+            Assert.Matches(@"^$|^(pip install|npm install( -g)?|winget install --id) @?[\w./+-]+( -e)?$", tool.Install);
+        });
+    }
+
+    [Fact]
+    public void A_need_with_no_tool_of_its_own_is_answered_from_the_free_library()
+    {
+        using var sandbox = new Sandbox("library");
+        var core = new TrexCore(sandbox.Platform);
+        foreach (var (need, id) in new[]
+        {
+            ("remove a pdf password", "qpdf/qpdf"), ("recover a deleted file", "cgsecurity/testdisk"), ("geocode an address", "osm-search/nominatim"),
+            ("separate vocals from music", "adefossez/demucs"), ("circuit board pcb design", "kicad"), ("find duplicate files on disk", "qarmin/czkawka"),
+        })
+        {
+            var found = AbilityFinder.Find(core, need, Strong);
+            output.WriteLine(need + ": " + string.Join(", ", found.Select(ability => ability.Id)));
+            Assert.Contains(id, found.Take(3).Select(ability => ability.Id));
+        }
+        // Work with several parts is one question, with a short answer for each part.
+        var each = AbilityFinder.FindEach(core, "cut a video; text to speech voice\ncompress jpeg images", Strong);
+        Assert.Equal(["cut a video", "text to speech voice", "compress jpeg images"], each.Select(part => part.Need));
+        Assert.All(each, part => Assert.InRange(part.Found.Count, 1, 3));
+        Assert.Empty(AbilityFinder.FindEach(core, " ; ", Strong));
+    }
+
+    [Theory]
+    [InlineData("compression", "compress"), InlineData("editing", "editor"), InlineData("images", "image"), InlineData("libraries", "library")]
+    public void Words_of_one_family_meet(string one, string other) => Assert.Equal(NeedMatcher.Stem(one), NeedMatcher.Stem(other));
+
+    [Fact]
+    public void Words_that_only_begin_alike_do_not_meet() => Assert.NotEqual(NeedMatcher.Stem("remove"), NeedMatcher.Stem("remotion"));
+
+    [Fact]
     public void A_skill_is_read_inside_its_own_folder_only()
     {
         using var sandbox = new Sandbox("skill-reader");

@@ -24,9 +24,13 @@ public sealed partial class SpinoPage
     private readonly TextBlock _voiceHint = new() { FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };
     private readonly Ellipse _orbCore = new() { Width = 150, Height = 150 };
     private readonly Ellipse _orbRing = new() { Width = 196, Height = 196, StrokeThickness = 3, Opacity = 0.5 };
-    private readonly StackPanel _voiceLines = Kit.Column(6);
-    private readonly TextBlock _voiceLive = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly StackPanel _voiceLines = Kit.Column(10);
+    // What is being said now, word by word: the person's words, and Spino's answer while it is written.
+    private readonly TextBlock _voiceLive = VoiceLine(), _voiceAnswer = VoiceLine();
+    private readonly TextBlock _voiceEmpty = VoiceLine();
+    private const int VoiceLineLimit = 40;
     private readonly Button _muteButton = new();
+    private readonly TextBlock _muteLabel = Kit.Text("Mute", "caption", "Text2Brush");
     private readonly Button _hushButton = new();
     private readonly DispatcherTimer _orbClock = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private double _voiceLevel, _orbScale = 1, _orbPhase;
@@ -89,23 +93,36 @@ public sealed partial class SpinoPage
         var endLabel = Kit.Text("End", "caption", "Text2Brush");
         endLabel.HorizontalAlignment = HorizontalAlignment.Center;
         var buttons = Kit.Row(22,
-            Kit.Column(4, _muteButton, Center(Kit.Text("Muted", "caption", "Text2Brush"))),
+            Kit.Column(4, _muteButton, Center(_muteLabel)),
             Kit.Column(4, _hushButton, Center(Kit.Text("Stop talking", "caption", "Text2Brush"))),
             Kit.Column(4, end, endLabel));
         buttons.HorizontalAlignment = HorizontalAlignment.Center;
 
-        var transcript = new Border { Child = new ScrollViewer { Content = Kit.Column(8, _voiceLines, _voiceLive), MaxHeight = 220 }, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12), MaxWidth = 640 };
+        _voiceAnswer.Res(TextBlock.ForegroundProperty, "AccentBrush");
+        _voiceEmpty.Text = "What you and Spino say shows here.";
+        _voiceEmpty.Res(TextBlock.ForegroundProperty, "Text2Brush");
+        // The words have the room the orb and the buttons leave, and the newest one stays in view while either side talks.
+        var transcript = new Border
+        {
+            Child = new FollowScrollView(new ScrollViewer { Content = Kit.Column(10, _voiceEmpty, _voiceLines, _voiceLive, _voiceAnswer) }),
+            CornerRadius = new CornerRadius(16), Padding = new Thickness(20, 16), MinHeight = 110,
+        };
         transcript.Res(Border.BackgroundProperty, "Surface2Brush");
-        var layout = Kit.Column(18, _voiceStatus, orb, _voiceHint, transcript, buttons);
-        layout.VerticalAlignment = VerticalAlignment.Center;
-        layout.Margin = new Thickness(0, 10, 0, 10);
+        var orbBox = new Viewbox { Child = orb, Height = 200 };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto"), RowSpacing = 14, Margin = new Thickness(0, 6, 0, 6) };
+        foreach (var (part, row) in new (Control, int)[] { (_voiceStatus, 0), (orbBox, 1), (_voiceHint, 2), (transcript, 3), (buttons, 4) }) { Grid.SetRow(part, row); layout.Children.Add(part); }
+        layout.SizeChanged += (_, e) => orbBox.Height = Math.Clamp(e.NewSize.Height * 0.25, 90, 210);
         _orbClock.Tick += (_, _) => AnimateOrb();
         layout.AttachedToVisualTree += (_, _) => _orbClock.Start();
         layout.DetachedFromVisualTree += (_, _) => _orbClock.Stop();
         layout.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { EndVoiceChat(); e.Handled = true; } };
+        ShowVoiceLive(_voiceLive, "");
+        ShowVoiceLive(_voiceAnswer, "");
         UpdateVoice();
-        return new ScrollViewer { Content = layout, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        return layout;
     }
+
+    private static TextBlock VoiceLine() => new() { FontSize = 16, LineHeight = 25, TextWrapping = TextWrapping.Wrap };
 
     private static Control Center(Control control) { control.HorizontalAlignment = HorizontalAlignment.Center; return control; }
 
@@ -125,16 +142,18 @@ public sealed partial class SpinoPage
                 SpinoActivity.Speaking => "Speaking…",
                 _ => muted ? "Microphone muted" : "Listening. Talk whenever you're ready",
             };
-        _voiceHint.Text = muted ? "Press Mute again so Spino can hear you."
+        _voiceHint.Text = muted ? "Press Unmute so Spino can hear you."
             : activity == SpinoActivity.Speaking && !Workspace.Core.Settings.SpinoBargeIn ? "Spino doesn't listen while it talks, so it never hears itself. Press Stop talking to cut in."
             : "Speak naturally. Press End when you're done.";
         var (light, _) = OrbColors(activity);
         _orbCore.Fill = OrbFill(activity);
         _orbRing.Stroke = new SolidColorBrush(Color.Parse(light));
-        _muteButton.Content = Kit.Icon(muted ? Icons.Mic : Icons.Mic, 20, muted ? "DangerBrush" : "Text2Brush");
+        _muteButton.Content = Kit.Icon(muted ? Icons.MicOff : Icons.Mic, 20, muted ? "DangerBrush" : "Text2Brush");
         _muteButton.Classes.Set("active", muted);
+        _muteLabel.Text = muted ? "Unmute" : "Mute";
         AutomationProperties.SetName(_muteButton, muted ? "Unmute microphone" : "Mute microphone");
         _hushButton.IsEnabled = activity == SpinoActivity.Speaking;
+        if (activity is SpinoActivity.Idle or SpinoActivity.Listening) ShowVoiceLive(_voiceAnswer, "");   // an answer that was stopped leaves nothing behind
     }
 
     /// <summary>The orb breathes when idle, swells with the voice while hearing, and pulses while thinking.</summary>
@@ -157,10 +176,17 @@ public sealed partial class SpinoPage
         _orbRing.Opacity = activity is SpinoActivity.Hearing ? 0.85 : 0.4;
     }
 
-    private void VoiceHeard(string words)
+    internal void VoiceHeard(string words) => ShowVoiceLive(_voiceLive, words, "You: ");
+
+    /// <summary>Spino's answer in the voice chat while it is written; the finished line takes its place.</summary>
+    internal void VoiceAnswering(string words) => ShowVoiceLive(_voiceAnswer, words, "Spino: ");
+
+    private void ShowVoiceLive(TextBlock line, string words, string who = "")
     {
-        _voiceLive.Text = words;
-        Flow(_voiceLive);
+        line.Text = words.Length == 0 ? "" : who + words;
+        line.FlowDirection = RtlText.IsRtl(words) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        line.IsVisible = words.Length > 0;
+        _voiceEmpty.IsVisible = _voiceLines.Children.Count == 0 && !_voiceLive.IsVisible && !_voiceAnswer.IsVisible;
     }
 
     /// <summary>
@@ -169,8 +195,9 @@ public sealed partial class SpinoPage
     internal void ShowChatInVoice(IReadOnlyList<SpinoHistoryEntry> entries)
     {
         _voiceLines.Children.Clear();
-        foreach (var entry in entries.TakeLast(8)) VoiceSaid(entry);
-        _voiceLive.Text = "";
+        foreach (var entry in entries.TakeLast(VoiceLineLimit)) VoiceSaid(entry);
+        ShowVoiceLive(_voiceLive, "");
+        ShowVoiceLive(_voiceAnswer, "");
     }
 
     /// <summary>The voice chat transcript's lines, for tests.</summary>
@@ -178,24 +205,24 @@ public sealed partial class SpinoPage
 
     private void VoiceSaid(SpinoHistoryEntry entry)
     {
-        _voiceLive.Text = "";
-        var line = new TextBlock { Text = (entry.FromPerson ? "You: " : "Spino: ") + entry.Text, TextWrapping = TextWrapping.Wrap, FontSize = 14 };
-        line.FlowDirection = SpinoEngine.IsArabic(entry.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        var line = VoiceLine();
+        line.Text = (entry.FromPerson ? "You: " : "Spino: ") + entry.Text;
+        line.FlowDirection = RtlText.IsRtl(entry.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         if (!entry.FromPerson) line.Res(TextBlock.ForegroundProperty, "AccentBrush");
         _voiceLines.Children.Add(line);
-        while (_voiceLines.Children.Count > 8) _voiceLines.Children.RemoveAt(0);
+        while (_voiceLines.Children.Count > VoiceLineLimit) _voiceLines.Children.RemoveAt(0);
+        ShowVoiceLive(entry.FromPerson ? _voiceLive : _voiceAnswer, "");
     }
 
     /// <summary>A sound that was not taken as a request: said quietly, so the person knows Spino heard something and chose to ignore it.</summary>
     private void VoiceIgnored(string reason)
     {
         if (_voiceView is null) return;
-        _voiceLive.Text = reason switch
+        ShowVoiceLive(_voiceLive, reason switch
         {
             "Spino's own voice" => "(heard my own voice, ignored)",
             "heard twice" => "(heard the same words again, ignored)",
             _ => "(unclear sound, ignored)",
-        };
-        Flow(_voiceLive);
+        });
     }
 }

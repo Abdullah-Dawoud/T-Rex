@@ -13,6 +13,9 @@ namespace Trex.Core.Spino;
 /// <param name="Background">What every request needs beside the talk (the chat's folder and its files): it always goes along, whole.</param>
 public sealed record SpinoChatLine(bool FromPerson, string Text, bool Background = false)
 {
+    /// <summary>What Spino's tools did for the message before this answer, as it was called; null when that isn't known.</summary>
+    public IReadOnlyList<SpinoPastCall>? Calls { get; init; }
+
     /// <summary>The background of a talk, or empty.</summary>
     public static string BackgroundOf(IReadOnlyList<SpinoChatLine> history) => string.Join("\n", history.Where(line => line.Background).Select(line => line.Text));
 }
@@ -77,10 +80,10 @@ public interface ISpinoThinker
         + "\nReply to the person in one short sentence about it. Run nothing.";
 }
 
-public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMessageHandler? handler = null) : ISpinoThinker
+public sealed partial class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMessageHandler? handler = null) : ISpinoThinker
 {
     private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
-    { Timeout = TimeSpan.FromSeconds(120) };
+    { Timeout = RunsHere(endpoint) ? LocalWait : TimeSpan.FromSeconds(120) };
 
     /// <summary>
     /// A guard against a runaway loop, not a working limit: a long job (draw, fill in a table, go through a site) gets as many rounds as
@@ -161,8 +164,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         person to send. Asked what you can do, say that. Never say you can't control the computer.
 
         Requests:
-        - Act on the latest message. Earlier answers end with what you did ([done: …]): when the message goes on from them, carry on
-          from exactly there without asking what was meant.
+        - Act on the latest message. The app notes what your tools did as [done: …] (never write one: only tool calls act):
+          when the message goes on from it, carry on from there without asking what was meant.
         - A greeting or a question: a short, natural answer, no action. A request: work out the whole job, then call the tools in this
           same answer, in order, until all of it is done. You may say a few words first; never stop at "I will". Only the person stops you.
         - Do it the way they said: an app, a place or a way they name is part of the job, even when you know the answer or a shorter way.
@@ -231,8 +234,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     public static string ShortInstructions(DateTime now, string language = "ar-en") =>
         $"""
         You are Spino, the fast voice and computer-control mode inside the T-Rex app. You work this computer yourself with your tools.
-        - Act on the latest message; your earlier answers end with what you did ([done: …]): go on from there when asked. A greeting
-          or question: a short natural answer, no action. A request: work out the whole job, then run every step in order now.
+        - Act on the latest message; the app notes what your tools did for earlier ones as [done: …]: go on from there when asked.
+          Never write such a note: only calling a tool does anything. A greeting or question: a short natural answer, no action. A request: work out the whole job, then run every step in order now.
         - Prefer a tool made for the step, then the keyboard, then the mouse. Let a new window load before typing into it.
         - Fastest sure way: files and anything a command does with run_command (hidden terminal); whole files with write_file.
         - Web pages: open_url opens my own browser. T-Rex's side panel (browser "panel", then side_page) only when I ask for it.
@@ -279,9 +282,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         var runs = new List<SpinoToolRun>();
         var handoff = "";
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = WithBackground(history) } };
-        foreach (var line in Recent(history))
-            messages.Add(new JsonObject { ["role"] = line.FromPerson ? "user" : "assistant", ["content"] = line.Text });
-        messages.Add(new JsonObject { ["role"] = "user", ["content"] = said });
+        SpinoNotes.AddTalk(messages, Local ? Recent(history, 16, 5000) : Recent(history),
+            Local ? $"(Now: {DateTime.Now.ToString("yyyy-MM-dd HH:mm, dddd", CultureInfo.InvariantCulture)}.)\n{said}" : said, withCalls: Local);   // some services refuse calls they didn't make themselves
         var schemas = await ToolSchemasAsync(cancellationToken).ConfigureAwait(false);
         var spoken = new StringBuilder();
         var sentences = new List<string>();
@@ -327,12 +329,13 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
             }
 
             string finish;
+            var words = new SpinoNotes.Filter(sentence.Add);
             try
             {
                 finish = await StreamAsync(messages, schemas, onText: text =>
                 {
                     if (firstToken < 0) firstToken = clock.ElapsedMilliseconds;
-                    sentence.Add(text);
+                    words.Add(text);
                 }, onCall: (index, id, name, args) =>
                 {
                     if (firstToken < 0) firstToken = clock.ElapsedMilliseconds;
@@ -365,17 +368,20 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
                 clock.ElapsedMilliseconds);
             foreach (var call in calls) if (call.Run is null) Complete(call); else call.Started = true;
             await chain.ConfigureAwait(false);
+            words.Flush();
             sentence.Flush();
             var ordered = calls.Select(call => call.Run!).ToList();
             runs.AddRange(ordered);
             // Words only, nothing done yet, and words that promise or acknowledge a job ("فهمتك", "هدوّرلك", "I'll open it"): the
             // model stopped at saying it understood. Once, it is told to do the job now (or to add nothing when it was only talk).
-            if (calls.Count == 0 && runs.Count == 0 && !nudged && handoff.Length == 0 && Promises(spoken.ToString()))
+            // The same when it wrote down a step as done that it never took: those words aren't true, so they aren't kept.
+            if (calls.Count == 0 && runs.Count == 0 && !nudged && handoff.Length == 0 && (words.Found || Promises(spoken.ToString())))
             {
                 nudged = true;
-                messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = spoken.ToString() });
+                messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = spoken.Length > 0 ? spoken.ToString() : "…" });
                 messages.Add(new JsonObject { ["role"] = "user", ["content"] = DoItNow });
-                foreach (var line in roundSentences)
+                if (words.Found) sentences.RemoveAll(roundSentences.Contains);
+                else foreach (var line in roundSentences)
                     if (!sentences.Contains(line)) { sentences.Add(line); speak?.Invoke(line); }
                 roundSentences.Clear();
                 spoken.Clear();
@@ -447,8 +453,8 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
             // The model acted and said nothing about how it went (only, at most, its first "on it"): it says what it did, in its own
             // words, so a step that failed is never left unsaid.
             var done = string.Join("; ", runs.TakeLast(12).Select(run => run.Name + " -> " + Shorten(run.Result.GetRawText(), 300)));
-            var words = (await SayAsync(said, done, history, cancellationToken).ConfigureAwait(false)) ?? (runs.All(run => Ok(run.Result)) ? "" : FirstError(runs));
-            if (words.Length > 0) { speak?.Invoke(words); reply = (reply + " " + words).Trim(); }
+            var told = (await SayAsync(said, done, history, cancellationToken).ConfigureAwait(false)) ?? (runs.All(run => Ok(run.Result)) ? "" : FirstError(runs));
+            if (told.Length > 0) { speak?.Invoke(told); reply = (reply + " " + told).Trim(); }
         }
         return new SpinoModelResult(reply, runs, firstToken, firstAction, clock.ElapsedMilliseconds, handoff);
     }
@@ -517,20 +523,22 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
         return kept;
     }
 
-    private string WithBackground(IReadOnlyList<SpinoChatLine> history) =>
-        SpinoChatLine.BackgroundOf(history) is { Length: > 0 } background ? Instructions(DateTime.Now, Language) + "\n\n" + background : Instructions(DateTime.Now, Language);
+    private string WithBackground(IReadOnlyList<SpinoChatLine> history)
+    {
+        // A model on this computer keeps what it read last time as long as it stays the same: the time goes with the request instead.
+        var rules = Local ? Rules(Language) + (SpinoWorkStyle.ByHand ? "\n" + SpinoWorkStyle.Note : "") : Instructions(DateTime.Now, Language);
+        return SpinoChatLine.BackgroundOf(history) is { Length: > 0 } background ? rules + "\n\n" + background : rules;
+    }
 
     public async Task<string?> SayAsync(string said, string done, IReadOnlyList<SpinoChatLine> history, CancellationToken cancellationToken)
     {
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = WithBackground(history) } };
-        foreach (var line in Recent(history, 12, 6000))
-            messages.Add(new JsonObject { ["role"] = line.FromPerson ? "user" : "assistant", ["content"] = line.Text });
-        messages.Add(new JsonObject { ["role"] = "user", ["content"] = ISpinoThinker.DoneMessage(said, done) });
+        SpinoNotes.AddTalk(messages, Recent(history, 12, 6000), ISpinoThinker.DoneMessage(said, done), withCalls: false);
         var text = new StringBuilder();
         try { await StreamAsync(messages, [], onText: part => text.Append(part), onCall: (_, _, _, _) => { }, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         { return null; }
-        var reply = text.ToString().Trim();
+        var reply = SpinoNotes.Without(text.ToString()).Trim();
         return reply.Length > 0 ? reply : null;
     }
 
@@ -602,6 +610,7 @@ public sealed class SpinoModel(ISpinoTools tools, SpinoEndpoint endpoint, HttpMe
     private async Task<string> StreamAsync(JsonArray messages, IReadOnlyList<JsonObject> schemas, Action<string> onText,
         Action<int, string, string, string> onCall, CancellationToken cancellationToken, int waits = 0)
     {
+        if (Local) return await StreamLocalAsync(messages, schemas, onText, onCall, cancellationToken).ConfigureAwait(false);
         var body = new JsonObject
         {
             ["model"] = Endpoint.Model,

@@ -90,7 +90,7 @@ public sealed partial class RequestEngine
             + "\nCurrent files:\n" + string.Join("\n", checkpoint.FileObservations)
             + "\nNext: " + checkpoint.NextAction + "\nDo not repeat completed work blindly; verify current source.";
         if (checkpoint.PartialResponse.Length > 0)
-            note += "\nTEXT ALREADY PRODUCED before the call stopped (continue it; do not start over and do not repeat it):\n" + checkpoint.PartialResponse;
+            note += "\nTEXT ALREADY PRODUCED before the call stopped (continue it; do not start over and do not repeat it):\n" + PromptClip.HeadAndTail(checkpoint.PartialResponse, 16_384);
         if (checkpoint.DeclinedNextAgent.Length > 0)
             note += $"\nYou declined switching this task to {checkpoint.DeclinedNextAgent}. It stays on this agent unless you allow the switch.";
         return "\n" + note + "\n";

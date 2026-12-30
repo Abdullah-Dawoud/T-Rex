@@ -53,6 +53,58 @@ public sealed class McpProbe(IPlatformService platform, ProcessRunner runner, Tr
     public Task<McpSession> OpenSessionAsync(McpServerSpec spec, CancellationToken cancellationToken) =>
         McpSession.OpenAsync(platform, runner, spec, cancellationToken);
 
+    private static readonly TimeSpan KnownFor = TimeSpan.FromDays(3);
+    private static readonly object KnownGate = new();
+    private string KnownFolder => Path.Combine(platform.Paths.DataRoot, "cache", "mcp-tools");
+    private string KnownFile(McpServerSpec spec) => Path.Combine(KnownFolder, McpCallPolicy.Fingerprint(spec)[..32] + ".json");
+
+    /// <summary>
+    /// A session for an agent that may or may not use the server. When the same server (same command, address and sign-in) answered within
+    /// the last days, its tool list is taken from then and the server starts on the first call; otherwise it is opened now and remembered.
+    /// Starting every server before every question took up to twelve seconds, mostly for tools nobody called.
+    /// </summary>
+    public async Task<McpSession> OpenWhenUsedAsync(McpServerSpec spec, CancellationToken cancellationToken)
+    {
+        if (Known(spec) is { Tools.Count: > 0 } known)
+            return McpSession.Known(spec, known.Tools, known.Resources, async token =>
+            {
+                try { return await OpenSessionAsync(spec, token).ConfigureAwait(false); }
+                catch { Forget(spec); throw; }
+            });
+        var session = await OpenSessionAsync(spec, cancellationToken).ConfigureAwait(false);
+        // Of the files a server offers only that there are some is remembered: which ones changes all the time.
+        if (session.Tools.Count > 0) Remember(spec, new(session.Tools, session.OffersResources));
+        return session;
+    }
+
+    private sealed record KnownServer(IReadOnlyList<McpToolDescription> Tools, bool Resources);
+
+    private KnownServer? Known(McpServerSpec spec)
+    {
+        try
+        {
+            var file = new FileInfo(KnownFile(spec));
+            if (!file.Exists || file.Length > 2_000_000 || DateTime.UtcNow - file.LastWriteTimeUtc > KnownFor) return null;
+            lock (KnownGate) return JsonSerializer.Deserialize<KnownServer>(File.ReadAllText(file.FullName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    private void Remember(McpServerSpec spec, KnownServer known)
+    {
+        try
+        {
+            lock (KnownGate) { Directory.CreateDirectory(KnownFolder); File.WriteAllText(KnownFile(spec), JsonSerializer.Serialize(known)); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void Forget(McpServerSpec spec)
+    {
+        try { lock (KnownGate) File.Delete(KnownFile(spec)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>Calls one listed tool through T-Rex. The caller enforces user permissions before invoking this method.</summary>
     public async Task<string> CallAsync(McpServerSpec spec, string tool, JsonElement arguments, CancellationToken cancellationToken)
     {

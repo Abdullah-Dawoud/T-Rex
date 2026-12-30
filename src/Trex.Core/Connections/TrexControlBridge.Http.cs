@@ -16,7 +16,7 @@ public sealed partial class TrexControlBridge
 {
     /// <summary>The variable that carries an HTTP definition's token to the agent (it puts it in the Authorization header itself).</summary>
     public const string HttpTokenVariable = "TREX_CONTROL_HTTP_TOKEN";
-    private const int MaxBody = 4 * 1024 * 1024;
+    internal const int MaxBody = 4 * 1024 * 1024;
     private readonly object _httpGate = new();
     private HttpListener? _http;
     private string? _httpUrl;
@@ -57,7 +57,7 @@ public sealed partial class TrexControlBridge
         }
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
@@ -106,7 +106,7 @@ public sealed partial class TrexControlBridge
             if (!IsLocalHost(host) || origin is { Length: > 0 } && !(Uri.TryCreate(origin, UriKind.Absolute, out var o) && IsLocalHost(o.Authority)))
             { Status(response, 403); return; }
             var presented = request.Headers["Authorization"] is { } header && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : "";
-            var (authorized, context) = Authorize(presented);
+            var (authorized, context, openOnly) = Authorize(presented);
             if (!authorized)
             {
                 Audited?.Invoke("connection", "refused: missing or wrong control token (HTTP)", false);
@@ -136,8 +136,8 @@ public sealed partial class TrexControlBridge
             catch (JsonException) { await Json(response, 400, """{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}""").ConfigureAwait(false); return; }
 
             var output = new StringWriter { NewLine = "\n" };
-            await MemoryMcpServer.RunAsync(new StringReader(string.Join("\n", lines) + "\n"), output, ServerName, _tools.Select(tool => tool.Definition),
-                (name, arguments, token) => CallAsync(name, arguments, context, token), null, _stop.Token).ConfigureAwait(false);
+            await MemoryMcpServer.RunAsync(new StringReader(string.Join("\n", lines) + "\n"), output, ServerName, Offered(openOnly).Select(tool => tool.Definition),
+                (name, arguments, token) => CallOfferedAsync(name, arguments, context, openOnly, token), null, _stop.Token).ConfigureAwait(false);
             var answers = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             // Notifications and responses alone get no answer of their own.
             if (answers.Length == 0) { Status(response, 202); return; }
@@ -149,7 +149,7 @@ public sealed partial class TrexControlBridge
         }
     }
 
-    private static async Task<string> ReadBoundedAsync(StreamReader reader)
+    internal static async Task<string> ReadBoundedAsync(StreamReader reader)
     {
         var buffer = new char[8192];
         var text = new StringBuilder();
@@ -162,20 +162,20 @@ public sealed partial class TrexControlBridge
         return text.ToString();
     }
 
-    private static bool IsLocalHost(string authority)
+    internal static bool IsLocalHost(string authority)
     {
         var name = authority.StartsWith('[') ? authority[..(authority.IndexOf(']') + 1)] : authority.Split(':')[0];
         return name is "127.0.0.1" or "localhost" or "[::1]";
     }
 
-    private static void Status(HttpListenerResponse response, int code)
+    internal static void Status(HttpListenerResponse response, int code)
     {
         response.StatusCode = code;
         response.ContentLength64 = 0;
         response.Close();
     }
 
-    private static async Task Json(HttpListenerResponse response, int code, string json)
+    internal static async Task Json(HttpListenerResponse response, int code, string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         response.StatusCode = code;

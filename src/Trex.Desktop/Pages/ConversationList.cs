@@ -21,7 +21,7 @@ public sealed class ConversationList : UserControl
     private readonly StackPanel _items = new() { Spacing = 2 };
     private readonly TextBox _search = new() { PlaceholderText = "Search chats", MinHeight = 28, Padding = new Thickness(8, 2), IsVisible = false };
     private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
-    private const string PinKey = "pinned_sessions";
+    private const string PinKey = Workspace.PinnedChatsKey;
 
     public event Action? Picked;
 
@@ -118,7 +118,7 @@ public sealed class ConversationList : UserControl
             .Where(item => query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(item.Project.TrimEnd('/', '\\')).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         if (heads.Count == 0) { _items.Children.Add(Kit.Text(query.Length > 0 ? "No chat matches." : "No chats yet.", "small")); return; }
-        var pinned = Pinned();
+        var pinned = PinnedChats(all);
         var pins = heads.Where(item => pinned.Contains(item.Id)).ToList();
         if (pins.Count > 0) AddFolder("Pinned", Icons.Star, pins, all, "*pinned");
         // One collapsible folder per project; the open project comes first and chats without a project sit under "Chats".
@@ -316,10 +316,21 @@ public sealed class ConversationList : UserControl
         return result;
     }
 
-    private void TogglePin(string id)
+    /// <summary>The pinned chats by their latest turn: a pin set on an earlier turn stays with the chat when it goes on.</summary>
+    private HashSet<string> PinnedChats(IReadOnlyList<SessionSummary> all)
+    {
+        var result = Pinned();
+        if (result.Count == 0) return result;
+        var next = all.Where(item => item.ContinuedFrom.Length > 0).GroupBy(item => item.ContinuedFrom, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Id, StringComparer.Ordinal);
+        foreach (var pin in result.ToArray())
+            for (var id = pin; next.TryGetValue(id, out var later) && result.Add(later);) id = later;
+        return result;
+    }
+
+    private void TogglePin(IReadOnlyList<SessionSummary> chain)
     {
         var pinned = Pinned();
-        if (!pinned.Remove(id)) pinned.Add(id);
+        if (pinned.RemoveWhere(id => chain.Any(turn => turn.Id == id)) == 0) pinned.Add(chain[0].Id);
         Workspace.Settings.AdditionalData ??= new();
         Workspace.Settings.AdditionalData[PinKey] = System.Text.Json.JsonSerializer.SerializeToElement(pinned.Take(200).ToArray());
         Workspace.SaveSettings();
@@ -408,8 +419,8 @@ public sealed class ConversationList : UserControl
         if (running) Pulse(dot);
         var menu = new ContextMenu();
         MenuItem Item(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); return item; }
-        var isPinned = Pinned().Contains(head.Id);
-        menu.Items.Add(Item(isPinned ? "Unpin" : "Pin to top", () => TogglePin(head.Id)));
+        var isPinned = PinnedChats(all).Contains(head.Id);
+        menu.Items.Add(Item(isPinned ? "Unpin" : "Pin to top", () => TogglePin(ChainOf(head, all))));
         menu.Items.Add(Item("Rename...", () => _ = RenameAsync(head, ChainOf(head, all), head.Title)));
         menu.Items.Add(Item("Delete...", () => _ = DeleteAsync(head, ChainOf(head, all), head.Title)));
         var button = ChatRow.Create(head.Title, waiting ? "answer" : ChatRow.Ago(when), menu, dot, waiting ? "WarningBrush" : null);

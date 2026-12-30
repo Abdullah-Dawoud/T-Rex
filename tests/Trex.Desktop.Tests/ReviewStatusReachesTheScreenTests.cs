@@ -34,7 +34,7 @@ public sealed class ReviewStatusReachesTheScreenTests
     [Fact]
     public void The_desktop_call_sites_hand_over_the_review_outcome()
     {
-        foreach (var file in new[] { "ConversationList.cs", "HomePage.Conversation.cs", "HomePage.Slash.cs", "SessionsPage.cs", "UsageContributionView.cs" })
+        foreach (var file in new[] { "ConversationList.cs", "HomePage.cs", "HomePage.Slash.cs", "SessionsPage.cs", "UsageContributionView.cs" })
             Assert.Contains("ReviewStatus", Read("Pages", file));
         Assert.Contains("session.Outcome?.ReviewStatus", Read("Workspace.Background.cs"));
         Assert.DoesNotContain("Label(session.Status, false)", Read("Workspace.Background.cs"));

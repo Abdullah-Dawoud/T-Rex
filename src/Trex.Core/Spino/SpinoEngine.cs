@@ -14,6 +14,8 @@ public sealed record SpinoTurn(bool Ok, string Reply, SpinoPendingMessage? Pendi
     public SpinoTimings Timings { get; init; } = new();
     /// <summary>What Spino did, in a few words each, for the chat.</summary>
     public IReadOnlyList<string> Actions { get; init; } = [];
+    /// <summary>The same as the calls they were, for the model's memory of the talk.</summary>
+    public IReadOnlyList<SpinoPastCall>? Calls { get; init; }
 
     /// <summary>True when the reply should be read in Arabic.</summary>
     public bool Arabic => SpinoEngine.IsArabic(Reply);
@@ -106,7 +108,7 @@ public sealed class SpinoEngine(ISpinoTools tools)
             foreach (var run in answer.Tools)
                 if (DraftIn(run.Result) is { } draft) Pending = draft;
         var arabic = IsArabic(said);
-        var reply = answer.Reply;
+        var reply = SpinoNotes.Without(answer.Reply);
         var ok = !answer.Failed && answer.Tools.All(run => !(run.Result.ValueKind == JsonValueKind.Object && run.Result.TryGetProperty("ok", out var flag) && flag.ValueKind == JsonValueKind.False));
         // The model couldn't answer at all: no words of its own exist, so the chat shows the reason (written, not said).
         if (answer.Failed && reply.Length == 0) reply = (arabic ? "الموديل مردّش: " : "The model didn't answer: ") + answer.Error;
@@ -117,6 +119,7 @@ public sealed class SpinoEngine(ISpinoTools tools)
                 FirstActionMs: answer.FirstActionMs < 0 ? -1 : offset + answer.FirstActionMs, TotalMs: clock.ElapsedMilliseconds,
                 Path: string.Join(" · ", new[] { model.Label, answer.Note, ToolProblem(answer.Tools) }.Where(part => part.Length > 0))),
             Actions = answer.Tools.Select(Describe).ToList(),
+            Calls = SpinoNotes.CallsOf(answer.Tools),
         };
     }
 
