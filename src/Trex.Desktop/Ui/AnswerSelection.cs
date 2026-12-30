@@ -52,7 +52,8 @@ internal static class AnswerSelection
         root.AddHandler(InputElement.PointerReleasedEvent, (_, _) => from = null, RoutingStrategies.Bubble, handledEventsToo: true);
         root.AddHandler(InputElement.KeyDownEvent, (_, args) =>
         {
-            if (args.Key != Key.A || !Kit.Gesture(Key.A).Matches(args) || args.Source is not SelectableTextBlock) return;
+            // The same keys the blocks themselves take on this system.
+            if (args.Source is not SelectableTextBlock || root.GetPlatformSettings()?.HotkeyConfiguration.SelectAll.Any(keys => keys.Matches(args)) != true) return;
             foreach (var block in Blocks(root)) block.SelectAll();
             args.Handled = true;
         }, RoutingStrategies.Tunnel);
